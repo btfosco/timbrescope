@@ -25,8 +25,11 @@ package for its measurement scripts.
 
 - Outputs are silent on connect, on close and after any error. The analyzer is left the way QuantAsylum's application
   starts it: input range +42 dBV (attenuator in), output range −12 dBV, streaming off.
-- Output level has a ceiling (0 dBV unless a higher one is asked for explicitly).
-- A tone plays only after the user has confirmed the hookup.
+- Output level has a ceiling (0 dBV unless a higher one is asked for explicitly). Levels and the ceiling are the
+  voltage at the device: with a balanced output (OUT+ and OUT−, driven 180° apart) that is twice either leg, so each
+  leg plays half.
+- A signal plays only after the user has confirmed the hookup, including whether the output is wired unbalanced or
+  balanced.
 - The driver writes only registers QuantAsylum has published. (The analyzer has a firmware-update mode under another
   USB identity; nothing here should ever get near it.)
 - Nothing here checks for high voltage. The ±50 V rule and the HVIF jig procedures in tube-bench stay manual.

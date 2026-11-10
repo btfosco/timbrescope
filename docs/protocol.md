@@ -60,6 +60,24 @@ correction in dB [P][T]. On this unit the ADC corrections are +9.38 to +9.77 dB 
   −0.019 dBV in QuantAsylum's application [T]. (PyQa40x applies the left DAC factor to slot 0, that is to OUT R; on
   this unit the two factors differ by 0.003 dB, so it makes no measurable difference.)
 
+## Balanced and unbalanced
+
+There is no mode to set: the hardware is differential on both sides. Sources: **[N]** tube-bench
+`docs/instruments/QA403_Operating_Notes_v1.md`, and **[W]**.
+
+- **Inputs:** two differential pairs. Each input reads IN+ minus IN−; "unbalanced" means a terminator (or shorting
+  cap) on IN−, which QuantAsylum asks for so the open input doesn't pick up noise [W][N]. 100 kΩ single-ended, 200 kΩ
+  balanced. AC-coupled: 4.7 µF in series, then 470 Ω, then a 100 kΩ divider, corner about 0.4 Hz [N]. That corner
+  accounts for the +0.9° phase lead measured at 20 Hz, and its time constant (about 0.5 s) matches the DC settling
+  after a range change [T].
+- **Outputs:** two differential pairs, DC-coupled, 100 Ω per leg. OUT+ and OUT− are driven 180° apart, so 0 dBV on
+  the generator is 1 V RMS on OUT+ but 2 V RMS across OUT+ and OUT−: "balanced connections will be 6 dB louder"
+  [W][N]. Full scale 8 V RMS (+18 dBV) per leg, +24 dBV balanced; minimum load 200 Ω, preferably over 1 kΩ; never put a
+  terminator on an output [N][W]. For XLR: OUT+ to pin 2, OUT− to pin 3, the BNC shells to pin 1 [W].
+- **In this package:** levels and the ceiling are the voltage at the device; `arm(..., output="balanced")` halves
+  each leg. The input wiring is a label on recordings (`input_wiring`); the reading is the same differential voltage
+  either way. Tested on the bench so far: unbalanced only.
+
 ## Behaviour to design around
 
 - **Into 0 dBV from an attenuated range:** switching the input straight from +24 … +42 dBV to 0 dBV gives, about a
