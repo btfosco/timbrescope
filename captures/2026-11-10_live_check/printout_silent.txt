@@ -1,0 +1,10 @@
+== live, silent: outputs off, input 0 dBV, 32k blocks, 10 s per rate
+  48 kHz: 15 blocks in 10 s (expected about 14.6), effective rate 48001.9 Hz, consecutive True, underruns 0, dropped 0
+     noise 20 Hz-20 kHz: L -111.9 dBV (spread 0.19 dB), R -112.2 dBV (spread 0.16 dB); DC L -0.92 -> -1.19 mV, R +6.67 -> +8.95 mV
+  96 kHz: 29 blocks in 10 s (expected about 29.3), effective rate 96005.0 Hz, consecutive True, underruns 0, dropped 0
+     noise 20 Hz-20 kHz: L -112.0 dBV (spread 0.41 dB), R -112.2 dBV (spread 0.33 dB); DC L -1.16 -> -1.20 mV, R +8.62 -> +8.96 mV
+  192 kHz: 57 blocks in 10 s (expected about 58.6), effective rate 192005.9 Hz, consecutive True, underruns 0, dropped 0
+     noise 20 Hz-20 kHz: L -111.8 dBV (spread 0.96 dB), R -112.2 dBV (spread 0.68 dB); DC L -1.15 -> -1.20 mV, R +8.54 -> +8.96 mV
+  back at 48 kHz
+
+analyzer at rest; saved to captures/2026-11-10_live_check/

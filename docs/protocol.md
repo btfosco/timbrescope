@@ -59,6 +59,13 @@ correction in dB [P][T]. On this unit the ADC corrections are +9.38 to +9.77 dB 
   10^((range − 6)/20), with ranges in dBV. A 0 dBV tone looped back through this scaling reads −0.008 dBV, against
   −0.019 dBV in QuantAsylum's application [T]. (PyQa40x applies the left DAC factor to slot 0, that is to OUT R; on
   this unit the two factors differ by 0.003 dB, so it makes no measurable difference.)
+- **Continuous streaming** works the same way with no end: the analyzer streams for as long as writes keep coming,
+  each with its read. Tested 10 Nov 2026 with the outputs silent (`scripts/live_check.py`, captures/2026-11-10_live_check):
+  10 s at each rate with 5, 10 and 19 transfers in flight at 48, 96 and 192 kHz (at least 0.2 s of output queued),
+  no gaps: 15, 29 and 57 consecutive 32k blocks, and the data arrived at 48 001.9, 96 005.0 and 192 005.9 frames per
+  second of the Mac's clock (+40 ppm at every rate: the two crystals; one lost 2048-frame chunk would show as −0.4 %).
+  No output-queue underruns. Registers are written only with the stream stopped, as for single acquisitions: a live
+  session stops and restarts the stream to change a range [T].
 
 ## Balanced and unbalanced
 
