@@ -18,7 +18,7 @@ THEMES = {
 }
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": ("gain", "phase", "gd"),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
-         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",)}
+         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
 
 
 def default_view(m: str, settings: dict) -> str:
@@ -30,6 +30,8 @@ def default_view(m: str, settings: dict) -> str:
         return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics"}[settings["tvf"]["show"]]
     if m in ("imd", "xtalk"):
         return m
+    if m == "imp":
+        return {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"}[settings["imp"]["view"]]
     if m == "wave":
         return {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"}[settings["wave"]["view"]]
     if m == "zout":
@@ -149,6 +151,19 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)"}[view]
+    elif m == "imp":
+        g = results["graph"]
+        f = g["f"]
+        if view == "rx":
+            ax.plot(f, g["r"], color=t["L"], linewidth=1.4, label="R")
+            ax.plot(f, g["x"], color=t["L"], linestyle="dashed", linewidth=1, label="X")
+        else:
+            ax.plot(f, g["mag"] if view == "impedance" else g["phase"], color=t["L"], linewidth=1.4, label=results.get("part") or "Z")
+        _freq_axis(ax, min(f) / 1.1, max(f) * 1.1)
+        if view == "impedance":
+            ax.set_yscale("log")
+        ax.set_ylabel({"impedance": "Ω", "phase": "degrees", "rx": "Ω"}[view])
+        title = f"Impedance of {results.get('part') or 'the part'} through {results['rs']:g} Ω"
     elif m == "xtalk":
         D = results["directions"]
         for d, c, lbl in (("LR", "L", "L→R"), ("RL", "R", "R→L")):

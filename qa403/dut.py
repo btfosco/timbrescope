@@ -75,3 +75,34 @@ class OutputStage:
         if carry is not None and len(v):
             carry[key] = (float(v[-1]), float(y[-1]))
         return y
+
+
+class Jig:
+    """An impedance jig: OUT L drives a series resistor rs; the part under test, R + L + C in series (c None: no
+    capacitor), goes from the resistor's far end (the node) to ground, with the analyzer's input (input_ohm) across it.
+    IN L reads the generator side, IN R the node: node = source x Z' / (rs + Z'), Z' = Z || input. Applied exactly in
+    frequency to a whole buffer (single acquisitions; a stream's chunks would each start from silence)."""
+
+    def __init__(self, rs: float, r: float = 0.0, l_h: float = 0.0, c_f: Optional[float] = None, input_ohm: float = 100e3):
+        self.rs, self.r, self.l_h, self.c_f, self.input_ohm = float(rs), float(r), float(l_h), c_f, float(input_ohm)
+
+    def z(self, f) -> np.ndarray:
+        """The part's own impedance at f Hz."""
+        w = 2 * np.pi * np.asarray(f, dtype=float)
+        z = self.r + 1j * w * self.l_h
+        if self.c_f:
+            with np.errstate(divide="ignore"):
+                z = z + np.where(w > 0, 1 / (1j * np.where(w > 0, w, 1) * self.c_f), 1e12)
+        return z
+
+    def response(self, f) -> np.ndarray:
+        z = self.z(f)
+        zp = z * self.input_ohm / (z + self.input_ohm)
+        return zp / (self.rs + zp)
+
+    def apply(self, v: np.ndarray, fs: int, carry=None, key: str = "") -> np.ndarray:
+        v = np.asarray(v, dtype=float)
+        n = len(v)
+        size = 1 << int(np.ceil(np.log2(2 * n)))
+        f = np.fft.rfftfreq(size, 1.0 / fs)
+        return np.fft.irfft(np.fft.rfft(v, size) * self.response(f), size)[:n]

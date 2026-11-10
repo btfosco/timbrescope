@@ -25,7 +25,7 @@ class FakeAnalyzer(Transport):
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False,
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
-                 crosstalk_db_1k: Optional[float] = None):
+                 crosstalk_db_1k: Optional[float] = None, jig=None):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -40,6 +40,8 @@ class FakeAnalyzer(Transport):
         # Capacitive crosstalk between the channels: each input also gets the other's signal, differentiated (rising
         # 6 dB an octave), crosstalk_db_1k below it at 1 kHz. None: none.
         self.crosstalk = None if crosstalk_db_1k is None else 10 ** (crosstalk_db_1k / 20)
+        # qa403.dut.Jig: an impedance jig on OUT L, IN L at the generator side, IN R at the node (wiring ignored)
+        self.jig = jig
         self.noise = noise
         self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
         self.rng = np.random.default_rng(seed)
@@ -159,6 +161,8 @@ class FakeAnalyzer(Transport):
         for name, adc_db in (("IN L", adc_l), ("IN R", adc_r)):
             src = self.wiring.get(name)
             v = driven(name)
+            if self.jig is not None:
+                v = outputs["OUT L"].copy() if name == "IN L" else self.jig.apply(outputs["OUT L"], fs)
             if self.crosstalk:
                 other = driven("IN R" if name == "IN L" else "IN L")
                 v = v + self.crosstalk * np.gradient(other) * fs / (2 * np.pi * 1000.0)

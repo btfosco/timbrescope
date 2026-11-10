@@ -360,6 +360,12 @@ period at 4096 points and each edge at full resolution, the stimulus there scale
 is a twentieth of the rate (a square needs its 9th harmonic). The levels are peak to peak: 2.83 V at most (the 0 dBV
 ceiling is a peak). On the loopback the analyzer's own 0.31 Hz corner tilts a 50 Hz square by 1.9 %.
 
+**Impedance (`imp`)**: through a jig (`session.dut = "jig"`, its series resistor `session.rs`; unbalanced wiring): a
+log sweep on OUT L alone, IN L before the resistor and IN R after it, `Z = rs x V(R) / (V(L) - V(R))`, the analyzer's
+input (`imp.rin`, 100 kΩ) taken off. Refused before anything plays without the jig (`400 imp_setup`); with the jig
+named, every other tone is refused (`409 jig_connected`). Results: `rs`, `part`, `inputOhms`, `channels.Z {z20, z1k,
+phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, x, lH, cF}}` and `graph {f, mag, phase, r, x}`. Not in sequences.
+
 **Crosstalk sweep (`xtalk`)**: stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
 first on the left output alone, then on the right. `directions {LR, RL}`, each `{f, db, floor, driven, at1k, at10k,
 at20k, worst, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
@@ -473,6 +479,8 @@ shown to a person.
 | 400 | `invalid_setting` | a setting's value is out of range, of the wrong type, or inconsistent (`group`, `key` say which) |
 | 400 | `above_ceiling` | the measurement would play above 0 dBV at the device |
 | 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs |
+| 400 | `imp_setup` | impedance needs the jig named on the Project page, its resistor, and unbalanced wiring |
+| 409 | `jig_connected` | the Project page says the impedance jig is connected: only Impedance plays into it |
 | 400 | `zout_setup` | output impedance can't run as set: no device, the same load twice, or no load without `zout.openOk` |
 | 400 | `not_in_sequence` | output impedance stops for a load swap: it runs on its own, not in a sequence |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |

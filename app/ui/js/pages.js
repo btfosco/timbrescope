@@ -27,6 +27,7 @@
     if (meas === 'noise') return 'nothing: the outputs stay off';
     if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop) + ' at ' + atLv(S.tvf.level) + ' ' + where;
+    if (meas === 'imp') return 'a log sweep from ' + QA.hzShort(S.imp.start) + ' to ' + QA.hzShort(S.imp.stop) + ' at ' + at(S.imp.level) + ' on OUT L alone, through the ' + S.session.rs + ' Ω series resistor into ' + (S.session.device || 'the part');
     if (meas === 'xtalk') {
       const X = S.xtalk;
       return QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(X.start) + ' to ' + QA.hzShort(X.stop) + ' at ' + atLv(X.level) + ', on the left output alone, then the right';
@@ -57,6 +58,7 @@
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'On' ? 2 * 32768 / rate + 2 * S.analyzer.settle : 0);
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.len / rate + 0.5;
+    if (meas === 'imp') return S.imp.len / rate + 0.6;
     if (meas === 'xtalk') return 2 * QA.stepTime(QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf').length, S.xtalk.fft, S.xtalk.dwell);
     if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
     if (meas === 'wave') return S.wave.fft * S.wave.avg / rate + (S.wave.range === 'Auto' ? 0.6 : 0.3) + (S.wave.drive === 'Output volts' ? 1.5 : 0);
@@ -140,7 +142,7 @@
     const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
     const ticked = QA.MEAS.filter((x) => S.sequence[x]);
     return badge(1, 'top: 6px; right: 8px')
-      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}</div>`
+      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}</div>`
       + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
       + `<div><div class="nav-head"><span class="grow">Measurements</span><span style="text-transform: none; letter-spacing: 0; font-weight: 400">${mode === 'sequence' ? ticked.length + ' in the sequence' : 'tick for the sequence'}</span></div>`
       + meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range))
@@ -149,7 +151,9 @@
       + meas('xtalk', 'Crosstalk sweep', 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop))
       + `<div class="nav-head sub">Other tests</div>` + meas('zout', 'Output impedance', (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('wave', 'Square & triangle', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
-      + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV'))) + later('later_more', 'More tests', 'Impedance via a resistor, RLC …')
+      + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
+      + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig')
+      + later('later_more', 'More tests', 'Loop stability, LTspice …')
       + `</div>`;
   }
 
@@ -174,6 +178,7 @@
     if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : 'log sweep') + ' at ' + lvText(res.level));
     if (page === 'tvf') parts.push(res.steps.length + ' tones at ' + lvText(res.level));
     if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
+    if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');
     if (page === 'xtalk') parts.push((res.directions.LR.f || []).length + ' tones each way at ' + lvText(res.level));
     if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : 'at ' + lvText(res.level)));
     if (page === 'wave') parts.push(res.shape.toLowerCase() + ' ' + QA.hzShort(res.freq) + ', ' + (rd ? rd.text + ' out (' + m(res.vpp, 3) + ' Vpp in)' : m(res.vpp, 3) + ' Vpp'));

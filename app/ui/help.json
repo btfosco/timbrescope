@@ -1217,6 +1217,32 @@
     "Cumulative spectral decay: the first slice is the device’s whole response; each later one is the spectrum of what is left of its impulse response from a little later on, drawn a little lower. A flat device dies away evenly at every frequency; a resonance (an output transformer’s, a speaker’s) stands out as a ridge that lasts.",
     "Only the frequencies above a few hundred hertz are shown: below that the slices are too short to tell anything apart. One channel at a time: hide L to see R."
    ]
+  },
+  "imp": {
+   "title": "Impedance through a series resistor",
+   "paras": [
+    "The impedance of a part, against frequency: a loudspeaker (its resonance and its rise from the voice coil’s inductance), an output transformer’s primary with its secondary loaded, a choke, a capacitor. OUT L drives the part through a series resistor; IN L reads before the resistor and IN R after it, so the current is the difference and Z = R × V(after) ÷ V(before − after). The analyzer’s own response and delay cancel in that ratio, and its 100 kΩ input across the part is taken off.",
+    "A small signal: at 0 dBV through 1 kΩ the part sees a milliamp, nowhere near its working level. An output transformer measured this way shows its winding and leakage, not its behaviour at power; a loudspeaker’s resonance is a small-signal one too, which is how it is specified."
+   ]
+  },
+  "imp_rs": {
+   "title": "The jig’s series resistor",
+   "paras": [
+    "Choose it near the impedances you want to read, within a decade or two: 100 Ω or 1 kΩ for a loudspeaker (1 kΩ drives it from a near-constant current, the classic way), 10 kΩ for a transformer primary or a choke, 1 kΩ for a capacitor around 1 µF in the audio band. A metal-film resistor: its value is the reading’s reference, so 1 % or better.",
+    "The hookup check asks for the jig exactly: OUT L+ through the resistor to the node, the part from the node to ground, IN L+ before the resistor and IN R+ after it, both IN− grounded."
+   ]
+  },
+  "imp_view": {
+   "title": "What the graph shows",
+   "paras": [
+    "Impedance: |Z| on a log scale. Phase: positive where the part is inductive, negative where capacitive, 0 where purely resistive (a loudspeaker crosses 0 at its resonance). R and X: the resistance and the reactance, as a series circuit at each frequency."
+   ]
+  },
+  "plot_imp": {
+   "title": "The impedance graph",
+   "paras": [
+    "One curve, the part’s impedance against frequency. A loudspeaker shows a peak at its resonance and a rise above a few kHz; a capacitor falls 6 dB an octave, an inductor rises 6 dB an octave, a resistor is flat. Readings far from the series resistor’s value are less precise."
+   ]
   }
  },
  "guides": {
@@ -1364,6 +1390,19 @@
    "reading": [
     "A line rising 6 dB an octave: capacitance between the channels. A flat line: a shared ground or supply.",
     "The dotted floor is the analyzer’s limit at this level and FFT size."
+   ]
+  },
+  "imp": {
+   "what": "Measures the impedance of a part against frequency through a series resistor: a loudspeaker, a transformer, a choke, a capacitor.",
+   "steps": [
+    "Build the jig: OUT L+ through the resistor to the part, the part to ground; IN L+ before the resistor, IN R+ after it, both IN− to ground",
+    "On the Project page choose What’s connected: Impedance jig, name the part and type the resistor",
+    "Set Wiring to Unbalanced",
+    "Press Run and confirm the hookup"
+   ],
+   "reading": [
+    "The tiles give |Z| at 1 kHz, the part as R plus L or C there, and the lowest and highest impedance with their frequencies.",
+    "A loudspeaker’s rated impedance is about its lowest above resonance."
    ]
   }
  },

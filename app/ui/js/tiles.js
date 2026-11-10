@@ -162,6 +162,18 @@
           res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
       ];
     },
+    imp(res) {
+      const Z = res ? res.channels.Z : null;
+      const ohm = (z) => (z === null || z === undefined ? [DASH, ''] : z >= 1e6 ? [(z / 1e6).toPrecision(4), 'MΩ'] : z >= 1000 ? [(z / 1000).toPrecision(4), 'kΩ'] : z >= 1 ? [z.toPrecision(4), 'Ω'] : [(z * 1000).toPrecision(4), 'mΩ']);
+      const one = (label, p, sub) => row(label, p[0], p[1], sub || '');
+      const a = Z ? Z.at1k : null;
+      return [
+        tile('|Z| at 1 kHz', 'imp', [one('Z', Z ? ohm(Z.z1k) : [DASH, ''], Z ? sg(Z.phase1k, 1) + '°' : '')], res ? (res.part || 'The part') + ' through ' + res.rs + ' Ω' : 'Run to measure'),
+        tile('As a series circuit at 1 kHz', 'imp', [one('R', a ? ohm(a.r) : [DASH, '']), one(a && a.cF ? 'C' : 'L', a ? (a.lH ? [QA.si(a.lH, 'H'), ''] : a.cF ? [QA.si(a.cF, 'F'), ''] : [DASH, '']) : [DASH, ''])], 'R plus a reactance as L or C'),
+        tile('Lowest and highest', 'imp', [one('min', Z ? ohm(Z.min.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.min.hz) : ''), one('max', Z ? ohm(Z.max.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.max.hz) : '')], 'A loudspeaker’s peak is its resonance'),
+        tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
+      ];
+    },
     xtalk(res, S, v) {
       const D = res ? res.directions : null;
       const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? ['under', '', x.floor !== null && x.floor !== undefined ? m(x.floor, 0) + ' dB' : ''] : [m(x.db, 1), 'dB', '']);

@@ -1,0 +1,122 @@
+"""Impedance through a series resistor: a loudspeaker, an output transformer's primary, a choke, a capacitor.
+
+    OUT L+ --[ rs ]--+-- IN R+         Z = rs x V(node) / (V(OUT) - V(node)),  then the analyzer's own input
+              |      |                     (100 kOhm) is taken off: 1/Z = 1/Z' - 1/R_in
+    IN L+ ----+     part
+                     |
+    ground ----------+--- IN L-, IN R-
+
+A log sweep on OUT L alone; both inputs read it, IN L before the resistor and IN R at the node, so the analyzer's
+own response and delay cancel in their ratio. Unbalanced, one channel: the Project page names the jig (What's
+connected: Impedance jig) and its resistor, and the hookup check asks for exactly this wiring. Small signals only: at
+0 dBV and 1 kOhm the part sees a milliamp. The resistor should be within a decade or so of the impedances read: far
+from them the level difference is too small (or too large) to read precisely, and a check says so."""
+from __future__ import annotations
+
+import math
+from typing import Dict, List, Optional
+
+import numpy as np
+
+from qa403 import measure as M
+from qa403 import signals
+from qa403 import sweep as SW
+
+from . import engine as E
+from .settings import wiring
+
+PRECISE_DECADES = 2.0          # |Z| within this many decades of rs reads precisely
+
+
+def si(v: float, unit: str) -> str:
+    """3 significant figures with an SI prefix: 20 H, 0.5 mH, 1 µF, 470 pF."""
+    for k, p in ((1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")):
+        if abs(v) >= k:
+            return f"{v / k:.3g} {p}{unit}"
+    return f"{v:.3g} {unit}"
+
+
+def problem(s: dict) -> Optional[str]:
+    sess = s["session"]
+    if sess["dut"] != "jig":
+        return "Impedance needs the jig: choose What's connected: Impedance jig on the Project page, with its series resistor."
+    w = wiring(s["path"])
+    if w["out"] != "unbalanced" or w["in"] != "unbalanced":
+        return "The impedance jig is wired unbalanced at both ends: set Wiring to Unbalanced."
+    if not float(sess.get("rs") or 0) > 0:
+        return "Type the jig's series resistor on the Project page."
+    return None
+
+
+def acquire(ctx: E.Ctx) -> E.Raw:
+    s, qa = ctx.settings, ctx.qa
+    why = problem(s)
+    if why:
+        raise E.MeasureError(why)
+    g = s["imp"]
+    fs, n = qa.sample_rate, int(g["len"])
+    f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
+    dbv = float(g["level"])
+    full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=0.005)
+    rng = SW.auto_range(dbv) if g["range"] == "Auto" else int(g["range"])     # IN L reads the generator: the larger
+    while True:
+        E._set_range(ctx, rng)
+        ctx.check()
+        ctx.progress(0, 1, f"Sweeping {f1:g} Hz to {f2 / 1000:g} kHz through the {float(s['session']['rs']):g} Ω resistor")
+        rec = qa.record_waveform(n, left=full, right=None)
+        if not (rec.overloaded and g["range"] == "Auto" and rng < 42):
+            break
+        rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
+    return E.Raw("imp", fs, {"stim": block.astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)},
+                 {"f1": f1, "f2": f2, "dbv": dbv, "rs": float(s["session"]["rs"]), "part": s["session"]["device"].strip(),
+                  "input_range": qa.input_range, "overloaded": rec.overloaded, "channels": "L"})
+
+
+def equivalent(z: complex, f: float) -> dict:
+    """The part at one frequency as a resistance in series with an inductance or a capacitance."""
+    w = 2 * math.pi * f
+    out = {"r": E.num(z.real, 5), "x": E.num(z.imag, 5), "lH": None, "cF": None}
+    if z.imag > 0:
+        out["lH"] = E.num(z.imag / w, 9)
+    elif z.imag < 0:
+        out["cF"] = E.num(-1 / (w * z.imag), 12)
+    return out
+
+
+def analyse(raw: E.Raw, s: dict) -> dict:
+    g, meta, fs = s["imp"], raw.meta, raw.fs
+    stim = raw.arrays["stim"].astype(float)
+    n_oct = E.SMOOTH_PER_OCTAVE[g["smooth"]]
+    lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
+    sweep = (meta["f1"], meta["f2"], len(stim) - 2 * E.SWEEP_MARGIN)
+    delay = E.loop_delay(raw)
+    frs = {c: M.frequency_response(stim, raw.arrays[c].astype(float), fs, lo, hi, n_oct, delay_frames=delay, sweep=sweep) for c in "LR"}
+    f = frs["L"].f
+    H = {c: 10 ** (frs[c].gain_db / 20) * np.exp(1j * np.radians(frs[c].phase_deg)) for c in "LR"}
+    ratio = H["R"] / H["L"]
+    rs, rin = float(meta["rs"]), float(g["rin"])
+    zm = rs * ratio / (1 - ratio)
+    z = 1 / (1 / zm - 1 / rin)                         # the analyzer's input across the part, taken off
+    mag = np.abs(z)
+    imin, imax = int(np.argmin(mag)), int(np.argmax(mag))
+    z1k = complex(np.interp(math.log(1000), np.log(f), z.real) + 1j * np.interp(math.log(1000), np.log(f), z.imag))
+    graph = {"f": [E.num(x, 4) for x in f], "mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in np.degrees(np.angle(z))],
+             "r": [E.num(x, 6) for x in z.real], "x": [E.num(x, 6) for x in z.imag]}
+    chans = {"Z": {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": E.num(abs(z1k), 5), "phase1k": E.num(math.degrees(math.atan2(z1k.imag, z1k.real)), 3),
+                   "z20k": E.num(E._interp(f, mag, 20000.0), 5), "min": {"hz": E.num(f[imin], 4), "ohm": E.num(mag[imin], 5)},
+                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": equivalent(z1k, 1000.0)}}
+    checks = []
+    if meta.get("overloaded"):
+        checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    far = [x for x in (mag[imin], mag[imax]) if abs(math.log10(max(x, 1e-9) / rs)) > PRECISE_DECADES]
+    if far:
+        checks.append({"level": "warn", "text": f"The part reads {mag[imin]:.3g} to {mag[imax]:.3g} Ω, far from the {rs:g} Ω "
+                                                "resistor in places: there the reading is less precise. A resistor nearer "
+                                                "the impedances of interest reads them better."})
+    part = meta.get("part") or "the part"
+    a1 = chans["Z"]["at1k"]
+    what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else "")
+    summary = f"{part}: {abs(z1k):.4g} Ω at 1 kHz{what} · min {mag[imin]:.3g} Ω at {f[imin]:.0f} Hz · max {mag[imax]:.3g} Ω at {f[imax]:.0f} Hz"
+    return {"meas": "imp", "fs": fs, "level": meta["dbv"], "rs": rs, "inputOhms": rin, "part": meta.get("part"),
+            "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded"), "channelsPlayed": "L",
+            "smoothing": g["smooth"], "channels": chans, "graph": graph, "summary": summary, "checks": checks}

@@ -82,6 +82,17 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
         both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
+    elif m == "imp":
+        Z = (ch.get("Z") or {})
+        one = lambda label, v: rows.append([label, v, ""])            # noqa: E731
+        one("|Z| at 1 kHz", _fmt(Z.get("z1k"), 4, "Ω")); one("  phase", _fmt(Z.get("phase1k"), 2, "°"))
+        a = Z.get("at1k") or {}
+        one("  as R", _fmt(a.get("r"), 4, "Ω"))
+        one("  and L" if a.get("lH") else "  and C", (f"{a['lH'] * 1e3:.4g} mH" if a.get("lH") else f"{a['cF'] * 1e6:.4g} µF" if a.get("cF") else "—"))
+        one("Lowest |Z|", _fmt((Z.get("min") or {}).get("ohm"), 4, "Ω") + " at " + _fmt((Z.get("min") or {}).get("hz"), 0, "Hz"))
+        one("Highest |Z|", _fmt((Z.get("max") or {}).get("ohm"), 4, "Ω") + " at " + _fmt((Z.get("max") or {}).get("hz"), 0, "Hz"))
+        one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))
+        one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
     elif m == "xtalk":
         D = r.get("directions") or {}
 
@@ -168,6 +179,11 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),
                             x.get("thdn"), x.get("snr")]
                 w.writerow(row)
+        elif m == "imp":
+            g = r["graph"]
+            w.writerow(["frequency Hz", "|Z| ohm", "phase deg", "R ohm", "X ohm"])
+            for i, fq in enumerate(g["f"]):
+                w.writerow([fq, g["mag"][i], g["phase"][i], g["r"][i], g["x"][i]])
         elif m == "xtalk":
             D = r["directions"]
             w.writerow(["frequency Hz", "L→R dB", "L→R floor dB", "R→L dB", "R→L floor dB"])

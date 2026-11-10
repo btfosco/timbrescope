@@ -22,7 +22,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/hookup` | The hookup checks for the current wiring, and whether they're confirmed. |
 | POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
 | POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
-| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/wave/imd}. Returns the job. |
+| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/wave/imd/imp}. Returns the job. |
 | POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job. |
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
@@ -43,7 +43,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/runs/{runId}` | Delete a run and its recordings. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` | What the window shows: {page, mode}. |
-| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/wave/imd/project/analyzer/signal, mode?: bench/sequence}. |
+| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/wave/imd/imp/project/analyzer/signal, mode?: bench/sequence}. |
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
 | GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |
@@ -81,12 +81,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
 | `name` | Name | text, up to 500 characters | `"Bench session"` |  | label | always |
-| `dut` | What's connected | "none", "device" | `"none"` |  | label | always |
+| `dut` | What's connected | "none", "device", "jig" | `"none"` |  | label | always |
 | `device` | Device | text, up to 500 characters | `""` |  | label | always |
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
 | `tubes` | Tubes fitted | text, up to 500 characters | `""` |  | label | always |
 | `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
+| `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
 | `notes` | Notes | text, up to 500 characters | `""` |  | label | always |
 
@@ -230,6 +231,19 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
 | `show` | Graph shows | "THD+N", "Output level", "Gain" | `"THD+N"` |  | view | always |
+
+### `imp`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `start` | From | 1 … 96000 | `10.0` | Hz | run | always |
+| `stop` | To | 10 … 96000 | `23000.0` | Hz | run | always |
+| `level` | Level at the jig | -120 … 0 | `-6.0` | dBV | run | always |
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `len` | Length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
+| `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
+| `rin` | The analyzer's input across the part | 100000, 200000 | `100000` | Ω | analysis | always |
+| `view` | Show | "Impedance", "Phase", "R and X" | `"Impedance"` |  | view | always |
 
 ### `xtalk`
 

@@ -26,14 +26,14 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
 WEIGHTS = ("None", "A", "C")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd")
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd", "imp")
 SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd")   # zout pauses for a load swap: on its own
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
-          "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep"}
+          "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance"}
 
 
 class SettingsError(ValueError):
@@ -112,12 +112,13 @@ def drive_fields(volts=1.0, watts=1.0, when=None) -> Dict[str, Field]:
 SCHEMA: Dict[str, Dict[str, Field]] = {
     "session": {
         "name": T("Bench session", "Name", "session_name"),
-        "dut": E("label", "none", "What's connected", ("none", "device"), "session_dut"),
+        "dut": E("label", "none", "What's connected", ("none", "device", "jig"), "session_dut"),
         "device": T("", "Device", "session_device"),
         "model": T("", "Model or build", "session_model"),
         "serial": T("", "Serial", "session_serial"),
         "tubes": T("", "Tubes fitted", "session_tubes"),
         "load": N("label", 0.0, "Load on its output", 0.0, 1e6, "Ω", "load_ohms", relevant=lambda g: g["dut"] == "device"),
+        "rs": N("label", 1000.0, "The jig's series resistor", 0.1, 1e7, "Ω", "imp_rs", relevant=lambda g: g["dut"] == "jig"),
         "operator": T("", "Operator", "session_operator"),
         "notes": T("", "Notes", "session_notes"),
     },
@@ -236,6 +237,16 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain"), "st_show"),
     },
+    "imp": {
+        "start": N("run", 10.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
+        "stop": N("run", 23000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
+        "level": N("run", -6.0, "Level at the jig", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "len": E("run", 131072, "Length", FR_LEN, "fr_len"),
+        "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
+        "rin": E("analysis", 100000, "The analyzer's input across the part", (100000, 200000), "zout_rin", "Ω"),
+        "view": E("view", "Impedance", "Show", ("Impedance", "Phase", "R and X"), "imp_view"),
+    },
     "xtalk": {
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
@@ -321,6 +332,7 @@ SHARED_RUN_KEYS = {
     "wave": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
     "imd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "xtalk": [("path", "mode"), ("path", "out"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
+    "imp": [("path", "mode"), ("path", "out"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "rs")],
 }
 
 
@@ -403,7 +415,7 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
             raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
         raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
-    for g in ("fr", "tvf", "zout", "xtalk"):
+    for g in ("fr", "tvf", "zout", "xtalk", "imp"):
         if not s[g]["start"] < s[g]["stop"]:
             raise SettingsError(g, "stop", "'To' must be above 'From'")
         if s[g]["stop"] >= nyq * 0.98:

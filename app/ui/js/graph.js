@@ -440,6 +440,30 @@
     return M;
   }
 
+  // Impedance through the jig: |Z| (log ohms), its phase, or R and X
+  function impModel(res, S) {
+    const g = res.graph, f = g.f || [], view = S.view || 'Impedance';
+    const logy = view === 'Impedance';
+    const vals = view === 'R and X' ? g.r.concat(g.x) : view === 'Phase' ? g.phase : g.mag;
+    const y = logy ? logVals(vals, ohmFmt) : fitAxis(vals, view === 'Phase' ? 2 : 0.01, { fmt: view === 'Phase' ? degFmt : sgFmt });
+    const M = { kind: 'imp', x: logAxis(f[0] / 1.1, f[f.length - 1] * 1.1), y, xUnit: 'Hz', yUnit: view === 'Phase' ? 'degrees' : 'Ω', series: [], markers: [] };
+    if (view === 'R and X') {
+      M.series.push({ type: 'line', pts: f.map((x, i) => [x, g.x[i]]), color: '--trace-l', width: 1.3, dash: [5, 4] });
+      M.series.push({ type: 'line', pts: f.map((x, i) => [x, g.r[i]]), color: '--trace-l', width: 1.9 });
+    } else M.series.push({ type: 'line', pts: f.map((x, i) => [x, logy ? (ok(g.mag[i]) && g.mag[i] > 0 ? Math.log10(g.mag[i]) : null) : g.phase[i]]), color: '--trace-l', width: 1.9 });
+    M.cursor = (t) => {
+      if (!f.length) return null;
+      const fx = M.x.inv(t);
+      let i = 0;
+      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
+      return { x: f[i], parts: [{ t: QA.hz(f[i]), head: true }, { t: ohmFmt(g.mag[i]) + ' Ω, ' + sg(g.phase[i], 1) + '° · R ' + m(g.r[i], 3) + ', X ' + sg(g.x[i], 3), color: '--trace-l' }] };
+    };
+    M.title = view === 'Impedance' ? 'Impedance' : view === 'Phase' ? 'Impedance, phase' : 'Resistance and reactance';
+    M.hint = (logy ? 'log ohms' : view === 'Phase' ? 'degrees: positive inductive, negative capacitive' : 'ohms: R solid, X dashed') + ' · log frequency';
+    M.chip = (res.part || 'The part') + ' through ' + res.rs + ' Ω · the analyzer’s ' + (res.inputOhms / 1000) + ' kΩ input taken off';
+    return M;
+  }
+
   // Crosstalk against frequency: L→R and R→L, and the floor under each, dotted
   function xtalkModel(res) {
     const D = res.directions;
@@ -554,6 +578,7 @@
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
     if (page === 'xtalk') return xtalkModel(res);
+    if (page === 'imp') return impModel(res, S);
     if (page === 'imd') return res.mode === 'Sweep' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return steppedModel(page, res, S, ovs);
   }
@@ -774,6 +799,7 @@
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';
+    else if (page === 'imp') views = seg('view', ['Impedance', 'Phase', 'R and X']);
     else {
       const opts = page === 'tvf' ? ['THD+N', 'Level', 'Gain', 'Phase', 'SNR', 'Harmonics'] : ['THD+N', 'Output level', 'Gain'];
       views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(o === 'THD+N' ? 'THD+N and THD' : o)}</option>`).join('')}</select>`;

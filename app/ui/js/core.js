@@ -37,9 +37,10 @@ window.QA = (() => {
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
   QA.num = (s) => parseFloat(String(s).replace('−', '-'));
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep',
+  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
-  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'wave', 'imd'];
+  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'wave', 'imd', 'imp'];
+  QA.si = (v, unit) => { if (v === null || v === undefined || !isFinite(v)) return '—'; for (const [k, p] of [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']]) if (Math.abs(v) >= k) return +(v / k).toPrecision(3) + ' ' + p + unit; return +v.toPrecision(3) + ' ' + unit; };
   QA.SEQ = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'wave', 'imd'];
   QA.swept = (meas, g) => meas === 'tvl' || (meas === 'imd' && g && g.mode === 'Sweep');        // what a sequence can hold: Output impedance stops for a load swap
   QA.jobActive = (j) => !!j && (j.state === 'running' || j.state === 'waiting');

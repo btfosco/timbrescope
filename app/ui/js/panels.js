@@ -278,6 +278,23 @@
             { Impedance: '|Z| in ohms, log scale.', 'Damping factor': 'The nominal load over |Z|, log scale.', Phase: 'Z’s phase: positive is inductive, the output transformer’s leakage.', 'R and X': 'Resistance solid, reactance dashed.' }[Z.show])]),
       ];
     },
+    imp(c) {
+      const I = S.imp, jig = S.session.dut === 'jig', ub = c.w.out === 'unbalanced' && c.w.balIn === false;
+      const lh = c.levelHint(I.level);
+      return [
+        panel('The jig', 'imp', [R.txt('Series resistor', jig ? S.session.rs + ' Ω' : 'Choose What’s connected: Impedance jig on the Project page', jig ? 'var(--text)' : 'var(--danger)', 'imp_rs'),
+          R.txt('Part', jig ? (S.session.device || 'not named') : '—', 'var(--text-2)', 'imp'),
+          R.seg('path', 'mode', 'Wiring, both ends', c.modeOpts, 'wiring', ub ? 'Unbalanced: as the jig needs.' : 'The jig is wired unbalanced at both ends: choose Unbalanced.', ub ? '' : 'bad'),
+          R.txt('Hookup', 'OUT L+ → resistor → node → part → ground. IN L+ at OUT L+, IN R+ at the node; IN L− and IN R− to ground', 'var(--text-2)', 'imp')], [jig ? 'Jig ' + S.session.rs + ' Ω' : 'No jig', jig ? 'var(--accent-weak)' : 'var(--danger-weak)', jig ? 'var(--accent)' : 'var(--danger)']),
+        panel('Sweep', 'fr_method', [R.inp('imp', 'start', 'From', 'Hz', 'fr_range'), R.inp('imp', 'stop', 'To', 'Hz', 'fr_range'),
+          R.inp('imp', 'level', 'Level at the jig', 'dBV', 'gen_level', lh[0] + (jig && S.session.rs > 0 && isFinite(I.level) ? ' At most ' + QA.si(Math.pow(10, I.level / 20) / S.session.rs, 'A') + ' through the part.' : ''), lh[1], I.level > 0, (v) => m(v, 1)),
+          R.sel('imp', 'len', 'Length', [65536, 131072, 262144, 524288, 1048576].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / c.rate) })), 'fr_len', 'Longer: less noise.')]),
+        c.inputPanel('imp', I.level),
+        panel('Display', 'display', [R.seg('imp', 'view', 'Show', ['Impedance', 'Phase', 'R and X'], 'imp_view', { Impedance: '|Z| in ohms, log scale.', Phase: 'Positive: inductive. Negative: capacitive.', 'R and X': 'Resistance solid, reactance dashed.' }[I.view]),
+          R.sel('imp', 'smooth', 'Smoothing', [{ v: 'None', label: 'None' }, { v: '48', label: '1/48 octave' }, { v: '24', label: '1/24 octave' }, { v: '12', label: '1/12 octave' }, { v: '6', label: '1/6 octave' }, { v: '3', label: '1/3 octave' }], 'smooth', ''),
+          R.seg('imp', 'rin', 'The analyzer’s input across the part', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin', 'IN R+ to ground: 100 kΩ, taken off the reading.')]),
+      ];
+    },
     xtalk(c) {
       const X = S.xtalk, d = QA.drive('xtalk');
       const np = QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length;
@@ -350,9 +367,10 @@
           R.txt('Made', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)'),
           R.txt('Kept in', info.path, 'var(--text-3)', 'session_saved'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Show in Finder', 'reveal', `data-path="${esc(info.path)}"`)}${R.button('Close', 'project-close', 'title="Back to the welcome screen"')}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete…', 'project-delete', 'title="Delete the project folder, runs and all (asks again)"')}</div></div>`]),
-        panel('What’s connected', 'session_dut', [R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Nothing: loopback' }, { v: 'device', label: 'A device' }], 'session_dut',
-          none ? 'Cables only: ' + cables + '. The readings are the analyzer’s own.' : 'Its details go on every run and into the report.')]
+        panel('What’s connected', 'session_dut', [R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'A device' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
+          none ? 'Cables only: ' + cables + '. The readings are the analyzer’s own.' : s.dut === 'jig' ? 'A series resistor and a part to measure: only Impedance plays into it. Wired unbalanced, OUT L only.' : 'Its details go on every run and into the report.')]
           .concat(none ? [R.txt('Wired as', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring')]
+            : s.dut === 'jig' ? [R.inp('session', 'device', 'Part under test', '', 'session_device'), R.inp('session', 'rs', 'The jig’s series resistor', 'Ω', 'imp_rs', 'OUT L+ through it to the part; IN L+ before it, IN R+ after it. Choose it near the impedances you want to read.')]
             : [R.inp('session', 'device', 'Device', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial', '', 'session_serial'), R.inp('session', 'tubes', 'Tubes fitted', '', 'session_tubes'),
               R.inp('session', 'load', 'Load on its output', 'Ω', 'load_ohms', s.load > 0 ? 'Output power is worked out across it (V² ÷ ' + s.load + ' Ω), and the hookup check asks for it.' : 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.', '', false, (v) => (v > 0 ? String(v) : '0'))]),
           [none ? 'Loopback' : 'Device', 'var(--accent-weak)', 'var(--accent)']),

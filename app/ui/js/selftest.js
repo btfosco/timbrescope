@@ -95,7 +95,7 @@
   }
 
   async function pages() {
-    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'wave', 'imd']) {
+    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'wave', 'imd', 'imp']) {
       await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
     }
   }
@@ -270,6 +270,18 @@
       await click('[data-set="thd.drive"][data-v="Generator"]');
       await until('back to the generator', () => QA.settings().thd.drive === 'Generator');
       return r.results.summary + ' · ' + M.xUnit + ' · generator ' + d.generatorDbv.toFixed(2) + ' dBV for ' + d.text;
+    });
+    await step('impedance: the jig on the Project page, unbalanced, a sweep', async () => {
+      // The demo is a loopback, not a jig: the reading is meaningless, but the page, the hookup and the graph are real.
+      await QA.set('session', 'dut', 'jig');
+      await QA.set('session', 'device', 'Demo part');
+      await QA.set('path', 'mode', 'Unbalanced');
+      await nav('imp');
+      const r = await runOnce('imp', 60000);
+      for (const v of ['Phase', 'R and X', 'Impedance']) { await click(`#graph [data-set="imp.view"][data-v="${v}"]`); await until(v, () => QA.graph.model() && QA.graph.model().kind === 'imp' && QA.settings().imp.view === v); }
+      await QA.set('path', 'mode', 'Balanced');
+      await QA.set('session', 'dut', 'none');
+      return r.results.summary.slice(0, 50);
     });
     await step('crosstalk sweep: each channel alone', async () => {
       await nav('xtalk');

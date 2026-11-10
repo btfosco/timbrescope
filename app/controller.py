@@ -576,7 +576,7 @@ class Controller:
     def revert(self, meas: str, kind: str) -> dict:
         with self.lock:
             if meas not in ST.MEASUREMENTS or kind not in ("run", "applied"):
-                raise ApiError(400, "bad_request", "measurement is one of thd, fr, noise, tvf, tvl, xtalk, zout, wave, imd; kind is run or applied")
+                raise ApiError(400, "bad_request", "measurement is one of thd, fr, noise, tvf, tvl, xtalk, zout, wave, imd, imp; kind is run or applied")
             snap = self._snapshot(meas)
             if not snap:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
@@ -589,7 +589,8 @@ class Controller:
     def _hookup_key(self) -> str:
         w = ST.wiring(self.settings["path"])
         s = self.settings["session"]
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}"
+        jig = f"|rs {float(s.get('rs') or 0):g}" if s["dut"] == "jig" else ""
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}"
 
     def hookup_info(self) -> dict:
         with self.lock:
@@ -614,6 +615,17 @@ class Controller:
             if load > 0:
                 checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, rated for the "
                                  "power these tests reach, and the analyzer's inputs are across the load.")
+            if dut == "jig":
+                part = s["session"]["device"].strip() or "The part"
+                rs = float(s["session"].get("rs") or 0)
+                checks = [
+                    f"{part} is connected from the jig's node to ground, with nothing else connected to it, and it holds no "
+                    "charge: a transformer's amplifier unplugged and its capacitors discharged, a capacitor discharged.",
+                    f"OUT L+ drives the {rs:g} ohm series resistor; its other end is the node. OUT L- and OUT R stay open.",
+                    "IN L+ is at OUT L+, before the resistor, and IN R+ at the node; IN L- and IN R- go to ground (or "
+                    "50 ohm terminators).",
+                    "Nothing connected to the analyzer is above +/-50 V.",
+                ]
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": ST.CEILING_DBV,
                     "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
@@ -658,6 +670,13 @@ class Controller:
                 problem = E._zout.problem(self.settings)
                 if problem:
                     raise ApiError(400, "zout_setup", problem)
+            if meas == "imp":
+                problem = E._imp.problem(self.settings)
+                if problem:
+                    raise ApiError(400, "imp_setup", problem)
+            elif self.settings["session"]["dut"] == "jig":
+                raise ApiError(409, "jig_connected", "The Project page says the impedance jig is connected: only Impedance "
+                                                     "plays into it. Change What's connected first.")
 
     # -- runs and jobs ----------------------------------------------------------------------------------------------------
     def run(self, meas: str) -> dict:
@@ -673,7 +692,8 @@ class Controller:
                 raise ApiError(400, "bad_measurement", f"No measurement {m!r}: " + ", ".join(ST.MEASUREMENTS) + ".")
         bad = [m for m in ms if m not in ST.SEQUENCED]
         if bad:
-            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} stops for a load swap: run it on its own.")
+            why = "stops for a load swap" if bad[0] == "zout" else "needs the impedance jig"
+            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own.")
         return self._start_job("sequence", ms)
 
     def _start_job(self, kind: str, ms: List[str]) -> dict:
@@ -1045,7 +1065,7 @@ class Controller:
             if page == "project":
                 page = "session"                            # the Project page (its old name stays in the API)
             if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal"):
-                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, xtalk, zout, wave, imd, project (or session), analyzer or signal")
+                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, xtalk, zout, wave, imd, imp, project (or session), analyzer or signal")
             if mode not in ("bench", "sequence"):
                 raise ApiError(400, "bad_mode", "mode is bench or sequence")
             if mode != self.view["mode"] and self.live is not None:

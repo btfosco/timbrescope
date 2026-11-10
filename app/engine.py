@@ -1213,9 +1213,11 @@ from . import zout as _zout  # noqa: E402  (they build on the helpers above)
 from . import wave as _wave  # noqa: E402
 from . import imd as _imd  # noqa: E402
 from . import xtalk as _xtalk  # noqa: E402
+from . import imp as _imp  # noqa: E402
 ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
 ACQUIRE["imd"], ANALYSE["imd"] = _imd.acquire, _imd.analyse
 ACQUIRE["xtalk"], ANALYSE["xtalk"] = _xtalk.acquire, _xtalk.analyse
+ACQUIRE["imp"], ANALYSE["imp"] = _imp.acquire, _imp.analyse
 ACQUIRE["wave"], ANALYSE["wave"] = _wave.acquire, _wave.analyse
 
 
