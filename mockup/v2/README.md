@@ -1,7 +1,7 @@
 # Mockup v2, 9 Nov 2026: Audio Precision-style layout
 
 The second mockup, published on the same design canvas as v1
-(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794298880-6124), on the page "v2". v1 stays on its own
+(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794303009-c8bf), on the page "v2". v1 stays on its own
 page, unchanged (`../v1`).
 
 Layout, after the APx500: a navigator on the left (analyzer, signal path, a checklist of measurements); Bench and
@@ -16,7 +16,7 @@ guide, the plain-words explanations, Explain mode and the hookup check carry ove
 |---|---|
 | `MainV2.dc.html` | the artboard (a Design Component page; it renders inside the canvas, which supplies `support.js`) |
 | `canvas.json` | the canvas index with both pages |
-| `mockup_v2_data.json` | the data it loads (uploaded to the canvas as `/_blob/4210fed01614bc665bbf7001cf0ccb70`) |
+| `mockup_v2_data.json` | the data it loads (uploaded to the canvas as `/_blob/e6d9991a0a0071502822b5142e64973c`) |
 | `build_option_data.py` | adds the analysis-option tables and each step's level and ranges to that data, from the raw recordings |
 
 Two channels throughout: every reading has a row per channel, plus channel match and crosstalk; the graphs draw both
@@ -89,3 +89,11 @@ smoothing, the response's reference). Each colour has its own note at the top wi
 weighting menus on the reading tiles follow the same colours. Weighting is blue on Level & distortion and Noise, amber
 on the stepped frequency sweep (that run kept only unweighted readings). Views and markers aren't marked. The
 response's method (log sweep or stepped) is now a next-run setting.
+
+Version 13 (owner's review): the spectrum's markers (Tone, H2 to H5, and the hum lines on Noise & hum) are buttons;
+a click opens a card with the frequency and, per channel, the level in dBc, % and the units in use, the share of THD,
+and what that harmonic or line usually points to. The cursor stays. The stepped frequency sweep is now the hardware
+run of 10 Nov 2026 (captures/2026-11-10_stepped_sweeps): 31 ISO third-octave points 20 Hz to 20 kHz with settling,
+gain, phase (at the measured 46.3036-frame delay), THD, THD+N, SNR and H2 to H5 at every step, so its Phase, SNR and
+harmonic views show real data, with a "Phase at 20 Hz / 20 kHz" tile; Frequency response's stepped method overlays
+those points on Gain and Phase (within 0.0006 dB and 0.02 degrees of the log sweep).

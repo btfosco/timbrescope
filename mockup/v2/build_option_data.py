@@ -7,7 +7,8 @@ settled noise floor (noise_settled.npz, 32k):
   - per weighting (none, A, C): the fundamental's power and harmonics 2..23 (dBc), and the cumulative power of
     everything else (outside +/-10 Hz of the tone) at the grid frequencies, so any band's THD+N, level and SNR are
     differences of two numbers: the mockup works them out as the options change.
-It also copies each stepped-sweep step's level and input and output range from results.json.
+It also copies each level-sweep step's level and ranges from results.json, and takes the stepped frequency sweep
+from the hardware run of 10 Nov 2026 (captures/2026-11-10_stepped_sweeps).
 The script checks itself: the tables reproduce analyse_tone and analyse_noise at the preset bands to 0.01 dB, and the
 Hann columns reproduce the columns already in the data.
 
@@ -184,6 +185,17 @@ def main():
         row["rin"], row["rout"] = src["input_range"], src["output_range"]
         for c in "LR":
             row[c]["level"] = round(src[c]["level_dbv"], 4)
+    # The stepped frequency sweep of 10 Nov 2026 (scripts/stepped_check.py) replaces the 15-step sweep of 9 Nov: 31 ISO
+    # third-octave points 20 Hz - 20 kHz, with phase (at the measured delay, 46.3036 frames), SNR and H2-H5 per step.
+    st = json.load(open(os.path.join(ROOT, "captures", "2026-11-10_stepped_sweeps", "results.json")))
+    rnd = lambda v, k: None if v is None else round(float(v), k)
+    d["tvf"] = [dict(f=round(r["f"], 3), rin=r["input_range"], tries=r["tries"],
+                     **{c: dict(level=rnd(r[c]["level"], 4), gain=rnd(r[c]["gain"], 4), phase=rnd(r[c]["phase_at_46_3036"], 4),
+                                thd=rnd(r[c]["thd"], 2), thdn=rnd(r[c]["thdn"], 2), snr=rnd(r[c]["snr"], 2),
+                                h=[rnd(v, 2) for v in r[c]["h2_h5"]]) for c in "LR"})
+                for r in st["frequency_sweep"]["rows"]]
+    d["times"] = {"stereo": "9 Nov 21:51", "fr": "9 Nov 21:51", "tvl": "9 Nov 21:52", "noise": "9 Nov 21:53",
+                  "unbal": "9 Nov 21:01", "trial": "9 Nov 19:57", "tvf": "10 Nov " + st["started"][11:16]}
     with open(DATA, "w") as f:
         json.dump(d, f, separators=(",", ":"))
     print(f"wrote {DATA}: {os.path.getsize(DATA) / 1024:.0f} KB")
