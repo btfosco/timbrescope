@@ -1,0 +1,234 @@
+"""The QA403 as an instrument, with the safety rules enforced here rather than left to whoever calls it:
+
+- connect and close leave the analyzer as QuantAsylum's application starts it: streaming off, input +42 dBV
+  (attenuator in), output -12 dBV;
+- a tone needs the output armed, and arming is for the caller to do only after the hookup has been confirmed;
+- a tone above the ceiling (0 dBV unless armed higher) is refused, whatever its shape;
+- after any error during a tone the output is flushed with silence where possible and disarmed;
+- a change from an attenuated input range (+24 dBV and up) straight to 0 dBV goes through +6 dBV, which avoids the
+  burst the analyzer produces about a second after that change (docs/protocol.md).
+
+Nothing here knows about high voltage: the +/-50 V rule and the HVIF jig stay manual."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import Optional
+
+import numpy as np
+
+from . import protocol as P
+from . import signals
+from .errors import AboveCeiling, NotArmed, NotConnected, QA403Error, Unplugged
+from .transport import DeviceInfo, Transport, UsbTransport
+
+REST_INPUT_DBV = 42
+REST_OUTPUT_DBV = -12
+OUTPUT_MARGIN_DB = 0.5          # a tone's peak stays at least this far below the output range's full-scale peak
+OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the input clipped
+
+
+@dataclass
+class Recording:
+    left: np.ndarray             # IN L, volts, the analysed block only
+    right: np.ndarray            # IN R
+    fs: int
+    input_range: int
+    output_range: Optional[int]  # None when the outputs were silent
+    tone_hz: Optional[float]     # the bin-centred frequency actually played
+    tone_dbv: Optional[float]
+    seconds: float
+    overloaded: bool
+    adc_peak_fraction: float
+
+
+class QA403:
+    """One analyzer. Use as a context manager so it is always left at rest:
+
+        with QA403() as qa:
+            quiet = qa.record(32768)                        # outputs silent: no arming needed
+            qa.arm(0.0)                                     # only after the hookup is confirmed
+            rec = qa.record(131072, tone_hz=1000, tone_dbv=0.0)
+    """
+
+    def __init__(self, transport: Optional[Transport] = None, *, sample_rate: int = 48000,
+                 settle_s: float = 0.3, via6_s: Optional[float] = 0.05):
+        self.transport = transport if transport is not None else UsbTransport()
+        P.sample_rate_index(sample_rate)
+        self.sample_rate = sample_rate
+        self.settle_s = settle_s              # wait after an input-range change before recording
+        self.via6_s = via6_s                  # dwell at +6 dBV on the way from an attenuated range to 0; None: direct
+        self.ceiling_dbv: Optional[float] = None
+        self.connected = False
+        self.info: Optional[DeviceInfo] = None
+        self.calibration: Optional[P.Calibration] = None
+        self.input_range = REST_INPUT_DBV
+        self.output_range = REST_OUTPUT_DBV
+        self._input_changed_at = 0.0
+
+    # -- connection -------------------------------------------------------------------------------------------------
+    def connect(self) -> DeviceInfo:
+        info = self.transport.open()
+        try:
+            self._rest()
+            self.transport.write_register(P.REG_SAMPLE_RATE, P.sample_rate_index(self.sample_rate))
+            time.sleep(0.05)                  # ASIO401: let the hardware settle before the next register write
+            self.transport.write_register(P.REG_CAL_PAGE, P.CAL_PAGE_SELECT)
+            words = [self.transport.read_register(P.REG_CAL_DATA) for _ in range(P.CAL_PAGE_WORDS)]
+            self.calibration = P.decode_calibration(b"".join(int(w).to_bytes(4, "little") for w in words))
+        except Exception:
+            self.transport.close()
+            raise
+        self.info, self.connected = info, True
+        self._input_changed_at = time.monotonic()
+        return info
+
+    def close(self) -> None:
+        """Back to rest and let go of the analyzer. Safe to call twice, and after an unplug."""
+        self.ceiling_dbv = None
+        if not self.connected:
+            return
+        self.connected = False
+        try:
+            self._rest()
+        except QA403Error:
+            pass
+        finally:
+            self.transport.close()
+
+    def __enter__(self) -> "QA403":
+        if not self.connected:
+            self.connect()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    def _rest(self) -> None:
+        self.transport.write_register(P.REG_STREAM, P.STREAM_STOP)
+        self.transport.write_register(P.REG_OUTPUT_RANGE, P.output_range_index(REST_OUTPUT_DBV))
+        self.transport.write_register(P.REG_INPUT_RANGE, P.input_range_index(REST_INPUT_DBV))
+        self.output_range, self.input_range = REST_OUTPUT_DBV, REST_INPUT_DBV
+
+    def _need(self) -> None:
+        if not self.connected:
+            raise NotConnected("Connect to the analyzer first.")
+
+    # -- ranges -----------------------------------------------------------------------------------------------------
+    def set_input_range(self, dbv: int) -> None:
+        self._need()
+        index = P.input_range_index(dbv)
+        if dbv == self.input_range:
+            return
+        if dbv == 0 and self.input_range >= P.ATTENUATOR_FROM_DBV and self.via6_s is not None:
+            self.transport.write_register(P.REG_INPUT_RANGE, P.input_range_index(6))
+            time.sleep(self.via6_s)
+        self.transport.write_register(P.REG_INPUT_RANGE, index)
+        self.input_range = dbv
+        self._input_changed_at = time.monotonic()
+
+    @property
+    def attenuator_in(self) -> bool:
+        return self.input_range >= P.ATTENUATOR_FROM_DBV
+
+    def _set_output_range(self, dbv: int) -> None:
+        if dbv != self.output_range:
+            self.transport.write_register(P.REG_OUTPUT_RANGE, P.output_range_index(dbv))
+            self.output_range = dbv
+
+    @staticmethod
+    def output_range_for(peak_volts: float) -> int:
+        """The smallest output range whose full-scale peak clears the tone's peak by OUTPUT_MARGIN_DB."""
+        for rng in P.OUTPUT_RANGES_DBV:
+            if peak_volts <= np.sqrt(2) * 10 ** ((rng - OUTPUT_MARGIN_DB) / 20):
+                return rng
+        raise AboveCeiling(f"a {peak_volts:.2f} V peak is beyond the analyzer's largest output range")
+
+    # -- arming -----------------------------------------------------------------------------------------------------
+    def arm(self, ceiling_dbv: float = 0.0) -> None:
+        """Allow tones up to `ceiling_dbv` (RMS of a sine). Call only after the hookup has been confirmed."""
+        self._need()
+        self.ceiling_dbv = float(ceiling_dbv)
+
+    def disarm(self) -> None:
+        self.ceiling_dbv = None
+
+    @property
+    def armed(self) -> bool:
+        return self.ceiling_dbv is not None
+
+    def _check_ceiling(self, out: np.ndarray) -> None:
+        if self.ceiling_dbv is None:
+            raise NotArmed("The output isn't armed. Confirm the hookup, then arm it.")
+        limit = np.sqrt(2) * 10 ** (self.ceiling_dbv / 20)   # the peak of a sine at the ceiling
+        peak = float(np.abs(out).max(initial=0.0))
+        if peak > limit * (1 + 1e-9):
+            raise AboveCeiling(f"the output would peak at {peak:.3f} V, above the {self.ceiling_dbv:+.1f} dBV ceiling "
+                               f"({limit:.3f} V peak)")
+
+    # -- acquisition ------------------------------------------------------------------------------------------------
+    def record(self, n: int, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
+               channels: str = "L") -> Recording:
+        """Record an n-frame block from both inputs, with the outputs silent or playing a tone on `channels`
+        ("L", "R" or "LR"). n is a multiple of 2048 frames (any power of two from 2048 up)."""
+        self._need()
+        if n < P.CHUNK_FRAMES or n % P.CHUNK_FRAMES:
+            raise ValueError(f"block length {n} must be a multiple of {P.CHUNK_FRAMES} frames")
+        fs = self.sample_rate
+        lead = signals.lead_frames(fs)
+        if tone_hz is None:
+            out_l = out_r = signals.silence(fs, n)
+            freq = None
+        else:
+            if tone_dbv is None:
+                raise ValueError("a tone needs a level (tone_dbv)")
+            if channels not in ("L", "R", "LR"):
+                raise ValueError("channels is 'L', 'R' or 'LR'")
+            wave, freq = signals.tone(tone_hz, tone_dbv, fs, n)
+            silent = np.zeros_like(wave)
+            out_l = wave if "L" in channels else silent
+            out_r = wave if "R" in channels else silent
+            self._check_ceiling(np.concatenate([out_l, out_r]))
+            self._set_output_range(self.output_range_for(float(np.abs(wave).max())))
+        wait = self.settle_s - (time.monotonic() - self._input_changed_at)
+        if wait > 0:
+            time.sleep(wait)
+        cal = self.calibration
+        dac_r_db, dac_l_db = cal.dac_db[self.output_range]          # slot 0 (OUT R) takes the 'left' factor
+        data_out = P.interleave_out(P.volts_to_dac(out_l, self.output_range, dac_l_db),
+                                    P.volts_to_dac(out_r, self.output_range, dac_r_db))
+        t0 = time.monotonic()
+        try:
+            data_in = self.transport.stream(data_out)
+        except QA403Error:
+            if tone_hz is not None:
+                self._after_failed_tone()
+            raise
+        seconds = time.monotonic() - t0
+        raw_l, raw_r = P.deinterleave_in(data_in)
+        peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
+        adc_l_db, adc_r_db = cal.adc_db[self.input_range]
+        left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[lead:lead + n]
+        right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[lead:lead + n]
+        return Recording(left, right, fs, self.input_range, self.output_range if tone_hz is not None else None,
+                         freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak)
+
+    def _after_failed_tone(self) -> None:
+        """Something went wrong while a tone played: disarm, and push a short silent block so the outputs end at zero
+        whatever sample they stopped on. Best effort: after an unplug there is nothing to talk to."""
+        self.ceiling_dbv = None
+        try:
+            self.transport.stream(bytes(P.CHUNK_BYTES))
+        except QA403Error:
+            pass
+        except Exception:
+            pass
+
+    def unplugged(self) -> None:
+        """For the app: mark the connection lost after an Unplugged error."""
+        self.connected = False
+        self.ceiling_dbv = None
+        try:
+            self.transport.close()
+        except Exception:
+            pass
