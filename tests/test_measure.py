@@ -1,0 +1,74 @@
+import numpy as np
+import pytest
+
+from qa403 import measure as M
+
+FS = 48000
+
+
+def sine(f, dbv, n, phase=0.3):
+    return np.sqrt(2) * 10 ** (dbv / 20) * np.sin(2 * np.pi * f * np.arange(n) / FS + phase)
+
+
+def centred(f, n):
+    return round(f / (FS / n)) * FS / n
+
+
+def test_level_of_a_bin_centred_tone():
+    n = 32768
+    f = centred(1000, n)
+    r = M.analyse_tone(sine(f, -6.0, n), FS, f)
+    assert r.level_dbv == pytest.approx(-6.0, abs=0.001)
+    assert r.peak_dbv == pytest.approx(-6.0, abs=0.001)
+    assert r.freq_hz == pytest.approx(f)
+
+
+def test_flat_top_reads_an_off_bin_tone():
+    n = 32768
+    f = centred(1000, n) + 0.4 * FS / n
+    s = M.spectrum(sine(f, 0.0, n), FS, "flattop")
+    assert M.dbv(float(s.amp.max())) == pytest.approx(0.0, abs=0.02)
+
+
+@pytest.mark.parametrize("win", ["hann", "flattop", "rect"])
+def test_thd_of_known_harmonics(win):
+    n = 65536
+    f = centred(1000, n)
+    x = sine(f, 0.0, n) + sine(2 * f, -80, n, 1.1) + sine(3 * f, -90, n, 2.0)
+    r = M.analyse_tone(x, FS, f, window_name=win)
+    expected = 10 * np.log10(1e-8 + 1e-9)
+    assert r.thd_db == pytest.approx(expected, abs=0.05)
+    h = dict(r.harmonics_dbc)
+    assert h[2] == pytest.approx(-80, abs=0.05) and h[3] == pytest.approx(-90, abs=0.05)
+    assert r.thd_pct == pytest.approx(100 * 10 ** (expected / 20), rel=0.01)
+
+
+def test_thdn_and_snr_with_known_noise():
+    n = 131072
+    f = centred(1000, n)
+    rng = np.random.default_rng(0)
+    x = sine(f, 0.0, n) + rng.normal(0, 10 ** (-100 / 20), n)     # white, -100 dBV over 0-24 kHz
+    r = M.analyse_tone(x, FS, f)
+    in_band = -100 + 10 * np.log10(19980 / 24000)
+    assert r.level_dbv == pytest.approx(0.0, abs=0.01)
+    assert r.thdn_db == pytest.approx(in_band, abs=0.2)
+    assert r.snr_db == pytest.approx(-in_band, abs=0.2)
+
+
+def test_a_weighting_reference_values():
+    g = 10 * np.log10(M.a_weighting(np.array([100.0, 1000.0, 10000.0])))
+    assert g[0] == pytest.approx(-19.1, abs=0.1)
+    assert g[1] == pytest.approx(0.0, abs=0.05)
+    assert g[2] == pytest.approx(-2.5, abs=0.1)
+
+
+def test_noise_analysis_finds_dc_and_a_hum_line():
+    n = 32768
+    rng = np.random.default_rng(1)
+    x = rng.normal(0, 1e-6, n) + sine(centred(60, n), -130, n) + 0.009
+    r = M.analyse_noise(x, FS)
+    assert r.dc_v == pytest.approx(0.009, abs=1e-5)
+    line = r.lines[0]
+    assert line.freq_hz == 60 and line.level_dbv == pytest.approx(-130, abs=0.5)
+    assert line.above_noise_db > 10
+    assert r.a_weighted_dbv < r.rms_dbv                       # white noise: A-weighting cuts the top octave
