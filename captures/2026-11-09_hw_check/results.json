@@ -1,0 +1,64 @@
+{
+ "started": "2026-11-09 20:42:08",
+ "device": {
+  "manufacturer": "QUANTASYLUM",
+  "product": "QA403 Audio Analyzer",
+  "serial": "1234_ABCD",
+  "configuration_before": 1
+ },
+ "readback": {
+  "after_connect": {
+   "input range": 7,
+   "output range": 0,
+   "streaming": 0,
+   "sample rate": 0
+  },
+  "input_after_set_6": 1
+ },
+ "floors": {
+  "0": {
+   "left": -105.47565044807662,
+   "right": -116.54399813448688,
+   "right_a": -118.82150062106639,
+   "dc_left": -0.0008586321425577941,
+   "dc_right": 0.006850798975509114,
+   "seconds": 0.8282035000000001
+  },
+  "6": {
+   "left": -107.63441809951979,
+   "right": -112.8541076538639,
+   "right_a": -114.95401430321714,
+   "dc_left": -0.0012907359878480068,
+   "dc_right": 0.008834299584086918,
+   "seconds": 0.8276927089999997
+  },
+  "42": {
+   "left": -76.83938955721855,
+   "right": -77.11492532869806,
+   "right_a": -79.10845811402973,
+   "dc_left": 0.006265456064315757,
+   "dc_right": -0.005012474826199478,
+   "seconds": 0.8290138750000002
+  }
+ },
+ "verdicts": [
+  [
+   "floor R, +0 dBV range vs application -116.8",
+   "-116.8 +/-1.5",
+   "-116.5",
+   "pass"
+  ],
+  [
+   "floor R, +6 dBV range vs application -113.2",
+   "-113.2 +/-1.5",
+   "-112.9",
+   "pass"
+  ],
+  [
+   "floor R, +42 dBV range vs application -77.3",
+   "-77.3 +/-1.5",
+   "-77.1",
+   "pass"
+  ]
+ ]
+}

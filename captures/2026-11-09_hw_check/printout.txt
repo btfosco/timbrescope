@@ -1,0 +1,34 @@
+
+2026-11-09 20:41:10  qa403 hardware check (silent part only)
+  QUANTASYLUM QA403 Audio Analyzer, serial 1234_ABCD; configuration before open: 1
+
+== register read-back (published registers, documented read)
+  after connect (wrote input 7, output 0, streaming 0, rate 0): {'input range': 7, 'output range': 0, 'streaming': 0, 'sample rate': 0}
+  after setting the input to +6 dBV (index 1): input range reads 1
+
+== noise floors, outputs silent (IN R terminated)
+  input +0 dBV: R -58.2 dBV (-58.6 A), L -62.4 dBV; DC R +0.48 mV; 0.83 s
+  [FAIL] floor R, +0 dBV range vs application -116.8: -58.2 (expected -116.8 +/-1.5)
+  input +6 dBV: R -113.0 dBV (-115.1 A), L -111.5 dBV; DC R +7.05 mV; 0.83 s
+  [pass] floor R, +6 dBV range vs application -113.2: -113.0 (expected -113.2 +/-1.5)
+  input +42 dBV: R -77.1 dBV (-79.1 A), L -76.8 dBV; DC R -5.27 mV; 0.83 s
+  [pass] floor R, +42 dBV range vs application -77.3: -77.1 (expected -77.3 +/-1.5)
+
+analyzer at rest (input +42 dBV, output -12 dBV, streaming off); saved to captures/2026-11-09_hw_check/
+
+2026-11-09 20:42:08  qa403 hardware check (silent part only)
+  QUANTASYLUM QA403 Audio Analyzer, serial 1234_ABCD; configuration before open: 1
+
+== register read-back (published registers, documented read)
+  after connect (wrote input 7, output 0, streaming 0, rate 0): {'input range': 7, 'output range': 0, 'streaming': 0, 'sample rate': 0}
+  after setting the input to +6 dBV (index 1): input range reads 1
+
+== noise floors, outputs silent (IN R terminated)
+  input +0 dBV: R -116.5 dBV (-118.8 A), L -105.5 dBV; DC R +6.85 mV; 0.83 s
+  [pass] floor R, +0 dBV range vs application -116.8: -116.5 (expected -116.8 +/-1.5)
+  input +6 dBV: R -112.9 dBV (-115.0 A), L -107.6 dBV; DC R +8.83 mV; 0.83 s
+  [pass] floor R, +6 dBV range vs application -113.2: -112.9 (expected -113.2 +/-1.5)
+  input +42 dBV: R -77.1 dBV (-79.1 A), L -76.8 dBV; DC R -5.01 mV; 0.83 s
+  [pass] floor R, +42 dBV range vs application -77.3: -77.1 (expected -77.3 +/-1.5)
+
+analyzer at rest (input +42 dBV, output -12 dBV, streaming off); saved to captures/2026-11-09_hw_check/
