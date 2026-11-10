@@ -36,7 +36,8 @@ class FakeAnalyzer(Transport):
         self.unplug_after_streams: Optional[int] = None
         self.is_open = False
         self._cal_word = 0
-        self._risky_switch_at: Optional[float] = None   # time of an attenuated -> 0 dBV change, for the burst
+        self._risky_switch_at: Optional[float] = None   # time of a too-quick change into 0 dBV, for the burst
+        self._attenuator_out_at = -1e9
 
     # -- the Transport interface ------------------------------------------------------------------------------------
     def open(self) -> DeviceInfo:
@@ -58,9 +59,14 @@ class FakeAnalyzer(Transport):
         self._check()
         P.pack_write(reg, value)                    # refuses unpublished registers, as the real transport does
         if reg == P.REG_INPUT_RANGE:
-            before = self.registers.get(reg, 7)
-            if value == 0 and P.INPUT_RANGES_DBV[before] >= P.ATTENUATOR_FROM_DBV:
-                self._risky_switch_at = time.monotonic()
+            now = time.monotonic()
+            was_in = P.INPUT_RANGES_DBV[self.registers.get(reg, 7)] >= P.ATTENUATOR_FROM_DBV
+            if was_in and P.INPUT_RANGES_DBV[value] < P.ATTENUATOR_FROM_DBV:
+                self._attenuator_out_at = now
+            # Seen on the bench: into 0 dBV from an attenuated range, or within ~1 ms of the attenuator coming out
+            # (+42 -> +6 -> 0), gives the burst; 50 ms at +6 first does not.
+            if value == 0 and (was_in or now - self._attenuator_out_at < 0.04):
+                self._risky_switch_at = now
             elif value != 0:
                 self._risky_switch_at = None
         if reg == P.REG_CAL_PAGE:

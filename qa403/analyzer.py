@@ -5,8 +5,9 @@
 - a tone needs the output armed, and arming is for the caller to do only after the hookup has been confirmed;
 - a tone above the ceiling (0 dBV unless armed higher) is refused, whatever its shape;
 - after any error during a tone the output is flushed with silence where possible and disarmed;
-- a change from an attenuated input range (+24 dBV and up) straight to 0 dBV goes through +6 dBV, which avoids the
-  burst the analyzer produces about a second after that change (docs/protocol.md).
+- the input never reaches 0 dBV within VIA6_S of the attenuator coming out: from an attenuated range (+24 dBV and up)
+  it goes through +6 dBV and waits there, and from a lower range it waits out what is left. Otherwise the analyzer
+  produces a burst on both inputs about a second later (docs/protocol.md).
 
 Nothing here knows about high voltage: the +/-50 V rule and the HVIF jig stay manual."""
 from __future__ import annotations
@@ -52,12 +53,12 @@ class QA403:
     """
 
     def __init__(self, transport: Optional[Transport] = None, *, sample_rate: int = 48000,
-                 settle_s: float = 0.3, via6_s: Optional[float] = 0.05):
+                 settle_s: float = 0.3, via6_s: Optional[float] = 0.1):
         self.transport = transport if transport is not None else UsbTransport()
         P.sample_rate_index(sample_rate)
         self.sample_rate = sample_rate
         self.settle_s = settle_s              # wait after an input-range change before recording
-        self.via6_s = via6_s                  # dwell at +6 dBV on the way from an attenuated range to 0; None: direct
+        self.via6_s = via6_s                  # minimum time between the attenuator coming out and 0 dBV; None: no wait
         self.ceiling_dbv: Optional[float] = None
         self.connected = False
         self.info: Optional[DeviceInfo] = None
@@ -65,14 +66,21 @@ class QA403:
         self.input_range = REST_INPUT_DBV
         self.output_range = REST_OUTPUT_DBV
         self._input_changed_at = 0.0
+        self._attenuator_out_at = -1e9        # when the input last left an attenuated range
+        self.rate_written = False
 
     # -- connection -------------------------------------------------------------------------------------------------
     def connect(self) -> DeviceInfo:
         info = self.transport.open()
         try:
             self._rest()
-            self.transport.write_register(P.REG_SAMPLE_RATE, P.sample_rate_index(self.sample_rate))
-            time.sleep(0.05)                  # ASIO401: let the hardware settle before the next register write
+            # The registers read back what was last written (tested 9 Nov 2026), so the rate is written only when it
+            # changes: writing it resets the converters, which clicks the outputs.
+            rate = P.sample_rate_index(self.sample_rate)
+            self.rate_written = self.transport.read_register(P.REG_SAMPLE_RATE) != rate
+            if self.rate_written:
+                self.transport.write_register(P.REG_SAMPLE_RATE, rate)
+                time.sleep(0.05)              # ASIO401: let the hardware settle before the next register write
             self.transport.write_register(P.REG_CAL_PAGE, P.CAL_PAGE_SELECT)
             words = [self.transport.read_register(P.REG_CAL_DATA) for _ in range(P.CAL_PAGE_WORDS)]
             self.calibration = P.decode_calibration(b"".join(int(w).to_bytes(4, "little") for w in words))
@@ -120,12 +128,21 @@ class QA403:
         index = P.input_range_index(dbv)
         if dbv == self.input_range:
             return
-        if dbv == 0 and self.input_range >= P.ATTENUATOR_FROM_DBV and self.via6_s is not None:
-            self.transport.write_register(P.REG_INPUT_RANGE, P.input_range_index(6))
-            time.sleep(self.via6_s)
-        self.transport.write_register(P.REG_INPUT_RANGE, index)
-        self.input_range = dbv
+        if dbv == 0 and self.via6_s is not None:
+            if self.attenuator_in:
+                self._write_input(6)
+            wait = self.via6_s - (time.monotonic() - self._attenuator_out_at)
+            if wait > 0:
+                time.sleep(wait)
+        self._write_input(dbv)
         self._input_changed_at = time.monotonic()
+
+    def _write_input(self, dbv: int) -> None:
+        was_in = self.attenuator_in
+        self.transport.write_register(P.REG_INPUT_RANGE, P.input_range_index(dbv))
+        self.input_range = dbv
+        if was_in and not self.attenuator_in:
+            self._attenuator_out_at = time.monotonic()
 
     @property
     def attenuator_in(self) -> bool:

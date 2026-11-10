@@ -21,7 +21,7 @@ def input_writes(fake):
 def test_connect_starts_at_rest_and_reads_calibration():
     qa, fake = connected()
     assert fake.writes[:3] == [(8, 0), (6, 0), (5, 7)]          # streaming off, output -12, input +42
-    assert (9, 0) in fake.writes                                # 48 kHz
+    assert not any(r == 9 for r, _ in fake.writes)             # already at 48 kHz: the rate isn't rewritten
     assert qa.calibration.adc_db[0][0] == pytest.approx(9.6, abs=1e-5)
     assert qa.input_range == 42 and qa.attenuator_in
 
@@ -135,6 +135,23 @@ def test_switching_straight_to_zero_gives_the_burst_the_routing_avoids():
     assert analyse_noise(rec.right, rec.fs).rms_dbv > -60
 
 
+def test_zero_right_after_the_attenuator_comes_out_waits_first():
+    qa, fake = connected()                                      # at rest: +42 dBV
+    qa.set_input_range(6)                                       # the attenuator comes out ...
+    qa.set_input_range(0)                                       # ... and 0 dBV is asked for straight away
+    assert input_writes(fake)[-2:] == [1, 0]
+    rec = qa.record(65536)
+    assert analyse_noise(rec.right, rec.fs).rms_dbv == pytest.approx(-116.7, abs=1.0)
+
+
+def test_without_the_wait_the_quick_change_bursts():
+    qa, fake = connected(via6_s=None)
+    qa.set_input_range(6)
+    qa.set_input_range(0)
+    rec = qa.record(65536)
+    assert analyse_noise(rec.right, rec.fs).rms_dbv > -60
+
+
 def test_low_ranges_switch_to_zero_directly():
     qa, fake = connected()
     qa.set_input_range(18)
@@ -162,7 +179,7 @@ def test_block_lengths():
 
 def test_96k():
     qa, fake = connected(sample_rate=96000)
-    assert (9, 1) in fake.writes
+    assert (9, 1) in fake.writes and qa.rate_written
     qa.set_input_range(6)
     qa.arm(0.0)
     rec = qa.record(65536, tone_hz=1000, tone_dbv=-3.0)
