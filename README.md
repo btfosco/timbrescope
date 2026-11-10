@@ -1,0 +1,46 @@
+# mac-qa403
+
+A Mac app for the QuantAsylum QA403 audio analyzer. It talks to the analyzer directly over USB — no Windows, no
+virtual machine, no QA40x application — and aims to look and work like a professional instrument while explaining
+each measurement to someone who is new to it.
+
+**Status:** planning and first code. A trial on 9 Nov 2026 (tube-bench `scripts/qa403_usb_trial.py`) showed the Mac
+reading the QA403 directly agrees with QuantAsylum's application on a loopback cable: level within 0.011 dB, THD+N
+within 0.1 dB, noise floors within 0.4 dB. The plan and progress are in issue #1.
+
+## How it fits together
+
+| Part | What it is |
+|---|---|
+| `qa403/` | Python package: the USB driver (registers, calibration, streaming), the safety layer (output ceiling, hookup confirmation, resting state) and the measurement engine (RMS, THD, THD+N, SNR, frequency response), checked against QuantAsylum's application |
+| `app/` | the Mac app: a native window with a web-technology interface and fast high-resolution plots, on top of the engine |
+| `mockup/` | clickable design mockup of the main window |
+| `docs/protocol.md` | everything known about the analyzer's USB interface, with sources |
+| `tests/` | tests against a simulated analyzer, so most of the code can be checked without hardware |
+
+[tube-bench](https://github.com/btfosco/tube-bench) (bench automation for the tube projects) will use the `qa403`
+package for its measurement scripts.
+
+## Safety
+
+- Outputs are silent on connect, on close and after any error. The analyzer is left the way QuantAsylum's application
+  starts it: input range +42 dBV (attenuator in), output range −12 dBV, streaming off.
+- Output level has a ceiling (0 dBV unless a higher one is asked for explicitly).
+- A tone plays only after the user has confirmed the hookup.
+- The driver writes only registers QuantAsylum has published. (The analyzer has a firmware-update mode under another
+  USB identity; nothing here should ever get near it.)
+- Nothing here checks for high voltage. The ±50 V rule and the HVIF jig procedures in tube-bench stay manual.
+
+## Requirements
+
+macOS (tested on Apple silicon), Homebrew `libusb` (`brew install libusb`), Python 3.9 or later, then
+`python3 -m pip install -e .` in this folder. Only one program can hold the analyzer at a time: if Parallels has it,
+untick the QA403 under Devices → USB & Bluetooth first.
+
+## Credits
+
+The USB protocol is QuantAsylum's, as published in [PyQa40x](https://github.com/QuantAsylum/PyQa40x) (MIT License,
+Copyright (c) 2026 QuantAsylum) and their [QA40x_BareMetal](https://github.com/QuantAsylum/QA40x_BareMetal) example;
+see `NOTICE.md`. Observations from [ASIO401](https://github.com/dechamps/ASIO401) are cited where used.
+
+Not affiliated with or endorsed by QuantAsylum.

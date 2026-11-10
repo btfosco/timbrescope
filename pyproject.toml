@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mac-qa403"
+version = "0.0.1"
+description = "Direct USB driver and measurement engine for the QuantAsylum QA403, for macOS"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.26", "libusb1>=3.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["qa403"]
