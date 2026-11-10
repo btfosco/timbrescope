@@ -115,13 +115,14 @@ def a_weighting(f: np.ndarray) -> np.ndarray:
 
 @dataclass
 class ToneResult:
-    level_dbv: float                       # RMS over the band
+    level_dbv: float                       # RMS over the band, with the whole fundamental even at a band edge
     peak_dbv: float                        # the strongest bin, as a tone level
     freq_hz: float
     thd_db: float
     thdn_db: float
     snr_db: float
     harmonics_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, dBc), 2 .. up to the band edge
+    fundamental_dbv: float = float("nan")  # the fundamental alone (its main lobe): what a gain or response reading uses
 
     @property
     def thd_pct(self) -> float:
@@ -150,7 +151,6 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         s = Spectrum(s.f, s.amp * np.sqrt(g), s.pwr * g, s.fs, s.window)
     lobe = _LOBE[window_name]
     band = (s.f >= lo) & (s.f <= hi)
-    total = float(s.pwr[band].sum())
     ipk = np.flatnonzero(band)[np.argmax(s.amp[band])]
     k0 = int(round(f0 / s.bin_hz))
     k0 = k0 - (lobe + 1) + int(np.argmax(s.amp[k0 - lobe - 1:k0 + lobe + 2]))
@@ -164,12 +164,15 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     harmonics = [(h, lobe_power(h * k0)) for h in orders]
     ph = sum(p for _, p in harmonics)
     half = max(10.0, (lobe + 1) * s.bin_hz)
-    notch = band & (np.abs(s.f - s.f[k0]) <= half)
+    # The band filters limit the noise, not the tone: the fundamental counts in full even when its lobe crosses a band
+    # edge (a 20.5 Hz tone read with a 20 Hz edge lost two Hann bins, 0.8 dB, before this).
+    notch = (np.abs(s.f - s.f[k0]) <= half) & (s.f > 0)
     pn = float(s.pwr[notch].sum())
-    return ToneResult(level_dbv=db_power(total), peak_dbv=dbv(float(s.amp[ipk])), freq_hz=float(s.f[ipk]),
-                      thd_db=db_power(ph / p1), thdn_db=db_power((total - pn) / pn),
-                      snr_db=db_power(pn / max(total - pn - ph, 1e-30)),
-                      harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics])
+    rest = float(s.pwr[band & ~notch].sum())
+    return ToneResult(level_dbv=db_power(pn + rest), peak_dbv=dbv(float(s.amp[ipk])), freq_hz=float(s.f[ipk]),
+                      thd_db=db_power(ph / p1), thdn_db=db_power(rest / pn),
+                      snr_db=db_power(pn / max(rest - ph, 1e-30)),
+                      harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1))
 
 
 @dataclass

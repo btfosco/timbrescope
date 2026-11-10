@@ -146,3 +146,14 @@ def test_synchronous_averaging_lowers_the_noise_and_power_averaging_does_not():
     assert pw.snr_db == pytest.approx(one.snr_db, abs=0.5)
     assert sy.snr_db == pytest.approx(one.snr_db + 10 * np.log10(k), abs=0.6)
     assert sy.level_dbv == pytest.approx(-20.0, abs=0.05)
+
+
+@pytest.mark.parametrize("f_set, lo, hi", [(20.5, 20.0, 20000.0), (19990.0, 20.0, 20000.0), (22.3, 22.0, 22000.0)])
+def test_a_tone_at_a_band_edge_still_reads_its_full_level(f_set, lo, hi):
+    n = 32768
+    f = centred(f_set, n)
+    r = M.analyse_tone(sine(f, -3.0, n) + sine(2 * f, -103, n), FS, f, lo=lo, hi=hi)
+    assert r.level_dbv == pytest.approx(-3.0, abs=0.005)
+    assert r.fundamental_dbv == pytest.approx(-3.0, abs=0.005)
+    if 2 * f <= hi:
+        assert dict(r.harmonics_dbc)[2] == pytest.approx(-100, abs=0.1)
