@@ -1,0 +1,340 @@
+"""Every setting the app has, in one schema: type, allowed values, default, unit, label, help topic, and what a change
+does. `kind` says what happens when a setting changes after a run:
+
+  run       the change needs a new acquisition: the run on show can't reflect it ("Next run", amber)
+  analysis  the change is worked out again from the run's stored recordings at once ("Applied", blue)
+  view      what is shown, not what is measured (not marked)
+  label     describes the session; never marked
+
+`relevant` says when a setting matters at all (Frequency only for a sine, Points only for a stepped response ...);
+a setting that doesn't matter is never marked. The API publishes the schema (GET /api/v1/schema)."""
+from __future__ import annotations
+
+import copy
+import math
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+CEILING_DBV = 0.0
+RANGES = (0, 6, 12, 18, 24, 30, 36, 42)
+FFT_ALL = (1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576)
+FFT_STEP = (8192, 16384, 32768, 65536, 131072)
+FR_LEN = (65536, 131072, 262144, 524288, 1048576)
+WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top")
+WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming", "Hann": "hann",
+               "Blackman-Harris": "blackmanharris", "Flat top": "flattop"}
+BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
+WEIGHTS = ("None", "A", "C")
+AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl")
+TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
+          "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep"}
+
+
+class SettingsError(ValueError):
+    def __init__(self, group: str, key: str, message: str):
+        super().__init__(f"{group}.{key}: {message}")
+        self.group, self.key, self.message = group, key, message
+
+
+@dataclass(frozen=True)
+class Field:
+    kind: str
+    type: str                       # enum | number | text | bool
+    default: Any
+    label: str
+    topic: str = ""
+    choices: Tuple = ()
+    lo: Optional[float] = None
+    hi: Optional[float] = None
+    unit: str = ""
+    relevant: Optional[Callable[[dict], bool]] = field(default=None, compare=False)
+
+    def public(self) -> dict:
+        d = {"kind": self.kind, "type": self.type, "default": self.default, "label": self.label, "topic": self.topic,
+             "unit": self.unit}
+        if self.choices:
+            d["choices"] = list(self.choices)
+        if self.lo is not None:
+            d["min"] = self.lo
+        if self.hi is not None:
+            d["max"] = self.hi
+        d["conditional"] = self.relevant is not None
+        return d
+
+
+def E(kind, default, label, choices, topic="", unit="", relevant=None):
+    return Field(kind, "enum", default, label, topic, tuple(choices), unit=unit, relevant=relevant)
+
+
+def N(kind, default, label, lo=None, hi=None, unit="", topic="", relevant=None):
+    return Field(kind, "number", default, label, topic, lo=lo, hi=hi, unit=unit, relevant=relevant)
+
+
+def T(default, label, topic=""):
+    return Field("label", "text", default, label, topic)
+
+
+def B(kind, default, label, topic=""):
+    return Field(kind, "bool", default, label, topic)
+
+
+custom = lambda g: g["band"] == "Custom"          # noqa: E731
+
+SCHEMA: Dict[str, Dict[str, Field]] = {
+    "session": {
+        "name": T("Bench session", "Name", "session_name"),
+        "dut": E("label", "none", "What's connected", ("none", "device"), "session_dut"),
+        "device": T("", "Device", "session_device"),
+        "model": T("", "Model or build", "session_model"),
+        "serial": T("", "Serial", "session_serial"),
+        "tubes": T("", "Tubes fitted", "session_tubes"),
+        "operator": T("", "Operator", "session_operator"),
+        "notes": T("", "Notes", "session_notes"),
+    },
+    "path": {
+        "mode": E("run", "Balanced", "Wiring, both ends", ("Unbalanced", "Balanced", "Mixed"), "wiring"),
+        "out": E("run", "Balanced", "Outputs wired", ("Unbalanced", "Balanced"), "wiring", relevant=lambda g: g["mode"] == "Mixed"),
+        "in": E("run", "Balanced", "Inputs wired", ("Unbalanced", "Balanced"), "measures", relevant=lambda g: g["mode"] == "Mixed"),
+        "chan": E("run", "Both", "Channels that play", ("Left", "Right", "Both"), "channels"),
+    },
+    "analyzer": {
+        "rate": E("run", 48000, "Sample rate", (48000, 96000, 192000), "rate", "Hz"),
+        "demo": E("label", False, "Demo mode", (False, True), "demo"),
+        "idle": E("view", "Off", "Generator between runs", ("Off", "Keep playing"), "idle"),
+        "settle": E("run", 0.3, "Wait after a range change", (0.1, 0.3, 1.0, 2.0), "settle", "s"),
+    },
+    "thd": {
+        "wave": E("run", "Sine", "Signal", ("Sine", "Off: listen only"), "gen_signal"),
+        "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "gen_freq", relevant=lambda g: g["wave"] == "Sine"),
+        "round": E("run", "On", "Round to the FFT", ("On", "Off"), "gen_round", relevant=lambda g: g["wave"] == "Sine"),
+        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=lambda g: g["wave"] != "Off: listen only"),
+        "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "fft": E("run", 131072, "FFT size", FFT_ALL, "fft"),
+        "avg": E("run", 1, "Averages", AVERAGES, "avg"),
+        "avgType": E("analysis", "Power", "Averaging", ("Power", "Synchronous"), "avg", relevant=lambda g: g["avg"] > 1),
+        "xtalk": E("run", "On", "Crosstalk", ("On", "Off"), "xtalk"),
+        "band": E("analysis", "20-20k", "Band", BANDS, "band"),
+        "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
+        "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
+        "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
+        "fund": E("analysis", "Generator", "Fundamental", ("Generator", "Strongest peak", "Typed"), "fund"),
+        "fundHz": N("analysis", 1000.0, "Fundamental at", 1.0, 96000.0, "Hz", "fund", relevant=lambda g: g["fund"] == "Typed"),
+        "harm": E("analysis", "Band", "Harmonics counted", ("Band", "H5", "H10"), "harm"),
+        "thdUnit": E("analysis", "dB", "THD and THD+N in", ("dB", "%"), "thdunit"),
+        "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "dBr"), "units"),
+        "dbrRef": E("analysis", "Left level", "0 dBr is", ("Left level", "Typed"), "dbr", relevant=lambda g: g["units"] == "dBr"),
+        "dbrVal": N("analysis", 0.0, "Reference", -200.0, 60.0, "dBV", "dbr", relevant=lambda g: g["units"] == "dBr" and g["dbrRef"] == "Typed"),
+        "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
+        "markers": E("view", "On", "Harmonic markers", ("On", "Off"), "markers"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform"), "graph"),
+    },
+    "fr": {
+        "method": E("run", "Chirp", "Method", ("Chirp", "Stepped"), "fr_method"),
+        "start": N("run", 10.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
+        "stop": N("run", 23000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
+        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "len": E("run", 131072, "Length", FR_LEN, "fr_len", relevant=lambda g: g["method"] == "Chirp"),
+        "fade": E("run", 5, "Fade at the ends", (0, 1, 5, 10), "fr_fade", "ms", relevant=lambda g: g["method"] == "Chirp"),
+        "ppo": E("run", "ISO3", "Points", ("ISO3", "ISO", "1", "3", "6", "12"), "points", relevant=lambda g: g["method"] == "Stepped"),
+        "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s", relevant=lambda g: g["method"] == "Stepped"),
+        "ref": E("analysis", "Generator", "Reference", ("Generator", "Right input"), "fr_ref"),
+        "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
+        "norm": E("analysis", "1 kHz", "Gain", ("1 kHz", "Absolute"), "fr_norm", relevant=lambda g: g["view"] == "Gain"),
+        "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay", relevant=lambda g: g["view"] != "Gain"),
+        "view": E("view", "Gain", "Show", ("Gain", "Phase", "Group delay"), "fr_view"),
+    },
+    "noise": {
+        "range": E("run", 0, "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "fft": E("run", 32768, "FFT size", FFT_ALL, "fft"),
+        "avg": E("run", 1, "Averages", AVERAGES, "avg"),
+        "floors": E("run", "Off", "Floors on +6 and +42 dBV", ("On", "Off"), "floors"),
+        "band": E("analysis", "20-20k", "Band", BANDS, "band"),
+        "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
+        "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
+        "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
+        "mains": E("analysis", 60, "Mains", (50, 60), "mains", "Hz"),
+        "snrRef": N("analysis", 0.0, "SNR against", -100.0, 60.0, "dBV", "snrref"),
+        "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V"), "units"),
+        "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform"), "graph"),
+    },
+    "tvf": {
+        "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
+        "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
+        "pts": E("run", "ISO3", "Points", ("ISO3", "ISO", "1", "3", "6", "12", "10", "31"), "points"),
+        "spacing": E("run", "Log", "Spacing", ("Log", "Linear"), "spacing", relevant=lambda g: g["pts"] not in ("ISO", "ISO3")),
+        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
+        "settle": E("run", 0.05, "Settling", (None, 0.1, 0.05, 0.01), "settling", "dB"),
+        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
+        "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
+        "band": E("analysis", "20-20k", "Band", BANDS, "band"),
+        "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
+        "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
+        "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics"), "st_show"),
+    },
+    "tvl": {
+        "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "st_freq"),
+        "from": N("run", -40.0, "From, at the device", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "to": N("run", 0.0, "To, at the device", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "step": N("run", 2.0, "Step", 0.1, 20.0, "dB", "st_step"),
+        "stopAt": E("run", "Off", "Stop when THD+N exceeds", ("Off", 1, 3, 10), "st_stop", "%"),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
+        "settle": E("run", None, "Settling", (None, 0.1, 0.05, 0.01), "settling", "dB"),
+        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
+        "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
+        "band": E("analysis", "20-20k", "Band", BANDS, "band"),
+        "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
+        "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
+        "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain"), "st_show"),
+    },
+    "limits": {
+        "on": B("view", True, "Show limits", "limits"),
+        "thd": N("view", -100.0, "THD+N at most", -200.0, 0.0, "dB", "limits"),
+        "fr": N("view", 0.1, "Within ±", 0.001, 20.0, "dB", "limits"),
+        "noise": N("view", -110.0, "Noise at most", -200.0, 0.0, "dBV", "limits"),
+        "tvf": N("view", -100.0, "Worst THD+N at most", -200.0, 0.0, "dB", "limits"),
+        "tvl": N("view", -85.0, "THD+N at most, -20 to 0 dBV", -200.0, 0.0, "dB", "limits"),
+    },
+    "sequence": {m: B("view", True, "Include " + TITLES[m], "seq") for m in MEASUREMENTS},
+}
+
+# What a measurement's run depends on besides its own group.
+SHARED_RUN_KEYS = {
+    "thd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
+    "fr": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
+    "tvf": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
+    "tvl": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
+    "noise": [("path", "mode"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle")],
+}
+
+
+def defaults() -> dict:
+    return {g: {k: f.default for k, f in fields.items()} for g, fields in SCHEMA.items()}
+
+
+def schema_public() -> dict:
+    return {g: {k: f.public() for k, f in fields.items()} for g, fields in SCHEMA.items()}
+
+
+def _coerce(group: str, key: str, f: Field, value):
+    if f.type == "text":
+        if value is None:
+            value = ""
+        if not isinstance(value, str):
+            raise SettingsError(group, key, "expected text")
+        if len(value) > 500:
+            raise SettingsError(group, key, "longer than 500 characters")
+        return value
+    if f.type == "bool":
+        if isinstance(value, bool):
+            return value
+        if value in ("true", "on", 1, "1"):
+            return True
+        if value in ("false", "off", 0, "0"):
+            return False
+        raise SettingsError(group, key, "expected true or false")
+    if f.type == "number":
+        try:
+            v = float(str(value).replace("−", "-")) if not isinstance(value, (int, float)) else float(value)
+        except (TypeError, ValueError):
+            raise SettingsError(group, key, f"expected a number{(' in ' + f.unit) if f.unit else ''}") from None
+        if not math.isfinite(v):
+            raise SettingsError(group, key, "expected a finite number")
+        if f.lo is not None and v < f.lo:
+            raise SettingsError(group, key, f"at least {f.lo:g}{(' ' + f.unit) if f.unit else ''}")
+        if f.hi is not None and v > f.hi:
+            what = "the ceiling at the device" if f.unit == "dBV" and f.hi == CEILING_DBV else "the maximum"
+            raise SettingsError(group, key, f"at most {f.hi:g}{(' ' + f.unit) if f.unit else ''} ({what})")
+        return v
+    # enum: accept the value itself, or its text form ("131072" for 131072, "null" for None)
+    for c in f.choices:
+        if value == c and type(value) is type(c) or (c is None and value is None):
+            return c
+    for c in f.choices:
+        if str(value).strip().lower() == str(c).lower() or (c is None and str(value).lower() in ("none", "null", "off")):
+            return c
+        if isinstance(c, (int, float)) and not isinstance(c, bool):
+            try:
+                if float(str(value)) == float(c):
+                    return c
+            except ValueError:
+                pass
+    raise SettingsError(group, key, "choose one of " + ", ".join("none" if c is None else str(c) for c in f.choices))
+
+
+def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> dict:
+    """A copy of `settings` with `patch` ({group: {key: value}}) applied, every value checked; raises SettingsError."""
+    if not isinstance(patch, dict):
+        raise SettingsError("settings", "*", "expected {group: {key: value}}")
+    out = copy.deepcopy(settings)
+    for group, kv in patch.items():
+        if group not in SCHEMA:
+            raise SettingsError(group, "*", "no such group: " + ", ".join(SCHEMA))
+        if not isinstance(kv, dict):
+            raise SettingsError(group, "*", "expected {key: value}")
+        for key, value in kv.items():
+            if key not in SCHEMA[group]:
+                raise SettingsError(group, key, "no such setting in " + group)
+            out[group][key] = _coerce(group, key, SCHEMA[group][key], value)
+    check_consistency(out, rate)
+    return out
+
+
+def check_consistency(s: dict, rate: Optional[int] = None) -> None:
+    nyq = (rate or s["analyzer"]["rate"]) / 2
+    for g in ("thd", "noise", "tvf", "tvl"):
+        if s[g]["band"] == "Custom" and not s[g]["lo"] < s[g]["hi"]:
+            raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
+    if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
+        raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
+    for g in ("fr", "tvf"):
+        if not s[g]["start"] < s[g]["stop"]:
+            raise SettingsError(g, "stop", "'To' must be above 'From'")
+        if s[g]["stop"] >= nyq * 0.98:
+            raise SettingsError(g, "stop", f"below {nyq * 0.98:g} Hz at this sample rate")
+    if not s["tvl"]["from"] < s["tvl"]["to"]:
+        raise SettingsError("tvl", "to", "'To' must be above 'From'")
+    if s["tvl"]["freq"] >= nyq * 0.95:
+        raise SettingsError("tvl", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
+
+
+def wiring(path: dict) -> dict:
+    mixed = path["mode"] == "Mixed"
+    out_w = path["out"] if mixed else path["mode"]
+    in_w = path["in"] if mixed else path["mode"]
+    chans = {"Left": "L", "Right": "R", "Both": "LR"}[path["chan"]]
+    return {"out": out_w.lower(), "in": in_w.lower(), "channels": chans, "mixed": mixed}
+
+
+def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
+    """The settings of `meas` changed since the run on show (whose settings are `snapshot`), split by what a change
+    needs: {"run": [...], "applied": [...]}, each item {"group", "key", "label"}."""
+    out = {"run": [], "applied": []}
+    if not snapshot:
+        return out
+    g, g0 = settings[meas], snapshot.get(meas)
+    if g0 is None:
+        return out
+    for key, f in SCHEMA[meas].items():
+        if f.kind not in ("run", "analysis"):
+            continue
+        if f.relevant is not None and not f.relevant(g):
+            continue
+        if g.get(key) != g0.get(key):
+            out["run" if f.kind == "run" else "applied"].append({"group": meas, "key": key, "label": f.label})
+    for group, key in SHARED_RUN_KEYS[meas]:
+        f = SCHEMA[group][key]
+        if f.relevant is not None and not f.relevant(settings[group]):
+            continue
+        if snapshot.get(group, {}).get(key) is not None and settings[group][key] != snapshot[group][key]:
+            out["run"].append({"group": group, "key": key, "label": f.label})
+    return out

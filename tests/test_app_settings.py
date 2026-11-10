@@ -1,0 +1,48 @@
+import pytest
+
+from app import settings as ST
+
+
+def test_defaults_pass_their_own_checks():
+    s = ST.defaults()
+    assert ST.validate_patch(s, {}) == s
+    pub = ST.schema_public()
+    assert pub["thd"]["fft"]["choices"][-1] == 1048576 and pub["thd"]["level"]["max"] == 0.0
+
+
+def test_values_are_coerced_and_checked():
+    s = ST.defaults()
+    t = ST.validate_patch(s, {"thd": {"fft": "32768", "range": "auto", "level": "−6", "win": "flat top"}})
+    assert t["thd"]["fft"] == 32768 and t["thd"]["range"] == "Auto" and t["thd"]["level"] == -6.0 and t["thd"]["win"] == "Flat top"
+    assert s["thd"]["fft"] == 131072                                  # the original isn't touched
+    with pytest.raises(ST.SettingsError) as e:
+        ST.validate_patch(s, {"thd": {"level": 1.0}})
+    assert "ceiling" in str(e.value)
+    for bad in ({"thd": {"fft": 1000}}, {"thd": {"nope": 1}}, {"nope": {}}, {"tvl": {"from": 0, "to": -10}},
+                {"fr": {"stop": 30000}}, {"thd": {"band": "Custom", "lo": 500, "hi": 400}}, {"thd": {"freq": "abc"}}):
+        with pytest.raises(ST.SettingsError):
+            ST.validate_patch(s, bad)
+    assert ST.validate_patch(s, {"tvf": {"settle": "none"}})["tvf"]["settle"] is None
+    assert ST.validate_patch(s, {"analyzer": {"rate": 96000}, "fr": {"stop": 40000}})["fr"]["stop"] == 40000
+
+
+def test_changes_split_into_next_run_and_applied():
+    s = ST.defaults()
+    snap = ST.defaults()
+    t = ST.validate_patch(s, {"thd": {"range": 0, "win": "Flat top", "markers": "Off", "freq": 2000, "fundHz": 5000},
+                              "path": {"chan": "Left"}})
+    ch = ST.changes("thd", t, snap)
+    assert [c["key"] for c in ch["run"]] == ["freq", "range", "chan"]
+    assert [c["key"] for c in ch["applied"]] == ["win"]                # fundHz doesn't matter while fund is Generator
+    assert ST.changes("noise", t, snap) == {"run": [], "applied": []}   # channels don't matter for noise
+    assert ST.changes("thd", t, None) == {"run": [], "applied": []}     # nothing on show: nothing to compare with
+    t2 = ST.validate_patch(s, {"fr": {"ppo": "12"}})
+    assert ST.changes("fr", t2, snap)["run"] == []                       # points matter only when stepped
+    t3 = ST.validate_patch(t2, {"fr": {"method": "Stepped"}})
+    assert [c["key"] for c in ST.changes("fr", t3, snap)["run"]] == ["method", "ppo"]
+
+
+def test_wiring():
+    assert ST.wiring(ST.defaults()["path"]) == {"out": "balanced", "in": "balanced", "channels": "LR", "mixed": False}
+    p = dict(ST.defaults()["path"], mode="Mixed", out="Unbalanced", chan="Right")
+    assert ST.wiring(p) == {"out": "unbalanced", "in": "balanced", "channels": "R", "mixed": True}

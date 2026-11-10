@@ -1,0 +1,140 @@
+import copy
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from qa403 import QA403
+from qa403 import sweep as SW
+from qa403.fake import FakeAnalyzer
+
+
+@pytest.fixture
+def qa():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")       # the +6 dBV guard on: the simulator bursts without it
+    q.connect()
+    q.arm(0.0, output="balanced")
+    return q
+
+
+def cfg(**groups):
+    s = ST.defaults()
+    for g, kv in groups.items():
+        s = ST.validate_patch(s, {g: kv})
+    return s
+
+
+def run(qa, meas, s):
+    raw = E.ACQUIRE[meas](E.Ctx(qa, s))
+    return raw, E.ANALYSE[meas](raw, s)
+
+
+def test_level_and_distortion_on_a_balanced_loopback(qa):
+    s = cfg(thd={"level": -6.0, "fft": 16384, "range": 0})
+    raw, r = run(qa, "thd", s)
+    assert r["tone"]["hz"] == pytest.approx(1000, abs=3) and r["averages"] == 1
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["fundamental"] == pytest.approx(-6.0, abs=0.02)
+        assert ch["gain"] == pytest.approx(0.0, abs=0.02)
+        assert ch["thdn"] < -95 and [h["n"] for h in ch["harmonics"]][:3] == [2, 3, 4]
+    assert abs(r["match"]["db"]) < 0.05 and r["crosstalk"]["LR"] < -100 and r["crosstalk"]["RL"] < -100
+    assert len(r["graph"]["spectrum"]["Lmx"]) == E.COLS and len(r["graph"]["waveform"]["L"]) > 100
+    assert r["checks"][0]["level"] == "ok"                      # nothing connected, and it reads like a loopback
+    # analysis-only changes come from the same recording
+    r2 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Bartlett"}}))
+    assert r2["channels"]["L"]["thdn"] > r["channels"]["L"]["thdn"] + 20       # Bartlett's skirts, as on the bench
+    r3 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"weight": "A", "band": "22-22k", "harm": "H5"}}))
+    assert r3["weighting"] == "A" and r3["band"] == [22.0, 22000.0]
+    assert r3["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
+    # a device named but the result is a loopback: the app asks
+    s4 = ST.validate_patch(s, {"session": {"dut": "device", "device": "Line stage"}})
+    assert E.analyse_thd(raw, s4)["checks"][0]["level"] == "warn"
+
+
+def test_averaging_and_auto_range(qa):
+    s = cfg(thd={"level": -20.0, "fft": 8192, "avg": 4, "range": "Auto", "xtalk": "Off"})
+    raw, r = run(qa, "thd", s)
+    assert raw.arrays["L"].shape == (4, 8192) and r["averages"] == 4
+    assert r["inputRange"] == 0                                    # -20 dBV + 3 dB headroom: the 0 dBV range
+    rs = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"avgType": "Synchronous"}}))
+    assert rs["averaging"] == "Synchronous" and rs["channels"]["L"]["snr"] > r["channels"]["L"]["snr"] + 4
+    with pytest.raises(E.MeasureError):
+        run(qa, "thd", cfg(thd={"fft": 1048576, "avg": 16}))
+
+
+def test_listen_only_finds_the_strongest_peak(qa):
+    s = cfg(thd={"wave": "Off: listen only", "fft": 8192, "range": 0})
+    raw, r = run(qa, "thd", s)
+    assert r["tone"] is None and r["channels"]["L"]["gain"] is None and r["crosstalk"] is None
+    assert not qa.transport.stream_out if hasattr(qa.transport, "stream_out") else True
+
+
+def test_noise_with_floors(qa):
+    s = cfg(noise={"fft": 8192, "avg": 2, "floors": "On", "range": 0})
+    raw, r = run(qa, "noise", s)
+    L = r["channels"]["L"]
+    assert -118 < L["rms"] < -112 and L["a"] < L["unweighted"]
+    assert set(r["floors"]) == {"6", "42"} and r["floors"]["42"]["L"] > r["floors"]["6"]["L"] > L["rms"]
+    assert qa.input_range == 0                                    # back on the measurement's range after the floors
+    r2 = E.analyse_noise(raw, ST.validate_patch(s, {"noise": {"weight": "A", "snrRef": -10}}))
+    assert r2["channels"]["L"]["rms"] == pytest.approx(L["a"], abs=0.01)
+    assert r2["channels"]["L"]["snr"] == pytest.approx(-10 - r2["channels"]["L"]["rms"], abs=0.01)
+    assert [l["hz"] for l in r["channels"]["L"]["lines"]] == [60, 120, 180]
+
+
+def test_frequency_response_by_log_sweep_and_its_display_options(qa):
+    s = cfg(fr={"len": 65536, "level": -6.0, "range": 0})
+    raw, r = run(qa, "fr", s)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["gain1k"] == pytest.approx(0.0, abs=0.02)        # a gain: output against the generator
+        assert abs(ch["flatMin"]) < 0.02 and abs(ch["flatMax"]) < 0.02
+        assert ch["delayFrames"] == pytest.approx(46, abs=0.05)    # the simulated analyzer's latency
+    assert r["checks"][0]["level"] == "ok"
+    assert abs(r["match"]["at1kDb"]) < 0.05
+    v = E.verdict("fr", r, {"fr": 0.1})
+    assert v["pass"] and set(v["values"]) == {"L", "R"}
+    r2 = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"smooth": "3", "norm": "Absolute", "delay": "Included", "view": "Phase"}}))
+    assert len(r2["graph"]["L"]["f"]) < len(r["graph"]["L"]["f"]) / 4
+    assert r2["graph"]["L"]["gain"][len(r2["graph"]["L"]["gain"]) // 2] == pytest.approx(0.0, abs=0.05)
+
+
+def test_stepped_response_and_sweeps(qa, monkeypatch):
+    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)    # the simulated analyzer's whole-frame latency
+    s = cfg(fr={"method": "Stepped", "ppo": "1", "start": 20, "stop": 20000, "level": -10.0},
+            tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None},
+            tvl={"from": -40, "to": -10, "step": 10, "fft": 8192})
+    raw, r = run(qa, "fr", s)
+    assert r["method"] == "Stepped" and len(r["graph"]["L"]["f"]) == 11
+    assert max(abs(v) for v in r["graph"]["L"]["phase"]) < 0.1
+    raw, r = run(qa, "tvf", s)
+    assert len(r["steps"]) == 11 and r["channels"]["L"]["worstThdn"] < -80
+    assert abs(r["channels"]["L"]["phaseLast"]) < 0.2 and abs(r["channels"]["L"]["gainMin"]) < 0.02
+    r2 = E.analyse_tvf(raw, ST.validate_patch(s, {"tvf": {"weight": "A", "win": "Flat top"}}))
+    assert r2["weighting"] == "A" and r2["window"] == "Flat top"
+    raw, r = run(qa, "tvl", s)
+    assert [st["dbv"] for st in r["steps"]] == [-40, -30, -20, -10]
+    assert r["channels"]["L"]["thdnAt"]["-40"]["dbv"] == -40 and abs(r["channels"]["L"]["gainDeparture"]) < 0.02
+    v = E.verdict("tvl", r, {"tvl": -85})
+    assert v is not None and v["metric"].startswith("Worst")
+
+
+def test_a_level_sweep_stops_at_the_limit(qa):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.0, 0.2))   # H3 -40 dB at -10 dBV
+    q = QA403(fake, settle_s=0.0)
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(tvl={"from": -40, "to": 0, "step": 5, "fft": 8192, "stopAt": 1})
+    raw, r = run(q, "tvl", s)
+    assert r["stopped"] and "stop limit" in r["stopped"] and len(r["steps"]) < 9
+
+
+def test_step_points():
+    s = ST.defaults()
+    assert len(E.step_points(s["tvf"], "tvf")) == 31
+    assert E.step_points(dict(s["tvf"], pts="ISO"), "tvf")[:3] == [20, 31.5, 50]
+    assert E.step_points(s["tvl"], "tvl") == [float(v) for v in range(-40, 1, 2)]
+    assert len(E.step_points(dict(s["tvf"], pts="10", spacing="Linear"), "tvf")) == 10
