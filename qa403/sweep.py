@@ -85,6 +85,7 @@ class Step:
     retried: bool = False            # an overload moved the input up a range and the step was measured again
     tries: int = 1                   # acquisitions the step took once the range was right (settling repeats them)
     settled: Optional[bool] = None   # with settling asked for: whether two readings in a row agreed; else None
+    raw: Optional[Tuple[np.ndarray, np.ndarray, int]] = None   # keep_raw: (IN L, IN R, block_start), for re-analysis
 
 
 @dataclass
@@ -112,7 +113,10 @@ class SweepResult:
         return [i for i, s in enumerate(self.steps) if s.settled is False]
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        for st in d["steps"]:
+            st.pop("raw", None)
+        return d
 
 
 def phase_against_generator(x: np.ndarray, freq_hz: float, fs: int, block_start: int,
@@ -148,7 +152,8 @@ def _check_plan(qa, levels: Iterable[float]) -> None:
 def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: int, channels: str,
            input_range, gain_guess_db: float, dwell_s: float, lo: float, hi: float, window_name: str,
            weighting: str, delay_frames: Optional[float], stop_thdn_db: Optional[float],
-           settle_db: Optional[float] = None, settle_tries: int = 5) -> SweepResult:
+           settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
+           should_stop=None, progress=None) -> SweepResult:
     if channels not in ("L", "R", "LR"):
         raise ValueError("channels is 'L', 'R' or 'LR'")
     if settle_db is not None and (settle_db <= 0 or settle_tries < 2):
@@ -161,7 +166,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     steps: List[Step] = []
     stopped = None
     expected = None
-    for set_value, freq, lvl in plan:
+    for k, (set_value, freq, lvl) in enumerate(plan):
+        if should_stop is not None and should_stop():
+            stopped = f"cancelled before step {k + 1} of {len(plan)}"
+            break
+        if progress is not None:
+            progress(k, len(plan), set_value)
         if auto:
             want = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
             r = auto_range(want)
@@ -197,7 +207,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                   phase_against_generator(x, rec.tone_hz, rec.fs, rec.block_start, delay),
                                   t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
-                          readings, rec.overloaded, retried, tries, settled))
+                          readings, rec.overloaded, retried, tries, settled,
+                          (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None))
         expected = max(r.level_dbv for r in readings.values())
         if rec.overloaded:
             stopped = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}"
@@ -215,7 +226,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     input_range="auto", gain_guess_db: float = 0.0, dwell_s: float = 0.0, lo: float = 20.0,
                     hi: float = 20000.0, window_name: str = "hann", weighting: str = "none",
                     delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
-                    settle_db: Optional[float] = None, settle_tries: int = 5) -> SweepResult:
+                    settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
+                should_stop=None, progress=None) -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
     from the step before (gain_guess_db for the first) and moves up a range and repeats a step that overloads.
@@ -224,14 +236,16 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
     return _sweep(qa, "frequency", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
-                  settle_db=settle_db, settle_tries=settle_tries)
+                  settle_db=settle_db, settle_tries=settle_tries, keep_raw=keep_raw,
+                  should_stop=should_stop, progress=progress)
 
 
 def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",
                 input_range="auto", gain_guess_db: float = 0.0, dwell_s: float = 0.0, lo: float = 20.0,
                 hi: float = 20000.0, window_name: str = "hann", weighting: str = "none",
                 delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
-                settle_db: Optional[float] = None, settle_tries: int = 5) -> SweepResult:
+                settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
+                should_stop=None, progress=None) -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
     step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping.
     settle_db measures each step again until two readings in a row agree within it (up to settle_tries)."""
@@ -239,4 +253,5 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
     return _sweep(qa, "level", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
-                  settle_db=settle_db, settle_tries=settle_tries)
+                  settle_db=settle_db, settle_tries=settle_tries, keep_raw=keep_raw,
+                  should_stop=should_stop, progress=progress)

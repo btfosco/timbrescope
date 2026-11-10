@@ -136,3 +136,23 @@ def test_a_step_that_never_settles_is_flagged():
     assert res.unsettled == [0, 1] and res.stopped is None
     with pytest.raises(ValueError):
         S.level_sweep(qa, [-20.0], 1000.0, settle_db=0.1, settle_tries=1)
+
+
+def test_sweeps_can_keep_raw_recordings_report_progress_and_be_cancelled():
+    qa, fake = armed()
+    seen = []
+    res = S.frequency_sweep(qa, [100.0, 1000.0, 5000.0], -10.0, channels="LR", keep_raw=True,
+                            progress=lambda k, n, v: seen.append((k, n)))
+    assert seen == [(0, 3), (1, 3), (2, 3)]
+    left, right, start = res.steps[1].raw
+    assert len(left) == 32768 and len(right) == 32768 and start > 0
+    assert "raw" not in res.to_dict()["steps"][0]
+    calls = []
+    res = S.level_sweep(qa, [-30.0, -20.0, -10.0], 1000.0, should_stop=lambda: len(calls.append(1) or calls) > 2)
+    assert len(res.steps) == 2 and res.stopped.startswith("cancelled")
+
+
+def test_a_log_sweep_without_a_fade():
+    from qa403 import signals
+    full, block = signals.log_sweep(20, 20000, -10.0, 48000, 65536, fade_s=0.0)
+    assert np.isfinite(block).all() and abs(block).max() > 0

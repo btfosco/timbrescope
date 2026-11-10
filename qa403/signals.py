@@ -65,10 +65,11 @@ def log_sweep(f1: float, f2: float, dbv: float, fs: int, n: int, margin: int = 2
     T = length / fs
     k = np.log(f2 / f1)
     sweep = np.sqrt(2) * 10 ** (dbv / 20) * np.sin(2 * np.pi * f1 * T / k * (np.exp(t * k / T) - 1))
-    m = int(fade_s * fs)
-    ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / m)
-    sweep[:m] *= ramp
-    sweep[-m:] *= ramp[::-1]
+    m = min(int(fade_s * fs), length // 2)
+    if m > 0:                                     # no fade at all is allowed: the sweep then starts abruptly
+        ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / m)
+        sweep[:m] *= ramp
+        sweep[-m:] *= ramp[::-1]
     block = np.zeros(n)
     block[margin:margin + length] = sweep
     full = np.concatenate([np.zeros(lead), block, np.zeros(lead)])
