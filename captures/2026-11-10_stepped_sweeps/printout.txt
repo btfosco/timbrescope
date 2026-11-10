@@ -1,0 +1,66 @@
+Before the output is armed, confirm at the bench:
+  1. Balanced stereo loopback: OUT L+ -> IN L+, OUT L- -> IN L-, OUT R+ -> IN R+, OUT R- -> IN R-
+  2. No terminators, nothing else connected to the analyzer
+  3. Nothing connected to the analyzer is above +/-50 V
+Type YES to confirm all of the above, anything else to stop: 
+== stepped frequency sweep: 31 ISO third-octave points, 0 dBV, both channels, settling 0.05 dB
+      20.5 Hz in +6 x2: L gain -0.0084 dB, phase +0.844 deg, THD -108.3, THD+N -105.9; R gain -0.0161 dB, phase +0.844 deg, THD -107.3, THD+N -105.4
+      24.9 Hz in +6 x2: L gain -0.0074 dB, phase +0.698 deg, THD -108.8, THD+N -106.1; R gain -0.0150 dB, phase +0.698 deg, THD -107.7, THD+N -105.5
+      32.2 Hz in +6 x2: L gain -0.0063 dB, phase +0.543 deg, THD -110.4, THD+N -106.6; R gain -0.0139 dB, phase +0.543 deg, THD -108.9, THD+N -106.1
+      39.6 Hz in +6 x2: L gain -0.0055 dB, phase +0.445 deg, THD -110.8, THD+N -106.8; R gain -0.0132 dB, phase +0.444 deg, THD -109.2, THD+N -106.2
+      49.8 Hz in +6 x2: L gain -0.0048 dB, phase +0.355 deg, THD -111.3, THD+N -106.6; R gain -0.0125 dB, phase +0.355 deg, THD -109.3, THD+N -105.9
+      63.0 Hz in +6 x2: L gain -0.0045 dB, phase +0.282 deg, THD -112.0, THD+N -106.9; R gain -0.0121 dB, phase +0.282 deg, THD -109.7, THD+N -106.2
+      80.6 Hz in +6 x2: L gain -0.0041 dB, phase +0.221 deg, THD -112.6, THD+N -106.9; R gain -0.0118 dB, phase +0.221 deg, THD -110.2, THD+N -106.4
+      99.6 Hz in +6 x2: L gain -0.0039 dB, phase +0.179 deg, THD -112.9, THD+N -106.8; R gain -0.0116 dB, phase +0.179 deg, THD -110.4, THD+N -106.1
+     124.5 Hz in +6 x2: L gain -0.0039 dB, phase +0.143 deg, THD -113.8, THD+N -107.3; R gain -0.0116 dB, phase +0.143 deg, THD -111.2, THD+N -106.7
+     159.7 Hz in +6 x2: L gain -0.0037 dB, phase +0.111 deg, THD -114.1, THD+N -107.1; R gain -0.0114 dB, phase +0.111 deg, THD -111.2, THD+N -106.5
+     200.7 Hz in +6 x2: L gain -0.0037 dB, phase +0.088 deg, THD -113.9, THD+N -107.0; R gain -0.0113 dB, phase +0.087 deg, THD -111.0, THD+N -106.4
+     250.5 Hz in +6 x2: L gain -0.0038 dB, phase +0.069 deg, THD -114.5, THD+N -106.9; R gain -0.0115 dB, phase +0.068 deg, THD -111.8, THD+N -106.4
+     314.9 Hz in +6 x2: L gain -0.0039 dB, phase +0.053 deg, THD -114.9, THD+N -106.8; R gain -0.0116 dB, phase +0.052 deg, THD -111.9, THD+N -106.4
+     399.9 Hz in +6 x2: L gain -0.0043 dB, phase +0.039 deg, THD -115.3, THD+N -107.3; R gain -0.0120 dB, phase +0.038 deg, THD -111.8, THD+N -106.7
+     499.5 Hz in +6 x2: L gain -0.0046 dB, phase +0.028 deg, THD -115.9, THD+N -107.4; R gain -0.0123 dB, phase +0.027 deg, THD -112.9, THD+N -107.0
+     629.9 Hz in +6 x2: L gain -0.0051 dB, phase +0.018 deg, THD -115.8, THD+N -107.1; R gain -0.0128 dB, phase +0.017 deg, THD -113.0, THD+N -106.9
+     799.8 Hz in +6 x2: L gain -0.0051 dB, phase +0.009 deg, THD -116.2, THD+N -107.6; R gain -0.0128 dB, phase +0.007 deg, THD -113.1, THD+N -107.1
+    1000.5 Hz in +6 x2: L gain -0.0046 dB, phase +0.001 deg, THD -116.4, THD+N -107.4; R gain -0.0123 dB, phase -0.001 deg, THD -113.8, THD+N -107.2
+    1249.5 Hz in +6 x2: L gain -0.0035 dB, phase -0.008 deg, THD -116.6, THD+N -107.5; R gain -0.0112 dB, phase -0.010 deg, THD -113.9, THD+N -107.4
+    1599.6 Hz in +6 x2: L gain -0.0030 dB, phase -0.018 deg, THD -116.9, THD+N -107.5; R gain -0.0107 dB, phase -0.021 deg, THD -114.2, THD+N -107.3
+    1999.5 Hz in +6 x2: L gain -0.0044 dB, phase -0.028 deg, THD -117.7, THD+N -107.5; R gain -0.0121 dB, phase -0.031 deg, THD -114.9, THD+N -107.4
+    2500.5 Hz in +6 x2: L gain -0.0044 dB, phase -0.040 deg, THD -117.7, THD+N -107.6; R gain -0.0121 dB, phase -0.044 deg, THD -114.9, THD+N -107.4
+    3149.4 Hz in +6 x2: L gain -0.0029 dB, phase -0.056 deg, THD -117.3, THD+N -107.7; R gain -0.0106 dB, phase -0.061 deg, THD -114.9, THD+N -107.7
+    4000.5 Hz in +6 x2: L gain -0.0044 dB, phase -0.077 deg, THD -118.0, THD+N -107.6; R gain -0.0121 dB, phase -0.084 deg, THD -115.8, THD+N -107.6
+    4999.5 Hz in +6 x2: L gain -0.0041 dB, phase -0.105 deg, THD -117.9, THD+N -107.8; R gain -0.0119 dB, phase -0.114 deg, THD -115.0, THD+N -107.7
+    6300.3 Hz in +6 x2: L gain -0.0028 dB, phase -0.148 deg, THD -117.9, THD+N -107.5; R gain -0.0106 dB, phase -0.158 deg, THD -115.0, THD+N -107.3
+    7999.5 Hz in +6 x2: L gain -0.0032 dB, phase -0.217 deg, THD -128.6, THD+N -108.1; R gain -0.0110 dB, phase -0.231 deg, THD -119.8, THD+N -108.1
+   10000.5 Hz in +6 x2: L gain -0.0024 dB, phase -0.327 deg, THD      -, THD+N -107.7; R gain -0.0102 dB, phase -0.344 deg, THD      -, THD+N -108.0
+   12499.5 Hz in +6 x2: L gain -0.0001 dB, phase -0.518 deg, THD      -, THD+N -108.1; R gain -0.0080 dB, phase -0.539 deg, THD      -, THD+N -108.4
+   16000.5 Hz in +6 x2: L gain +0.0036 dB, phase -0.924 deg, THD      -, THD+N -108.2; R gain -0.0043 dB, phase -0.951 deg, THD      -, THD+N -108.5
+   19999.5 Hz in +6 x2: L gain +0.0090 dB, phase -1.661 deg, THD      -, THD+N -108.3; R gain +0.0010 dB, phase -1.695 deg, THD      -, THD+N -108.7
+  IN L against the 9 Nov log sweep: gain within 0.0006 dB, phase within 0.525 deg; phase +0.844 deg at 20 Hz, +0.001 at 1 kHz, -1.661 at 20 kHz
+  IN R against the 9 Nov log sweep: gain within 0.0006 dB, phase within 0.559 deg; phase +0.844 deg at 20 Hz, -0.001 at 1 kHz, -1.695 at 20 kHz
+  31 steps in 52.4 s, 62 acquisitions; unsettled: []
+
+== stepped level sweep: 1 kHz, -40 to 0 dBV in 2 dB steps, both channels
+  -40.0 dBV in +0, out -12: L level -40.0031, gain -0.0031, THD+N -71.7; R level -40.0121, gain -0.0121, THD+N -72.0
+  -38.0 dBV in +0, out -12: L level -38.0032, gain -0.0032, THD+N -73.7; R level -38.0120, gain -0.0120, THD+N -73.8
+  -36.0 dBV in +0, out -12: L level -36.0034, gain -0.0034, THD+N -75.6; R level -36.0121, gain -0.0121, THD+N -75.8
+  -34.0 dBV in +0, out -12: L level -34.0033, gain -0.0033, THD+N -77.6; R level -34.0121, gain -0.0121, THD+N -77.9
+  -32.0 dBV in +0, out -12: L level -32.0033, gain -0.0033, THD+N -79.6; R level -32.0120, gain -0.0120, THD+N -79.8
+  -30.0 dBV in +0, out -12: L level -30.0034, gain -0.0034, THD+N -81.7; R level -30.0121, gain -0.0121, THD+N -81.8
+  -28.0 dBV in +0, out -12: L level -28.0032, gain -0.0032, THD+N -84.0; R level -28.0120, gain -0.0120, THD+N -84.2
+  -26.0 dBV in +0, out -12: L level -26.0033, gain -0.0033, THD+N -86.0; R level -26.0121, gain -0.0121, THD+N -86.2
+  -24.0 dBV in +0, out -12: L level -24.0033, gain -0.0033, THD+N -87.9; R level -24.0121, gain -0.0121, THD+N -88.1
+  -22.0 dBV in +0, out -12: L level -22.0034, gain -0.0034, THD+N -90.2; R level -22.0122, gain -0.0122, THD+N -90.2
+  -20.0 dBV in +0, out -12: L level -20.0034, gain -0.0034, THD+N -92.0; R level -20.0122, gain -0.0122, THD+N -92.1
+  -18.0 dBV in +0, out -12: L level -18.0034, gain -0.0034, THD+N -94.0; R level -18.0122, gain -0.0122, THD+N -94.1
+  -16.0 dBV in +0, out -12: L level -16.0034, gain -0.0034, THD+N -96.0; R level -16.0122, gain -0.0122, THD+N -96.1
+  -14.0 dBV in +0, out -12: L level -14.0034, gain -0.0034, THD+N -97.8; R level -14.0122, gain -0.0122, THD+N -98.1
+  -12.0 dBV in +0, out -12: L level -12.0034, gain -0.0034, THD+N -99.8; R level -12.0122, gain -0.0122, THD+N -99.8
+  -10.0 dBV in +0, out -12: L level -10.0035, gain -0.0035, THD+N -101.4; R level -10.0122, gain -0.0122, THD+N -101.4
+   -8.0 dBV in +0, out -12: L level -8.0034, gain -0.0034, THD+N -103.3; R level -8.0122, gain -0.0122, THD+N -103.1
+   -6.0 dBV in +0, out -2: L level -6.0037, gain -0.0037, THD+N -103.9; R level -6.0121, gain -0.0121, THD+N -104.1
+   -4.0 dBV in +0, out -2: L level -4.0038, gain -0.0038, THD+N -105.3; R level -4.0122, gain -0.0122, THD+N -105.4
+   -2.0 dBV in +6, out -2: L level -2.0047, gain -0.0047, THD+N -106.0; R level -2.0124, gain -0.0124, THD+N -105.7
+   +0.0 dBV in +6, out -2: L level -0.0044, gain -0.0044, THD+N -107.5; R level -0.0121, gain -0.0121, THD+N -107.4
+  21 steps in 18.3 s
+
+analyzer at rest; saved to captures/2026-11-10_stepped_sweeps/

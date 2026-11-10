@@ -1,0 +1,41 @@
+== live, silent: outputs off, input 0 dBV, 32k blocks, 12 s per rate
+  48 kHz: 17 blocks in 12 s (expected about 17.6), effective rate 48002.3 Hz, consecutive True, underruns 0, dropped 0
+     noise 20 Hz-20 kHz: L -111.9 dBV (spread 0.35 dB), R -112.1 dBV (spread 0.32 dB); DC L -0.91 -> -1.19 mV, R +6.67 -> +8.94 mV
+
+Before the output is armed, confirm at the bench:
+  1. Balanced stereo loopback: OUT L+ -> IN L+, OUT L- -> IN L-, OUT R+ -> IN R+, OUT R- -> IN R-
+  2. No terminators, nothing else connected to the analyzer
+  3. Nothing connected to the analyzer is above +/-50 V
+Type YES to confirm all of the above, anything else to stop: 
+== live tone: 1 kHz at 0 dBV at the device, both channels, balanced, input +6 dBV, 12 s
+     block   0 seg 1 settled    1000.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.6, phase +0.001 deg; R -0.012 dBV, THD+N -107.4, phase -0.001 deg
+     block   1 seg 1 settled    1000.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.5, phase +0.001 deg; R -0.012 dBV, THD+N -107.4, phase -0.001 deg
+     block   2 seg 1 settled    1000.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.5, phase +0.001 deg; R -0.012 dBV, THD+N -107.3, phase -0.001 deg
+     block   3 seg 1 settled    1000.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.4, phase +0.001 deg; R -0.012 dBV, THD+N -107.3, phase -0.001 deg
+     block   4 seg 1 settled    1000.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.5, phase +0.001 deg; R -0.012 dBV, THD+N -107.3, phase -0.001 deg
+     block   5 seg 1 settled    1000.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.3, phase +0.001 deg; R -0.012 dBV, THD+N -107.1, phase -0.001 deg
+     block   6 seg 1 settled    1000.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.7, phase +0.001 deg; R -0.012 dBV, THD+N -107.5, phase -0.001 deg
+     change: 2 kHz
+     block   7 seg 1 unsettled  1999.5 Hz  +0.0 dBV in +6: L -1.480 dBV, THD+N -5.2, phase -0.028 deg; R -1.488 dBV, THD+N -5.2, phase -0.031 deg
+     block   8 seg 1 settled    1999.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.4, phase -0.028 deg; R -0.012 dBV, THD+N -107.3, phase -0.031 deg
+     block   9 seg 1 settled    1999.5 Hz  +0.0 dBV in +6: L -0.004 dBV, THD+N -107.5, phase -0.028 deg; R -0.012 dBV, THD+N -107.6, phase -0.031 deg
+     change: -10 dBV
+     block  10 seg 2 settled    1999.5 Hz -10.0 dBV in +6: L -10.004 dBV, THD+N -99.9, phase -0.030 deg; R -10.012 dBV, THD+N -100.2, phase -0.033 deg
+     block  11 seg 2 settled    1999.5 Hz -10.0 dBV in +6: L -10.004 dBV, THD+N -100.0, phase -0.030 deg; R -10.012 dBV, THD+N -100.2, phase -0.033 deg
+     block  12 seg 2 settled    1999.5 Hz -10.0 dBV in +6: L -10.004 dBV, THD+N -99.9, phase -0.030 deg; R -10.012 dBV, THD+N -100.2, phase -0.033 deg
+     change: input 0 dBV
+     block  13 seg 3 settled    1999.5 Hz -10.0 dBV in +0: L -10.003 dBV, THD+N -101.7, phase -0.034 deg; R -10.012 dBV, THD+N -101.6, phase -0.037 deg
+     block  14 seg 3 settled    1999.5 Hz -10.0 dBV in +0: L -10.003 dBV, THD+N -101.8, phase -0.034 deg; R -10.012 dBV, THD+N -101.8, phase -0.037 deg
+
+  per tone, settled blocks:
+      1000.5 Hz  +0.0 dBV in +6, L: 7 blocks, level -0.0042 dBV (spread 0.0001), phase +0.001 deg (spread 0.000), THD+N -107.5 dB
+      1000.5 Hz  +0.0 dBV in +6, R: 7 blocks, level -0.0119 dBV (spread 0.0001), phase -0.001 deg (spread 0.000), THD+N -107.3 dB
+      1999.5 Hz  +0.0 dBV in +6, L: 2 blocks, level -0.0041 dBV (spread 0.0001), phase -0.028 deg (spread 0.000), THD+N -107.5 dB
+      1999.5 Hz  +0.0 dBV in +6, R: 2 blocks, level -0.0119 dBV (spread 0.0001), phase -0.031 deg (spread 0.000), THD+N -107.5 dB
+      1999.5 Hz -10.0 dBV in +6, L: 3 blocks, level -10.0039 dBV (spread 0.0001), phase -0.030 deg (spread 0.000), THD+N -99.9 dB
+      1999.5 Hz -10.0 dBV in +6, R: 3 blocks, level -10.0120 dBV (spread 0.0001), phase -0.033 deg (spread 0.000), THD+N -100.2 dB
+      1999.5 Hz -10.0 dBV in +0, L: 2 blocks, level -10.0029 dBV (spread 0.0000), phase -0.034 deg (spread 0.000), THD+N -101.8 dB
+      1999.5 Hz -10.0 dBV in +0, R: 2 blocks, level -10.0117 dBV (spread 0.0000), phase -0.037 deg (spread 0.000), THD+N -101.7 dB
+  underruns 0, dropped 0, segments 3, chunks 291
+
+analyzer at rest; saved to captures/2026-11-10_live_check_tone/
