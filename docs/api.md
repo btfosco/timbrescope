@@ -329,10 +329,12 @@ chirp was long enough for its harmonic echoes to be gated out of the response: 1
 (normalisation, delay) applied. Band frequencies are the mean of the FFT bins each band averages.
 
 **Stepped sweeps (`tvf`, `tvl`)**: `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled,
-overloaded, target, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], volts,
-watts}` (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
+overloaded, target, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], h6p
+(H6 and up, summed), noise (THD+N less THD, in dB against the tone), hAll: [[h, dBc], ...], volts, watts}` and, for
+`tvf`, `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain
+curve; harmonics above the sweep's top aren't counted) (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
 early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `band`, `weighting`,
-`window`; and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, gainMin, gainMax, phaseFirst,
+`window`; and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
 phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV),
 `gainDeparture` (the largest change from the first step's gain: compression reads below 0) and `gainFirst`. A `tvl`
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that

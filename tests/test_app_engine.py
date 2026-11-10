@@ -215,3 +215,22 @@ def test_harmonics_against_frequency_from_one_log_sweep():
     h3 = np.array([v for v, b in zip(hm["h3"], band) if b])
     assert np.max(np.abs(h2 - (20 * math.log10(a2 * A / 2) - lift))) < 0.1
     assert np.max(np.abs(h3 - (20 * math.log10(a3 * A * A / 4) - lift))) < 0.1
+
+
+def test_normalised_thd_undoes_a_roll_off():
+    import math
+    from app import engine as E
+    # A device whose gain falls 6 dB an octave above 5 kHz, with H2 at -40 dBc before its roll-off: at a 4 kHz tone the
+    # measured H2 (8 kHz) reads lower by the gain lost between 4 and 8 kHz; normalised, it is -40 again.
+    def gain(f):
+        return -10 * math.log10(1 + (f / 5000.0) ** 2)
+    steps = []
+    for f in (1000.0, 2000.0, 4000.0, 8000.0, 16000.0):
+        h2 = -40.0 + gain(2 * f) - gain(f)
+        steps.append({"f": f, "L": {"gain": gain(f), "hAll": [[2, h2], [3, None]]}, "R": None})
+    E.normalise_thd(steps, "L")
+    for st in steps:
+        if 2 * st["f"] <= 16000 * 1.05:
+            assert st["L"]["thdNorm"] == pytest.approx(-40.0, abs=0.3)
+        else:
+            assert st["L"]["thdNorm"] is None                  # H2 above the sweep's top: nothing to correct by

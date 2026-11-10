@@ -1174,17 +1174,49 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
             r = M.analyse_tone(x, fs, st["f"], lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
             ph = phase_against_generator(x, st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
+            hs = [(h, v) for h, v in r.harmonics_dbc]
+            high = [10 ** (v / 10) for h, v in hs if h >= 6 and v is not None and math.isfinite(v)]
+            noise = None
+            if r.thdn_db is not None and math.isfinite(r.thdn_db):
+                rest = 10 ** (r.thdn_db / 10) - (10 ** (r.thd_db / 10) if r.thd_db is not None and math.isfinite(r.thd_db) else 0.0)
+                noise = 10 * math.log10(rest) if rest > 0 else None
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - st["dbv"], 5),
                       "phase": num(ph, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
-                      "h": [num(v, 2) for _, v in r.harmonics_dbc[:4]], "volts": volts, "watts": watts}
+                      "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
+                      "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts}
         out.append(row)
     return out
+
+
+def normalise_thd(steps: List[dict], c: str) -> None:
+    """Frequency-normalised THD for each step: every harmonic raised (or lowered) by how much less (more) gain the
+    device has at the harmonic's frequency than at the tone's, from the sweep's own gain curve, so a roll-off above the
+    band (an output transformer's) doesn't flatter the distortion of the high tones. Harmonics above the sweep's top
+    have no gain to correct by and aren't counted; a step with none left reads None."""
+    rows = [st for st in steps if st[c] is not None and st[c]["gain"] is not None]
+    if len(rows) < 2:
+        return
+    fs_ = np.array([st["f"] for st in rows], dtype=float)
+    gs = np.array([st[c]["gain"] for st in rows], dtype=float)
+    top = fs_.max() * 1.05
+    for st in rows:
+        total, n = 0.0, 0
+        for h, v in st[c].get("hAll") or []:
+            fh = h * st["f"]
+            if v is None or not math.isfinite(v) or fh > top:
+                continue
+            corr = float(np.interp(math.log(fh), np.log(fs_), gs)) - st[c]["gain"]
+            total += 10 ** ((v - corr) / 10)
+            n += 1
+        st[c]["thdNorm"] = num(10 * math.log10(total), 3) if n and total > 0 else None
 
 
 def analyse_tvf(raw: Raw, s: dict) -> dict:
     g = s["tvf"]
     steps = analyse_steps(raw, g, "tvf")
     played = raw.meta.get("channels") or "LR"
+    for c in played:
+        normalise_thd(steps, c)
     chans = {}
     for c in "LR":
         rows = [st for st in steps if st[c] is not None]
@@ -1194,7 +1226,10 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         worst = max(rows, key=lambda st: st[c]["thdn"])
         best = min(rows, key=lambda st: st[c]["thdn"])
         gains = [st[c]["gain"] for st in rows]
+        norm = [st for st in rows if st[c].get("thdNorm") is not None]
+        wn = max(norm, key=lambda st: st[c]["thdNorm"]) if norm else None
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
+                    "worstThdNorm": wn[c]["thdNorm"] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c)]

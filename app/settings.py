@@ -213,7 +213,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
-        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics"), "st_show"),
+        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "THD, normalised"), "st_show"),
     },
     "tvl": {
         "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "st_freq"),
@@ -235,7 +235,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
-        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain"), "st_show"),
+        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain", "Harmonics"), "st_show"),
     },
     "imp": {
         "start": N("run", 10.0, "From", 1.0, 96000.0, "Hz", "fr_range"),

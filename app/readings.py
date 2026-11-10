@@ -84,6 +84,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both("Step response, overshoot", "stepOvershootPct", 2, "%"); both("Ringing", "ringKhz", 2, "kHz")
     elif m == "tvf":
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
+        both("Worst THD, normalised", "worstThdNorm", 1, "dB"); both("  at", "worstThdNormAt", 1, "Hz")
         both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
         both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
     elif m == "imp":

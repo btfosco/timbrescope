@@ -327,7 +327,12 @@
     Gain: { key: (r, c) => r[c].gain, unit: 'dB', min: 0.05, title: 'Gain', hint: 'dB against the generator', fmt: sgFmt },
     Phase: { key: (r, c) => r[c].phase, unit: 'degrees', min: 1, title: 'Phase', hint: 'degrees against the generator, the analyzer’s delay removed', fmt: degFmt },
     SNR: { key: (r, c) => r[c].snr, unit: 'dB', min: 10, title: 'SNR', hint: 'dB, the tone against the noise in the band, harmonics left out' },
-    Harmonics: { key: (r, c) => (r[c].h && r[c].h.length > 0 ? r[c].h[0] : null), dash: (r, c) => (r[c].h && r[c].h.length > 1 ? r[c].h[1] : null), unit: 'dBc', min: 20, title: 'Harmonics', hint: 'dB against the tone', chip: 'Solid: H2 · dashed: H3 · point at a step for H2 to H5' },
+    Harmonics: { key: (r, c) => (r[c].h && r[c].h.length > 0 ? r[c].h[0] : null), unit: 'dBc', min: 20, title: 'Harmonics', hint: 'dB against the tone',
+      more: [{ key: (r, c) => (r[c].h ? r[c].h[1] : null), dash: [5, 4], width: 1.4 }, { key: (r, c) => (r[c].h ? r[c].h[2] : null), dash: [2, 3], width: 1.2 },
+        { key: (r, c) => (r[c].h ? r[c].h[3] : null), dash: [2, 3], width: 1, alpha: 0.5 }, { key: (r, c) => r[c].h6p, dash: [8, 3, 2, 3], width: 1, alpha: 0.7 },
+        { key: (r, c) => r[c].noise, dash: [1, 3], width: 1, alpha: 0.6, grey: true }],
+      chip: 'Solid H2 · dashed H3 · dotted H4, faint H5 · dash-dot H6 and up · grey dots: the noise' },
+    'THD, normalised': { key: (r, c) => r[c].thdNorm, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD, normalised to the response', hint: 'dB against the tone', chip: 'Solid: THD with each harmonic corrected for the device’s gain at its frequency · dashed: THD as measured' },
   };
 
   function steppedModel(page, res, S, ovs) {
@@ -363,7 +368,7 @@
     }
     const chans = ['L', 'R'].filter((c) => played.indexOf(c) >= 0);
     const vals = [];
-    chans.forEach((c) => rows.forEach((r) => { if (r[c]) { vals.push(sh.key(r, c)); if (sh.dash) vals.push(sh.dash(r, c)); } }));
+    chans.forEach((c) => rows.forEach((r) => { if (r[c]) { vals.push(sh.key(r, c)); if (sh.dash) vals.push(sh.dash(r, c)); (sh.more || []).forEach((x) => vals.push(x.key(r, c))); } }));
     const lim = limitValue(page);
     const showLim = S.show === 'THD+N' && limitsShown() && ok(lim);
     const M = { kind: page, x, y: fitAxis(vals, sh.min, { fmt: sh.fmt, include: showLim ? [lim] : [] }), xUnit: tvf ? 'Hz' : drv ? (drv.unit === 'W' ? 'W into ' + drv.loadOhms + ' Ω' : 'V RMS out') : 'dBV at the device', yUnit: sh.unit, series: [], markers: [] };
@@ -380,6 +385,7 @@
       if (!chOn(c)) return;
       const rs = rows.filter((r) => r[c] && ok(xOf(r, c)));
       if (sh.dash) M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), sh.dash(r, c)]), color: chColor(c), width: 1.3, dash: [5, 4] });
+      (sh.more || []).forEach((x) => M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), x.key(r, c)]), color: x.grey ? '--text-3' : chColor(c), width: x.width, dash: x.dash, alpha: x.alpha }));
       M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), sh.key(r, c)]), color: chColor(c), width: 1.9, dots: true });
     });
     if (showLim) {
@@ -397,7 +403,8 @@
       if (S.show === 'Gain') return c + ' ' + sg(o.gain, 4) + ' dB';
       if (S.show === 'Phase') return c + ' ' + sg(o.phase, 3) + '°';
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
-      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + m(v, 1)).join(', ') : 'no harmonic in the band');
+      if (S.show === 'THD, normalised') return c + ' THD ' + m(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? m(o.thdNorm, 1) : '—');
+      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? m(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6+ ' + m(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + m(o.noise, 1) : '') : 'no harmonic in the band');
     };
     M.cursor = (t) => {
       if (!rows.length) return null;

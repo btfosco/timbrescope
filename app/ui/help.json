@@ -459,7 +459,8 @@
   "st_show": {
    "title": "Graph shows",
    "paras": [
-    "Which reading the graph draws across the steps: THD+N with THD dashed; level; gain against the generator; phase; SNR; or the harmonics, H2 solid and H3 dashed, with H4 and H5 under the cursor. The table under the graph has gain, phase and THD+N for every step."
+    "Which reading the graph draws across the steps: THD+N with THD dashed; level; gain against the generator; phase; SNR; or the harmonics, H2 solid and H3 dashed, with H4 and H5 under the cursor. The table under the graph has gain, phase and THD+N for every step.",
+    "Harmonics shows H2, H3, H4 and H5 one by one, H6 and up summed, and the noise, at every step: which rises first tells the kind of nonlinearity. THD, normalised (frequency sweep) corrects each harmonic for the device’s own gain at its frequency, from the sweep’s gain curve: an output transformer rolling off above the band otherwise makes a high tone’s distortion look smaller than the stage really makes it. Harmonics above the sweep’s top can’t be corrected and aren’t counted there."
    ]
   },
   "st_stop": {
