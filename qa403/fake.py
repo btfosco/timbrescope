@@ -1,7 +1,8 @@
 """A simulated QA403 for tests: registers, a calibration page, and the outputs looped back to the inputs through the
 same scaling as the real analyzer, with its 46-frame latency, an input noise floor per range, optional distortion,
 and the burst the real one gives about a second after a change from an attenuated range straight to 0 dBV.
-It also logs every register write, and can be absent, busy or unplugged."""
+It also logs every register write, and can be absent, busy or unplugged. Continuous streams (open_stream) carry the
+latency across chunks, so a continuous tone comes back continuous; they can log what they played (keep_stream_out)."""
 from __future__ import annotations
 
 import time
@@ -11,7 +12,7 @@ import numpy as np
 
 from . import protocol as P
 from .errors import AnalyzerBusy, AnalyzerNotFound, Unplugged
-from .transport import DeviceInfo, Transport
+from .transport import DeviceInfo, Stream, StreamStats, Transport
 
 # Noise floor per input range, 20 Hz-20 kHz, dBV: 0, +6 and +42 measured (tube-bench trial); the rest interpolated.
 FLOOR_DBV = {0: -116.7, 6: -113.0, 12: -109.0, 18: -105.0, 24: -95.0, 30: -89.0, 36: -83.0, 42: -77.1}
@@ -39,6 +40,12 @@ class FakeAnalyzer(Transport):
         self._cal_word = 0
         self._risky_switch_at: Optional[float] = None   # time of a too-quick change into 0 dBV, for the burst
         self._attenuator_out_at = -1e9
+        self.streaming = False
+        self.stream_writes: List[Tuple[int, int]] = []  # register writes made while a continuous stream was running
+        self.keep_stream_out = False                     # log every output chunk of continuous streams (tests)
+        self.stream_out: List[bytes] = []
+        self.unplug_after_chunks: Optional[int] = None
+        self.stream_chunks = 0
 
     # -- the Transport interface ------------------------------------------------------------------------------------
     def open(self) -> DeviceInfo:
@@ -72,6 +79,8 @@ class FakeAnalyzer(Transport):
                 self._risky_switch_at = None
         if reg == P.REG_CAL_PAGE:
             self._cal_word = 0
+        if self.streaming and reg != P.REG_STREAM:
+            self.stream_writes.append((reg, value))
         self.registers[reg] = value
         self.writes.append((reg, value))
 
@@ -92,7 +101,11 @@ class FakeAnalyzer(Transport):
         if self.unplug_after_streams is not None and self.streams > self.unplug_after_streams:
             self.is_open = False
             raise Unplugged("The analyzer was unplugged during an acquisition (simulated).")
-        started = time.monotonic()
+        return self._process(out, {}, time.monotonic(), 0)
+
+    def _process(self, out: bytes, delay: Dict[str, np.ndarray], started: float, frames_before: int) -> bytes:
+        """Outputs -> inputs for one buffer. `delay` holds the last `latency` volts at each input from the previous
+        buffer of the same stream (empty: silence before), and is updated, so a stream comes back continuous."""
         fs = P.SAMPLE_RATES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
         out_range = P.OUTPUT_RANGES_DBV[self.registers.get(P.REG_OUTPUT_RANGE, 0)]
         in_range = P.INPUT_RANGES_DBV[self.registers.get(P.REG_INPUT_RANGE, 7)]
@@ -112,16 +125,72 @@ class FakeAnalyzer(Transport):
             else:
                 v = outputs[src].copy()
             v = v + self.a2 * v ** 2 + self.a3 * v ** 3
-            v = np.concatenate([np.zeros(self.latency), v])[:n]
+            full = np.concatenate([delay.get(name, np.zeros(self.latency)), v])
+            delay[name] = full[len(full) - self.latency:] if self.latency else np.zeros(0)
+            v = full[:n]
             if self.noise:
                 v = v + self.rng.normal(0.0, 10 ** (FLOOR_DBV[in_range] / 20) * np.sqrt((fs / 2) / 19980.0), n)
             if self._risky_switch_at is not None:
-                k = int((self._risky_switch_at + 1.0 - started) * fs)   # the burst lands about 1 s after the change
-                if 0 <= k < n:
-                    v[k:k + 2048] += 0.0891 * np.sin(2 * np.pi * 300 * np.arange(len(v[k:k + 2048])) / fs)
+                k = int((self._risky_switch_at + 1.0 - started) * fs) - frames_before   # about 1 s after the change
+                if -2048 < k < n:
+                    seg = np.arange(max(k, 0), min(k + 2048, n))
+                    v[seg] += 0.0891 * np.sin(2 * np.pi * 300 * (seg - k) / fs)
             result.append(P.volts_to_adc(v, in_range, adc_db))
         return P.interleave_in(result[0], result[1])
+
+    def open_stream(self, depth: int) -> Stream:
+        self._check()
+        self.streams += 1
+        if self.unplug_after_streams is not None and self.streams > self.unplug_after_streams:
+            self.is_open = False
+            raise Unplugged("The analyzer was unplugged during an acquisition (simulated).")
+        return _FakeStream(self, depth)
 
     # -- for tests ------------------------------------------------------------------------------------------------------
     def unplug_during_next_stream(self) -> None:
         self.unplug_after_streams = self.streams
+
+
+class _FakeStream(Stream):
+    """A continuous stream through the simulated analyzer: each put() is processed at once, with no pacing."""
+
+    def __init__(self, fake: FakeAnalyzer, depth: int):
+        self.fake, self.depth = fake, depth
+        self.stats = StreamStats()
+        self.inputs: List[bytes] = []
+        self.delay: Dict[str, np.ndarray] = {}
+        self.started = time.monotonic()
+        self.frames = 0
+        self.closed = False
+        fake.write_register(P.REG_STREAM, P.STREAM_START)
+        fake.streaming = True
+
+    def put(self, chunk: bytes) -> None:
+        f = self.fake
+        f._check()
+        if len(chunk) != P.CHUNK_BYTES:
+            raise ValueError(f"a stream chunk is {P.CHUNK_BYTES} bytes, not {len(chunk)}")
+        f.stream_chunks += 1
+        if f.unplug_after_chunks is not None and f.stream_chunks > f.unplug_after_chunks:
+            f.is_open = False
+            f.streaming = False
+            raise Unplugged("The analyzer was unplugged during a live acquisition (simulated).")
+        if f.keep_stream_out:
+            f.stream_out.append(chunk)
+        self.inputs.append(f._process(chunk, self.delay, self.started, self.frames))
+        self.frames += P.CHUNK_FRAMES
+        self.stats.chunks += 1
+
+    def get(self, timeout: float = 2.0) -> bytes:
+        self.fake._check()
+        if not self.inputs:
+            raise RuntimeError("get() before put(): the simulated stream has nothing to return")
+        return self.inputs.pop(0)
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        self.fake.streaming = False
+        if self.fake.is_open:
+            self.fake.write_register(P.REG_STREAM, P.STREAM_STOP)

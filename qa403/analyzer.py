@@ -15,6 +15,7 @@
 Nothing here knows about high voltage: the +/-50 V rule and the HVIF jig stay manual."""
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -79,6 +80,7 @@ class QA403:
         self._input_changed_at = 0.0
         self._attenuator_out_at = -1e9        # when the input last left an attenuated range
         self.rate_written = False
+        self._live = None                     # the LiveSession running, if any (see live())
 
     # -- connection -------------------------------------------------------------------------------------------------
     def connect(self) -> DeviceInfo:
@@ -105,6 +107,8 @@ class QA403:
     def close(self) -> None:
         """Back to rest and let go of the analyzer. Safe to call twice, and after an unplug."""
         self.ceiling_dbv = None
+        if self._live is not None:
+            self._live.stop()
         if not self.connected:
             return
         self.connected = False
@@ -133,9 +137,17 @@ class QA403:
         if not self.connected:
             raise NotConnected("Connect to the analyzer first.")
 
+    def _not_live(self) -> None:
+        """Single acquisitions and range changes from outside wait until a live session stops (the session's own
+        thread changes ranges through here, with its stream stopped)."""
+        live = self._live
+        if live is not None and live.running and threading.current_thread() is not live._thread:
+            raise QA403Error("A live session is running: change it through its own controls, or stop it first.")
+
     # -- ranges -----------------------------------------------------------------------------------------------------
     def set_input_range(self, dbv: int) -> None:
         self._need()
+        self._not_live()
         index = P.input_range_index(dbv)
         if dbv == self.input_range:
             return
@@ -210,6 +222,7 @@ class QA403:
         and record both inputs. Same rules as a tone: armed, under the ceiling, outputs faded to zero at both ends.
         keep_all returns the whole recording, lead-in and tail included, instead of the n-frame block."""
         self._need()
+        self._not_live()
         fs = self.sample_rate
         total = signals.lead_frames(fs) * 2 + n
         bufs = []
@@ -231,6 +244,7 @@ class QA403:
         that much longer before the block (rounded up to whole 2048-frame chunks), for a device that needs time to
         settle at a new frequency or level."""
         self._need()
+        self._not_live()
         fs = self.sample_rate
         extra = 0
         if tone_hz is None:
@@ -289,6 +303,19 @@ class QA403:
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
                          self.output_wiring if playing else None, self.input_wiring,
                          block_start=0 if keep_all else start)
+
+    def live(self, block: int = 32768, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
+             channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False):
+        """Start a live acquisition for Bench mode (qa403.live): the analyzer streams without a break, the generator
+        plays continuously (or not at all, tone_hz None), and consecutive `block`-frame blocks come back from
+        next_block(). Use it as a context manager so it always stops. A tone needs the output armed."""
+        self._need()
+        self._not_live()
+        from .live import LiveSession
+        session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full)
+        self._live = session
+        session.start()
+        return session
 
     def _after_failed_tone(self) -> None:
         """Something went wrong while a tone played: disarm, and push a short silent block so the outputs end at zero

@@ -114,16 +114,17 @@ class SweepResult:
 
 
 def phase_against_generator(x: np.ndarray, freq_hz: float, fs: int, block_start: int,
-                            delay_frames: Optional[float]) -> Optional[float]:
-    """Phase of the tone in x against the tone the generator played (a sine starting at frame 0 of the stream), with
-    the analyzer's own delay removed. Wrapped to -180..180 degrees."""
+                            delay_frames: Optional[float], phase0: float = 0.0) -> Optional[float]:
+    """Phase of the tone in x against the tone the generator played (sin(2 pi f k / fs + phase0) at output frame k of
+    the stream; phase0 is 0 for single acquisitions, LiveBlock.tone_phase for live ones), with the analyzer's own delay
+    removed. Wrapped to -180..180 degrees."""
     if delay_frames is None:
         return None
     w = window("hann", len(x))
     k = np.arange(len(x))
     rot = np.exp(-2j * np.pi * freq_hz * k / fs)
     meas = np.sum(x * w * rot)
-    ref = np.sum(np.sin(2 * np.pi * freq_hz * (block_start + k) / fs) * w * rot)
+    ref = np.sum(np.sin(2 * np.pi * freq_hz * (block_start + k) / fs + phase0) * w * rot)
     deg = math.degrees(np.angle(meas / ref)) + 360.0 * freq_hz * delay_frames / fs
     return (deg + 180.0) % 360.0 - 180.0
 

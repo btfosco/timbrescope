@@ -1,0 +1,445 @@
+"""Live acquisition, for Bench mode: the analyzer streams without a break, the generator plays continuously, and the
+inputs come back as consecutive analysis blocks, several a second, as on the APx500's Bench mode. QuantAsylum's
+application instead starts and stops the tone for every acquisition.
+
+    with qa.live(block=32768, tone_hz=1000, tone_dbv=-10, channels="LR") as live:
+        for _ in range(20):
+            blk = live.next_block()            # LiveBlock: volts per input, the tone in force, settled or not
+            ...
+        live.set_tone(2000, -10)               # a change at the outputs ramps over 10 ms; no click
+        live.set_input_range(0)                # range changes pause the stream for a moment (see below)
+
+The safety rules hold as for single acquisitions: a tone needs the output armed and is checked against the ceiling
+(at the device) before it plays; every change at the outputs is a 10 ms raised-cosine ramp; stopping fades the tone
+out and ends in silence; any error disarms the output and leaves it silent. Registers are only ever written with the
+stream stopped: a range change fades the outputs out, stops the stream, changes the range (an attenuated range to
+0 dBV still goes through +6 dBV), and starts again, the first blocks skipped while the inputs settle."""
+from __future__ import annotations
+
+import collections
+import queue
+import threading
+import time
+from dataclasses import dataclass
+from typing import Deque, List, Optional, Tuple
+
+import numpy as np
+
+from . import protocol as P
+from . import signals
+from .errors import AboveCeiling, NotArmed, QA403Error, TransferError
+from .transport import stream_depth
+
+FADE_S = signals.FADE_S            # every change at the outputs is a raised-cosine ramp this long
+TONE_SETTLE_S = 0.05               # blocks within this of a change at the outputs are marked unsettled
+LATENCY_MARGIN = 256               # frames: more than the analyzer's output-to-input delay at any rate
+TAIL_CHUNKS = 2                    # silent chunks played after a fade-out, before the stream stops
+
+
+@dataclass
+class LiveBlock:
+    index: int                     # 0, 1, 2 ... over the whole session
+    left: np.ndarray               # IN L, volts
+    right: np.ndarray              # IN R, volts
+    fs: int
+    segment: int                   # 1 for the first stream, +1 after each range change restarts it
+    frame_start: int               # the block's first input frame, counted from the start of its segment
+    input_range: int
+    output_range: Optional[int]
+    tone_hz: Optional[float]       # bin-centred for the block length
+    tone_dbv: Optional[float]
+    channels: Optional[str]
+    tone_phase: float              # radians: output frame k of the segment plays sin(2 pi tone_hz k / fs + tone_phase)
+    settled: bool                  # False when a change at the outputs falls inside the block (or just before it)
+    overloaded: bool
+    adc_peak_fraction: float
+    output_wiring: Optional[str]
+    input_wiring: str
+    at: float                      # time.monotonic() when the block was complete
+
+
+@dataclass
+class LiveStats:
+    blocks: int = 0
+    dropped: int = 0               # blocks thrown away because the reader fell behind
+    chunks: int = 0
+    underruns: int = 0             # times the output queue had run dry (the output may have gapped)
+    segments: int = 0
+
+
+class _Generator:
+    """A sine whose amplitude follows raised-cosine ramps, phase-continuous across changes. Volts at the device;
+    the session scales them per leg and converts them for the DAC. It runs ahead of the inputs by the output queue,
+    so it keeps a history of what it played when, for labelling each block with the tone it actually holds."""
+
+    def __init__(self, fs: int):
+        self.fs = fs
+        self.ramp_len = max(1, int(FADE_S * fs))
+        self.f: Optional[float] = None
+        self.phase = 0.0
+        self.new_segment()
+
+    def new_segment(self) -> None:
+        self.k = 0                                     # output frames generated in this segment
+        self.now = 0                                   # the frame a change made now takes effect at
+        self.f, self.dbv, self.chans, self.phase = None, None, "", 0.0
+        self.amp = 0.0                                 # peak volts, steady value
+        self.ramp: Optional[List] = None               # [from, to, length, done]
+        self.then: Deque = collections.deque()         # what to do when the ramp ends, in order
+        self.changes: List[Tuple[int, int]] = []       # output-frame spans of every change, for the settled flag
+        self.history: List[Tuple[int, Optional[float], Optional[float], str, float]] = [(0, None, None, "", 0.0)]
+
+    def _note(self) -> None:
+        self.history.append((self.now, self.f, self.dbv, self.chans, self.phase))
+        del self.history[:-64]
+        del self.changes[:-64]
+
+    def state_at(self, frame: int) -> Tuple[Optional[float], Optional[float], str, float]:
+        st = self.history[0]
+        for h in self.history:
+            if h[0] <= frame:
+                st = h
+        return st[1], st[2], st[3], st[4]
+
+    def _switch(self, f: Optional[float], dbv: Optional[float], chans: str) -> None:
+        if f is not None:
+            old = 0.0 if self.f is None else 2 * np.pi * self.f * self.now / self.fs + self.phase
+            self.phase = float((old - 2 * np.pi * f * self.now / self.fs) % (2 * np.pi))
+        self.f, self.dbv, self.chans = f, dbv, chans
+        self._note()
+
+    def _ramp_to(self, a: float) -> None:
+        self.ramp = [self.amp, a, self.ramp_len, 0]
+        self.changes.append((self.now, self.now + self.ramp_len))
+
+    @property
+    def busy(self) -> bool:
+        return self.ramp is not None or bool(self.then)
+
+    def tone(self, f: float, dbv: float, chans: str, _now: bool = False) -> None:
+        if self.busy and not _now:                     # a change is under way: this one follows it
+            self.then.append(lambda: self.tone(f, dbv, chans, True))
+            return
+        a = np.sqrt(2) * 10 ** (dbv / 20)
+        if self.f == f and self.chans == chans and self.amp > 0:
+            self.dbv = dbv                             # a level change: ramp straight to the new level
+            self._note()
+            self._ramp_to(a)
+        elif self.amp == 0:
+            self._switch(f, dbv, chans)
+            self._ramp_to(a)
+        else:                                          # a new frequency or channels: out, switch, back in
+            self._ramp_to(0.0)
+            self.then.appendleft(lambda: (self._switch(f, dbv, chans), self._ramp_to(a)))
+
+    def quiet(self, _now: bool = False) -> None:
+        if self.busy and not _now:
+            self.then.append(lambda: self.quiet(True))
+            return
+        if self.amp > 0:
+            self._ramp_to(0.0)
+            self.then.appendleft(lambda: self._switch(None, None, ""))
+        elif self.f is not None:
+            self._switch(None, None, "")
+
+    @property
+    def silent(self) -> bool:
+        return self.amp == 0 and self.ramp is None and not self.then
+
+    def render(self, n: int) -> Tuple[np.ndarray, np.ndarray]:
+        left, right = np.zeros(n), np.zeros(n)
+        pos = 0
+        while pos < n:
+            self.now = self.k + pos
+            if self.ramp is None and self.then:
+                self.then.popleft()()
+                continue
+            if self.ramp is not None:
+                a0, a1, length, done = self.ramp
+                m = min(n - pos, length - done)
+                t = (done + np.arange(m)) / length
+                env = a0 + (a1 - a0) * (0.5 - 0.5 * np.cos(np.pi * t))
+                self.ramp[3] += m
+                if self.ramp[3] >= length:
+                    self.amp, self.ramp = a1, None
+            else:
+                m = n - pos
+                env = self.amp
+            if self.f is not None:                     # the channels in force for this part of the chunk
+                k = self.k + pos + np.arange(m)
+                x = env * np.sin(2 * np.pi * self.f * k / self.fs + self.phase)
+                if "L" in self.chans:
+                    left[pos:pos + m] = x
+                if "R" in self.chans:
+                    right[pos:pos + m] = x
+            pos += m
+        self.k += n
+        self.now = self.k
+        return left, right
+
+
+class LiveSession:
+    """See the module docstring. Made by QA403.live(), which starts it."""
+
+    def __init__(self, qa, block: int, tone_hz: Optional[float], tone_dbv: Optional[float], channels: str,
+                 queue_blocks: int = 8, wait_when_full: bool = False):
+        if block < 256:
+            raise ValueError("a live block is at least 256 frames")
+        self.qa = qa
+        self.block = int(block)
+        self.fs = qa.sample_rate
+        self.queue: "queue.Queue[Optional[LiveBlock]]" = queue.Queue(maxsize=max(1, queue_blocks))
+        self.wait_when_full = wait_when_full              # only for the simulated analyzer: never stall a real stream
+        self.stats = LiveStats()
+        self.error: Optional[BaseException] = None
+        self._cmds: Deque = collections.deque()
+        self._lock = threading.Lock()
+        self._gen = _Generator(self.fs)
+        self._tone: Optional[Tuple[float, float, str]] = None    # what should play: (f, dbv, channels)
+        self._registers: List[Tuple[str, object]] = []            # changes waiting for the stream to stop
+        self._stopping = False
+        self._thread: Optional[threading.Thread] = None
+        self._finished = threading.Event()
+        self._index = 0
+        if tone_hz is not None:
+            self._tone = self._checked(tone_hz, tone_dbv, channels)
+            self._out_range = qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * qa.leg_scale)
+        else:
+            self._out_range = None
+
+    # -- control, from any thread --------------------------------------------------------------------------------
+    def _checked(self, tone_hz: float, tone_dbv: Optional[float], channels: str) -> Tuple[float, float, str]:
+        if tone_dbv is None:
+            raise ValueError("a tone needs a level (tone_dbv)")
+        if channels not in ("L", "R", "LR"):
+            raise ValueError("channels is 'L', 'R' or 'LR'")
+        peak = np.sqrt(2) * 10 ** (tone_dbv / 20)
+        self.qa._check_ceiling(np.array([peak, -peak]))   # NotArmed or AboveCeiling, before anything changes
+        return signals.bin_centred(tone_hz, self.fs, self.block), float(tone_dbv), channels
+
+    def set_tone(self, tone_hz: float, tone_dbv: float, channels: Optional[str] = None) -> float:
+        """Change what the outputs play; returns the frequency used (bin-centred for the block). A level change ramps;
+        a new frequency fades out and back in; a level that needs another output range restarts the stream."""
+        chans = channels or (self._tone[2] if self._tone else "L")
+        t = self._checked(tone_hz, tone_dbv, chans)
+        rng = self.qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * self.qa.leg_scale)
+        with self._lock:
+            self._cmds.append(("tone", t, rng))
+        return t[0]
+
+    def silence(self) -> None:
+        """Fade the outputs out; the inputs carry on."""
+        with self._lock:
+            self._cmds.append(("silence",))
+
+    def set_input_range(self, dbv: int) -> None:
+        P.input_range_index(dbv)
+        with self._lock:
+            self._cmds.append(("range", dbv))
+
+    def next_block(self, timeout: float = 5.0) -> Optional[LiveBlock]:
+        """The next block, waiting up to `timeout` s. None once the session has ended and every block has been read.
+        Raises what stopped the session if it failed."""
+        try:
+            item = self.queue.get(timeout=timeout)
+        except queue.Empty:
+            if self.error is not None:
+                raise self.error
+            if self._finished.is_set():
+                return None
+            raise TransferError(f"no live block within {timeout} s") from None
+        if item is None:
+            if self.error is not None:
+                raise self.error
+            return None
+        return item
+
+    def stop(self, timeout: float = 5.0) -> None:
+        """Fade out, play a little silence, stop streaming. Safe to call twice."""
+        with self._lock:
+            self._stopping = True
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout)
+        if self.qa._live is self:
+            self.qa._live = None
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and not self._finished.is_set()
+
+    def __enter__(self) -> "LiveSession":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.stop()
+
+    # -- the session thread ----------------------------------------------------------------------------------------
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="qa403-live", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        try:
+            if self._out_range is not None:
+                self.qa._set_output_range(self._out_range)
+            while True:
+                self._segment()
+                with self._lock:
+                    if self._stopping:
+                        break
+                    todo, self._registers = self._registers, []
+                if not todo:
+                    break
+                for kind, value in todo:                 # the stream is stopped: registers may be written
+                    if kind == "range":
+                        self.qa.set_input_range(value)
+                    elif kind == "out":
+                        self.qa._set_output_range(value)
+        except BaseException as e:                       # anything at all: leave the outputs silent and disarmed
+            self.error = e
+            try:
+                self.qa._after_failed_tone()
+            except Exception:
+                pass
+        finally:
+            self._finished.set()
+            self._offer(None)
+
+    def _offer(self, item: Optional[LiveBlock]) -> None:
+        if item is not None and self.wait_when_full:
+            while True:
+                try:
+                    self.queue.put(item, timeout=0.05)
+                    return
+                except queue.Full:
+                    with self._lock:
+                        if self._stopping:
+                            break
+        while True:
+            try:
+                self.queue.put_nowait(item)
+                return
+            except queue.Full:
+                try:
+                    self.queue.get_nowait()
+                    self.stats.dropped += 1
+                except queue.Empty:
+                    pass
+
+    def _commands(self) -> None:
+        """Apply what the other threads asked for; a change that needs registers ends the segment."""
+        with self._lock:
+            cmds = list(self._cmds)
+            self._cmds.clear()
+            stopping = self._stopping
+        g = self._gen
+        for c in cmds:
+            if c[0] == "tone":
+                _, t, rng = c
+                self._tone = t
+                if rng != self.qa.output_range:
+                    self._end_for(("out", rng))
+                else:
+                    g.tone(*t)
+            elif c[0] == "silence":
+                self._tone = None
+                g.quiet()
+            elif c[0] == "range":
+                if c[1] != self.qa.input_range:
+                    self._end_for(("range", c[1]))
+        if self._tone is not None and not self.qa.armed and not g.silent:
+            self._tone = None                            # disarmed from outside: fade out at once
+            g.quiet()
+        if stopping and not self._ending:
+            self._ending = True
+            g.quiet()
+
+    def _end_for(self, what) -> None:
+        with self._lock:
+            self._registers.append(what)
+        if not self._ending:
+            self._ending = True
+            self._gen.quiet()
+
+    def _dac(self, vl: np.ndarray, vr: np.ndarray) -> bytes:
+        qa = self.qa
+        rng = qa.output_range
+        dac_r_db, dac_l_db = qa.calibration.dac_db[rng]  # slot 0 (OUT R) takes the 'left' factor, as in _play
+        s = qa.leg_scale
+        return P.interleave_out(P.volts_to_dac(vl * s, rng, dac_l_db), P.volts_to_dac(vr * s, rng, dac_r_db))
+
+    def _segment(self) -> None:
+        qa, fs, n_blk = self.qa, self.fs, self.block
+        g = self._gen
+        g.new_segment()
+        self._ending = False
+        if self._tone is not None and qa.armed:
+            g.tone(*self._tone)                          # fade in from silence
+        depth = stream_depth(fs)
+        st = qa.transport.open_stream(depth)
+        self.stats.segments += 1
+        seg = self.stats.segments
+        skip = signals.lead_frames(fs) + int(qa.settle_s * fs)   # latency, fade-in, and the inputs settling
+        cal_l, cal_r = qa.calibration.adc_db[qa.input_range]
+        settle = int(TONE_SETTLE_S * fs)
+        buf_l, buf_r = np.empty(n_blk, dtype=np.int64), np.empty(n_blk, dtype=np.int64)
+        fill = 0
+        k_in = 0
+        blk_start = skip
+        tail = 0
+        queued = 0
+        underruns0 = 0
+        try:
+            while True:
+                while queued < depth and tail < TAIL_CHUNKS:
+                    self._commands()
+                    silent_chunk = self._ending and g.silent      # silent from its first sample: part of the tail
+                    vl, vr = g.render(P.CHUNK_FRAMES)
+                    st.put(self._dac(vl, vr))
+                    queued += 1
+                    self.stats.chunks += 1
+                    if silent_chunk:
+                        tail += 1
+                if queued == 0:
+                    break
+                raw_l, raw_r = P.deinterleave_in(st.get())
+                queued -= 1
+                if tail >= TAIL_CHUNKS:
+                    continue                             # ending: the last inputs aren't needed
+                # Assemble consecutive blocks from the input frames after `skip`.
+                pos = 0
+                while pos < len(raw_l):
+                    frame = k_in + pos
+                    if frame < blk_start:
+                        pos = min(len(raw_l), pos + (blk_start - frame))
+                        continue
+                    m = min(len(raw_l) - pos, n_blk - fill)
+                    buf_l[fill:fill + m], buf_r[fill:fill + m] = raw_l[pos:pos + m], raw_r[pos:pos + m]
+                    fill += m
+                    pos += m
+                    if fill == n_blk:
+                        self._emit(buf_l, buf_r, cal_l, cal_r, seg, blk_start, settle)
+                        blk_start += n_blk
+                        fill = 0
+                k_in += len(raw_l)
+        finally:
+            underruns0 = st.stats.underruns
+            st.close()
+            self.stats.underruns += underruns0
+
+    def _emit(self, raw_l, raw_r, cal_l, cal_r, seg, start, settle) -> None:
+        qa, g, n_blk = self.qa, self._gen, self.block
+        peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
+        lo, hi = start - LATENCY_MARGIN, start + n_blk
+        settled = not any(c0 - LATENCY_MARGIN < hi and c1 + settle + LATENCY_MARGIN > lo for c0, c1 in g.changes)
+        f, dbv, chans, phase = g.state_at(start + n_blk - 1)     # what played for this block, not what plays now
+        if f is None:
+            dbv, chans = None, None
+        blk = LiveBlock(self._index, P.adc_to_volts(raw_l.copy(), qa.input_range, cal_l),
+                        P.adc_to_volts(raw_r.copy(), qa.input_range, cal_r), self.fs, seg, start, qa.input_range,
+                        qa.output_range if f is not None else None, f, dbv, chans, phase, settled,
+                        peak >= 0.999, peak, qa.output_wiring if f is not None else None, qa.input_wiring,
+                        time.monotonic())
+        self._index += 1
+        self.stats.blocks += 1
+        self._offer(blk)
