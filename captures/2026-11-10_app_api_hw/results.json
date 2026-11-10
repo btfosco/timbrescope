@@ -1,0 +1,3522 @@
+{
+ "thd": [
+  {
+   "label": "Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 1",
+   "runId": "r0001",
+   "seconds": 9.1,
+   "results": {
+    "meas": "thd",
+    "fs": 48000,
+    "tone": {
+     "hz": 1000.1221,
+     "dbv": 0.0,
+     "channels": "LR"
+    },
+    "fundamentalHz": 1000.1221,
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "window": "Hann",
+    "averages": 1,
+    "averaging": "Power",
+    "inputRange": 6,
+    "outputRange": -2,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "level": -0.003,
+      "fundamental": -0.003,
+      "thd": -116.776,
+      "thdn": -107.626,
+      "snr": 108.189,
+      "peakHz": 1000.122,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.244,
+        "dbc": -144.52,
+        "dbv": -144.52
+       },
+       {
+        "n": 3,
+        "hz": 3000.366,
+        "dbc": -117.28,
+        "dbv": -117.28
+       },
+       {
+        "n": 4,
+        "hz": 4000.488,
+        "dbc": -143.0,
+        "dbv": -143.01
+       },
+       {
+        "n": 5,
+        "hz": 5000.61,
+        "dbc": -134.47,
+        "dbv": -134.47
+       },
+       {
+        "n": 6,
+        "hz": 6000.732,
+        "dbc": -140.57,
+        "dbv": -140.58
+       },
+       {
+        "n": 7,
+        "hz": 7000.854,
+        "dbc": -141.08,
+        "dbv": -141.08
+       },
+       {
+        "n": 8,
+        "hz": 8000.977,
+        "dbc": -140.71,
+        "dbv": -140.71
+       },
+       {
+        "n": 9,
+        "hz": 9001.099,
+        "dbc": -131.68,
+        "dbv": -131.68
+       },
+       {
+        "n": 10,
+        "hz": 10001.221,
+        "dbc": -145.2,
+        "dbv": -145.2
+       }
+      ],
+      "phase": 0.0276,
+      "gain": -0.003
+     },
+     "R": {
+      "level": -0.0108,
+      "fundamental": -0.0108,
+      "thd": -113.939,
+      "thdn": -107.405,
+      "snr": 108.496,
+      "peakHz": 1000.122,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.244,
+        "dbc": -141.88,
+        "dbv": -141.89
+       },
+       {
+        "n": 3,
+        "hz": 3000.366,
+        "dbc": -114.77,
+        "dbv": -114.78
+       },
+       {
+        "n": 4,
+        "hz": 4000.488,
+        "dbc": -133.97,
+        "dbv": -133.98
+       },
+       {
+        "n": 5,
+        "hz": 5000.61,
+        "dbc": -128.14,
+        "dbv": -128.15
+       },
+       {
+        "n": 6,
+        "hz": 6000.732,
+        "dbc": -133.86,
+        "dbv": -133.87
+       },
+       {
+        "n": 7,
+        "hz": 7000.854,
+        "dbc": -139.65,
+        "dbv": -139.66
+       },
+       {
+        "n": 8,
+        "hz": 8000.977,
+        "dbc": -133.02,
+        "dbv": -133.03
+       },
+       {
+        "n": 9,
+        "hz": 9001.099,
+        "dbc": -129.13,
+        "dbv": -129.14
+       },
+       {
+        "n": 10,
+        "hz": 10001.221,
+        "dbc": -135.53,
+        "dbv": -135.54
+       }
+      ],
+      "phase": 0.0258,
+      "gain": -0.0108
+     }
+    },
+    "match": {
+     "db": -0.0078,
+     "deg": -0.0018
+    },
+    "crosstalk": {
+     "LR": -133.4,
+     "RL": -123.17
+    },
+    "summary": "THD+N -107.6 / -107.4 dB",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.007 dB."
+     }
+    ]
+   }
+  },
+  {
+   "label": "Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 2",
+   "runId": "r0002",
+   "seconds": 8.8,
+   "results": {
+    "meas": "thd",
+    "fs": 48000,
+    "tone": {
+     "hz": 1000.1221,
+     "dbv": 0.0,
+     "channels": "LR"
+    },
+    "fundamentalHz": 1000.1221,
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "window": "Hann",
+    "averages": 1,
+    "averaging": "Power",
+    "inputRange": 6,
+    "outputRange": -2,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "level": -0.0032,
+      "fundamental": -0.0032,
+      "thd": -116.702,
+      "thdn": -107.55,
+      "snr": 108.113,
+      "peakHz": 1000.122,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.244,
+        "dbc": -146.14,
+        "dbv": -146.14
+       },
+       {
+        "n": 3,
+        "hz": 3000.366,
+        "dbc": -117.19,
+        "dbv": -117.19
+       },
+       {
+        "n": 4,
+        "hz": 4000.488,
+        "dbc": -144.53,
+        "dbv": -144.53
+       },
+       {
+        "n": 5,
+        "hz": 5000.61,
+        "dbc": -134.92,
+        "dbv": -134.92
+       },
+       {
+        "n": 6,
+        "hz": 6000.732,
+        "dbc": -142.43,
+        "dbv": -142.44
+       },
+       {
+        "n": 7,
+        "hz": 7000.854,
+        "dbc": -144.98,
+        "dbv": -144.98
+       },
+       {
+        "n": 8,
+        "hz": 8000.977,
+        "dbc": -139.79,
+        "dbv": -139.79
+       },
+       {
+        "n": 9,
+        "hz": 9001.099,
+        "dbc": -132.34,
+        "dbv": -132.34
+       },
+       {
+        "n": 10,
+        "hz": 10001.221,
+        "dbc": -140.29,
+        "dbv": -140.3
+       }
+      ],
+      "phase": 0.0276,
+      "gain": -0.0032
+     },
+     "R": {
+      "level": -0.011,
+      "fundamental": -0.011,
+      "thd": -113.872,
+      "thdn": -107.31,
+      "snr": 108.393,
+      "peakHz": 1000.122,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.244,
+        "dbc": -138.86,
+        "dbv": -138.87
+       },
+       {
+        "n": 3,
+        "hz": 3000.366,
+        "dbc": -114.67,
+        "dbv": -114.68
+       },
+       {
+        "n": 4,
+        "hz": 4000.488,
+        "dbc": -135.39,
+        "dbv": -135.4
+       },
+       {
+        "n": 5,
+        "hz": 5000.61,
+        "dbc": -128.47,
+        "dbv": -128.48
+       },
+       {
+        "n": 6,
+        "hz": 6000.732,
+        "dbc": -134.02,
+        "dbv": -134.03
+       },
+       {
+        "n": 7,
+        "hz": 7000.854,
+        "dbc": -139.2,
+        "dbv": -139.21
+       },
+       {
+        "n": 8,
+        "hz": 8000.977,
+        "dbc": -132.32,
+        "dbv": -132.33
+       },
+       {
+        "n": 9,
+        "hz": 9001.099,
+        "dbc": -129.26,
+        "dbv": -129.27
+       },
+       {
+        "n": 10,
+        "hz": 10001.221,
+        "dbc": -135.8,
+        "dbv": -135.81
+       }
+      ],
+      "phase": 0.0258,
+      "gain": -0.011
+     }
+    },
+    "match": {
+     "db": -0.0078,
+     "deg": -0.0018
+    },
+    "crosstalk": {
+     "LR": -134.06,
+     "RL": -123.43
+    },
+    "summary": "THD+N -107.5 / -107.3 dB",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.007 dB."
+     }
+    ]
+   }
+  },
+  {
+   "label": "Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 3",
+   "runId": "r0003",
+   "seconds": 8.8,
+   "results": {
+    "meas": "thd",
+    "fs": 48000,
+    "tone": {
+     "hz": 1000.1221,
+     "dbv": 0.0,
+     "channels": "LR"
+    },
+    "fundamentalHz": 1000.1221,
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "window": "Hann",
+    "averages": 1,
+    "averaging": "Power",
+    "inputRange": 6,
+    "outputRange": -2,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "level": -0.0032,
+      "fundamental": -0.0032,
+      "thd": -116.621,
+      "thdn": -107.622,
+      "snr": 108.206,
+      "peakHz": 1000.122,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.244,
+        "dbc": -149.49,
+        "dbv": -149.49
+       },
+       {
+        "n": 3,
+        "hz": 3000.366,
+        "dbc": -117.08,
+        "dbv": -117.09
+       },
+       {
+        "n": 4,
+        "hz": 4000.488,
+        "dbc": -145.47,
+        "dbv": -145.48
+       },
+       {
+        "n": 5,
+        "hz": 5000.61,
+        "dbc": -133.72,
+        "dbv": -133.72
+       },
+       {
+        "n": 6,
+        "hz": 6000.732,
+        "dbc": -140.27,
+        "dbv": -140.28
+       },
+       {
+        "n": 7,
+        "hz": 7000.854,
+        "dbc": -143.4,
+        "dbv": -143.4
+       },
+       {
+        "n": 8,
+        "hz": 8000.977,
+        "dbc": -140.76,
+        "dbv": -140.77
+       },
+       {
+        "n": 9,
+        "hz": 9001.099,
+        "dbc": -131.71,
+        "dbv": -131.71
+       },
+       {
+        "n": 10,
+        "hz": 10001.221,
+        "dbc": -141.2,
+        "dbv": -141.21
+       }
+      ],
+      "phase": 0.0276,
+      "gain": -0.0032
+     },
+     "R": {
+      "level": -0.011,
+      "fundamental": -0.011,
+      "thd": -114.009,
+      "thdn": -107.452,
+      "snr": 108.536,
+      "peakHz": 1000.122,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.244,
+        "dbc": -139.73,
+        "dbv": -139.74
+       },
+       {
+        "n": 3,
+        "hz": 3000.366,
+        "dbc": -114.76,
+        "dbv": -114.77
+       },
+       {
+        "n": 4,
+        "hz": 4000.488,
+        "dbc": -136.47,
+        "dbv": -136.48
+       },
+       {
+        "n": 5,
+        "hz": 5000.61,
+        "dbc": -128.74,
+        "dbv": -128.75
+       },
+       {
+        "n": 6,
+        "hz": 6000.732,
+        "dbc": -132.47,
+        "dbv": -132.48
+       },
+       {
+        "n": 7,
+        "hz": 7000.854,
+        "dbc": -143.38,
+        "dbv": -143.39
+       },
+       {
+        "n": 8,
+        "hz": 8000.977,
+        "dbc": -133.0,
+        "dbv": -133.01
+       },
+       {
+        "n": 9,
+        "hz": 9001.099,
+        "dbc": -130.01,
+        "dbv": -130.02
+       },
+       {
+        "n": 10,
+        "hz": 10001.221,
+        "dbc": -135.98,
+        "dbv": -135.99
+       }
+      ],
+      "phase": 0.0258,
+      "gain": -0.011
+     }
+    },
+    "match": {
+     "db": -0.0078,
+     "deg": -0.0018
+    },
+    "crosstalk": {
+     "LR": -133.44,
+     "RL": -123.22
+    },
+    "summary": "THD+N -107.6 / -107.5 dB",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.007 dB."
+     }
+    ]
+   }
+  },
+  {
+   "label": "Level & distortion at -20 dBV, automatic range",
+   "runId": "r0004",
+   "seconds": 9.83,
+   "results": {
+    "meas": "thd",
+    "fs": 48000,
+    "tone": {
+     "hz": 1000.1221,
+     "dbv": -20.0,
+     "channels": "LR"
+    },
+    "fundamentalHz": 1000.1221,
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "window": "Hann",
+    "averages": 1,
+    "averaging": "Power",
+    "inputRange": 0,
+    "outputRange": -12,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "level": -20.002,
+      "fundamental": -20.002,
+      "thd": -114.871,
+      "thdn": -92.041,
+      "snr": 92.064,
+      "peakHz": 1000.122,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.244,
+        "dbc": -131.19,
+        "dbv": -151.19
+       },
+       {
+        "n": 3,
+        "hz": 3000.366,
+        "dbc": -129.78,
+        "dbv": -149.78
+       },
+       {
+        "n": 4,
+        "hz": 4000.488,
+        "dbc": -136.79,
+        "dbv": -156.79
+       },
+       {
+        "n": 5,
+        "hz": 5000.61,
+        "dbc": -123.43,
+        "dbv": -143.43
+       },
+       {
+        "n": 6,
+        "hz": 6000.732,
+        "dbc": -131.2,
+        "dbv": -151.2
+       },
+       {
+        "n": 7,
+        "hz": 7000.854,
+        "dbc": -131.62,
+        "dbv": -151.62
+       },
+       {
+        "n": 8,
+        "hz": 8000.977,
+        "dbc": -132.68,
+        "dbv": -152.69
+       },
+       {
+        "n": 9,
+        "hz": 9001.099,
+        "dbc": -127.25,
+        "dbv": -147.25
+       },
+       {
+        "n": 10,
+        "hz": 10001.221,
+        "dbc": -132.29,
+        "dbv": -152.29
+       }
+      ],
+      "phase": 0.0246,
+      "gain": -0.002
+     },
+     "R": {
+      "level": -20.0109,
+      "fundamental": -20.0109,
+      "thd": -113.407,
+      "thdn": -92.222,
+      "snr": 92.255,
+      "peakHz": 1000.122,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.244,
+        "dbc": -132.13,
+        "dbv": -152.14
+       },
+       {
+        "n": 3,
+        "hz": 3000.366,
+        "dbc": -124.72,
+        "dbv": -144.73
+       },
+       {
+        "n": 4,
+        "hz": 4000.488,
+        "dbc": -126.35,
+        "dbv": -146.36
+       },
+       {
+        "n": 5,
+        "hz": 5000.61,
+        "dbc": -118.0,
+        "dbv": -138.01
+       },
+       {
+        "n": 6,
+        "hz": 6000.732,
+        "dbc": -126.49,
+        "dbv": -146.5
+       },
+       {
+        "n": 7,
+        "hz": 7000.854,
+        "dbc": -128.11,
+        "dbv": -148.12
+       },
+       {
+        "n": 8,
+        "hz": 8000.977,
+        "dbc": -129.48,
+        "dbv": -149.49
+       },
+       {
+        "n": 9,
+        "hz": 9001.099,
+        "dbc": -127.49,
+        "dbv": -147.5
+       },
+       {
+        "n": 10,
+        "hz": 10001.221,
+        "dbc": -133.53,
+        "dbv": -153.54
+       }
+      ],
+      "phase": 0.0229,
+      "gain": -0.0109
+     }
+    },
+    "match": {
+     "db": -0.0088,
+     "deg": -0.0017
+    },
+    "crosstalk": {
+     "LR": -126.89,
+     "RL": -116.6
+    },
+    "summary": "THD+N -92.0 / -92.2 dB",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.006 dB."
+     }
+    ]
+   }
+  },
+  {
+   "label": "Level & distortion at 96 kHz",
+   "runId": "r0015",
+   "seconds": 4.68,
+   "results": {
+    "meas": "thd",
+    "fs": 96000,
+    "tone": {
+     "hz": 999.7559,
+     "dbv": 0.0,
+     "channels": "LR"
+    },
+    "fundamentalHz": 999.7559,
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "window": "Hann",
+    "averages": 1,
+    "averaging": "Power",
+    "inputRange": 6,
+    "outputRange": -2,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "level": -0.004,
+      "fundamental": -0.004,
+      "thd": -116.482,
+      "thdn": -97.494,
+      "snr": 97.549,
+      "peakHz": 999.756,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 1999.512,
+        "dbc": -138.91,
+        "dbv": -138.91
+       },
+       {
+        "n": 3,
+        "hz": 2999.268,
+        "dbc": -117.11,
+        "dbv": -117.12
+       },
+       {
+        "n": 4,
+        "hz": 3999.023,
+        "dbc": -142.46,
+        "dbv": -142.46
+       },
+       {
+        "n": 5,
+        "hz": 4998.779,
+        "dbc": -132.09,
+        "dbv": -132.09
+       },
+       {
+        "n": 6,
+        "hz": 5998.535,
+        "dbc": -138.93,
+        "dbv": -138.94
+       },
+       {
+        "n": 7,
+        "hz": 6998.291,
+        "dbc": -143.55,
+        "dbv": -143.55
+       },
+       {
+        "n": 8,
+        "hz": 7998.047,
+        "dbc": -141.87,
+        "dbv": -141.87
+       },
+       {
+        "n": 9,
+        "hz": 8997.803,
+        "dbc": -132.01,
+        "dbv": -132.01
+       },
+       {
+        "n": 10,
+        "hz": 9997.559,
+        "dbc": -140.75,
+        "dbv": -140.75
+       }
+      ],
+      "phase": null,
+      "gain": -0.004
+     },
+     "R": {
+      "level": -0.0118,
+      "fundamental": -0.0118,
+      "thd": -113.587,
+      "thdn": -97.47,
+      "snr": 97.577,
+      "peakHz": 999.756,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 1999.512,
+        "dbc": -136.19,
+        "dbv": -136.21
+       },
+       {
+        "n": 3,
+        "hz": 2999.268,
+        "dbc": -114.41,
+        "dbv": -114.42
+       },
+       {
+        "n": 4,
+        "hz": 3999.023,
+        "dbc": -135.24,
+        "dbv": -135.25
+       },
+       {
+        "n": 5,
+        "hz": 4998.779,
+        "dbc": -127.11,
+        "dbv": -127.12
+       },
+       {
+        "n": 6,
+        "hz": 5998.535,
+        "dbc": -132.25,
+        "dbv": -132.26
+       },
+       {
+        "n": 7,
+        "hz": 6998.291,
+        "dbc": -140.44,
+        "dbv": -140.45
+       },
+       {
+        "n": 8,
+        "hz": 7998.047,
+        "dbc": -132.39,
+        "dbv": -132.4
+       },
+       {
+        "n": 9,
+        "hz": 8997.803,
+        "dbc": -131.44,
+        "dbv": -131.45
+       },
+       {
+        "n": 10,
+        "hz": 9997.559,
+        "dbc": -134.6,
+        "dbv": -134.61
+       }
+      ],
+      "phase": null,
+      "gain": -0.0118
+     }
+    },
+    "match": {
+     "db": -0.0078,
+     "deg": -0.0018
+    },
+    "crosstalk": {
+     "LR": -134.39,
+     "RL": -122.83
+    },
+    "summary": "THD+N -97.5 / -97.5 dB",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.008 dB."
+     }
+    ]
+   }
+  },
+  {
+   "label": "Level & distortion at 192 kHz",
+   "runId": "r0017",
+   "seconds": 2.64,
+   "results": {
+    "meas": "thd",
+    "fs": 192000,
+    "tone": {
+     "hz": 1000.4883,
+     "dbv": 0.0,
+     "channels": "LR"
+    },
+    "fundamentalHz": 1000.4883,
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "window": "Hann",
+    "averages": 1,
+    "averaging": "Power",
+    "inputRange": 6,
+    "outputRange": -2,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "level": -0.0034,
+      "fundamental": -0.0034,
+      "thd": -115.959,
+      "thdn": -94.784,
+      "snr": 94.817,
+      "peakHz": 1000.488,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.977,
+        "dbc": -139.16,
+        "dbv": -139.16
+       },
+       {
+        "n": 3,
+        "hz": 3001.465,
+        "dbc": -116.48,
+        "dbv": -116.48
+       },
+       {
+        "n": 4,
+        "hz": 4001.953,
+        "dbc": -139.73,
+        "dbv": -139.73
+       },
+       {
+        "n": 5,
+        "hz": 5002.441,
+        "dbc": -132.6,
+        "dbv": -132.6
+       },
+       {
+        "n": 6,
+        "hz": 6002.93,
+        "dbc": -140.3,
+        "dbv": -140.3
+       },
+       {
+        "n": 7,
+        "hz": 7003.418,
+        "dbc": -140.03,
+        "dbv": -140.03
+       },
+       {
+        "n": 8,
+        "hz": 8003.906,
+        "dbc": -142.75,
+        "dbv": -142.76
+       },
+       {
+        "n": 9,
+        "hz": 9004.395,
+        "dbc": -132.47,
+        "dbv": -132.47
+       },
+       {
+        "n": 10,
+        "hz": 10004.883,
+        "dbc": -140.1,
+        "dbv": -140.1
+       }
+      ],
+      "phase": null,
+      "gain": -0.0034
+     },
+     "R": {
+      "level": -0.0112,
+      "fundamental": -0.0112,
+      "thd": -112.85,
+      "thdn": -94.761,
+      "snr": 94.829,
+      "peakHz": 1000.488,
+      "harmonics": [
+       {
+        "n": 2,
+        "hz": 2000.977,
+        "dbc": -134.61,
+        "dbv": -134.62
+       },
+       {
+        "n": 3,
+        "hz": 3001.465,
+        "dbc": -113.68,
+        "dbv": -113.69
+       },
+       {
+        "n": 4,
+        "hz": 4001.953,
+        "dbc": -138.27,
+        "dbv": -138.28
+       },
+       {
+        "n": 5,
+        "hz": 5002.441,
+        "dbc": -124.42,
+        "dbv": -124.43
+       },
+       {
+        "n": 6,
+        "hz": 6002.93,
+        "dbc": -134.78,
+        "dbv": -134.8
+       },
+       {
+        "n": 7,
+        "hz": 7003.418,
+        "dbc": -137.82,
+        "dbv": -137.83
+       },
+       {
+        "n": 8,
+        "hz": 8003.906,
+        "dbc": -134.09,
+        "dbv": -134.1
+       },
+       {
+        "n": 9,
+        "hz": 9004.395,
+        "dbc": -131.37,
+        "dbv": -131.38
+       },
+       {
+        "n": 10,
+        "hz": 10004.883,
+        "dbc": -139.09,
+        "dbv": -139.1
+       }
+      ],
+      "phase": null,
+      "gain": -0.0112
+     }
+    },
+    "match": {
+     "db": -0.0078,
+     "deg": -0.0018
+    },
+    "crosstalk": {
+     "LR": -134.81,
+     "RL": -123.64
+    },
+    "summary": "THD+N -94.8 / -94.8 dB",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.007 dB."
+     }
+    ]
+   }
+  }
+ ],
+ "noise": [
+  {
+   "label": "Noise & hum, 0 dBV range, floors on +6 and +42",
+   "runId": "r0005",
+   "seconds": 3.26,
+   "results": {
+    "meas": "noise",
+    "fs": 48000,
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "window": "Hann",
+    "averages": 1,
+    "inputRange": 0,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "rms": -112.089,
+      "unweighted": -112.089,
+      "a": -114.157,
+      "c": -115.546,
+      "dc_mv": -1.179,
+      "lines": [
+       {
+        "hz": 60.0,
+        "dbv": -146.49,
+        "above": 5.51
+       },
+       {
+        "hz": 120.0,
+        "dbv": -149.92,
+        "above": 2.98
+       },
+       {
+        "hz": 180.0,
+        "dbv": -148.89,
+        "above": 6.05
+       }
+      ],
+      "biggestLine": {
+       "hz": 60.0,
+       "dbv": -146.49,
+       "above": 5.51
+      },
+      "snr": 112.089
+     },
+     "R": {
+      "rms": -112.252,
+      "unweighted": -112.252,
+      "a": -114.363,
+      "c": -115.747,
+      "dc_mv": 8.883,
+      "lines": [
+       {
+        "hz": 60.0,
+        "dbv": -143.84,
+        "above": 8.86
+       },
+       {
+        "hz": 120.0,
+        "dbv": -155.27,
+        "above": -2.42
+       },
+       {
+        "hz": 180.0,
+        "dbv": -151.39,
+        "above": 2.23
+       }
+      ],
+      "biggestLine": {
+       "hz": 60.0,
+       "dbv": -143.84,
+       "above": 8.86
+      },
+      "snr": 112.252
+     }
+    },
+    "floors": {
+     "6": {
+      "L": -110.0,
+      "R": -110.5
+     },
+     "42": {
+      "L": -76.76,
+      "R": -76.94
+     }
+    },
+    "mains": 60,
+    "summary": "Noise -112.1 / -112.3 dBV",
+    "checks": []
+   }
+  }
+ ],
+ "fr": [
+  {
+   "label": "Frequency response, log sweep 10 Hz - 23 kHz at 0 dBV",
+   "runId": "r0006",
+   "seconds": 3.3,
+   "results": {
+    "meas": "fr",
+    "fs": 48000,
+    "method": "Chirp",
+    "level": 0.0,
+    "channelsPlayed": "LR",
+    "inputRange": 6,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "playing": true,
+      "gain1k": -0.0032,
+      "flatMin": -0.0042,
+      "flatMax": 0.0145,
+      "phase20": 0.865,
+      "phase20k": -1.135,
+      "gd20us": 103.71,
+      "delayFrames": 46.3035,
+      "delayMs": 0.96466
+     },
+     "R": {
+      "playing": true,
+      "gain1k": -0.011,
+      "flatMin": -0.0054,
+      "flatMax": 0.0142,
+      "phase20": 0.859,
+      "phase20k": -1.135,
+      "gd20us": 144.61,
+      "delayFrames": 46.3037,
+      "delayMs": 0.96466
+     }
+    },
+    "match": {
+     "at1kDb": -0.0078,
+     "bandDevDb": 0.0021
+    },
+    "smoothing": "24",
+    "summary": "Flat within \u00b10.015 dB, 20 Hz \u2013 20 kHz",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.007 dB, delay 46.30 frames."
+     }
+    ]
+   }
+  },
+  {
+   "label": "Frequency response, stepped",
+   "runId": "r0007",
+   "seconds": 26.34,
+   "results": {
+    "meas": "fr",
+    "fs": 48000,
+    "method": "Stepped",
+    "level": 0.0,
+    "channelsPlayed": "LR",
+    "inputRange": null,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "playing": true,
+      "gain1k": -0.0032,
+      "flatMin": -0.004,
+      "flatMax": 0.0137,
+      "phase20": 0.845,
+      "phase20k": -1.121,
+      "gd20us": 91.84,
+      "delayFrames": 46.3036,
+      "delayMs": 0.96466
+     },
+     "R": {
+      "playing": true,
+      "gain1k": -0.011,
+      "flatMin": -0.0039,
+      "flatMax": 0.0134,
+      "phase20": 0.845,
+      "phase20k": -1.155,
+      "gd20us": 92.03,
+      "delayFrames": 46.3036,
+      "delayMs": 0.96466
+     }
+    },
+    "match": {
+     "at1kDb": -0.0078,
+     "bandDevDb": 0.0003
+    },
+    "smoothing": null,
+    "summary": "Flat within \u00b10.014 dB, 20 Hz \u2013 20 kHz",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.007 dB."
+     }
+    ]
+   }
+  },
+  {
+   "label": "Frequency response, log sweep at 96 kHz",
+   "runId": "r0014",
+   "seconds": 1.92,
+   "results": {
+    "meas": "fr",
+    "fs": 96000,
+    "method": "Chirp",
+    "level": 0.0,
+    "channelsPlayed": "LR",
+    "inputRange": 6,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "playing": true,
+      "gain1k": -0.0037,
+      "flatMin": -0.0288,
+      "flatMax": 0.0012,
+      "phase20": 0.858,
+      "phase20k": -0.171,
+      "gd20us": 54.33,
+      "delayFrames": 46.4911,
+      "delayMs": 0.48428
+     },
+     "R": {
+      "playing": true,
+      "gain1k": -0.0115,
+      "flatMin": -0.029,
+      "flatMax": 0.001,
+      "phase20": 0.859,
+      "phase20k": -0.171,
+      "gd20us": 61.32,
+      "delayFrames": 46.4915,
+      "delayMs": 0.48429
+     }
+    },
+    "match": {
+     "at1kDb": -0.0078,
+     "bandDevDb": 0.0006
+    },
+    "smoothing": "24",
+    "summary": "Flat within \u00b10.029 dB, 20 Hz \u2013 20 kHz",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.008 dB, delay 46.49 frames."
+     }
+    ]
+   }
+  },
+  {
+   "label": "Frequency response, log sweep at 192 kHz",
+   "runId": "r0016",
+   "seconds": 1.25,
+   "results": {
+    "meas": "fr",
+    "fs": 192000,
+    "method": "Chirp",
+    "level": 0.0,
+    "channelsPlayed": "LR",
+    "inputRange": 6,
+    "overloaded": false,
+    "channels": {
+     "L": {
+      "playing": true,
+      "gain1k": -0.0032,
+      "flatMin": -0.0379,
+      "flatMax": 0.0109,
+      "phase20": 0.911,
+      "phase20k": -0.166,
+      "gd20us": 203.71,
+      "delayFrames": 46.8361,
+      "delayMs": 0.24394
+     },
+     "R": {
+      "playing": true,
+      "gain1k": -0.011,
+      "flatMin": -0.0382,
+      "flatMax": 0.0105,
+      "phase20": 0.91,
+      "phase20k": -0.166,
+      "gd20us": 200.8,
+      "delayFrames": 46.837,
+      "delayMs": 0.24394
+     }
+    },
+    "match": {
+     "at1kDb": -0.0078,
+     "bandDevDb": 0.0006
+    },
+    "smoothing": "24",
+    "summary": "Flat within \u00b10.038 dB, 20 Hz \u2013 20 kHz",
+    "checks": [
+     {
+      "level": "ok",
+      "text": "Reads like a straight loopback: gain -0.007 dB, delay 46.84 frames."
+     }
+    ]
+   }
+  }
+ ],
+ "tvf": [
+  {
+   "label": "Stepped frequency sweep at 0 dBV, settling 0.05 dB",
+   "runId": "r0008",
+   "seconds": 52.37,
+   "results": {
+    "meas": "tvf",
+    "fs": 48000,
+    "level": 0.0,
+    "channelsPlayed": "LR",
+    "steps": [
+     {
+      "set": 20.0,
+      "f": 20.5078,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0074,
+       "fundamental": -0.0074,
+       "gain": -0.0074,
+       "phase": 0.845,
+       "thd": -108.165,
+       "thdn": -105.966,
+       "snr": 109.974,
+       "h": [
+        -111.63,
+        -115.57,
+        -134.7,
+        -132.31
+       ]
+      },
+      "R": {
+       "level": -0.0151,
+       "fundamental": -0.0151,
+       "gain": -0.01509,
+       "phase": 0.8451,
+       "thd": -107.393,
+       "thdn": -105.64,
+       "snr": 110.427,
+       "h": [
+        -112.15,
+        -112.79,
+        -133.81,
+        -130.34
+       ]
+      }
+     },
+     {
+      "set": 25.0,
+      "f": 24.9023,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0063,
+       "fundamental": -0.0063,
+       "gain": -0.00631,
+       "phase": 0.6996,
+       "thd": -109.457,
+       "thdn": -106.59,
+       "snr": 109.749,
+       "h": [
+        -114.35,
+        -115.5,
+        -133.27,
+        -133.79
+       ]
+      },
+      "R": {
+       "level": -0.014,
+       "fundamental": -0.014,
+       "gain": -0.01399,
+       "phase": 0.6995,
+       "thd": -108.265,
+       "thdn": -106.071,
+       "snr": 110.088,
+       "h": [
+        -115.03,
+        -112.72,
+        -129.01,
+        -129.79
+       ]
+      }
+     },
+     {
+      "set": 31.5,
+      "f": 32.2266,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0053,
+       "fundamental": -0.0053,
+       "gain": -0.00525,
+       "phase": 0.5445,
+       "thd": -110.158,
+       "thdn": -106.551,
+       "snr": 109.038,
+       "h": [
+        -114.89,
+        -115.64,
+        -138.96,
+        -135.0
+       ]
+      },
+      "R": {
+       "level": -0.0129,
+       "fundamental": -0.0129,
+       "gain": -0.01294,
+       "phase": 0.5442,
+       "thd": -108.775,
+       "thdn": -106.022,
+       "snr": 109.307,
+       "h": [
+        -115.18,
+        -113.28,
+        -133.63,
+        -128.02
+       ]
+      }
+     },
+     {
+      "set": 40.0,
+      "f": 39.5508,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0047,
+       "fundamental": -0.0047,
+       "gain": -0.00467,
+       "phase": 0.4461,
+       "thd": -111.063,
+       "thdn": -107.046,
+       "snr": 109.24,
+       "h": [
+        -116.94,
+        -115.67,
+        -133.06,
+        -134.77
+       ]
+      },
+      "R": {
+       "level": -0.0124,
+       "fundamental": -0.0124,
+       "gain": -0.01237,
+       "phase": 0.4458,
+       "thd": -109.222,
+       "thdn": -106.394,
+       "snr": 109.596,
+       "h": [
+        -116.46,
+        -113.19,
+        -132.37,
+        -129.89
+       ]
+      }
+     },
+     {
+      "set": 50.0,
+      "f": 49.8047,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0039,
+       "fundamental": -0.0039,
+       "gain": -0.00389,
+       "phase": 0.3566,
+       "thd": -111.244,
+       "thdn": -106.85,
+       "snr": 108.812,
+       "h": [
+        -118.85,
+        -114.56,
+        -136.38,
+        -134.02
+       ]
+      },
+      "R": {
+       "level": -0.0116,
+       "fundamental": -0.0116,
+       "gain": -0.0116,
+       "phase": 0.3562,
+       "thd": -109.286,
+       "thdn": -106.124,
+       "snr": 108.988,
+       "h": [
+        -118.95,
+        -112.27,
+        -135.96,
+        -130.54
+       ]
+      }
+     },
+     {
+      "set": 63.0,
+      "f": 62.9883,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0035,
+       "fundamental": -0.0035,
+       "gain": -0.00353,
+       "phase": 0.2839,
+       "thd": -111.951,
+       "thdn": -106.903,
+       "snr": 108.532,
+       "h": [
+        -119.74,
+        -115.03,
+        -139.98,
+        -130.79
+       ]
+      },
+      "R": {
+       "level": -0.0112,
+       "fundamental": -0.0112,
+       "gain": -0.01125,
+       "phase": 0.2835,
+       "thd": -109.988,
+       "thdn": -106.37,
+       "snr": 108.848,
+       "h": [
+        -119.52,
+        -113.06,
+        -134.44,
+        -126.7
+       ]
+      }
+     },
+     {
+      "set": 80.0,
+      "f": 80.5664,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0031,
+       "fundamental": -0.0031,
+       "gain": -0.00306,
+       "phase": 0.2236,
+       "thd": -112.694,
+       "thdn": -107.165,
+       "snr": 108.592,
+       "h": [
+        -124.03,
+        -115.0,
+        -139.76,
+        -134.95
+       ]
+      },
+      "R": {
+       "level": -0.0108,
+       "fundamental": -0.0108,
+       "gain": -0.01078,
+       "phase": 0.2233,
+       "thd": -110.171,
+       "thdn": -106.466,
+       "snr": 108.878,
+       "h": [
+        -122.71,
+        -112.66,
+        -134.84,
+        -130.77
+       ]
+      }
+     },
+     {
+      "set": 100.0,
+      "f": 99.6094,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0029,
+       "fundamental": -0.0029,
+       "gain": -0.00294,
+       "phase": 0.1822,
+       "thd": -113.412,
+       "thdn": -107.38,
+       "snr": 108.626,
+       "h": [
+        -127.76,
+        -115.54,
+        -138.02,
+        -134.2
+       ]
+      },
+      "R": {
+       "level": -0.0107,
+       "fundamental": -0.0107,
+       "gain": -0.01067,
+       "phase": 0.1818,
+       "thd": -110.504,
+       "thdn": -106.621,
+       "snr": 108.905,
+       "h": [
+        -125.31,
+        -112.93,
+        -134.46,
+        -129.73
+       ]
+      }
+     },
+     {
+      "set": 125.0,
+      "f": 124.5117,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0027,
+       "fundamental": -0.0027,
+       "gain": -0.00274,
+       "phase": 0.1469,
+       "thd": -113.67,
+       "thdn": -107.114,
+       "snr": 108.199,
+       "h": [
+        -129.39,
+        -115.65,
+        -135.78,
+        -132.2
+       ]
+      },
+      "R": {
+       "level": -0.0105,
+       "fundamental": -0.0105,
+       "gain": -0.01046,
+       "phase": 0.1465,
+       "thd": -111.034,
+       "thdn": -106.612,
+       "snr": 108.559,
+       "h": [
+        -127.34,
+        -113.43,
+        -137.06,
+        -127.27
+       ]
+      }
+     },
+     {
+      "set": 160.0,
+      "f": 159.668,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0026,
+       "fundamental": -0.0026,
+       "gain": -0.00262,
+       "phase": 0.1158,
+       "thd": -113.781,
+       "thdn": -107.173,
+       "snr": 108.243,
+       "h": [
+        -134.45,
+        -115.17,
+        -139.63,
+        -135.63
+       ]
+      },
+      "R": {
+       "level": -0.0104,
+       "fundamental": -0.0104,
+       "gain": -0.01036,
+       "phase": 0.1153,
+       "thd": -111.183,
+       "thdn": -106.634,
+       "snr": 108.51,
+       "h": [
+        -131.6,
+        -113.27,
+        -133.06,
+        -132.77
+       ]
+      }
+     },
+     {
+      "set": 200.0,
+      "f": 200.6836,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0026,
+       "fundamental": -0.0026,
+       "gain": -0.00262,
+       "phase": 0.0933,
+       "thd": -113.946,
+       "thdn": -107.309,
+       "snr": 108.371,
+       "h": [
+        -137.18,
+        -115.29,
+        -142.51,
+        -135.6
+       ]
+      },
+      "R": {
+       "level": -0.0104,
+       "fundamental": -0.0104,
+       "gain": -0.01036,
+       "phase": 0.0927,
+       "thd": -110.992,
+       "thdn": -106.681,
+       "snr": 108.692,
+       "h": [
+        -135.61,
+        -113.04,
+        -136.7,
+        -135.06
+       ]
+      }
+     },
+     {
+      "set": 250.0,
+      "f": 250.4883,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0027,
+       "fundamental": -0.0027,
+       "gain": -0.0027,
+       "phase": 0.0758,
+       "thd": -114.511,
+       "thdn": -107.366,
+       "snr": 108.297,
+       "h": [
+        -138.62,
+        -115.66,
+        -136.58,
+        -134.72
+       ]
+      },
+      "R": {
+       "level": -0.0105,
+       "fundamental": -0.0105,
+       "gain": -0.01046,
+       "phase": 0.0752,
+       "thd": -111.772,
+       "thdn": -106.848,
+       "snr": 108.535,
+       "h": [
+        -143.53,
+        -113.59,
+        -135.32,
+        -129.3
+       ]
+      }
+     },
+     {
+      "set": 315.0,
+      "f": 314.9414,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.003,
+       "fundamental": -0.003,
+       "gain": -0.00298,
+       "phase": 0.0616,
+       "thd": -114.73,
+       "thdn": -107.128,
+       "snr": 107.956,
+       "h": [
+        -147.85,
+        -115.73,
+        -142.44,
+        -135.93
+       ]
+      },
+      "R": {
+       "level": -0.0107,
+       "fundamental": -0.0107,
+       "gain": -0.01074,
+       "phase": 0.0609,
+       "thd": -112.075,
+       "thdn": -106.748,
+       "snr": 108.255,
+       "h": [
+        -140.3,
+        -113.52,
+        -135.74,
+        -131.88
+       ]
+      }
+     },
+     {
+      "set": 400.0,
+      "f": 399.9023,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0033,
+       "fundamental": -0.0033,
+       "gain": -0.00331,
+       "phase": 0.05,
+       "thd": -114.967,
+       "thdn": -107.522,
+       "snr": 108.385,
+       "h": [
+        -141.93,
+        -115.95,
+        -140.26,
+        -134.68
+       ]
+      },
+      "R": {
+       "level": -0.0111,
+       "fundamental": -0.0111,
+       "gain": -0.01107,
+       "phase": 0.0492,
+       "thd": -111.993,
+       "thdn": -106.913,
+       "snr": 108.527,
+       "h": [
+        -145.09,
+        -113.61,
+        -137.04,
+        -130.67
+       ]
+      }
+     },
+     {
+      "set": 500.0,
+      "f": 499.5117,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0036,
+       "fundamental": -0.0036,
+       "gain": -0.00364,
+       "phase": 0.0418,
+       "thd": -115.952,
+       "thdn": -107.401,
+       "snr": 108.054,
+       "h": [
+        -139.1,
+        -116.93,
+        -139.4,
+        -132.36
+       ]
+      },
+      "R": {
+       "level": -0.0114,
+       "fundamental": -0.0114,
+       "gain": -0.01141,
+       "phase": 0.0408,
+       "thd": -112.839,
+       "thdn": -107.071,
+       "snr": 108.408,
+       "h": [
+        -140.3,
+        -114.38,
+        -137.22,
+        -126.67
+       ]
+      }
+     },
+     {
+      "set": 630.0,
+      "f": 629.8828,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0039,
+       "fundamental": -0.0039,
+       "gain": -0.00394,
+       "phase": 0.0353,
+       "thd": -115.783,
+       "thdn": -107.45,
+       "snr": 108.139,
+       "h": [
+        -141.88,
+        -116.62,
+        -139.96,
+        -134.4
+       ]
+      },
+      "R": {
+       "level": -0.0117,
+       "fundamental": -0.0117,
+       "gain": -0.01171,
+       "phase": 0.0341,
+       "thd": -113.221,
+       "thdn": -107.217,
+       "snr": 108.473,
+       "h": [
+        -142.9,
+        -114.48,
+        -135.41,
+        -130.89
+       ]
+      }
+     },
+     {
+      "set": 800.0,
+      "f": 799.8047,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.004,
+       "fundamental": -0.004,
+       "gain": -0.00404,
+       "phase": 0.0305,
+       "thd": -116.222,
+       "thdn": -107.741,
+       "snr": 108.406,
+       "h": [
+        -145.41,
+        -117.05,
+        -142.05,
+        -137.99
+       ]
+      },
+      "R": {
+       "level": -0.0118,
+       "fundamental": -0.0118,
+       "gain": -0.01182,
+       "phase": 0.0291,
+       "thd": -113.289,
+       "thdn": -107.296,
+       "snr": 108.554,
+       "h": [
+        -141.33,
+        -114.62,
+        -134.51,
+        -132.43
+       ]
+      }
+     },
+     {
+      "set": 1000.0,
+      "f": 1000.4883,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0035,
+       "fundamental": -0.0035,
+       "gain": -0.00353,
+       "phase": 0.0276,
+       "thd": -116.333,
+       "thdn": -107.563,
+       "snr": 108.181,
+       "h": [
+        -142.07,
+        -116.87,
+        -139.08,
+        -133.52
+       ]
+      },
+      "R": {
+       "level": -0.0113,
+       "fundamental": -0.0113,
+       "gain": -0.0113,
+       "phase": 0.0258,
+       "thd": -113.744,
+       "thdn": -107.408,
+       "snr": 108.556,
+       "h": [
+        -135.95,
+        -114.51,
+        -136.64,
+        -128.17
+       ]
+      }
+     },
+     {
+      "set": 1250.0,
+      "f": 1249.5117,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0025,
+       "fundamental": -0.0025,
+       "gain": -0.00246,
+       "phase": 0.0259,
+       "thd": -116.56,
+       "thdn": -107.525,
+       "snr": 108.104,
+       "h": [
+        -137.77,
+        -117.14,
+        -140.72,
+        -133.85
+       ]
+      },
+      "R": {
+       "level": -0.0102,
+       "fundamental": -0.0102,
+       "gain": -0.01025,
+       "phase": 0.0237,
+       "thd": -114.078,
+       "thdn": -107.446,
+       "snr": 108.51,
+       "h": [
+        -140.15,
+        -114.78,
+        -134.34,
+        -131.3
+       ]
+      }
+     },
+     {
+      "set": 1600.0,
+      "f": 1599.6094,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.002,
+       "fundamental": -0.002,
+       "gain": -0.00203,
+       "phase": 0.0254,
+       "thd": -117.028,
+       "thdn": -107.587,
+       "snr": 108.111,
+       "h": [
+        -141.9,
+        -117.56,
+        -142.67,
+        -135.76
+       ]
+      },
+      "R": {
+       "level": -0.0098,
+       "fundamental": -0.0098,
+       "gain": -0.00981,
+       "phase": 0.0226,
+       "thd": -114.012,
+       "thdn": -107.352,
+       "snr": 108.407,
+       "h": [
+        -139.27,
+        -114.57,
+        -137.23,
+        -129.21
+       ]
+      }
+     },
+     {
+      "set": 2000.0,
+      "f": 1999.5117,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0034,
+       "fundamental": -0.0034,
+       "gain": -0.0034,
+       "phase": 0.026,
+       "thd": -117.344,
+       "thdn": -107.565,
+       "snr": 108.048,
+       "h": [
+        -134.77,
+        -117.89,
+        -139.5,
+        -133.22
+       ]
+      },
+      "R": {
+       "level": -0.0112,
+       "fundamental": -0.0112,
+       "gain": -0.01118,
+       "phase": 0.0226,
+       "thd": -114.907,
+       "thdn": -107.445,
+       "snr": 108.304,
+       "h": [
+        -138.15,
+        -115.63,
+        -136.53,
+        -127.12
+       ]
+      }
+     },
+     {
+      "set": 2500.0,
+      "f": 2500.4883,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0033,
+       "fundamental": -0.0033,
+       "gain": -0.00328,
+       "phase": 0.0275,
+       "thd": -117.396,
+       "thdn": -107.501,
+       "snr": 107.97,
+       "h": [
+        -138.44,
+        -117.63,
+        -138.8,
+        -135.56
+       ]
+      },
+      "R": {
+       "level": -0.0111,
+       "fundamental": -0.0111,
+       "gain": -0.01107,
+       "phase": 0.0232,
+       "thd": -115.232,
+       "thdn": -107.43,
+       "snr": 108.218,
+       "h": [
+        -134.09,
+        -115.7,
+        -134.11,
+        -132.41
+       ]
+      }
+     },
+     {
+      "set": 3150.0,
+      "f": 3149.4141,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0019,
+       "fundamental": -0.0019,
+       "gain": -0.00187,
+       "phase": 0.0294,
+       "thd": -117.482,
+       "thdn": -107.763,
+       "snr": 108.253,
+       "h": [
+        -134.72,
+        -117.68,
+        -139.67,
+        -136.09
+       ]
+      },
+      "R": {
+       "level": -0.0097,
+       "fundamental": -0.0097,
+       "gain": -0.00966,
+       "phase": 0.024,
+       "thd": -114.917,
+       "thdn": -107.636,
+       "snr": 108.535,
+       "h": [
+        -129.43,
+        -115.28,
+        -133.3,
+        -134.23
+       ]
+      }
+     },
+     {
+      "set": 4000.0,
+      "f": 4000.4883,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0033,
+       "fundamental": -0.0033,
+       "gain": -0.00335,
+       "phase": 0.0309,
+       "thd": -118.114,
+       "thdn": -107.322,
+       "snr": 107.7,
+       "h": [
+        -135.83,
+        -118.21,
+        -140.37
+       ]
+      },
+      "R": {
+       "level": -0.0111,
+       "fundamental": -0.0111,
+       "gain": -0.01115,
+       "phase": 0.0241,
+       "thd": -115.619,
+       "thdn": -107.375,
+       "snr": 108.08,
+       "h": [
+        -126.86,
+        -116.05,
+        -132.83
+       ]
+      }
+     },
+     {
+      "set": 5000.0,
+      "f": 4999.5117,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0028,
+       "fundamental": -0.0028,
+       "gain": -0.00282,
+       "phase": 0.03,
+       "thd": -118.292,
+       "thdn": -107.789,
+       "snr": 108.194,
+       "h": [
+        -133.74,
+        -118.43,
+        -143.23
+       ]
+      },
+      "R": {
+       "level": -0.0106,
+       "fundamental": -0.0106,
+       "gain": -0.01062,
+       "phase": 0.0215,
+       "thd": -114.969,
+       "thdn": -107.622,
+       "snr": 108.506,
+       "h": [
+        -125.28,
+        -115.44,
+        -135.27
+       ]
+      }
+     },
+     {
+      "set": 6300.0,
+      "f": 6300.293,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0018,
+       "fundamental": -0.0018,
+       "gain": -0.00181,
+       "phase": 0.0225,
+       "thd": -118.146,
+       "thdn": -107.833,
+       "snr": 108.257,
+       "h": [
+        -130.72,
+        -118.39
+       ]
+      },
+      "R": {
+       "level": -0.0096,
+       "fundamental": -0.0096,
+       "gain": -0.00962,
+       "phase": 0.0119,
+       "thd": -115.022,
+       "thdn": -107.642,
+       "snr": 108.519,
+       "h": [
+        -123.25,
+        -115.73
+       ]
+      }
+     },
+     {
+      "set": 8000.0,
+      "f": 7999.5117,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.002,
+       "fundamental": -0.002,
+       "gain": -0.00205,
+       "phase": -0.0014,
+       "thd": -126.7,
+       "thdn": -108.265,
+       "snr": 108.328,
+       "h": [
+        -126.7
+       ]
+      },
+      "R": {
+       "level": -0.0099,
+       "fundamental": -0.0099,
+       "gain": -0.00987,
+       "phase": -0.0149,
+       "thd": -120.554,
+       "thdn": -108.308,
+       "snr": 108.575,
+       "h": [
+        -120.55
+       ]
+      }
+     },
+     {
+      "set": 10000.0,
+      "f": 10000.4883,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": -0.0014,
+       "fundamental": -0.0014,
+       "gain": -0.00142,
+       "phase": -0.0567,
+       "thd": null,
+       "thdn": -108.029,
+       "snr": 108.029,
+       "h": []
+      },
+      "R": {
+       "level": -0.0093,
+       "fundamental": -0.0093,
+       "gain": -0.00927,
+       "phase": -0.0737,
+       "thd": null,
+       "thdn": -108.475,
+       "snr": 108.475,
+       "h": []
+      }
+     },
+     {
+      "set": 12500.0,
+      "f": 12499.5117,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": 0.0009,
+       "fundamental": 0.0009,
+       "gain": 0.0009,
+       "phase": -0.1805,
+       "thd": null,
+       "thdn": -107.888,
+       "snr": 107.888,
+       "h": []
+      },
+      "R": {
+       "level": -0.007,
+       "fundamental": -0.007,
+       "gain": -0.00698,
+       "phase": -0.2017,
+       "thd": null,
+       "thdn": -108.292,
+       "snr": 108.292,
+       "h": []
+      }
+     },
+     {
+      "set": 16000.0,
+      "f": 16000.4883,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": 0.0047,
+       "fundamental": 0.0047,
+       "gain": 0.00469,
+       "phase": -0.4921,
+       "thd": null,
+       "thdn": -108.055,
+       "snr": 108.055,
+       "h": []
+      },
+      "R": {
+       "level": -0.0033,
+       "fundamental": -0.0033,
+       "gain": -0.00325,
+       "phase": -0.5191,
+       "thd": null,
+       "thdn": -108.359,
+       "snr": 108.359,
+       "h": []
+      }
+     },
+     {
+      "set": 20000.0,
+      "f": 19999.5117,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 2,
+      "settled": true,
+      "overloaded": false,
+      "L": {
+       "level": 0.0101,
+       "fundamental": 0.0101,
+       "gain": 0.01007,
+       "phase": -1.1211,
+       "thd": null,
+       "thdn": -108.531,
+       "snr": 108.531,
+       "h": []
+      },
+      "R": {
+       "level": 0.0021,
+       "fundamental": 0.0021,
+       "gain": 0.00205,
+       "phase": -1.1549,
+       "thd": null,
+       "thdn": -108.828,
+       "snr": 108.828,
+       "h": []
+      }
+     }
+    ],
+    "channels": {
+     "L": {
+      "worstThdn": -105.966,
+      "worstAt": 20.5078,
+      "bestThdn": -108.531,
+      "bestAt": 19999.5117,
+      "gainMin": -0.0074,
+      "gainMax": 0.0101,
+      "phaseFirst": 0.845,
+      "phaseLast": -1.1211,
+      "thdFirst": -108.165
+     },
+     "R": {
+      "worstThdn": -105.64,
+      "worstAt": 20.5078,
+      "bestThdn": -108.828,
+      "bestAt": 19999.5117,
+      "gainMin": -0.0151,
+      "gainMax": 0.0021,
+      "phaseFirst": 0.8451,
+      "phaseLast": -1.1549,
+      "thdFirst": -107.393
+     }
+    },
+    "stopped": null,
+    "window": "Hann",
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "summary": "31 steps \u00b7 worst THD+N -105.6 dB",
+    "checks": []
+   }
+  }
+ ],
+ "tvl": [
+  {
+   "label": "Stepped level sweep, 1 kHz",
+   "runId": "r0009",
+   "seconds": 18.45,
+   "results": {
+    "meas": "tvl",
+    "fs": 48000,
+    "freq": 1000.0,
+    "channelsPlayed": "LR",
+    "steps": [
+     {
+      "set": -40.0,
+      "f": 1000.4883,
+      "dbv": -40.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -40.0022,
+       "fundamental": -40.0022,
+       "gain": -0.00216,
+       "phase": 0.0246,
+       "thd": -92.673,
+       "thdn": -72.156,
+       "snr": 72.194,
+       "h": [
+        -101.35,
+        -101.0,
+        -104.01,
+        -104.87
+       ]
+      },
+      "R": {
+       "level": -40.0111,
+       "fundamental": -40.0111,
+       "gain": -0.01115,
+       "phase": 0.023,
+       "thd": -93.931,
+       "thdn": -72.334,
+       "snr": 72.364,
+       "h": [
+        -98.93,
+        -108.65,
+        -110.55,
+        -111.86
+       ]
+      }
+     },
+     {
+      "set": -38.0,
+      "f": 1000.4883,
+      "dbv": -38.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -38.0025,
+       "fundamental": -38.0025,
+       "gain": -0.00247,
+       "phase": 0.0246,
+       "thd": -94.433,
+       "thdn": -74.127,
+       "snr": 74.168,
+       "h": [
+        -102.67,
+        -100.07,
+        -107.23,
+        -110.2
+       ]
+      },
+      "R": {
+       "level": -38.0113,
+       "fundamental": -38.0113,
+       "gain": -0.01131,
+       "phase": 0.0231,
+       "thd": -94.216,
+       "thdn": -74.125,
+       "snr": 74.168,
+       "h": [
+        -106.05,
+        -103.8,
+        -102.89,
+        -102.7
+       ]
+      }
+     },
+     {
+      "set": -36.0,
+      "f": 1000.4883,
+      "dbv": -36.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -36.0025,
+       "fundamental": -36.0025,
+       "gain": -0.00248,
+       "phase": 0.0246,
+       "thd": -96.602,
+       "thdn": -76.13,
+       "snr": 76.169,
+       "h": [
+        -109.42,
+        -103.61,
+        -107.81,
+        -110.53
+       ]
+      },
+      "R": {
+       "level": -36.0112,
+       "fundamental": -36.0112,
+       "gain": -0.01123,
+       "phase": 0.0229,
+       "thd": -96.211,
+       "thdn": -76.303,
+       "snr": 76.348,
+       "h": [
+        -110.64,
+        -102.67,
+        -105.59,
+        -112.34
+       ]
+      }
+     },
+     {
+      "set": -34.0,
+      "f": 1000.4883,
+      "dbv": -34.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -34.0024,
+       "fundamental": -34.0024,
+       "gain": -0.00242,
+       "phase": 0.0247,
+       "thd": -98.075,
+       "thdn": -77.9,
+       "snr": 77.942,
+       "h": [
+        -106.25,
+        -117.37,
+        -110.27,
+        -105.93
+       ]
+      },
+      "R": {
+       "level": -34.0112,
+       "fundamental": -34.0112,
+       "gain": -0.01119,
+       "phase": 0.0229,
+       "thd": -98.089,
+       "thdn": -78.058,
+       "snr": 78.102,
+       "h": [
+        -105.12,
+        -111.93,
+        -113.2,
+        -108.71
+       ]
+      }
+     },
+     {
+      "set": -32.0,
+      "f": 1000.4883,
+      "dbv": -32.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -32.0024,
+       "fundamental": -32.0024,
+       "gain": -0.00239,
+       "phase": 0.0245,
+       "thd": -99.968,
+       "thdn": -79.951,
+       "snr": 79.994,
+       "h": [
+        -110.74,
+        -113.34,
+        -115.14,
+        -112.38
+       ]
+      },
+      "R": {
+       "level": -32.0112,
+       "fundamental": -32.0112,
+       "gain": -0.01118,
+       "phase": 0.0229,
+       "thd": -99.991,
+       "thdn": -80.124,
+       "snr": 80.169,
+       "h": [
+        -107.93,
+        -111.33,
+        -122.92,
+        -114.87
+       ]
+      }
+     },
+     {
+      "set": -30.0,
+      "f": 1000.4883,
+      "dbv": -30.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -30.0025,
+       "fundamental": -30.0025,
+       "gain": -0.00249,
+       "phase": 0.0246,
+       "thd": -102.988,
+       "thdn": -82.068,
+       "snr": 82.104,
+       "h": [
+        -118.23,
+        -114.33,
+        -117.91,
+        -113.14
+       ]
+      },
+      "R": {
+       "level": -30.0112,
+       "fundamental": -30.0112,
+       "gain": -0.01124,
+       "phase": 0.0229,
+       "thd": -101.776,
+       "thdn": -82.119,
+       "snr": 82.166,
+       "h": [
+        -115.94,
+        -112.07,
+        -110.0,
+        -113.69
+       ]
+      }
+     },
+     {
+      "set": -28.0,
+      "f": 1000.4883,
+      "dbv": -28.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -28.0025,
+       "fundamental": -28.0025,
+       "gain": -0.00251,
+       "phase": 0.0246,
+       "thd": -103.634,
+       "thdn": -84.127,
+       "snr": 84.176,
+       "h": [
+        -116.11,
+        -110.81,
+        -119.92,
+        -113.85
+       ]
+      },
+      "R": {
+       "level": -28.0113,
+       "fundamental": -28.0113,
+       "gain": -0.0113,
+       "phase": 0.0229,
+       "thd": -103.389,
+       "thdn": -84.215,
+       "snr": 84.268,
+       "h": [
+        -112.13,
+        -116.56,
+        -116.09,
+        -113.5
+       ]
+      }
+     },
+     {
+      "set": -26.0,
+      "f": 1000.4883,
+      "dbv": -26.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -26.0025,
+       "fundamental": -26.0025,
+       "gain": -0.00249,
+       "phase": 0.0246,
+       "thd": -105.614,
+       "thdn": -86.056,
+       "snr": 86.105,
+       "h": [
+        -118.38,
+        -113.53,
+        -116.36,
+        -129.58
+       ]
+      },
+      "R": {
+       "level": -26.0113,
+       "fundamental": -26.0113,
+       "gain": -0.01131,
+       "phase": 0.0228,
+       "thd": -106.171,
+       "thdn": -86.18,
+       "snr": 86.224,
+       "h": [
+        -119.47,
+        -118.84,
+        -115.54,
+        -123.86
+       ]
+      }
+     },
+     {
+      "set": -24.0,
+      "f": 1000.4883,
+      "dbv": -24.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -24.0025,
+       "fundamental": -24.0025,
+       "gain": -0.00248,
+       "phase": 0.0246,
+       "thd": -108.613,
+       "thdn": -87.923,
+       "snr": 87.961,
+       "h": [
+        -127.02,
+        -121.23,
+        -117.8,
+        -121.42
+       ]
+      },
+      "R": {
+       "level": -24.0113,
+       "fundamental": -24.0113,
+       "gain": -0.0113,
+       "phase": 0.0229,
+       "thd": -108.381,
+       "thdn": -88.05,
+       "snr": 88.091,
+       "h": [
+        -121.22,
+        -119.02,
+        -122.94,
+        -119.89
+       ]
+      }
+     },
+     {
+      "set": -22.0,
+      "f": 1000.4883,
+      "dbv": -22.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -22.0024,
+       "fundamental": -22.0024,
+       "gain": -0.00236,
+       "phase": 0.0246,
+       "thd": -109.079,
+       "thdn": -90.166,
+       "snr": 90.222,
+       "h": [
+        -121.26,
+        -122.96,
+        -126.09,
+        -122.18
+       ]
+      },
+      "R": {
+       "level": -22.0112,
+       "fundamental": -22.0112,
+       "gain": -0.01117,
+       "phase": 0.0229,
+       "thd": -109.003,
+       "thdn": -90.256,
+       "snr": 90.314,
+       "h": [
+        -121.23,
+        -124.05,
+        -121.47,
+        -114.78
+       ]
+      }
+     },
+     {
+      "set": -20.0,
+      "f": 1000.4883,
+      "dbv": -20.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -20.0025,
+       "fundamental": -20.0025,
+       "gain": -0.00247,
+       "phase": 0.0246,
+       "thd": -112.162,
+       "thdn": -92.04,
+       "snr": 92.083,
+       "h": [
+        -126.47,
+        -129.19,
+        -129.46,
+        -126.18
+       ]
+      },
+      "R": {
+       "level": -20.0113,
+       "fundamental": -20.0113,
+       "gain": -0.01128,
+       "phase": 0.0229,
+       "thd": -110.904,
+       "thdn": -92.123,
+       "snr": 92.181,
+       "h": [
+        -126.61,
+        -123.84,
+        -120.93,
+        -115.78
+       ]
+      }
+     },
+     {
+      "set": -18.0,
+      "f": 1000.4883,
+      "dbv": -18.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -18.0024,
+       "fundamental": -18.0024,
+       "gain": -0.00239,
+       "phase": 0.0246,
+       "thd": -112.918,
+       "thdn": -94.079,
+       "snr": 94.136,
+       "h": [
+        -122.15,
+        -124.31,
+        -129.1,
+        -120.87
+       ]
+      },
+      "R": {
+       "level": -18.0112,
+       "fundamental": -18.0112,
+       "gain": -0.01121,
+       "phase": 0.0229,
+       "thd": -112.845,
+       "thdn": -94.149,
+       "snr": 94.208,
+       "h": [
+        -122.88,
+        -124.65,
+        -126.9,
+        -125.04
+       ]
+      }
+     },
+     {
+      "set": -16.0,
+      "f": 1000.4883,
+      "dbv": -16.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -16.0024,
+       "fundamental": -16.0024,
+       "gain": -0.00243,
+       "phase": 0.0246,
+       "thd": -114.283,
+       "thdn": -95.945,
+       "snr": 96.01,
+       "h": [
+        -129.53,
+        -127.64,
+        -130.82,
+        -118.28
+       ]
+      },
+      "R": {
+       "level": -16.0113,
+       "fundamental": -16.0113,
+       "gain": -0.01125,
+       "phase": 0.0229,
+       "thd": -113.465,
+       "thdn": -96.045,
+       "snr": 96.124,
+       "h": [
+        -128.34,
+        -132.58,
+        -131.29,
+        -116.57
+       ]
+      }
+     },
+     {
+      "set": -14.0,
+      "f": 1000.4883,
+      "dbv": -14.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -14.0024,
+       "fundamental": -14.0024,
+       "gain": -0.00242,
+       "phase": 0.0246,
+       "thd": -115.726,
+       "thdn": -97.842,
+       "snr": 97.913,
+       "h": [
+        -130.9,
+        -124.23,
+        -131.72,
+        -121.25
+       ]
+      },
+      "R": {
+       "level": -14.0112,
+       "fundamental": -14.0112,
+       "gain": -0.01124,
+       "phase": 0.0229,
+       "thd": -115.195,
+       "thdn": -98.164,
+       "snr": 98.25,
+       "h": [
+        -127.35,
+        -123.6,
+        -135.88,
+        -119.31
+       ]
+      }
+     },
+     {
+      "set": -12.0,
+      "f": 1000.4883,
+      "dbv": -12.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -12.0024,
+       "fundamental": -12.0024,
+       "gain": -0.00239,
+       "phase": 0.0246,
+       "thd": -116.924,
+       "thdn": -99.763,
+       "snr": 99.847,
+       "h": [
+        -131.56,
+        -122.97,
+        -134.29,
+        -122.13
+       ]
+      },
+      "R": {
+       "level": -12.0112,
+       "fundamental": -12.0112,
+       "gain": -0.01122,
+       "phase": 0.0229,
+       "thd": -111.705,
+       "thdn": -99.706,
+       "snr": 99.989,
+       "h": [
+        -135.36,
+        -115.7,
+        -135.42,
+        -117.39
+       ]
+      }
+     },
+     {
+      "set": -10.0,
+      "f": 1000.4883,
+      "dbv": -10.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -10.0025,
+       "fundamental": -10.0025,
+       "gain": -0.00246,
+       "phase": 0.0246,
+       "thd": -116.853,
+       "thdn": -101.843,
+       "snr": 101.982,
+       "h": [
+        -129.88,
+        -119.09,
+        -138.16,
+        -125.71
+       ]
+      },
+      "R": {
+       "level": -10.0113,
+       "fundamental": -10.0113,
+       "gain": -0.01129,
+       "phase": 0.0229,
+       "thd": -113.692,
+       "thdn": -101.769,
+       "snr": 102.057,
+       "h": [
+        -133.71,
+        -115.31,
+        -138.28,
+        -121.2
+       ]
+      }
+     },
+     {
+      "set": -8.0,
+      "f": 1000.4883,
+      "dbv": -8.0,
+      "inputRange": 0,
+      "outputRange": -12,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -8.0024,
+       "fundamental": -8.0024,
+       "gain": -0.00241,
+       "phase": 0.0246,
+       "thd": -115.395,
+       "thdn": -103.427,
+       "snr": 103.712,
+       "h": [
+        -131.36,
+        -116.19,
+        -132.28,
+        -134.04
+       ]
+      },
+      "R": {
+       "level": -8.0112,
+       "fundamental": -8.0112,
+       "gain": -0.01124,
+       "phase": 0.0229,
+       "thd": -113.016,
+       "thdn": -103.339,
+       "snr": 103.834,
+       "h": [
+        -131.68,
+        -113.47,
+        -137.63,
+        -128.69
+       ]
+      }
+     },
+     {
+      "set": -6.0,
+      "f": 1000.4883,
+      "dbv": -6.0,
+      "inputRange": 0,
+      "outputRange": -2,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -6.0027,
+       "fundamental": -6.0027,
+       "gain": -0.00272,
+       "phase": 0.0255,
+       "thd": -119.704,
+       "thdn": -104.078,
+       "snr": 104.199,
+       "h": [
+        -138.47,
+        -122.07,
+        -138.09,
+        -129.75
+       ]
+      },
+      "R": {
+       "level": -6.0112,
+       "fundamental": -6.0112,
+       "gain": -0.01119,
+       "phase": 0.0238,
+       "thd": -116.605,
+       "thdn": -104.383,
+       "snr": 104.652,
+       "h": [
+        -132.06,
+        -118.89,
+        -136.52,
+        -123.46
+       ]
+      }
+     },
+     {
+      "set": -4.0,
+      "f": 1000.4883,
+      "dbv": -4.0,
+      "inputRange": 0,
+      "outputRange": -2,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -4.0027,
+       "fundamental": -4.0027,
+       "gain": -0.00271,
+       "phase": 0.0255,
+       "thd": -120.05,
+       "thdn": -105.736,
+       "snr": 105.9,
+       "h": [
+        -138.87,
+        -121.01,
+        -142.59,
+        -135.94
+       ]
+      },
+      "R": {
+       "level": -4.0112,
+       "fundamental": -4.0112,
+       "gain": -0.01118,
+       "phase": 0.0238,
+       "thd": -114.947,
+       "thdn": -105.85,
+       "snr": 106.42,
+       "h": [
+        -136.24,
+        -115.79,
+        -140.05,
+        -126.36
+       ]
+      }
+     },
+     {
+      "set": -2.0,
+      "f": 1000.4883,
+      "dbv": -2.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -2.0038,
+       "fundamental": -2.0038,
+       "gain": -0.00377,
+       "phase": 0.0276,
+       "thd": -116.944,
+       "thdn": -105.931,
+       "snr": 106.29,
+       "h": [
+        -136.29,
+        -117.78,
+        -141.16,
+        -130.99
+       ]
+      },
+      "R": {
+       "level": -2.0115,
+       "fundamental": -2.0115,
+       "gain": -0.01152,
+       "phase": 0.0258,
+       "thd": -112.173,
+       "thdn": -105.69,
+       "snr": 106.795,
+       "h": [
+        -137.04,
+        -113.34,
+        -139.39,
+        -121.99
+       ]
+      }
+     },
+     {
+      "set": 0.0,
+      "f": 1000.4883,
+      "dbv": 0.0,
+      "inputRange": 6,
+      "outputRange": -2,
+      "tries": 1,
+      "settled": null,
+      "overloaded": false,
+      "L": {
+       "level": -0.0036,
+       "fundamental": -0.0036,
+       "gain": -0.00361,
+       "phase": 0.0276,
+       "thd": -116.102,
+       "thdn": -107.425,
+       "snr": 108.058,
+       "h": [
+        -142.93,
+        -116.66,
+        -138.49,
+        -133.94
+       ]
+      },
+      "R": {
+       "level": -0.0114,
+       "fundamental": -0.0114,
+       "gain": -0.01137,
+       "phase": 0.0258,
+       "thd": -114.001,
+       "thdn": -107.265,
+       "snr": 108.3,
+       "h": [
+        -137.1,
+        -114.9,
+        -136.02,
+        -128.86
+       ]
+      }
+     }
+    ],
+    "channels": {
+     "L": {
+      "thdnAt": {
+       "0": {
+        "dbv": 0.0,
+        "thdn": -107.425
+       },
+       "-10": {
+        "dbv": -10.0,
+        "thdn": -101.843
+       },
+       "-20": {
+        "dbv": -20.0,
+        "thdn": -92.04
+       },
+       "-40": {
+        "dbv": -40.0,
+        "thdn": -72.156
+       }
+      },
+      "worstTopThdn": -92.04,
+      "gainDeparture": -0.00377
+     },
+     "R": {
+      "thdnAt": {
+       "0": {
+        "dbv": 0.0,
+        "thdn": -107.265
+       },
+       "-10": {
+        "dbv": -10.0,
+        "thdn": -101.769
+       },
+       "-20": {
+        "dbv": -20.0,
+        "thdn": -92.123
+       },
+       "-40": {
+        "dbv": -40.0,
+        "thdn": -72.334
+       }
+      },
+      "worstTopThdn": -92.123,
+      "gainDeparture": -0.01152
+     }
+    },
+    "stopped": null,
+    "window": "Hann",
+    "band": [
+     20.0,
+     20000.0
+    ],
+    "weighting": "None",
+    "summary": "21 levels \u00b7 worst THD+N from \u221220 dBV -92.0 dB",
+    "checks": []
+   }
+  }
+ ],
+ "live": {
+  "results": 17,
+  "stats": {
+   "measurement": "thd",
+   "running": true,
+   "seq": 17,
+   "error": null,
+   "averaged": 4,
+   "of": 4,
+   "blocks": 18,
+   "dropped": 0,
+   "underruns": 0,
+   "toneOn": true
+  },
+  "kept": "r0010"
+ },
+ "report": {
+  "dir": "/Users/btf/Documents/QA403/2026-11-10_031120_api-check-10-nov-03-11/reports/2026-11-10_031404",
+  "files": [
+   "/Users/btf/Documents/QA403/2026-11-10_031120_api-check-10-nov-03-11/reports/2026-11-10_031404/r0011_thd.csv",
+   "/Users/btf/Documents/QA403/2026-11-10_031120_api-check-10-nov-03-11/reports/2026-11-10_031404/r0013_fr.csv",
+   "/Users/btf/Documents/QA403/2026-11-10_031120_api-check-10-nov-03-11/reports/2026-11-10_031404/r0012_noise.csv",
+   "/Users/btf/Documents/QA403/2026-11-10_031120_api-check-10-nov-03-11/reports/2026-11-10_031404/r0008_tvf.csv",
+   "/Users/btf/Documents/QA403/2026-11-10_031120_api-check-10-nov-03-11/reports/2026-11-10_031404/r0009_tvl.csv",
+   "/Users/btf/Documents/QA403/2026-11-10_031120_api-check-10-nov-03-11/reports/2026-11-10_031404/report.pdf"
+  ]
+ }
+}

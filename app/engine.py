@@ -451,10 +451,20 @@ def acquire_fr(ctx: Ctx) -> Raw:
                 "output_range": qa.output_range, "overloaded": rec.overloaded, "out_wiring": w["out"], "in_wiring": w["in"]})
 
 
-def _interp(f, y, at):
+def _interp(f, y, at, reach: float = 1.05):
+    """y at frequency `at`, log-interpolated; a point up to 5 % beyond the ends takes the end's value (a stepped
+    sweep's tones sit on FFT bins, so its first tone may be 20.5 Hz rather than 20)."""
     f, y = np.asarray(f), np.asarray(y)
-    if len(f) == 0 or at < f[0] or at > f[-1]:
+    if len(f) == 0:
         return None
+    if at < f[0]:
+        if at * reach < f[0]:
+            return None
+        at = f[0]
+    if at > f[-1]:
+        if at > f[-1] * reach:
+            return None
+        at = f[-1]
     return float(np.interp(np.log(at), np.log(f), y))
 
 

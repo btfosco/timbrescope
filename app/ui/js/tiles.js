@@ -92,8 +92,9 @@
       const fl = res && res.floors;
       return [
         tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : ''), 'noise', lr3((c) => QA.fmtLevel(C[c].rms, S, res, 'noise'), v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
-        tile('All three weightings', 'weight', lr((c) => m(C[c].unweighted, 1), 'dBV', (c) => 'A ' + m(C[c].a, 1) + ' · C ' + m(C[c].c, 1)), res ? 'Unweighted, then A and C, same band' : ''),
-        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? QA.hzShort(C[c].biggestLine.hz) + ', ' + sg(C[c].biggestLine.above, 1) + ' dB' : 'none')), res ? res.mains + ' Hz and its harmonics' : ''),
+        tile('A- and C-weighted', 'weight', lr((c) => m(C[c].a, 1) + ' / ' + m(C[c].c, 1), 'dBV'), res ? 'Same band; unweighted ' + m(C.L.unweighted, 1) + ' / ' + m(C.R.unweighted, 1) + ' dBV' : ''),
+        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? QA.hzShort(C[c].biggestLine.hz) : 'none')),
+          res ? res.mains + ' Hz family · over the noise: ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : ''),
         tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), 'Reference set under Display'),
         tile('DC offset', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'Removed before analysis' : ''),
         tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', '')), fl ? 'Higher ranges, more noise' : 'Turn on Floors under Analysis'),
@@ -111,7 +112,7 @@
       const tiles = [];
       if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], 'Right input as reference'));
       else tiles.push(tile('Gain at 1 kHz', 'gain', lr((c) => sg(C[c].gain1k, 3), 'dB'), res ? 'Against the generator at ' + m(res.level, 1) + ' dBV' : 'Run to measure'));
-      tiles.push(tile('Flatness, 20 Hz – 20 kHz', 'flat', lr((c) => m(C[c].flatMin, 3) + ' / ' + sg(C[c].flatMax, 3), 'dB', null, v), 'Lowest / highest, against 1 kHz', { verdict: v }));
+      tiles.push(tile('Flatness', 'flat', lr((c) => m(C[c].flatMin, 3) + ' / ' + sg(C[c].flatMax, 3), 'dB', null, v), '20 Hz – 20 kHz: lowest / highest, against 1 kHz', { verdict: v }));
       tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), 'Against the generator, delay removed'));
       tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 3), 'ms'), 'From the phase slope'));
       tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], mt ? 'At 1 kHz, and across the band' : res ? 'Needs both channels' : ''));

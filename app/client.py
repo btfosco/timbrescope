@@ -287,8 +287,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--after", type=int, default=0)
     sub.add_parser("sessions")
     a = ap.parse_args(argv)
-    c = Client()
     try:
+        c = Client()
         if a.cmd == "set":
             groups: Dict[str, Dict[str, Any]] = {}
             for pair in a.pairs:

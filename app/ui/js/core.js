@@ -27,7 +27,7 @@ window.QA = (() => {
   QA.del = (p) => QA.api('DELETE', p);
 
   // -- formatting ---------------------------------------------------------------------------------------------------------
-  QA.m = (v, dp) => { if (v === null || v === undefined || !isFinite(v)) return '—'; const t = Number(v).toFixed(dp); return t.charAt(0) === '-' ? '−' + t.slice(1) : t; };
+  QA.m = (v, dp) => { if (v === null || v === undefined || !isFinite(v)) return '—'; let t = Number(v).toFixed(dp); if (/^-0(\.0*)?$/.test(t)) t = t.slice(1); return t.charAt(0) === '-' ? '−' + t.slice(1) : t; };
   QA.sg = (v, dp) => (v === null || v === undefined || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + QA.m(v, dp));
   QA.pct = (db) => { if (db === null || db === undefined || !isFinite(db)) return '—'; const p = 100 * Math.pow(10, db / 20); return (p < 0.001 ? p.toPrecision(2) : p < 0.01 ? p.toFixed(5) : p < 1 ? p.toFixed(4) : p.toFixed(2)) + ' %'; };
   QA.hz = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 10000 ? (f / 1000).toFixed(2) + ' kHz' : f >= 1000 ? (f / 1000).toFixed(3) + ' kHz' : f.toFixed(1) + ' Hz');

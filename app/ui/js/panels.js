@@ -99,7 +99,7 @@
       }
       return [t, c];
     };
-    const rangeRow = (meas, sig) => { const h = rangeHint(meas, sig); return R.seg(meas, 'range', 'Range, dBV: the largest sine before clipping', rangeOpts(true), 'range', h[0], h[1], '1.7fr repeat(8, minmax(0, 1fr))'); };
+    const rangeRow = (meas, sig) => { const h = rangeHint(meas, sig); return R.seg(meas, 'range', 'Range, dBV: the largest sine before clipping', rangeOpts(true), 'range', h[0], h[1], 'repeat(5, minmax(0, 1fr))'); };
     const inputPanel = (meas, sig, withWiring) => {
       const rv = S[meas].range, att = rv !== 'Auto' && rv >= 24;
       return panel('Input', 'input', [rangeRow(meas, sig)].concat(withWiring ? wiringRows() : [R.txt('Wiring', w.mixed ? 'mixed: outputs ' + w.out + ', inputs ' + w.in : w.out + ', both ends', 'var(--text-2)', 'wiring')], [R.txt('Measures', inText, 'var(--text-2)', 'measures')]),
@@ -165,7 +165,7 @@
           .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging', ['Power', 'Synchronous'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : 'Blocks averaged in time: needs the analyzer’s own generator.')] : [],
             [R.sel('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
             fund === 'Typed' ? [R.inp('thd', 'fundHz', 'Fundamental at', 'Hz', 'fund')] : [],
-            [R.seg('thd', 'harm', 'Harmonics counted', [{ v: 'Band', label: 'To band edge' }, { v: 'H5', label: 'To H5' }, { v: 'H10', label: 'To H10' }], 'harm', harmHint),
+            [R.seg('thd', 'harm', 'Harmonics counted', [{ v: 'Band', label: 'All in band', tip: 'Every harmonic below the top of the band' }, { v: 'H5', label: 'H2 – H5' }, { v: 'H10', label: 'H2 – H10' }], 'harm', harmHint),
               R.seg('thd', 'thdUnit', 'THD and THD+N in', ['dB', '%'], 'thdunit', ex === null ? 'Tube gear is usually quoted in percent.' : T.thdUnit === '%' ? m(ex, 1) + ' dB shows as ' + QA.pct(ex) + '.' : QA.pct(ex) + ' shows as ' + m(ex, 1) + ' dB.'),
               R.seg('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'xtalk', !xt ? 'Measured when both channels play.' : T.xtalk === 'On' ? 'Two extra acquisitions, each output alone.' : 'Skipped: a little faster.')])),
         panel('Display', 'display', [R.seg('thd', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr'], 'units', unitsHint)]

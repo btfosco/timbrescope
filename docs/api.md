@@ -1,0 +1,402 @@
+# Driving the QA403 app: the HTTP API
+
+Everything the app's window does goes through a local HTTP API, so a script or Claude Code can do anything the window
+can: connect, change any setting, confirm the hookup (after the person at the bench has), run measurements and
+sequences, go live, read results, graphs and readings, overlay runs, make reports, open sessions. The window follows
+along: a run started from a script shows in the window as it happens, and a setting changed in the window is in the
+next `GET /api/v1/state`.
+
+The complete list of endpoints and settings, generated from the code, is in [api-reference.md](api-reference.md).
+This page says how to use them.
+
+## Contents
+
+- [Starting the app](#starting-the-app)
+- [Connecting to the API](#connecting-to-the-api)
+- [Safety: what a script may and may not do](#safety-what-a-script-may-and-may-not-do)
+- [Conventions](#conventions)
+- [Following the app: state and revisions](#following-the-app-state-and-revisions)
+- [The analyzer](#the-analyzer)
+- [Settings](#settings)
+- [The hookup check](#the-hookup-check)
+- [Runs and jobs](#runs-and-jobs)
+- [Results](#results)
+- [Live mode](#live-mode)
+- [Runs on file, overlays, plots and reports](#runs-on-file-overlays-plots-and-reports)
+- [Sessions and the log](#sessions-and-the-log)
+- [The window: pages, self-test, quitting](#the-window-pages-self-test-quitting)
+- [Errors](#errors)
+- [Workflows for Claude Code](#workflows-for-claude-code)
+- [The Python client and the command line](#the-python-client-and-the-command-line)
+
+## Starting the app
+
+```sh
+.venv/bin/python -m app               # the window; connects to the QA403 if it's plugged in
+.venv/bin/python -m app --demo        # a simulated QA403 wired as a balanced stereo loopback: no hardware
+.venv/bin/python -m app --headless    # no window, the API only (scripts, Claude Code, a remote session)
+```
+
+Options: `--port N` (default 8403; a free port is used if 8403 is taken), `--data-dir PATH` (default
+`~/Documents/QA403`), `--session ID` (reopen a saved session), `--rate 48000|96000|192000`, `--no-connect`.
+
+Self-tests: `--smoke` opens the window hidden, in demo mode with a throwaway data folder, lets the window click through
+every page and measurement by itself (`app/ui/js/selftest.js`), prints each step and exits 0 if all passed (about 4
+minutes). `--smoke-hw` does the same on the real QA403 with the outputs off: no tone plays, so it needs no hookup.
+
+Only one program can hold the QA403's USB at a time: quit the app (or `POST /api/v1/disconnect`) before running a
+script that opens the analyzer itself, and untick the QA403 in Parallels if the Windows VM has it.
+
+## Connecting to the API
+
+Each start writes `~/.mac-qa403/api.json` (readable by you only):
+
+```json
+{"url": "http://127.0.0.1:8403", "token": "9f2c…", "pid": 35836, "version": "0.1.0",
+ "started": "2026-11-10T03:11:02", "dataDir": "/Users/btf/Documents/QA403"}
+```
+
+Every `/api/...` request needs the token: `Authorization: Bearer <token>` (or `X-QA403-Token: <token>`). The token
+changes every time the app starts, so read the file each time rather than keeping the token.
+
+The server listens on 127.0.0.1 only, answers only requests whose `Host` is `127.0.0.1` or `localhost`, and refuses API
+calls carrying another site's `Origin`: a web page in a browser can't drive the analyzer.
+
+```sh
+TOKEN=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.mac-qa403/api.json")))["token"])')
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8403/api/v1/status
+```
+
+`GET /api/v1` lists every endpoint with a one-line description; `GET /api/v1/help` returns every help topic the window
+shows (title and paragraphs), which explain each setting and reading.
+
+## Safety: what a script may and may not do
+
+The app enforces these; a script must also respect them in what it asks for.
+
+1. **The hookup is confirmed by the person at the bench, never by the script on its own.** Nothing plays until the
+   hookup checks for the current wiring, channels and device have been confirmed (`POST /api/v1/hookup/confirm`).
+   A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
+   and it records who said so and how in `by` (for example `"Brian, in chat 10 Nov: balanced stereo loopback"`).
+   If the wiring or what's connected changes, the confirmation lapses by itself and must be given again.
+2. **The ceiling.** Nothing plays above 0.0 dBV at the device (1.00 V RMS; on balanced outputs, half on each leg).
+   Settings above it are refused (`invalid_setting`), and so is a run that would exceed it (`above_ceiling`).
+3. **High voltage.** Nothing above ±50 V is connected to the analyzer, except through the HVIF jig. The app can't see
+   this: it is the fifth hookup check, and a script must not confirm it for a person.
+4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
+   when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
+   which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
+5. **Unpublished registers.** The app writes only the QA403 registers QuantAsylum's own code uses. Don't add others
+   (the Link LED's, for example) without the owner's explicit OK.
+
+## Conventions
+
+- JSON in and out, UTF-8. Bodies are JSON objects.
+- Levels are dBV (0 dBV = 1 V RMS), at the device for the generator and at the inputs for readings. Gains, THD, THD+N
+  and SNR are dB; phases degrees; frequencies Hz; times seconds unless the name says otherwise (`delayMs`, `gd20us`).
+- A reading that doesn't exist is `null` (THD with no harmonic in the band, phase where no delay is known, a channel
+  that didn't play).
+- Channels are always both: `L` and `R`. `channelsPlayed` (or `tone.channels`) says which outputs played; the other
+  input then reads crosstalk.
+- Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
+  frequency sweep), `tvl` (Stepped level sweep). Pages are those plus `session`, `analyzer`, `signal`.
+- Runs are `r0001`, `r0002` … within a session; jobs are `j0001` … within an app start.
+
+## Following the app: state and revisions
+
+`GET /api/v1/state` returns everything at once:
+
+| Field | What |
+|---|---|
+| `rev` | A number that goes up at every change |
+| `app` | `{version, dataDir}` |
+| `analyzer` | As `GET /status`: `connected, demo, serial, rate, inputRange, outputRange, armed, outputWiring, outputOn, error` |
+| `session` | `{id, path, created, fields, runs}` |
+| `settings` | Every setting, by group |
+| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...]}`, each `{group, key, label}` |
+| `current` | Per measurement, the run on show (`null` before the first) |
+| `overlays` | Per measurement, the runs drawn on its graph |
+| `view` | `{page, mode}`: what the window shows; mode `bench` or `sequence` |
+| `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null` |
+| `live` | Live mode's state, or `null` |
+| `hookup` | As `GET /hookup` |
+| `runs` | The session's last 60 runs (the film strip) |
+| `error` | The last error worth showing, or `null` |
+
+To follow changes without polling, pass the last `rev` you saw: `GET /api/v1/state?after=REV&timeout=20` returns as
+soon as something changes, or after `timeout` seconds (at most 60) with the same `rev`. The window works this way.
+
+## The analyzer
+
+- `GET /api/v1/status`: `connected`, `demo`, `serial`, `rate`, `inputRange` / `outputRange` (dBV), `armed`,
+  `outputOn` (what is playing, in words, or `null`), `error`.
+- `POST /api/v1/connect` `{demo?: bool, rate?: 48000|96000|192000}`: connects (the app also tries at start). Errors:
+  `analyzer_not_found` (unplugged, or the VM has it), `analyzer_busy` (another program has it), `analyzer_error`.
+  Each has `demoAvailable: true`.
+- `POST /api/v1/disconnect`: leaves the analyzer at rest (input +42 dBV, output −12 dBV, streaming off) and lets go of
+  the USB.
+- `GET /api/v1/calibration`: the corrections read from the analyzer, dB per range and channel.
+
+Changing `analyzer.rate` or `analyzer.demo` reconnects. A rate change clicks the outputs and the inputs' DC settles for
+a few seconds.
+
+## Settings
+
+- `GET /api/v1/schema`: every setting with its type, choices or range, default, unit, label, help topic and `kind`.
+- `GET /api/v1/settings`: the current values.
+- `PATCH /api/v1/settings` `{group: {key: value, ...}, ...}`: change any number at once. The whole patch is checked
+  first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
+  Returns `{settings, changes, liveStopped}`; a bad value gives `400 invalid_setting` with `group` and `key`.
+- `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"}`: Undo, back to the settings of the run on show.
+
+`kind` decides what a change does:
+
+| kind | Effect after a run | In the window |
+|---|---|---|
+| `run` | Needs a new acquisition (range, FFT size, level, wiring …) | amber, "Next run" |
+| `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | blue, "Applied" |
+| `view` | What is shown or checked (graph view, limits, sequence ticks) | not marked |
+| `label` | Describes the session | not marked |
+
+So a script can measure once and then try every window, band and weighting on the same data: set the analysis
+setting, then read `GET /results/{m}` again. The run's own record keeps the settings it was taken with.
+
+The groups: `session` (name, what's connected, device details), `path` (wiring and channels), `analyzer` (rate, demo,
+idle generator, settling after a range change), one group per measurement, `limits` (the pass/fail limits and whether
+they show) and `sequence` (which measurements a sequence runs). The full table is in
+[api-reference.md](api-reference.md#settings).
+
+## The hookup check
+
+- `GET /api/v1/hookup`: `{key, confirmed, checks: [text, ...], ceilingDbv, confirmedAt, confirmedBy, lead}`. The
+  checks are written for the current `path` and `session` settings: what must be connected where.
+- `POST /api/v1/hookup/confirm` `{checks: [true, true, true, true, true], by: "who confirmed it, and how"}`: every
+  check, in order. Only after the person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)).
+- `POST /api/v1/hookup/revoke`: withdraw it (stops live mode and the idle tone).
+
+The confirmation belongs to a `key` (`out|in|channels|dut|device`). Changing the wiring, the channels that play, or
+what's connected makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
+Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need no confirmation.
+
+## Runs and jobs
+
+- `POST /api/v1/run` `{measurement}` → `202` with the job.
+- `POST /api/v1/sequence` `{measurements?: [...]}` → `202` with the job. Without a list it runs the ticked ones
+  (`settings.sequence`), in the order thd, fr, noise, tvf, tvl.
+- `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes (default 120 s,
+  at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
+
+A job:
+
+```json
+{"id": "j0003", "kind": "run", "measurements": ["thd"], "state": "done",
+ "created": "2026-11-10T03:11:20", "finished": "2026-11-10T03:11:29",
+ "progress": {"measurement": "thd", "index": 0, "of": 1, "k": 3, "n": 3, "message": "Crosstalk: R driven"},
+ "runIds": ["r0001"],
+ "results": [{"measurement": "thd", "runId": "r0001", "summary": "THD+N -107.5 / -107.4 dB",
+              "verdict": {"metric": "THD+N", "limit": -100.0, "values": {"L": -107.5, "R": -107.4}, "pass": true,
+                          "perChannel": {"L": true, "R": true}},
+              "checks": [{"level": "ok", "text": "Reads like a straight loopback: gain -0.007 dB."}]}],
+ "error": null}
+```
+
+`state` is `running`, `done`, `cancelled` or `failed` (then `error` says why). One job runs at a time: starting
+another, connecting, or changing the rate while one runs gives `409 busy`. Each finished measurement becomes a run, is
+saved with the session (settings, results, verdict and the raw recordings) and goes on show.
+
+Typical times at 48 kHz: Level & distortion at 128k with crosstalk 9 s; Noise & hum with floors 3 s; a log sweep 3 s;
+the stepped response at ISO third-octaves 26 s; the stepped frequency sweep with settling 52 s; the level sweep, 21
+levels, 19 s.
+
+## Results
+
+- `GET /api/v1/results/{m}`: the run on show, analysed with the current settings: `{measurement, runId, results,
+  verdict, changes}`. `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
+- `GET /api/v1/results/{m}/readings`: the readings as a table, as the report prints them:
+  `{measurement, runId, summary, verdict, checks, rows: [[reading, L, R], ...]}`. The quickest way to read a run.
+
+`results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
+ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels` (per channel, below) and `graph`.
+
+**Level & distortion (`thd`)**: `tone {hz, dbv, channels}` (or `null` when listening only), `fundamentalHz`, `band [lo,
+hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange`, `overloaded`, and per channel:
+
+| Key | Meaning |
+|---|---|
+| `level` | RMS in the band, dBV |
+| `fundamental` | the fundamental alone, dBV |
+| `gain` | fundamental against the generator, dB |
+| `phase` | against the generator, the analyzer's own delay removed, degrees (null at a rate without a known delay) |
+| `thd`, `thdn`, `snr` | dB (THD and THD+N relative to the fundamental) |
+| `peakHz` | the strongest bin's frequency |
+| `harmonics` | `[{n, hz, dbc, dbv}]`, H2 up to H10 below the Nyquist limit, whatever the band |
+
+plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL}` dB (when both channels play and
+`thd.xtalk` is On), and `graph.spectrum {fmin, fmax, cols, Lmx, Lmn, Rmx, Rmn}` (per log-spaced column the largest and
+smallest bin, in tenths of a dB) and `graph.waveform {ms, dt, L, R}` (volts).
+
+**Noise & hum (`noise`)**: `band`, `weighting`, `window`, `averages`, `inputRange`, `overloaded`, `mains`, `floors
+{"6": {L, R}, "42": {L, R}}` (or `null`), and per channel `rms` (band and weighting chosen), `unweighted`, `a`, `c`
+(dBV), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise
+around), `biggestLine`, `snr` (against `noise.snrRef`).
+
+**Frequency response (`fr`)**: `method` (`Chirp` or `Stepped`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
+`match {at1kDb, bandDevDb}`, and per channel `playing`, `gain1k` (dB against the generator), `flatMin` / `flatMax` (dB
+against 1 kHz, 20 Hz – 20 kHz), `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs),
+`delayFrames`, `delayMs`. `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd}`
+with the display settings (normalisation, delay) applied.
+
+**Stepped sweeps (`tvf`, `tvl`)**: `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled,
+overloaded, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc]}`; `stopped`
+(why a sweep ended early, or `null`); `band`, `weighting`, `window`; and per channel summaries: for `tvf`
+`worstThdn, worstAt, bestThdn, bestAt, gainMin, gainMax, phaseFirst, phaseLast, thdFirst`; for `tvl` `thdnAt {"0",
+"-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV), `gainDeparture`. `tvf` has `level`; `tvl` has
+`freq`.
+
+**Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
+(`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
+0 dBV (`tvl`). Verdicts are always worked out; the window shows them when `limits.on` is true or in Sequence mode.
+
+## Live mode
+
+Level & distortion and Noise & hum can run live: the analyzer streams without a break, the generator plays
+continuously, and every block is analysed as a run would be, averaged over the last `avg` blocks.
+
+- `POST /api/v1/live/start` `{measurement: "thd"|"noise"}`; needs the hookup for a tone. Block size is the
+  measurement's `fft`.
+- `GET /api/v1/live/latest?after=SEQ` → `{latest: results | null}`: the newest result if its `live.seq` is above
+  `SEQ`. Each result is a full `thd` or `noise` result plus `live {seq, index, averaged, of, segment}` and `verdict`.
+- `POST /api/v1/live/keep`: keep the current average as a run (film strip, on show).
+- `POST /api/v1/live/stop`.
+
+While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
+pauses the stream for a moment, an analysis setting is applied to the next result (or at once, under a new `seq`).
+The average restarts whenever the tone or the range changes. A change of wiring, channels or what's connected stops
+live (`liveStopped` in the PATCH reply says why). State's `live` has `blocks`, `dropped` and `underruns`.
+
+## Runs on file, overlays, plots and reports
+
+- `GET /api/v1/runs`: the session's runs: `[{id, meas, created, summary, verdict (true/false/null), wiring, dut,
+  device, live?, sequence?}]`.
+- `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict.
+- `GET /api/v1/runs/{id}/results`: the same run analysed with the current analysis settings (what an overlay draws).
+- `POST /api/v1/runs/{id}/open`: put it on show (its page opens in the window). `DELETE /api/v1/runs/{id}`.
+- `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
+- `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib), `?view=` (thd and
+  noise: `spectrum`, `waveform`; fr: `gain`, `phase`, `gd`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
+  `harmonics`; tvl: `thdn`, `output`, `gain`), `&width=&height=` in pixels, `&theme=light|dark`.
+- `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds?: [...]}` (default: the runs on show) →
+  `{dir, files}`: a PDF with a page per run (graph, readings, checks, settings) and a CSV per run, in the session's
+  `reports/` folder. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
+
+## Sessions and the log
+
+A session is a folder in the data directory holding `session.json` (fields, settings, run list, log) and `runs/`
+(per run a JSON record and an `.npz` of the raw recordings).
+
+- `GET /api/v1/session`, `GET /api/v1/sessions`.
+- `POST /api/v1/sessions` `{fields?: {name, dut: "none"|"device", device, model, serial, tubes, operator, notes}}`:
+  start a new one (the hookup must be confirmed again). `POST /api/v1/sessions/{id}/open`.
+- `GET /api/v1/log?after=N`: the session's events (connections, hookup confirmations with who and how, runs, live,
+  reports, errors with a short trace), each `{n, at, kind, text, ...}`.
+
+## The window: pages, self-test, quitting
+
+- `GET /api/v1/view`, `PUT /api/v1/view` `{page?, mode?}`: show a page (and Bench or Sequence) in the window, for
+  example to show the person a result.
+- `POST /api/v1/selftest`, `GET /api/v1/selftest`: the window's self-test reports here (`--smoke`).
+- `POST /api/v1/quit`: the app leaves the analyzer at rest, closes the window and exits.
+
+## Errors
+
+Errors are JSON with an HTTP status: `{"error": {"code": "...", "message": "...", ...}}`. The message is written to be
+shown to a person.
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid_setting` | a setting's value is out of range, of the wrong type, or inconsistent (`group`, `key` say which) |
+| 400 | `above_ceiling` | the measurement would play above 0 dBV at the device |
+| 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
+| 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_mode`, `bad_measurement`, `wrong_measurement`, `not_live`, `empty_sequence` | the request itself |
+| 401 | `unauthorised` | no token, or the wrong one |
+| 403 | `bad_host`, `bad_origin` | not a local request |
+| 404 | `not_found`, `no_such_run`, `no_such_job`, `no_such_session`, `no_such_file`, `nothing_on_show` | |
+| 405 | `method_not_allowed` | |
+| 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
+| 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
+| 409 | `busy` | a job is running |
+| 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
+| 413 | `too_large` | a body over 2 MB |
+| 500 | `internal`, `analysis_failed` | a bug: the message says what failed |
+| 501 | `not_supported` | (reveal off macOS) |
+| 502 | `analyzer_error`, `live_failed` | the analyzer failed; the outputs are silent |
+
+## Workflows for Claude Code
+
+### Is the app there?
+
+```sh
+.venv/bin/python -m app.client status       # exits 1 with {"error": {"code": "no_app"...}} if it isn't running
+.venv/bin/python -m app --headless &        # start it without a window (or ask the person to open it)
+```
+
+### A measurement, from settings to readings
+
+```sh
+.venv/bin/python -m app.client set thd.freq=1000 thd.level=-6 thd.fft=131072 path.mode=Balanced path.chan=Both
+.venv/bin/python -m app.client hookup                    # read the checks; ask the person at the bench
+# only after they have confirmed the wiring, in their own words:
+.venv/bin/python -m app.client confirm --by "Brian, in chat: balanced stereo loopback"
+.venv/bin/python -m app.client run thd --wait
+.venv/bin/python -m app.client readings thd
+.venv/bin/python -m app.client plot thd --view spectrum --out /tmp/thd.png    # then look at the PNG
+```
+
+### Try analysis settings on one acquisition
+
+```python
+from app.client import Client
+c = Client()
+c.run("thd", wait=True)
+for w in ("Hann", "Blackman-Harris", "Flat top"):
+    c.set(thd={"win": w})
+    r = c.results("thd", graph=False)["results"]
+    print(w, r["channels"]["L"]["thdn"], r["channels"]["R"]["thdn"])
+```
+
+### A testing iteration after a code change
+
+1. `POST /api/v1/quit` (or quit the window), restart the app with the new code (`python -m app --headless`).
+2. `python -m pytest -q` and `python -m app --smoke` (demo, no hardware).
+3. On the bench, with the hookup the person has confirmed: `python scripts/app_api_check.py --by "<who, how>"
+   --out captures/<date>_<name>` runs every measurement through the API and writes `summary.txt`, `results.json` and
+   PNGs to compare with the last capture (for example `captures/2026-11-10_app_api_hw`).
+4. `python -m app --smoke-hw` checks the window on the QA403 with the outputs off.
+
+### Leave the bench as you found it
+
+Stop live mode, let jobs finish or cancel them, withdraw the hookup confirmation if the person won't be watching
+(`POST /api/v1/hookup/revoke`), and leave `analyzer.idle` at `"Off"`. Quitting the app puts the analyzer at rest.
+
+## The Python client and the command line
+
+`app/client.py` has a `Client` with a method per endpoint (`status`, `connect`, `set`, `revert`, `hookup`,
+`confirm_hookup`, `run`, `sequence`, `wait`, `cancel`, `live_start`, `live_latest`, `live_keep`, `live_stop`,
+`results`, `readings`, `run_results`, `plot`, `runs`, `run_record`, `open_run`, `delete_run`, `overlays`, `view`,
+`sessions`, `new_session`, `open_session`, `log`, `report`, `reveal`, `selftest`, `quit`), raising `ClientError`
+(`status`, `code`, `message`, `body`) on errors. It finds the app through `~/.mac-qa403/api.json`.
+
+From the shell, `python -m app.client --help`:
+
+```
+state | status | connect [--demo] [--rate R] | disconnect | schema | settings
+set group.key=value ...          values are JSON where they parse (numbers, null, true) or text
+revert thd run|applied
+hookup | confirm --by "who, how" | revoke
+run thd|fr|noise|tvf|tvl [--wait] | sequence [m ...] [--wait] | job ID | wait ID | cancel ID
+live start thd|noise | live latest | live keep | live stop
+results M [--graph] | readings M | run-results RUN | plot [M] [--run RUN] [--view V] --out FILE [--theme T]
+runs | open RUN | view [--page P] [--mode M] | report [pdf|csv|both] | log [--after N] | sessions | selftest | quit
+```
+
+Each prints JSON (readings prints a table) and exits 1 on an error.

@@ -1,0 +1,228 @@
+# QA403 app: API reference
+
+Generated from the code by `scripts/gen_api_reference.py`; don't edit it by hand (tests/test_docs.py checks it).
+How to use the API, the safety rules and worked examples are in [api.md](api.md).
+
+## Endpoints
+
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 46 in all.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/v1` | This list: the API's version and every endpoint. |
+| GET | `/api/v1/state` | The whole app state; ?after=REV&timeout=S waits until it changes. |
+| GET | `/api/v1/status` | The analyzer: connected, demo, serial, rate, ranges, armed, output on. |
+| POST | `/api/v1/connect` | Connect: {demo?: bool, rate?: 48000/96000/192000}. |
+| POST | `/api/v1/disconnect` | Leave the analyzer at rest and let go of it. |
+| GET | `/api/v1/calibration` | The calibration read from the analyzer, dB per range and channel. |
+| GET | `/api/v1/schema` | Every setting: type, values, default, unit, label, help topic, kind. |
+| GET | `/api/v1/settings` | All settings, by group. |
+| PATCH | `/api/v1/settings` | Change settings: {group: {key: value}}. Returns settings and changes. |
+| POST | `/api/v1/settings/revert` | Undo: {measurement, kind: 'run'/'applied'} back to the run on show. |
+| GET | `/api/v1/hookup` | The hookup checks for the current wiring, and whether they're confirmed. |
+| POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
+| POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
+| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl}. Returns the job. |
+| POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job. |
+| GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
+| GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
+| POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
+| POST | `/api/v1/live/start` | Bench live mode: {measurement: thd/noise}. |
+| POST | `/api/v1/live/stop` | Stop live mode (the outputs go silent). |
+| GET | `/api/v1/live/latest` | The newest live result: ?after=SEQ (null when nothing newer). |
+| POST | `/api/v1/live/keep` | Keep the live view (its average) as a run. |
+| GET | `/api/v1/results/{measurement}` | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
+| GET | `/api/v1/results/{measurement}/readings` | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
+| GET | `/api/v1/results/{measurement}/plot.png` | A PNG of the run on show: ?view=&width=&height=&theme=. |
+| GET | `/api/v1/runs` | The session's runs (the film strip). |
+| GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |
+| GET | `/api/v1/runs/{runId}/plot.png` | A PNG of one run as it was taken: ?view=&width=&height=&theme=. |
+| GET | `/api/v1/runs/{runId}/results` | One run analysed with the current analysis settings (as an overlay shows it). |
+| POST | `/api/v1/runs/{runId}/open` | Put a run on show (its page opens in the window). |
+| DELETE | `/api/v1/runs/{runId}` | Delete a run and its recordings. |
+| PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
+| GET | `/api/v1/view` | What the window shows: {page, mode}. |
+| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/session/analyzer/signal, mode?: bench/sequence}. |
+| GET | `/api/v1/session` | The session in use. |
+| GET | `/api/v1/sessions` | Every saved session. |
+| POST | `/api/v1/sessions` | Start a new session: {fields?: {name, dut, device, ...}}. |
+| POST | `/api/v1/sessions/{sessionId}/open` | Open a saved session. |
+| GET | `/api/v1/log` | The session's event log: ?after=N. |
+| POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds?: [...]} (default: the runs on show). |
+| GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the data directory). |
+| POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the data directory). |
+| POST | `/api/v1/selftest` | The window posts its self-test result here (python -m app --smoke). |
+| GET | `/api/v1/selftest` | The window's last self-test result, or null. |
+| POST | `/api/v1/quit` | Quit the app: the analyzer is left at rest, the window closes. |
+| GET | `/api/v1/help` | Every help topic: {key: {title, paras}}, as the window shows them. |
+
+## Settings
+
+Change them with `PATCH /api/v1/settings` and a body `{group: {key: value}}`; several at once is fine, and the whole patch is
+checked before any of it applies. `kind` says what a change does after a run:
+
+- **run**: needs a new acquisition. The window marks it amber (Next run) until the next run.
+- **analysis**: worked out again at once from the run on show's stored recordings. The window marks it blue (Applied).
+- **view**: what is shown or checked (graph, limits, the sequence's ticks). Not marked.
+- **label**: describes the session. Not marked.
+
+A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). Levels in dBV at the device are capped at +0.0 dBV.
+
+### `session`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `name` | Name | text, up to 500 characters | `"Bench session"` |  | label | always |
+| `dut` | What's connected | "none", "device" | `"none"` |  | label | always |
+| `device` | Device | text, up to 500 characters | `""` |  | label | always |
+| `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
+| `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
+| `tubes` | Tubes fitted | text, up to 500 characters | `""` |  | label | always |
+| `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
+| `notes` | Notes | text, up to 500 characters | `""` |  | label | always |
+
+### `path`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `mode` | Wiring, both ends | "Unbalanced", "Balanced", "Mixed" | `"Balanced"` |  | run | always |
+| `out` | Outputs wired | "Unbalanced", "Balanced" | `"Balanced"` |  | run | mode == "Mixed" |
+| `in` | Inputs wired | "Unbalanced", "Balanced" | `"Balanced"` |  | run | mode == "Mixed" |
+| `chan` | Channels that play | "Left", "Right", "Both" | `"Both"` |  | run | always |
+
+### `analyzer`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `rate` | Sample rate | 48000, 96000, 192000 | `48000` | Hz | run | always |
+| `demo` | Demo mode | false, true | `false` |  | label | always |
+| `idle` | Generator between runs | "Off", "Keep playing" | `"Off"` |  | view | always |
+| `settle` | Wait after a range change | 0.1, 0.3, 1.0, 2.0 | `0.3` | s | run | always |
+
+### `thd`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `wave` | Signal | "Sine", "Off: listen only" | `"Sine"` |  | run | always |
+| `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | wave == "Sine" |
+| `round` | Round to the FFT | "On", "Off" | `"On"` |  | run | wave == "Sine" |
+| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | wave != "Off: listen only" |
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
+| `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
+| `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
+| `avgType` | Averaging | "Power", "Synchronous" | `"Power"` |  | analysis | avg > 1 |
+| `xtalk` | Crosstalk | "On", "Off" | `"On"` |  | run | always |
+| `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
+| `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
+| `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
+| `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
+| `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top" | `"Hann"` |  | analysis | always |
+| `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Generator"` |  | analysis | always |
+| `fundHz` | Fundamental at | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
+| `harm` | Harmonics counted | "Band", "H5", "H10" | `"Band"` |  | analysis | always |
+| `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
+| `units` | Units | "dBV", "dBu", "V", "dBr" | `"dBV"` |  | analysis | always |
+| `dbrRef` | 0 dBr is | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
+| `dbrVal` | Reference | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
+| `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
+| `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
+| `view` | Graph | "Spectrum", "Waveform" | `"Spectrum"` |  | view | always |
+
+### `fr`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `method` | Method | "Chirp", "Stepped" | `"Chirp"` |  | run | always |
+| `start` | From | 1 … 96000 | `10.0` | Hz | run | always |
+| `stop` | To | 10 … 96000 | `23000.0` | Hz | run | always |
+| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | always |
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
+| `len` | Length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Chirp" |
+| `fade` | Fade at the ends | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
+| `ppo` | Points | "ISO3", "ISO", "1", "3", "6", "12" | `"ISO3"` |  | run | method == "Stepped" |
+| `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
+| `ref` | Reference | "Generator", "Right input" | `"Generator"` |  | analysis | always |
+| `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
+| `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
+| `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view != "Gain" |
+| `view` | Show | "Gain", "Phase", "Group delay" | `"Gain"` |  | view | always |
+
+### `noise`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `0` | dBV | run | always |
+| `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `32768` |  | run | always |
+| `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
+| `floors` | Floors on +6 and +42 dBV | "On", "Off" | `"Off"` |  | run | always |
+| `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
+| `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
+| `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
+| `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
+| `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top" | `"Hann"` |  | analysis | always |
+| `mains` | Mains | 50, 60 | `60` | Hz | analysis | always |
+| `snrRef` | SNR against | -100 … 60 | `0.0` | dBV | analysis | always |
+| `units` | Units | "dBV", "dBu", "V" | `"dBV"` |  | analysis | always |
+| `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
+| `view` | Graph | "Spectrum", "Waveform" | `"Spectrum"` |  | view | always |
+
+### `tvf`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
+| `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
+| `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31" | `"ISO3"` |  | run | always |
+| `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | pts not in ("ISO", "ISO3") |
+| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | always |
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
+| `settle` | Settling | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | always |
+| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
+| `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top" | `"Hann"` |  | analysis | always |
+| `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
+| `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
+| `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
+| `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
+| `show` | Graph shows | "THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics" | `"THD+N"` |  | view | always |
+
+### `tvl`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | always |
+| `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | always |
+| `to` | To, at the device | -120 … 0 | `0.0` | dBV | run | always |
+| `step` | Step | 0.1 … 20 | `2.0` | dB | run | always |
+| `stopAt` | Stop when THD+N exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | always |
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
+| `settle` | Settling | null, 0.1, 0.05, 0.01 | `null` | dB | run | always |
+| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
+| `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top" | `"Hann"` |  | analysis | always |
+| `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
+| `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
+| `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
+| `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
+| `show` | Graph shows | "THD+N", "Output level", "Gain" | `"THD+N"` |  | view | always |
+
+### `limits`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `on` | Show limits | true, false | `true` |  | view | always |
+| `thd` | THD+N at most | -200 … 0 | `-100.0` | dB | view | always |
+| `fr` | Within ± | 0.001 … 20 | `0.1` | dB | view | always |
+| `noise` | Noise at most | -200 … 0 | `-110.0` | dBV | view | always |
+| `tvf` | Worst THD+N at most | -200 … 0 | `-100.0` | dB | view | always |
+| `tvl` | THD+N at most, -20 to 0 dBV | -200 … 0 | `-85.0` | dB | view | always |
+
+### `sequence`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `thd` | Include Level & distortion | true, false | `true` |  | view | always |
+| `fr` | Include Frequency response | true, false | `true` |  | view | always |
+| `noise` | Include Noise & hum | true, false | `true` |  | view | always |
+| `tvf` | Include Stepped frequency sweep | true, false | `true` |  | view | always |
+| `tvl` | Include Stepped level sweep | true, false | `true` |  | view | always |

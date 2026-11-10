@@ -3,7 +3,7 @@
 // and the marker cards. Everything is drawn from the results the API returns, in the units the settings choose.
 (() => {
   const QA = window.QA, esc = QA.esc, m = QA.m, sg = QA.sg;
-  const PAD = { l: 62, r: 18, t: 14, b: 30 };
+  const PAD = { l: 62, r: 18, t: 24, b: 30 };
   const OVC = ['--ov1', '--ov2', '--ov3', '--ov4'];
   const NAMES = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth', 10: 'tenth' };
   let appEl = null;
@@ -337,8 +337,8 @@
     ctx.fillStyle = css('--text-3');
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillText(M.yUnit, 6, 2);
-    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-    ctx.fillText(M.xUnit, w - 4, PAD.t + ph + 7 + 13 > h ? PAD.t + ph + 7 : PAD.t + ph + 7);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(M.xUnit, 6, PAD.t + ph + 7);
     // traces
     ctx.save();
     ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
@@ -349,14 +349,27 @@
       ctx.lineJoin = 'round';
       ctx.beginPath();
       if (s.type === 'cols') {
+        // Each column holds the largest and smallest bin under it: a soft band between them, the largest as a line.
         const g = s.g, mx = g[s.c + 'mx'], mn = g[s.c + 'mn'], off = s.off || 0;
+        const xs = [], top = [], bot = [];
         for (let i = 0; i < g.cols; i++) {
           const f = g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols);
           if (f < M.x.lo || f > M.x.hi) continue;
-          const xx = X(f);
-          if (i === 0) ctx.moveTo(xx, Y(mx[i] / 10 + off)); else ctx.lineTo(xx, Y(mx[i] / 10 + off));
-          if (!s.maxOnly) ctx.lineTo(xx, Y(mn[i] / 10 + off));
+          xs.push(X(f)); top.push(Y(mx[i] / 10 + off)); bot.push(Y(mn[i] / 10 + off));
         }
+        if (!s.maxOnly && xs.length) {
+          ctx.save();
+          ctx.globalAlpha = 0.22;
+          ctx.fillStyle = css(s.color);
+          ctx.beginPath();
+          xs.forEach((x, i) => (i ? ctx.lineTo(x, top[i]) : ctx.moveTo(x, top[i])));
+          for (let i = xs.length - 1; i >= 0; i--) ctx.lineTo(xs[i], bot[i]);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.beginPath();
+        xs.forEach((x, i) => (i ? ctx.lineTo(x, top[i]) : ctx.moveTo(x, top[i])));
         ctx.stroke();
       } else {
         let pen = false;

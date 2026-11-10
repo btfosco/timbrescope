@@ -122,7 +122,8 @@ class LiveBench:
             with self.ctl.lock:
                 if self.session is not session:
                     return
-                if self.blocks and (self.meta.get("f") != blk.tone_hz or self.meta.get("input_range") != blk.input_range):
+                if self.blocks and (self.meta.get("f") != blk.tone_hz or self.meta.get("dbv") != blk.tone_dbv
+                                    or self.meta.get("channels") != blk.channels or self.meta.get("input_range") != blk.input_range):
                     self.blocks.clear()               # the signal or the range changed: start the average again
                 self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase))
                 self.meta = {"tone": blk.tone_hz is not None, "f": blk.tone_hz, "dbv": blk.tone_dbv, "channels": blk.channels,
@@ -462,7 +463,12 @@ class Controller:
             if not isinstance(checks, list) or len(checks) != len(info["checks"]) or not all(c is True for c in checks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(info['checks'])} checks (a list of true values, in order).")
             self.hookup = {"key": info["key"], "at": _now(), "by": (by or "the window")[:200]}
-            self.session.log("hookup", "Hookup confirmed: " + info["key"], by=self.hookup["by"], checks=info["checks"])
+            w = ST.wiring(self.settings["path"])
+            sess = self.settings["session"]
+            what = "nothing between (loopback)" if sess["dut"] == "none" else (sess["device"].strip() or "a device")
+            chans = {"LR": "both channels", "L": "left channel", "R": "right channel"}[w["channels"]]
+            self.session.log("hookup", f"Hookup confirmed by {self.hookup['by']}: {w['out']} outputs, {w['in']} inputs, {chans}, {what}",
+                             by=self.hookup["by"], key=info["key"], checks=info["checks"])
             self._bump()
             return self.hookup_info()
 
