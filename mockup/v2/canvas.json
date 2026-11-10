@@ -1,17 +1,50 @@
 {
   "v": 3,
-  "createdOnFiles": {"v": 1, "at": "2026-11-10T04:27:39Z"},
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-10T04:27:39Z"
+  },
   "title": "Mac QA403 Main Window",
-  "launch": {"view": "focused", "file": "MainV2.dc.html"},
+  "launch": {
+    "view": "focused",
+    "file": "MainV2.dc.html"
+  },
   "pages": [
-    {"id": "v2", "name": "v2 · Audio Precision-style layout"},
-    {"id": "v1", "name": "v1 · first mockup"}
+    {
+      "id": "v2",
+      "name": "v2 · Audio Precision-style layout"
+    },
+    {
+      "id": "v1",
+      "name": "v1 · first mockup"
+    }
   ],
   "boards": {
-    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1080, "title": "Main window", "expand": "fill", "is_interactive": true, "page": "v1"},
-    "MainV2.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1180, "title": "Main window v2", "expand": "fill", "is_interactive": true, "page": "v2"}
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1080,
+      "title": "Main window",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "v1"
+    },
+    "MainV2.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1180,
+      "title": "Main window v2",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "v2"
+    }
   },
-  "order": ["Main.dc.html", "MainV2.dc.html"],
+  "order": [
+    "Main.dc.html",
+    "MainV2.dc.html"
+  ],
   "notes": {
     "try": {
       "x": 1520,
@@ -29,7 +62,7 @@
       "size": "m",
       "fill": "blue",
       "page": "v2",
-      "text": "v2, laid out like the APx500, two channels throughout. Press Play, then try:\n• Readings: a row per channel, plus channel match and crosstalk.\n• Signal path: Wiring is one choice for both ends (Unbalanced, Balanced, or Mixed when they differ), plus which channels play; the level is what the device sees; the pin-by-pin wiring, the hookup check and the diagrams follow.\n• Bench / Sequence (top). In Sequence, Run sequence plays through the ticked measurements with PASS / FAIL per channel.\n• Spectrum / Waveform, at the top right of the graph.\n• Frequency response and both THD+N graphs: drag the limit handle and watch the verdict change.\n• Film strip: overlay the unbalanced 21:01 run or the 19:57 trial on today’s balanced spectrum.\n• Explain and Guide as before.\n\nEvery graph and reading is real data from your QA403, 9 Nov 2026: a balanced stereo loopback (each output leg to the input leg of the same name), with the earlier unbalanced runs in the film strip."
+      "text": "v2, laid out like the APx500, two channels throughout. Press Play, then try:\n• Session, at the top of the navigator: name it and say what’s connected, nothing (a loopback check) or a device with its tubes. The labels, the hookup check and the after-run check follow it; the app never guesses.\n• Every setting now has its own (i) and a line under it saying what the current choice does. Try Averages and Window on Level & distortion.\n• QuantAsylum’s options and more: six windows, FFT 1k to 1M, power or synchronous averaging, bands and custom bands, A and C weighting, fundamental and harmonics, dB or %, dBV / dBu / V / dBr, external gain, the two-tone, multitone and noise generators (planned); on the response, right input as reference, smoothing, phase and group delay.\n• Window, band, weighting, harmonics and units are worked out again from the real recordings as you change them. Settings that need a new run are named in the amber note.\n• Stepped frequency and level sweeps, with a table of every step. Frequency response can be stepped too: the stepped points sit on the sweep within 0.0001 dB.\n• Explain (top right): click any numbered line for more. The hookup check says why it asks.\n\nEvery graph and reading is real data from your QA403, 9 Nov 2026: a balanced stereo loopback (each output leg to the input leg of the same name), with the earlier unbalanced runs in the film strip."
     }
   },
   "designSystems": []
