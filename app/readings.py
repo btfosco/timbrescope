@@ -1,0 +1,90 @@
+"""A run's readings as text: the table the report prints, the CSV files and GET /api/v1/results/{m}/readings use.
+Plain Python, so the API's readings work without the plotting extras."""
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+from typing import List
+
+from . import settings as ST
+
+
+def _fmt(v, dp=2, unit=""):
+    if v is None:
+        return "—"
+    if isinstance(v, (int, float)):
+        t = f"{v:.{dp}f}"
+        if t.startswith("-") and float(t) == 0:
+            t = t[1:]                                  # no "-0.000"
+        return t + ((' ' + unit) if unit else '')
+    return str(v)
+
+
+def readings_rows(m: str, r: dict) -> List[List[str]]:
+    """The run's readings as rows of [reading, L, R]."""
+    ch = r.get("channels") or {}
+    rows = []
+    def both(label, key, dp=3, unit=""):
+        rows.append([label] + [_fmt((ch.get(c) or {}).get(key), dp, unit) for c in "LR"])
+    if m == "thd":
+        both("Level", "level", 3, "dBV"); both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")
+        both("THD", "thd", 1, "dB"); both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB"); both("Phase", "phase", 3, "°")
+        if r.get("match"):
+            rows.append(["Channel match, R−L", _fmt(r["match"]["db"], 4, "dB"), _fmt(r["match"]["deg"], 3, "°")])
+        if r.get("crosstalk"):
+            rows.append(["Crosstalk L→R / R→L", _fmt(r["crosstalk"]["LR"], 1, "dB"), _fmt(r["crosstalk"]["RL"], 1, "dB")])
+    elif m == "noise":
+        both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
+        both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
+        for rng, v in (r.get("floors") or {}).items():
+            rows.append([f"Floor on +{rng} dBV", _fmt(v["L"], 2, "dBV"), _fmt(v["R"], 2, "dBV")])
+    elif m == "fr":
+        both("Gain at 1 kHz", "gain1k", 4, "dB"); both("Flatness, low", "flatMin", 4, "dB"); both("Flatness, high", "flatMax", 4, "dB")
+        both("Phase at 20 Hz", "phase20", 3, "°"); both("Phase at 20 kHz", "phase20k", 3, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
+        both("Delay", "delayMs", 4, "ms")
+    elif m == "tvf":
+        both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
+        both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
+        both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
+    elif m == "tvl":
+        both("Worst THD+N, −20 to 0 dBV", "worstTopThdn", 1, "dB"); both("Gain, largest departure", "gainDeparture", 4, "dB")
+        for lv in ("0", "-10", "-20", "-40"):
+            rows.append([f"THD+N at {lv} dBV"] + [_fmt(((ch.get(c) or {}).get("thdnAt") or {}).get(lv, {}).get("thdn"), 1, "dB") for c in "LR"])
+    return rows
+
+
+def write_csv(path: Path, m: str, rec: dict) -> None:
+    r = rec["results"]
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["run", rec["id"], ST.TITLES[m], rec["created"]])
+        w.writerow([])
+        w.writerow(["reading", "L", "R"])
+        w.writerows(readings_rows(m, r))
+        w.writerow([])
+        if m in ("tvf", "tvl"):
+            w.writerow(["step", "set", "frequency Hz", "level at device dBV", "input range"] +
+                       [f"{c} {k}" for c in "LR" for k in ("level dBV", "gain dB", "phase deg", "THD dB", "THD+N dB", "SNR dB")])
+            for i, st in enumerate(r["steps"], 1):
+                row = [i, st["set"], st["f"], st["dbv"], st["inputRange"]]
+                for c in "LR":
+                    d = st[c] or {}
+                    row += [d.get("level"), d.get("gain"), d.get("phase"), d.get("thd"), d.get("thdn"), d.get("snr")]
+                w.writerow(row)
+        elif m == "fr":
+            g = r["graph"]
+            w.writerow(["frequency Hz", "L gain dB", "L phase deg", "L group delay us", "R gain dB", "R phase deg", "R group delay us"])
+            for i, fq in enumerate(g["L"]["f"]):
+                w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) else "" for c in "LR" for k in ("gain", "phase", "gd")])
+        else:
+            sp = r["graph"]["spectrum"]
+            n = sp["cols"]
+            w.writerow(["column centre Hz", "L max dBV", "L min dBV", "R max dBV", "R min dBV"])
+            for i in range(n):
+                fq = sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((i + 0.5) / n)
+                w.writerow([round(fq, 3), sp["Lmx"][i] / 10, sp["Lmn"][i] / 10, sp["Rmx"][i] / 10, sp["Rmn"][i] / 10])
+            if m == "thd":
+                w.writerow([])
+                w.writerow(["harmonic", "Hz", "L dBc", "R dBc"])
+                for hl, hr in zip(r["channels"]["L"]["harmonics"], r["channels"]["R"]["harmonics"]):
+                    w.writerow([f"H{hl['n']}", hl["hz"], hl["dbc"], hr["dbc"]])

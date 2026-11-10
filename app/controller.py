@@ -21,7 +21,7 @@ from typing import Any, Deque, Dict, List, Optional
 
 import numpy as np
 
-from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error
+from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
 from qa403 import protocol as P
 from qa403.fake import FakeAnalyzer
 
@@ -113,6 +113,8 @@ class LiveBench:
             except Exception as e:                    # the session has already silenced and disarmed
                 with self.ctl.lock:
                     self.error = str(e)
+                    if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
+                        self.ctl._lost(self.qa)
                     self.ctl._bump()
                 return
             if blk is None:
@@ -306,6 +308,15 @@ class Controller:
             self.session.log("analyzer", "Disconnected")
             self._bump()
             return self.status()
+
+    def _lost(self, qa) -> None:
+        """The analyzer stopped answering (unplugged): mark it gone, so status says so and Connect starts afresh."""
+        try:
+            qa.unplugged()
+        except Exception:
+            pass
+        self.error = "The QA403 stopped answering: is it unplugged? Plug it in and connect again."
+        self.session.log("analyzer", "Lost the analyzer")
 
     def _close_qa(self) -> None:
         if self.qa is not None:
@@ -564,6 +575,8 @@ class Controller:
             with self.lock:
                 job.state, job.error = "failed", str(e) or type(e).__name__
                 self.error = f"{ST.TITLES.get(job.step.get('measurement') or '', 'The measurement')} failed: {job.error}"
+                if isinstance(e, Unplugged):
+                    self._lost(qa)
                 self.session.log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
             try:
                 qa.disarm()

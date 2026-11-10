@@ -308,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them.")
     def get_results_readings(self, m):
-        from .report import readings_rows
+        from .readings import readings_rows
         res = self.ctl.results(m)
         rows = readings_rows(m, res["results"]) if res["results"] else []
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),

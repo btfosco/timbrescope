@@ -10,6 +10,12 @@ from app.controller import Controller
 from app.server import AppServer
 from app.store import Store
 
+try:
+    import matplotlib  # noqa: F401
+    HAVE_MPL = True
+except ImportError:                                  # the plots and reports need the app extras (pip install -e '.[app]')
+    HAVE_MPL = False
+
 
 @pytest.fixture
 def app(tmp_path):
@@ -69,6 +75,10 @@ def test_the_whole_workflow_through_the_api(app):
     out = c.set(thd={"win": "Blackman-Harris"})
     assert [x["key"] for x in out["changes"]["thd"]["applied"]] == ["win"]
     assert c.results("thd")["results"]["window"] == "Blackman-Harris"
+    if not HAVE_MPL:
+        seq = c.sequence(["noise", "fr", "tvf", "tvl"], wait=True)
+        assert seq["state"] == "done" and len(seq["runIds"]) == 4
+        return
     png = c.plot("thd", out=str(tmp / "spectrum.png"))
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and (tmp / "spectrum.png").stat().st_size > 10000
     assert c.plot(run=j["runIds"][0], view="waveform", theme="dark")[:4] == b"\x89PNG"
@@ -133,8 +143,9 @@ def test_the_command_line(app, capsys, monkeypatch):
     assert code == 0 and out["confirmed"]
     code, out = cli("run", "thd", "--wait")
     assert code == 0 and out["state"] == "done"
-    code, out = cli("plot", "thd", "--out", str(tmp / "p.png"))
-    assert code == 0 and (tmp / "p.png").read_bytes()[:4] == b"\x89PNG"
+    if HAVE_MPL:
+        code, out = cli("plot", "thd", "--out", str(tmp / "p.png"))
+        assert code == 0 and (tmp / "p.png").read_bytes()[:4] == b"\x89PNG"
 
 
 def test_a_body_nobody_reads_doesnt_spoil_the_connection(app):

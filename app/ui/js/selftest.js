@@ -174,7 +174,17 @@
       const r = await runOnce('tvf', 120000);
       await until('the steps table', () => $$('#steps .table-row').length === r.results.steps.length);
       for (const v of ['Phase', 'Harmonics', 'THD+N']) { await choose('select[data-set="tvf.show"]', v); await until(v, () => QA.settings().tvf.show === v); }
-      return r.results.summary;
+      // drag the limit handle up 40 px: the limit follows, then put it back
+      const h = await until('the limit handle', () => $('.handle[data-page="tvf"]'));
+      const rc = h.getBoundingClientRect(), before = QA.settings().limits.tvf;
+      h.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: rc.left + 8, clientY: rc.top + 8 }));
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: rc.left + 8, clientY: rc.top + 8 - 40 }));
+      await frame();
+      window.dispatchEvent(new MouseEvent('mouseup', {}));
+      const after = await until('the dragged limit', () => (QA.settings().limits.tvf !== before ? QA.settings().limits.tvf : null));
+      if (!(after > before)) throw new Error('the limit moved the wrong way: ' + before + ' to ' + after);
+      await QA.set('limits', 'tvf', before);
+      return r.results.summary + ' · limit dragged ' + before + ' to ' + after + ' dB';
     });
     await step('stepped level sweep', async () => {
       await nav('tvl');

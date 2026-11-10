@@ -2,7 +2,8 @@
 
 Sources: **[P]** PyQa40x (QuantAsylum, MIT) · **[B]** QA40x_BareMetal (QuantAsylum) · **[A]** ASIO401 (Etienne
 Dechamps; the sample-rate register came from private correspondence with QuantAsylum) · **[W]** QuantAsylum's QA40x
-wiki · **[T]** our trial, 9 Nov 2026 (tube-bench `scripts/qa403_usb_trial.py`,
+wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769; Matt's reply of
+6 Aug 2026 shows the register-9 values) · **[T]** our trial, 9 Nov 2026 (tube-bench `scripts/qa403_usb_trial.py`,
 `captures/2026-11-09_qa403_usb_trial/summary.txt`), unit serial 1234_ABCD.
 
 ## Identity
@@ -24,7 +25,7 @@ with bit 7 set and value 0, then read four bytes (big-endian) from endpoint 0x81
 | 5 | input range: the index of 0, 6, 12 … 42 dBV; 24 dBV and up put the attenuator in (Atten LED) | [P][B][T] |
 | 6 | output range: 0, 1, 2, 3 = −12, −2, +8, +18 dBV | [P][B] |
 | 8 | streaming: 5 starts it (and lights the RUN LED), 0 stops it | [P][B] |
-| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz | [A][P] |
+| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz; QuantAsylum's code also has 3 = 384 kHz, without saying which models take it [F] (not used here) | [A][P][F] |
 | 0x0D | calibration page select (0x10) | [P] |
 | 0x19 | calibration data: 128 reads in a row return the 512-byte page | [P] |
 
@@ -100,5 +101,7 @@ There is no mode to set: the hardware is differential on both sides. Sources: **
 - **Third harmonic:** about 3 dB lower through this path than through QuantAsylum's application (−124.5 against
   −121.6 dBc). Our THD arithmetic reproduces the application's to 0.1 dB on the application's own samples, so the
   difference is in the signal; the cause is not known [T].
-- **Front-panel LEDs:** RUN follows register 8 [B]; Atten follows the input range [T]; Link never lit in the trial.
+- **Front-panel LEDs:** RUN follows register 8 [B]; Atten follows the input range [T]; Link never lit in the trial, nor in
+  the app (10 Nov). QuantAsylum's wiki says Link stays on "if the application is running" [W]: something the
+  application does, not yet known.
 - **One owner at a time:** either QuantAsylum's application (or a Parallels VM holding the device) or this code.

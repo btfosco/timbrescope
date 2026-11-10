@@ -173,3 +173,34 @@ def test_a_live_analysis_change_reaches_the_window_at_once(tmp_path):
         assert got is not None and got["window"] == "Flat top" and got["live"]["seq"] > seq0
     finally:
         ctl.shutdown()
+
+
+def test_an_unplugged_analyzer_is_marked_gone_and_can_be_connected_again(tmp_path):
+    from qa403.fake import FakeAnalyzer
+    from app.controller import ApiError, Controller
+    from app.store import Store
+    fakes = []
+
+    def factory():
+        f = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=False)
+        if not fakes:
+            f.unplug_after_streams = 0                 # the first analyzer goes away during the first run
+        fakes.append(f)
+        return f
+    ctl = Controller(Store(tmp_path / "d"), demo=True, fake_realtime=False, fake_factory=factory)
+    try:
+        ctl.connect()
+        ctl.patch_settings({"thd": {"fft": 16384, "xtalk": "Off", "range": 6}})
+        ctl.confirm_hookup([True] * 5, by="test")
+        job = ctl.wait_job(ctl.run("thd")["id"], 30)
+        assert job["state"] == "failed" and "unplugged" in job["error"]
+        st = ctl.status()
+        assert st["connected"] is False and "unplugged" in st["error"] and st["outputOn"] is None
+        import pytest
+        with pytest.raises(ApiError) as e:
+            ctl.run("thd")
+        assert e.value.code == "not_connected"
+        assert ctl.connect()["connected"] is True
+        assert ctl.wait_job(ctl.run("thd")["id"], 30)["state"] == "done"
+    finally:
+        ctl.shutdown()

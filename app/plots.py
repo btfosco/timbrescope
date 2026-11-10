@@ -154,7 +154,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_xlabel("dBV at the device")
         ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB"}[view])
         title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain"}[view]
-    leg = ax.legend(loc="lower left" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)
+    leg = ax.legend(loc="upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)
     for txt in leg.get_texts():
         txt.set_color(t["muted"])
     ax.set_title(title, fontsize=10, loc="left")
