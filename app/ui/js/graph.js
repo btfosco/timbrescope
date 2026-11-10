@@ -232,6 +232,36 @@
     return M;
   }
 
+  // Harmonics against frequency, from the log sweep: per visible channel THD solid, H2 dashed, H3 dotted, H4 and H5
+  // faint; the floor grey.
+  function sweepHarmModel(res) {
+    const H = res.graph.harm || {};
+    const chans = ['L', 'R'].filter((c) => H[c] && chOn(c));
+    if (!chans.length) return null;
+    const f = H[chans[0]].f;
+    const vals = [];
+    chans.forEach((c) => ['thd', 'h2', 'h3'].forEach((k) => H[c][k].forEach((v) => { if (ok(v)) vals.push(v); })));
+    const M = { kind: 'sweepharm', x: logAxis(f[0] / 1.1, f[f.length - 1] * 1.1), y: fitAxis(vals, 30), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
+    const c0 = chans[0];
+    M.series.push({ type: 'line', pts: f.map((x, i) => [x, H[c0].floor[i]]), color: '--text-3', width: 1, dash: [2, 3] });
+    chans.slice().reverse().forEach((c) => {
+      [['h5', [1, 3], 0.35, 1], ['h4', [1, 3], 0.5, 1], ['h3', [2, 3], 1, 1.2], ['h2', [5, 4], 1, 1.3]].forEach(([k, dash, alpha, w]) => M.series.push({ type: 'line', pts: f.map((x, i) => [x, H[c][k][i]]), color: chColor(c), width: w, dash, alpha }));
+      M.series.push({ type: 'line', pts: f.map((x, i) => [x, H[c].thd[i]]), color: chColor(c), width: 1.9 });
+    });
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let i = 0;
+      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
+      const parts = [{ t: QA.hz(f[i]) + ' driven', head: true }];
+      chans.forEach((c) => parts.push({ t: c + ' THD ' + (ok(H[c].thd[i]) ? m(H[c].thd[i], 1) : '—') + ' · H2 ' + (ok(H[c].h2[i]) ? m(H[c].h2[i], 1) : '—') + ' · H3 ' + (ok(H[c].h3[i]) ? m(H[c].h3[i], 1) : '—'), color: chColor(c) }));
+      return { x: f[i], parts };
+    };
+    M.title = 'Harmonics against frequency';
+    M.hint = 'dB against the fundamental, from the one log sweep · at the frequency driven';
+    M.chip = 'Solid: THD (H2–H5) · dashed H2 · dotted H3 · faint H4, H5 · grey: the floor · a harmonic above the sweep’s top isn’t read';
+    return M;
+  }
+
   function frModel(res, S, ovs, page) {
     const g = res.graph;
     const rel = S.ref === 'Right input' && !!g.rel;
@@ -574,6 +604,7 @@
     if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
+    if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
     if (page === 'fr') return frModel(res, S, ovs, page);
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
@@ -795,7 +826,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Impulse', 'Step', 'Waterfall']);
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics']);
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';

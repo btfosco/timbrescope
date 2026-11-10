@@ -188,3 +188,30 @@ def test_impulse_step_and_waterfall_from_the_log_sweep():
     raw.arrays["L"] = np.fft.irfft(np.fft.rfft(y) * f0 ** 2 / (f0 ** 2 - f ** 2 + 2j * z * f0 * f), len(y)).astype(np.float32)
     L = E.analyse_fr(raw, s)["channels"]["L"]
     assert L["ringKhz"] == pytest.approx(f0 * np.sqrt(1 - z * z) / 1000, rel=0.02) and L["stepOvershootPct"] > 30
+
+
+def test_harmonics_against_frequency_from_one_log_sweep():
+    import math
+    import numpy as np
+    from app import engine as E
+    from app import settings as ST
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    a2, a3, level = 0.02, 0.03, -6.0
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(a2, a3))
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["fr"].update(level=level, len=262144)
+    r = E.analyse_fr(E.acquire_fr(E.Ctx(qa, s)), s)
+    A = math.sqrt(2) * 10 ** (level / 20)
+    lift = 20 * math.log10(1 + 0.75 * a3 * A * A)                 # the cubic term lifts the fundamental itself
+    hm = r["graph"]["harm"]["L"]
+    f = np.array(hm["f"])
+    band = (f >= 100) & (f <= 2000)                                  # (the simulator has no anti-alias filter: above, its
+                                                                     # cubic term folds back past half the rate)
+    h2 = np.array([v for v, b in zip(hm["h2"], band) if b])
+    h3 = np.array([v for v, b in zip(hm["h3"], band) if b])
+    assert np.max(np.abs(h2 - (20 * math.log10(a2 * A / 2) - lift))) < 0.1
+    assert np.max(np.abs(h3 - (20 * math.log10(a3 * A * A / 4) - lift))) < 0.1

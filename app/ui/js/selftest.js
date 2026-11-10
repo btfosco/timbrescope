@@ -44,7 +44,10 @@
       steps.push({ name, ok: true, ms: Date.now() - t0, detail: detail || '' });
       progress();
     } catch (e) {
-      steps.push({ name, ok: false, ms: Date.now() - t0, error: String(e && e.message ? e.message : e) });
+      // what the window and the project's log said last: the cause is usually there
+      let tail = '';
+      try { const lg = await QA.get('/api/v1/log'); tail = (lg.entries || lg.log || lg || []).slice(-3).map((x) => x.kind + ': ' + x.text).join(' / '); } catch (err) { tail = ''; }
+      steps.push({ name, ok: false, ms: Date.now() - t0, error: String(e && e.message ? e.message : e) + (QA.toastLog.length ? ' · the window said: ' + QA.toastLog.slice(-2).join(' / ') : '') + (tail ? ' · the log: ' + tail : '') + (QA.S.ui.sheet ? ' · the hookup sheet is open: ' + JSON.stringify({ ticks: QA.S.ui.sheet.checks, action: QA.S.ui.sheet.action, meas: QA.S.ui.sheet.meas, shown: $$('#sheet:not(.hidden) [data-act="hookup-check"]').length, confirmDisabled: ($('#sheet:not(.hidden) [data-act="hookup-confirm"]') || {}).disabled, server: QA.S.server.hookup.checks.length, confirmed: QA.S.server.hookup.confirmed }) : '') });
       progress();
       throw e;
     }
@@ -54,27 +57,33 @@
   const type = async (sel, value) => { const el = await until(sel, () => $(sel)); el.focus(); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); await frame(); };
   const settled = (key) => until('the setting ' + key, () => { const [g, k] = key.split('.'); return QA.settings()[g][k]; }, 5000);
   const nav = async (page) => { await click(`[data-act="nav"][data-page="${page}"]`); await until('page ' + page, () => QA.page() === page && $('#panels .panel')); };
-  const jobDone = async (ms) => {
-    await until('the job to start', () => QA.S.server.job, 5000);
-    const j = await until('the job to finish', () => { const x = QA.S.server.job; return x && x.state !== 'running' ? x : null; }, ms || 60000);
+  const jobDone = async (ms, before) => {
+    await until('the job to start', () => QA.S.server.job && QA.S.server.job.id !== before, 15000);
+    const j = await until('the job to finish', () => { const x = QA.S.server.job; return x && x.id !== before && x.state !== 'running' ? x : null; }, ms || 60000);
     if (j.state !== 'done') throw new Error('job ' + j.id + ' ' + j.state + ': ' + (j.error || ''));
     return j;
   };
   const resultsFor = (page, runId) => until(page + ' results', () => { const r = QA.S.results[page]; return r && r.results && (!runId || r.runId === runId) ? r : null; }, 15000);
   const tileValues = () => $$('#tiles .tval').map((e) => e.textContent);
   const confirmSheet = async () => {
-    await until('the hookup sheet', () => $('#sheet .dialog'));
-    $$('#sheet [data-act="hookup-check"]').forEach((c) => { if (!c.checked) c.click(); });
-    await frame();
-    await click('#sheet [data-act="hookup-confirm"]');
+    await until('the hookup sheet', () => $('#sheet:not(.hidden) .dialog'));
+    // tick every check until Confirm enables (the list can change under it when the hookup's state arrives)
+    await until('every check ticked', () => {
+      $$('#sheet:not(.hidden) [data-act="hookup-check"]').forEach((c) => { if (!c.checked) c.click(); });
+      const b = $('#sheet:not(.hidden) [data-act="hookup-confirm"]');
+      return b && !b.disabled ? b : null;
+    });
+    await click('#sheet:not(.hidden) [data-act="hookup-confirm"]');
   };
   const runOnce = async (page, ms) => {
     const runs0 = QA.S.server.session.runs;
+    const before = QA.S.server.job ? QA.S.server.job.id : null;
     const btn = $('[data-act="single"]') || $('[data-act="run"]');
     btn.click();
-    await frame();
-    if ($('#sheet .dialog')) await confirmSheet();
-    const j = await jobDone(ms);
+    // either the hookup sheet opens, or a new job starts
+    await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
+    if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+    const j = await jobDone(ms, before);
     await until('the new run', () => QA.S.server.session.runs > runs0);
     const r = await resultsFor(page, j.runIds[j.runIds.length - 1]);
     await frame();
@@ -179,7 +188,7 @@
     await step('live, Keep, Stop', async () => {
       const runs0 = QA.S.server.session.runs;
       await click('[data-act="run"]');
-      if ($('#sheet .dialog')) await confirmSheet();
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       await until('live results', () => QA.S.live && QA.S.live.results, 20000);
       await until('a second live block', () => QA.S.live.seq >= 2, 20000);
       await click('[data-act="keep"]');
@@ -200,7 +209,7 @@
         await click(`[data-set="fr.view"][data-v="${v}"]`);
         await until(v, () => QA.graph.model() && QA.graph.model().title === v);
       }
-      for (const [v, kind] of [['Impulse', 'ir'], ['Step', 'ir'], ['Waterfall', 'csd']]) {
+      for (const [v, kind] of [['Impulse', 'ir'], ['Step', 'ir'], ['Waterfall', 'csd'], ['Harmonics', 'sweepharm']]) {
         await click(`#graph [data-set="fr.view"][data-v="${v}"]`);
         await until(v, () => QA.graph.model() && QA.graph.model().kind === kind && QA.settings().fr.view === v);
       }
@@ -336,7 +345,7 @@
       await until('settings', () => QA.settings().zout.load2 === 4 && QA.settings().zout.pts === '1' && QA.settings().zout.fft === 8192);
       const runs0 = QA.S.server.session.runs;
       await click('[data-act="run"]');
-      if ($('#sheet .dialog')) await confirmSheet();
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       await until('the wait banner', () => $('.banner.wait [data-act="job-continue"]'), 60000);
       if (QA.S.server.analyzer.outputOn) throw new Error('an output played while waiting');
       await click('.banner.wait [data-act="job-continue"]');
@@ -366,9 +375,11 @@
       await click('[data-act="mode"][data-mode="sequence"]');
       await until('sequence mode', () => QA.mode() === 'sequence' && $('#sequence .table-head'));
       for (const x of ['fr', 'tvf', 'tvl']) { const c = $(`input[data-set="sequence.${x}"]`); if (c.checked) { c.click(); await until('untick ' + x, () => QA.settings().sequence[x] === false); } }
+      const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('[data-act="run"]');
-      if ($('#sheet .dialog')) await confirmSheet();
-      const j = await jobDone(90000);
+      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      const j = await jobDone(90000, before);
       await until('statuses', () => $$('#sequence .status-cell').every((e) => /Pass|Fail|Done/.test(e.textContent)));
       await click('[data-act="report"][data-fmt="pdf"]');
       await until('the report', () => QA.S.ui.toast && /^Saved/.test(QA.S.ui.toast.text), 60000);

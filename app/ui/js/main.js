@@ -178,7 +178,10 @@
   QA.on('mode', (t) => setView({ mode: t.dataset.mode }));
 
   const canLive = () => QA.mode() === 'bench' && (QA.page() === 'thd' || QA.page() === 'noise');
-  function start(action) {
+  async function start(action) {
+    // the hookup's checks follow the latest settings: fetch them first, so the sheet asks the right questions
+    const hk = await call(() => QA.get('/api/v1/hookup'));
+    if (hk && QA.S.server) QA.S.server.hookup = hk;
     const page = QA.page(), S = QA.settings();
     const needs = action === 'sequence' ? QA.MEAS.some((x) => S.sequence[x] && QA.needsTone(x)) : QA.needsTone(page);
     if (needs && !QA.S.server.hookup.confirmed) {

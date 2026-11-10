@@ -163,7 +163,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
 | `bwRef` | Corners against | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Show | "Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall" | `"Gain"` |  | view | always |
+| `view` | Show | "Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall", "Harmonics" | `"Gain"` |  | view | always |
 
 ### `noise`
 

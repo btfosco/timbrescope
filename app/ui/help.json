@@ -1243,6 +1243,19 @@
    "paras": [
     "One curve, the part’s impedance against frequency. A loudspeaker shows a peak at its resonance and a rise above a few kHz; a capacitor falls 6 dB an octave, an inductor rises 6 dB an octave, a resistor is flat. Readings far from the series resistor’s value are less precise."
    ]
+  },
+  "fr_harm": {
+   "title": "Harmonics from the sweep",
+   "paras": [
+    "A log sweep carries its own distortion measurement: a harmonic of the sweep is the same sweep, earlier, so after deconvolution each harmonic’s response lands ahead of the main one (Farina). Cut out and read at twice, three times … the frequency, it gives H2, H3, H4 and H5 at every frequency the sweep drove, against the fundamental there: THD against frequency in the few seconds of one sweep.",
+    "A harmonic above the sweep’s top isn’t read (H2 stops at half the top, H3 at a third). Within 3 dB of the floor a harmonic isn’t claimed. A stepped frequency sweep reads the same thing tone by tone, with THD+N too, in minutes: use it to confirm a point that matters."
+   ]
+  },
+  "plot_sweepharm": {
+   "title": "Harmonics against frequency",
+   "paras": [
+    "THD (H2 to H5, solid), H2 (dashed) and H3 (dotted), with H4 and H5 faint, per channel, in dB against the fundamental, at the frequency the device was driven at. The grey dotted line is the floor: the reading at the bottom is noise, not distortion."
+   ]
   }
  },
  "guides": {

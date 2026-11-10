@@ -836,6 +836,71 @@ def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None) -> Tup
     return views, read, csd
 
 
+SWEEP_HARMONICS = (2, 3, 4, 5)
+
+
+def _tukey(m: int, a: float = 0.2) -> np.ndarray:
+    w = np.ones(m)
+    t = max(1, int(a * m / 2))
+    r = 0.5 - 0.5 * np.cos(np.pi * np.arange(t) / t)
+    w[:t], w[-t:] = r, r[::-1]
+    return w
+
+
+def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: float, f: List[float], gain_db: List[float],
+                    per_octave: int) -> dict:
+    """Harmonics against frequency from one log sweep (Farina): its k-th harmonic's impulse response lands
+    length x ln(k) / ln(f2/f1) before the main one. Each is cut out with a flat-topped window reaching halfway to its
+    neighbours, and its spectrum at k x f, against the fundamental's at f, is that harmonic's level when the device was
+    driven at f, in dB. A quiet stretch after the main response gives the floor; a harmonic within 3 dB of it is None.
+    `h` is the ungated impulse response, time 0 at index 0."""
+    n = len(h)
+    rr = math.log(f2 / f1)
+    tk = {k: length_s * math.log(k) / rr for k in range(1, max(SWEEP_HARMONICS) + 2)}
+    span = int(0.5 * (tk[max(SWEEP_HARMONICS) + 1] - tk[max(SWEEP_HARMONICS)]) * fs)
+    nfft = 1 << int(math.ceil(math.log2(max(4 * n // 8, 1 << 16))))
+    freqs = np.fft.rfftfreq(nfft, 1 / fs)
+    edge = 2 ** (1 / (2 * per_octave))
+    fa, ga = np.asarray(f, dtype=float), np.asarray(gain_db, dtype=float)
+
+    def band_amp(H, centre):
+        m = (freqs >= centre / edge) & (freqs < centre * edge)
+        return float(np.sqrt(np.mean(np.abs(H[m]) ** 2))) if m.any() else None
+    q0 = int(0.15 * fs)                                    # the floor: a quiet stretch well after the main response
+    quiet = h[q0:q0 + 2 * span] * _tukey(2 * span)
+    floor_spec = np.fft.rfft(quiet, nfft)
+    out = {"f": [num(x, 4) for x in fa]}
+    total = np.zeros(len(fa))
+    seen_any = np.zeros(len(fa), dtype=bool)
+    floor_db = []
+    for i, c in enumerate(fa):
+        a = band_amp(floor_spec, 2 * c)
+        floor_db.append(num(20 * math.log10(a) - ga[i], 2) if a else None)
+    out["floor"] = floor_db
+    for k in SWEEP_HARMONICS:
+        c = n - int(round(tk[k] * fs))
+        lo, hi = int(0.5 * (tk[k + 1] - tk[k]) * fs), int(0.5 * (tk[k] - tk[k - 1]) * fs)
+        idx = np.arange(c - lo, c + hi) % n
+        Hk = np.fft.rfft(h[idx] * _tukey(len(idx)), nfft)
+        Hn = np.fft.rfft(quiet[: len(idx)] if len(idx) <= len(quiet) else quiet, nfft)
+        vals = []
+        for i, centre in enumerate(fa):
+            if centre * k * edge > min(f2 * 0.95, 0.45 * fs):
+                vals.append(None)
+                continue
+            amp, nz = band_amp(Hk, k * centre), band_amp(Hn, k * centre)
+            if not amp or (nz and amp ** 2 < 2 * nz ** 2):
+                vals.append(None)
+                continue
+            p = amp ** 2 - (nz ** 2 if nz else 0.0)
+            total[i] += p / 10 ** (ga[i] / 10)
+            seen_any[i] = True
+            vals.append(num(10 * math.log10(p) - ga[i], 2))
+        out[f"h{k}"] = vals
+    out["thd"] = [num(10 * math.log10(total[i]), 2) if seen_any[i] and total[i] > 0 else None for i in range(len(fa))]
+    return out
+
+
 def corners(f, gain, against: str = "Passband median") -> dict:
     """The -3 dB corners and the +/-1 dB band, against the passband's median gain (an amplifier's output transformer
     often peaks above its passband, so the median, not the peak) or the gain at 1 kHz. Read outward from the reference,
@@ -885,6 +950,7 @@ def _analyse_fr_ir(raw: Raw, played: str) -> Tuple[dict, dict, dict]:
         h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=IR_EDGE * fs)
         full = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep)
         ir[c], reads[c], csd[c] = ir_views(h, fs, full)
+        reads[c]["_ungated"] = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, None, taper=0.0)
     return ir, reads, csd
 
 
@@ -959,8 +1025,22 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     if not stepped:
         ir, reads, csd = _analyse_fr_ir(raw, played)
         graph["ir"], graph["csd"] = ir, csd
+        harm = {}
+        stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
         for c, r in reads.items():
+            h_full = r.pop("_ungated")
+            hm = sweep_harmonics(h_full, fs, stim_len, meta["f1"], meta["f2"], per[c]["f"], per[c]["gain"],
+                                 SMOOTH_PER_OCTAVE[g["smooth"]])
+            harm[c] = hm
+            fa = np.asarray(hm["f"], dtype=float)
+            at = lambda key, hz=1000.0: (lambda vals: None if not vals else _interp(fa[[i for i, v in enumerate(hm[key]) if v is not None]],  # noqa: E731
+                                                                                    [v for v in hm[key] if v is not None], hz))(
+                [v for v in hm[key] if v is not None])
+            r.update(sweepThd1k=num(at("thd"), 2), sweepH2_1k=num(at("h2"), 2), sweepH3_1k=num(at("h3"), 2))
+            band = [(x, v) for x, v in zip(hm["f"], hm["thd"]) if v is not None and 20 <= x <= 20000]
+            r["sweepThdMax"] = {"hz": max(band, key=lambda p: p[1])[0], "db": max(band, key=lambda p: p[1])[1]} if band else None
             chans[c].update(r)
+        graph["harm"] = harm
         # what a perfectly flat device would read through the same band and roll-off: the floor for the step's rise
         stim = raw.arrays["stim"].astype(float)
         ideal = M.impulse_response(stim, np.roll(stim, int(round(loop_delay(raw) or 0.0))), fs, round(loop_delay(raw) or 0.0),

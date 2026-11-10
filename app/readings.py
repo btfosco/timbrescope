@@ -74,6 +74,10 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             return ("beyond " if k["beyond"] else "") + _fmt(k["hz"], 1 if k["hz"] < 1000 else 0, "Hz")
         for key, label in (("lo3", "−3 dB, low"), ("hi3", "−3 dB, high"), ("lo1", "±1 dB, low"), ("hi1", "±1 dB, high")):
             rows.append([label] + [corner(c, key) for c in "LR"])
+        if any((ch.get(c) or {}).get("sweepThd1k") is not None for c in "LR"):
+            both("THD at 1 kHz, from the sweep", "sweepThd1k", 1, "dB"); both("  H2", "sweepH2_1k", 1, "dB"); both("  H3", "sweepH3_1k", 1, "dB")
+            rows.append(["Worst THD from the sweep"] + [(_fmt(((ch.get(c) or {}).get("sweepThdMax") or {}).get("db"), 1, "dB") + " at "
+                                                         + _fmt(((ch.get(c) or {}).get("sweepThdMax") or {}).get("hz"), 0, "Hz")) for c in "LR"])
         if r.get("stepRiseFloorUs") is not None:
             both("Step response, rise 10-90 %", "stepRiseUs", 2, "µs")
             rows.append(["  a flat device's, here", _fmt(r["stepRiseFloorUs"], 2, "µs"), _fmt(r["stepRiseFloorUs"], 2, "µs")])

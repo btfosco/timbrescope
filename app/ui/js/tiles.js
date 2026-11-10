@@ -129,6 +129,9 @@
       };
       tiles.push(tile('Bandwidth, −3 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo3', 'hi3')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at 1 kHz' : 'passband’s median') + ' · >, <: beyond the sweep' : ''));
       tiles.push(tile('Within ±1 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo1', 'hi1')), res ? 'Where the gain first strays 1 dB, either way' : ''));
+      if (res && C && (C.L.sweepThd1k !== undefined || C.R.sweepThd1k !== undefined)) {
+        tiles.push(tile('THD from the sweep', 'fr_harm', lr((c) => (C[c].sweepThd1k === null ? 'under' : m(C[c].sweepThd1k, 1)), 'dB', (c) => (C[c].sweepThdMax ? 'worst ' + m(C[c].sweepThdMax.db, 1) + ' at ' + QA.hzShort(C[c].sweepThdMax.hz) : '')), 'At 1 kHz, H2 to H5 · Harmonics shows every frequency'));
+      }
       if (res && res.stepRiseFloorUs !== null && res.stepRiseFloorUs !== undefined) {
         tiles.push(tile('Step response', 'fr_step', lr((c) => m(C[c].stepRiseUs, 1) + ' µs', '', (c) => 'over ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings ' + m(C[c].ringKhz, 1) + ' kHz' : '')),
           'Rise 10–90 %; a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs here'));

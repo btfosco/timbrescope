@@ -137,8 +137,11 @@ window.QA = (() => {
     el.innerHTML = html;
   };
 
+  QA.toastLog = [];
   QA.toast = (text, ms, actions) => {
     QA.S.ui.toast = { text, actions: actions || [] };
+    QA.toastLog.push(text);
+    QA.toastLog.splice(0, Math.max(0, QA.toastLog.length - 10));
     QA.render();
     clearTimeout(QA._toastT);
     QA._toastT = setTimeout(() => { QA.S.ui.toast = null; QA.render(); }, ms || 5000);

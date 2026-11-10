@@ -360,6 +360,8 @@
     const sh = QA.S.ui.sheet;
     if (!sh) return '';
     const hk = QA.S.server.hookup;
+    // The checks follow the wiring and what's connected: if they changed since the sheet opened, start the ticks again
+    if (sh.checks.length !== hk.checks.length || sh.key !== hk.key) { sh.checks = hk.checks.map(() => false); sh.key = hk.key; }
     const what = sh.action === 'sequence' ? 'The sequence plays ' + QA.MEAS.filter((x) => QA.settings().sequence[x] && QA.needsTone(x)).map((x) => QA.titles[x].toLowerCase()).join(', ') + '.' : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
     const all = sh.checks.every(Boolean);
     const T = QA.S.help.topics.hookup;

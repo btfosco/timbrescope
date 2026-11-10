@@ -314,7 +314,12 @@ around), `biggestLine`, `snr` (against `noise.snrRef`).
 `match {at1kDb, bandDevDb}`, and per channel `playing`, `gain1k` (dB against the generator), `flatMin` / `flatMax` (dB
 against 1 kHz, 20 Hz – 20 kHz), `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs,
 from the unwrapped phase), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
-what is removed from the phase, so a device's own lag shows), `fittedDelayFrames` (the delay the data alone suggest)
+what is removed from the phase, so a device's own lag shows), from a log sweep `stepRiseUs`, `stepOvershootPct`,
+`ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; `stepRiseFloorUs` at the top level is a
+flat device's) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
+Farina: each harmonic's impulse response lands ahead of the main one; `graph.harm.{L,R} {f, h2..h5, thd, floor}` in
+dB against the fundamental at the frequency driven, `null` within 3 dB of the floor; `graph.ir` and `graph.csd` hold
+the impulse and step responses and the waterfall), `fittedDelayFrames` (the delay the data alone suggest)
 and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), `corners {ref, against, lo3,
 hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from 1 kHz against the
 passband's median gain from 100 Hz to 10 kHz, or the gain at 1 kHz with `fr.bwRef`; `beyond` true: not reached, `hz`
