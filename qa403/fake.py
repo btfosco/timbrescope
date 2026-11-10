@@ -18,7 +18,8 @@ FLOOR_DBV = {0: -116.7, 6: -113.0, 12: -109.0, 18: -105.0, 24: -95.0, 30: -89.0,
 
 
 class FakeAnalyzer(Transport):
-    def __init__(self, *, adc_db: float = 9.6, dac_db: float = -1.2, latency: int = 46,
+    def __init__(self, *, adc_db: float = 9.6, dac_db: float = -1.2, latency: int = 46,  # wiring: {"IN L": "OUT L"}
+                                                                                      # unbalanced, "OUT L±" balanced
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
@@ -104,7 +105,12 @@ class FakeAnalyzer(Transport):
         result = []
         for name, adc_db in (("IN L", adc_l), ("IN R", adc_r)):
             src = self.wiring.get(name)
-            v = np.zeros(n) if src is None else outputs[src].copy()
+            if src is None:
+                v = np.zeros(n)
+            elif src.endswith("±"):               # "OUT L±": both legs into IN+ and IN-, which read twice one leg
+                v = 2 * outputs[src[:-1]]
+            else:
+                v = outputs[src].copy()
             v = v + self.a2 * v ** 2 + self.a3 * v ** 3
             v = np.concatenate([np.zeros(self.latency), v])[:n]
             if self.noise:

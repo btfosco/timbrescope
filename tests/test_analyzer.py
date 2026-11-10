@@ -208,3 +208,28 @@ def test_any_waveform_follows_the_same_rules():
     assert np.allclose(fr.gain_db, 0.0, atol=0.05)
     whole = qa.record_waveform(n, left=full, keep_all=True)
     assert len(whole.left) == len(full)
+
+
+def test_balanced_output_halves_each_leg_and_the_device_sees_the_level():
+    qa, fake = connected(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None}))
+    qa.set_input_range(6)
+    qa.arm(0.0, output="balanced")
+    rec = qa.record(65536, tone_hz=1000, tone_dbv=0.0)
+    assert analyse_tone(rec.left, rec.fs, rec.tone_hz).level_dbv == pytest.approx(0.0, abs=0.02)
+    assert rec.output_wiring == "balanced" and rec.output_range == -2          # each leg at -6.02 dBV
+    with pytest.raises(AboveCeiling):
+        qa.record(32768, tone_hz=1000, tone_dbv=0.5)                          # the ceiling is at the device
+
+
+def test_unbalanced_is_the_default_and_wiring_names_are_checked():
+    qa, fake = connected()
+    qa.set_input_range(6)
+    qa.arm(0.0)
+    assert qa.output_wiring == "unbalanced" and qa.leg_scale == 1.0
+    rec = qa.record(32768, tone_hz=1000, tone_dbv=0.0)
+    assert rec.output_wiring == "unbalanced" and rec.input_wiring == "unbalanced" and rec.output_range == 8
+    with pytest.raises(ValueError):
+        qa.arm(0.0, output="differential")
+    with pytest.raises(ValueError):
+        QA403(FakeAnalyzer(), input_wiring="both")
+    assert qa.record(32768).output_wiring is None

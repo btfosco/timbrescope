@@ -2,8 +2,11 @@
 
 - connect and close leave the analyzer as QuantAsylum's application starts it: streaming off, input +42 dBV
   (attenuator in), output -12 dBV;
-- a tone needs the output armed, and arming is for the caller to do only after the hookup has been confirmed;
-- a tone above the ceiling (0 dBV unless armed higher) is refused, whatever its shape;
+- a tone needs the output armed, and arming is for the caller to do only after the hookup has been confirmed,
+  including how the output is wired: unbalanced (OUT+ only) or balanced (OUT+ and OUT-, which the analyzer drives
+  180 degrees apart, so the device sees twice either leg);
+- every level is the voltage at the device, and a signal above the ceiling there (0 dBV unless armed higher) is
+  refused, whatever its shape; with a balanced output each leg plays half;
 - after any error during a tone the output is flushed with silence where possible and disarmed;
 - the input never reaches 0 dBV within VIA6_S of the attenuator coming out: from an attenuated range (+24 dBV and up)
   it goes through +6 dBV and waits there, and from a lower range it waits out what is left. Otherwise the analyzer
@@ -27,6 +30,7 @@ REST_INPUT_DBV = 42
 REST_OUTPUT_DBV = -12
 OUTPUT_MARGIN_DB = 0.5          # a tone's peak stays at least this far below the output range's full-scale peak
 OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the input clipped
+WIRINGS = ("unbalanced", "balanced")
 
 
 @dataclass
@@ -41,6 +45,8 @@ class Recording:
     seconds: float
     overloaded: bool
     adc_peak_fraction: float
+    output_wiring: Optional[str] = None   # "unbalanced" or "balanced" when a signal played
+    input_wiring: str = "unbalanced"      # as the caller described it: the analyzer always reads IN+ minus IN-
 
 
 class QA403:
@@ -53,13 +59,17 @@ class QA403:
     """
 
     def __init__(self, transport: Optional[Transport] = None, *, sample_rate: int = 48000,
-                 settle_s: float = 0.3, via6_s: Optional[float] = 0.1):
+                 settle_s: float = 0.3, via6_s: Optional[float] = 0.1, input_wiring: str = "unbalanced"):
         self.transport = transport if transport is not None else UsbTransport()
         P.sample_rate_index(sample_rate)
         self.sample_rate = sample_rate
         self.settle_s = settle_s              # wait after an input-range change before recording
         self.via6_s = via6_s                  # minimum time between the attenuator coming out and 0 dBV; None: no wait
         self.ceiling_dbv: Optional[float] = None
+        self.output_wiring = "unbalanced"     # set by arm()
+        if input_wiring not in WIRINGS:
+            raise ValueError(f"input wiring {input_wiring!r}: choose one of {WIRINGS}")
+        self.input_wiring = input_wiring      # labels recordings; the hardware always reads IN+ minus IN-
         self.connected = False
         self.info: Optional[DeviceInfo] = None
         self.calibration: Optional[P.Calibration] = None
@@ -162,10 +172,14 @@ class QA403:
         raise AboveCeiling(f"a {peak_volts:.2f} V peak is beyond the analyzer's largest output range")
 
     # -- arming -----------------------------------------------------------------------------------------------------
-    def arm(self, ceiling_dbv: float = 0.0) -> None:
-        """Allow tones up to `ceiling_dbv` (RMS of a sine). Call only after the hookup has been confirmed."""
+    def arm(self, ceiling_dbv: float = 0.0, output: str = "unbalanced") -> None:
+        """Allow signals up to `ceiling_dbv` (RMS of a sine) at the device, for the output wiring the user confirmed:
+        "unbalanced" (OUT+ only) or "balanced" (OUT+ and OUT-). Call only after that hookup has been confirmed."""
         self._need()
+        if output not in WIRINGS:
+            raise ValueError(f"output wiring {output!r}: choose one of {WIRINGS}")
         self.ceiling_dbv = float(ceiling_dbv)
+        self.output_wiring = output
 
     def disarm(self) -> None:
         self.ceiling_dbv = None
@@ -174,21 +188,26 @@ class QA403:
     def armed(self) -> bool:
         return self.ceiling_dbv is not None
 
-    def _check_ceiling(self, out: np.ndarray) -> None:
+    def _check_ceiling(self, at_device: np.ndarray) -> None:
         if self.ceiling_dbv is None:
             raise NotArmed("The output isn't armed. Confirm the hookup, then arm it.")
         limit = np.sqrt(2) * 10 ** (self.ceiling_dbv / 20)   # the peak of a sine at the ceiling
-        peak = float(np.abs(out).max(initial=0.0))
+        peak = float(np.abs(at_device).max(initial=0.0))
         if peak > limit * (1 + 1e-9):
-            raise AboveCeiling(f"the output would peak at {peak:.3f} V, above the {self.ceiling_dbv:+.1f} dBV ceiling "
+            raise AboveCeiling(f"the device would see {peak:.3f} V peak, above the {self.ceiling_dbv:+.1f} dBV ceiling "
                                f"({limit:.3f} V peak)")
+
+    @property
+    def leg_scale(self) -> float:
+        """Each output leg's share of the voltage at the device: all of it unbalanced, half of it balanced."""
+        return 0.5 if self.output_wiring == "balanced" else 1.0
 
     # -- acquisition ------------------------------------------------------------------------------------------------
     def record_waveform(self, n: int, left: Optional[np.ndarray] = None, right: Optional[np.ndarray] = None,
                         keep_all: bool = False) -> Recording:
-        """Play any waveform (volts; lead-in + n + tail frames, see signals.lead_frames; None = silent) and record both
-        inputs. Same rules as a tone: armed, under the ceiling, outputs faded to zero at both ends. keep_all returns the
-        whole recording, lead-in and tail included, instead of the n-frame block."""
+        """Play any waveform (volts at the device; lead-in + n + tail frames, see signals.lead_frames; None = silent)
+        and record both inputs. Same rules as a tone: armed, under the ceiling, outputs faded to zero at both ends.
+        keep_all returns the whole recording, lead-in and tail included, instead of the n-frame block."""
         self._need()
         fs = self.sample_rate
         total = signals.lead_frames(fs) * 2 + n
@@ -233,6 +252,7 @@ class QA403:
         freq = tone_hz
         if playing:
             self._check_ceiling(np.concatenate([out_l, out_r]))
+            out_l, out_r = out_l * self.leg_scale, out_r * self.leg_scale       # volts on each leg
             self._set_output_range(self.output_range_for(float(max(np.abs(out_l).max(), np.abs(out_r).max()))))
         wait = self.settle_s - (time.monotonic() - self._input_changed_at)
         if wait > 0:
@@ -256,7 +276,8 @@ class QA403:
         left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep]
         right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep]
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
-                         freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak)
+                         freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
+                         self.output_wiring if playing else None, self.input_wiring)
 
     def _after_failed_tone(self) -> None:
         """Something went wrong while a tone played: disarm, and push a short silent block so the outputs end at zero
