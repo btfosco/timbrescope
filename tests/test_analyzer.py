@@ -185,3 +185,26 @@ def test_96k():
     rec = qa.record(65536, tone_hz=1000, tone_dbv=-3.0)
     assert rec.fs == 96000
     assert analyse_tone(rec.left, rec.fs, rec.tone_hz).level_dbv == pytest.approx(-3.0, abs=0.02)
+
+
+def test_any_waveform_follows_the_same_rules():
+    from qa403 import signals
+    from qa403.measure import frequency_response
+    qa, fake = connected()
+    qa.set_input_range(6)
+    n = 65536
+    full, block = signals.log_sweep(10, 22000, 0.0, qa.sample_rate, n)
+    with pytest.raises(NotArmed):
+        qa.record_waveform(n, left=full)
+    qa.arm(0.0)
+    with pytest.raises(AboveCeiling):
+        qa.record_waveform(n, left=full * 1.2)
+    with pytest.raises(ValueError):
+        qa.record_waveform(n, left=full[:-10])
+    rec = qa.record_waveform(n, left=full)
+    assert rec.output_range == 8
+    fr = frequency_response(block, rec.left, rec.fs)
+    assert fr.delay_frames == 46
+    assert np.allclose(fr.gain_db, 0.0, atol=0.05)
+    whole = qa.record_waveform(n, left=full, keep_all=True)
+    assert len(whole.left) == len(full)

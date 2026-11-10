@@ -184,15 +184,32 @@ class QA403:
                                f"({limit:.3f} V peak)")
 
     # -- acquisition ------------------------------------------------------------------------------------------------
+    def record_waveform(self, n: int, left: Optional[np.ndarray] = None, right: Optional[np.ndarray] = None,
+                        keep_all: bool = False) -> Recording:
+        """Play any waveform (volts; lead-in + n + tail frames, see signals.lead_frames; None = silent) and record both
+        inputs. Same rules as a tone: armed, under the ceiling, outputs faded to zero at both ends. keep_all returns the
+        whole recording, lead-in and tail included, instead of the n-frame block."""
+        self._need()
+        fs = self.sample_rate
+        total = signals.lead_frames(fs) * 2 + n
+        bufs = []
+        for b in (left, right):
+            if b is None:
+                bufs.append(np.zeros(total))
+                continue
+            b = np.asarray(b, dtype=float)
+            if len(b) != total:
+                raise ValueError(f"waveform is {len(b)} frames; expected lead-in + n + tail = {total}")
+            bufs.append(signals.fade_ends(b, fs))
+        playing = any(np.any(b) for b in bufs)
+        return self._play(n, bufs[0], bufs[1], tone_hz=None, tone_dbv=None, playing=playing, keep_all=keep_all)
+
     def record(self, n: int, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
                channels: str = "L") -> Recording:
         """Record an n-frame block from both inputs, with the outputs silent or playing a tone on `channels`
         ("L", "R" or "LR"). n is a multiple of 2048 frames (any power of two from 2048 up)."""
         self._need()
-        if n < P.CHUNK_FRAMES or n % P.CHUNK_FRAMES:
-            raise ValueError(f"block length {n} must be a multiple of {P.CHUNK_FRAMES} frames")
         fs = self.sample_rate
-        lead = signals.lead_frames(fs)
         if tone_hz is None:
             out_l = out_r = signals.silence(fs, n)
             freq = None
@@ -205,8 +222,18 @@ class QA403:
             silent = np.zeros_like(wave)
             out_l = wave if "L" in channels else silent
             out_r = wave if "R" in channels else silent
+        return self._play(n, out_l, out_r, tone_hz=freq, tone_dbv=tone_dbv, playing=tone_hz is not None)
+
+    def _play(self, n: int, out_l: np.ndarray, out_r: np.ndarray, tone_hz: Optional[float],
+              tone_dbv: Optional[float], playing: bool, keep_all: bool = False) -> Recording:
+        if n < P.CHUNK_FRAMES or n % P.CHUNK_FRAMES:
+            raise ValueError(f"block length {n} must be a multiple of {P.CHUNK_FRAMES} frames")
+        fs = self.sample_rate
+        lead = signals.lead_frames(fs)
+        freq = tone_hz
+        if playing:
             self._check_ceiling(np.concatenate([out_l, out_r]))
-            self._set_output_range(self.output_range_for(float(np.abs(wave).max())))
+            self._set_output_range(self.output_range_for(float(max(np.abs(out_l).max(), np.abs(out_r).max()))))
         wait = self.settle_s - (time.monotonic() - self._input_changed_at)
         if wait > 0:
             time.sleep(wait)
@@ -218,16 +245,17 @@ class QA403:
         try:
             data_in = self.transport.stream(data_out)
         except QA403Error:
-            if tone_hz is not None:
+            if playing:
                 self._after_failed_tone()
             raise
         seconds = time.monotonic() - t0
         raw_l, raw_r = P.deinterleave_in(data_in)
         peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
         adc_l_db, adc_r_db = cal.adc_db[self.input_range]
-        left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[lead:lead + n]
-        right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[lead:lead + n]
-        return Recording(left, right, fs, self.input_range, self.output_range if tone_hz is not None else None,
+        keep = slice(None) if keep_all else slice(lead, lead + n)
+        left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep]
+        right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep]
+        return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak)
 
     def _after_failed_tone(self) -> None:

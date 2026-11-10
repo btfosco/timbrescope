@@ -34,5 +34,40 @@ def tone(freq_hz: float, dbv: float, fs: int, n: int, fade_s: float = FADE_S) ->
     return x, f
 
 
+def fade_ends(x: np.ndarray, fs: int, fade_s: float = FADE_S) -> np.ndarray:
+    """A copy of x faded in and out over the first and last fade_s (inside the lead-in and tail), so any waveform
+    starts and ends at zero."""
+    y = np.array(x, dtype=float)
+    m = min(int(fade_s * fs), lead_frames(fs) // 2, len(y) // 2)
+    if m > 0:
+        ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / m)
+        y[:m] *= ramp
+        y[-m:] *= ramp[::-1]
+    return y
+
+
 def silence(fs: int, n: int) -> np.ndarray:
     return np.zeros(lead_frames(fs) + n + lead_frames(fs))
+
+
+def log_sweep(f1: float, f2: float, dbv: float, fs: int, n: int, margin: int = 2048,
+              fade_s: float = 0.005) -> Tuple[np.ndarray, np.ndarray]:
+    """An exponential sine sweep from f1 to f2 at `dbv` (RMS), placed inside the analysed block with `margin` silent
+    frames at each end, so the response (1 ms late) stays inside the block. Returns (the whole buffer, lead-in and
+    tail included; the block's own stimulus, n frames, for deconvolution)."""
+    lead = lead_frames(fs)
+    length = n - 2 * margin
+    if length <= 0 or not 0 < f1 < f2 < fs / 2:
+        raise ValueError("sweep does not fit: check n, margin, f1 and f2")
+    t = np.arange(length) / fs
+    T = length / fs
+    k = np.log(f2 / f1)
+    sweep = np.sqrt(2) * 10 ** (dbv / 20) * np.sin(2 * np.pi * f1 * T / k * (np.exp(t * k / T) - 1))
+    m = int(fade_s * fs)
+    ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / m)
+    sweep[:m] *= ramp
+    sweep[-m:] *= ramp[::-1]
+    block = np.zeros(n)
+    block[margin:margin + length] = sweep
+    full = np.concatenate([np.zeros(lead), block, np.zeros(lead)])
+    return full, block

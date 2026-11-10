@@ -89,11 +89,16 @@ class ToneResult:
 
 
 def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float = 20000.0,
-                 window_name: str = "hann") -> ToneResult:
+                 window_name: str = "hann", weighting: str = "none") -> ToneResult:
     """THD: harmonics 2, 3 ... up to `hi`, each summed over its main lobe, against the fundamental. THD+N: everything
     in the band outside +/-10 Hz (or the main lobe, if wider) of the fundamental. SNR: the same with the harmonics
-    left out."""
+    left out. `lo` and `hi` are the band filters (for example 22 Hz and 22 kHz); weighting "A" weights everything,
+    fundamental included, by the A curve before the sums (the usual way to quote an A-weighted THD+N)."""
     s = spectrum(x, fs, window_name)
+    if weighting == "A":
+        s = Spectrum(s.f, s.amp * np.sqrt(a_weighting(s.f)), s.pwr * a_weighting(s.f), s.fs, s.window)
+    elif weighting != "none":
+        raise ValueError(f"weighting {weighting!r}: choose none or A")
     lobe = _LOBE[window_name]
     band = (s.f >= lo) & (s.f <= hi)
     total = float(s.pwr[band].sum())
@@ -151,3 +156,40 @@ def analyse_noise(x: np.ndarray, fs: int, lo: float = 20.0, hi: float = 20000.0,
     return NoiseResult(rms_dbv=db_power(float(s.pwr[band].sum())),
                        a_weighted_dbv=db_power(float((s.pwr * a_weighting(s.f))[band].sum())),
                        dc_v=float(x.mean()), lines=lines)
+
+
+@dataclass
+class FrequencyResponse:
+    f: np.ndarray                  # Hz, log-spaced band centres
+    gain_db: np.ndarray            # response / stimulus
+    phase_deg: np.ndarray          # after removing the measured delay
+    delay_frames: int              # the output-to-input delay found in the impulse response
+
+
+def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0,
+                       f_hi: float = 20000.0, per_octave: int = 24) -> FrequencyResponse:
+    """Gain and phase of `response` against `stimulus` (same length, the stimulus a sweep that fits inside it), by
+    deconvolution, averaged over 1/`per_octave`-octave bands. The delay is taken from the peak of the impulse response
+    and removed from the phase."""
+    stimulus = np.asarray(stimulus, dtype=float)
+    response = np.asarray(response, dtype=float)
+    if len(stimulus) != len(response):
+        raise ValueError("stimulus and response differ in length")
+    n = len(stimulus)
+    X, Y = np.fft.rfft(stimulus), np.fft.rfft(response - response.mean())
+    f = np.fft.rfftfreq(n, 1 / fs)
+    strong = np.abs(X) > np.abs(X).max() * 1e-3
+    H = np.where(strong, Y / np.where(strong, X, 1), 0)
+    delay = int(np.argmax(np.abs(np.fft.irfft(H, n))[: n // 2]))
+    H = H * np.exp(2j * np.pi * f * delay / fs)
+    edges = f_lo * 2 ** (np.arange(int(np.log2(f_hi / f_lo) * per_octave) + 2) / per_octave)
+    centres, gain, phase = [], [], []
+    for a, b in zip(edges[:-1], edges[1:]):
+        m = (f >= a) & (f < b) & strong
+        if m.sum() == 0:
+            continue
+        h = H[m].mean()
+        centres.append(np.sqrt(a * b))
+        gain.append(20 * np.log10(np.abs(h)))
+        phase.append(np.degrees(np.angle(h)))
+    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), delay)

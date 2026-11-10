@@ -72,3 +72,24 @@ def test_noise_analysis_finds_dc_and_a_hum_line():
     assert line.freq_hz == 60 and line.level_dbv == pytest.approx(-130, abs=0.5)
     assert line.above_noise_db > 10
     assert r.a_weighted_dbv < r.rms_dbv                       # white noise: A-weighting cuts the top octave
+
+
+def test_a_weighted_thdn_of_a_known_third_harmonic():
+    n = 65536
+    f = centred(1000, n)
+    x = sine(f, 0.0, n) + sine(3 * f, -80, n, 0.7)
+    a3k = 10 * np.log10(M.a_weighting(np.array([3 * f])))[0]       # about +1.2 dB at 3 kHz
+    r = M.analyse_tone(x, FS, f, weighting="A")
+    assert r.thdn_db == pytest.approx(-80 + a3k, abs=0.1)
+    assert M.analyse_tone(x, FS, f, lo=22, hi=22000).thdn_db == pytest.approx(-80, abs=0.1)
+
+
+def test_frequency_response_of_a_delayed_copy():
+    from qa403 import signals
+    n = 65536
+    full, block = signals.log_sweep(10, 22000, 0.0, FS, n)
+    response = np.concatenate([np.zeros(46), block])[:n] * 10 ** (-1 / 20)    # 1 dB down, 46 frames late
+    fr = M.frequency_response(block, response, FS)
+    assert fr.delay_frames == 46
+    assert np.allclose(fr.gain_db, -1.0, atol=0.01)
+    assert np.allclose(fr.phase_deg, 0.0, atol=0.5)
