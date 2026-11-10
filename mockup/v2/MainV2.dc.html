@@ -417,12 +417,13 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     const set = {
-      thd: { wave: 'Sine', freq: '1000', level: '0.0', chan: 'L', range: '6', filter: '20 Hz-20 kHz', fft: '131072', win: 'Hann', avg: '1', view: 'Spectrum' },
+      thd: { wave: 'Sine', freq: '1000', level: '0.0', range: '6', filter: '20 Hz-20 kHz', fft: '131072', win: 'Hann', avg: '1', view: 'Spectrum' },
       fr: { start: '10', stop: '23000', level: '0.0', range: '6', len: '131072', smooth: '24', view: 'Gain' },
       tvf: { start: '20', stop: '10000', steps: '15', level: '0.0', range: '6', filter: '20 Hz-20 kHz', fft: '32768', settle: 'none' },
       tvl: { freq: '1000', from: '-40', to: '0', step: '2', filter: '20 Hz-20 kHz', fft: '32768' },
       noise: { range: '0', weight: 'Unweighted', fft: '32768', view: 'Spectrum' },
-      analyzer: { rate: '48000', demo: 'off' }
+      analyzer: { rate: '48000', demo: 'off' },
+      path: { out: 'Unbalanced', in: 'Unbalanced', chan: 'Left' }
     };
     this.defaults = JSON.parse(JSON.stringify(set));
     this.state = {
@@ -835,13 +836,18 @@ class Component extends DCLogic {
       hum: ['Hum', ['Lines at 60 Hz and its multiples. 60 and 180 Hz usually point to pickup or a ground loop; 120 Hz to power-supply ripple. Here the left input, still on the output cable, shows 60 and 180 Hz about 10 dB above its noise.']],
       dc: ['DC offset', ['The average voltage at the input, removed before analysis. This input sits near +9 mV with a terminator.']],
       steps: ['Steps', ['How many tones the sweep plays. Each is a separate measurement of about 0.8 s at 32k points.']],
-      generator: ['Generator', ['What the output plays: its signal, frequency, level and which outputs. Two-tone IMD, multitones, noise and WAV files are planned; the QA403 plays any waveform. The output only turns on after you confirm the hookup.']],
-      input: ['Input', ['The largest signal the input takes before clipping. Pick about 6 dB above your signal; +24 dBV and up switch in the attenuator.']],
+      generator: ['Generator', ['What the output plays: the signal, its frequency, its level at the device, how the output is wired, and which channels.',
+        'Unbalanced uses OUT+ only. Balanced uses OUT+ and OUT−, which the analyzer always drives 180° apart, so the device sees twice the voltage of either leg: 6 dB more. The level you set is always what the device sees; balanced, each leg plays half.',
+        'The ceiling (0 dBV unless raised on purpose) applies at the device too. The output only turns on after you confirm the hookup. Two-tone IMD, multitones, noise and WAV files are planned; the QA403 plays any waveform.']],
+      input: ['Input', ['The largest signal the input takes before clipping. Pick about 6 dB above your signal; +24 dBV and up switch in the attenuator.',
+        'Every input is differential: it reads IN+ minus IN−. Unbalanced means the signal on IN+ against ground, with a terminator on IN− so the open input doesn’t pick up noise. Balanced means a balanced source across IN+ and IN−, with no terminator.',
+        'For tube gear, measuring a stage’s output against the stage’s own ground on IN− can keep a hum loop out of the measurement.']],
       filters: ['Filters', ['Applied in software before the readings are worked out: band limits or the A-weighting curve. The analyzer has no analog filters; at these levels digital filtering does the job.']],
       analysis: ['Analysis', ['FFT size sets the resolution and the time per measurement: 128k points at 48 kHz is 2.7 s with 0.37 Hz bins. Settling repeats a step until two readings agree, for devices that drift.']],
       display: ['Display', ['Gain shows the level against frequency, relative to 1 kHz. Phase shows the timing shift, with the fixed delay removed.']],
       analyzer: ['Analyzer', ['The QA403 on USB, its sample rate and the calibration it carries. Demo mode swaps in a simulated QA403, for trying the app without hardware.']],
-      signal: ['Signal path', ['Where the signal goes: from the analyzer’s output, through the device under test, back into its input.']],
+      signal: ['Signal path', ['Where the signal goes, from the analyzer’s output through the device under test and back into its input, and how each end is wired. The setting applies to every measurement, and the hookup check follows it.',
+        'XLR: OUT+ to pin 2, OUT− to pin 3, the BNC shells to pin 1. Never put a terminator on an output.']],
       plot_spectrum: ['Reading the spectrum', ['Across: frequency on a log scale. Up: the level in each FFT bin, in dBV. The tall line is the tone; the small lines at 2, 3, 4, 5 kHz are harmonics; the grass along the bottom is noise.', 'Point at the graph to read any frequency. Overlay a run from the film strip to compare.']],
       plot_wave: ['Reading the waveform', ['The input voltage over 10 milliseconds, like an oscilloscope: ten cycles of the 1 kHz tone, peaking at ±1.41 V, which is 1 V RMS.', 'Distortion this low can’t be seen in a waveform; the spectrum shows it. A waveform shows clipping, ringing, a DC shift or a missing half-cycle at a glance.', 'Point at the graph to read the voltage at any instant.']],
       plot_wave_noise: ['Reading the noise waveform', ['The input with no signal, over 10 milliseconds, with the DC offset removed: the analyzer’s own noise, a few microvolts either way.', 'Hum would show as a slow wave under the hiss: 60 Hz takes 16.7 ms per cycle, so this window holds just over half of one.']],
@@ -853,16 +859,24 @@ class Component extends DCLogic {
     };
   }
 
-  guides() {
+  guides(P) {
+    const bal = P.out === 'Balanced', balIn = P.in === 'Balanced', cn = P.chan === 'Right' ? 'R' : 'L';
+    const outName = bal ? 'OUT ' + cn + '+ and ' + cn + '−' : 'OUT ' + cn + '+';
+    const inName = balIn ? 'IN ' + cn + '+ and ' + cn + '−' : 'IN ' + cn + '+';
     const through = [
-      { kicker: 'QA403', name: 'OUT L+', color: 'var(--text)', arrow: true },
-      { kicker: 'Device under test', name: 'In → Out', color: 'var(--text)', arrow: true },
-      { kicker: 'QA403', name: 'IN L+', color: 'var(--trace-l)', arrow: false }];
-    const note = '50 Ω terminators on IN L−, IN R+ and IN R−. To check the analyzer itself, a cable straight from OUT L+ to IN L+.';
+      { kicker: 'QA403', name: outName, color: 'var(--text)', arrow: true },
+      { kicker: 'Device under test', name: bal || balIn ? 'Balanced' : 'In → Out', color: 'var(--text)', arrow: true },
+      { kicker: 'QA403', name: inName, color: 'var(--trace-l)', arrow: false }];
+    const note = (bal ? 'OUT+ and OUT− carry the signal 180° apart; for XLR, OUT+ to pin 2, OUT− to pin 3, the BNC shells to pin 1. '
+      : 'OUT− stays open. ')
+      + (balIn ? 'No terminator on IN ' + cn + '−: it carries the other half of the device’s output. '
+        : 'A 50 Ω terminator on IN ' + cn + '−. ')
+      + 'Terminators on the other channel’s inputs if unused. To check the analyzer itself: '
+      + (bal && balIn ? 'OUT ' + cn + '+ to IN ' + cn + '+ and OUT ' + cn + '− to IN ' + cn + '−.' : 'a cable from OUT ' + cn + '+ to IN ' + cn + '+.');
     const quiet = [
       { kicker: 'Device input', name: 'Terminated', color: 'var(--text)', arrow: true },
       { kicker: 'Device under test', name: 'Powered', color: 'var(--text)', arrow: true },
-      { kicker: 'QA403', name: 'IN L+', color: 'var(--trace-l)', arrow: false }];
+      { kicker: 'QA403', name: inName, color: 'var(--trace-l)', arrow: false }];
     return {
       thd: { what: 'Plays a pure tone through your device and measures what the device adds: harmonics (THD) and harmonics plus noise (THD+N).', boxes: through, note: note,
         steps: ['Wire the hookup', 'Press Run and confirm the hookup', 'Read THD and THD+N; point at the spectrum for any frequency'],
@@ -950,6 +964,18 @@ class Component extends DCLogic {
 
   panelsFor(sel, s) {
     const S = s.set;
+    const W = S.path, bal = W.out === 'Balanced', balIn = W.in === 'Balanced';
+    const lv = parseFloat(S.thd.level), vr = isFinite(lv) ? Math.pow(10, lv / 20) : NaN;
+    const vt = (v) => (v >= 1 ? v.toFixed(3) + ' V' : (v * 1000).toFixed(1) + ' mV');
+    const outOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'OUT+ only; OUT− left open' },
+      { v: 'Balanced', label: 'Balanced', tip: 'OUT+ and OUT−, 180° apart: the device sees twice either leg' }];
+    const inOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'IN+ against ground, with a terminator on IN−' },
+      { v: 'Balanced', label: 'Balanced', tip: 'Across IN+ and IN−, no terminator' }];
+    const chanOpts = [{ v: 'Left', label: 'Left' }, { v: 'Right', label: 'Right' }, { v: 'Both', label: 'Both' }];
+    const legText = !isFinite(vr) ? '—' : bal
+      ? vt(vr / 2) + ' RMS on OUT+ and on OUT− (' + this.m(lv - 6.02, 1) + ' dBV each), ' + vt(vr) + ' across them'
+      : vt(vr) + ' RMS on OUT+; OUT− open';
+    const inText = balIn ? 'Across IN+ and IN− · no terminator on IN−' : 'IN+ against ground · terminator on IN−';
     const row = {
       sel: (meas, k, label, options) => ({ label: label, isSelect: true, value: S[meas][k], options: options.map((o) => (typeof o === 'string' ? { v: o, label: o, disabled: false } : Object.assign({ disabled: false }, o))), onChange: (e) => this.setVal(meas, k, e.target.value) }),
       inp: (meas, k, label, unit) => {
@@ -965,19 +991,19 @@ class Component extends DCLogic {
     const inputPanel = (meas) => {
       const r = parseInt(S[meas].range, 10), att = r >= 24;
       return { title: 'Input', info: info('input'), infoLabel: 'About the input range', hasChip: true, chip: att ? 'Attenuator in' : 'Attenuator out', chipBg: att ? 'var(--warn-weak)' : 'transparent', chipFg: att ? 'var(--warn)' : 'var(--text-3)',
-        rows: [row.seg(meas, 'range', 'Range, dBV (the largest sine before clipping)', ranges), row.txt('Channels', 'IN L+ measured · IN R+ terminated', 'var(--text-2)')] };
+        rows: [row.seg(meas, 'range', 'Range, dBV (the largest sine before clipping)', ranges), row.seg('path', 'in', 'Input wiring', inOpts), row.txt('Reads', inText, 'var(--text-2)')] };
     };
     const filterPanel = (meas, k) => ({ title: 'Filters', info: info('filters'), infoLabel: 'About the filters', hasChip: false,
       rows: [row.sel(meas, k, 'Band and weighting', [{ v: '20 Hz-20 kHz', label: '20 Hz – 20 kHz' }, { v: '22 Hz-22 kHz', label: '22 Hz – 22 kHz', disabled: meas === 'tvl' }, { v: 'A-weighted', label: 'A-weighting' }]),
         row.txt('Applied', 'In software, to the readings and the graph', 'var(--text-3)')] });
     const later = (label) => ({ v: label, label: label + ' (later)', disabled: true });
     if (sel === 'thd') {
-      const lv = parseFloat(S.thd.level), vr = isFinite(lv) ? Math.pow(10, lv / 20) : NaN;
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
           row.sel('thd', 'wave', 'Signal', ['Sine', later('Two-tone IMD'), later('Multitone'), later('Noise'), later('WAV file')]),
-          row.inp('thd', 'freq', 'Frequency', 'Hz'), row.inp('thd', 'level', 'Level' + (isFinite(vr) ? ' (' + (vr >= 1 ? vr.toFixed(3) + ' V' : (vr * 1000).toFixed(1) + ' mV') + ' RMS)' : ''), 'dBV'),
-          row.seg('thd', 'chan', 'Plays on', [{ v: 'L', label: 'L' }, { v: 'R', label: 'R' }, { v: 'Both', label: 'Both' }])] },
+          row.inp('thd', 'freq', 'Frequency', 'Hz'), row.inp('thd', 'level', 'Level at the device', 'dBV'),
+          row.seg('path', 'out', 'Output wiring', outOpts), row.seg('path', 'chan', 'Channels', chanOpts),
+          row.txt('On the outputs', legText, 'var(--text-2)')] },
         inputPanel('thd'), filterPanel('thd', 'filter'),
         { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
           row.sel('thd', 'fft', 'FFT size', [{ v: '32768', label: '32k · 0.7 s · 1.46 Hz bins' }, { v: '65536', label: '64k · 1.4 s · 0.73 Hz bins' }, { v: '131072', label: '128k · 2.7 s · 0.37 Hz bins' }]),
@@ -986,7 +1012,8 @@ class Component extends DCLogic {
     if (sel === 'fr') {
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
-          row.txt('Signal', 'Log sweep (exponential chirp)'), row.inp('fr', 'start', 'From', 'Hz'), row.inp('fr', 'stop', 'To', 'Hz'), row.inp('fr', 'level', 'Level', 'dBV')] },
+          row.txt('Signal', 'Log sweep (exponential chirp)'), row.inp('fr', 'start', 'From', 'Hz'), row.inp('fr', 'stop', 'To', 'Hz'), row.inp('fr', 'level', 'Level at the device', 'dBV'),
+          row.seg('path', 'out', 'Output wiring', outOpts)] },
         inputPanel('fr'),
         { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
           row.sel('fr', 'len', 'Length', [{ v: '65536', label: '64k · 1.4 s' }, { v: '131072', label: '128k · 2.7 s' }]),
@@ -997,7 +1024,8 @@ class Component extends DCLogic {
     if (sel === 'tvf') {
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
-          row.inp('tvf', 'start', 'From', 'Hz'), row.inp('tvf', 'stop', 'To', 'Hz'), row.inp('tvf', 'steps', 'Steps', ''), row.inp('tvf', 'level', 'Level', 'dBV')] },
+          row.inp('tvf', 'start', 'From', 'Hz'), row.inp('tvf', 'stop', 'To', 'Hz'), row.inp('tvf', 'steps', 'Steps', ''), row.inp('tvf', 'level', 'Level at the device', 'dBV'),
+          row.seg('path', 'out', 'Output wiring', outOpts)] },
         inputPanel('tvf'), filterPanel('tvf', 'filter'),
         { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
           row.sel('tvf', 'fft', 'FFT size per step', [{ v: '32768', label: '32k · 0.7 s' }, { v: '65536', label: '64k · 1.4 s' }]),
@@ -1006,9 +1034,11 @@ class Component extends DCLogic {
     if (sel === 'tvl') {
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
-          row.inp('tvl', 'freq', 'Frequency', 'Hz'), row.inp('tvl', 'from', 'From', 'dBV'), row.inp('tvl', 'to', 'To', 'dBV'), row.inp('tvl', 'step', 'Step', 'dB')] },
+          row.inp('tvl', 'freq', 'Frequency', 'Hz'), row.inp('tvl', 'from', 'From, at the device', 'dBV'), row.inp('tvl', 'to', 'To, at the device', 'dBV'), row.inp('tvl', 'step', 'Step', 'dB'),
+          row.seg('path', 'out', 'Output wiring', outOpts)] },
         { title: 'Input', info: info('input'), infoLabel: 'About the input range', hasChip: true, chip: 'Automatic', chipBg: 'transparent', chipFg: 'var(--text-3)', rows: [
-          row.txt('Range', '0 dBV up to −6 dBV, then +6 dBV'), row.txt('Why', 'Each step uses the most sensitive range with 6 dB to spare', 'var(--text-3)')] },
+          row.txt('Range', '0 dBV up to −6 dBV, then +6 dBV'), row.txt('Why', 'Each step uses the most sensitive range with 6 dB to spare', 'var(--text-3)'),
+          row.seg('path', 'in', 'Input wiring', inOpts)] },
         filterPanel('tvl', 'filter'),
         { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
           row.sel('tvl', 'fft', 'FFT size per step', [{ v: '32768', label: '32k · 0.7 s' }, { v: '65536', label: '64k · 1.4 s' }])] }];
@@ -1037,12 +1067,24 @@ class Component extends DCLogic {
           row.txt('Run light', 'On while the analyzer is measuring'), row.txt('Atten light', 'On from +24 dBV up')] }];
     }
     if (sel === 'signal') {
+      const cn = W.chan === 'Right' ? 'R' : 'L';
+      const pins = [
+        ['OUT ' + cn + '+', bal ? 'Device input + (XLR pin 2)' : 'Device input'],
+        ['OUT ' + cn + '−', bal ? 'Device input − (XLR pin 3)' : 'Open: nothing connected'],
+        ['IN ' + cn + '+', balIn ? 'Device output +' : 'Device output'],
+        ['IN ' + cn + '−', balIn ? 'Device output − (no terminator)' : '50 Ω terminator'],
+        ['Shells', 'Device ground' + (bal || balIn ? ' (XLR pin 1)' : '')]];
       return [
-        { title: 'Output', info: info('generator'), infoLabel: 'About the output', hasChip: false, rows: [
-          row.txt('Signal', S.thd.wave + ' · ' + S.thd.freq + ' Hz · ' + this.m(parseFloat(S.thd.level) || 0, 1) + ' dBV'),
-          row.seg('thd', 'chan', 'Plays on', [{ v: 'L', label: 'L' }, { v: 'R', label: 'R' }, { v: 'Both', label: 'Both' }]),
-          row.txt('Ceiling', '0.0 dBV (1.00 V RMS) unless raised on purpose', 'var(--text-2)'), row.txt('Range', 'Picked automatically: the smallest that fits', 'var(--text-3)')] },
-        inputPanel('thd'),
+        { title: 'Output', info: info('generator'), infoLabel: 'About the output', hasChip: true, chip: W.out, chipBg: bal ? 'var(--accent-weak)' : 'transparent', chipFg: bal ? 'var(--accent)' : 'var(--text-3)', rows: [
+          row.seg('path', 'out', 'Wiring', outOpts), row.seg('path', 'chan', 'Channels', chanOpts),
+          row.txt('Signal', S.thd.wave + ' · ' + S.thd.freq + ' Hz · ' + this.m(isFinite(lv) ? lv : 0, 1) + ' dBV at the device'),
+          row.txt('On the outputs', legText, 'var(--text-2)'),
+          row.txt('Ceiling', '0.0 dBV at the device (1.00 V RMS) unless raised on purpose', 'var(--text-2)')] },
+        { title: 'Input', info: info('input'), infoLabel: 'About the input', hasChip: true, chip: W.in, chipBg: balIn ? 'var(--accent-weak)' : 'transparent', chipFg: balIn ? 'var(--accent)' : 'var(--text-3)', rows: [
+          row.seg('path', 'in', 'Wiring', inOpts), row.txt('Reads', inText, 'var(--text-2)'),
+          row.txt('Load on the device', balIn ? '200 kΩ across IN+ and IN−' : '100 kΩ to ground', 'var(--text-3)')] },
+        { title: 'Wiring, ' + (cn === 'L' ? 'left' : 'right') + ' channel' + (W.chan === 'Both' ? ' (the right the same)' : ''), info: info('signal'), infoLabel: 'About the signal path', hasChip: false,
+          rows: pins.map((p) => row.txt(p[0], p[1])) },
         { title: 'Device under test', info: info('signal'), infoLabel: 'About the signal path', hasChip: false, rows: [
           row.txt('Now', 'None: a loopback cable, OUT L+ → IN L+'), row.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)')] }];
     }
@@ -1116,12 +1158,15 @@ class Component extends DCLogic {
     const freqTxt = this.hz(parseFloat(s.set.thd.freq) || 1000);
     const outText = !outOn ? 'Output off' : seqOut ? 'Output on · ' + currentSeq.title : 'Output on · ' + freqTxt + ' · ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV';
     const T = this.topics();
-    const G = this.guides()[isMeas ? sel : sel === 'analyzer' ? 'analyzer' : 'signal'];
+    const G = this.guides(s.set.path)[isMeas ? sel : sel === 'analyzer' ? 'analyzer' : 'signal'];
     const topic = s.topic && T[s.topic] ? T[s.topic] : null;
     const thumbs = d ? this.thumbs(d) : null;
     // Filters, weighting and the gain/phase view act on the data already taken, so only the other settings wait for a run.
     const strip = (o) => { const c = Object.assign({}, o); delete c.filter; delete c.weight; delete c.view; return JSON.stringify(c); };
-    const pending = isMeas && strip(s.set[sel]) !== strip(this.defaults[sel]);
+    // The data on show was taken unbalanced, on the left channel, so a different wiring also waits for a run.
+    const W0 = this.defaults.path, Wn = s.set.path;
+    const pathChanged = (sel !== 'noise' && (Wn.out !== W0.out || Wn.chan !== W0.chan)) || Wn.in !== W0.in;
+    const pending = isMeas && (strip(s.set[sel]) !== strip(this.defaults[sel]) || pathChanged);
     const verdictOf = (id) => (R ? R[id] : null);
     const itemIds = items.map((x) => x.id);
     const status = (m) => {
@@ -1176,13 +1221,22 @@ class Component extends DCLogic {
         toggleOverlay: () => this.setState({ overlays: { trial: !s.overlays.trial } })
       });
     });
+    const Wp = s.set.path, bal = Wp.out === 'Balanced', balIn = Wp.in === 'Balanced';
+    const cn = Wp.chan === 'Right' ? 'R' : 'L', both = Wp.chan === 'Both';
+    const vdev = Math.pow(10, (isFinite(lvl) ? lvl : 0) / 20);
+    const vt = (v) => (v >= 1 ? v.toFixed(2) + ' V' : (v * 1000).toFixed(0) + ' mV');
     const checkTexts = [
-      'OUT L+ goes to your device’s input, or straight to IN L+ to check the analyzer itself.',
-      'Your device’s output goes to IN L+.',
-      'Unused inputs have 50 Ω terminators.',
+      (bal ? 'OUT ' + cn + '+ and OUT ' + cn + '− go to your device’s balanced input (XLR: + to pin 2, − to pin 3, the shells to pin 1).'
+        : 'OUT ' + cn + '+ goes to your device’s input, or straight to IN ' + cn + '+ to check the analyzer itself; OUT ' + cn + '− stays open.')
+        + (both ? ' The same on the right channel.' : ''),
+      balIn ? 'Your device’s balanced output goes to IN ' + cn + '+ and IN ' + cn + '−, with no terminator on IN ' + cn + '−.'
+        : 'Your device’s output goes to IN ' + cn + '+, with a 50 Ω terminator on IN ' + cn + '−.',
+      'Unused inputs have 50 Ω terminators; nothing but the device is connected to an output.',
       'Nothing connected to the analyzer is above ±50 V.'];
-    const seqLead = 'The sequence plays tones and a sweep on OUT L+, never above 0.0 dBV (1.00 V RMS). Check the hookup first:';
-    const benchLead = 'The analyzer will play ' + freqTxt + ' at ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV on ' + (s.set.thd.chan === 'L' ? 'OUT L+' : s.set.thd.chan === 'R' ? 'OUT R+' : 'OUT L+ and OUT R+') + '. Check the hookup first:';
+    const seqLead = 'The sequence plays tones and a sweep, never above 0.0 dBV at the device (1.00 V RMS' + (bal ? '; 0.50 V on each output leg' : '') + '). Check the hookup first:';
+    const benchLead = 'The analyzer will play ' + freqTxt + ' at ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV at the device: '
+      + (bal ? vt(vdev) + ' across OUT ' + cn + '+ and OUT ' + cn + '−, ' + vt(vdev / 2) + ' on each' : vt(vdev) + ' on OUT ' + cn + '+')
+      + (both ? ', on both channels' : '') + '. Check the hookup first:';
     return {
       themeClass: theme === 'light' ? 'theme light' : 'theme',
       isDark: theme !== 'light', isLight: theme === 'light',
@@ -1209,7 +1263,7 @@ class Component extends DCLogic {
       onRun: () => this.onRun(),
       hwNodes: [
         { id: 'analyzer', title: 'Analyzer', sub: 'QA403 1234_ABCD · USB · 48 kHz', icon: 'M4 6.5h16v11H4zM7 17.5v2M17 17.5v2M8 10h3M8 13h6' },
-        { id: 'signal', title: 'Signal path', sub: 'OUT L+ → device → IN L+', icon: 'M3 12h4M17 12h4M7 8h10v8H7z' }
+        { id: 'signal', title: 'Signal path', sub: (bal ? 'OUT ' + cn + '±' : 'OUT ' + cn + '+') + ' → device → ' + (balIn ? 'IN ' + cn + '±' : 'IN ' + cn + '+') + (bal || balIn ? ' · balanced' : ''), icon: 'M3 12h4M17 12h4M7 8h10v8H7z' }
       ].map((h) => ({ ...h, current: sel === h.id, pick: () => this.setState({ sel: h.id, topic: null, cur: null }), bg: sel === h.id ? 'var(--accent-weak)' : 'transparent',
         fg: sel === h.id ? 'var(--text)' : 'var(--text-2)', iconColor: sel === h.id ? 'var(--accent)' : 'var(--text-3)' })),
       checkHint: isSeq ? 'Ticked ones run' : 'Tick for Sequence',
@@ -1300,8 +1354,9 @@ class Component extends DCLogic {
         'Film strip: every run, kept. Open one, or overlay it to compare.'].map((t, i) => ({ n: String(i + 1), text: t })),
       statusText: seqRunning ? 'Sequence · ' + (s.seq.step + 1) + ' of ' + items.length + ' · ' + currentSeq.title : seqDone && isSeq ? 'Sequence finished · ' + passCount + ' of ' + items.length + ' passed' : s.running ? 'Measuring · live' : 'Ready',
       statusDot: seqRunning || s.running ? 'var(--accent)' : 'var(--ok)', statusDotClass: seqRunning || s.running ? 'pulse' : '',
-      statusInput: sel === 'tvl' ? 'Input range follows the level' : 'Input ' + (rangeNow === '0' ? '0' : '+' + rangeNow) + ' dBV · attenuator ' + (parseInt(rangeNow, 10) >= 24 ? 'in' : 'out'),
-      statusOutput: sel === 'noise' ? 'Output not used' : 'Output range picked automatically',
+      statusInput: (sel === 'tvl' ? 'Input range follows the level' : 'Input ' + (rangeNow === '0' ? '0' : '+' + rangeNow) + ' dBV · attenuator ' + (parseInt(rangeNow, 10) >= 24 ? 'in' : 'out'))
+        + ' · ' + (balIn ? 'balanced' : 'unbalanced'),
+      statusOutput: sel === 'noise' ? 'Output not used' : 'Output ' + (bal ? 'balanced' : 'unbalanced') + ' · range automatic',
       hasToast: !!s.toast, toast: s.toast,
       sheet: s.sheet, sheetLead: s.sheetFor === 'sequence' ? seqLead : benchLead,
       sheetChecks: checkTexts.map((t, i) => ({ id: 'v2-hook-' + i, text: t, checked: s.checks[i],
