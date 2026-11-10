@@ -771,6 +771,69 @@ def _group_delay(f, phase_deg) -> list:
 
 
 PASSBAND = (100.0, 10000.0)        # the band whose median gain the corners are read against
+IR_PRE_MS, IR_POST_MS = 0.5, 10.0  # the impulse and step responses shown: from just before time 0 to 10 ms after
+IR_POINTS = 2000
+CSD_MS, CSD_SLICES, CSD_END_MS = 2.0, 24, 8.0   # the waterfall: 24 slices starting 0 to 2 ms in, each to 8 ms
+CSD_COLS, CSD_FMIN = 160, 300.0
+IR_EDGE = 0.15                     # the impulse and step views roll off as a Gaussian, -3 dB at 0.15 x the rate (as the
+                                   # square wave's stimulus does): a flat device's step doesn't overshoot
+
+
+def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None) -> Tuple[dict, dict, dict]:
+    """From an impulse response (time 0 at index 0): (the impulse and step responses around time 0, their readings,
+    the cumulative spectral decay, from h_full if given: the whole band). The impulse is scaled to its peak, the step
+    to its settled value (its median from 1 to 3 ms: the sweep's low end makes it sag slowly after that)."""
+    pre, post = int(IR_PRE_MS / 1000 * fs), int(IR_POST_MS / 1000 * fs)
+    seg = np.concatenate([h[-pre:], h[:post]])
+    t0 = -pre / fs
+    step = np.cumsum(seg)
+    a, b = pre + int(0.001 * fs), pre + int(0.003 * fs)
+    settled = float(np.median(step[a:b])) if b > a else float(step[-1])
+    pk = int(np.argmax(np.abs(seg)))
+    read = {"peakMs": num((pk - pre) / fs * 1000, 4)}
+    if settled != 0:
+        st = step / settled
+
+        def first_up(level):
+            """The fractional index where st first rises through `level`."""
+            i = np.flatnonzero(st[:a] >= level)
+            if not i.size or i[0] == 0:
+                return None
+            j = int(i[0])
+            return j - 1 + (level - st[j - 1]) / (st[j] - st[j - 1])
+        t10, t90 = first_up(0.1), first_up(0.9)
+        if t10 is not None and t90 is not None:
+            read["stepRiseUs"] = num((t90 - t10) / fs * 1e6, 2)
+        read["stepOvershootPct"] = num(max(0.0, float(st[:b].max()) - 1.0) * 100, 2)
+        dev = st[pre:a] - 1.0
+        k0 = int(np.argmax(st[pre:a])) if a > pre else 0
+        d = dev[k0:]
+        z = np.flatnonzero(d[:-1] * d[1:] < 0)
+        zc = z + d[z] / (d[z] - d[z + 1])                       # fractional zero crossings
+        if zc.size >= 2 and float(np.max(np.abs(d))) > 0.01:
+            read["ringKhz"] = num(1.0 / (2 * float(np.mean(np.diff(zc))) / fs) / 1000, 3)
+    peak = float(np.max(np.abs(seg))) or 1.0
+    every = max(1, len(seg) // IR_POINTS)
+    views = {"t0Ms": t0 * 1000, "dtMs": every / fs * 1000, "h": [num(v, 5) for v in (seg / peak)[::every]],
+             "step": [num(v, 5) for v in (step / (settled or 1.0))[::every]]}
+    h = h if h_full is None else h_full
+    end = int(CSD_END_MS / 1000 * fs)
+    nfft = 1 << int(math.ceil(math.log2(4 * end)))
+    fcol = np.geomspace(max(CSD_FMIN, 2 * fs / end), 0.45 * fs, CSD_COLS)
+    freqs = np.fft.rfftfreq(nfft, 1 / fs)
+    idx = np.clip(np.searchsorted(freqs, fcol), 0, len(freqs) - 1)
+    slices, ref = [], None
+    for k in range(CSD_SLICES):
+        start = int(round(k * CSD_MS / CSD_SLICES / 1000 * fs))
+        x = h[start:end].copy()
+        tail = max(1, len(x) // 5)
+        x[-tail:] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(tail) / tail)
+        mag = np.abs(np.fft.rfft(x, nfft))[idx]
+        if ref is None:
+            ref = float(mag.max()) or 1.0
+        slices.append([num(20 * math.log10(max(v / ref, 1e-12)), 2) for v in mag])
+    csd = {"times": [num(k * CSD_MS / CSD_SLICES, 4) for k in range(CSD_SLICES)], "f": [num(v, 2) for v in fcol], "db": slices}
+    return views, read, csd
 
 
 def corners(f, gain, against: str = "Passband median") -> dict:
@@ -807,6 +870,22 @@ def corners(f, gain, against: str = "Passband median") -> dict:
         return abs(v - ref) > 1.0
     out.update(lo3=walk(low3, -1), hi3=walk(low3, +1), lo1=walk(off1, -1), hi1=walk(off1, +1))
     return out
+
+
+def _analyse_fr_ir(raw: Raw, played: str) -> Tuple[dict, dict, dict]:
+    """The log sweep's impulse response, step response and waterfall, per channel that played."""
+    meta, fs = raw.meta, raw.fs
+    stim = raw.arrays["stim"].astype(float)
+    sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
+    ir, reads, csd = {}, {}, {}
+    for c in "LR":
+        if c not in played:
+            continue
+        y = raw.arrays[c].astype(float)
+        h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=IR_EDGE * fs)
+        full = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep)
+        ir[c], reads[c], csd[c] = ir_views(h, fs, full)
+    return ir, reads, csd
 
 
 def analyse_fr(raw: Raw, s: dict) -> dict:
@@ -876,6 +955,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],
                         "gain": [round(float(v) - (r1 if g["norm"] == "1 kHz" else 0.0), 5) for v in rel["gain"]],
                         "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in _group_delay(rel["f"], rel["phase"])]}
+    stepFloor = None
+    if not stepped:
+        ir, reads, csd = _analyse_fr_ir(raw, played)
+        graph["ir"], graph["csd"] = ir, csd
+        for c, r in reads.items():
+            chans[c].update(r)
+        # what a perfectly flat device would read through the same band and roll-off: the floor for the step's rise
+        stim = raw.arrays["stim"].astype(float)
+        ideal = M.impulse_response(stim, np.roll(stim, int(round(loop_delay(raw) or 0.0))), fs, round(loop_delay(raw) or 0.0),
+                                   gauss_f3=IR_EDGE * fs)
+        stepFloor = ir_views(ideal, fs)[1].get("stepRiseUs")
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in played if chans[c]["flatMin"] is not None]
     gains = [chans[c]["gain1k"] for c in played if chans[c]["gain1k"] is not None]     # already gains, against the generator
     delays = [chans[c]["fittedDelayFrames"] for c in played if chans[c]["fittedDelayFrames"] is not None]
@@ -886,6 +976,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
             "match": match, "graph": graph, "smoothing": g["smooth"] if not stepped else None,
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
+            "stepRiseFloorUs": stepFloor if not stepped else None,
             "summary": "Flat within ±" + (f"{max(devs):.3f}" if devs else "—") + " dB, 20 Hz – 20 kHz",
             "checks": checks}
 

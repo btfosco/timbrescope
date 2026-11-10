@@ -59,6 +59,7 @@ def main() -> int:
     ap.add_argument("--amp", action="store_true", help="a simulated 20 dB amplifier into 8 ohms, levels set in watts out")
     ap.add_argument("--hidden", action="store_true", help="keep the window off screen")
     ap.add_argument("--topic", default="", help="open this help topic in the guide (for example hb_trouble)")
+    ap.add_argument("--set", default="", help="settings to patch first, as JSON: '{\"fr\": {\"view\": \"Waterfall\"}}'")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -95,6 +96,9 @@ def main() -> int:
             stage.load_ohm = 8.0
             ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
     ctl.patch_settings({"session": {"operator": "Claude"}})
+    if a.set:
+        import json as _json
+        ctl.patch_settings(_json.loads(a.set))
     window = webview.create_window("QA403", srv.url + "/", width=a.width, height=a.height, hidden=a.hidden)
     if a.hidden:
         from app.__main__ import _keep_running_hidden

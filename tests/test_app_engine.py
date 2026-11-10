@@ -163,3 +163,28 @@ def test_the_waveform_is_triggered_and_the_residual_is_the_distortion():
     fund = 10 ** (r["channels"]["L"]["fundamental"] / 20)
     assert w["residualRms"]["L"] == pytest.approx(thdn * fund, rel=0.05)    # the residual is the THD+N, in volts
     assert max(abs(v) for v in w["rL"]) < 0.05 * peak
+
+
+def test_impulse_step_and_waterfall_from_the_log_sweep():
+    import numpy as np
+    from app import engine as E
+    from app import settings as ST
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    raw = E.acquire_fr(E.Ctx(qa, s))
+    r = E.analyse_fr(raw, s)
+    L = r["channels"]["L"]
+    assert L["stepOvershootPct"] < 0.5 and L["stepRiseUs"] == pytest.approx(r["stepRiseFloorUs"], rel=0.05)
+    assert len(r["graph"]["csd"]["L"]["db"]) == E.CSD_SLICES
+    # a lightly damped 4 kHz resonance put into the recording rings at its damped frequency
+    y = raw.arrays["L"].astype(float)
+    f = np.fft.rfftfreq(len(y), 1 / 48000)
+    f0, z = 4000.0, 0.2
+    raw.arrays["L"] = np.fft.irfft(np.fft.rfft(y) * f0 ** 2 / (f0 ** 2 - f ** 2 + 2j * z * f0 * f), len(y)).astype(np.float32)
+    L = E.analyse_fr(raw, s)["channels"]["L"]
+    assert L["ringKhz"] == pytest.approx(f0 * np.sqrt(1 - z * z) / 1000, rel=0.02) and L["stepOvershootPct"] > 30

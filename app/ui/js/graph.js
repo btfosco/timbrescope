@@ -177,6 +177,61 @@
     return M;
   }
 
+  // The log sweep's impulse or step response: time from just before 0, scaled to its peak (impulse) or settled value (step)
+  function irModel(res, S) {
+    const g = res.graph.ir || {}, key = S.view === 'Step' ? 'step' : 'h';
+    const chans = ['L', 'R'].filter((c) => g[c]);
+    if (!chans.length) return null;
+    const d0 = g[chans[0]], n = d0[key].length, tOf = (i) => d0.t0Ms + i * d0.dtMs;
+    const span = S.view === 'Step' ? 3 : 1.5;                     // ms shown: the interesting part
+    const last = Math.min(n - 1, Math.round((span - d0.t0Ms) / d0.dtMs));
+    const vals = [];
+    chans.forEach((c) => { for (let i = 0; i <= last; i++) vals.push(g[c][key][i]); });
+    const M = { kind: 'ir', x: linAxis(tOf(0), tOf(last), niceStep(tOf(last) - tOf(0), 8)), y: fitAxis(vals, 0.2, { fmt: sgFmt }), xUnit: 'ms', yUnit: S.view === 'Step' ? '× settled' : '× peak', series: [], markers: [] };
+    if (S.view === 'Step') M.series.push({ type: 'line', pts: [[tOf(0), 1], [tOf(last), 1]], color: '--text-3', width: 1, dash: [4, 4] });
+    chans.slice().reverse().forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: g[c][key].slice(0, last + 1).map((v, i) => [tOf(i), v]), color: chColor(c), width: 1.7 }); });
+    M.cursor = (t) => {
+      const i = Math.max(0, Math.min(last, Math.round((M.x.inv(t) - d0.t0Ms) / d0.dtMs)));
+      const parts = [{ t: m(tOf(i), 3) + ' ms', head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(g[c][key][i], 3), color: chColor(c) }); });
+      return { x: tOf(i), parts };
+    };
+    const C = res.channels;
+    M.title = S.view === 'Step' ? 'Step response' : 'Impulse response';
+    M.hint = 'from the log sweep · the analyzer’s own delay removed';
+    M.chip = 'Through a Gaussian roll-off at ' + QA.hzShort(0.15 * res.fs) + ' (a flat device: ' + m(res.stepRiseFloorUs, 1) + ' µs rise, no overshoot) · ' + chans.map((c) => c + ' over ' + m(C[c].stepOvershootPct, 1) + ' %').join(', ');
+    return M;
+  }
+
+  // The waterfall: each slice is the spectrum of what is left of the impulse response from a later start, drawn
+  // lower the later it starts, so a frequency that rings stands out as a ridge.
+  function csdModel(res) {
+    const g = res.graph.csd || {};
+    const c = chOn('L') && g.L ? 'L' : g.R ? 'R' : g.L ? 'L' : null;
+    if (!c) return null;
+    const d = g[c], k = d.db.length, drop = 2.5;                  // dB lower per slice
+    const vals = [];
+    d.db.forEach((row, j) => row.forEach((v) => { if (ok(v)) vals.push(v - j * drop); }));
+    const top = 5, bot = Math.max(-100, Math.min.apply(null, vals));
+    const M = { kind: 'csd', x: logAxis(d.f[0], d.f[d.f.length - 1]), y: linAxis(Math.floor(bot / 10) * 10, top, 10, sgFmt), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
+    for (let j = k - 1; j >= 0; j--) {
+      const fade = 0.25 + 0.75 * (1 - j / k);
+      M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, ok(d.db[j][i]) ? d.db[j][i] - j * drop : null]), color: chColor(c), width: j === 0 ? 1.8 : 1, alpha: fade });
+    }
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let i = 0;
+      d.f.forEach((f, q) => { if (Math.abs(Math.log(f / fx)) < Math.abs(Math.log(d.f[i] / fx))) i = q; });
+      const parts = [{ t: QA.hz(d.f[i]), head: true }];
+      [0, Math.floor(k / 4), Math.floor(k / 2), k - 1].forEach((j) => parts.push({ t: m(d.times[j], 2) + ' ms: ' + m(d.db[j][i], 1) + ' dB', color: chColor(c) }));
+      return { x: d.f[i], parts };
+    };
+    M.title = 'Waterfall';
+    M.hint = 'dB against the first slice · each later slice ' + drop + ' dB lower · ' + (c === 'L' ? 'left' : 'right') + ' channel';
+    M.chip = k + ' slices, starting 0 to ' + m(d.times[k - 1], 1) + ' ms after the impulse · a ridge that lasts is a resonance';
+    return M;
+  }
+
   function frModel(res, S, ovs, page) {
     const g = res.graph;
     const rel = S.ref === 'Right input' && !!g.rel;
@@ -493,6 +548,8 @@
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
     if ((page === 'thd' || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, page === 'thd' && S.view === 'Residual');
     if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
+    if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
+    if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr') return frModel(res, S, ovs, page);
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
@@ -543,6 +600,7 @@
     ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
     M.series.forEach((s) => {
       ctx.strokeStyle = css(s.color);
+      ctx.globalAlpha = s.alpha === undefined ? 1 : s.alpha;
       ctx.lineWidth = s.width || 1;
       ctx.setLineDash(s.dash || []);
       ctx.lineJoin = 'round';
@@ -712,7 +770,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay']);
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Impulse', 'Step', 'Waterfall']);
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';

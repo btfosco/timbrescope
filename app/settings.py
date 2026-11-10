@@ -176,8 +176,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
         "norm": E("analysis", "1 kHz", "Gain", ("1 kHz", "Absolute"), "fr_norm", relevant=lambda g: g["view"] == "Gain"),
         "bwRef": E("analysis", "Passband median", "Corners against", ("Passband median", "1 kHz"), "fr_corners"),
-        "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay", relevant=lambda g: g["view"] != "Gain"),
-        "view": E("view", "Gain", "Show", ("Gain", "Phase", "Group delay"), "fr_view"),
+        "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay",
+                   relevant=cond('view in ("Phase", "Group delay")', lambda g: g["view"] in ("Phase", "Group delay"))),
+        "view": E("view", "Gain", "Show", ("Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall"), "fr_view"),
     },
     "noise": {
         "range": E("run", 0, "Input range", ("Auto",) + RANGES, "range", "dBV"),

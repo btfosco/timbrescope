@@ -369,6 +369,36 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), removed, fitted, gated is not None)
 
 
+def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_frames: float,
+                     sweep: Optional[Tuple[float, float, float]] = None, taper: float = 0.1,
+                     gauss_f3: Optional[float] = None) -> np.ndarray:
+    """The impulse response by deconvolution, as frequency_response finds it: the analyzer's own delay taken out (time 0
+    at index 0, negative times wrapped to the end), the sweep's harmonic echoes gated out when it is long enough, and
+    the top `taper` of the swept band rolled off with a raised cosine, so the band's own hard edge doesn't ring.
+    gauss_f3 also rolls it off as a Gaussian, -3 dB there, as a scope's bandwidth would: then a flat device's step
+    response doesn't overshoot at all, and only the device's own ringing shows."""
+    stimulus = np.asarray(stimulus, dtype=float)
+    response = np.asarray(response, dtype=float)
+    n = len(stimulus)
+    X, Y = np.fft.rfft(stimulus), np.fft.rfft(response - response.mean())
+    f = np.fft.rfftfreq(n, 1 / fs)
+    strong = np.abs(X) > np.abs(X).max() * 1e-3
+    H = np.where(strong, Y / np.where(strong, X, 1), 0)
+    if sweep is not None:
+        gated = _gate_harmonics(H, n, fs, *sweep)
+        if gated is not None:
+            H = np.where(strong, gated, 0)
+    H = H * np.exp(2j * np.pi * f * float(delay_frames) / fs)
+    if strong.any() and taper > 0:
+        top = float(f[strong].max())
+        a = top * (1 - taper)
+        roll = np.where(f <= a, 1.0, np.where(f >= top, 0.0, 0.5 + 0.5 * np.cos(np.pi * (f - a) / max(top - a, 1e-9))))
+        H = H * roll
+    if gauss_f3:
+        H = H * np.exp(-(np.log(2) / 2) * (f / gauss_f3) ** 2)
+    return np.fft.irfft(H, n)
+
+
 def _gate_harmonics(H: np.ndarray, n: int, fs: int, f1: float, f2: float, length: float) -> Optional[np.ndarray]:
     """Gate the impulse response around its peak to drop an exponential sweep's harmonic echoes, which land before it
     (order k at length*ln(k)/ln(f2/f1) frames earlier, wrapped round to the end): keep from half-way to the H2 echo

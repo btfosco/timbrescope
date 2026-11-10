@@ -417,7 +417,8 @@
   "fr_view": {
    "title": "Gain, phase and group delay",
    "paras": [
-    "Gain: how much of each frequency comes through, in dB. Phase: how far each frequency is shifted, in degrees. Group delay: how late each frequency arrives, from the slope of the phase; flat means everything arrives together. The analyzer’s AC-coupled inputs show as about 0.1 ms of extra delay at 20 Hz, 0.26 ms at 10 Hz."
+    "Gain: how much of each frequency comes through, in dB. Phase: how far each frequency is shifted, in degrees. Group delay: how late each frequency arrives, from the slope of the phase; flat means everything arrives together. The analyzer’s AC-coupled inputs show as about 0.1 ms of extra delay at 20 Hz, 0.26 ms at 10 Hz.",
+    "Impulse, Step and Waterfall are worked out from the log sweep (not the stepped method): the device’s response in time, and how each frequency dies away."
    ]
   },
   "fr_norm": {
@@ -1194,6 +1195,27 @@
    "title": "The crosstalk graph",
    "paras": [
     "L→R (blue) and R→L (orange) against frequency, with the floor under each dotted: a point that reaches its floor is the analyzer’s limit, not the device’s. A larger FFT per step lowers the floor."
+   ]
+  },
+  "fr_step": {
+   "title": "Step response",
+   "paras": [
+    "The response to a step, worked out from the log sweep: how fast it rises (10 to 90 %), how far it overshoots, and the frequency it rings at. The same things a square wave’s edge shows, from the response you already measured.",
+    "It is shown through a smooth roll-off, −3 dB at 0.15 × the sample rate, so a perfectly flat device reads no overshoot and the rise time shown beside it: anything more is the device’s own. At 48 kHz that limits it to about 50 µs; 192 kHz shows an output transformer’s ringing."
+   ]
+  },
+  "plot_ir": {
+   "title": "Impulse and step responses",
+   "paras": [
+    "The impulse response is how the device answers a click: a clean device gives one narrow peak; ringing is a tail of oscillation after it. The step response is its running sum: how the device answers a sudden change of level.",
+    "Both come from the log sweep by deconvolution, the analyzer’s own delay taken out, through a smooth roll-off at 0.15 × the rate."
+   ]
+  },
+  "plot_csd": {
+   "title": "The waterfall",
+   "paras": [
+    "Cumulative spectral decay: the first slice is the device’s whole response; each later one is the spectrum of what is left of its impulse response from a little later on, drawn a little lower. A flat device dies away evenly at every frequency; a resonance (an output transformer’s, a speaker’s) stands out as a ridge that lasts.",
+    "Only the frequencies above a few hundred hertz are shown: below that the slices are too short to tell anything apart. One channel at a time: hide L to see R."
    ]
   }
  },

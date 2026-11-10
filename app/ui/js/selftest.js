@@ -200,6 +200,12 @@
         await click(`[data-set="fr.view"][data-v="${v}"]`);
         await until(v, () => QA.graph.model() && QA.graph.model().title === v);
       }
+      for (const [v, kind] of [['Impulse', 'ir'], ['Step', 'ir'], ['Waterfall', 'csd']]) {
+        await click(`#graph [data-set="fr.view"][data-v="${v}"]`);
+        await until(v, () => QA.graph.model() && QA.graph.model().kind === kind && QA.settings().fr.view === v);
+      }
+      await click('#graph [data-set="fr.view"][data-v="Gain"]');
+      await until('gain again', () => QA.graph.model() && QA.graph.model().title === 'Gain');
       return r.results.summary;
     });
     await step('Frequency response, stepped', async () => {

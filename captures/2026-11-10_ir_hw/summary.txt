@@ -1,0 +1,16 @@
+
+48 kHz · Flat within ±0.015 dB, 20 Hz – 20 kHz · done
+    −3 dB, high                        beyond 20595 Hz beyond 20595 Hz
+    Step response, rise 10-90 %              50.83 µs       50.79 µs
+      a flat device's, here                  51.06 µs       51.06 µs
+    Step response, overshoot                   0.56 %         0.61 %
+    Ringing                                         —              —
+    waterfall, the loudest point of each slice (dB): 0, -27, -47, -56, -58, -57
+
+192 kHz · Flat within ±0.038 dB, 20 Hz – 20 kHz · done
+    −3 dB, high                        beyond 82378 Hz beyond 82378 Hz
+    Step response, rise 10-90 %              12.81 µs       12.80 µs
+      a flat device's, here                  12.74 µs       12.74 µs
+    Step response, overshoot                   0.58 %         0.61 %
+    Ringing                                         —              —
+    waterfall, the loudest point of each slice (dB): 0, -56, -56, -57, -57, -56

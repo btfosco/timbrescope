@@ -129,6 +129,10 @@
       };
       tiles.push(tile('Bandwidth, −3 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo3', 'hi3')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at 1 kHz' : 'passband’s median') + ' · >, <: beyond the sweep' : ''));
       tiles.push(tile('Within ±1 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo1', 'hi1')), res ? 'Where the gain first strays 1 dB, either way' : ''));
+      if (res && res.stepRiseFloorUs !== null && res.stepRiseFloorUs !== undefined) {
+        tiles.push(tile('Step response', 'fr_step', lr((c) => m(C[c].stepRiseUs, 1) + ' µs', '', (c) => 'over ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings ' + m(C[c].ringKhz, 1) + ' kHz' : '')),
+          'Rise 10–90 %; a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs here'));
+      }
       tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), '20 Hz – 20 kHz: lowest / highest, against 1 kHz', { verdict: v }));
       tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), 'Against the generator, delay removed'));
       tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 3), 'ms'), 'From the phase slope'));
