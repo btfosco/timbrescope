@@ -49,6 +49,7 @@ class FakeAnalyzer(Transport):
         self.unplug_after_chunks: Optional[int] = None
         self.stream_chunks = 0
         self._io = threading.RLock()
+        self.ping_in_streams = True
         # Status registers, as a QA403 answers them (firmware 60 is what tonebench's unit reports)
         self.status = {P.REG_FIRMWARE: 60, P.REG_USB_MV: 4850, P.REG_USB_MA: 870, P.REG_TEMPERATURE: 315,
                        P.REG_SERIAL: 0}

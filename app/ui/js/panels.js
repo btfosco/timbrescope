@@ -255,7 +255,7 @@
         panel('Input timing', 'settle', [R.sel('analyzer', 'settle', 'Wait after a range change', [{ v: 0.1, label: '0.1 s' }, { v: 0.3, label: '0.3 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }], 'settle', A.settle <= 0.1 ? 'Quick; the DC is still settling, which shows below 20 Hz.' : A.settle <= 0.3 ? 'Enough for audio-band readings.' : 'For noise readings down to a few hertz.'),
           R.txt('Burst guard', 'Into 0 dBV from +24 dBV and up: via +6 dBV, 100 ms there', 'var(--text-2)', 'burst')]),
         panel('Demo mode', 'demo', [R.seg('analyzer', 'demo', 'Simulated QA403', [{ v: false, label: 'Off' }, { v: true, label: 'On' }], 'demo', A.demo ? 'Everything runs against a simulated analyzer (a balanced stereo loopback).' : 'The real analyzer on USB.')]),
-        panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'On while connected (dark during live mode)', 'var(--text)', 'front')]),
+        panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'On while connected', 'var(--text)', 'front')]),
       ];
     },
     signal(c) {

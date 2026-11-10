@@ -1,0 +1,44 @@
+{
+ "by": "Brian, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' and 'YES. Just tell me if unplug is needed.' to testing the ping during streams",
+ "single": {
+  "seconds": 22.41,
+  "pings": 88,
+  "thdn": {
+   "L": -104.9,
+   "R": -104.73
+  },
+  "level": {
+   "L": -0.0018,
+   "R": -0.0097
+  },
+  "max_phase_step_deg": {
+   "L": 0.007179930594233497,
+   "R": 0.007192905877204225
+  },
+  "ping_in_streams_after": true
+ },
+ "live, -6 dBV 1 kHz": {
+  "seconds": 30.3,
+  "pings": 107,
+  "blocks": 348,
+  "dropped": 0,
+  "underruns": 0,
+  "max_phase_step_deg": 0.0549,
+  "thdn_range": [
+   -103.49,
+   -102.56
+  ],
+  "ping_in_streams_after": true
+ },
+ "live, silent": {
+  "seconds": 20.3,
+  "pings": 72,
+  "blocks": 231,
+  "dropped": 0,
+  "underruns": 0,
+  "max_phase_step_deg": 0.0,
+  "thdn_range": null,
+  "ping_in_streams_after": true
+ },
+ "answers_after": true
+}

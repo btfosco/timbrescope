@@ -41,9 +41,12 @@ REG_SERIAL = 0x1D                   # the serial number's hex digits: 0x1234ABCD
 STATUS_REGISTERS = frozenset({REG_FIRMWARE, REG_USB_MV, REG_USB_MA, REG_TEMPERATURE, REG_SERIAL})
 READABLE_REGISTERS = PUBLISHED_REGISTERS | STATUS_REGISTERS
 
-# What QuantAsylum's application does to keep the front panel's LINK LED lit (qa40x-rs, from its USB captures): write
-# a pattern to the scratch register about once a second and read it back. Without it LINK stays dark.
-KEEPALIVE_S = 1.0
+# What keeps the front panel's LINK LED lit (qa40x-rs, from USB captures of QuantAsylum's application): writes to the
+# scratch register, read back. Without them LINK stays dark. Once a second, as qa40x-rs does it, the LED blinked on
+# this unit (owner, 10 Nov 2026): it times out a little under a second after a write, so the ping comes every 0.25 s,
+# during acquisitions too. The status registers are read once a second.
+KEEPALIVE_S = 0.25
+TELEMETRY_S = 1.0
 
 STREAM_START, STREAM_STOP = 5, 0
 CAL_PAGE_SELECT = 0x10

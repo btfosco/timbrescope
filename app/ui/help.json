@@ -528,7 +528,7 @@
    "title": "Front-panel lights",
    "paras": [
     "Run: on while the analyzer streams. Atten: on when the input attenuator is in, +24 dBV and up.",
-    "Link: on while the app is connected. QuantAsylum’s application keeps it lit by writing a pattern to the analyzer’s scratch register about once a second and reading it back (found in qa40x-rs’s recordings of its USB traffic); this app does the same between measurements. During live mode the app leaves the analyzer alone while it streams, so Link may go dark until live mode stops."
+    "Link: on from Connect until the app lets go of the analyzer (Disconnect, quitting, or the analyzer unplugged). The analyzer lights it for a moment each time its scratch register is written, which is what QuantAsylum’s application does (found in qa40x-rs’s recordings of its USB traffic); this app writes and reads it back every quarter of a second, during measurements too, so it stays on."
    ]
   },
   "cal": {

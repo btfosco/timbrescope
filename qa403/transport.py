@@ -89,6 +89,20 @@ class Transport:
         lock = getattr(self, "_io", None)
         return lock if lock is not None else _NO_LOCK
 
+    ping_in_streams = False          # may the LINK ping run while samples are streaming?
+    last_ping = -1e9                 # time.monotonic() of the last ping, wherever it came from
+
+    def ping(self) -> bool:
+        """Write a fresh pattern to the scratch register and read it back: keeps LINK lit and proves the link. True when
+        the pattern came back."""
+        with self.io_lock():
+            self._ping_n = (getattr(self, "_ping_n", 0) + 1) & 0xFFFF
+            value = 0x51A40000 | self._ping_n
+            self.write_register(P.REG_SCRATCH, value)
+            ok = self.read_register(P.REG_SCRATCH) == value
+            self.last_ping = time.monotonic()
+            return ok
+
 
 class UsbTransport(Transport):
     """The real analyzer over libusb (Homebrew libusb plus the `libusb1` package)."""
@@ -99,6 +113,10 @@ class UsbTransport(Transport):
         self._h = None
         self._io = threading.RLock()      # one register exchange or acquisition at a time, from any thread
         self.continuous = False           # a continuous stream (live, idle tone) is open
+        # QuantAsylum's application writes the scratch register during measurements (qa40x-rs's captures), and so does
+        # this transport, to keep LINK lit. Tested on the bench 10 Nov 2026; a ping that fails during a stream turns it
+        # off for the rest of that stream.
+        self.ping_in_streams = True
 
     # -- open and close ---------------------------------------------------------------------------------------------
     def open(self) -> DeviceInfo:
@@ -251,6 +269,15 @@ class UsbTransport(Transport):
                     finished.set()
                 cv.notify_all()
 
+        pinging = [self.ping_in_streams]
+
+        def ping_if_due():
+            if pinging[0] and time.monotonic() - self.last_ping >= P.KEEPALIVE_S:
+                try:
+                    self.ping()
+                except TransferError:
+                    pinging[0] = False          # never again during this acquisition
+
         def submit(t):
             with cv:
                 inflight[0] += 1
@@ -273,17 +300,24 @@ class UsbTransport(Transport):
         try:
             self.write_register(P.REG_STREAM, P.STREAM_START)
             for i, chunk in enumerate(chunks):
-                if not free_out.acquire(timeout=5):
-                    raise TransferError(f"the analyzer stopped taking samples at chunk {i} of {len(chunks)}")
+                deadline = time.monotonic() + 5
+                while not free_out.acquire(timeout=0.05):
+                    if time.monotonic() > deadline:
+                        raise TransferError(f"the analyzer stopped taking samples at chunk {i} of {len(chunks)}")
+                    ping_if_due()
                 t_out, t_in = h.getTransfer(), h.getTransfer()
                 t_out.setBulk(P.EP_DATA_OUT, chunk, callback=done, user_data=i, timeout=TRANSFER_TIMEOUT_MS)
                 t_in.setBulk(P.EP_DATA_IN, P.CHUNK_BYTES, callback=done, user_data=i, timeout=TRANSFER_TIMEOUT_MS)
                 transfers += [t_out, t_in]
                 submit(t_out)
                 submit(t_in)
+                ping_if_due()
             frames = len(out) // P.FRAME_BYTES
-            if not finished.wait(timeout=5 + frames / 48000):
-                raise TransferError("the analyzer did not finish the acquisition")
+            deadline = time.monotonic() + 5 + frames / 48000
+            while not finished.wait(timeout=0.05):
+                if time.monotonic() > deadline:
+                    raise TransferError("the analyzer did not finish the acquisition")
+                ping_if_due()
         finally:
             for t in transfers:
                 if t.isSubmitted():

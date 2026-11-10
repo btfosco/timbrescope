@@ -325,18 +325,20 @@ def test_keepalive_writes_the_scratch_register_and_reads_status():
     assert qa.telemetry["temperatureC"] == 40.2 and qa.link_error is None
 
 
-def test_keepalive_waits_while_a_continuous_stream_is_open():
+def test_keepalive_during_a_continuous_stream():
     qa, fake = connected()
     with qa.live(block=2048) as live:
         live.next_block()
-        assert not qa.keepalive()
-    assert not fake.stream_writes                               # no register traffic while it streamed
+        assert qa.keepalive()                                   # pings while it streams, as QuantAsylum's app does
+        fake.ping_in_streams = False
+        assert not qa.keepalive()                               # unless the transport has stopped allowing it
+    assert {r for r, _ in fake.stream_writes} == {P.REG_SCRATCH}   # nothing but the scratch register meanwhile
     assert qa.keepalive()
 
 
 def test_acquisitions_keep_link_lit():
     qa, fake = connected()
-    qa._last_keepalive = -1e9
+    fake.last_ping = -1e9
     qa.record(2048)
     assert (P.REG_SCRATCH in [r for r, _ in fake.writes[-6:]])
 

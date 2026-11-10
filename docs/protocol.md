@@ -26,7 +26,7 @@ with bit 7 set and value 0, then read four bytes (big-endian) from endpoint 0x81
 
 | Register | Use | Source |
 |---|---|---|
-| 0 | scratch: write a value and read it back to check the link. QuantAsylum's application writes it about once a second (and reads the status registers): that is what keeps the LINK LED lit [R]. The driver checks the link this way at connect, retrying once for a stale answer, and keeps it up every second between acquisitions (`QA403.keepalive`). | [B][R][T] |
+| 0 | scratch: write a value and read it back to check the link. Writing it is what keeps the LINK LED lit; QuantAsylum's application does it about once a second [R]. On this unit the LED goes out a little under a second after a write, so at 1 Hz it blinks [T]: the driver writes and reads it back every 0.25 s from connect to close, during acquisitions and live streams too (`QA403.keepalive`, `transport.ping`), and checks the link this way at connect, retrying once for a stale answer. | [B][R][T] |
 | 5 | input range: the index of 0, 6, 12 … 42 dBV; 24 dBV and up put the attenuator in (Atten LED) | [P][B][T] |
 | 6 | output range: 0, 1, 2, 3 = −12, −2, +8, +18 dBV | [P][B] |
 | 8 | streaming: 5 starts it (and lights the RUN LED), 0 stops it | [P][B] |
@@ -132,9 +132,12 @@ There is no mode to set: the hardware is differential on both sides. Sources: **
   drains both IN endpoints (sample data, a stale register answer) before the link check [TB][R].
 - **Register traffic during an acquisition:** [TB] saw register traffic while sample transfers were in flight hang a
   transfer until a power cycle; [R] traced its own such failure to undrained cancelled transfers, and says
-  QuantAsylum's application does write register 0 during measurements. Here one lock serialises every register
-  exchange and acquisition, and the keepalive skips while a continuous (live) stream is open, so LINK can go dark during
-  live mode.
+  QuantAsylum's application does write register 0 during measurements. Tested here (`scripts/link_checks.py`,
+  `captures/2026-11-10_link_checks*`): pinging register 0 every 0.25 s through a 22 s single acquisition and 50 s of
+  live streaming, at 48 and 192 kHz, lost no sample (largest phase step of a 1 kHz tone 0.0001 deg at 48 kHz; at
+  192 kHz 0.0072 deg, one clock re-lock step, where a lost sample is 1.88 deg), dropped no block, had no underrun, and
+  the analyzer answered afterwards [T]. Only register 0 is touched during streaming; one lock serialises register
+  exchanges, and a ping that fails during a stream stops the pinging until the stream ends.
 - **Third harmonic:** about 3 dB lower through this path than through QuantAsylum's application (−124.5 against
   −121.6 dBc). Our THD arithmetic reproduces the application's to 0.1 dB on the application's own samples, so the
   difference is in the signal; the cause is not known [T].

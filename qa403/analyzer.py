@@ -13,9 +13,9 @@
   produces a burst on both inputs about a second later (docs/protocol.md);
 - after a sample-rate change the converters' clock takes up to ~40 s to settle, and THD+N reads high until it has:
   acquisitions wait out relock_s (clock_settling, wait_for_clock);
-- the LINK LED is kept lit as QuantAsylum's application keeps it: the scratch register written and read back about
-  once a second (keepalive), never while a continuous stream is open. The keepalive also reads the status registers
-  (USB supply and current, temperature).
+- the LINK LED is kept lit as QuantAsylum's application keeps it: the scratch register written and read back every
+  0.25 s (keepalive), during acquisitions and live streams too; the status registers (USB supply and current,
+  temperature) once a second.
 
 Nothing here knows about high voltage: the +/-50 V rule and the HVIF jig stay manual."""
 from __future__ import annotations
@@ -100,7 +100,7 @@ class QA403:
         self.telemetry: Optional[dict] = None
         self.link_error: Optional[str] = None
         self._pattern = 0
-        self._last_keepalive = -1e9
+        self._last_telemetry = -1e9
         self._ka_thread: Optional[threading.Thread] = None
         self._ka_stop = threading.Event()
 
@@ -147,7 +147,7 @@ class QA403:
             self.transport.write_register(P.REG_SCRATCH, pattern)
             got = self.transport.read_register(P.REG_SCRATCH)
             if got == pattern:
-                self._last_keepalive = time.monotonic()
+                self.transport.last_ping = time.monotonic()
                 return
         raise TransferError(f"the analyzer answered {got:#010x} for {pattern:#010x} on its scratch register: unplug it, "
                             "plug it back in and connect again")
@@ -177,23 +177,23 @@ class QA403:
                           "temperatureC": round(deci_c / 10.0, 1), "at": time.time()}
 
     def keepalive(self) -> bool:
-        """One keepalive, as QuantAsylum's application does about once a second (it is what keeps the LINK LED lit):
-        write a pattern to the scratch register, read it back, read the status registers. Skipped, returning False,
-        while a continuous stream is open: register traffic waits for it (checked and done under the transport's
-        lock, so a stream can't start in between)."""
+        """One keepalive: the LINK ping (the scratch register written and read back, transport.ping) and, once a second,
+        the status registers. It runs during a continuous stream too when the transport allows it (ping_in_streams),
+        as QuantAsylum's application pings during measurements; otherwise it is skipped there, returning False."""
         with self.transport.io_lock():
-            if not self.connected or self.transport.is_streaming():
+            if not self.connected:
                 return False
-            pattern = self._next_pattern()
-            self.transport.write_register(P.REG_SCRATCH, pattern)
-            ok = self.transport.read_register(P.REG_SCRATCH) == pattern
-            self._last_keepalive = time.monotonic()
+            if self.transport.is_streaming() and not self.transport.ping_in_streams:
+                return False
+            ok = self.transport.ping()
             self.link_error = None if ok else "the analyzer's scratch register read back wrong"
-            self._read_telemetry()
+            if time.monotonic() - self._last_telemetry >= P.TELEMETRY_S:
+                self._read_telemetry()
+                self._last_telemetry = time.monotonic()
         return True
 
     def keepalive_if_due(self) -> None:
-        if self.connected and time.monotonic() - self._last_keepalive >= P.KEEPALIVE_S:
+        if self.connected and time.monotonic() - self.transport.last_ping >= P.KEEPALIVE_S:
             try:
                 self.keepalive()
             except Unplugged:
@@ -202,11 +202,11 @@ class QA403:
                 pass
 
     def _keepalive_loop(self) -> None:
-        period = max(0.2, float(self.keepalive_s or P.KEEPALIVE_S))
-        while not self._ka_stop.wait(min(0.25, period / 4)):
+        period = max(0.05, float(self.keepalive_s or P.KEEPALIVE_S))
+        while not self._ka_stop.wait(min(0.05, period / 4)):
             if not self.connected:
                 return
-            if time.monotonic() - self._last_keepalive < period:
+            if time.monotonic() - self.transport.last_ping < period:
                 continue
             try:
                 self.keepalive()
@@ -220,6 +220,8 @@ class QA403:
                 return
             except QA403Error as e:
                 self.link_error = str(e)
+                if self.transport.is_streaming():
+                    self.transport.ping_in_streams = False      # a ping failed during a stream: stop pinging in them
 
     def _stop_keepalive(self) -> None:
         t, self._ka_thread = self._ka_thread, None
