@@ -3,6 +3,7 @@ import pytest
 
 from qa403 import QA403, AboveCeiling, NotArmed
 from qa403 import sweep as S
+from qa403 import protocol as P
 from qa403.fake import FakeAnalyzer
 
 
@@ -90,3 +91,48 @@ def test_sweeps_refuse_to_start_above_the_ceiling_or_unarmed():
     qa.disarm()
     with pytest.raises(NotArmed):
         S.frequency_sweep(qa, [1000.0], -20.0)
+
+
+class DriftingFake(FakeAnalyzer):
+    """A device whose gain settles after each new tone: +0.21, +0.054, +0.014, +0.003 dB ... on successive
+    acquisitions of the same step, like a stage whose coupling capacitors are still charging."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.since_new_tone = 0
+        self.last_out = None
+
+    def stream(self, out: bytes) -> bytes:
+        data = super().stream(out)
+        self.since_new_tone = self.since_new_tone + 1 if out == self.last_out else 1
+        self.last_out = out
+        g = 1 + 0.1 * 0.25 ** self.since_new_tone
+        raw_l, raw_r = P.deinterleave_in(data)
+        return P.interleave_in(np.round(raw_l * g), np.round(raw_r * g))
+
+
+def test_settling_measures_again_until_two_readings_agree():
+    fake = DriftingFake(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+    qa = QA403(fake, settle_s=0.0, via6_s=0.0)
+    qa.connect()
+    qa.arm(0.0)
+    once = S.frequency_sweep(qa, [1000.0], -10.0, delay_frames=fake.latency)
+    assert once.steps[0].tries == 1 and once.steps[0].settled is None
+    assert once.steps[0].readings["L"].gain_db == pytest.approx(0.21, abs=0.01)       # caught mid-drift
+    res = S.frequency_sweep(qa, [1000.0, 2000.0], -10.0, channels="LR", delay_frames=fake.latency, settle_db=0.02)
+    for st in res.steps:
+        assert st.settled and st.tries == 4                     # 0.21 -> 0.054 -> 0.014 -> 0.003 dB: the last pair agrees
+        assert st.readings["L"].gain_db == pytest.approx(0.0, abs=0.006)
+    assert res.unsettled == []
+
+
+def test_a_step_that_never_settles_is_flagged():
+    fake = DriftingFake()
+    qa = QA403(fake, settle_s=0.0, via6_s=0.0)
+    qa.connect()
+    qa.arm(0.0)
+    res = S.level_sweep(qa, [-20.0, -10.0], 1000.0, settle_db=1e-6, settle_tries=3)
+    assert [st.tries for st in res.steps] == [3, 3]
+    assert res.unsettled == [0, 1] and res.stopped is None
+    with pytest.raises(ValueError):
+        S.level_sweep(qa, [-20.0], 1000.0, settle_db=0.1, settle_tries=1)

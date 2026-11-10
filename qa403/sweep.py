@@ -81,6 +81,8 @@ class Step:
     readings: Dict[str, Reading]     # by input, "L" and/or "R"
     overloaded: bool = False
     retried: bool = False            # an overload moved the input up a range and the step was measured again
+    tries: int = 1                   # acquisitions the step took once the range was right (settling repeats them)
+    settled: Optional[bool] = None   # with settling asked for: whether two readings in a row agreed; else None
 
 
 @dataclass
@@ -102,6 +104,11 @@ class SweepResult:
     def x(self) -> np.ndarray:
         return np.array([s.freq_hz if self.variable == "frequency" else s.level_dbv for s in self.steps])
 
+    @property
+    def unsettled(self) -> List[int]:
+        """Indexes of the steps that asked to settle and didn't."""
+        return [i for i, s in enumerate(self.steps) if s.settled is False]
+
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -121,6 +128,11 @@ def phase_against_generator(x: np.ndarray, freq_hz: float, fs: int, block_start:
     return (deg + 180.0) % 360.0 - 180.0
 
 
+def _fundamentals(rec, channels: str) -> List[float]:
+    """Each measured input's fundamental, dBV: what settling compares from one acquisition to the next."""
+    return [analyse_tone(rec.left if c == "L" else rec.right, rec.fs, rec.tone_hz).fundamental_dbv for c in channels]
+
+
 def _check_plan(qa, levels: Iterable[float]) -> None:
     if qa.ceiling_dbv is None:
         raise NotArmed("arm the output after the hookup check before a sweep")
@@ -132,9 +144,12 @@ def _check_plan(qa, levels: Iterable[float]) -> None:
 
 def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: int, channels: str,
            input_range, gain_guess_db: float, dwell_s: float, lo: float, hi: float, window_name: str,
-           weighting: str, delay_frames: Optional[float], stop_thdn_db: Optional[float]) -> SweepResult:
+           weighting: str, delay_frames: Optional[float], stop_thdn_db: Optional[float],
+           settle_db: Optional[float] = None, settle_tries: int = 5) -> SweepResult:
     if channels not in ("L", "R", "LR"):
         raise ValueError("channels is 'L', 'R' or 'LR'")
+    if settle_db is not None and (settle_db <= 0 or settle_tries < 2):
+        raise ValueError("settling needs a positive tolerance and at least two tries")
     _check_plan(qa, [lvl for _, _, lvl in plan])
     delay = LOOPBACK_DELAY_FRAMES.get(qa.sample_rate) if delay_frames is None else delay_frames
     auto = input_range == "auto"
@@ -155,6 +170,22 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
             rec = qa.record(n, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
             retried = True
+        tries, settled = 1, None
+        if settle_db is not None and not rec.overloaded:
+            # Settling, as the APx500 does it: measure again until two readings in a row agree on every measured
+            # input's fundamental within settle_db, up to settle_tries acquisitions; keep the last one.
+            settled = False
+            before = _fundamentals(rec, channels)
+            while tries < settle_tries:
+                rec = qa.record(n, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
+                tries += 1
+                if rec.overloaded:
+                    break
+                now = _fundamentals(rec, channels)
+                if all(abs(a - b) <= settle_db for a, b in zip(before, now)):
+                    settled = True
+                    break
+                before = now
         readings = {}
         for c in channels:
             x = rec.left if c == "L" else rec.right
@@ -163,7 +194,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                   phase_against_generator(x, rec.tone_hz, rec.fs, rec.block_start, delay),
                                   t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
-                          readings, rec.overloaded, retried))
+                          readings, rec.overloaded, retried, tries, settled))
         expected = max(r.level_dbv for r in readings.values())
         if rec.overloaded:
             stopped = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}"
@@ -180,23 +211,29 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
 def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32768, channels: str = "L",
                     input_range="auto", gain_guess_db: float = 0.0, dwell_s: float = 0.0, lo: float = 20.0,
                     hi: float = 20000.0, window_name: str = "hann", weighting: str = "none",
-                    delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None) -> SweepResult:
+                    delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
+                    settle_db: Optional[float] = None, settle_tries: int = 5) -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
-    from the step before (gain_guess_db for the first) and moves up a range and repeats a step that overloads."""
+    from the step before (gain_guess_db for the first) and moves up a range and repeats a step that overloads.
+    settle_db measures each step again until two readings in a row agree within it (up to settle_tries)."""
     plan = [(f, f, level_dbv) for f in freqs]
     return _sweep(qa, "frequency", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
-                  weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db)
+                  weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
+                  settle_db=settle_db, settle_tries=settle_tries)
 
 
 def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",
                 input_range="auto", gain_guess_db: float = 0.0, dwell_s: float = 0.0, lo: float = 20.0,
                 hi: float = 20000.0, window_name: str = "hann", weighting: str = "none",
-                delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None) -> SweepResult:
+                delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
+                settle_db: Optional[float] = None, settle_tries: int = 5) -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
-    step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping."""
+    step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping.
+    settle_db measures each step again until two readings in a row agree within it (up to settle_tries)."""
     plan = [(lvl, freq_hz, lvl) for lvl in levels]
     return _sweep(qa, "level", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
-                  weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db)
+                  weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
+                  settle_db=settle_db, settle_tries=settle_tries)
