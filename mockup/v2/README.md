@@ -1,7 +1,7 @@
 # Mockup v2, 9 Nov 2026: Audio Precision-style layout
 
 The second mockup, published on the same design canvas as v1
-(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794296875-7b05), on the page "v2". v1 stays on its own
+(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794298132-e939), on the page "v2". v1 stays on its own
 page, unchanged (`../v1`).
 
 Layout, after the APx500: a navigator on the left (analyzer, signal path, a checklist of measurements); Bench and
@@ -71,3 +71,13 @@ data, 887 renders across every page and option, with no errors, no missing help 
 hole filled.
 
 Version 9: the film strip shows only on the measurement pages, not on Session, Analyzer or Signal path (owner's review).
+
+Versions 10 and 11 (owner's review):
+- The stepped sweeps have their own group in the navigator, "Stepped sweeps": Frequency sweep and Level sweep (the
+  APx500's stepped frequency and level sweeps), with the planned crosstalk sweep; Intermodulation and the other
+  planned tests sit under "Other tests". Each step can now settle, as on the APx500: measured again until two readings
+  agree within 0.1 or 0.01 dB, up to five tries (`settle_db` in `qa403/sweep.py`).
+- A setting that needs a new run is drawn in the note's amber: its label, its value and the selected button, with a
+  "Next run" tag beside it. The note names them and has Undo, which puts back only those settings. Settings the
+  readings follow at once (band, weighting, window, units) stay as they are. The Signal path and Analyzer pages show
+  the note too, for wiring and sample-rate changes.

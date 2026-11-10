@@ -114,7 +114,9 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
       <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Measurements</span>
       <span style="font-size: 11px; color: var(--text-3)">{{checkHint}}</span>
     </div>
-    <sc-for list="{{measNodes}}" as="m" hint-placeholder-count="7">
+    <sc-for list="{{measNodes}}" as="m" hint-placeholder-count="8">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-if value="{{m.hasGroup}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 4px; padding: 14px 8px 6px"><span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">{{m.group}}</span><button type="button" onClick="{{m.groupInfo}}" aria-label="{{m.groupInfoLabel}}" title="{{m.groupInfoLabel}}" style="flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button></div></sc-if>
       <div style="display: flex; align-items: flex-start; gap: 4px; border-radius: 8px; background: {{m.bg}}; padding: 0 6px 0 4px">
         <input type="checkbox" id="{{m.cid}}" checked="{{m.checked}}" onChange="{{m.toggle}}" disabled="{{m.later}}" aria-label="{{m.checkLabel}}" title="{{m.checkLabel}}" style="flex: 0 0 15px; width: 15px; height: 15px; margin: 11px 2px 0 4px; accent-color: var(--accent)">
         <button type="button" onClick="{{m.pick}}" aria-current="{{m.current}}" title="{{m.pickTip}}" style="flex: 1 1 auto; display: flex; gap: 8px; align-items: flex-start; text-align: left; min-width: 0; padding: 8px 2px; border: 0; background: transparent; color: var(--text)">
@@ -124,6 +126,7 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
           </span>
           <sc-if value="{{m.hasStatus}}" hint-placeholder-val="{{ false }}"><span class="{{m.statusClass}}" title="{{m.statusText}}" style="flex: 0 0 auto; margin-top: 2px; font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 8px; background: {{m.statusBg}}; color: {{m.statusFg}}">{{m.statusText}}</span></sc-if>
         </button>
+      </div>
       </div>
     </sc-for>
   </div>
@@ -136,7 +139,7 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
       <div class="num" style="font-size: 12px; color: var(--text-2)">{{subtitle}}</div>
     </div>
     <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <sc-if value="{{pending}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--warn-weak); border: 1px solid var(--line); color: var(--warn); font-size: 11.5px; font-weight: 500">{{pendingText}}</span></sc-if>
+      <sc-if value="{{pending}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0 4px 0 10px; border-radius: 12px; background: var(--warn-weak); border: 1px solid var(--warn); color: var(--warn); font-size: 11.5px; font-weight: 500">{{pendingText}}<button type="button" onClick="{{pendingInfo}}" aria-label="About settings for the next run" title="About settings for the next run" style="flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--warn); display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button><button type="button" onClick="{{revert}}" title="Put these settings back as they were for the run on show" style="height: 18px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--warn); background: transparent; color: var(--warn); font-size: 11px; font-weight: 600">Undo</button></span></sc-if>
       <sc-if value="{{hasRealChip}}" hint-placeholder-val="{{ true }}"><span class="num" style="display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--text-2); font-size: 11.5px; font-weight: 500"><span style="width: 6px; height: 6px; border-radius: 3px; background: var(--ok)"></span>{{realChip}}</span></sc-if>
       <sc-if value="{{showLimitToggle}}" hint-placeholder-val="{{ true }}"><button type="button" aria-pressed="{{limitsOn}}" onClick="{{toggleLimits}}" title="Show the pass/fail limit on the graph" style="height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line); background: {{limitsBg}}; color: {{limitsFg}}; font-size: 12px; font-weight: 500">Limits</button></sc-if>
     </div>
@@ -183,22 +186,23 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
           <sc-for list="{{pn.rows}}" as="rw" hint-placeholder-count="3">
             <div style="display: flex; flex-direction: column; gap: 4px">
               <div style="display: flex; align-items: center; gap: 4px; min-height: 18px">
-                <span style="font-size: 11.5px; color: var(--text-2)">{{rw.label}}</span>
+                <span style="font-size: 11.5px; color: {{rw.labelColor}}; font-weight: {{rw.labelWeight}}">{{rw.label}}</span>
                 <sc-if value="{{rw.hasTopic}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{rw.info}}" aria-label="{{rw.infoLabel}}" title="{{rw.infoLabel}}" style="flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button></sc-if>
+                <sc-if value="{{rw.changed}}" hint-placeholder-val="{{ false }}"><span title="Changed since the run on show: it applies to the next run" style="margin-left: auto; font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 7px; background: var(--warn-weak); color: var(--warn); white-space: nowrap">Next run</span></sc-if>
               </div>
               <sc-if value="{{rw.isSelect}}" hint-placeholder-val="{{ false }}">
-                <select value="{{rw.value}}" onChange="{{rw.onChange}}" aria-label="{{rw.label}}" style="height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 13px">
+                <select value="{{rw.value}}" onChange="{{rw.onChange}}" aria-label="{{rw.label}}" style="height: 30px; padding: 0 8px; border: 1px solid {{rw.border}}; border-radius: 8px; background: var(--panel-2); color: {{rw.valueColor}}; font-size: 13px">
                   <sc-for list="{{rw.options}}" as="op" hint-placeholder-count="3"><option value="{{op.v}}" disabled="{{op.disabled}}">{{op.label}}</option></sc-for>
                 </select>
               </sc-if>
               <sc-if value="{{rw.isInput}}" hint-placeholder-val="{{ false }}">
                 <span style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid {{rw.border}}; border-radius: 8px; background: var(--panel-2)">
-                  <input class="num" type="text" value="{{rw.value}}" onChange="{{rw.onChange}}" aria-label="{{rw.label}}" style="flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text); font-size: 13.5px">
+                  <input class="num" type="text" value="{{rw.value}}" onChange="{{rw.onChange}}" aria-label="{{rw.label}}" style="flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; color: {{rw.valueColor}}; font-size: 13.5px">
                   <span style="color: var(--text-3); font-size: 12px">{{rw.unit}}</span>
                 </span>
               </sc-if>
               <sc-if value="{{rw.isSeg}}" hint-placeholder-val="{{ false }}">
-                <div role="group" aria-label="{{rw.label}}" style="display: grid; grid-template-columns: {{rw.cols}}; gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line)">
+                <div role="group" aria-label="{{rw.label}}" style="display: grid; grid-template-columns: {{rw.cols}}; gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid {{rw.border}}">
                   <sc-for list="{{rw.segs}}" as="sg" hint-placeholder-count="3"><button type="button" class="num" aria-pressed="{{sg.on}}" onClick="{{sg.pick}}" title="{{sg.tip}}" style="height: 24px; padding: 0; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: {{sg.bg}}; color: {{sg.fg}}">{{sg.label}}</button></sc-for>
                 </div>
               </sc-if>
@@ -469,9 +473,9 @@ class Component extends DCLogic {
         units: 'dBV', dbrRef: 'Left level', dbrVal: '0.0', extGain: '0', markers: 'On', view: 'Spectrum' },
       fr: { method: 'Chirp', start: '10', stop: '23000', level: '0.0', range: '6', len: '131072', fade: '5', ppo: 'ISO', dwell: '0',
         ref: 'Generator', smooth: '24', norm: '1 kHz', delay: 'Removed', view: 'Gain' },
-      tvf: { start: '20', stop: '10000', pts: 'ISO', spacing: 'Log', level: '0.0', range: '6', dwell: '0', fft: '32768', win: 'Hann',
+      tvf: { start: '20', stop: '10000', pts: 'ISO', spacing: 'Log', level: '0.0', range: '6', dwell: '0', settle: 'None', fft: '32768', win: 'Hann',
         band: '20-20k', lo: '20', hi: '20000', weight: 'None', show: 'THD+N' },
-      tvl: { freq: '1000', from: '-40', to: '0', step: '2', stopAt: 'Off', range: 'Auto', dwell: '0', fft: '32768', win: 'Hann',
+      tvl: { freq: '1000', from: '-40', to: '0', step: '2', stopAt: 'Off', range: 'Auto', dwell: '0', settle: 'None', fft: '32768', win: 'Hann',
         band: '20-20k', lo: '20', hi: '20000', weight: 'None', show: 'THD+N' },
       noise: { range: '0', band: '20-20k', lo: '20', hi: '20000', weight: 'None', fft: '32768', win: 'Hann', avg: '1', mains: '60',
         snrRef: '0.0', units: 'dBV', extGain: '0', view: 'Spectrum' },
@@ -654,21 +658,22 @@ class Component extends DCLogic {
     for (let i = 0; i < n; i++) out.push(lin ? lo + (hi - lo) * i / (n - 1) : lo * Math.pow(hi / lo, i / (n - 1)));
     return out;
   }
-  stepTime(n, fft, dwell) { return n * ((parseInt(fft, 10) || 32768) / this.rate() + 0.12 + (this.num(dwell) || 0)); }
+  stepTime(n, fft, dwell, settle) { return n * ((parseInt(fft, 10) || 32768) / this.rate() + 0.12 + (this.num(dwell) || 0)) * (settle && settle !== 'None' ? 2 : 1); }
 
   measList() {
     const s = this.state, S = s.set;
     const nf = this.stepPlan(S.tvf, 'tvf').length, nl = this.stepPlan(S.tvl, 'tvl').length;
     const stepped = S.fr.method === 'Stepped';
     const nfr = stepped ? this.stepPlan(S.fr, 'fr').length : 0;
+    // The navigator groups them: single measurements, then the stepped sweeps (as on the APx500), then what's planned.
     return [
       { id: 'thd', title: 'Level & distortion', sub: '1 kHz · 0 dBV · both channels', time: 2.9 },
       { id: 'fr', title: 'Frequency response', sub: stepped ? 'Stepped · ' + nfr + ' points' : 'Log sweep · 10 Hz – 22 kHz', time: stepped ? this.stepTime(nfr, 32768, S.fr.dwell) : 2.9 },
-      { id: 'tvf', title: 'Stepped frequency sweep', sub: 'THD+N, level and gain at ' + nf + ' frequencies', time: this.stepTime(nf, S.tvf.fft, S.tvf.dwell) },
-      { id: 'tvl', title: 'Stepped level sweep', sub: 'THD+N and gain at ' + nl + ' levels', time: this.stepTime(nl, S.tvl.fft, S.tvl.dwell) },
       { id: 'noise', title: 'Noise & hum', sub: 'No signal', time: 0.8 },
-      { id: 'xt', title: 'Crosstalk vs frequency', sub: 'A stepped sweep on one channel', later: true },
-      { id: 'imd', title: 'Intermodulation', sub: 'SMPTE, ITU-R (CCIF) and DIN', later: true },
+      { id: 'tvf', group: 'Stepped sweeps', nav: 'Frequency sweep', title: 'Stepped frequency sweep', sub: nf + ' frequencies · every reading at each', time: this.stepTime(nf, S.tvf.fft, S.tvf.dwell, S.tvf.settle) },
+      { id: 'tvl', nav: 'Level sweep', title: 'Stepped level sweep', sub: nl + ' levels · every reading at each', time: this.stepTime(nl, S.tvl.fft, S.tvl.dwell, S.tvl.settle) },
+      { id: 'xt', nav: 'Crosstalk sweep', title: 'Crosstalk vs frequency', sub: 'One channel driven, the other read', later: true },
+      { id: 'imd', group: 'Other tests', title: 'Intermodulation', sub: 'SMPTE, ITU-R (CCIF) and DIN', later: true },
       { id: 'more', title: 'More tests', sub: 'Impedance, power, RLC …', later: true }];
   }
 
@@ -735,29 +740,57 @@ class Component extends DCLogic {
     this.setState({ limits: limits });
   }
 
-  // Settings that need a new acquisition. Band, weighting, window, harmonics, units and views are worked out again
-  // from the recordings on show; these aren't.
+  // Settings that need a new acquisition, as { id: 'meas.key', label }. Band, weighting, window, harmonics, units and
+  // views are worked out again from the recordings on show; these aren't. The panels colour these rows amber.
   runChanges(sel, s) {
-    const S = s.set[sel], D = this.defaults[sel];
-    if (!S) return [];
-    const keys = {
-      thd: { wave: 'signal', freq: 'frequency', level: 'level', round: 'rounding', imd: 'tones', mtppo: 'tones per octave', range: 'range', fft: 'FFT size', avg: 'averages', avgType: 'averaging' },
-      fr: { start: 'from', stop: 'to', level: 'level', range: 'range', len: 'length', fade: 'fade', ppo: 'points', dwell: 'dwell' },
-      tvf: { start: 'from', stop: 'to', pts: 'points', spacing: 'spacing', level: 'level', range: 'range', dwell: 'dwell', fft: 'FFT size', win: 'window', band: 'band', weight: 'weighting' },
-      tvl: { freq: 'frequency', from: 'from', to: 'to', step: 'step', stopAt: 'stop limit', range: 'range', dwell: 'dwell', fft: 'FFT size', win: 'window', band: 'band' },
-      noise: { range: 'range', fft: 'FFT size', avg: 'averages' }
-    }[sel] || {};
-    const out = Object.keys(keys).filter((k) => (k === 'avgType' ? S.avg !== '1' && S[k] !== D[k] : S[k] !== D[k])).map((k) => keys[k]);
-    if (sel === 'thd' && S.weight === 'User curve') out.push('user curve');
-    if (sel === 'noise' && S.weight === 'User curve') out.push('user curve');
-    if (sel === 'tvl' && (S.weight === 'C' || S.weight === 'User curve')) out.push('weighting');
-    if (sel === 'fr' && (S.smooth === 'None' || S.smooth === '48')) out.push('smoothing');
-    if (sel === 'fr' && S.method === 'Stepped' && (S.ppo !== 'ISO' || S.dwell !== '0')) out.push('stepped points');
-    const W0 = this.wiring(this.defaults.path), Wn = this.wiring(s.set.path);
-    if (sel !== 'noise' && (Wn.outW !== W0.outW || s.set.path.chan !== this.defaults.path.chan)) out.push('output wiring');
-    if (Wn.inW !== W0.inW) out.push('input wiring');
-    if (s.set.analyzer.rate !== this.defaults.analyzer.rate) out.push('sample rate');
+    const out = [];
+    const add = (meas, key, label) => out.push({ id: meas + '.' + key, meas: meas, key: key, label: label });
+    const isMeas = ['thd', 'fr', 'tvf', 'tvl', 'noise'].indexOf(sel) >= 0;
+    if (isMeas) {
+      const S = s.set[sel], D = this.defaults[sel];
+      const keys = {
+        thd: { wave: 'signal', freq: 'frequency', round: 'rounding', imd: 'tones', mtppo: 'tones per octave', level: 'level', range: 'range', fft: 'FFT size', avg: 'averages', avgType: 'averaging' },
+        fr: { start: 'from', stop: 'to', level: 'level', len: 'length', fade: 'fade', ppo: 'points', dwell: 'dwell', range: 'range' },
+        tvf: { start: 'from', stop: 'to', pts: 'points', spacing: 'spacing', level: 'level', range: 'range', dwell: 'dwell', settle: 'settling', fft: 'FFT size', win: 'window', band: 'band', lo: 'band', hi: 'band', weight: 'weighting' },
+        tvl: { freq: 'frequency', from: 'from', to: 'to', step: 'step', stopAt: 'stop limit', range: 'range', dwell: 'dwell', settle: 'settling', fft: 'FFT size', win: 'window', band: 'band', lo: 'band', hi: 'band' },
+        noise: { range: 'range', fft: 'FFT size', avg: 'averages' }
+      }[sel];
+      const live = {
+        thd: (k) => (k === 'freq' || k === 'round' ? S.wave === 'Sine' : k === 'imd' ? S.wave === 'Two-tone (IMD)' : k === 'mtppo' ? S.wave === 'Multitone' : k === 'level' ? S.wave !== 'Off: listen only' : k === 'avgType' ? S.avg !== '1' : true),
+        fr: (k) => (k === 'len' || k === 'fade' ? S.method === 'Chirp' : k === 'ppo' || k === 'dwell' ? S.method === 'Stepped' : true),
+        tvf: (k) => (k === 'spacing' ? S.pts !== 'ISO' : k === 'lo' || k === 'hi' ? S.band === 'Custom' : true),
+        tvl: (k) => (k === 'lo' || k === 'hi' ? S.band === 'Custom' : true),
+        noise: () => true
+      }[sel];
+      Object.keys(keys).forEach((k) => { if (live(k) && S[k] !== D[k]) add(sel, k, keys[k]); });
+      if ((sel === 'thd' || sel === 'noise') && S.weight === 'User curve') add(sel, 'weight', 'user curve');
+      if (sel === 'tvl' && (S.weight === 'C' || S.weight === 'User curve')) add(sel, 'weight', 'weighting');
+      if (sel === 'fr' && (S.smooth === 'None' || S.smooth === '48')) add(sel, 'smooth', 'smoothing');
+    }
+    if (isMeas || sel === 'signal') {
+      const P = s.set.path, P0 = this.defaults.path, W0 = this.wiring(P0), Wn = this.wiring(P);
+      const outs = sel !== 'noise';
+      const outChg = outs && Wn.outW !== W0.outW, inChg = Wn.inW !== W0.inW;
+      if ((outChg || inChg) && P.mode !== P0.mode) add('path', 'mode', outChg && inChg ? 'wiring' : outChg ? 'output wiring' : 'input wiring');
+      if (P.mode === 'Mixed' && outChg) add('path', 'out', 'output wiring');
+      if (P.mode === 'Mixed' && inChg) add('path', 'in', 'input wiring');
+      if (outs && P.chan !== P0.chan) add('path', 'chan', 'channels that play');
+    }
+    if ((isMeas || sel === 'analyzer') && s.set.analyzer.rate !== this.defaults.analyzer.rate) add('analyzer', 'rate', sel === 'analyzer' ? 'sample rate' : 'sample rate (Analyzer page)');
     return out;
+  }
+
+  // Undo on the amber note: puts the changed settings back as they were for the run on show.
+  revertChanges(sel) {
+    const s = this.state;
+    const set = Object.assign({}, s.set);
+    let path = false;
+    this.runChanges(sel, s).forEach((c) => {
+      set[c.meas] = Object.assign({}, set[c.meas]);
+      set[c.meas][c.key] = this.defaults[c.meas][c.key];
+      if (c.meas === 'path') path = true;
+    });
+    this.setState(path ? { set: set, confirmed: false, running: false } : { set: set });
   }
 
   // -- graphs ---------------------------------------------------------------------------------------------------------------
@@ -1206,7 +1239,7 @@ class Component extends DCLogic {
   topics() {
     return {
       // the window
-      navigator: ['The navigator', ['Down the left: the session (what you’re measuring and why), the hardware (the analyzer and how it’s wired to the device), and the measurements. Click any of them to open its page.', 'Tick a measurement to put it in the sequence; the greyed ones marked Later are planned, and their (i) says what they’ll do.']],
+      navigator: ['The navigator', ['Down the left: the session (what you’re measuring and why), the hardware (the analyzer and how it’s wired to the device), the measurements, and the stepped sweeps. Click any of them to open its page.', 'Tick a measurement to put it in the sequence; the greyed ones marked Later are planned: click one to read what it will do.']],
       conn: ['Connection', ['The analyzer this window is using: green when the QA403 answers on USB, amber in demo mode. Click it for the Analyzer page, with the sample rate and the calibration.']],
       mode: ['Bench and Sequence', ['Bench runs the selected measurement over and over, so a change you make at the bench (a trim pot, a tube, a cable) shows up within seconds. Settings act at once.', 'Sequence runs the ticked measurements once each, in order, checks every reading against its limit on both channels, and makes a report. Use it for a repeatable check of a finished device, or to compare one tube against another.']],
       run: ['Run and the output light', ['Run starts the selected measurement in Bench, or the ticked ones in Sequence. The first time in a session, and whenever the wiring or what’s connected changes, the hookup check comes up first.', 'The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once.']],
@@ -1302,7 +1335,10 @@ class Component extends DCLogic {
       fr_norm: ['Relative or absolute', ['Relative to 1 kHz: each channel’s gain minus its gain at 1 kHz, for reading flatness. Absolute: the gain itself in dB against the generator, for reading a device’s gain at every frequency.']],
       fr_delay: ['Delay removed or included', ['Removed: the analyzer’s fixed delay (46.3 samples, 0.965 ms) is taken out, so the phase shows only what the device does. Included: the phase falls 360° every 1.04 kHz and wraps, and the group delay sits near 965 µs. Include it to measure a device’s own latency, a DAC’s or a digital crossover’s.']],
       // stepped sweeps
-      stepped: ['Stepped sweeps', ['A stepped sweep plays one steady tone after another and measures each like a single reading: level, gain, phase, THD, THD+N, SNR and harmonics, per channel. A frequency sweep steps the frequency at one level; a level sweep steps the level at one frequency.', 'Slower than a log sweep, but nothing is inferred: every point is a real measurement, the device settles at each, and a level sweep can stop before the device clips.']],
+      stepped: ['Stepped sweeps', ['A stepped sweep plays one steady tone after another and measures each like a single reading: level, gain, phase, THD, THD+N, SNR and harmonics, per channel. A frequency sweep steps the frequency at one level; a level sweep steps the level at one frequency. They are the Audio Precision’s stepped frequency and level sweeps, in their own group in the navigator; Frequency response can be measured stepped too (Method).',
+        'Slower than a log sweep, but nothing is inferred: every point is a real measurement. Each step can dwell before it is measured, settle until two readings agree, and pick its own input range; a level sweep can stop before the device clips. The table under the graph lists every step.']],
+      settling: ['Settling', ['Measures each step again until two readings in a row agree within the tolerance you pick, up to five tries, and keeps the last. It’s for devices that drift: a tube stage after a big level change, coupling capacitors charging after a frequency change, a transformer at low frequencies, anything still warming up. The Audio Precision calls this settling.', 'None takes one reading per step, the fastest. 0.1 dB suits most tube gear; 0.01 dB is for a device that should be rock steady. A step that never settles is flagged, so a drifting reading can’t pass unnoticed.']],
+      changed: ['Settings for the next run', ['A setting drawn in amber, with Next run beside it, has changed since the run on show and needs a new acquisition: the graph and readings can’t show it yet. The amber note at the top lists them; Undo puts them back. Settings that only change the analysis (band, weighting, window, units) aren’t amber: the readings follow them at once.']],
       st_show: ['Graph shows', ['Which reading the graph draws across the steps. THD+N with THD dashed; level; gain against the generator; and, from now on, phase, SNR and harmonics. The table under the graph has every reading for every step.']],
       st_stop: ['Stop when THD+N exceeds', ['Ends a level sweep at the first step whose THD+N passes the limit, so the device isn’t driven on into hard clipping. Rated power is often quoted at 1 % THD, maximum power at 10 %. Off: the sweep runs to the end.']],
       st_step: ['Step', ['How far apart the levels are, in dB. 2 dB gives a smooth curve; 0.5 dB near the top shows the knee into clipping precisely.']],
@@ -1459,7 +1495,7 @@ class Component extends DCLogic {
         { key: 'thd20', label: 'THD at 20 Hz', rows: lr((c) => this.m(p20[c].thd, 1), 'dB', (c) => this.pct(p20[c].thd)) },
         { key: 'thd1k', label: 'THD at 1.25 kHz', rows: lr((c) => this.m(p1k[c].thd, 1), 'dB', (c) => this.pct(p1k[c].thd)) },
         { key: 'gainspread', label: 'Gain, 32 Hz – 10 kHz', rows: lr(spread, 'dB', null), sub: 'Lowest / highest step' },
-        { key: 'steps', label: 'Steps', rows: [row('L R', CN, String(n), '', '≈ ' + this.secs(this.stepTime(n, S.fft, S.dwell)))], sub: this.hzShort(this.num(S.start)) + ' – ' + this.hzShort(this.num(S.stop)) + ' · ' + this.m(this.num(S.level), 1) + ' dBV' }];
+        { key: 'steps', label: 'Steps', rows: [row('L R', CN, String(n), '', '≈ ' + this.secs(this.stepTime(n, S.fft, S.dwell, S.settle)))], sub: this.hzShort(this.num(S.start)) + ' – ' + this.hzShort(this.num(S.stop)) + ' · ' + this.m(this.num(S.level), 1) + ' dBV' }];
     }
     if (sel === 'tvl') {
       const S = s.set.tvl;
@@ -1475,7 +1511,7 @@ class Component extends DCLogic {
         { key: 'at20', label: 'At −20 dBV (100 mV)', rows: v(-20), verdict: R ? R.tvl : null, sub: 'Limit applies from −20 to 0 dBV' },
         { key: 'at40', label: 'At −40 dBV (10 mV)', rows: v(-40) },
         { key: 'gainlvl', label: 'Gain, largest departure', rows: lr((c) => this.sg(gmax(c), 4), 'dB', null), sub: 'Across all 21 levels' },
-        { key: 'steps', label: 'Steps', rows: [row('L R', CN, String(n), '', '≈ ' + this.secs(this.stepTime(n, S.fft, S.dwell)))], sub: (isFinite(this.num(S.step)) ? this.num(S.step) + ' dB apart' : 'Step?') + ' · ' + this.hzShort(this.num(S.freq)) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %') }];
+        { key: 'steps', label: 'Steps', rows: [row('L R', CN, String(n), '', '≈ ' + this.secs(this.stepTime(n, S.fft, S.dwell, S.settle)))], sub: (isFinite(this.num(S.step)) ? this.num(S.step) + ' dB apart' : 'Step?') + ' · ' + this.hzShort(this.num(S.freq)) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %') }];
     }
     if (sel === 'noise') {
       const S = s.set.noise;
@@ -1498,14 +1534,26 @@ class Component extends DCLogic {
     const W = S.path, w = this.wiring(W);
     const rate = this.rate();
     const info = (k) => () => this.setState({ topic: k, guide: true });
-    const mk = (base, topic, hint, hc) => Object.assign(base, { hasTopic: !!topic, info: topic ? info(topic) : () => {},
-      infoLabel: 'About ' + base.label.charAt(0).toLowerCase() + base.label.slice(1), hasHint: !!hint, hint: hint || '', hintColor: hc || 'var(--text-3)' });
+    // A setting that won't show until the next run (see runChanges) is drawn in the amber of the note above.
+    const chg = new Set(this.runChanges(sel, s).map((c) => c.id));
+    const isChg = (meas, k) => !!meas && chg.has(meas + '.' + k);
+    const mk = (base, topic, hint, hc, meas, k) => {
+      const changed = isChg(meas, k);
+      return Object.assign(base, { hasTopic: !!topic, info: topic ? info(topic) : () => {},
+        infoLabel: 'About ' + base.label.charAt(0).toLowerCase() + base.label.slice(1), hasHint: !!hint, hint: hint || '', hintColor: hc || 'var(--text-3)',
+        changed: changed, labelColor: changed ? 'var(--warn)' : 'var(--text-2)', labelWeight: changed ? 600 : 400, valueColor: changed ? 'var(--warn)' : 'var(--text)',
+        border: base.bad ? 'var(--danger)' : changed ? 'var(--warn)' : 'var(--line)' });
+    };
     const opt = (o) => (typeof o === 'string' ? { v: o, label: o, disabled: false } : Object.assign({ disabled: false }, o));
     const row = {
-      sel: (meas, k, label, options, topic, hint, hc) => mk({ label: label, isSelect: true, value: S[meas][k], options: options.map(opt), onChange: (e) => this.setVal(meas, k, e.target.value) }, topic, hint, hc),
-      inp: (meas, k, label, unit, topic, hint, hc, bad) => mk({ label: label, isInput: true, value: S[meas][k], unit: unit, border: bad ? 'var(--danger)' : 'var(--line)', onChange: (e) => this.setVal(meas, k, e.target.value) }, topic, hint, hc),
-      seg: (meas, k, label, opts, topic, hint, hc, cols) => mk({ label: label, isSeg: true, cols: cols || 'repeat(' + opts.length + ', minmax(0, 1fr))',
-        segs: opts.map(opt).map((o) => { const on = S[meas][k] === o.v; return { label: o.label, tip: o.tip || o.label, on: on, pick: () => this.setVal(meas, k, o.v), bg: on ? 'var(--accent)' : 'transparent', fg: on ? '#FFFFFF' : 'var(--text-2)' }; }) }, topic, hint, hc),
+      sel: (meas, k, label, options, topic, hint, hc) => mk({ label: label, isSelect: true, value: S[meas][k], options: options.map(opt), onChange: (e) => this.setVal(meas, k, e.target.value) }, topic, hint, hc, meas, k),
+      inp: (meas, k, label, unit, topic, hint, hc, bad) => mk({ label: label, isInput: true, value: S[meas][k], unit: unit, bad: !!bad, onChange: (e) => this.setVal(meas, k, e.target.value) }, topic, hint, hc, meas, k),
+      seg: (meas, k, label, opts, topic, hint, hc, cols) => {
+        const changed = isChg(meas, k);
+        return mk({ label: label, isSeg: true, cols: cols || 'repeat(' + opts.length + ', minmax(0, 1fr))',
+          segs: opts.map(opt).map((o) => { const on = S[meas][k] === o.v; return { label: o.label, tip: o.tip || o.label, on: on, pick: () => this.setVal(meas, k, o.v),
+            bg: on ? (changed ? 'var(--warn)' : 'var(--accent)') : 'transparent', fg: on ? (changed ? 'var(--bg)' : '#FFFFFF') : 'var(--text-2)' }; }) }, topic, hint, hc, meas, k);
+      },
       txt: (label, text, color, topic, hint, hc) => mk({ label: label, isText: true, text: text, color: color || 'var(--text)' }, topic, hint, hc)
     };
     const panel = (title, topic, rows, chip) => Object.assign({ title: title, info: info(topic), infoLabel: 'About ' + title.toLowerCase(), rows: rows, hasChip: !!chip },
@@ -1590,6 +1638,8 @@ class Component extends DCLogic {
     };
     const dwellOpts = [{ v: '0', label: 'None' }, { v: '0.1', label: '0.1 s' }, { v: '0.5', label: '0.5 s' }, { v: '1', label: '1 s' }, { v: '2', label: '2 s' }];
     const dwellRow = (meas) => row.sel(meas, 'dwell', 'Dwell at each tone', dwellOpts, 'dwell', S[meas].dwell === '0' ? 'Measures as soon as the tone starts, 43 ms in.' : 'Plays each tone ' + S[meas].dwell + ' s before measuring it.');
+    const settleRow = (meas) => row.sel(meas, 'settle', 'Settling', [{ v: 'None', label: 'None: one reading per step' }, { v: '0.1', label: 'Until two readings agree within 0.1 dB' }, { v: '0.01', label: 'Until two readings agree within 0.01 dB' }], 'settling',
+      S[meas].settle === 'None' ? 'One reading per step: the fastest.' : 'Measures each step again until two readings in a row agree within ' + S[meas].settle + ' dB, up to five tries: at least twice as long.');
     const stepFft = fftOpts([8192, 16384, 32768, 65536, 131072]);
 
     if (sel === 'session') {
@@ -1690,7 +1740,7 @@ class Component extends DCLogic {
       const F = S[sel], tvf = sel === 'tvf';
       const plan = this.stepPlan(F, sel), n = plan.length;
       const top = n ? Math.max.apply(null, tvf ? [this.num(F.level)] : plan) : NaN;
-      const time = '≈ ' + this.secs(this.stepTime(n, F.fft, F.dwell));
+      const time = '≈ ' + this.secs(this.stepTime(n, F.fft, F.dwell, F.settle));
       const ptsOpts = [{ v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }, { v: '10', label: '10 points' }, { v: '31', label: '31 points' }];
       const sweepRows = tvf ? [
         row.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), row.inp('tvf', 'stop', 'To', 'Hz', 'fr_range'),
@@ -1710,7 +1760,7 @@ class Component extends DCLogic {
       const missing = ['Phase', 'SNR', 'H2 to H5'].indexOf(F.show) >= 0;
       return [
         panel('Sweep', 'stepped', sweepRows.concat(outRows(top)), [time]),
-        panel('Each step', 'stepped', [rangeRow(sel), dwellRow(sel),
+        panel('Each step', 'stepped', [rangeRow(sel), dwellRow(sel), settleRow(sel),
           row.sel(sel, 'fft', 'FFT size per step', stepFft, 'fft', fftHint(F.fft)),
           row.sel(sel, 'win', 'Window', winOpts, 'win', winHint(sel)[0]),
           row.txt('Measures', inText, 'var(--text-2)', 'measures')]),
@@ -1879,7 +1929,8 @@ class Component extends DCLogic {
     const G = this.guides(s.set.path, s.set.session)[isMeas ? sel : (sel === 'analyzer' || sel === 'session') ? sel : 'signal'];
     const topic = s.topic && T[s.topic] ? T[s.topic] : null;
     const thumbs = d ? this.thumbs(d) : null;
-    const changes = isMeas ? this.runChanges(sel, s) : [];
+    const changes = this.runChanges(sel, s);
+    const changeLabels = changes.map((c) => c.label).filter((v, i, a) => a.indexOf(v) === i);
     const verdictOf = (id) => (R ? R[id] : null);
     const status = (m) => {
       if (!isSeq || !s.checked[m.id] || m.later) return null;
@@ -2005,7 +2056,8 @@ class Component extends DCLogic {
       checkHint: isSeq ? 'Ticked ones run' : 'Tick for Sequence',
       measNodes: list.map((m) => {
         const st = status(m);
-        return { cid: 'mcheck-' + m.id, title: m.title, sub: m.sub, later: !!m.later, checked: !m.later && !!s.checked[m.id], checkLabel: 'Include ' + m.title + ' in the sequence',
+        return { cid: 'mcheck-' + m.id, title: m.nav || m.title, sub: m.sub, later: !!m.later,
+          hasGroup: !!m.group, group: m.group || '', groupInfo: openTopic(m.group === 'Stepped sweeps' ? 'stepped' : 'later_more'), groupInfoLabel: 'About ' + (m.group || '').toLowerCase(), checked: !m.later && !!s.checked[m.id], checkLabel: 'Include ' + m.title + ' in the sequence',
           toggle: () => { const c = Object.assign({}, s.checked); c[m.id] = !c[m.id]; this.setState({ checked: c }); },
           pick: m.later ? openTopic('later_' + m.id) : () => this.setState({ sel: m.id, topic: null, cur: null }), current: sel === m.id,
           pickTip: m.later ? 'Planned: what it will do' : 'Open ' + m.title,
@@ -2015,7 +2067,8 @@ class Component extends DCLogic {
       title: isMeas ? list.filter((m) => m.id === sel)[0].title : titles[sel],
       subtitle: subtitles[sel],
       pending: changes.length > 0,
-      pendingText: 'Settings changed: ' + changes.join(', ') + (changes.length > 1 ? ' apply' : ' applies') + ' to the next run',
+      pendingText: 'Settings changed: ' + changeLabels.join(', ') + (changeLabels.length > 1 || /^(points|averages|tones|tones per octave|channels that play)$/.test(changeLabels[0] || '') ? ' apply' : ' applies') + ' to the next run',
+      revert: () => this.revertChanges(sel), pendingInfo: openTopic('changed'),
       hasRealChip: isMeas && !!d, realChip: isMeas ? 'Real data from your QA403 · 9 Nov ' + (realTimes[sel] || '') : '',
       showLimitToggle: isMeas && !isSeq && (sel === 'fr' || sel === 'tvf' || sel === 'tvl'),
       limitsOn: s.limitsOn, toggleLimits: () => this.setState({ limitsOn: !s.limitsOn }),
@@ -2088,10 +2141,10 @@ class Component extends DCLogic {
       guideWhat: G.what, hookBoxes: G.boxes, hookNote: G.note,
       steps: G.steps.map((t, i) => ({ text: t, num: String(i + 1) })), reading: G.reading.map((t) => ({ t: t })),
       explainItems: [
-        ['Navigator: the session (what is connected), the analyzer, the signal path (both channels) and the measurements. Tick measurements to put them in the sequence.', 'navigator'],
+        ['Navigator: the session (what is connected), the analyzer, the signal path (both channels), the measurements and the stepped sweeps. Tick measurements to put them in the sequence.', 'navigator'],
         ['Bench runs one measurement live; Sequence runs the ticked ones in order, checks limits and makes a report.', 'mode'],
         ['Run, and whether the outputs are playing. It turns red while a signal is on.', 'run'],
-        ['Settings for the selected measurement. Every setting has its own (i), and a line under it saying what the current choice does.', 'settings'],
+        ['Settings for the selected measurement. Every setting has its own (i), and a line under it saying what the current choice does; amber means it waits for the next run.', 'settings'],
         ['Readings, a row per channel. The (i) explains each one; the menus under THD+N and Noise pick the band and weighting.', 'readings'],
         ['The graph, both channels. Point at it to read values; drag a limit handle. Stepped sweeps add a table of every step.', 'graph'],
         ['Film strip, on the measurement pages: every run, kept. Open one, or overlay an earlier spectrum to compare.', 'film']].map((e, i) => ({ n: String(i + 1), text: e[0], pick: openTopic(e[1]) })),
