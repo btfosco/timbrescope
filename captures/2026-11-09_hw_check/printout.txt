@@ -32,3 +32,36 @@ analyzer at rest (input +42 dBV, output -12 dBV, streaming off); saved to captur
   [pass] floor R, +42 dBV range vs application -77.3: -77.1 (expected -77.3 +/-1.5)
 
 analyzer at rest (input +42 dBV, output -12 dBV, streaming off); saved to captures/2026-11-09_hw_check/
+
+2026-11-09 20:58:34  qa403 hardware check
+  QUANTASYLUM QA403 Audio Analyzer, serial 1234_ABCD; configuration before open: 1
+
+== register read-back (published registers, documented read)
+  after connect (wrote input 7, output 0, streaming 0, rate 0): {'input range': 7, 'output range': 0, 'streaming': 0, 'sample rate': 0}
+  after setting the input to +6 dBV (index 1): input range reads 1
+
+== noise floors, outputs silent (IN R terminated)
+  input +0 dBV: R -116.5 dBV (-118.8 A), L -111.4 dBV; DC R +6.87 mV; 0.83 s
+  [pass] floor R, +0 dBV range vs application -116.8: -116.5 (expected -116.8 +/-1.5)
+  input +6 dBV: R -113.0 dBV (-115.1 A), L -109.8 dBV; DC R +8.85 mV; 0.83 s
+  [pass] floor R, +6 dBV range vs application -113.2: -113.0 (expected -113.2 +/-1.5)
+  input +42 dBV: R -77.1 dBV (-79.0 A), L -76.8 dBV; DC R -5.06 mV; 0.83 s
+  [pass] floor R, +42 dBV range vs application -77.3: -77.1 (expected -77.3 +/-1.5)
+
+== 1 kHz 0 dBV loopback
+
+Before the output is armed, confirm at the bench:
+  1. QA403 OUT L+ -> IN L+ with a BNC cable (single-ended)
+  2. 50 ohm terminators on IN L-, IN R+ and IN R-; OUT L-, OUT R+ and OUT R- open
+  3. nothing else connected to the analyzer
+  4. Parallels is shut down, so the Mac has the analyzer
+Type YES to confirm all of the above, anything else to stop:   run 1: level -0.0075 dBV at 1000.122 Hz; THD -122.6 dB; THD+N -105.7 dB; SNR 105.8 dB; output range +8 dBV; 2.88 s; H2-H5 [np.float64(-139.2), np.float64(-124.4), np.float64(-147.9), np.float64(-134.1)] dBc
+  [pass] run 1: level vs the trial -0.008: -0.0075 (expected +/-0.01 dB)
+  [FAIL] run 1: THD+N vs the application -107.4: -105.7 (expected +/-1 dB)
+  [pass] run 1: THD vs the trial -122.7: -122.6 (expected +/-1.5 dB)
+  run 2: level -0.0076 dBV at 1000.122 Hz; THD -122.7 dB; THD+N -106.2 dB; SNR 106.3 dB; output range +8 dBV; 2.88 s; H2-H5 [np.float64(-139.5), np.float64(-124.6), np.float64(-149.9), np.float64(-133.8)] dBc
+  [pass] run 2: level vs the trial -0.008: -0.0076 (expected +/-0.01 dB)
+  [FAIL] run 2: THD+N vs the application -107.4: -106.2 (expected +/-1 dB)
+  [pass] run 2: THD vs the trial -122.7: -122.7 (expected +/-1.5 dB)
+
+analyzer at rest (input +42 dBV, output -12 dBV, streaming off); saved to captures/2026-11-09_hw_check/
