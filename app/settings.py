@@ -26,14 +26,14 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
 WEIGHTS = ("None", "A", "C")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "zout", "wave")
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "wave")   # zout pauses for a load swap: it runs on its own
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "zout", "wave", "imd")
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "wave", "imd")   # zout pauses for a load swap: it runs on its own
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
-DRIVEN = ("thd", "fr", "tvf", "tvl", "zout")      # the measurements whose level can be set at the device's output
+DRIVEN = ("thd", "fr", "tvf", "tvl", "zout", "imd")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
-          "wave": "Square & triangle"}
+          "wave": "Square & triangle", "imd": "Intermodulation"}
 
 
 class SettingsError(ValueError):
@@ -262,6 +262,29 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "avg": E("run", 4, "Blocks averaged", (1, 2, 4, 8, 16), "avg"),
         "view": E("view", "One period", "Graph", ("One period", "Rising edge", "Falling edge"), "wave_view"),
     },
+    "imd": {
+        "std": E("run", "SMPTE", "Standard", ("SMPTE", "DIN", "CCIF"), "imd_std"),
+        "mode": E("run", "Single", "Measure", ("Single", "Sweep"), "imd_mode"),
+        "drive": E("run", "Generator", "Set the level by", DRIVES, "drive"),
+        "level": N("run", -6.0, "Level at the device, peak as a sine", -120.0, CEILING_DBV, "dBV", "imd_level",
+                   relevant=cond('mode == "Single" and drive == "Generator"', lambda g: g["mode"] == "Single" and by_gen(g))),
+        "outV": N("run", 1.0, "Output level, peak as a sine", 1e-4, 100.0, "V", "drive",
+                  relevant=cond('mode == "Single" and drive == "Output volts"', lambda g: g["mode"] == "Single" and by_v(g))),
+        "outW": N("run", 1.0, "Output power, peak as a sine", 1e-5, 1000.0, "W", "drive",
+                  relevant=cond('mode == "Single" and drive == "Output watts"', lambda g: g["mode"] == "Single" and by_w(g))),
+        "from": N("run", -40.0, "From, at the device", -120.0, CEILING_DBV, "dBV", "imd_level",
+                  relevant=cond('mode == "Sweep" and drive == "Generator"', lambda g: g["mode"] == "Sweep" and by_gen(g))),
+        "to": N("run", 0.0, "To, at the device", -120.0, CEILING_DBV, "dBV", "imd_level",
+                relevant=cond('mode == "Sweep" and drive == "Generator"', lambda g: g["mode"] == "Sweep" and by_gen(g))),
+        "fromV": N("run", 0.01, "From, at its output", 1e-4, 100.0, "V", "drive", relevant=cond('mode == "Sweep" and drive == "Output volts"', lambda g: g["mode"] == "Sweep" and by_v(g))),
+        "toV": N("run", 1.0, "To, at its output", 1e-4, 100.0, "V", "drive", relevant=cond('mode == "Sweep" and drive == "Output volts"', lambda g: g["mode"] == "Sweep" and by_v(g))),
+        "fromW": N("run", 0.01, "From, at its output", 1e-5, 1000.0, "W", "drive", relevant=cond('mode == "Sweep" and drive == "Output watts"', lambda g: g["mode"] == "Sweep" and by_w(g))),
+        "toW": N("run", 10.0, "To, at its output", 1e-5, 1000.0, "W", "drive", relevant=cond('mode == "Sweep" and drive == "Output watts"', lambda g: g["mode"] == "Sweep" and by_w(g))),
+        "step": N("run", 2.0, "Step", 0.1, 20.0, "dB", "st_step", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
+        "stopAt": E("run", "Off", "Stop when IMD exceeds", ("Off", 1, 3, 10), "st_stop", "%", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "fft": E("run", 65536, "FFT size", (32768, 65536, 131072, 262144), "fft"),
+    },
     "limits": {
         "on": B("view", True, "Show limits", "limits"),
         "thd": N("view", -100.0, "THD+N at most", -200.0, 0.0, "dB", "limits"),
@@ -270,8 +293,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "tvf": N("view", -100.0, "Worst THD+N at most", -200.0, 0.0, "dB", "limits"),
         "tvl": N("view", -85.0, "THD+N at most, -20 to 0 dBV", -200.0, 0.0, "dB", "limits"),
         "wave": N("view", 10.0, "Square overshoot at most", 0.0, 100.0, "%", "limits"),
+        "imd": N("view", -50.0, "IMD at most", -200.0, 0.0, "dB", "limits"),
     },
-    "sequence": {m: B("view", m != "wave", "Include " + TITLES[m], "seq") for m in SEQUENCED},
+    "sequence": {m: B("view", m not in ("wave", "imd"), "Include " + TITLES[m], "seq") for m in SEQUENCED},
 }
 
 # What a measurement's run depends on besides its own group.
@@ -283,6 +307,7 @@ SHARED_RUN_KEYS = {
     "noise": [("path", "mode"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle")],
     "zout": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "wave": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
+    "imd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
 }
 
 
@@ -377,6 +402,11 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
         raise SettingsError("tvl", "toV", "'To' must be above 'From'")
     if by_w(t) and not t["fromW"] < t["toW"]:
         raise SettingsError("tvl", "toW", "'To' must be above 'From'")
+    m = s["imd"]
+    if m["mode"] == "Sweep":
+        for a, b in (("from", "to"), ("fromV", "toV"), ("fromW", "toW")):
+            if not m[a] < m[b]:
+                raise SettingsError("imd", b, "'To' must be above 'From'")
     if s["wave"]["freq"] > WAVE_MAX * 2 * nyq * 1.0001:
         raise SettingsError("wave", "freq", f"at most {WAVE_MAX * 2 * nyq:g} Hz at this sample rate: a square wave needs its 9th harmonic")
     if s["tvl"]["freq"] >= nyq * 0.95:

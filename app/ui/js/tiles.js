@@ -158,6 +158,32 @@
           res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
       ];
     },
+    imd(res, S, v) {
+      const C = res ? res.channels : null, pl = played(res), sweep = res ? res.mode === 'Sweep' : S.mode === 'Sweep';
+      const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {
+        const on = C && C[c] && pl.indexOf(c) >= 0;
+        const p = on ? fn(c) : [DASH, ''];
+        return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
+      });
+      const val = (x, floor) => (x === null || x === undefined ? ['under', floor !== null && floor !== undefined ? QA.pct(floor) : ''] : [m(x, 1), 'dB']);
+      const pctOf = (x) => (x === null || x === undefined ? '' : QA.pct(x));
+      if (sweep) {
+        const d = res && res.drive, U = d ? d.unit : null;
+        return [
+          tile('Worst IMD', 'imd_ratio', lr((c) => val(C[c].worst), (c) => pctOf(C[c].worst), v), res ? res.std + ' · across ' + res.steps.length + ' levels' : 'Run to measure', { verdict: v }),
+          tile('Best IMD', 'imd_ratio', lr((c) => val(C[c].best), (c) => pctOf(C[c].best))),
+          tile('Where IMD reaches 1 %', 'imd_ratio', lr((c) => { const x = C[c].levelAt1pct; return !x ? ['not reached', ''] : U === 'W' && x.watts !== null ? QA.wParts(x.watts) : U === 'V' ? QA.vParts(x.volts) : [m(x.dbv, 1), 'dBV']; })),
+          tile('At the last step', 'imd_ratio', lr((c) => val(C[c].imd, C[c].floor), (c) => 'd2 ' + (C[c].d2 === null ? '—' : m(C[c].d2, 1)) + ' · d3 ' + (C[c].d3 === null ? '—' : m(C[c].d3, 1))), res && res.stopped ? 'Stopped early' : ''),
+        ];
+      }
+      return [
+        tile('IMD', 'imd_ratio', lr((c) => val(C[c].imd, C[c].floor), (c) => pctOf(C[c].imd), v), res ? res.std + ' · ' + QA.hzShort(res.f1) + ' + ' + QA.hzShort(res.f2) : 'Run to measure', { verdict: v }),
+        tile('Second order, d2', 'imd_orders', lr((c) => (C[c].d2 === null ? ['under', ''] : [m(C[c].d2, 1), 'dB']), (c) => pctOf(C[c].d2)), res ? (res.std === 'CCIF' ? 'The 1 kHz difference tone' : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
+        tile('Third order, d3', 'imd_orders', lr((c) => (C[c].d3 === null ? ['under', ''] : [m(C[c].d3, 1), 'dB']), (c) => pctOf(C[c].d3)), res ? (res.std === 'CCIF' ? '18 and 21 kHz' : 'The second sidebands, ±2×') : ''),
+        tile('The two tones', 'imd_std', lr((c) => [m(C[c].tone1, 1) + ' / ' + m(C[c].tone2, 1), 'dBV']), res ? QA.hzShort(res.f1) + ' / ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1' : ''),
+        tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].watts !== null && C[c].watts !== undefined ? m(C[c].level, 2) + ' dBV' : QA.volts(C[c].level))), res && res.loadOhms ? 'Into ' + res.loadOhms + ' Ω, the sine with the same peak' : 'The sine with the same peak'),
+      ];
+    },
     wave(res, S, v) {
       const C = res ? res.channels : null, pl = played(res), sq = res ? res.shape === 'Square' : S.shape === 'Square';
       const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {

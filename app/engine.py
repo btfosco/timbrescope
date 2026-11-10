@@ -321,7 +321,8 @@ def drive_key(meas: str, s: dict) -> str:
     w = wiring(s["path"])
     vals = [by, load_ohms(s), w["channels"], w["out"], w["in"], s["session"]["dut"], s["session"]["device"].strip(),
             s["analyzer"]["rate"]]
-    vals += [g.get("from" + unit), g.get("to" + unit)] if meas == "tvl" else [g.get("out" + unit)]
+    swept = meas == "tvl" or (meas == "imd" and g.get("mode") == "Sweep")
+    vals += [g.get("from" + unit), g.get("to" + unit), g.get("step")] if swept else [g.get("out" + unit)]
     if meas in ("thd", "tvl"):
         vals.append(g["freq"])
     return "|".join(str(v) for v in vals)
@@ -342,13 +343,14 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
         raise MeasureError("Setting the level in watts needs the load on the device's output: name the device and its "
                            "load on the Project page.")
     unit = "V" if by == "Output volts" else "W"
-    lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if meas == "tvl" else (float(g["out" + unit]),) * 2
+    swept = meas == "tvl" or (meas == "imd" and g.get("mode") == "Sweep")
+    lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if swept else (float(g["out" + unit]),) * 2
     top = _out_dbv(hi, by, load)
     peak = math.sqrt(2) * 10 ** (top / 20)
     if peak > INPUT_PEAK_LIMIT_V + 1e-9:
         raise MeasureError(f"{out_text(hi, by, load)} is {peak:.1f} V peak at the analyzer's inputs, above the "
                            f"{INPUT_PEAK_LIMIT_V:g} V this app drives to (the inputs take ±50 V at most). Nothing was played.")
-    return {"by": by, "unit": unit, "loadOhms": load or None, "target": hi, "from": lo if meas == "tvl" else None,
+    return {"by": by, "unit": unit, "loadOhms": load or None, "target": hi, "from": lo if swept else None,
             "targetDbv": round(top, 4), "fromDbv": round(_out_dbv(lo, by, load), 4),
             "probeHz": float(g["freq"]) if meas in ("thd", "tvl") else PROBE_HZ,
             "text": out_text(hi, by, load), "key": drive_key(meas, s)}
@@ -1118,7 +1120,9 @@ ACQUIRE = {"thd": acquire_thd, "noise": acquire_noise, "fr": acquire_fr, "tvf": 
 ANALYSE = {"thd": analyse_thd, "noise": analyse_noise, "fr": analyse_fr, "tvf": analyse_tvf, "tvl": analyse_tvl}
 from . import zout as _zout  # noqa: E402  (they build on the helpers above)
 from . import wave as _wave  # noqa: E402
+from . import imd as _imd  # noqa: E402
 ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
+ACQUIRE["imd"], ANALYSE["imd"] = _imd.acquire, _imd.analyse
 ACQUIRE["wave"], ANALYSE["wave"] = _wave.acquire, _wave.analyse
 
 
@@ -1138,6 +1142,8 @@ def peak_level(meas: str, settings: dict) -> float:
         return PROBE_MAX_DBV
     if meas == "wave":                                # a peak to peak level: the sine with the same peak
         return 20 * math.log10(g["vpp"] / (2 * math.sqrt(2)))
+    if meas == "imd":                                 # set as the sine with the composite's peak
+        return g["level"] if g["mode"] == "Single" else max(g["from"], g["to"])
     if meas == "thd":
         return g["level"]
     if meas == "tvl":
@@ -1167,6 +1173,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v = r.get("worstThdn")
         elif meas == "wave":
             v = r.get("overshootPct") if results.get("shape") == "Square" else None
+        elif meas == "imd":
+            v = r.get("imd") if results.get("mode") == "Single" else r.get("worst")
         else:
             v = r.get("worstTopThdn")
         if v is not None:
@@ -1174,6 +1182,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     if not vals:
         return None
     metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from 1 kHz", "tvf": "Worst THD+N", "wave": "Overshoot",
+              "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD",
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
     passes = {c: v <= lim for c, v in vals.items()}
     return {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}

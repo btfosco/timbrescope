@@ -360,10 +360,22 @@ period at 4096 points and each edge at full resolution, the stimulus there scale
 is a twentieth of the rate (a square needs its 9th harmonic). The levels are peak to peak: 2.83 V at most (the 0 dBV
 ceiling is a peak). On the loopback the analyzer's own 0.31 Hz corner tilts a 50 Hz square by 1.9 %.
 
+**Intermodulation (`imd`)**: `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
+7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
+one tone). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
+`level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %,
+and the +29 dBV input stop). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
+window and count only 6 dB clear of their floor. Results: `std`, `f1`, `f2` (bin-centred), `ratio`, `mode`, `level`,
+`drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, tone1,
+tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` in dB against the reference tone,
+`null` under the floor, with `floor` the floor's own sum), per channel the last step's readings plus `worst`, `best`
+and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
+(swept) against `limits.imd`.
+
 **Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
-has none), none for `zout`. Verdicts are always worked out; the window shows them when `limits.on` is true or in Sequence mode.
+has none), IMD at most (`imd`), none for `zout`. Verdicts are always worked out; the window shows them when `limits.on` is true or in Sequence mode.
 
 ## Live mode
 

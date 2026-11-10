@@ -576,7 +576,7 @@ class Controller:
     def revert(self, meas: str, kind: str) -> dict:
         with self.lock:
             if meas not in ST.MEASUREMENTS or kind not in ("run", "applied"):
-                raise ApiError(400, "bad_request", "measurement is one of thd, fr, noise, tvf, tvl, zout, wave; kind is run or applied")
+                raise ApiError(400, "bad_request", "measurement is one of thd, fr, noise, tvf, tvl, zout, wave, imd; kind is run or applied")
             snap = self._snapshot(meas)
             if not snap:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
@@ -1045,7 +1045,7 @@ class Controller:
             if page == "project":
                 page = "session"                            # the Project page (its old name stays in the API)
             if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal"):
-                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, zout, wave, project (or session), analyzer or signal")
+                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, zout, wave, imd, project (or session), analyzer or signal")
             if mode not in ("bench", "sequence"):
                 raise ApiError(400, "bad_mode", "mode is bench or sequence")
             if mode != self.view["mode"] and self.live is not None:

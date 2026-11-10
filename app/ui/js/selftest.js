@@ -95,7 +95,7 @@
   }
 
   async function pages() {
-    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'zout', 'wave']) {
+    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'zout', 'wave', 'imd']) {
       await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
     }
   }
@@ -264,6 +264,24 @@
       await click('[data-set="thd.drive"][data-v="Generator"]');
       await until('back to the generator', () => QA.settings().thd.drive === 'Generator');
       return r.results.summary + ' · ' + M.xUnit + ' · generator ' + d.generatorDbv.toFixed(2) + ' dBV for ' + d.text;
+    });
+    await step('intermodulation: SMPTE at one level, CCIF against level', async () => {
+      await nav('imd');
+      await click('[data-set="imd.std"][data-v="SMPTE"]');
+      await choose('select[data-set="imd.fft"]', 32768);
+      await until('settings', () => QA.settings().imd.fft === 32768 && QA.settings().imd.std === 'SMPTE');
+      const r = await runOnce('imd');
+      await until('the spectrum with the tones marked', () => QA.graph.model() && QA.graph.model().kind === 'spectrum' && QA.graph.model().markers.length >= 2);
+      await click('[data-set="imd.std"][data-v="CCIF"]');
+      await click('[data-set="imd.mode"][data-v="Sweep"]');
+      await type('input[data-set="imd.from"]', '-30');
+      await type('input[data-set="imd.step"]', '10');
+      await until('sweep settings', () => QA.settings().imd.mode === 'Sweep' && QA.settings().imd.from === -30 && QA.settings().imd.step === 10);
+      const s = await runOnce('imd', 60000);
+      await until('the IMD curve', () => QA.graph.model() && QA.graph.model().kind === 'imdsweep');
+      await click('[data-set="imd.mode"][data-v="Single"]');
+      await click('[data-set="imd.std"][data-v="SMPTE"]');
+      return r.results.summary + ' · ' + s.results.summary;
     });
     await step('square and triangle: a period, the edges, the readings', async () => {
       await nav('wave');

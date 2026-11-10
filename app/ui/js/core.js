@@ -37,10 +37,11 @@ window.QA = (() => {
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
   QA.num = (s) => parseFloat(String(s).replace('−', '-'));
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output impedance', wave: 'Square & triangle',
+  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output impedance', wave: 'Square & triangle', imd: 'Intermodulation',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
-  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'zout', 'wave'];
-  QA.SEQ = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'wave'];        // what a sequence can hold: Output impedance stops for a load swap
+  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'zout', 'wave', 'imd'];
+  QA.SEQ = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'wave', 'imd'];
+  QA.swept = (meas, g) => meas === 'tvl' || (meas === 'imd' && g && g.mode === 'Sweep');        // what a sequence can hold: Output impedance stops for a load swap
   QA.jobActive = (j) => !!j && (j.state === 'running' || j.state === 'waiting');
   QA.INFO = '<svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>';
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
@@ -79,7 +80,8 @@ window.QA = (() => {
     const g = s && s[meas];
     if (!g || !g.drive || g.drive === 'Generator' || (meas === 'thd' && g.wave !== 'Sine') || meas === 'wave') return null;   // wave: its own Vpp
     const R = s.session.dut === 'device' ? (+s.session.load || 0) : 0, V = g.drive === 'Output volts', unit = V ? 'V' : 'W';
-    const lo = meas === 'tvl' ? g['from' + unit] : g['out' + unit], hi = meas === 'tvl' ? g['to' + unit] : g['out' + unit];
+    const sw = QA.swept(meas, g);
+    const lo = sw ? g['from' + unit] : g['out' + unit], hi = sw ? g['to' + unit] : g['out' + unit];
     const d = { by: g.drive, unit, R, lo, hi, err: null, fromDbv: NaN, targetDbv: NaN };
     if (!V && !(R > 0)) { d.err = 'Watts need the load: name the device and its load on the Project page.'; return d; }
     const dbv = (x) => (V ? 20 * Math.log10(x) : 10 * Math.log10(x * R));

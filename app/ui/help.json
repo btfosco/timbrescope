@@ -1142,6 +1142,51 @@
      "The low −3 dB corner on Frequency response"
     ]
    ]
+  },
+  "imd": {
+   "title": "Intermodulation distortion",
+   "paras": [
+    "Two tones at once. A nonlinear device multiplies them, and the products land at sums and differences of the two: places where a single tone’s harmonics never fall, often in the middle of the band, where the ear catches them more readily. It is the closest a bench test gets to music.",
+    "The level is set as the sine with the same peak: the composite of two tones peaks higher than either, and the ceiling is a peak. Every product is read like a harmonic, the noise beside it taken off, and counts only 6 dB clear of the floor: a clean device reads “under”, with the floor’s own sum beside it."
+   ]
+  },
+  "imd_std": {
+   "title": "The standards",
+   "paras": [
+    "SMPTE (RP120): 60 Hz and 7 kHz at 4:1. The low tone sweeps the device through its transfer curve and modulates the high one: the sidebands 7 kHz ± 60, 120, 180, 240 Hz, summed, against the 7 kHz tone. Sensitive to everything that changes with the signal’s level: an output transformer’s core, a stage’s operating point, a power supply that sags.",
+    "DIN (45403): 250 Hz and 8 kHz at 4:1, read the same way: a higher low tone, kinder to transformers.",
+    "CCIF (ITU-R): 19 and 20 kHz, equal. The second-order product falls at 1 kHz (d2), the third-order ones at 18 and 21 kHz (d3), against one tone. It shows what a device does near the top of the band, where its feedback is weakest."
+   ]
+  },
+  "imd_mode": {
+   "title": "At one level, or against level",
+   "paras": [
+    "At one level: the spectrum, with the tones and every product marked. Against level: the level steps up, as in a level sweep, and IMD (solid), d2 (dashed) and d3 (dotted) are drawn against it, or against the output in watts or volts when the level is set at the output. A stop spares the device hard clipping."
+   ]
+  },
+  "imd_level": {
+   "title": "Level, peak as a sine",
+   "paras": [
+    "The two tones together peak where a sine of this level would: SMPTE at 0 dBV puts 0.8 × 1.41 V on the 60 Hz tone and 0.2 × 1.41 V on the 7 kHz one. Set at the output, watts and volts mean the same peak: the sine power with that peak."
+   ]
+  },
+  "imd_ratio": {
+   "title": "IMD",
+   "paras": [
+    "The products’ RMS sum against the reference tone (SMPTE and DIN: the high tone; CCIF: either), in dB and per cent. −40 dB is 1 %, −60 dB 0.1 %. Valve amplifiers often read 1 to 5 % SMPTE near full power; good solid-state well under 0.01 %."
+   ]
+  },
+  "imd_orders": {
+   "title": "d2 and d3",
+   "paras": [
+    "The second-order products alone (d2: the first sidebands, or CCIF’s 1 kHz difference tone) and the third-order ones (d3: the second sidebands, or 18 and 21 kHz). An asymmetric transfer curve, a single-ended stage, makes d2; a symmetric one, push-pull or a stage running into clipping, makes d3."
+   ]
+  },
+  "plot_imdsweep": {
+   "title": "IMD against level",
+   "paras": [
+    "IMD solid, d2 dashed and d3 dotted, per channel, at each step. At low levels the noise floor dominates and the curves fall with level; where they turn up is the device’s own nonlinearity, and a steep rise is clipping."
+   ]
   }
  },
  "guides": {
@@ -1265,6 +1310,18 @@
    "reading": [
     "The stimulus’s own rise time is the floor: 47 µs at 48 kHz, 12 µs at 192 kHz.",
     "On its own loopback the analyzer tilts a 50 Hz square by 1.9 % (a 0.3 Hz corner): a device’s tilt reads on top."
+   ]
+  },
+  "imd": {
+   "what": "Plays two tones at once and measures the products a nonlinear device makes between them: SMPTE, DIN or CCIF, at one level or stepped against level.",
+   "steps": [
+    "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band",
+    "At one level for the spectrum, or against level for a curve",
+    "Press Run and confirm the hookup"
+   ],
+   "reading": [
+    "−40 dB is 1 %. A clean loopback reads under the floor: about −120 dB.",
+    "d2 rising faster than d3: an asymmetric (single-ended) stage. d3 rising sharply near the top: clipping."
    ]
   }
  },

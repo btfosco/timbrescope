@@ -6,12 +6,12 @@
   const ISO3 = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000];
 
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
-  QA.stepPoints = (g, kind) => {
+  QA.stepPoints = (g, kind, meas) => {
     if (kind === 'tvl') {
       let a = g.from, b = g.to;
       const st = Math.abs(g.step);
       if (g.drive && g.drive !== 'Generator') {      // set at the output: the steps are output levels, dB apart
-        const d = QA.drive('tvl');
+        const d = QA.drive(meas || 'tvl');
         if (!d || !isFinite(d.targetDbv)) return [];
         a = d.fromDbv; b = d.targetDbv;
       }
@@ -140,7 +140,7 @@
     const driveOpts = [{ v: 'Generator', label: 'Generator', tip: 'dBV at the device’s input: what the analyzer plays' },
       { v: 'Output volts', label: 'Volts out', tip: 'Volts RMS at the device’s output' }, { v: 'Output watts', label: 'Watts out', tip: 'Watts into the load named on the Project page' }];
     const driveRows = (meas) => {
-      const d = QA.drive(meas), tvl = meas === 'tvl';
+      const d = QA.drive(meas), tvl = QA.swept(meas, S[meas]);
       const rows = [R.seg(meas, 'drive', tvl ? 'Set the levels by' : 'Set the level by', driveOpts, 'drive',
         !d ? 'The level the analyzer plays, at the device’s input.' : 'At the device’s output: a quiet probe measures the gain first, and the generator is set from it, never above 0 dBV.')];
       if (!d) return rows;
@@ -148,8 +148,8 @@
       const p0 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 80) : NaN, p1 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 40) : NaN;
       const ph = d.err ? [d.err, 'bad'] : [(tvl ? 'Up to ' : '') + at(d.targetDbv) + '. The probe starts at ' + m(p0, 1) + ' dBV and climbs no higher than ' + m(p1, 1) + ' dBV' + (meas === 'fr' || meas === 'tvf' ? ', at 1 kHz.' : '.'), ''];
       if (tvl) {
-        rows.push(R.inp('tvl', 'from' + U, 'From, at its output', U, 'drive', isFinite(d.fromDbv) ? at(d.fromDbv) + '.' : '', '', false));
-        rows.push(R.inp('tvl', 'to' + U, 'To, at its output', U, 'drive', ph[0], ph[1], !!d.err));
+        rows.push(R.inp(meas, 'from' + U, 'From, at its output', U, 'drive', isFinite(d.fromDbv) ? at(d.fromDbv) + '.' : '', '', false));
+        rows.push(R.inp(meas, 'to' + U, 'To, at its output', U, 'drive', ph[0], ph[1], !!d.err));
       } else {
         rows.push(R.inp(meas, 'out' + U, U === 'W' ? 'Output power' : 'Output level, RMS', U, 'drive', ph[0], ph[1], !!d.err));
       }
@@ -276,6 +276,25 @@
             +Z.rin === 100000 ? 'A single-ended output (one side grounded): IN+ alone loads it. Most valve gear.' : 'A floating or balanced output across IN+ and IN−.'),
           R.sel('zout', 'show', 'Graph shows', ['Impedance', 'Damping factor', 'Phase', 'R and X'], 'zout_show',
             { Impedance: '|Z| in ohms, log scale.', 'Damping factor': 'The nominal load over |Z|, log scale.', Phase: 'Z’s phase: positive is inductive, the output transformer’s leakage.', 'R and X': 'Resistance solid, reactance dashed.' }[Z.show])]),
+      ];
+    },
+    imd(c) {
+      const I = S.imd, d = QA.drive('imd'), sweep = I.mode === 'Sweep';
+      const plan = sweep ? QA.stepPoints(I, 'tvl', 'imd') : [];
+      const top = d ? NaN : sweep ? (plan.length ? Math.max.apply(null, plan) : NaN) : I.level;
+      const sig = d ? d.targetDbv : top;
+      const stdTip = { SMPTE: '60 Hz and 7 kHz, 4:1: the sidebands round 7 kHz. The classic test for amplifiers.', DIN: '250 Hz and 8 kHz, 4:1: the same idea with a higher low tone.', CCIF: '19 and 20 kHz, equal: the 1 kHz difference tone and 18 and 21 kHz. Shows high-frequency nonlinearity in the audio band.' }[I.std];
+      const lh = c.levelHint(top);
+      const rows = [R.seg('imd', 'std', 'Standard', ['SMPTE', 'DIN', 'CCIF'], 'imd_std', stdTip),
+        R.seg('imd', 'mode', 'Measure', [{ v: 'Single', label: 'At one level' }, { v: 'Sweep', label: 'Against level' }], 'imd_mode', sweep ? (plan.length ? plan.length + ' levels, ' + I.step + ' dB apart.' : 'Check the levels.') : 'One reading, with the spectrum and every product marked.'),
+        ...c.driveRows('imd')];
+      if (!d && !sweep) rows.push(R.inp('imd', 'level', 'Level at the device, peak as a sine', 'dBV', 'imd_level', lh[0], lh[1], I.level > 0, (v) => m(v, 1)));
+      if (!d && sweep) rows.push(R.inp('imd', 'from', 'From, at the device', 'dBV', 'imd_level', '', '', false, (v) => m(v, 1)), R.inp('imd', 'to', 'To, at the device', 'dBV', 'imd_level', top > 0 ? 'Above the 0 dBV ceiling.' : '', top > 0 ? 'bad' : '', top > 0, (v) => m(v, 1)));
+      if (sweep) rows.push(R.inp('imd', 'step', 'Step', 'dB', 'st_step'), R.seg('imd', 'stopAt', 'Stop when IMD exceeds', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop', I.stopAt === 'Off' ? 'Runs to the end.' : 'Stops at the first step above ' + I.stopAt + ' %.'));
+      return [
+        panel('Signal', 'imd', rows.concat(c.outRows(d ? NaN : top)), [I.std]),
+        c.inputPanel('imd', sig),
+        panel('Analysis', 'analysis', [R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + ' Blackman-Harris: the products sit close to strong tones.')]),
       ];
     },
     wave(c) {

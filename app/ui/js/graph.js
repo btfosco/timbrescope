@@ -85,13 +85,14 @@
     sp.Lmn.forEach((v, i) => { if (fAt(i, sp) >= 20) mins.push(v / 10); });
     mins.sort((a, b) => a - b);
     const floor = mins.length ? mins[Math.floor(mins.length * 0.05)] : peak - 100;
-    const step = page === 'thd' ? 20 : 10;
+    const deep = page === 'thd' || page === 'imd';
+    const step = deep ? 20 : 10;
     const top = Math.ceil((peak + off + 4) / step) * step;
     let bot = Math.floor((floor + off - 6) / step) * step;
-    const minSpan = page === 'thd' ? 120 : 60, maxSpan = page === 'thd' ? 220 : 140;
+    const minSpan = deep ? 120 : 60, maxSpan = deep ? 220 : 140;
     if (top - bot < minSpan) bot = top - minSpan;
     if (top - bot > maxSpan) bot = top - maxSpan;
-    const M = { kind: 'spectrum', x: logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit, series: [], markers: [], off };
+    const M = { kind: 'spectrum', x: logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
     ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) M.series.push({ type: 'cols', g, c: 'L', maxOnly: true, color: OVC[k % 4], width: 1, off }); });
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
     const C = res.channels;
@@ -109,6 +110,18 @@
         if (v < -900) return;
         M.markers.push({ id: 'H' + h.n, x: h.hz, y: v + off, name: 'H' + h.n, dim: under || h.n > topH, prio: h.n <= 5 ? 1 : 0 });
       });
+    }
+    if (page === 'imd') {
+      // The two tones, and every product clear of the floor on either channel
+      const ch = C.L || C.R;
+      if (ch) {
+        M.markers.push({ id: 't1', x: res.f1, y: ch.tone1 + off, name: QA.hzShort(res.f1), prio: 2 }, { id: 't2', x: res.f2, y: ch.tone2 + off, name: QA.hzShort(res.f2), prio: 2 });
+        (ch.products || []).forEach((p, i) => {
+          const pr = C.R && C.R.products ? C.R.products[i] : null;
+          const v = Math.max(ok(p.dbv) ? p.dbv : -999, pr && ok(pr.dbv) ? pr.dbv : -999);
+          if (v > -900) M.markers.push({ id: 'p' + i, x: p.hz, y: v + off, name: 'd' + p.order, prio: p.order <= 3 ? 1 : 0 });
+        });
+      }
     }
     if (page === 'noise') {
       const lines = {};
@@ -372,6 +385,40 @@
     return M;
   }
 
+  // IMD against level: the IMD (solid) and d2, d3 (dashed, dotted) per channel, against the level or the output.
+  function imdSweepModel(res) {
+    const rows = res.steps || [], d = res.drive, okey = d ? (d.unit === 'W' ? 'watts' : 'volts') : null;
+    const chans = ['L', 'R'].filter((c) => rows.some((r) => r[c]));
+    const xOf = (r, c) => (d ? (r[c] ? r[c][okey] : null) : r.dbv);
+    const xs = [];
+    rows.forEach((r) => chans.forEach((c) => { const v = xOf(r, c); if (ok(v)) xs.push(v); }));
+    const x = d ? logAxis(Math.min.apply(null, xs) / 1.3, Math.max.apply(null, xs) * 1.3, (v) => (v >= 1 ? String(v) : v >= 0.001 ? +(v * 1000).toPrecision(3) + 'm' : +(v * 1e6).toPrecision(3) + 'µ'))
+      : fitAxis(xs, 4, { fmt: sgFmt });
+    const vals = [];
+    rows.forEach((r) => chans.forEach((c) => { if (r[c]) ['imd', 'd2', 'd3'].forEach((k) => { if (ok(r[c][k])) vals.push(r[c][k]); }); }));
+    const M = { kind: 'imdsweep', x, y: fitAxis(vals, 20), xUnit: d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: 'dB', series: [], markers: [] };
+    chans.slice().reverse().forEach((c) => {
+      if (!chOn(c)) return;
+      const pts = (k) => rows.filter((r) => r[c] && ok(r[c][k]) && ok(xOf(r, c))).map((r) => [xOf(r, c), r[c][k]]);
+      M.series.push({ type: 'line', pts: pts('d3'), color: chColor(c), width: 1, dash: [2, 3] });
+      M.series.push({ type: 'line', pts: pts('d2'), color: chColor(c), width: 1.2, dash: [5, 4] });
+      M.series.push({ type: 'line', pts: pts('imd'), color: chColor(c), width: 1.9, dots: true });
+    });
+    M.cursor = (t) => {
+      if (!rows.length || !chans.length) return null;
+      const xv = x.inv(t), c0 = chans[0];
+      let best = rows[0];
+      rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d ? Math.log(v / xv) : v - xv)) < Math.abs((d ? Math.log(b / xv) : b - xv)))) best = r; });
+      const parts = [{ t: (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
+      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? m(o.imd, 1) : 'under') + ' · d2 ' + (ok(o.d2) ? m(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? m(o.d3, 1) : '—'), color: chColor(c) }); });
+      return { x: xOf(best, c0), parts };
+    };
+    M.title = res.std + ' IMD against ' + (d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
+    M.hint = 'dB against the reference tone' + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
+    M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + rows.length + ' levels' + (res.stopped ? ' · stopped: ' + res.stopped : '');
+    return M;
+  }
+
   function zoutModel(res, S) {
     const g = res.graph, f = g.f || [];
     const chans = ['L', 'R'].filter((c) => g[c]);
@@ -421,6 +468,7 @@
     if (page === 'fr') return frModel(res, S, ovs, page);
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
+    if (page === 'imd') return res.mode === 'Sweep' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return steppedModel(page, res, S, ovs);
   }
 
@@ -638,6 +686,7 @@
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay']);
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
+    else if (page === 'imd') views = '';
     else {
       const opts = page === 'tvf' ? ['THD+N', 'Level', 'Gain', 'Phase', 'SNR', 'Harmonics'] : ['THD+N', 'Output level', 'Gain'];
       views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(o === 'THD+N' ? 'THD+N and THD' : o)}</option>`).join('')}</select>`;

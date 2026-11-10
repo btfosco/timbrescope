@@ -22,7 +22,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/hookup` | The hookup checks for the current wiring, and whether they're confirmed. |
 | POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
 | POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
-| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/zout/wave}. Returns the job. |
+| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/zout/wave/imd}. Returns the job. |
 | POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job. |
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
@@ -43,7 +43,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/runs/{runId}` | Delete a run and its recordings. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` | What the window shows: {page, mode}. |
-| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/zout/wave/project/analyzer/signal, mode?: bench/sequence}. |
+| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/zout/wave/imd/project/analyzer/signal, mode?: bench/sequence}. |
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
 | GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |
@@ -265,6 +265,27 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `avg` | Blocks averaged | 1, 2, 4, 8, 16 | `4` |  | run | always |
 | `view` | Graph | "One period", "Rising edge", "Falling edge" | `"One period"` |  | view | always |
 
+### `imd`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `std` | Standard | "SMPTE", "DIN", "CCIF" | `"SMPTE"` |  | run | always |
+| `mode` | Measure | "Single", "Sweep" | `"Single"` |  | run | always |
+| `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
+| `level` | Level at the device, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode == "Single" and drive == "Generator" |
+| `outV` | Output level, peak as a sine | 0.0001 … 100 | `1.0` | V | run | mode == "Single" and drive == "Output volts" |
+| `outW` | Output power, peak as a sine | 1e-05 … 1000 | `1.0` | W | run | mode == "Single" and drive == "Output watts" |
+| `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | mode == "Sweep" and drive == "Generator" |
+| `to` | To, at the device | -120 … 0 | `0.0` | dBV | run | mode == "Sweep" and drive == "Generator" |
+| `fromV` | From, at its output | 0.0001 … 100 | `0.01` | V | run | mode == "Sweep" and drive == "Output volts" |
+| `toV` | To, at its output | 0.0001 … 100 | `1.0` | V | run | mode == "Sweep" and drive == "Output volts" |
+| `fromW` | From, at its output | 1e-05 … 1000 | `0.01` | W | run | mode == "Sweep" and drive == "Output watts" |
+| `toW` | To, at its output | 1e-05 … 1000 | `10.0` | W | run | mode == "Sweep" and drive == "Output watts" |
+| `step` | Step | 0.1 … 20 | `2.0` | dB | run | mode == "Sweep" |
+| `stopAt` | Stop when IMD exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | mode == "Sweep" |
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `fft` | FFT size | 32768, 65536, 131072, 262144 | `65536` |  | run | always |
+
 ### `limits`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
@@ -276,6 +297,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `tvf` | Worst THD+N at most | -200 … 0 | `-100.0` | dB | view | always |
 | `tvl` | THD+N at most, -20 to 0 dBV | -200 … 0 | `-85.0` | dB | view | always |
 | `wave` | Square overshoot at most | 0 … 100 | `10.0` | % | view | always |
+| `imd` | IMD at most | -200 … 0 | `-50.0` | dB | view | always |
 
 ### `sequence`
 
@@ -287,3 +309,4 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `tvf` | Include Stepped frequency sweep | true, false | `true` |  | view | always |
 | `tvl` | Include Stepped level sweep | true, false | `true` |  | view | always |
 | `wave` | Include Square & triangle | true, false | `false` |  | view | always |
+| `imd` | Include Intermodulation | true, false | `false` |  | view | always |

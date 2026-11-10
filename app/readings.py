@@ -78,6 +78,16 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
         both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
+    elif m == "imd":
+        if r.get("mode") == "Sweep":
+            both("Worst IMD", "worst", 1, "dB"); both("Best IMD", "best", 1, "dB")
+            rows.append(["Where IMD reaches 1 %"] + [_fmt((((ch.get(c) or {}).get("levelAt1pct")) or {}).get("dbv"), 2, "dBV") for c in "LR"])
+        both("IMD" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB"); both("  the floor under it", "floor", 1, "dB")
+        both("d2", "d2", 1, "dB"); both("d3", "d3", 1, "dB")
+        both(f"Tone 1, {r.get('f1', 0):g} Hz", "tone1", 2, "dBV"); both(f"Tone 2, {r.get('f2', 0):g} Hz", "tone2", 2, "dBV")
+        both("Level, peak as a sine", "level", 2, "dBV")
+        if r.get("loadOhms"):
+            both("  as watts", "watts", 4, "W")
     elif m == "wave":
         both("Level, peak to peak", "vpp", 4, "V"); both("Gain", "gainDb", 3, "dB")
         st = r.get("stimulus") or {}
@@ -142,6 +152,20 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),
                             x.get("thdn"), x.get("snr")]
                 w.writerow(row)
+        elif m == "imd":
+            w.writerow(["step", "level at device dBV", "target at output dBV"] + [f"{c} {k}" for c in "LR" for k in
+                       ("level dBV", "volts", "watts", "IMD dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV")])
+            for i, st in enumerate(r["steps"], 1):
+                row = [i, st["dbv"], st.get("target")]
+                for c in "LR":
+                    x = st[c] or {}
+                    row += [x.get(k) for k in ("level", "volts", "watts", "imd", "d2", "d3", "tone1", "tone2")]
+                w.writerow(row)
+            last = r["steps"][-1] if r["steps"] else {}
+            w.writerow([])
+            w.writerow(["product (last step)", "Hz", "L dBc", "R dBc"])
+            for i, p in enumerate((last.get("L") or last.get("R") or {}).get("products", [])):
+                w.writerow([p["name"], p["hz"]] + [((last.get(c) or {}).get("products") or [{}] * (i + 1))[i].get("dbc") for c in "LR"])
         elif m == "wave":
             g = r["graph"]
             w.writerow(["time us", "stimulus V", "L V", "R V"])

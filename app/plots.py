@@ -18,7 +18,7 @@ THEMES = {
 }
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": ("gain", "phase", "gd"),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
-         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall")}
+         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",)}
 
 
 def default_view(m: str, settings: dict) -> str:
@@ -28,6 +28,8 @@ def default_view(m: str, settings: dict) -> str:
         return {"Gain": "gain", "Phase": "phase", "Group delay": "gd"}[settings["fr"]["view"]]
     if m == "tvf":
         return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics"}[settings["tvf"]["show"]]
+    if m == "imd":
+        return "imd"
     if m == "wave":
         return {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"}[settings["wave"]["view"]]
     if m == "zout":
@@ -147,6 +149,28 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)"}[view]
+    elif m == "imd" and results.get("mode") == "Single" and (results.get("graph") or {}).get("spectrum"):
+        sp = results["graph"]["spectrum"]
+        n = sp["cols"]
+        f = [sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((i + 0.5) / n) for i in range(n)]
+        for c in "RL":
+            ax.plot(f, np.array(sp[c + "mx"]) / 10, color=t[c], linewidth=0.7, label="IN " + c)
+        _freq_axis(ax, sp["fmin"], sp["fmax"])
+        ax.set_ylabel("dBV")
+        title = f"Intermodulation, {results['std']} · spectrum"
+    elif m == "imd":
+        d = results.get("drive")
+        key = ("watts" if d["unit"] == "W" else "volts") if d else None
+        for c in "RL":
+            rows = [st for st in results["steps"] if st[c] is not None and st[c]["imd"] is not None]
+            if rows:
+                xs = [st[c][key] for st in rows] if d else [st["dbv"] for st in rows]
+                ax.plot(xs, [st[c]["imd"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+        if d:
+            ax.set_xscale("log")
+        ax.set_xlabel((("W" if d["unit"] == "W" else "V") + " at the output") if d else "dBV at the device")
+        ax.set_ylabel("dB")
+        title = f"Intermodulation, {results['std']}, against level"
     elif m == "wave":
         g = results["graph"]
         on = [c for c in "LR" if g.get(c)]
