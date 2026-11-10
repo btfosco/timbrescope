@@ -11,8 +11,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap">
 <style>
 body{margin:0;background:#0E1014}
-.app{--bg:#0E1014;--chrome:#13161B;--panel:#171A20;--panel-2:#1E222A;--line:#262A33;--line-strong:#363C48;--grid:#1D2129;--grid-major:#2B313C;--text:#E8EAEE;--text-2:#A6ACB8;--text-3:#8B929F;--accent:#4C9AFF;--accent-weak:rgba(76,154,255,0.14);--trace-l:#5AA8FF;--trace-r:#F2A541;--ov1:#B48CFF;--danger:#FF6B5D;--danger-weak:rgba(255,107,93,0.15);--ok:#3EC28F;--ok-weak:rgba(62,194,143,0.13);--warn:#E8B64C;--warn-weak:rgba(232,182,76,0.10);--overlay:rgba(5,7,10,0.62);--shadow:0 12px 40px rgba(0,0,0,0.45);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;color:#E8EAEE}
-.app .light{--bg:#ECEEF2;--chrome:#F7F8FA;--panel:#FFFFFF;--panel-2:#F2F4F7;--line:#DCE0E6;--line-strong:#C3C9D3;--grid:#EDF0F4;--grid-major:#D6DBE3;--text:#12151B;--text-2:#4A5160;--text-3:#5D6574;--accent:#1B64D8;--accent-weak:rgba(27,100,216,0.10);--trace-l:#1B64D8;--trace-r:#C8741C;--ov1:#7A4FD6;--danger:#D2392B;--danger-weak:rgba(210,57,43,0.10);--ok:#18935F;--ok-weak:rgba(24,147,95,0.10);--warn:#8F6400;--warn-weak:rgba(143,100,0,0.08);--overlay:rgba(18,21,27,0.38);--shadow:0 12px 40px rgba(18,21,27,0.18)}
+.app{--bg:#0E1014;--chrome:#13161B;--panel:#171A20;--panel-2:#1E222A;--line:#262A33;--line-strong:#363C48;--grid:#1D2129;--grid-major:#2B313C;--text:#E8EAEE;--text-2:#A6ACB8;--text-3:#8B929F;--accent:#4C9AFF;--accent-weak:rgba(76,154,255,0.14);--trace-l:#5AA8FF;--trace-r:#F2A541;--ov1:#B48CFF;--ov2:#3CC6B6;--danger:#FF6B5D;--danger-weak:rgba(255,107,93,0.15);--ok:#3EC28F;--ok-weak:rgba(62,194,143,0.13);--warn:#E8B64C;--warn-weak:rgba(232,182,76,0.10);--overlay:rgba(5,7,10,0.62);--shadow:0 12px 40px rgba(0,0,0,0.45);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;color:#E8EAEE}
+.app .light{--bg:#ECEEF2;--chrome:#F7F8FA;--panel:#FFFFFF;--panel-2:#F2F4F7;--line:#DCE0E6;--line-strong:#C3C9D3;--grid:#EDF0F4;--grid-major:#D6DBE3;--text:#12151B;--text-2:#4A5160;--text-3:#5D6574;--accent:#1B64D8;--accent-weak:rgba(27,100,216,0.10);--trace-l:#1B64D8;--trace-r:#C8741C;--ov1:#7A4FD6;--ov2:#128C80;--danger:#D2392B;--danger-weak:rgba(210,57,43,0.10);--ok:#18935F;--ok-weak:rgba(24,147,95,0.10);--warn:#8F6400;--warn-weak:rgba(143,100,0,0.08);--overlay:rgba(18,21,27,0.38);--shadow:0 12px 40px rgba(18,21,27,0.18)}
 .num{font-variant-numeric:tabular-nums}
 .ico{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .ico-fill{fill:currentColor;stroke:none}
@@ -20,9 +20,9 @@ body{margin:0;background:#0E1014}
 .tr-thick{stroke-width:1.75}
 .tr-l{stroke:var(--trace-l)}
 .tr-r{stroke:var(--trace-r);opacity:.85}
-.tr-ov1{stroke:var(--ov1);opacity:.9}
+.tr-ov1{stroke:var(--ov1);opacity:.95;stroke-width:1.25}
+.tr-ov2{stroke:var(--ov2);opacity:.95;stroke-width:1.25}
 .tr-dash{stroke-dasharray:5 4}
-.tr-dot{stroke-dasharray:1.5 3.5}
 .tr-off{display:none}
 .gmin{fill:none;stroke:var(--grid);stroke-width:1;vector-effect:non-scaling-stroke}
 .gmaj{fill:none;stroke:var(--grid-major);stroke-width:1;vector-effect:non-scaling-stroke}
@@ -87,11 +87,11 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
   <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: 6px; right: 8px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">1</span></sc-if>
   <div style="padding: 0 8px; display: flex; flex-direction: column; gap: 2px">
     <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Session</span>
-    <span class="num" style="font-size: 12.5px; color: var(--text-2)">Bench, 9 Nov 2026 · loopback</span>
+    <span class="num" style="font-size: 12.5px; color: var(--text-2)">Bench, 9 Nov 2026 · stereo loopback</span>
   </div>
   <div style="display: flex; flex-direction: column; gap: 2px">
     <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); padding: 0 8px 6px">Hardware</span>
-    <sc-for list="{{hwNodes}}" as="h" hint-placeholder-count="3">
+    <sc-for list="{{hwNodes}}" as="h" hint-placeholder-count="2">
       <button type="button" onClick="{{h.pick}}" aria-current="{{h.current}}" style="display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 8px 8px; border: 0; border-radius: 8px; background: {{h.bg}}; color: var(--text)">
         <svg width="17" height="17" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="flex: 0 0 17px; margin-top: 1px; color: {{h.iconColor}}"><path d="{{h.icon}}"></path></svg>
         <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0">
@@ -145,11 +145,11 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
         <button type="button" onClick="{{exportCsv}}" disabled="{{exportDisabled}}" style="height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500">Data (CSV)</button>
       </div>
       <div role="table" aria-label="Sequence results" style="display: flex; flex-direction: column">
-        <div role="row" class="num" style="display: grid; grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.6fr) 70px; gap: 10px; padding: 7px 16px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); border-bottom: 1px solid var(--line)">
-          <span role="columnheader">Status</span><span role="columnheader">Measurement</span><span role="columnheader">Result</span><span role="columnheader">Limit</span><span role="columnheader">Time</span>
+        <div role="row" class="num" style="display: grid; grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.7fr) minmax(0, 1.5fr) 70px; gap: 10px; padding: 7px 16px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); border-bottom: 1px solid var(--line)">
+          <span role="columnheader">Status</span><span role="columnheader">Measurement</span><span role="columnheader">Result, L / R</span><span role="columnheader">Limit</span><span role="columnheader">Time</span>
         </div>
         <sc-for list="{{seqRows}}" as="q" hint-placeholder-count="5">
-          <div role="row" class="num" style="display: grid; grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.6fr) 70px; gap: 10px; align-items: center; padding: 6px 16px; border-bottom: 1px solid var(--line); background: {{q.bg}}">
+          <div role="row" class="num" style="display: grid; grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.7fr) minmax(0, 1.5fr) 70px; gap: 10px; align-items: center; padding: 6px 16px; border-bottom: 1px solid var(--line); background: {{q.bg}}">
             <span role="cell"><span class="{{q.statusClass}}" style="display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: {{q.statusBg}}; color: {{q.statusFg}}">{{q.status}}</span></span>
             <span role="cell"><button type="button" onClick="{{q.pick}}" style="padding: 0; border: 0; background: transparent; color: var(--text); font-weight: 500; text-align: left">{{q.name}}</button></span>
             <span role="cell" style="color: {{q.resultColor}}">{{q.result}}</span>
@@ -209,25 +209,28 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
   </sc-if>
 
   <sc-if value="{{showMeters}}" hint-placeholder-val="{{ true }}">
-    <section aria-label="Readings" style="position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
-      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="5">
-        <div style="background: var(--panel); border: 1px solid {{t.border}}; border-radius: 12px; padding: 10px 12px 12px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 0">
+    <section aria-label="Readings" style="position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 12px">
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="6">
+        <div style="background: var(--panel); border: 1px solid {{t.border}}; border-radius: 12px; padding: 9px 12px 11px; display: flex; flex-direction: column; gap: 3px; min-width: 0">
           <div style="display: flex; align-items: center; gap: 6px; min-height: 22px">
             <span style="font-size: 12px; color: var(--text-2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.label}}</span>
-            <sc-if value="{{t.hasCh}}" hint-placeholder-val="{{ true }}"><span style="font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 5px; border-radius: 4px; color: {{t.chColor}}; border: 1px solid {{t.chColor}}">{{t.ch}}</span></sc-if>
             <span style="flex: 1 1 auto"></span>
             <button type="button" onClick="{{t.info}}" aria-label="{{t.infoLabel}}" title="{{t.infoLabel}}" style="flex: 0 0 22px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
           </div>
-          <div style="display: flex; align-items: baseline; gap: 6px">
-            <span class="num" style="font-size: 25px; font-weight: 500; letter-spacing: -0.02em; color: {{t.valueColor}}">{{t.value}}</span>
-            <span style="font-size: 12px; color: var(--text-2)">{{t.unit}}</span>
-          </div>
+          <sc-for list="{{t.rows}}" as="tr" hint-placeholder-count="2">
+            <div style="display: flex; align-items: baseline; gap: 6px; min-width: 0">
+              <span style="flex: 0 0 auto; align-self: center; font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 4px; border-radius: 4px; color: {{tr.color}}; border: 1px solid {{tr.color}}">{{tr.ch}}</span>
+              <span class="num" style="font-size: 19px; font-weight: 500; letter-spacing: -0.02em; color: {{tr.valueColor}}">{{tr.value}}</span>
+              <span style="font-size: 11.5px; color: var(--text-2)">{{tr.unit}}</span>
+              <span class="num" style="margin-left: auto; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{tr.sub}}</span>
+            </div>
+          </sc-for>
           <sc-if value="{{t.hasFilter}}" hint-placeholder-val="{{ false }}">
-            <select value="{{t.filter}}" onChange="{{t.onFilter}}" aria-label="{{t.filterLabel}}" title="{{t.filterLabel}}" style="align-self: flex-start; height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text-2); font-size: 11.5px">
+            <select value="{{t.filter}}" onChange="{{t.onFilter}}" aria-label="{{t.filterLabel}}" title="{{t.filterLabel}}" style="align-self: flex-start; height: 22px; margin-top: 2px; padding: 0 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text-2); font-size: 11.5px">
               <sc-for list="{{t.filterOptions}}" as="fo" hint-placeholder-count="3"><option value="{{fo.v}}">{{fo.label}}</option></sc-for>
             </select>
           </sc-if>
-          <div class="num" style="font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.sub}}</div>
+          <sc-if value="{{t.hasSub}}" hint-placeholder-val="{{ false }}"><div class="num" style="font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.sub}}</div></sc-if>
         </div>
       </sc-for>
       <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">5</span></sc-if>
@@ -256,7 +259,8 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
             <path d="{{p.d3}}" class="{{p.c3}}"></path>
             <path d="{{p.d2}}" class="{{p.c2}}"></path>
             <path d="{{p.d1}}" class="{{p.c1}}"></path>
-            <path d="{{p.dLim}}" class="{{limClass}}"></path>
+            <path d="{{p.dLim}}" class="lim"></path>
+            <path d="{{dLim}}" class="{{limClass}}"></path>
             <path d="{{dCur}}" class="cur"></path>
           </svg>
           <sc-for list="{{p.yLabels}}" as="l" hint-placeholder-count="6"><div class="num" style="position: absolute; right: calc(100% + 8px); top: {{l.top}}; transform: translateY(-50%); font-size: 11px; color: var(--text-3); white-space: nowrap">{{l.text}}</div></sc-for>
@@ -267,7 +271,7 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
           <sc-for list="{{p.markers}}" as="mk" hint-placeholder-count="0"><div style="position: absolute; left: {{mk.left}}; top: {{mk.top}}; transform: {{mk.tf}}; pointer-events: none; font-size: 10.5px; font-weight: 600; color: var(--text-2); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; line-height: 16px; white-space: nowrap">{{mk.name}}</div></sc-for>
           <sc-if value="{{hasHandle}}" hint-placeholder-val="{{ false }}"><button type="button" onMouseDown="{{startDrag}}" aria-label="{{handleLabel}}" title="{{handleLabel}}" style="position: absolute; left: {{handleLeft}}; top: {{handleTop}}; width: 16px; height: 16px; margin: -8px 0 0 -8px; padding: 0; border-radius: 8px; border: 2px solid {{handleColor}}; background: var(--panel); cursor: ns-resize; z-index: 3"></button></sc-if>
           <sc-if value="{{hasHandle}}" hint-placeholder-val="{{ false }}"><div class="num" style="position: absolute; left: {{handleLeft}}; top: {{handleTop}}; transform: translate(-100%, -150%); margin-left: -12px; font-size: 10.5px; font-weight: 600; color: {{handleColor}}; background: var(--panel); padding: 0 4px; border-radius: 4px; white-space: nowrap; pointer-events: none">{{handleText}}</div></sc-if>
-          <sc-if value="{{hasCur}}" hint-placeholder-val="{{ false }}"><div class="num" style="position: absolute; top: 6px; left: {{curLeft}}; transform: translateX(-50%); display: flex; gap: 10px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none; z-index: 4"><sc-for list="{{curParts}}" as="cp" hint-placeholder-count="2"><span style="color: {{cp.color}}; font-weight: {{cp.weight}}">{{cp.text}}</span></sc-for></div></sc-if>
+          <sc-if value="{{hasCur}}" hint-placeholder-val="{{ false }}"><div class="num" style="position: absolute; top: 6px; left: {{curLeft}}; transform: translateX(-50%); display: flex; gap: 10px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none; z-index: 4"><sc-for list="{{curParts}}" as="cp" hint-placeholder-count="3"><span style="color: {{cp.color}}; font-weight: {{cp.weight}}">{{cp.text}}</span></sc-for></div></sc-if>
           <sc-if value="{{noData}}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 12.5px">{{noDataText}}</div></sc-if>
         </div>
       </div>
@@ -278,12 +282,12 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
   <section aria-label="Runs" style="position: relative; display: flex; flex-direction: column; gap: 8px">
     <div style="display: flex; align-items: baseline; gap: 10px">
       <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Film strip</span>
-      <span style="font-size: 12px; color: var(--text-3)">Every run is kept. Open one, or overlay it on the graph to compare.</span>
+      <span style="font-size: 12px; color: var(--text-3)">Every run is kept. Open one, or overlay an earlier run on the spectrum to compare.</span>
       <span style="flex: 1 1 auto"></span>
       <button type="button" onClick="{{filmInfo}}" aria-label="About the film strip" title="About the film strip" style="width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
     </div>
     <div style="display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px">
-      <sc-for list="{{film}}" as="fc" hint-placeholder-count="6">
+      <sc-for list="{{film}}" as="fc" hint-placeholder-count="7">
         <div style="flex: 0 0 186px; background: var(--panel); border: 1px solid {{fc.border}}; border-radius: 10px; padding: 8px 10px 9px; display: flex; flex-direction: column; gap: 5px">
           <button type="button" onClick="{{fc.open}}" title="Open this run" style="padding: 0; border: 0; background: transparent; text-align: left; color: var(--text); display: flex; flex-direction: column; gap: 5px">
             <svg viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 36px; display: block; background: var(--panel-2); border-radius: 5px"><path d="{{fc.thumb}}" class="thumb" style="stroke: {{fc.color}}"></path></svg>
@@ -335,7 +339,7 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
         <sc-for list="{{hookBoxes}}" as="b" hint-placeholder-count="3">
           <div style="flex: 1 1 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; text-align: center">
             <span style="font-size: 9.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em">{{b.kicker}}</span>
-            <span style="font-size: 12px; font-weight: 600; color: {{b.color}}">{{b.name}}</span>
+            <span class="num" style="font-size: 12px; font-weight: 600; color: {{b.color}}">{{b.name}}</span>
           </div>
           <sc-if value="{{b.arrow}}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="display: flex; align-items: center; color: var(--text-3)"><svg width="14" height="14" viewBox="0 0 24 24" class="ico"><path d="M4 12h15M14 7l5 5-5 5"></path></svg></div></sc-if>
         </sc-for>
@@ -384,7 +388,7 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
 
 <sc-if value="{{sheet}}" hint-placeholder-val="{{ false }}">
 <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--overlay); display: flex; align-items: flex-start; justify-content: center; padding: 96px 16px; z-index: 20">
-  <div role="dialog" aria-modal="true" aria-labelledby="hookup-title-v2" style="width: 100%; max-width: 540px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow); padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 14px">
+  <div role="dialog" aria-modal="true" aria-labelledby="hookup-title-v2" style="width: 100%; max-width: 560px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow); padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 14px">
     <div style="display: flex; gap: 12px; align-items: flex-start">
       <span style="flex: 0 0 36px; width: 36px; height: 36px; border-radius: 18px; background: var(--accent-weak); color: var(--accent); display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 2.5v5M15 2.5v5"></path><path d="M6.5 7.5h11v3.5a5.5 5.5 0 0 1-11 0z"></path><path d="M12 16.5v5"></path></svg></span>
       <div style="display: flex; flex-direction: column; gap: 4px">
@@ -423,7 +427,7 @@ class Component extends DCLogic {
       tvl: { freq: '1000', from: '-40', to: '0', step: '2', filter: '20 Hz-20 kHz', fft: '32768' },
       noise: { range: '0', weight: 'Unweighted', fft: '32768', view: 'Spectrum' },
       analyzer: { rate: '48000', demo: 'off' },
-      path: { out: 'Unbalanced', in: 'Unbalanced', chan: 'Left' }
+      path: { out: 'Balanced', in: 'Balanced', chan: 'Both' }
     };
     this.defaults = JSON.parse(JSON.stringify(set));
     this.state = {
@@ -431,7 +435,7 @@ class Component extends DCLogic {
       running: false, confirmed: false, sheet: false, sheetFor: 'bench', checks: [false, false, false, false],
       guide: false, topic: null, explain: false, theme: null, cur: null, drag: null,
       limits: { thd: -100, fr: 0.1, tvf: -100, tvl: -85, noise: -110 }, limitsOn: true,
-      overlays: { trial: false }, showL: true, showR: true, seq: { state: 'idle', step: -1 }, toast: '',
+      overlays: { unbal: false, trial: false }, showL: true, showR: true, seq: { state: 'idle', step: -1 }, toast: '',
       set: set, data: null, dataError: false
     };
     this.cache = {};
@@ -441,7 +445,7 @@ class Component extends DCLogic {
   }
 
   componentDidMount() {
-    fetch('/_blob/d29ede61c74e773f4e94800c1eccf2fd')
+    fetch('/_blob/e607ca3de39d5b0a59345e20a3b08dbd')
       .then((r) => r.json())
       .then((d) => { this.cache = {}; this.setState({ data: d }); })
       .catch(() => this.setState({ dataError: true }));
@@ -462,54 +466,72 @@ class Component extends DCLogic {
   hz(f) {
     if (f >= 10000) return (f / 1000).toFixed(2) + ' kHz';
     if (f >= 1000) return (f / 1000).toFixed(3) + ' kHz';
-    if (f >= 100) return f.toFixed(1) + ' Hz';
     return f.toFixed(1) + ' Hz';
   }
   xlog(f) { return Math.log(f / 10) / Math.log(2400); }
 
+  // -- wiring -------------------------------------------------------------------------------------------------------------
+  wiring(P) {
+    const bal = P.out === 'Balanced', balIn = P.in === 'Balanced';
+    const outs = P.chan === 'Both' ? ['L', 'R'] : [P.chan === 'Right' ? 'R' : 'L'];
+    return {
+      bal: bal, balIn: balIn, outs: outs, both: outs.length === 2,
+      outName: 'OUT ' + outs.map((c) => c + (bal ? '±' : '+')).join(' '),
+      inName: 'IN ' + ['L', 'R'].map((c) => c + (balIn ? '±' : '+')).join(' ')
+    };
+  }
+
   // -- what is on offer ------------------------------------------------------------------------------------------------
   measList() {
     return [
-      { id: 'thd', title: 'Level & distortion', sub: '1 kHz · 0 dBV', time: 2.9 },
+      { id: 'thd', title: 'Level & distortion', sub: '1 kHz · 0 dBV · both channels', time: 2.9 },
       { id: 'fr', title: 'Frequency response', sub: '10 Hz – 22 kHz sweep', time: 2.9 },
-      { id: 'tvf', title: 'THD+N vs frequency', sub: '20 Hz – 10 kHz · 15 steps', time: 12.5 },
-      { id: 'tvl', title: 'THD+N vs level', sub: '−40 to 0 dBV · 21 steps', time: 17.7 },
+      { id: 'tvf', title: 'THD+N vs frequency', sub: '20 Hz – 10 kHz · 15 steps', time: 12.8 },
+      { id: 'tvl', title: 'THD+N vs level', sub: '−40 to 0 dBV · 21 steps', time: 18.0 },
       { id: 'noise', title: 'Noise & hum', sub: 'No signal', time: 0.8 },
-      { id: 'xt', title: 'Crosstalk', sub: 'Left into right', later: true },
+      { id: 'xt', title: 'Crosstalk vs frequency', sub: 'Left into right and back', later: true },
       { id: 'imd', title: 'Intermodulation', sub: 'Two-tone IMD', later: true }];
   }
 
   filterKey(f) { return f === 'A-weighted' ? 'A-weighted' : f === '22 Hz-22 kHz' ? '22 Hz-22 kHz' : '20 Hz-20 kHz'; }
 
-  // -- results and verdicts from the real data ---------------------------------------------------------------------------
+  // -- results and verdicts, per channel, from the real data -------------------------------------------------------------
   results(d, s) {
     if (!d) return null;
     const f = this.filterKey(s.set.thd.filter);
-    const ref = d.ref[f];
-    const g1 = d.frsum.gain_1k_db;
-    let frDev = 0;
-    d.fr.f.forEach((x, i) => { if (x >= 20 && x <= 20000) frDev = Math.max(frDev, Math.abs(d.fr.gain[i] - g1)); });
-    const tvfWorst = d.tvf.reduce((a, r) => (r.thdn > a.thdn ? r : a), d.tvf[0]);
-    const tvfBest = d.tvf.reduce((a, r) => (r.thdn < a.thdn ? r : a), d.tvf[0]);
+    const lim = s.limits;
+    const both = (L, R, limit, fmt) => {
+      const worstCh = R > L ? 'R' : 'L', value = Math.max(L, R);
+      return { L: L, R: R, value: value, worstCh: worstCh, passL: L <= limit, passR: R <= limit, pass: value <= limit,
+        text: fmt(L) + ' / ' + fmt(R) };
+    };
+    const dev = (c) => {
+      const g1 = d.frsum[c].gain_1k_db;
+      let m = 0;
+      d.fr[c].f.forEach((x, i) => { if (x >= 20 && x <= 20000) m = Math.max(m, Math.abs(d.fr[c].gain[i] - g1)); });
+      return m;
+    };
+    const tvfWorst = (c) => d.tvf.reduce((a, r) => Math.max(a, r[c].thdn), -999);
     const tvlKey = s.set.tvl.filter === 'A-weighted' ? 'thdnA' : 'thdn';
-    const tvlTop = d.tvl.filter((r) => r.lvl >= -20).reduce((a, r) => Math.max(a, r[tvlKey]), -999);
-    const noise = s.set.noise.weight === 'A-weighted' ? -118.8 : -116.7;
+    const tvlTop = (c) => d.tvl.filter((r) => r.lvl >= -20).reduce((a, r) => Math.max(a, r[c][tvlKey]), -999);
+    const nz = (c) => (s.set.noise.weight === 'A-weighted' ? d.noise[c].a : d.noise[c].rms);
+    const db1 = (v) => this.m(v, 1);
     return {
-      thd: { value: ref.thdn_db, pass: ref.thdn_db <= s.limits.thd, text: 'THD+N ' + this.m(ref.thdn_db, 1) + ' dB' },
-      fr: { value: frDev, pass: frDev <= s.limits.fr, text: '±' + frDev.toFixed(3) + ' dB, 20 Hz – 20 kHz' },
-      tvf: { value: tvfWorst.thdn, pass: tvfWorst.thdn <= s.limits.tvf, text: 'worst ' + this.m(tvfWorst.thdn, 1) + ' dB at ' + this.hz(tvfWorst.f), best: tvfBest },
-      tvl: { value: tvlTop, pass: tvlTop <= s.limits.tvl, text: 'worst ' + this.m(tvlTop, 1) + ' dB, −20 to 0 dBV' },
-      noise: { value: noise, pass: noise <= s.limits.noise, text: 'IN R ' + this.m(noise, 1) + ' dBV' }
+      thd: both(d.ref.L[f].thdn_db, d.ref.R[f].thdn_db, lim.thd, db1),
+      fr: both(dev('L'), dev('R'), lim.fr, (v) => '±' + v.toFixed(3)),
+      tvf: both(tvfWorst('L'), tvfWorst('R'), lim.tvf, db1),
+      tvl: both(tvlTop('L'), tvlTop('R'), lim.tvl, db1),
+      noise: both(nz('L'), nz('R'), lim.noise, db1)
     };
   }
 
   limitMeta(id) {
     return {
-      thd: { label: 'THD+N ≤', unit: 'dB', step: 0.5 },
-      fr: { label: 'within ±', unit: 'dB', step: 0.01 },
-      tvf: { label: 'THD+N ≤', unit: 'dB', step: 0.5 },
-      tvl: { label: 'THD+N ≤', unit: 'dB', step: 0.5 },
-      noise: { label: 'noise ≤', unit: 'dBV', step: 0.5 }
+      thd: { label: 'THD+N ≤', unit: 'dB', step: 0.5, resultUnit: 'dB' },
+      fr: { label: 'within ±', unit: 'dB', step: 0.01, resultUnit: 'dB' },
+      tvf: { label: 'THD+N ≤', unit: 'dB', step: 0.5, resultUnit: 'dB' },
+      tvl: { label: 'THD+N ≤', unit: 'dB', step: 0.5, resultUnit: 'dB' },
+      noise: { label: 'noise ≤', unit: 'dBV', step: 0.5, resultUnit: 'dBV' }
     }[id];
   }
 
@@ -524,6 +546,7 @@ class Component extends DCLogic {
       const v = parseFloat(value);
       if (isFinite(v) && v > 0) patch.running = false;
     }
+    if (meas === 'path') { patch.confirmed = false; patch.running = false; }
     this.setState(patch);
   }
 
@@ -585,133 +608,162 @@ class Component extends DCLogic {
     const empty = { title: '', hint: '', chip: '', gridMinor: '', gridMajor: '', d1: '', d2: '', d3: '', d4: '', c1: 'tr', c2: 'tr', c3: 'tr', c4: 'tr',
       dLim: '', yLabels: [], xLabels: [], yUnit: '', xUnit: '', dots: [], markers: [], legend: [], hasViewSeg: false, viewSegs: [], kind: 'none', top: 0, bot: -1 };
     if (!d) return empty;
-    const key = [sel, s.set.fr.view, s.set.thd.view, s.set.noise.view, s.set.thd.filter, s.set.tvl.filter, s.overlays.trial ? 1 : 0, s.showL ? 1 : 0, s.showR ? 1 : 0].join('|');
+    const key = [sel, s.set.fr.view, s.set.thd.view, s.set.noise.view, s.set.thd.filter, s.set.tvl.filter,
+      s.overlays.unbal ? 1 : 0, s.overlays.trial ? 1 : 0, s.showL ? 1 : 0, s.showR ? 1 : 0].join('|');
     let p = this.cache[key];
-    if (!p) {
-      p = Object.assign({}, empty);
-      const dbl = (v) => (v === 0 ? '0' : this.m(v, 0));
-      const viewSeg = (m) => ['Spectrum', 'Waveform'].map((v) => ({ label: v, on: s.set[m].view === v, pick: () => this.setVal(m, 'view', v),
-        bg: s.set[m].view === v ? 'var(--panel)' : 'transparent', fg: s.set[m].view === v ? 'var(--text)' : 'var(--text-3)' }));
-      if ((sel === 'thd' || sel === 'noise') && s.set[sel].view === 'Waveform') {
-        // Display units: millivolts for the tone (full height +/-2 V), hundredths of a microvolt for noise (+/-20 uV).
-        const tone = sel === 'thd';
-        const w = tone ? d.wave : d.wave_noise;
-        let gridMinor = '', gridMajor = '';
-        for (let ms = 0; ms <= 10; ms++) {
-          const seg = 'M' + (ms * 100) + ' 0V400';
-          if (ms % 2 === 0) gridMajor += seg; else gridMinor += seg;
-        }
-        [1, 0.5, 0, -0.5, -1].forEach((k) => {
-          const seg = 'M0 ' + (200 - k * 200) + 'H1000';
-          if (k === 0) gridMajor += seg; else gridMinor += seg;
-        });
-        const path = (arr) => arr.map((v, i) => (i ? 'L' : 'M') + (i * 1000 / (arr.length - 1)).toFixed(1) + ' ' + Math.min(400, Math.max(0, 200 - v / 2000 * 200)).toFixed(1)).join('');
-        Object.assign(p, { kind: 'wave', top: tone ? 2 : 20, bot: tone ? -2 : -20, gridMinor: gridMinor, gridMajor: gridMajor,
-          yLabels: (tone ? ['+2', '+1', '0', '−1', '−2'] : ['+20', '+10', '0', '−10', '−20']).map((t, i) => ({ top: (i * 25) + '%', text: t })),
-          xLabels: [0, 2, 4, 6, 8, 10].map((v) => ({ left: (v * 10) + '%', text: String(v) })),
-          yUnit: tone ? 'V' : 'µV', xUnit: 'ms' });
-        p.d1 = path(w.L);
-        p.d2 = path(w.R);
-        p.c1 = s.showL ? 'tr tr-l' : 'tr tr-l tr-off';
-        p.c2 = s.showR ? 'tr tr-r' : 'tr tr-r tr-off';
-        p.title = 'Waveform';
-        p.hint = tone ? 'volts against time · 10 ms' : 'microvolts against time · 10 ms · DC removed';
-        p.chip = tone ? 'Ten cycles of the 1 kHz tone, ±1.41 V peak (1 V RMS) · IN R, terminated, sits flat at its +5 mV offset'
-          : 'No signal: the analyzer’s own noise, a few microvolts · IN L on the idle output cable, IN R terminated';
-        p.legend = [
-          { label: tone ? 'IN L · 21:01' : 'IN L · output cable', color: 'var(--trace-l)', style: 'solid', on: s.showL, toggle: () => this.setState({ showL: !s.showL }), tip: 'Show or hide the left input' },
-          { label: 'IN R · terminated', color: 'var(--trace-r)', style: 'solid', on: s.showR, toggle: () => this.setState({ showR: !s.showR }), tip: 'Show or hide the right input' }
-        ].map((l) => Object.assign({}, l, { bg: l.on ? 'var(--panel-2)' : 'transparent' }));
-        p.hasViewSeg = true;
-        p.viewSegs = viewSeg(sel);
-      } else if (sel === 'thd' || sel === 'noise') {
-        const top = sel === 'noise' ? -100 : 10, bot = -180, step = sel === 'noise' ? 10 : 20;
-        Object.assign(p, this.logGrid(top, bot, step, dbl), { kind: 'spectrum', top: top, bot: bot, yUnit: 'dBV', xUnit: 'Hz' });
-        const src = sel === 'noise' ? d.spec.noise : d.spec.driver;
-        p.d1 = this.specPath(src.Lmx, src.Lmn, top, bot, false);
-        p.d2 = this.specPath(src.Rmx, src.Rmn, top, bot, false);
-        p.c1 = s.showL ? 'tr tr-l' : 'tr tr-l tr-off';
-        p.c2 = s.showR ? 'tr tr-r' : 'tr tr-r tr-off';
-        if (sel === 'thd' && s.overlays.trial) { p.d3 = this.specPath(d.spec.trial.Lmx, d.spec.trial.Lmn, top, bot, true); p.c3 = 'tr tr-ov1'; }
-        p.title = 'Spectrum';
-        p.hint = 'dBV per bin · log frequency';
-        const mk = (f, v, name) => ({ left: (this.xlog(f) * 100).toFixed(2) + '%', top: 'calc(' + ((top - v) / (top - bot) * 100).toFixed(2) + '% - 22px)', tf: 'translateX(-50%)', name: name });
-        if (sel === 'thd') {
-          p.chip = 'Harmonics, dBc: H2 −137.4 · H3 −124.1 · H4 −151.5 · H5 −134.5';
-          p.markers = [
-            { left: 'calc(' + (this.xlog(1000.122) * 100).toFixed(2) + '% + 8px)', top: 'calc(' + ((top - 0) / (top - bot) * 100).toFixed(2) + '% - 2px)', tf: 'none', name: 'Tone 1.000 kHz' },
-            mk(2000.244, -137.4, 'H2'), mk(3000.366, -124.1, 'H3'), mk(4000.488, -151.5, 'H4'), mk(5000.61, -134.5, 'H5')];
-          p.legend = [
-            { label: 'IN L · 21:01', color: 'var(--trace-l)', style: 'solid', on: s.showL, toggle: () => this.setState({ showL: !s.showL }), tip: 'Show or hide the left input' },
-            { label: 'IN R · terminated', color: 'var(--trace-r)', style: 'solid', on: s.showR, toggle: () => this.setState({ showR: !s.showR }), tip: 'Show or hide the right input' }];
-          if (s.overlays.trial) p.legend.push({ label: 'IN L · trial 19:57', color: 'var(--ov1)', style: 'solid', on: true, toggle: () => this.setState({ overlays: { trial: false } }), tip: 'Remove the overlay' });
-        } else {
-          p.chip = 'Lines on L, dBV: 60 Hz −143.9 · 180 Hz −144.0 · 16.3 kHz −132.5';
-          p.markers = [mk(60, -143.9, '60 Hz'), mk(180, -144.0, '180 Hz'), mk(16341.8, -132.5, '16.3 kHz')];
-          p.legend = [
-            { label: 'IN L · output cable', color: 'var(--trace-l)', style: 'solid', on: s.showL, toggle: () => this.setState({ showL: !s.showL }), tip: 'Show or hide the left input' },
-            { label: 'IN R · terminated', color: 'var(--trace-r)', style: 'solid', on: s.showR, toggle: () => this.setState({ showR: !s.showR }), tip: 'Show or hide the right input' }];
-        }
-        p.legend = p.legend.map((l) => Object.assign({}, l, { bg: l.on ? 'var(--panel-2)' : 'transparent' }));
-        p.hasViewSeg = true;
-        p.viewSegs = viewSeg(sel);
-      } else if (sel === 'fr') {
-        const phase = s.set.fr.view === 'Phase';
-        const top = phase ? 5 : 0.25, bot = phase ? -5 : -0.25, step = phase ? 1 : 0.05;
-        Object.assign(p, this.logGrid(top, bot, step, (v) => (phase ? this.sg(Math.round(v), 0) + '°' : (Math.abs(v) < 1e-9 ? '0.00' : this.sg(v, 2)))),
-          { kind: 'fr', top: top, bot: bot, yUnit: phase ? 'degrees' : 'dB', xUnit: 'Hz' });
-        const g1 = d.frsum.gain_1k_db;
-        p.d1 = this.linePath(d.fr.f.map((f, i) => [this.xlog(f), phase ? d.fr.phase[i] : d.fr.gain[i] - g1]), top, bot);
-        p.c1 = 'tr tr-l tr-thick';
-        p.title = phase ? 'Phase' : 'Gain';
-        p.hint = phase ? 'degrees, delay removed · log frequency' : 'dB relative to 1 kHz · log frequency';
-        p.chip = 'Loopback OUT L+ → IN L+ · log sweep 10 Hz – 23 kHz at 0 dBV · 1/24-octave bands';
-        p.hasViewSeg = true;
-        p.viewSegs = ['Gain', 'Phase'].map((v) => ({ label: v, on: s.set.fr.view === v, pick: () => this.setVal('fr', 'view', v),
-          bg: s.set.fr.view === v ? 'var(--panel)' : 'transparent', fg: s.set.fr.view === v ? 'var(--text)' : 'var(--text-3)' }));
-      } else if (sel === 'tvf') {
-        const top = -90, bot = -140, step = 10;
-        Object.assign(p, this.logGrid(top, bot, step, dbl), { kind: 'tvf', top: top, bot: bot, yUnit: 'dB', xUnit: 'Hz' });
-        p.d1 = this.linePath(d.tvf.map((r) => [this.xlog(r.f), r.thdn]), top, bot);
-        p.d2 = this.linePath(d.tvf.map((r) => [this.xlog(r.f), r.thd]), top, bot);
-        p.c1 = 'tr tr-l tr-thick';
-        p.c2 = 'tr tr-r tr-dash';
-        p.dots = d.tvf.map((r) => ({ left: (this.xlog(r.f) * 100).toFixed(2) + '%', top: ((top - r.thdn) / (top - bot) * 100).toFixed(2) + '%', color: 'var(--trace-l)' }));
-        p.title = 'THD+N and THD against frequency';
-        p.hint = 'dB relative to the tone · 0 dBV · log frequency';
-        p.chip = '15 steps, 32k each · THD+N stays between −104 and −107 dB: noise sets it, not distortion';
-        p.legend = [{ label: 'THD+N', color: 'var(--trace-l)', style: 'solid', on: true, toggle: () => {}, tip: 'Distortion plus noise', bg: 'transparent' },
-          { label: 'THD', color: 'var(--trace-r)', style: 'dashed', on: true, toggle: () => {}, tip: 'Harmonics only, up to 20 kHz', bg: 'transparent' }];
-      } else if (sel === 'tvl') {
-        const top = -60, bot = -130, step = 10;
-        let gridMinor = '', gridMajor = '';
-        for (let v = -40; v <= 0; v += 5) {
-          const seg = 'M' + ((v + 42) / 44 * 1000).toFixed(1) + ' 0V400';
-          if (v % 10 === 0) gridMajor += seg; else gridMinor += seg;
-        }
-        const yLabels = [];
-        for (let v = top; v >= bot; v -= step) {
-          const pct = (top - v) / (top - bot) * 100;
-          gridMinor += 'M0 ' + (pct * 4).toFixed(1) + 'H1000';
-          yLabels.push({ top: pct.toFixed(2) + '%', text: this.m(v, 0) });
-        }
-        const xs = (lvl) => (lvl + 42) / 44;
-        Object.assign(p, { gridMinor: gridMinor, gridMajor: gridMajor, yLabels: yLabels, kind: 'tvl', top: top, bot: bot, yUnit: 'dB', xUnit: 'dBV',
-          xLabels: [-40, -30, -20, -10, 0].map((v) => ({ left: (xs(v) * 100).toFixed(2) + '%', text: v === 0 ? '0' : this.m(v, 0) })) });
-        const aw = s.set.tvl.filter === 'A-weighted';
-        p.d1 = this.linePath(d.tvl.map((r) => [xs(r.lvl), aw ? r.thdnA : r.thdn]), top, bot);
-        p.d2 = this.linePath(d.tvl.map((r) => [xs(r.lvl), r.thd]), top, bot);
-        p.c1 = 'tr tr-l tr-thick';
-        p.c2 = 'tr tr-r tr-dash';
-        p.dots = d.tvl.map((r) => ({ left: (xs(r.lvl) * 100).toFixed(2) + '%', top: ((top - (aw ? r.thdnA : r.thdn)) / (top - bot) * 100).toFixed(2) + '%', color: 'var(--trace-l)' }));
-        p.title = 'THD+N and THD against level';
-        p.hint = 'dB relative to the tone · 1 kHz · output level in dBV';
-        p.chip = '21 steps, 32k each · input 0 dBV up to −6 dBV, then +6 dBV · ' + (aw ? 'A-weighted' : '20 Hz – 20 kHz');
-        p.legend = [{ label: aw ? 'THD+N, A-weighted' : 'THD+N', color: 'var(--trace-l)', style: 'solid', on: true, toggle: () => {}, tip: 'Distortion plus noise', bg: 'transparent' },
-          { label: 'THD', color: 'var(--trace-r)', style: 'dashed', on: true, toggle: () => {}, tip: 'Harmonics only, up to 20 kHz', bg: 'transparent' }];
+    if (p) return p;
+    p = Object.assign({}, empty);
+    const dbl = (v) => (v === 0 ? '0' : this.m(v, 0));
+    const onL = s.showL, onR = s.showR;
+    const cls = (base, on) => base + (on ? '' : ' tr-off');
+    const legendBg = (l) => Object.assign({}, l, { bg: l.on ? 'var(--panel-2)' : 'transparent' });
+    const chLegend = (lLabel, rLabel) => [
+      { label: lLabel, color: 'var(--trace-l)', style: 'solid', on: onL, toggle: () => this.setState({ showL: !s.showL }), tip: 'Show or hide the left channel' },
+      { label: rLabel, color: 'var(--trace-r)', style: 'solid', on: onR, toggle: () => this.setState({ showR: !s.showR }), tip: 'Show or hide the right channel' }].map(legendBg);
+    const viewSeg = (m) => ['Spectrum', 'Waveform'].map((v) => ({ label: v, on: s.set[m].view === v, pick: () => this.setVal(m, 'view', v),
+      bg: s.set[m].view === v ? 'var(--panel)' : 'transparent', fg: s.set[m].view === v ? 'var(--text)' : 'var(--text-3)' }));
+    if ((sel === 'thd' || sel === 'noise') && s.set[sel].view === 'Waveform') {
+      // Millivolts for the tone (full height +/-2 V), hundredths of a microvolt for noise (+/-20 uV).
+      const tone = sel === 'thd';
+      const w = tone ? d.wave : d.wave_noise;
+      let gridMinor = '', gridMajor = '';
+      for (let ms = 0; ms <= 10; ms++) {
+        const seg = 'M' + (ms * 100) + ' 0V400';
+        if (ms % 2 === 0) gridMajor += seg; else gridMinor += seg;
       }
-      this.cache[key] = p;
+      [1, 0.5, 0, -0.5, -1].forEach((k) => {
+        const seg = 'M0 ' + (200 - k * 200) + 'H1000';
+        if (k === 0) gridMajor += seg; else gridMinor += seg;
+      });
+      const path = (arr) => arr.map((v, i) => (i ? 'L' : 'M') + (i * 1000 / (arr.length - 1)).toFixed(1) + ' ' + Math.min(400, Math.max(0, 200 - v / 2000 * 200)).toFixed(1)).join('');
+      Object.assign(p, { kind: 'wave', top: tone ? 2 : 20, bot: tone ? -2 : -20, gridMinor: gridMinor, gridMajor: gridMajor,
+        yLabels: (tone ? ['+2', '+1', '0', '−1', '−2'] : ['+20', '+10', '0', '−10', '−20']).map((t, i) => ({ top: (i * 25) + '%', text: t })),
+        xLabels: [0, 2, 4, 6, 8, 10].map((v) => ({ left: (v * 10) + '%', text: String(v) })),
+        yUnit: tone ? 'V' : 'µV', xUnit: 'ms' });
+      p.d2 = path(w.R);
+      p.c2 = cls('tr tr-r', onR);
+      p.d1 = path(w.L);
+      p.c1 = cls('tr tr-l', onL);
+      p.title = 'Waveform';
+      p.hint = tone ? 'volts against time · 10 ms' : 'microvolts against time · 10 ms · DC removed';
+      p.chip = tone ? 'Ten cycles of the 1 kHz tone on both channels, ±1.41 V peak (1 V RMS across each balanced input); the traces lie on top of each other'
+        : 'No signal: the analyzer’s own noise, about 15 µV peak to peak · inputs on the silent outputs';
+      p.legend = chLegend('IN L', 'IN R');
+      p.hasViewSeg = true;
+      p.viewSegs = viewSeg(sel);
+    } else if (sel === 'thd' || sel === 'noise') {
+      const top = sel === 'noise' ? -100 : 10, bot = -180, step = sel === 'noise' ? 10 : 20;
+      Object.assign(p, this.logGrid(top, bot, step, dbl), { kind: 'spectrum', top: top, bot: bot, yUnit: 'dBV', xUnit: 'Hz' });
+      const src = sel === 'noise' ? d.spec.noise : d.spec.stereo;
+      p.d4 = this.specPath(src.Rmx, src.Rmn, top, bot, false);
+      p.c4 = cls('tr tr-r', onR);
+      p.d3 = this.specPath(src.Lmx, src.Lmn, top, bot, false);
+      p.c3 = cls('tr tr-l', onL);
+      p.title = 'Spectrum';
+      p.hint = 'dBV per bin · log frequency';
+      const mk = (f, v, name) => ({ left: (this.xlog(f) * 100).toFixed(2) + '%', top: 'calc(' + ((top - v) / (top - bot) * 100).toFixed(2) + '% - 22px)', tf: 'translateX(-50%)', name: name });
+      if (sel === 'thd') {
+        const hL = d.ref.L['20 Hz-20 kHz'].h2_h5_dbc, hR = d.ref.R['20 Hz-20 kHz'].h2_h5_dbc;
+        const fmt = (h) => h.map((v) => this.m(v, 1)).join(', ');
+        p.chip = 'Harmonics H2 to H5, dBc · L ' + fmt(hL) + ' · R ' + fmt(hR);
+        p.markers = [{ left: 'calc(' + (this.xlog(1000.122) * 100).toFixed(2) + '% + 8px)', top: 'calc(' + (top / (top - bot) * 100).toFixed(2) + '% - 2px)', tf: 'none', name: 'Tone 1.000 kHz, both channels' }]
+          .concat([2, 3, 4, 5].map((h, i) => mk(1000.122 * h, Math.max(hL[i], hR[i]), 'H' + h)));
+        p.legend = chLegend('IN L · 21:51', 'IN R · 21:51');
+        if (s.overlays.unbal) {
+          p.d2 = this.specPath(d.spec.unbal.Lmx, d.spec.unbal.Lmn, top, bot, true);
+          p.c2 = 'tr tr-ov1';
+          p.legend.push(legendBg({ label: 'L, unbalanced, 21:01', color: 'var(--ov1)', style: 'solid', on: true, toggle: () => this.setState({ overlays: Object.assign({}, s.overlays, { unbal: false }) }), tip: 'Remove the overlay' }));
+        }
+        if (s.overlays.trial) {
+          p.d1 = this.specPath(d.spec.trial.Lmx, d.spec.trial.Lmn, top, bot, true);
+          p.c1 = 'tr tr-ov2';
+          p.legend.push(legendBg({ label: 'L, trial, 19:57', color: 'var(--ov2)', style: 'solid', on: true, toggle: () => this.setState({ overlays: Object.assign({}, s.overlays, { trial: false }) }), tip: 'Remove the overlay' }));
+        }
+      } else {
+        const nL = d.noise.L, nR = d.noise.R;
+        p.chip = 'Largest lines: L ' + nL.line_hz + ' Hz ' + this.m(nL.line_dbv, 1) + ' dBV · R ' + nR.line_hz + ' Hz ' + this.m(nR.line_dbv, 1) + ' dBV · inputs on the silent outputs';
+        p.markers = nL.line_hz === nR.line_hz ? [mk(nL.line_hz, Math.max(nL.line_dbv, nR.line_dbv), nL.line_hz + ' Hz')]
+          : [mk(nL.line_hz, nL.line_dbv, nL.line_hz + ' Hz, L'), mk(nR.line_hz, nR.line_dbv, nR.line_hz + ' Hz, R')];
+        p.legend = chLegend('IN L', 'IN R');
+      }
+      p.hasViewSeg = true;
+      p.viewSegs = viewSeg(sel);
+    } else if (sel === 'fr') {
+      const phase = s.set.fr.view === 'Phase';
+      const top = phase ? 5 : 0.25, bot = phase ? -5 : -0.25, step = phase ? 1 : 0.05;
+      Object.assign(p, this.logGrid(top, bot, step, (v) => (phase ? this.sg(Math.round(v), 0) + '°' : (Math.abs(v) < 1e-9 ? '0.00' : this.sg(v, 2)))),
+        { kind: 'fr', top: top, bot: bot, yUnit: phase ? 'degrees' : 'dB', xUnit: 'Hz' });
+      const series = (c) => d.fr[c].f.map((f, i) => [this.xlog(f), phase ? d.fr[c].phase[i] : d.fr[c].gain[i] - d.frsum[c].gain_1k_db]);
+      p.d2 = this.linePath(series('R'), top, bot);
+      p.c2 = cls('tr tr-r tr-thick', onR);
+      p.d1 = this.linePath(series('L'), top, bot);
+      p.c1 = cls('tr tr-l tr-thick', onL);
+      p.title = phase ? 'Phase' : 'Gain';
+      p.hint = phase ? 'degrees, delay removed · log frequency' : 'dB relative to 1 kHz · log frequency';
+      p.chip = 'Balanced stereo loopback · log sweep 10 Hz – 23 kHz at 0 dBV · 1/24-octave bands · the two channels lie on top of each other';
+      p.legend = chLegend('IN L', 'IN R');
+      p.hasViewSeg = true;
+      p.viewSegs = ['Gain', 'Phase'].map((v) => ({ label: v, on: s.set.fr.view === v, pick: () => this.setVal('fr', 'view', v),
+        bg: s.set.fr.view === v ? 'var(--panel)' : 'transparent', fg: s.set.fr.view === v ? 'var(--text)' : 'var(--text-3)' }));
+    } else if (sel === 'tvf') {
+      const top = -90, bot = -140, step = 10;
+      Object.assign(p, this.logGrid(top, bot, step, dbl), { kind: 'tvf', top: top, bot: bot, yUnit: 'dB', xUnit: 'Hz' });
+      p.d4 = this.linePath(d.tvf.map((r) => [this.xlog(r.f), r.R.thd]), top, bot);
+      p.c4 = cls('tr tr-r tr-dash', onR);
+      p.d3 = this.linePath(d.tvf.map((r) => [this.xlog(r.f), r.L.thd]), top, bot);
+      p.c3 = cls('tr tr-l tr-dash', onL);
+      p.d2 = this.linePath(d.tvf.map((r) => [this.xlog(r.f), r.R.thdn]), top, bot);
+      p.c2 = cls('tr tr-r tr-thick', onR);
+      p.d1 = this.linePath(d.tvf.map((r) => [this.xlog(r.f), r.L.thdn]), top, bot);
+      p.c1 = cls('tr tr-l tr-thick', onL);
+      const dots = [];
+      ['L', 'R'].forEach((c) => {
+        if ((c === 'L' && !onL) || (c === 'R' && !onR)) return;
+        d.tvf.forEach((r) => dots.push({ left: (this.xlog(r.f) * 100).toFixed(2) + '%', top: ((top - r[c].thdn) / (top - bot) * 100).toFixed(2) + '%', color: c === 'L' ? 'var(--trace-l)' : 'var(--trace-r)' }));
+      });
+      p.dots = dots;
+      p.title = 'THD+N and THD against frequency';
+      p.hint = 'dB relative to the tone · 0 dBV · log frequency';
+      p.chip = 'Solid: THD+N · dashed: THD · 15 steps, 32k each, both channels at once · noise sets THD+N, not distortion';
+      p.legend = chLegend('IN L', 'IN R');
+    } else if (sel === 'tvl') {
+      const top = -60, bot = -130, step = 10;
+      let gridMinor = '', gridMajor = '';
+      for (let v = -40; v <= 0; v += 5) {
+        const seg = 'M' + ((v + 42) / 44 * 1000).toFixed(1) + ' 0V400';
+        if (v % 10 === 0) gridMajor += seg; else gridMinor += seg;
+      }
+      const yLabels = [];
+      for (let v = top; v >= bot; v -= step) {
+        const pct = (top - v) / (top - bot) * 100;
+        gridMinor += 'M0 ' + (pct * 4).toFixed(1) + 'H1000';
+        yLabels.push({ top: pct.toFixed(2) + '%', text: this.m(v, 0) });
+      }
+      const xs = (lvl) => (lvl + 42) / 44;
+      Object.assign(p, { gridMinor: gridMinor, gridMajor: gridMajor, yLabels: yLabels, kind: 'tvl', top: top, bot: bot, yUnit: 'dB', xUnit: 'dBV',
+        xLabels: [-40, -30, -20, -10, 0].map((v) => ({ left: (xs(v) * 100).toFixed(2) + '%', text: v === 0 ? '0' : this.m(v, 0) })) });
+      const aw = s.set.tvl.filter === 'A-weighted';
+      const key2 = aw ? 'thdnA' : 'thdn';
+      p.d4 = this.linePath(d.tvl.map((r) => [xs(r.lvl), r.R.thd]), top, bot);
+      p.c4 = cls('tr tr-r tr-dash', onR);
+      p.d3 = this.linePath(d.tvl.map((r) => [xs(r.lvl), r.L.thd]), top, bot);
+      p.c3 = cls('tr tr-l tr-dash', onL);
+      p.d2 = this.linePath(d.tvl.map((r) => [xs(r.lvl), r.R[key2]]), top, bot);
+      p.c2 = cls('tr tr-r tr-thick', onR);
+      p.d1 = this.linePath(d.tvl.map((r) => [xs(r.lvl), r.L[key2]]), top, bot);
+      p.c1 = cls('tr tr-l tr-thick', onL);
+      const dots = [];
+      ['L', 'R'].forEach((c) => {
+        if ((c === 'L' && !onL) || (c === 'R' && !onR)) return;
+        d.tvl.forEach((r) => dots.push({ left: (xs(r.lvl) * 100).toFixed(2) + '%', top: ((top - r[c][key2]) / (top - bot) * 100).toFixed(2) + '%', color: c === 'L' ? 'var(--trace-l)' : 'var(--trace-r)' }));
+      });
+      p.dots = dots;
+      p.title = 'THD+N and THD against level';
+      p.hint = 'dB relative to the tone · 1 kHz · level at the device in dBV';
+      p.chip = 'Solid: THD+N' + (aw ? ', A-weighted' : '') + ' · dashed: THD · 21 steps, 32k each · input 0 dBV up to −6 dBV, then +6 dBV';
+      p.legend = chLegend('IN L', 'IN R');
     }
+    this.cache[key] = p;
     return p;
   }
 
@@ -719,9 +771,9 @@ class Component extends DCLogic {
     if (!s.limitsOn && s.mode === 'bench') return null;
     const lim = s.limits[sel];
     if (sel === 'fr') {
+      if (s.set.fr.view === 'Phase') return null;
       const x1 = this.xlog(20) * 1000, x2 = this.xlog(20000) * 1000;
       const yu = this.yOf(lim, p.top, p.bot), yl = this.yOf(-lim, p.top, p.bot);
-      if (s.set.fr.view === 'Phase') return null;
       return { d: 'M' + x1.toFixed(1) + ' ' + yu.toFixed(1) + 'H' + x2.toFixed(1) + 'M' + x1.toFixed(1) + ' ' + yl.toFixed(1) + 'H' + x2.toFixed(1),
         left: (x2 / 10).toFixed(2) + '%', top: (yu / 4).toFixed(2) + '%', text: '±' + lim.toFixed(2) + ' dB' };
     }
@@ -740,47 +792,51 @@ class Component extends DCLogic {
     const d = s.data;
     if (!d || s.cur === null || s.drag) return null;
     const frac = Math.min(0.9999, Math.max(0, s.cur));
+    const L = (t) => ({ text: t, color: 'var(--trace-l)', weight: 400 });
+    const R = (t) => ({ text: t, color: 'var(--trace-r)', weight: 400 });
+    const head = (t) => ({ text: t, color: 'var(--text)', weight: 600 });
     if (p.kind === 'wave') {
       const tone = sel === 'thd';
       const w = tone ? d.wave : d.wave_noise, n = w.L.length, i = Math.round(frac * (n - 1));
       const fmt = (v) => (tone ? this.m(v / 1000, 3) + ' V' : this.m(v / 100, 2) + ' µV');
-      return { x: i * 1000 / (n - 1), parts: [{ text: (i / 48).toFixed(2) + ' ms', color: 'var(--text)', weight: 600 },
-        { text: 'L ' + fmt(w.L[i]), color: 'var(--trace-l)', weight: 400 }, { text: 'R ' + fmt(w.R[i]), color: 'var(--trace-r)', weight: 400 }] };
+      return { x: i * 1000 / (n - 1), parts: [head((i / 48).toFixed(2) + ' ms'), L('L ' + fmt(w.L[i])), R('R ' + fmt(w.R[i]))] };
     }
     if (p.kind === 'spectrum') {
-      const src = sel === 'noise' ? d.spec.noise : d.spec.driver, n = d.cols, i = Math.floor(frac * n);
+      const src = sel === 'noise' ? d.spec.noise : d.spec.stereo, n = d.cols, i = Math.floor(frac * n);
       const f = d.fmin * Math.pow(d.fmax / d.fmin, (i + 0.5) / n);
-      const parts = [{ text: this.hz(f), color: 'var(--text)', weight: 600 },
-        { text: 'L ' + this.m(src.Lmx[i] / 10, 1), color: 'var(--trace-l)', weight: 400 },
-        { text: 'R ' + this.m(src.Rmx[i] / 10, 1), color: 'var(--trace-r)', weight: 400 }];
-      if (sel === 'thd' && s.overlays.trial) parts.push({ text: 'trial ' + this.m(d.spec.trial.Lmx[i] / 10, 1), color: 'var(--ov1)', weight: 400 });
+      const parts = [head(this.hz(f)), L('L ' + this.m(src.Lmx[i] / 10, 1)), R('R ' + this.m(src.Rmx[i] / 10, 1))];
+      if (sel === 'thd' && s.overlays.unbal) parts.push({ text: 'unbal ' + this.m(d.spec.unbal.Lmx[i] / 10, 1), color: 'var(--ov1)', weight: 400 });
+      if (sel === 'thd' && s.overlays.trial) parts.push({ text: 'trial ' + this.m(d.spec.trial.Lmx[i] / 10, 1), color: 'var(--ov2)', weight: 400 });
       return { x: (i + 0.5) * 1000 / n, parts: parts };
     }
     if (p.kind === 'fr') {
       const f = 10 * Math.pow(2400, frac);
-      if (f < d.fr.f[0] || f > d.fr.f[d.fr.f.length - 1]) return null;
-      let j = 0;
-      while (j < d.fr.f.length - 2 && d.fr.f[j + 1] < f) j++;
-      const t = (Math.log(f) - Math.log(d.fr.f[j])) / (Math.log(d.fr.f[j + 1]) - Math.log(d.fr.f[j]));
-      const g = d.fr.gain[j] + t * (d.fr.gain[j + 1] - d.fr.gain[j]) - d.frsum.gain_1k_db;
-      const ph = d.fr.phase[j] + t * (d.fr.phase[j + 1] - d.fr.phase[j]);
-      return { x: frac * 1000, parts: [{ text: this.hz(f), color: 'var(--text)', weight: 600 },
-        { text: this.sg(g, 3) + ' dB', color: 'var(--trace-l)', weight: 400 }, { text: this.sg(ph, 2) + '°', color: 'var(--text-2)', weight: 400 }] };
+      const at = (c) => {
+        const F = d.fr[c].f;
+        if (f < F[0] || f > F[F.length - 1]) return null;
+        let j = 0;
+        while (j < F.length - 2 && F[j + 1] < f) j++;
+        const t = (Math.log(f) - Math.log(F[j])) / (Math.log(F[j + 1]) - Math.log(F[j]));
+        return { g: d.fr[c].gain[j] + t * (d.fr[c].gain[j + 1] - d.fr[c].gain[j]) - d.frsum[c].gain_1k_db, ph: d.fr[c].phase[j] + t * (d.fr[c].phase[j + 1] - d.fr[c].phase[j]) };
+      };
+      const a = at('L'), b = at('R');
+      if (!a || !b) return null;
+      const phase = s.set.fr.view === 'Phase';
+      const v = (o) => (phase ? this.sg(o.ph, 2) + '°' : this.sg(o.g, 3) + ' dB');
+      return { x: frac * 1000, parts: [head(this.hz(f)), L('L ' + v(a)), R('R ' + v(b))] };
     }
     if (p.kind === 'tvf') {
       let best = d.tvf[0];
       d.tvf.forEach((r) => { if (Math.abs(this.xlog(r.f) - frac) < Math.abs(this.xlog(best.f) - frac)) best = r; });
-      return { x: this.xlog(best.f) * 1000, parts: [{ text: this.hz(best.f), color: 'var(--text)', weight: 600 },
-        { text: 'THD+N ' + this.m(best.thdn, 1) + ' dB', color: 'var(--trace-l)', weight: 400 },
-        { text: best.thd === null ? 'THD: no harmonics below 20 kHz' : 'THD ' + this.m(best.thd, 1) + ' dB', color: 'var(--trace-r)', weight: 400 }] };
+      const th = (o) => (o.thd === null ? 'no harmonics below 20 kHz' : 'THD ' + this.m(o.thd, 1));
+      return { x: this.xlog(best.f) * 1000, parts: [head(this.hz(best.f)), L('L THD+N ' + this.m(best.L.thdn, 1) + ', ' + th(best.L)), R('R THD+N ' + this.m(best.R.thdn, 1) + ', ' + th(best.R))] };
     }
     if (p.kind === 'tvl') {
       const lvl = frac * 44 - 42;
       let best = d.tvl[0];
       d.tvl.forEach((r) => { if (Math.abs(r.lvl - lvl) < Math.abs(best.lvl - lvl)) best = r; });
-      return { x: (best.lvl + 42) / 44 * 1000, parts: [{ text: this.m(best.lvl, 0) + ' dBV', color: 'var(--text)', weight: 600 },
-        { text: 'THD+N ' + this.m(best.thdn, 1) + ' (A ' + this.m(best.thdnA, 1) + ') dB', color: 'var(--trace-l)', weight: 400 },
-        { text: 'THD ' + this.m(best.thd, 1) + ' dB', color: 'var(--trace-r)', weight: 400 }] };
+      return { x: (best.lvl + 42) / 44 * 1000, parts: [head(this.m(best.lvl, 0) + ' dBV'),
+        L('L THD+N ' + this.m(best.L.thdn, 1) + ' (A ' + this.m(best.L.thdnA, 1) + ')'), R('R THD+N ' + this.m(best.R.thdn, 1) + ' (A ' + this.m(best.R.thdnA, 1) + ')')] };
     }
     return null;
   }
@@ -793,18 +849,18 @@ class Component extends DCLogic {
       for (let i = 0; i < 60; i++) {
         let mx = -9999;
         for (let k = Math.floor(i * step); k < Math.floor((i + 1) * step); k++) mx = Math.max(mx, arr[k] / 10);
-        const y = Math.min(36, Math.max(0, (hi - mx) / (hi - lo) * 36));
-        s += (i ? 'L' : 'M') + (i * 2).toFixed(1) + ' ' + y.toFixed(1);
+        s += (i ? 'L' : 'M') + (i * 2).toFixed(1) + ' ' + Math.min(36, Math.max(0, (hi - mx) / (hi - lo) * 36)).toFixed(1);
       }
       return s;
     };
     const line = (pts, lo, hi) => pts.map((p, i) => (i ? 'L' : 'M') + (p[0] * 120).toFixed(1) + ' ' + Math.min(36, Math.max(0, (hi - p[1]) / (hi - lo) * 36)).toFixed(1)).join('');
-    const g1 = d.frsum.gain_1k_db;
+    const g1 = d.frsum.L.gain_1k_db;
     const t = {
-      trial: fromCols(d.spec.trial.Lmx, -170, 5), driver: fromCols(d.spec.driver.Lmx, -170, 5), noise: fromCols(d.spec.noise.Rmx, -175, -125),
-      fr: line(d.fr.f.map((f, i) => [this.xlog(f) / this.xlog(22000), d.fr.gain[i] - g1]), -0.1, 0.1),
-      tvf: line(d.tvf.map((r) => [(this.xlog(r.f) - this.xlog(20)) / (this.xlog(10000) - this.xlog(20)), r.thdn]), -110, -100),
-      tvl: line(d.tvl.map((r) => [(r.lvl + 40) / 40, r.thdn]), -110, -65)
+      stereo: fromCols(d.spec.stereo.Lmx, -170, 5), unbal: fromCols(d.spec.unbal.Lmx, -170, 5), trial: fromCols(d.spec.trial.Lmx, -170, 5),
+      noise: fromCols(d.spec.noise.Lmx, -175, -125),
+      fr: line(d.fr.L.f.map((f, i) => [this.xlog(f) / this.xlog(22000), d.fr.L.gain[i] - g1]), -0.1, 0.1),
+      tvf: line(d.tvf.map((r) => [(this.xlog(r.f) - this.xlog(20)) / (this.xlog(10000) - this.xlog(20)), r.L.thdn]), -110, -100),
+      tvl: line(d.tvl.map((r) => [(r.lvl + 40) / 40, r.L.thdn]), -110, -65)
     };
     this.cache.thumbs = t;
     return t;
@@ -812,159 +868,161 @@ class Component extends DCLogic {
 
   topics() {
     return {
-      level: ['Level', ['How big the signal at the input is, as an RMS voltage in dBV. 0 dBV is 1 volt RMS, and every 20 dB is a factor of ten.', 'Measured over the band shown on the tile, so DC and anything outside the audio band are left out.']],
-      freq: ['Frequency', ['The frequency of the strongest component, normally the test tone. The tone is placed on the centre of an FFT bin so its level reads exactly, which is why it shows 1000.12 Hz.']],
-      thd: ['THD, total harmonic distortion', ['The harmonics the device adds at 2, 3, 4 … times the tone frequency, up to 20 kHz, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB is 0.01 %.', 'This is the analyzer measuring itself through a cable, about the cleanest it can show.']],
-      thdn: ['THD+N, distortion plus noise', ['Everything at the input that isn’t the tone — harmonics, hum and hiss — compared with the tone. The menu under the reading picks the band or the A-weighting, the same choices as the Filters panel.', 'THD+N can’t be lower than THD; here it is 15 dB higher, so noise dominates.']],
-      snr: ['SNR, signal-to-noise ratio', ['How far the tone stands above the noise, harmonics left out. Higher is better. Follows the same filter as THD+N.']],
-      xtalk: ['Crosstalk, left into right', ['How much of the left input’s tone shows up on the right input. With a terminator on IN R nothing stands above the noise at 1 kHz: the −155 dB is the noise in that one FFT bin, so the true figure is lower still.']],
-      gain: ['Gain at 1 kHz', ['Output level over input level at 1 kHz: −0.008 dB through a cable, the two calibrations agreeing.']],
-      flat: ['Flatness', ['How far the gain moves from its 1 kHz value between 20 Hz and 20 kHz. Through a cable: −0.004 to +0.015 dB, the analyzer’s own response.']],
-      ph20: ['Phase at 20 Hz', ['A small lead, +0.9°: a high-pass corner far below 20 Hz somewhere in the output-to-input path. It costs nothing in level.']],
-      ph20k: ['Phase at 20 kHz', ['A small lag, −1.1°, most likely the converters’ filters near the top of the band.']],
-      delay: ['Delay', ['The time from the output to the input: 46.30 samples at 48 kHz, 0.965 ms. One clock runs both converters, so it is the same every time; the phase is shown with it removed.']],
-      worst: ['Worst THD+N across the band', ['The highest THD+N of the 15 steps. Across 20 Hz – 10 kHz the analyzer stays between −104 and −107 dB: noise sets it, not distortion.']],
-      best: ['Best THD+N across the band', ['The lowest THD+N of the 15 steps.']],
-      thd20: ['THD at 20 Hz', ['The analyzer’s own distortion rises towards the bottom of the band (−108.9 dB at 20 Hz against −122 dB at 1 kHz). Still far below what a tube stage produces.']],
-      thd1k: ['THD at 1.25 kHz', ['THD at the step nearest 1 kHz, for comparison with the Level & distortion reading.']],
+      level: ['Level', ['How big the signal at each input is, as an RMS voltage in dBV: 0 dBV is 1 V RMS, and every 20 dB is a factor of ten. Measured over the band shown, so DC and anything outside the audio band are left out.', 'Here the 0 dBV signal at the device came back as −0.005 dBV on the left and −0.013 dBV on the right.']],
+      thd: ['THD, total harmonic distortion', ['The harmonics added at 2, 3, 4 … times the tone frequency, up to 20 kHz, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB is 0.01 %.', 'This is the analyzer measuring itself through cables. Balanced it reads −116.6 dB (L) and −113.9 dB (R); unbalanced, earlier the same evening, −122.4 dB. Overlay the 21:01 run from the film strip to see the third harmonic move.']],
+      thdn: ['THD+N, distortion plus noise', ['Everything at the input that isn’t the tone — harmonics, hum and hiss — compared with the tone. The menu under the reading picks the band or the A-weighting, the same choices as the Filters panel.', 'Here −107.4 dB (L) and −107.3 dB (R), well above THD: noise dominates.']],
+      snr: ['SNR, signal-to-noise ratio', ['How far the tone stands above the noise, harmonics left out, per channel. Higher is better. Follows the same filter as THD+N.']],
+      match: ['Channel match', ['The right channel against the left at 1 kHz: −0.008 dB and −0.002° here, the analyzer’s own. With a device in the loop this is its channel balance.']],
+      xtalk: ['Crosstalk', ['How much of one channel’s tone appears on the other, at 1 kHz, with the other channel’s output driven at zero. Left into right −133.7 dB, right into left −123.1 dB: the analyzer’s own, far below what tube gear will show.']],
+      gain: ['Gain at 1 kHz', ['Output over input at 1 kHz through the cables: −0.005 dB (L), −0.013 dB (R).']],
+      flat: ['Flatness', ['How far the gain moves from its 1 kHz value between 20 Hz and 20 kHz: −0.004 to +0.014 dB on both channels, the analyzer’s own response.']],
+      ph: ['Phase at the band edges', ['+0.9° at 20 Hz on both channels: the input’s AC coupling (4.7 µF, a corner near 0.4 Hz). −1.1° at 20 kHz, most likely the converters’ filters near the top of the band.']],
+      frmatch: ['Channel match', ['Right against left: −0.008 dB at 1 kHz, and the same to within 0.0003 dB across 20 Hz – 20 kHz.']],
+      delay: ['Delay', ['The time from the output to the input: 46.30 samples at 48 kHz, 0.965 ms, on both channels. One clock runs both converters, so it is the same every time; the phase is shown with it removed.']],
+      worst: ['Worst THD+N across the band', ['The highest THD+N of the 15 steps: −105.3 dB (L) and −104.8 dB (R), both at 20.5 Hz. Across the band both channels stay between about −105 and −108 dB: noise sets it, not distortion.']],
+      best: ['Best THD+N across the band', ['The lowest THD+N of the 15 steps, per channel.']],
+      thd20: ['THD at 20 Hz', ['−108.3 dB (L) and −107.4 dB (R). The analyzer’s own distortion rises towards the bottom of the band; still far below what a tube stage produces.']],
+      thd1k: ['THD at 1.25 kHz', ['THD at the step nearest 1 kHz, for comparison with Level & distortion.']],
       at0: ['THD+N at 0 dBV', ['THD+N at the top of the sweep, where the signal is largest compared with the noise.']],
-      at10: ['THD+N at −10 dBV', ['THD+N 10 dB down: about 6 dB worse than at 0 dBV, because the noise stays put while the signal shrinks.']],
-      at20: ['THD+N at −20 dBV', ['20 dB down, THD+N has risen by about 16 dB: still the noise floor, not distortion.']],
-      at40: ['THD+N at −40 dBV', ['At the bottom of the sweep THD+N is −70 dB: the analyzer’s noise compared with a 10 mV signal.']],
-      noise: ['Noise', ['The RMS of everything at the input with no signal, over the band. On the 0 dBV range with a terminator this is the analyzer’s own floor: −116.7 dBV, about 1.5 microvolts.']],
-      noisea: ['A-weighted noise', ['The same noise weighted the way the ear’s sensitivity falls away at low and high frequencies. It reads lower and tracks how audible hiss is.']],
-      hum: ['Hum', ['Lines at 60 Hz and its multiples. 60 and 180 Hz usually point to pickup or a ground loop; 120 Hz to power-supply ripple. Here the left input, still on the output cable, shows 60 and 180 Hz about 10 dB above its noise.']],
-      dc: ['DC offset', ['The average voltage at the input, removed before analysis. This input sits near +9 mV with a terminator.']],
-      steps: ['Steps', ['How many tones the sweep plays. Each is a separate measurement of about 0.8 s at 32k points.']],
-      generator: ['Generator', ['What the output plays: the signal, its frequency, its level at the device, how the output is wired, and which channels.',
-        'Unbalanced uses OUT+ only. Balanced uses OUT+ and OUT−, which the analyzer always drives 180° apart, so the device sees twice the voltage of either leg: 6 dB more. The level you set is always what the device sees; balanced, each leg plays half.',
-        'The ceiling (0 dBV unless raised on purpose) applies at the device too. The output only turns on after you confirm the hookup. Two-tone IMD, multitones, noise and WAV files are planned; the QA403 plays any waveform.']],
-      input: ['Input', ['The largest signal the input takes before clipping. Pick about 6 dB above your signal; +24 dBV and up switch in the attenuator.',
-        'Every input is differential: it reads IN+ minus IN−. Unbalanced means the signal on IN+ against ground, with a terminator on IN− so the open input doesn’t pick up noise. Balanced means a balanced source across IN+ and IN−, with no terminator.',
+      at10: ['THD+N at −10 dBV', ['Ten dB down, the noise stays put while the signal shrinks, so THD+N rises by about 5.5 dB.']],
+      at20: ['THD+N at −20 dBV', ['Twenty dB down, about 15 dB worse: still the noise floor, not distortion.']],
+      at40: ['THD+N at −40 dBV', ['At 10 mV, THD+N is −72.1 dB on both channels: the analyzer’s noise against a small signal.']],
+      noise: ['Noise', ['The RMS of everything at each input with no signal, 20 Hz – 20 kHz. With the inputs on the silent outputs, as now: −112.0 dBV (L) and −112.1 dBV (R), about 2.5 µV. With terminators instead the analyzer reads −116.7 dBV: the idle outputs add a little.']],
+      hum: ['Hum', ['Lines at 60 Hz and its multiples. 60 and 180 Hz usually point to pickup or a ground loop; 120 Hz to power-supply ripple. Here the largest are 60 Hz on the left, 6.8 dB above the noise, and 180 Hz on the right, 7.8 dB above: small, but worth watching once a device is in the loop.']],
+      dc: ['DC offset', ['The average voltage at each input, removed before analysis: −1.17 mV (L) and +9.11 mV (R) on this unit.']],
+      floors: ['Floor by range', ['The noise floor on the higher input ranges, inputs on the silent outputs. Higher ranges handle bigger signals but bring more noise, so pick about 6 dB above your signal and no higher.']],
+      steps: ['Steps', ['How many tones the sweep plays. Each is a separate measurement of about 0.8 s at 32k points, both channels at once.']],
+      generator: ['Generator', ['What the outputs play: the signal, its frequency, its level at the device, how the outputs are wired, and which channels.',
+        'Unbalanced uses OUT+ only. Balanced uses OUT+ and OUT−, which the analyzer drives 180° apart, so the device sees twice either leg: 6 dB more (checked on this analyzer: 6.016 dB left, 6.008 dB right). The level you set is what the device sees; balanced, each leg plays half.',
+        'Channels picks which outputs play; both inputs are always measured. The ceiling (0 dBV unless raised on purpose) applies at the device.']],
+      input: ['Input', ['The largest signal the inputs take before clipping. Pick about 6 dB above your signal; +24 dBV and up switch in the attenuator.',
+        'Both inputs are always measured. Every input is differential: it reads IN+ minus IN−. Unbalanced means the signal on IN+ against ground, with a terminator on IN−. Balanced means across IN+ and IN−, no terminator. An input pair with nothing on it gets terminators.',
         'For tube gear, measuring a stage’s output against the stage’s own ground on IN− can keep a hum loop out of the measurement.']],
       filters: ['Filters', ['Applied in software before the readings are worked out: band limits or the A-weighting curve. The analyzer has no analog filters; at these levels digital filtering does the job.']],
       analysis: ['Analysis', ['FFT size sets the resolution and the time per measurement: 128k points at 48 kHz is 2.7 s with 0.37 Hz bins. Settling repeats a step until two readings agree, for devices that drift.']],
       display: ['Display', ['Gain shows the level against frequency, relative to 1 kHz. Phase shows the timing shift, with the fixed delay removed.']],
       analyzer: ['Analyzer', ['The QA403 on USB, its sample rate and the calibration it carries. Demo mode swaps in a simulated QA403, for trying the app without hardware.']],
-      signal: ['Signal path', ['Where the signal goes, from the analyzer’s output through the device under test and back into its input, and how each end is wired. The setting applies to every measurement, and the hookup check follows it.',
+      signal: ['Signal path', ['How the analyzer connects to the device, both channels: which outputs play, whether they are wired unbalanced or balanced, and how the device’s outputs come back to the two inputs. The setting applies to every measurement, and the hookup check follows it.',
         'XLR: OUT+ to pin 2, OUT− to pin 3, the BNC shells to pin 1. Never put a terminator on an output.']],
-      plot_spectrum: ['Reading the spectrum', ['Across: frequency on a log scale. Up: the level in each FFT bin, in dBV. The tall line is the tone; the small lines at 2, 3, 4, 5 kHz are harmonics; the grass along the bottom is noise.', 'Point at the graph to read any frequency. Overlay a run from the film strip to compare.']],
-      plot_wave: ['Reading the waveform', ['The input voltage over 10 milliseconds, like an oscilloscope: ten cycles of the 1 kHz tone, peaking at ±1.41 V, which is 1 V RMS.', 'Distortion this low can’t be seen in a waveform; the spectrum shows it. A waveform shows clipping, ringing, a DC shift or a missing half-cycle at a glance.', 'Point at the graph to read the voltage at any instant.']],
-      plot_wave_noise: ['Reading the noise waveform', ['The input with no signal, over 10 milliseconds, with the DC offset removed: the analyzer’s own noise, a few microvolts either way.', 'Hum would show as a slow wave under the hiss: 60 Hz takes 16.7 ms per cycle, so this window holds just over half of one.']],
-      plot_fr: ['Reading the response', ['Gain relative to 1 kHz across the band. The dashed lines are the limit: drag the handle to change it, and the verdict updates.']],
-      plot_tvf: ['Reading THD+N against frequency', ['Each dot is one tone. The solid line is THD+N, the dashed line THD (harmonics only). The dashed horizontal line is the limit; drag its handle.']],
+      plot_spectrum: ['Reading the spectrum', ['Across: frequency on a log scale. Up: the level in each FFT bin, in dBV, left channel in blue and right in amber. The tall line is the tone; the small lines at 2, 3, 4, 5 kHz are harmonics; the grass along the bottom is noise.', 'Point at the graph to read both channels at any frequency. Overlay an earlier run from the film strip to compare.']],
+      plot_wave: ['Reading the waveform', ['The voltage at each input over 10 milliseconds, like an oscilloscope: ten cycles of the 1 kHz tone, peaking at ±1.41 V. Both channels play the same tone, so the traces lie on top of each other; switch one off with its button to see the other.', 'Distortion this low can’t be seen in a waveform; a waveform shows clipping, ringing or a DC shift at a glance.']],
+      plot_wave_noise: ['Reading the noise waveform', ['Each input with no signal, over 10 milliseconds, with the DC offset removed: the analyzer’s own noise, about 15 µV peak to peak.', 'Hum would show as a slow wave under the hiss: 60 Hz takes 16.7 ms per cycle, so this window holds just over half of one.']],
+      plot_fr: ['Reading the response', ['Gain relative to 1 kHz across the band, both channels; they lie on top of each other. The dashed lines are the limit: drag the handle to change it.']],
+      plot_tvf: ['Reading THD+N against frequency', ['Each dot is one tone. Solid lines are THD+N, dashed lines THD (harmonics only); blue is left, amber right. The dashed horizontal line is the limit; drag its handle.']],
       plot_tvl: ['Reading THD+N against level', ['The straight part on the left is the noise floor: THD+N falls 2 dB for every 2 dB of extra signal. A device shows its distortion where the curve lifts off that line at the top, and clipping as a sharp rise.']],
-      limits: ['Limits', ['A limit is the line a result must stay on the right side of. Drag the handle on the graph, or type a value in the sequence table: PASS turns to FAIL the moment a result crosses it.']],
-      film: ['The film strip', ['Every run is kept with its time. Open one to see it, or overlay it on the current graph: before and after warm-up, or one tube against another.']]
+      limits: ['Limits', ['A limit is the line a result must stay on the right side of, on both channels. Drag the handle on the graph, or type a value in the sequence table: PASS turns to FAIL the moment either channel crosses it.']],
+      film: ['The film strip', ['Every run is kept with its time and wiring. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one tube against another.']]
     };
   }
 
   guides(P) {
-    const bal = P.out === 'Balanced', balIn = P.in === 'Balanced', cn = P.chan === 'Right' ? 'R' : 'L';
-    const outName = bal ? 'OUT ' + cn + '+ and ' + cn + '−' : 'OUT ' + cn + '+';
-    const inName = balIn ? 'IN ' + cn + '+ and ' + cn + '−' : 'IN ' + cn + '+';
+    const w = this.wiring(P);
     const through = [
-      { kicker: 'QA403', name: outName, color: 'var(--text)', arrow: true },
-      { kicker: 'Device under test', name: bal || balIn ? 'Balanced' : 'In → Out', color: 'var(--text)', arrow: true },
-      { kicker: 'QA403', name: inName, color: 'var(--trace-l)', arrow: false }];
-    const note = (bal ? 'OUT+ and OUT− carry the signal 180° apart; for XLR, OUT+ to pin 2, OUT− to pin 3, the BNC shells to pin 1. '
-      : 'OUT− stays open. ')
-      + (balIn ? 'No terminator on IN ' + cn + '−: it carries the other half of the device’s output. '
-        : 'A 50 Ω terminator on IN ' + cn + '−. ')
-      + 'Terminators on the other channel’s inputs if unused. To check the analyzer itself: '
-      + (bal && balIn ? 'OUT ' + cn + '+ to IN ' + cn + '+ and OUT ' + cn + '− to IN ' + cn + '−.' : 'a cable from OUT ' + cn + '+ to IN ' + cn + '+.');
+      { kicker: 'QA403', name: w.outName, color: 'var(--text)', arrow: true },
+      { kicker: 'Device under test', name: (w.both ? 'Stereo' : 'One channel') + (w.bal || w.balIn ? ', balanced' : ''), color: 'var(--text)', arrow: true },
+      { kicker: 'QA403', name: w.inName, color: 'var(--text)', arrow: false }];
+    const note = (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
+      + (w.balIn ? 'Each input pair takes the device’s balanced output across IN+ and IN−, no terminators. ' : 'Each input takes the device’s output on IN+, with a 50 Ω terminator on IN−. ')
+      + 'Both inputs are measured; terminate a pair with nothing on it. To check the analyzer itself: '
+      + (w.bal && w.balIn ? 'each output leg to the input leg of the same name, as now.' : 'OUT L+ to IN L+ and OUT R+ to IN R+.');
     const quiet = [
-      { kicker: 'Device input', name: 'Terminated', color: 'var(--text)', arrow: true },
+      { kicker: 'Device inputs', name: 'Terminated', color: 'var(--text)', arrow: true },
       { kicker: 'Device under test', name: 'Powered', color: 'var(--text)', arrow: true },
-      { kicker: 'QA403', name: inName, color: 'var(--trace-l)', arrow: false }];
+      { kicker: 'QA403', name: w.inName, color: 'var(--text)', arrow: false }];
     return {
-      thd: { what: 'Plays a pure tone through your device and measures what the device adds: harmonics (THD) and harmonics plus noise (THD+N).', boxes: through, note: note,
-        steps: ['Wire the hookup', 'Press Run and confirm the hookup', 'Read THD and THD+N; point at the spectrum for any frequency'],
-        reading: ['−60 dB is 0.1 %, −80 dB is 0.01 %.', 'If THD+N is far above THD, noise dominates: try Noise & hum.', 'A loopback cable reads about −122 dB THD, the analyzer’s own limit.'] },
-      fr: { what: 'Plays one log sweep through the band and works out gain and phase at every frequency.', boxes: through, note: note,
+      thd: { what: 'Plays a pure tone through your device, both channels at once, and measures what the device adds: harmonics (THD), harmonics plus noise (THD+N), the balance between the channels, and the crosstalk between them.', boxes: through, note: note,
+        steps: ['Wire the hookup', 'Press Run and confirm the hookup', 'Read THD and THD+N per channel; point at the spectrum for any frequency'],
+        reading: ['−60 dB is 0.1 %, −80 dB is 0.01 %.', 'If THD+N is far above THD, noise dominates: try Noise & hum.', 'Through cables alone the analyzer reads about −114 to −117 dB THD balanced, −122 dB unbalanced: its own limit.'] },
+      fr: { what: 'Plays one log sweep through the band on both channels and works out gain and phase at every frequency.', boxes: through, note: note,
         steps: ['Wire the hookup', 'Press Run and confirm the hookup', 'Read the flatness; switch to Phase for the timing'],
-        reading: ['The gain is shown relative to 1 kHz.', 'Where the curve falls 3 dB below 1 kHz are the edges of the device’s bandwidth.'] },
-      tvf: { what: 'Steps a tone through the band at one level and measures THD+N and THD at each frequency.', boxes: through, note: note,
+        reading: ['The gain is shown relative to 1 kHz.', 'Where a curve falls 3 dB below 1 kHz are the edges of the device’s bandwidth.'] },
+      tvf: { what: 'Steps a tone through the band at one level and measures THD+N and THD at each frequency, both channels.', boxes: through, note: note,
         steps: ['Wire the hookup', 'Set the range and level', 'Press Run and confirm the hookup'],
         reading: ['A rise at the low end often comes from coupling capacitors or transformers.', 'Above 10 kHz the harmonics leave the 20 kHz band, so THD has nothing to measure.'] },
-      tvl: { what: 'Steps the level up at one frequency and measures THD+N and THD at each level.', boxes: through, note: note,
+      tvl: { what: 'Steps the level up at one frequency and measures THD+N and THD at each level, both channels.', boxes: through, note: note,
         steps: ['Wire the hookup', 'Set the level range; the input range follows automatically', 'Press Run and confirm the hookup'],
         reading: ['At low levels the curve is the noise floor.', 'Where it lifts off at the top is the device’s distortion; a sharp rise is clipping.'] },
-      noise: { what: 'Measures what your device puts out with no signal: hiss and hum. The output stays off.', boxes: quiet,
-        note: 'Terminate the device’s input with its usual source impedance, or short it. Terminators on the analyzer’s unused inputs.',
-        steps: ['Terminate the device input; device output to IN L+', 'Choose the most sensitive range that doesn’t overload', 'Press Run'],
-        reading: ['Noise against the device’s normal output level is its signal-to-noise ratio.', 'The analyzer’s own floor is about −117 dBV on the 0 dBV range.'] },
+      noise: { what: 'Measures what your device puts out with no signal, both channels: hiss and hum. The outputs stay off.', boxes: quiet,
+        note: 'Terminate the device’s inputs with their usual source impedance, or short them. Terminate any analyzer input pair with nothing on it.',
+        steps: ['Terminate the device inputs; device outputs to IN L and IN R', 'Choose the most sensitive range that doesn’t overload', 'Press Run'],
+        reading: ['Noise against the device’s normal output level is its signal-to-noise ratio.', 'The analyzer’s own floor is about −117 dBV on the 0 dBV range with terminators.'] },
       analyzer: { what: 'The analyzer this window talks to over USB, straight from the Mac.', boxes: through, note: note,
         steps: ['Plug the QA403 into the Mac', 'If Parallels has it, untick it under Devices > USB & Bluetooth'], reading: ['The calibration is read from the analyzer each time it connects.'] },
-      signal: { what: 'The route the signal takes, and the generator and input settings shared by the measurements.', boxes: through, note: note,
-        steps: ['Wire the hookup', 'Set the generator and the input range'], reading: ['Keep unused inputs terminated.'] }
+      signal: { what: 'How the analyzer and the device connect, both channels, and the generator and input settings shared by the measurements.', boxes: through, note: note,
+        steps: ['Choose the wiring, then wire it as listed', 'Confirm the hookup when a measurement starts'], reading: ['Terminate any input pair with nothing on it.'] }
     };
   }
 
   tilesFor(sel, s, R) {
-    const d = s.data;
-    const L = 'var(--trace-l)', Rc = 'var(--trace-r)';
+    const d = s.data, dash = '—';
+    const CL = 'var(--trace-l)', CR = 'var(--trace-r)', CN = 'var(--text-3)';
+    const row = (ch, color, value, unit, sub, fail) => ({ ch: ch, color: color, value: value, unit: unit, sub: sub || '', fail: !!fail });
+    const lr = (fn, unit, subFn, verdict) => ['L', 'R'].map((c) => row(c, c === 'L' ? CL : CR, d ? fn(c) : dash, unit, d && subFn ? subFn(c) : '', verdict && !verdict['pass' + c]));
     const filt = [{ v: '20 Hz-20 kHz', label: '20 Hz – 20 kHz' }, { v: '22 Hz-22 kHz', label: '22 Hz – 22 kHz' }, { v: 'A-weighted', label: 'A-weighted' }];
-    const dash = '—';
     if (sel === 'thd') {
       const f = this.filterKey(s.set.thd.filter);
-      const ref = d ? d.ref[f] : null;
+      const g = (c) => d.ref[c][f];
       const onFilter = (e) => this.setVal('thd', 'filter', e.target.value);
       return [
-        { key: 'level', label: 'Level', ch: 'L', chColor: L, value: ref ? this.m(ref.level_dbv, 3) : dash, unit: 'dBV', sub: ref ? (1000 * Math.pow(10, ref.level_dbv / 20)).toFixed(1) + ' mV RMS' : '' },
-        { key: 'freq', label: 'Frequency', ch: 'L', chColor: L, value: '1000.12', unit: 'Hz', sub: 'Strongest component' },
-        { key: 'thd', label: 'THD', ch: 'L', chColor: L, value: ref ? this.m(ref.thd_db, 1) : dash, unit: 'dB', sub: ref ? this.pct(ref.thd_db) : '' },
-        { key: 'thdn', label: 'THD+N', ch: 'L', chColor: L, value: ref ? this.m(ref.thdn_db, 1) : dash, unit: 'dB', sub: ref ? this.pct(ref.thdn_db) : '', hasFilter: true, filter: s.set.thd.filter, filterOptions: filt, onFilter: onFilter, filterLabel: 'Filter for THD+N and SNR', verdict: R ? R.thd : null },
-        { key: 'snr', label: 'SNR', ch: 'L', chColor: L, value: ref ? this.m(ref.snr_db, 1) : dash, unit: 'dB', sub: 'Same filter as THD+N' },
-        { key: 'xtalk', label: 'Crosstalk', ch: 'R', chColor: Rc, value: d ? '< ' + this.m(d.ref.crosstalk, 0) : dash, unit: 'dB', sub: 'IN R terminated: at the noise' }];
+        { key: 'level', label: 'Level', rows: lr((c) => this.m(g(c).level_dbv, 3), 'dBV', (c) => (1000 * Math.pow(10, g(c).level_dbv / 20)).toFixed(1) + ' mV'), sub: 'At 1000.12 Hz' },
+        { key: 'thd', label: 'THD', rows: lr((c) => this.m(g(c).thd_db, 1), 'dB', (c) => this.pct(g(c).thd_db)) },
+        { key: 'thdn', label: 'THD+N', rows: lr((c) => this.m(g(c).thdn_db, 1), 'dB', (c) => this.pct(g(c).thdn_db), R ? R.thd : null), verdict: R ? R.thd : null,
+          hasFilter: true, filter: s.set.thd.filter, filterOptions: filt, onFilter: onFilter, filterLabel: 'Filter for THD+N and SNR' },
+        { key: 'snr', label: 'SNR', rows: lr((c) => this.m(g(c).snr_db, 1), 'dB', null), sub: 'Same filter as THD+N' },
+        { key: 'match', label: 'Channel match', rows: [row('R−L', CN, d ? this.sg(d.match.db, 3) : dash, 'dB', d ? this.sg(d.match.deg, 3) + '°' : '')], sub: 'At 1 kHz' },
+        { key: 'xtalk', label: 'Crosstalk', rows: [row('L→R', CN, d ? this.m(d.xtalk.LR, 1) : dash, 'dB', 'at 1 kHz'), row('R→L', CN, d ? this.m(d.xtalk.RL, 1) : dash, 'dB', 'at 1 kHz')] }];
     }
     if (sel === 'fr') {
+      const fs = (c) => d.frsum[c];
       return [
-        { key: 'gain', label: 'Gain at 1 kHz', ch: 'L', chColor: L, value: d ? this.m(d.frsum.gain_1k_db, 3) : dash, unit: 'dB', sub: 'Through the cable' },
-        { key: 'flat', label: 'Flatness', ch: 'L', chColor: L, value: d ? this.m(d.frsum.flat_min_db, 3) + ' / ' + this.sg(d.frsum.flat_max_db, 3) : dash, unit: 'dB', sub: '20 Hz – 20 kHz vs 1 kHz', verdict: R ? R.fr : null },
-        { key: 'ph20', label: 'Phase at 20 Hz', ch: 'L', chColor: L, value: '+0.9', unit: '°', sub: 'Delay removed' },
-        { key: 'ph20k', label: 'Phase at 20 kHz', ch: 'L', chColor: L, value: '−1.1', unit: '°', sub: 'Delay removed' },
-        { key: 'delay', label: 'Delay', ch: '', value: d ? (d.frsum.delay_frames / 48).toFixed(3) : dash, unit: 'ms', sub: d ? d.frsum.delay_frames.toFixed(2) + ' samples at 48 kHz' : '' }];
+        { key: 'gain', label: 'Gain at 1 kHz', rows: lr((c) => this.m(fs(c).gain_1k_db, 3), 'dB', null) },
+        { key: 'flat', label: 'Flatness, 20 Hz – 20 kHz', rows: lr((c) => this.m(fs(c).flat_min_db, 3) + ' / ' + this.sg(fs(c).flat_max_db, 3), 'dB', null, R ? R.fr : null), verdict: R ? R.fr : null, sub: 'Against 1 kHz' },
+        { key: 'ph', label: 'Phase at 20 Hz / 20 kHz', rows: lr((c) => this.sg(fs(c).phase_20_deg, 2) + ' / ' + this.sg(fs(c).phase_20k_deg, 2), '°', null), sub: 'Delay removed' },
+        { key: 'frmatch', label: 'Channel match', rows: [row('R−L', CN, d ? this.sg(d.frmatch.at1k_db, 3) : dash, 'dB', d ? 'band ±' + d.frmatch.band_dev_db.toFixed(4) : '')], sub: 'At 1 kHz, and across the band' },
+        { key: 'delay', label: 'Delay', rows: [row('L R', CN, d ? (fs('L').delay_frames / 48).toFixed(3) : dash, 'ms', d ? fs('L').delay_frames.toFixed(2) + ' samples' : '')] }];
     }
     if (sel === 'tvf') {
-      const w = R ? R.tvf : null;
       const at = (hzv) => (d ? d.tvf.reduce((a, r) => (Math.abs(r.f - hzv) < Math.abs(a.f - hzv) ? r : a), d.tvf[0]) : null);
+      const worst = (c) => d.tvf.reduce((a, r) => (r[c].thdn > a[c].thdn ? r : a), d.tvf[0]);
+      const best = (c) => d.tvf.reduce((a, r) => (r[c].thdn < a[c].thdn ? r : a), d.tvf[0]);
       const p20 = at(20), p1k = at(1250);
       return [
-        { key: 'worst', label: 'Worst THD+N', ch: 'L', chColor: L, value: w ? this.m(w.value, 1) : dash, unit: 'dB', sub: d ? 'at ' + this.hz(d.tvf.reduce((a, r) => (r.thdn > a.thdn ? r : a), d.tvf[0]).f) : '', verdict: w },
-        { key: 'best', label: 'Best THD+N', ch: 'L', chColor: L, value: w ? this.m(w.best.thdn, 1) : dash, unit: 'dB', sub: w ? 'at ' + this.hz(w.best.f) : '' },
-        { key: 'thd20', label: 'THD at 20 Hz', ch: 'L', chColor: L, value: p20 ? this.m(p20.thd, 1) : dash, unit: 'dB', sub: p20 ? this.pct(p20.thd) : '' },
-        { key: 'thd1k', label: 'THD at 1.25 kHz', ch: 'L', chColor: L, value: p1k ? this.m(p1k.thd, 1) : dash, unit: 'dB', sub: p1k ? this.pct(p1k.thd) : '' },
-        { key: 'steps', label: 'Steps', ch: '', value: '15', unit: '', sub: '20 Hz – 10 kHz, 0 dBV' }];
+        { key: 'worst', label: 'Worst THD+N', rows: lr((c) => this.m(worst(c)[c].thdn, 1), 'dB', (c) => 'at ' + this.hz(worst(c).f), R ? R.tvf : null), verdict: R ? R.tvf : null },
+        { key: 'best', label: 'Best THD+N', rows: lr((c) => this.m(best(c)[c].thdn, 1), 'dB', (c) => 'at ' + this.hz(best(c).f)) },
+        { key: 'thd20', label: 'THD at 20 Hz', rows: lr((c) => this.m(p20[c].thd, 1), 'dB', (c) => this.pct(p20[c].thd)) },
+        { key: 'thd1k', label: 'THD at 1.25 kHz', rows: lr((c) => this.m(p1k[c].thd, 1), 'dB', (c) => this.pct(p1k[c].thd)) },
+        { key: 'steps', label: 'Steps', rows: [row('L R', CN, '15', '', '20 Hz – 10 kHz')], sub: '0 dBV at the device' }];
     }
     if (sel === 'tvl') {
       const aw = s.set.tvl.filter === 'A-weighted';
+      const k = aw ? 'thdnA' : 'thdn';
       const at = (lv) => (d ? d.tvl.filter((r) => r.lvl === lv)[0] : null);
-      const v = (r) => (r ? this.m(aw ? r.thdnA : r.thdn, 1) : dash);
+      const v = (lv) => lr((c) => this.m(at(lv)[c][k], 1), 'dB', (c) => this.pct(at(lv)[c][k]));
       const onFilter = (e) => this.setVal('tvl', 'filter', e.target.value);
       return [
-        { key: 'at0', label: 'THD+N at 0 dBV', ch: 'L', chColor: L, value: v(at(0)), unit: 'dB', sub: at(0) ? this.pct(aw ? at(0).thdnA : at(0).thdn) : '', hasFilter: true, filter: s.set.tvl.filter, filterOptions: [filt[0], filt[2]], onFilter: onFilter, filterLabel: 'Filter for the THD+N readings', verdict: R ? R.tvl : null },
-        { key: 'at10', label: 'At −10 dBV', ch: 'L', chColor: L, value: v(at(-10)), unit: 'dB', sub: '316 mV RMS' },
-        { key: 'at20', label: 'At −20 dBV', ch: 'L', chColor: L, value: v(at(-20)), unit: 'dB', sub: '100 mV RMS' },
-        { key: 'at40', label: 'At −40 dBV', ch: 'L', chColor: L, value: v(at(-40)), unit: 'dB', sub: '10 mV RMS' },
-        { key: 'steps', label: 'Steps', ch: '', value: '21', unit: '', sub: '2 dB apart, 1 kHz' }];
+        { key: 'at0', label: 'THD+N at 0 dBV', rows: v(0), hasFilter: true, filter: s.set.tvl.filter, filterOptions: [filt[0], filt[2]], onFilter: onFilter, filterLabel: 'Filter for the THD+N readings' },
+        { key: 'at10', label: 'At −10 dBV (316 mV)', rows: v(-10) },
+        { key: 'at20', label: 'At −20 dBV (100 mV)', rows: v(-20), verdict: R ? R.tvl : null, sub: 'Limit applies from −20 to 0 dBV' },
+        { key: 'at40', label: 'At −40 dBV (10 mV)', rows: v(-40) },
+        { key: 'steps', label: 'Steps', rows: [row('L R', CN, '21', '', '2 dB apart, 1 kHz')] }];
     }
     if (sel === 'noise') {
       const aw = s.set.noise.weight === 'A-weighted';
+      const nz = (c) => d.noise[c];
       const onFilter = (e) => this.setVal('noise', 'weight', e.target.value);
       return [
-        { key: aw ? 'noisea' : 'noise', label: 'Noise', ch: 'R', chColor: Rc, value: aw ? '−118.8' : '−116.7', unit: 'dBV', sub: aw ? '1.15 µV, A-weighted' : '1.5 µV, 20 Hz – 20 kHz', hasFilter: true, filter: s.set.noise.weight,
-          filterOptions: [{ v: 'Unweighted', label: 'Unweighted' }, { v: 'A-weighted', label: 'A-weighted' }], onFilter: onFilter, filterLabel: 'Weighting', verdict: R ? R.noise : null },
-        { key: 'hum', label: 'Hum at 60 Hz', ch: 'L', chColor: L, value: '−143.9', unit: 'dBV', sub: '10 dB above the noise' },
-        { key: 'noise', label: 'Noise', ch: 'L', chColor: L, value: '−111.5', unit: 'dBV', sub: 'Output cable attached' },
-        { key: 'dc', label: 'DC offset', ch: 'R', chColor: Rc, value: '+9.17', unit: 'mV', sub: 'Removed before analysis' }];
+        { key: 'noise', label: 'Noise, 20 Hz – 20 kHz', rows: lr((c) => this.m(aw ? nz(c).a : nz(c).rms, 1), 'dBV', (c) => (1e6 * Math.pow(10, (aw ? nz(c).a : nz(c).rms) / 20)).toFixed(2) + ' µV', R ? R.noise : null), verdict: R ? R.noise : null,
+          hasFilter: true, filter: s.set.noise.weight, filterOptions: [{ v: 'Unweighted', label: 'Unweighted' }, { v: 'A-weighted', label: 'A-weighted' }], onFilter: onFilter, filterLabel: 'Weighting' },
+        { key: 'hum', label: 'Largest hum line', rows: lr((c) => this.m(nz(c).line_dbv, 1), 'dBV', (c) => nz(c).line_hz + ' Hz, +' + nz(c).line_above.toFixed(1) + ' dB') },
+        { key: 'dc', label: 'DC offset', rows: lr((c) => this.sg(nz(c).dc_mv, 2), 'mV', null), sub: 'Removed before analysis' },
+        { key: 'floors', label: 'Floor on +6 / +42 dBV', rows: lr((c) => this.m(d.floors['6'][c], 1) + ' / ' + this.m(d.floors['42'][c], 1), 'dBV', null), sub: 'Higher ranges, more noise' }];
     }
     return [];
   }
 
   panelsFor(sel, s) {
     const S = s.set;
-    const W = S.path, bal = W.out === 'Balanced', balIn = W.in === 'Balanced';
+    const W = S.path, w = this.wiring(W);
     const lv = parseFloat(S.thd.level), vr = isFinite(lv) ? Math.pow(10, lv / 20) : NaN;
     const vt = (v) => (v >= 1 ? v.toFixed(3) + ' V' : (v * 1000).toFixed(1) + ' mV');
     const outOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'OUT+ only; OUT− left open' },
@@ -972,38 +1030,38 @@ class Component extends DCLogic {
     const inOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'IN+ against ground, with a terminator on IN−' },
       { v: 'Balanced', label: 'Balanced', tip: 'Across IN+ and IN−, no terminator' }];
     const chanOpts = [{ v: 'Left', label: 'Left' }, { v: 'Right', label: 'Right' }, { v: 'Both', label: 'Both' }];
-    const legText = !isFinite(vr) ? '—' : bal
-      ? vt(vr / 2) + ' RMS on OUT+ and on OUT− (' + this.m(lv - 6.02, 1) + ' dBV each), ' + vt(vr) + ' across them'
-      : vt(vr) + ' RMS on OUT+; OUT− open';
-    const inText = balIn ? 'Across IN+ and IN− · no terminator on IN−' : 'IN+ against ground · terminator on IN−';
+    const legText = !isFinite(vr) ? '—' : w.bal
+      ? vt(vr / 2) + ' on each leg (' + this.m(lv - 6.02, 1) + ' dBV), ' + vt(vr) + ' across ' + (w.both ? 'each pair' : 'the pair')
+      : vt(vr) + ' on ' + (w.both ? 'each OUT+' : 'OUT+') + '; OUT− open';
+    const inText = 'IN L and IN R, always both · ' + (w.balIn ? 'across IN+ and IN−, no terminators' : 'IN+ against ground, terminators on IN−');
+    const S2 = S;
     const row = {
-      sel: (meas, k, label, options) => ({ label: label, isSelect: true, value: S[meas][k], options: options.map((o) => (typeof o === 'string' ? { v: o, label: o, disabled: false } : Object.assign({ disabled: false }, o))), onChange: (e) => this.setVal(meas, k, e.target.value) }),
+      sel: (meas, k, label, options) => ({ label: label, isSelect: true, value: S2[meas][k], options: options.map((o) => (typeof o === 'string' ? { v: o, label: o, disabled: false } : Object.assign({ disabled: false }, o))), onChange: (e) => this.setVal(meas, k, e.target.value) }),
       inp: (meas, k, label, unit) => {
-        const over = meas === 'thd' && k === 'level' && parseFloat(S.thd.level) > 0;
-        return { label: label, isInput: true, value: S[meas][k], unit: unit, border: over ? 'var(--danger)' : 'var(--line)', onChange: (e) => this.setVal(meas, k, e.target.value) };
+        const over = meas === 'thd' && k === 'level' && parseFloat(S2.thd.level) > 0;
+        return { label: label, isInput: true, value: S2[meas][k], unit: unit, border: over ? 'var(--danger)' : 'var(--line)', onChange: (e) => this.setVal(meas, k, e.target.value) };
       },
       seg: (meas, k, label, opts, cols) => ({ label: label, isSeg: true, cols: cols || 'repeat(' + opts.length + ', minmax(0, 1fr))',
-        segs: opts.map((o) => { const on = S[meas][k] === o.v; return { label: o.label, tip: o.tip || o.label, on: on, pick: () => this.setVal(meas, k, o.v), bg: on ? 'var(--accent)' : 'transparent', fg: on ? '#FFFFFF' : 'var(--text-2)' }; }) }),
+        segs: opts.map((o) => { const on = S2[meas][k] === o.v; return { label: o.label, tip: o.tip || o.label, on: on, pick: () => this.setVal(meas, k, o.v), bg: on ? 'var(--accent)' : 'transparent', fg: on ? '#FFFFFF' : 'var(--text-2)' }; }) }),
       txt: (label, text, color) => ({ label: label, isText: true, text: text, color: color || 'var(--text)' })
     };
     const info = (k) => () => this.setState({ topic: k, guide: true });
     const ranges = [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: String(r), label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') }));
     const inputPanel = (meas) => {
       const r = parseInt(S[meas].range, 10), att = r >= 24;
-      return { title: 'Input', info: info('input'), infoLabel: 'About the input range', hasChip: true, chip: att ? 'Attenuator in' : 'Attenuator out', chipBg: att ? 'var(--warn-weak)' : 'transparent', chipFg: att ? 'var(--warn)' : 'var(--text-3)',
-        rows: [row.seg(meas, 'range', 'Range, dBV (the largest sine before clipping)', ranges), row.seg('path', 'in', 'Input wiring', inOpts), row.txt('Reads', inText, 'var(--text-2)')] };
+      return { title: 'Input', info: info('input'), infoLabel: 'About the inputs', hasChip: true, chip: att ? 'Attenuator in' : 'Attenuator out', chipBg: att ? 'var(--warn-weak)' : 'transparent', chipFg: att ? 'var(--warn)' : 'var(--text-3)',
+        rows: [row.seg(meas, 'range', 'Range, dBV (the largest sine before clipping)', ranges), row.seg('path', 'in', 'Input wiring', inOpts), row.txt('Measures', inText, 'var(--text-2)')] };
     };
+    const outRows = (meas, levelLabel) => [row.seg('path', 'out', 'Output wiring', outOpts), row.seg('path', 'chan', 'Channels', chanOpts)];
     const filterPanel = (meas, k) => ({ title: 'Filters', info: info('filters'), infoLabel: 'About the filters', hasChip: false,
       rows: [row.sel(meas, k, 'Band and weighting', [{ v: '20 Hz-20 kHz', label: '20 Hz – 20 kHz' }, { v: '22 Hz-22 kHz', label: '22 Hz – 22 kHz', disabled: meas === 'tvl' }, { v: 'A-weighted', label: 'A-weighting' }]),
-        row.txt('Applied', 'In software, to the readings and the graph', 'var(--text-3)')] });
+        row.txt('Applied', 'In software, to both channels’ readings and the graph', 'var(--text-3)')] });
     const later = (label) => ({ v: label, label: label + ' (later)', disabled: true });
     if (sel === 'thd') {
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
           row.sel('thd', 'wave', 'Signal', ['Sine', later('Two-tone IMD'), later('Multitone'), later('Noise'), later('WAV file')]),
-          row.inp('thd', 'freq', 'Frequency', 'Hz'), row.inp('thd', 'level', 'Level at the device', 'dBV'),
-          row.seg('path', 'out', 'Output wiring', outOpts), row.seg('path', 'chan', 'Channels', chanOpts),
-          row.txt('On the outputs', legText, 'var(--text-2)')] },
+          row.inp('thd', 'freq', 'Frequency', 'Hz'), row.inp('thd', 'level', 'Level at the device', 'dBV')].concat(outRows('thd'), [row.txt('On the outputs', legText, 'var(--text-2)')]) },
         inputPanel('thd'), filterPanel('thd', 'filter'),
         { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
           row.sel('thd', 'fft', 'FFT size', [{ v: '32768', label: '32k · 0.7 s · 1.46 Hz bins' }, { v: '65536', label: '64k · 1.4 s · 0.73 Hz bins' }, { v: '131072', label: '128k · 2.7 s · 0.37 Hz bins' }]),
@@ -1012,20 +1070,18 @@ class Component extends DCLogic {
     if (sel === 'fr') {
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
-          row.txt('Signal', 'Log sweep (exponential chirp)'), row.inp('fr', 'start', 'From', 'Hz'), row.inp('fr', 'stop', 'To', 'Hz'), row.inp('fr', 'level', 'Level at the device', 'dBV'),
-          row.seg('path', 'out', 'Output wiring', outOpts)] },
+          row.txt('Signal', 'Log sweep (exponential chirp)'), row.inp('fr', 'start', 'From', 'Hz'), row.inp('fr', 'stop', 'To', 'Hz'), row.inp('fr', 'level', 'Level at the device', 'dBV')].concat(outRows('fr')) },
         inputPanel('fr'),
         { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
           row.sel('fr', 'len', 'Length', [{ v: '65536', label: '64k · 1.4 s' }, { v: '131072', label: '128k · 2.7 s' }]),
           row.sel('fr', 'smooth', 'Smoothing', [{ v: '24', label: '1/24 octave' }, { v: '12', label: '1/12 octave' }, { v: '3', label: '1/3 octave' }])] },
         { title: 'Display', info: info('display'), infoLabel: 'About the display', hasChip: false, rows: [
-          row.seg('fr', 'view', 'Show', [{ v: 'Gain', label: 'Gain' }, { v: 'Phase', label: 'Phase' }]), row.txt('Reference', 'Gain relative to 1 kHz', 'var(--text-3)')] }];
+          row.seg('fr', 'view', 'Show', [{ v: 'Gain', label: 'Gain' }, { v: 'Phase', label: 'Phase' }]), row.txt('Reference', 'Gain relative to 1 kHz, each channel', 'var(--text-3)')] }];
     }
     if (sel === 'tvf') {
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
-          row.inp('tvf', 'start', 'From', 'Hz'), row.inp('tvf', 'stop', 'To', 'Hz'), row.inp('tvf', 'steps', 'Steps', ''), row.inp('tvf', 'level', 'Level at the device', 'dBV'),
-          row.seg('path', 'out', 'Output wiring', outOpts)] },
+          row.inp('tvf', 'start', 'From', 'Hz'), row.inp('tvf', 'stop', 'To', 'Hz'), row.inp('tvf', 'steps', 'Steps', ''), row.inp('tvf', 'level', 'Level at the device', 'dBV')].concat(outRows('tvf')) },
         inputPanel('tvf'), filterPanel('tvf', 'filter'),
         { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
           row.sel('tvf', 'fft', 'FFT size per step', [{ v: '32768', label: '32k · 0.7 s' }, { v: '65536', label: '64k · 1.4 s' }]),
@@ -1034,11 +1090,9 @@ class Component extends DCLogic {
     if (sel === 'tvl') {
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
-          row.inp('tvl', 'freq', 'Frequency', 'Hz'), row.inp('tvl', 'from', 'From, at the device', 'dBV'), row.inp('tvl', 'to', 'To, at the device', 'dBV'), row.inp('tvl', 'step', 'Step', 'dB'),
-          row.seg('path', 'out', 'Output wiring', outOpts)] },
-        { title: 'Input', info: info('input'), infoLabel: 'About the input range', hasChip: true, chip: 'Automatic', chipBg: 'transparent', chipFg: 'var(--text-3)', rows: [
-          row.txt('Range', '0 dBV up to −6 dBV, then +6 dBV'), row.txt('Why', 'Each step uses the most sensitive range with 6 dB to spare', 'var(--text-3)'),
-          row.seg('path', 'in', 'Input wiring', inOpts)] },
+          row.inp('tvl', 'freq', 'Frequency', 'Hz'), row.inp('tvl', 'from', 'From, at the device', 'dBV'), row.inp('tvl', 'to', 'To, at the device', 'dBV'), row.inp('tvl', 'step', 'Step', 'dB')].concat(outRows('tvl')) },
+        { title: 'Input', info: info('input'), infoLabel: 'About the inputs', hasChip: true, chip: 'Automatic', chipBg: 'transparent', chipFg: 'var(--text-3)', rows: [
+          row.txt('Range', '0 dBV up to −6 dBV, then +6 dBV'), row.seg('path', 'in', 'Input wiring', inOpts), row.txt('Measures', inText, 'var(--text-2)')] },
         filterPanel('tvl', 'filter'),
         { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
           row.sel('tvl', 'fft', 'FFT size per step', [{ v: '32768', label: '32k · 0.7 s' }, { v: '65536', label: '64k · 1.4 s' }])] }];
@@ -1046,7 +1100,7 @@ class Component extends DCLogic {
     if (sel === 'noise') {
       return [
         { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: true, chip: 'Off', chipBg: 'transparent', chipFg: 'var(--text-3)', rows: [
-          row.txt('Output', 'Stays off for this measurement'), row.txt('Why', 'It listens to what the device puts out on its own', 'var(--text-3)')] },
+          row.txt('Outputs', 'Stay off for this measurement'), row.txt('Why', 'It listens to what the device puts out on its own', 'var(--text-3)')] },
         inputPanel('noise'),
         { title: 'Filters', info: info('filters'), infoLabel: 'About the filters', hasChip: false, rows: [
           row.sel('noise', 'weight', 'Weighting', ['Unweighted', 'A-weighted']), row.txt('Band', '20 Hz – 20 kHz', 'var(--text-2)')] },
@@ -1067,26 +1121,29 @@ class Component extends DCLogic {
           row.txt('Run light', 'On while the analyzer is measuring'), row.txt('Atten light', 'On from +24 dBV up')] }];
     }
     if (sel === 'signal') {
-      const cn = W.chan === 'Right' ? 'R' : 'L';
-      const pins = [
-        ['OUT ' + cn + '+', bal ? 'Device input + (XLR pin 2)' : 'Device input'],
-        ['OUT ' + cn + '−', bal ? 'Device input − (XLR pin 3)' : 'Open: nothing connected'],
-        ['IN ' + cn + '+', balIn ? 'Device output +' : 'Device output'],
-        ['IN ' + cn + '−', balIn ? 'Device output − (no terminator)' : '50 Ω terminator'],
-        ['Shells', 'Device ground' + (bal || balIn ? ' (XLR pin 1)' : '')]];
+      const played = (c) => w.outs.indexOf(c) >= 0;
+      const pins = [];
+      ['L', 'R'].forEach((c) => {
+        const side = c === 'L' ? 'left' : 'right';
+        pins.push(['OUT ' + c + '+', !played(c) ? 'Open: this channel doesn’t play' : w.bal ? 'Device ' + side + ' input + (XLR pin 2)' : 'Device ' + side + ' input']);
+        pins.push(['OUT ' + c + '−', played(c) && w.bal ? 'Device ' + side + ' input − (XLR pin 3)' : 'Open']);
+        pins.push(['IN ' + c + '+', w.balIn ? 'Device ' + side + ' output +' : 'Device ' + side + ' output']);
+        pins.push(['IN ' + c + '−', w.balIn ? 'Device ' + side + ' output −' : '50 Ω terminator']);
+      });
+      pins.push(['Shells', 'Device ground' + (w.bal || w.balIn ? ' (XLR pin 1)' : '')]);
       return [
-        { title: 'Output', info: info('generator'), infoLabel: 'About the output', hasChip: true, chip: W.out, chipBg: bal ? 'var(--accent-weak)' : 'transparent', chipFg: bal ? 'var(--accent)' : 'var(--text-3)', rows: [
-          row.seg('path', 'out', 'Wiring', outOpts), row.seg('path', 'chan', 'Channels', chanOpts),
+        { title: 'Outputs', info: info('generator'), infoLabel: 'About the outputs', hasChip: true, chip: W.out, chipBg: w.bal ? 'var(--accent-weak)' : 'transparent', chipFg: w.bal ? 'var(--accent)' : 'var(--text-3)', rows: [
+          row.seg('path', 'out', 'Wiring', outOpts), row.seg('path', 'chan', 'Channels that play', chanOpts),
           row.txt('Signal', S.thd.wave + ' · ' + S.thd.freq + ' Hz · ' + this.m(isFinite(lv) ? lv : 0, 1) + ' dBV at the device'),
           row.txt('On the outputs', legText, 'var(--text-2)'),
+          row.txt('Checked on the bench', 'Balanced reads 6.016 dB (L) and 6.008 dB (R) above one leg', 'var(--text-3)'),
           row.txt('Ceiling', '0.0 dBV at the device (1.00 V RMS) unless raised on purpose', 'var(--text-2)')] },
-        { title: 'Input', info: info('input'), infoLabel: 'About the input', hasChip: true, chip: W.in, chipBg: balIn ? 'var(--accent-weak)' : 'transparent', chipFg: balIn ? 'var(--accent)' : 'var(--text-3)', rows: [
-          row.seg('path', 'in', 'Wiring', inOpts), row.txt('Reads', inText, 'var(--text-2)'),
-          row.txt('Load on the device', balIn ? '200 kΩ across IN+ and IN−' : '100 kΩ to ground', 'var(--text-3)')] },
-        { title: 'Wiring, ' + (cn === 'L' ? 'left' : 'right') + ' channel' + (W.chan === 'Both' ? ' (the right the same)' : ''), info: info('signal'), infoLabel: 'About the signal path', hasChip: false,
-          rows: pins.map((p) => row.txt(p[0], p[1])) },
+        { title: 'Inputs', info: info('input'), infoLabel: 'About the inputs', hasChip: true, chip: W.in, chipBg: w.balIn ? 'var(--accent-weak)' : 'transparent', chipFg: w.balIn ? 'var(--accent)' : 'var(--text-3)', rows: [
+          row.seg('path', 'in', 'Wiring', inOpts), row.txt('Measures', inText, 'var(--text-2)'),
+          row.txt('Load on the device', w.balIn ? '200 kΩ across IN+ and IN−, each channel' : '100 kΩ to ground, each channel', 'var(--text-3)')] },
+        { title: 'Wiring, pin by pin', info: info('signal'), infoLabel: 'About the signal path', hasChip: false, rows: pins.map((pn) => row.txt(pn[0], pn[1])) },
         { title: 'Device under test', info: info('signal'), infoLabel: 'About the signal path', hasChip: false, rows: [
-          row.txt('Now', 'None: a loopback cable, OUT L+ → IN L+'), row.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)')] }];
+          row.txt('Now', 'None: four cables, each output leg to the input leg of the same name'), row.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)')] }];
     }
     return [];
   }
@@ -1148,6 +1205,7 @@ class Component extends DCLogic {
     const curInfo = isMeas ? this.cursorParts(sel, s, p) : null;
     const list = this.measList();
     const items = this.seqItems();
+    const itemIds = items.map((x) => x.id);
     const seqRunning = s.seq.state === 'running', seqDone = s.seq.state === 'done';
     const currentSeq = seqRunning ? items[s.seq.step] : null;
     const lvl = parseFloat(s.set.thd.level);
@@ -1156,19 +1214,19 @@ class Component extends DCLogic {
     const seqOut = seqRunning && currentSeq && currentSeq.id !== 'noise';
     const outOn = benchOut || seqOut;
     const freqTxt = this.hz(parseFloat(s.set.thd.freq) || 1000);
-    const outText = !outOn ? 'Output off' : seqOut ? 'Output on · ' + currentSeq.title : 'Output on · ' + freqTxt + ' · ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV';
+    const W = this.wiring(s.set.path);
+    const outText = !outOn ? 'Output off' : seqOut ? 'Output on · ' + currentSeq.title : 'Output on · ' + freqTxt + ' · ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV · ' + (W.both ? 'L R' : W.outs[0]);
     const T = this.topics();
     const G = this.guides(s.set.path)[isMeas ? sel : sel === 'analyzer' ? 'analyzer' : 'signal'];
     const topic = s.topic && T[s.topic] ? T[s.topic] : null;
     const thumbs = d ? this.thumbs(d) : null;
-    // Filters, weighting and the gain/phase view act on the data already taken, so only the other settings wait for a run.
+    // Filters, weighting and the graph views act on the data already taken; other settings, the wiring included
+    // (the data on show was taken balanced, both channels), wait for a run.
     const strip = (o) => { const c = Object.assign({}, o); delete c.filter; delete c.weight; delete c.view; return JSON.stringify(c); };
-    // The data on show was taken unbalanced, on the left channel, so a different wiring also waits for a run.
     const W0 = this.defaults.path, Wn = s.set.path;
     const pathChanged = (sel !== 'noise' && (Wn.out !== W0.out || Wn.chan !== W0.chan)) || Wn.in !== W0.in;
     const pending = isMeas && (strip(s.set[sel]) !== strip(this.defaults[sel]) || pathChanged);
     const verdictOf = (id) => (R ? R[id] : null);
-    const itemIds = items.map((x) => x.id);
     const status = (m) => {
       if (!isSeq || !s.checked[m.id] || m.later) return null;
       const idx = itemIds.indexOf(m.id);
@@ -1181,18 +1239,19 @@ class Component extends DCLogic {
     };
     const passCount = items.filter((m) => { const v = verdictOf(m.id); return v && v.pass; }).length;
     const titles = { analyzer: 'Analyzer', signal: 'Signal path' };
+    const loop = 'balanced stereo loopback (OUT L± → IN L±, OUT R± → IN R±)';
     const subtitles = {
-      thd: '1 kHz tone at 0.0 dBV · loopback OUT L+ → IN L+ · input +6 dBV · Hann · 128k FFT, 0.37 Hz bins',
-      fr: 'Log sweep 10 Hz – 23 kHz at 0.0 dBV · loopback · 128k · gain and phase by deconvolution',
-      tvf: '15 tones from 20 Hz to 10 kHz at 0.0 dBV · loopback · 32k each',
-      tvl: '1 kHz from −40 to 0 dBV in 2 dB steps · loopback · input range follows the level',
-      noise: 'No signal · input 0 dBV · IN R+ terminated, IN L+ on the idle output cable · 32k',
+      thd: '1 kHz at 0.0 dBV at the device, both channels · ' + loop + ' · input +6 dBV · Hann · 128k FFT',
+      fr: 'Log sweep 10 Hz – 23 kHz at 0.0 dBV at the device, both channels · ' + loop + ' · 128k',
+      tvf: '15 tones from 20 Hz to 10 kHz at 0.0 dBV at the device, both channels · ' + loop + ' · 32k each',
+      tvl: '1 kHz from −40 to 0 dBV at the device in 2 dB steps, both channels · ' + loop + ' · input range follows the level',
+      noise: 'No signal · input 0 dBV · both inputs on the silent outputs, balanced · 32k',
       analyzer: 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application',
-      signal: 'From the analyzer’s output, through the device under test, back to its input'
+      signal: 'How the analyzer and the device connect, both channels'
     };
-    const realTimes = { thd: '21:01', fr: '21:01', tvf: '21:01', tvl: '21:02', noise: '20:19' };
+    const times = d ? d.times : {};
+    const realTimes = { thd: times.stereo, fr: times.fr, tvf: times.tvf, tvl: times.tvl, noise: times.noise };
     const tiles = isMeas ? this.tilesFor(sel, s, R) : [];
-    const handle = lim && isMeas;
     const vSel = isMeas ? verdictOf(sel) : null;
     const showVerdict = isMeas && vSel && (s.limitsOn || isSeq);
     const meta = isMeas ? this.limitMeta(sel) : null;
@@ -1202,41 +1261,40 @@ class Component extends DCLogic {
       ['In +24 dBV', '+9.535 / +9.529'], ['In +30 dBV', '+9.678 / +9.673'], ['In +36 dBV', '+9.383 / +9.376'], ['In +42 dBV', '+9.548 / +9.540'],
       ['Out −12 dBV', '−1.229 / −1.226'], ['Out −2 dBV', '−1.054 / −1.052'], ['Out +8 dBV', '−1.299 / −1.298'], ['Out +18 dBV', '−1.122 / −1.122']];
     const film = [
-      { id: 'trial', meas: 'thd', title: 'Loopback 1 kHz', sub: 'Trial script · 19:57', value: 'THD+N −107.5 dB', color: 'var(--ov1)', overlay: true },
-      { id: 'driver', meas: 'thd', title: 'Loopback 1 kHz', sub: 'Through the driver · 21:01', value: 'THD+N −107.4 dB', color: 'var(--trace-l)', overlay: false, current: true },
-      { id: 'fr', meas: 'fr', title: 'Frequency response', sub: 'Loopback · 21:01', value: '−0.004 / +0.015 dB', color: 'var(--trace-l)', overlay: false },
-      { id: 'tvf', meas: 'tvf', title: 'THD+N vs frequency', sub: 'Loopback · 21:01', value: 'Worst −104.0 dB', color: 'var(--trace-l)', overlay: false },
-      { id: 'tvl', meas: 'tvl', title: 'THD+N vs level', sub: 'Loopback · 21:02', value: '−106.5 dB at 0 dBV', color: 'var(--trace-l)', overlay: false },
-      { id: 'noise', meas: 'noise', title: 'Noise floor', sub: '0 dBV range · 20:19', value: '−116.7 dBV (IN R)', color: 'var(--trace-r)', overlay: false }
+      { id: 'stereo', meas: 'thd', title: 'Loopback 1 kHz', sub: 'Balanced, stereo · 21:51', value: 'THD+N −107.4 / −107.3 dB', color: 'var(--trace-l)', current: true },
+      { id: 'fr', meas: 'fr', title: 'Frequency response', sub: 'Balanced, stereo · 21:51', value: '−0.004 / +0.014 dB, both', color: 'var(--trace-l)' },
+      { id: 'tvf', meas: 'tvf', title: 'THD+N vs frequency', sub: 'Balanced, stereo · 21:51', value: 'Worst −105.3 / −104.8 dB', color: 'var(--trace-l)' },
+      { id: 'tvl', meas: 'tvl', title: 'THD+N vs level', sub: 'Balanced, stereo · 21:52', value: '−107.4 / −107.2 dB at 0 dBV', color: 'var(--trace-l)' },
+      { id: 'noise', meas: 'noise', title: 'Noise floor', sub: 'Balanced, 0 dBV range · 21:53', value: '−112.0 / −112.1 dBV', color: 'var(--trace-l)' },
+      { id: 'unbal', meas: 'thd', title: 'Loopback 1 kHz', sub: 'Unbalanced, left only · 21:01', value: 'THD −122.4 dB', color: 'var(--ov1)', overlay: true },
+      { id: 'trial', meas: 'thd', title: 'Loopback 1 kHz', sub: 'Trial script, left only · 19:57', value: 'THD −122.6 dB', color: 'var(--ov2)', overlay: true }
     ].map((c) => {
-      const on = c.id === 'trial' && s.overlays.trial;
-      const canOverlay = c.overlay && sel === 'thd';
+      const on = c.overlay && !!s.overlays[c.id];
+      const canOverlay = c.overlay && sel === 'thd' && s.set.thd.view === 'Spectrum';
       return Object.assign({}, c, {
-        thumb: thumbs ? thumbs[c.id] : '', border: sel === c.meas && (c.current || c.id !== 'trial') ? 'var(--accent)' : 'var(--line)',
+        thumb: thumbs ? thumbs[c.id] : '', border: c.overlay ? (on ? c.color : 'var(--line)') : sel === c.meas ? 'var(--accent)' : 'var(--line)',
         open: () => this.setState({ sel: c.meas, topic: null, cur: null }),
         overlayOn: on, overlayDisabled: !canOverlay,
-        overlayTip: c.overlay ? (sel === 'thd' ? 'Draw this run on the spectrum' : 'Open Level & distortion to overlay this run') : c.current ? 'This is the run on the graph' : 'Only one run of this kind so far',
-        overlayLabel: c.current ? 'Shown' : on ? 'Overlaid' : 'Overlay',
+        overlayTip: c.overlay ? (canOverlay ? 'Draw this run on the spectrum' : 'Open Level & distortion, Spectrum, to overlay this run') : 'This run is on its graph',
+        overlayLabel: c.overlay ? (on ? 'Overlaid' : 'Overlay') : 'Shown',
         overlayBg: on ? 'var(--accent-weak)' : 'transparent', overlayFg: on ? 'var(--accent)' : 'var(--text-3)',
-        toggleOverlay: () => this.setState({ overlays: { trial: !s.overlays.trial } })
+        toggleOverlay: () => { const o = Object.assign({}, s.overlays); o[c.id] = !o[c.id]; this.setState({ overlays: o }); }
       });
     });
-    const Wp = s.set.path, bal = Wp.out === 'Balanced', balIn = Wp.in === 'Balanced';
-    const cn = Wp.chan === 'Right' ? 'R' : 'L', both = Wp.chan === 'Both';
     const vdev = Math.pow(10, (isFinite(lvl) ? lvl : 0) / 20);
     const vt = (v) => (v >= 1 ? v.toFixed(2) + ' V' : (v * 1000).toFixed(0) + ' mV');
+    const outList = W.outs.map((c) => (W.bal ? 'OUT ' + c + '+ and OUT ' + c + '−' : 'OUT ' + c + '+')).join('; ');
     const checkTexts = [
-      (bal ? 'OUT ' + cn + '+ and OUT ' + cn + '− go to your device’s balanced input (XLR: + to pin 2, − to pin 3, the shells to pin 1).'
-        : 'OUT ' + cn + '+ goes to your device’s input, or straight to IN ' + cn + '+ to check the analyzer itself; OUT ' + cn + '− stays open.')
-        + (both ? ' The same on the right channel.' : ''),
-      balIn ? 'Your device’s balanced output goes to IN ' + cn + '+ and IN ' + cn + '−, with no terminator on IN ' + cn + '−.'
-        : 'Your device’s output goes to IN ' + cn + '+, with a 50 Ω terminator on IN ' + cn + '−.',
-      'Unused inputs have 50 Ω terminators; nothing but the device is connected to an output.',
+      W.bal ? outList + ' go to the device’s balanced input' + (W.both ? 's, left and right' : '') + ' (XLR: + to pin 2, − to pin 3, the shells to pin 1).'
+        : outList + (W.both ? ' go to the device’s inputs, left and right' : ' goes to the device’s input') + '; OUT− stays open.',
+      W.balIn ? 'The device’s balanced outputs go to IN L+ and IN L−, and IN R+ and IN R−, with no terminators.'
+        : 'The device’s outputs go to IN L+ and IN R+, with 50 Ω terminators on IN L− and IN R−.',
+      'An input pair with nothing on it is terminated; nothing but the device is connected to an output.',
       'Nothing connected to the analyzer is above ±50 V.'];
-    const seqLead = 'The sequence plays tones and a sweep, never above 0.0 dBV at the device (1.00 V RMS' + (bal ? '; 0.50 V on each output leg' : '') + '). Check the hookup first:';
-    const benchLead = 'The analyzer will play ' + freqTxt + ' at ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV at the device: '
-      + (bal ? vt(vdev) + ' across OUT ' + cn + '+ and OUT ' + cn + '−, ' + vt(vdev / 2) + ' on each' : vt(vdev) + ' on OUT ' + cn + '+')
-      + (both ? ', on both channels' : '') + '. Check the hookup first:';
+    const where = W.both ? 'both channels' : (W.outs[0] === 'L' ? 'the left channel' : 'the right channel');
+    const seqLead = 'The sequence plays tones and a sweep on ' + where + ', never above 0.0 dBV at the device (1.00 V RMS' + (W.bal ? '; 0.50 V on each output leg' : '') + '). Check the hookup first:';
+    const benchLead = 'The analyzer will play ' + freqTxt + ' at ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV at the device on ' + where + ': '
+      + (W.bal ? vt(vdev) + ' across each OUT+ and OUT− pair, ' + vt(vdev / 2) + ' on each leg' : vt(vdev) + ' on each OUT+ that plays') + '. Check the hookup first:';
     return {
       themeClass: theme === 'light' ? 'theme light' : 'theme',
       isDark: theme !== 'light', isLight: theme === 'light',
@@ -1263,12 +1321,12 @@ class Component extends DCLogic {
       onRun: () => this.onRun(),
       hwNodes: [
         { id: 'analyzer', title: 'Analyzer', sub: 'QA403 1234_ABCD · USB · 48 kHz', icon: 'M4 6.5h16v11H4zM7 17.5v2M17 17.5v2M8 10h3M8 13h6' },
-        { id: 'signal', title: 'Signal path', sub: (bal ? 'OUT ' + cn + '±' : 'OUT ' + cn + '+') + ' → device → ' + (balIn ? 'IN ' + cn + '±' : 'IN ' + cn + '+') + (bal || balIn ? ' · balanced' : ''), icon: 'M3 12h4M17 12h4M7 8h10v8H7z' }
+        { id: 'signal', title: 'Signal path', sub: W.outName + ' → device → ' + W.inName, icon: 'M3 12h4M17 12h4M7 8h10v8H7z' }
       ].map((h) => ({ ...h, current: sel === h.id, pick: () => this.setState({ sel: h.id, topic: null, cur: null }), bg: sel === h.id ? 'var(--accent-weak)' : 'transparent',
         fg: sel === h.id ? 'var(--text)' : 'var(--text-2)', iconColor: sel === h.id ? 'var(--accent)' : 'var(--text-3)' })),
       checkHint: isSeq ? 'Ticked ones run' : 'Tick for Sequence',
-      measNodes: list.map((m, i) => {
-        const st = status(m, i);
+      measNodes: list.map((m) => {
+        const st = status(m);
         return { cid: 'mcheck-' + m.id, title: m.title, sub: m.sub, later: !!m.later, checked: !m.later && !!s.checked[m.id], checkLabel: 'Include ' + m.title + ' in the sequence',
           toggle: () => { const c = Object.assign({}, s.checked); c[m.id] = !c[m.id]; this.setState({ checked: c }); },
           pick: () => this.setState({ sel: m.id, topic: null, cur: null }), current: sel === m.id,
@@ -1278,23 +1336,23 @@ class Component extends DCLogic {
       title: isMeas ? list.filter((m) => m.id === sel)[0].title : titles[sel],
       subtitle: subtitles[sel],
       pending: pending,
-      hasRealChip: isMeas && !!d, realChip: isMeas ? 'Real data from your QA403 · 9 Nov ' + realTimes[sel] : '',
-      showLimitToggle: isMeas && !isSeq && sel !== 'thd' && sel !== 'noise' ? true : false,
+      hasRealChip: isMeas && !!d, realChip: isMeas ? 'Real data from your QA403 · 9 Nov ' + (realTimes[sel] || '') : '',
+      showLimitToggle: isMeas && !isSeq && (sel === 'fr' || sel === 'tvf' || sel === 'tvl'),
       limitsOn: s.limitsOn, toggleLimits: () => this.setState({ limitsOn: !s.limitsOn }),
       limitsBg: s.limitsOn ? 'var(--accent-weak)' : 'transparent', limitsFg: s.limitsOn ? 'var(--accent)' : 'var(--text-2)',
       isSequence: isSeq,
-      seqSummary: items.length + ' measurement' + (items.length === 1 ? '' : 's') + ' · about ' + Math.round(items.reduce((a, m) => a + m.time, 0)) + ' s on the analyzer',
-      seqDone: seqDone, seqVerdict: passCount + ' of ' + items.length + ' passed',
+      seqSummary: items.length + ' measurement' + (items.length === 1 ? '' : 's') + ', both channels · about ' + Math.round(items.reduce((a, m) => a + m.time, 0)) + ' s on the analyzer',
+      seqDone: seqDone, seqVerdict: passCount + ' of ' + items.length + ' passed, both channels',
       seqVerdictBg: passCount === items.length ? 'var(--ok-weak)' : 'var(--danger-weak)', seqVerdictFg: passCount === items.length ? 'var(--ok)' : 'var(--danger)',
       exportDisabled: !seqDone,
-      exportPdf: () => this.toast('In the app this saves a PDF report: settings, graphs, limits and verdicts, with the analyzer’s serial and calibration.'),
-      exportCsv: () => this.toast('In the app this saves every reading and graph point as CSV, one file per measurement.'),
+      exportPdf: () => this.toast('In the app this saves a PDF report: settings, wiring, graphs, limits and verdicts for both channels, with the analyzer’s serial and calibration.'),
+      exportCsv: () => this.toast('In the app this saves every reading and graph point as CSV, one file per measurement, a column per channel.'),
       seqRows: items.map((m) => {
         const st = status(m) || { text: 'Waiting', bg: 'transparent', fg: 'var(--text-3)', cls: '' };
         const v = verdictOf(m.id), mt = this.limitMeta(m.id);
-        const shown = seqDone || (seqRunning && items.indexOf(m) < s.seq.step);
+        const shown = seqDone || (seqRunning && itemIds.indexOf(m.id) < s.seq.step);
         return { name: m.title, pick: () => this.setState({ sel: m.id, topic: null, cur: null }), status: st.text, statusBg: st.bg, statusFg: st.fg, statusClass: st.cls,
-          result: shown && v ? v.text : '—', resultColor: shown && v ? (v.pass ? 'var(--text)' : 'var(--danger)') : 'var(--text-3)',
+          result: shown && v ? v.text + ' ' + mt.resultUnit : '—', resultColor: shown && v ? (v.pass ? 'var(--text)' : 'var(--danger)') : 'var(--text-3)',
           limitLabel: mt.label, limitValue: m.id === 'fr' ? s.limits.fr.toFixed(2) : this.m(s.limits[m.id], 1), limitUnit: mt.unit, limitAria: 'Limit for ' + m.title,
           onLimit: (e) => this.setLimit(m.id, e.target.value), time: '≈ ' + m.time.toFixed(1) + ' s', bg: sel === m.id ? 'var(--accent-weak)' : 'transparent' };
       }),
@@ -1302,16 +1360,18 @@ class Component extends DCLogic {
       showCal: sel === 'analyzer', calRows: cal.map((c) => ({ k: c[0], v: c[1] })),
       showMeters: isMeas,
       tiles: tiles.map((t) => ({
-        hasCh: !!t.ch, ch: t.ch || '', chColor: t.chColor || 'var(--text-3)', label: t.label, value: t.value, unit: t.unit, sub: t.sub,
-        valueColor: t.value === '—' ? 'var(--text-3)' : t.verdict && (s.limitsOn || isSeq) && !t.verdict.pass ? 'var(--danger)' : 'var(--text)',
+        label: t.label, sub: t.sub || '', hasSub: !!t.sub,
+        rows: t.rows.map((r) => ({ ch: r.ch, color: r.color, value: r.value, unit: r.unit, sub: r.sub,
+          valueColor: r.value === '—' ? 'var(--text-3)' : r.fail && (s.limitsOn || isSeq) ? 'var(--danger)' : 'var(--text)' })),
         border: t.verdict && (s.limitsOn || isSeq) && !t.verdict.pass ? 'var(--danger)' : 'var(--line)',
-        info: () => this.setState({ topic: t.key, guide: true }), infoLabel: 'About ' + t.label + (t.ch ? ' (' + t.ch + ')' : ''),
+        info: () => this.setState({ topic: t.key, guide: true }), infoLabel: 'About ' + t.label,
         hasFilter: !!t.hasFilter, filter: t.filter || '', filterOptions: t.filterOptions || [], onFilter: t.onFilter || (() => {}), filterLabel: t.filterLabel || '' })),
       showGraph: isMeas, p: p,
       hasVerdict: !!showVerdict,
-      verdictText: vSel ? (vSel.pass ? 'PASS' : 'FAIL') + ' · ' + meta.label + (sel === 'fr' ? s.limits.fr.toFixed(2) : ' ' + this.m(s.limits[sel], 1)) + ' ' + meta.unit : '',
+      verdictText: vSel ? (vSel.pass ? 'PASS' : 'FAIL') + ' · ' + meta.label + (sel === 'fr' ? s.limits.fr.toFixed(2) : ' ' + this.m(s.limits[sel], 1)) + ' ' + meta.unit + (vSel.pass ? '' : ' · ' + (vSel.passL || vSel.passR ? (vSel.passL ? 'R' : 'L') + ' fails' : 'both fail')) : '',
       verdictBg: vSel && vSel.pass ? 'var(--ok-weak)' : 'var(--danger-weak)', verdictFg: vSel && vSel.pass ? 'var(--ok)' : 'var(--danger)',
-      verdictTip: vSel ? 'Result: ' + vSel.text : '',
+      verdictTip: vSel ? 'Result, L / R: ' + vSel.text + ' ' + meta.resultUnit : '',
+      dLim: lim ? lim.d : '',
       limClass: lim ? (vSel && !vSel.pass ? 'lim lim-fail' : 'lim') : 'lim',
       plotInfo: () => this.setState({ topic: (sel === 'thd' || sel === 'noise') && s.set[sel].view === 'Waveform' ? (sel === 'thd' ? 'plot_wave' : 'plot_wave_noise') : 'plot_' + (sel === 'noise' || sel === 'thd' ? 'spectrum' : sel), guide: true }),
       onPlotMove: (e) => {
@@ -1331,8 +1391,8 @@ class Component extends DCLogic {
       onPlotUp: () => { if (this.state.drag) this.setState({ drag: null }); },
       plotCursor: s.drag ? 'ns-resize' : 'crosshair',
       dCur: curInfo ? 'M' + curInfo.x.toFixed(1) + ' 0V400' : '',
-      hasCur: !!curInfo, curLeft: curInfo ? Math.min(85, Math.max(15, curInfo.x / 10)).toFixed(1) + '%' : '0%', curParts: curInfo ? curInfo.parts : [],
-      hasHandle: !!handle,
+      hasCur: !!curInfo, curLeft: curInfo ? Math.min(82, Math.max(18, curInfo.x / 10)).toFixed(1) + '%' : '0%', curParts: curInfo ? curInfo.parts : [],
+      hasHandle: !!lim,
       handleLeft: lim ? lim.left : '0%', handleTop: lim ? lim.top : '0%', handleText: lim ? lim.text : '',
       handleColor: vSel && !vSel.pass ? 'var(--danger)' : 'var(--text-2)',
       handleLabel: 'Drag to move the limit',
@@ -1345,18 +1405,18 @@ class Component extends DCLogic {
       guideWhat: G.what, hookBoxes: G.boxes, hookNote: G.note,
       steps: G.steps.map((t, i) => ({ text: t, num: String(i + 1) })), reading: G.reading.map((t) => ({ t: t })),
       explainItems: [
-        'Navigator: the analyzer, the signal path, and the measurements. Tick measurements to put them in the sequence.',
+        'Navigator: the analyzer, the signal path (both channels), and the measurements. Tick measurements to put them in the sequence.',
         'Bench runs one measurement live; Sequence runs the ticked ones in order, checks limits and makes a report.',
-        'Run, and whether the output is playing. It turns red while a signal is on.',
-        'Settings for the selected measurement: generator, input, filters, analysis.',
-        'Readings. The (i) explains each one; the menu under THD+N picks the filter.',
-        'The graph. Spectrum or Waveform for the level and noise measurements; point at it to read values; drag a limit handle to change the limit.',
-        'Film strip: every run, kept. Open one, or overlay it to compare.'].map((t, i) => ({ n: String(i + 1), text: t })),
+        'Run, and whether the outputs are playing. It turns red while a signal is on.',
+        'Settings for the selected measurement: generator and output wiring, inputs, filters, analysis.',
+        'Readings, a row per channel. The (i) explains each one; the menu under THD+N picks the filter.',
+        'The graph, both channels. Spectrum or Waveform for the level and noise measurements; point at it to read values; drag a limit handle.',
+        'Film strip: every run, kept. Open one, or overlay an earlier spectrum to compare.'].map((t, i) => ({ n: String(i + 1), text: t })),
       statusText: seqRunning ? 'Sequence · ' + (s.seq.step + 1) + ' of ' + items.length + ' · ' + currentSeq.title : seqDone && isSeq ? 'Sequence finished · ' + passCount + ' of ' + items.length + ' passed' : s.running ? 'Measuring · live' : 'Ready',
       statusDot: seqRunning || s.running ? 'var(--accent)' : 'var(--ok)', statusDotClass: seqRunning || s.running ? 'pulse' : '',
-      statusInput: (sel === 'tvl' ? 'Input range follows the level' : 'Input ' + (rangeNow === '0' ? '0' : '+' + rangeNow) + ' dBV · attenuator ' + (parseInt(rangeNow, 10) >= 24 ? 'in' : 'out'))
-        + ' · ' + (balIn ? 'balanced' : 'unbalanced'),
-      statusOutput: sel === 'noise' ? 'Output not used' : 'Output ' + (bal ? 'balanced' : 'unbalanced') + ' · range automatic',
+      statusInput: (sel === 'tvl' ? 'Inputs follow the level' : 'Inputs ' + (rangeNow === '0' ? '0' : '+' + rangeNow) + ' dBV · attenuator ' + (parseInt(rangeNow, 10) >= 24 ? 'in' : 'out'))
+        + ' · ' + (W.balIn ? 'balanced' : 'unbalanced') + ', L and R',
+      statusOutput: sel === 'noise' ? 'Outputs not used' : 'Outputs ' + (W.bal ? 'balanced' : 'unbalanced') + ', ' + (W.both ? 'L and R' : W.outs[0] + ' only') + ' · range automatic',
       hasToast: !!s.toast, toast: s.toast,
       sheet: s.sheet, sheetLead: s.sheetFor === 'sequence' ? seqLead : benchLead,
       sheetChecks: checkTexts.map((t, i) => ({ id: 'v2-hook-' + i, text: t, checked: s.checks[i],
