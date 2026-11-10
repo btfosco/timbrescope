@@ -121,7 +121,15 @@
       const tiles = [];
       if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], 'Right input as reference'));
       else tiles.push(tile('Gain at 1 kHz', 'gain', lr((c) => sg(C[c].gain1k, 3), 'dB'), res ? 'Against the generator at ' + m(res.level, 1) + ' dBV' : 'Run to measure'));
-      tiles.push(tile('Flatness', 'flat', lr((c) => m(C[c].flatMin, 3) + ' / ' + sg(C[c].flatMax, 3), 'dB', null, v), '20 Hz – 20 kHz: lowest / highest, against 1 kHz', { verdict: v }));
+      const cn = (k) => (!k || k.hz === null || k.hz === undefined ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));
+      const hiRow = (c, a, b) => {                           // the high corner large, the low one beneath
+        const on = C && pl.indexOf(c) >= 0, K = on ? C[c].corners || {} : {};
+        const hz = K[b] && K[b].hz, big = on && hz ? (K[b].beyond ? '>' : '') + (hz >= 1000 ? m(hz / 1000, hz >= 10000 ? 1 : 2) : m(hz, 0)) : DASH;
+        return row(c, big, on && hz ? (hz >= 1000 ? 'kHz' : 'Hz') : '', on ? 'low ' + cn(K[a]) : C ? 'not playing' : '');
+      };
+      tiles.push(tile('Bandwidth, −3 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo3', 'hi3')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at 1 kHz' : 'passband’s median') + ' · >, <: beyond the sweep' : ''));
+      tiles.push(tile('Within ±1 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo1', 'hi1')), res ? 'Where the gain first strays 1 dB, either way' : ''));
+      tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), '20 Hz – 20 kHz: lowest / highest, against 1 kHz', { verdict: v }));
       tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), 'Against the generator, delay removed'));
       tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 3), 'ms'), 'From the phase slope'));
       tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], mt ? 'At 1 kHz, and across the band' : res ? 'Needs both channels' : ''));

@@ -722,6 +722,45 @@ def _group_delay(f, phase_deg) -> list:
     return out
 
 
+PASSBAND = (100.0, 10000.0)        # the band whose median gain the corners are read against
+
+
+def corners(f, gain, against: str = "Passband median") -> dict:
+    """The -3 dB corners and the +/-1 dB band, against the passband's median gain (an amplifier's output transformer
+    often peaks above its passband, so the median, not the peak) or the gain at 1 kHz. Read outward from the reference,
+    log-interpolated; a corner the sweep doesn't reach is its end, with beyond = true."""
+    f, g = np.asarray(f, dtype=float), np.asarray(gain, dtype=float)
+    out = {"ref": None, "against": against}
+    if len(f) < 3:
+        return out
+    mid = (f >= PASSBAND[0]) & (f <= PASSBAND[1])
+    ref = float(np.median(g[mid] if mid.sum() >= 3 else g)) if against != "1 kHz" else _interp(f, g, 1000.0)
+    if ref is None:
+        return out
+    i0 = int(np.argmin(np.abs(np.log(f / 1000.0))))
+    out["ref"] = num(ref, 4)
+
+    def walk(test, step):
+        i = i0
+        while 0 <= i + step < len(f):
+            j = i + step
+            if test(g[j]):
+                a, b = g[i] - ref, g[j] - ref
+                level = -3.0 if test is low3 else (1.0 if b > 0 else -1.0)
+                t = (level - a) / (b - a) if b != a else 0.0
+                return {"hz": num(float(np.exp(np.log(f[i]) + t * (np.log(f[j]) - np.log(f[i])))), 4), "beyond": False}
+            i = j
+        return {"hz": num(float(f[0] if step < 0 else f[-1]), 4), "beyond": True}
+
+    def low3(v):
+        return v < ref - 3.0
+
+    def off1(v):
+        return abs(v - ref) > 1.0
+    out.update(lo3=walk(low3, -1), hi3=walk(low3, +1), lo1=walk(off1, -1), hi1=walk(off1, +1))
+    return out
+
+
 def analyse_fr(raw: Raw, s: dict) -> dict:
     g = s["fr"]
     fs, meta = raw.fs, raw.meta
@@ -757,7 +796,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                     "delayMs": num(p["delay"] / fs * 1000, 5) if p["delay"] is not None else None,
                     "fittedDelayFrames": num(p.get("fitted"), 4), "gated": bool(p.get("gated")),
                     "extraDelayUs": num((p["fitted"] - p["delay"]) / fs * 1e6, 3)
-                    if p.get("fitted") is not None and p["delay"] is not None else None}
+                    if p.get("fitted") is not None and p["delay"] is not None else None,
+                    "corners": corners(p["f"], p["gain"], g.get("bwRef", "Passband median"))}
     rel = None
     fL, fR = per["L"]["f"], per["R"]["f"]
     if len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):

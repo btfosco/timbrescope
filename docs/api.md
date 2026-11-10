@@ -311,7 +311,10 @@ around), `biggestLine`, `snr` (against `noise.snrRef`).
 against 1 kHz, 20 Hz – 20 kHz), `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs,
 from the unwrapped phase), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
 what is removed from the phase, so a device's own lag shows), `fittedDelayFrames` (the delay the data alone suggest)
-and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), and `gated` (true when the
+and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), `corners {ref, against, lo3,
+hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from 1 kHz against the
+passband's median gain from 100 Hz to 10 kHz, or the gain at 1 kHz with `fr.bwRef`; `beyond` true: not reached, `hz`
+is the sweep's end), and `gated` (true when the
 chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz).
 `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd}` with the display settings
 (normalisation, delay) applied. Band frequencies are the mean of the FFT bins each band averages.

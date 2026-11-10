@@ -186,6 +186,14 @@
       if (d && d[key]) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2 });
     });
     lines.slice().reverse().forEach((l) => { if (chOn(l.c) || rel) M.series.push({ type: 'line', pts: l.d.f.map((f, i) => [f, l.d[key][i]]), color: chColor(l.c), width: 1.8, dots: stepped }); });
+    if (S.view === 'Gain' && !rel) {
+      // The -3 dB corners, dashed, per channel (a corner beyond the sweep isn't drawn)
+      ['L', 'R'].forEach((c) => {
+        const K = res.channels && res.channels[c] && res.channels[c].corners;
+        if (!K || !chOn(c) || !res.channels[c].playing) return;
+        ['lo3', 'hi3'].forEach((k) => { const x = K[k]; if (x && !x.beyond && x.hz > flo && x.hz < fhi) M.series.push({ type: 'line', pts: [[x.hz, y.lo], [x.hz, y.hi]], color: chColor(c), width: 1, dash: [3, 4] }); });
+      });
+    }
     if (showLim) {
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), lim], [Math.min(20000, fhi), lim]], color: '--danger', width: 1.2, dash: [6, 4] });
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), -lim], [Math.min(20000, fhi), -lim]], color: '--danger', width: 1.2, dash: [6, 4] });

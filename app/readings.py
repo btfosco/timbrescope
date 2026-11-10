@@ -66,6 +66,14 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Gain at 1 kHz", "gain1k", 4, "dB"); both("Flatness, low", "flatMin", 4, "dB"); both("Flatness, high", "flatMax", 4, "dB")
         both("Phase at 20 Hz", "phase20", 3, "°"); both("Phase at 20 kHz", "phase20k", 3, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
         both("Delay", "delayMs", 4, "ms")
+
+        def corner(c, key):
+            k = ((ch.get(c) or {}).get("corners") or {}).get(key)
+            if not k or k.get("hz") is None:
+                return "—"
+            return ("beyond " if k["beyond"] else "") + _fmt(k["hz"], 1 if k["hz"] < 1000 else 0, "Hz")
+        for key, label in (("lo3", "−3 dB, low"), ("hi3", "−3 dB, high"), ("lo1", "±1 dB, low"), ("hi1", "±1 dB, high")):
+            rows.append([label] + [corner(c, key) for c in "LR"])
     elif m == "tvf":
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")

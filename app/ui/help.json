@@ -1021,6 +1021,14 @@
     "The analyzer’s own input is part of each load: 100 kΩ from IN+ to ground, so 100 kΩ across a single-ended output whose other side is grounded (even when IN− takes the ground), and 200 kΩ across a floating or balanced output.",
     "It matters only with large loads or none, and more the higher the output impedance: from 10 kΩ to no load, the wrong choice reads a 1 kΩ output 0.5 % out, a 38 kΩ one (a plain 12AX7 stage) 16 % out. With loudspeaker loads it makes no difference."
    ]
+  },
+  "fr_corners": {
+   "title": "Bandwidth corners",
+   "paras": [
+    "Where the response falls 3 dB below the passband, at each end, and the band it stays within ±1 dB. Read outward from 1 kHz, between the two points either side: the first time the gain crosses, not the last.",
+    "Against the passband’s median gain (100 Hz to 10 kHz) by default: an amplifier’s output transformer often peaks above the band, and a corner against that peak would read too narrow. Choose 1 kHz to read them against the gain there instead.",
+    "A corner written < or > lies beyond the sweep: widen From and To to find it. The −3 dB corners are drawn dashed on the gain graph."
+   ]
   }
  },
  "guides": {
