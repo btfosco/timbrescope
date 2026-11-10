@@ -1,0 +1,15 @@
+
+Log sweep at -6 dBV · Flat within ±0.014 dB, 20 Hz – 20 kHz · done
+    THD at 1 kHz, from the sweep                  -114.5 dB        -114.2 dB
+      H2                                          -117.1 dB        -119.1 dB
+      H3                                          -117.9 dB        -116.0 dB
+    Worst THD from the sweep               -107.7 dB at 6873 Hz -107.9 dB at 7074 Hz
+
+Stepped frequency sweep at -6 dBV · 16 steps · worst THD+N -102.1 dB · done
+    Worst THD+N                                   -102.9 dB        -102.1 dB
+    Worst THD, normalised                         -108.6 dB        -106.9 dB
+    at 800 Hz: H2..H5 [None, -122.42, -136.0, -129.91] · H6+ -136.22 · noise -104.16 dB
+
+Noise, 0 dBV range, 8 averages · Noise -112.0 / -110.3 dBV · done
+    L: density {'100': 18.672, '1000': 17.705, '10000': 17.605} nV/rtHz · unweighted -112.002 · A -114.072 · 468 -104.749 dBV
+    R: density {'100': 18.215, '1000': 17.261, '10000': 17.362} nV/rtHz · unweighted -110.276 · A -113.534 · 468 -104.477 dBV
