@@ -1,0 +1,36 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-11-10T04:27:39Z"},
+  "title": "Mac QA403 Main Window",
+  "launch": {"view": "focused", "file": "MainV2.dc.html"},
+  "pages": [
+    {"id": "v2", "name": "v2 · Audio Precision-style layout"},
+    {"id": "v1", "name": "v1 · first mockup"}
+  ],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1080, "title": "Main window", "expand": "fill", "is_interactive": true, "page": "v1"},
+    "MainV2.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1180, "title": "Main window v2", "expand": "fill", "is_interactive": true, "page": "v2"}
+  },
+  "order": ["Main.dc.html", "MainV2.dc.html"],
+  "notes": {
+    "try": {
+      "x": 1520,
+      "y": 0,
+      "w": 420,
+      "size": "m",
+      "fill": "blue",
+      "page": "v1",
+      "text": "A working mockup. Things to try:\n• Run: the hookup check comes first; the output stays off until every box is ticked.\n• The (i) on any reading explains it in the Guide.\n• Explain (top right) numbers each part of the window.\n• Point at the spectrum to read any frequency.\n• Measurements on the left; Spectrum / Waveform at the top; sun / moon for light or dark.\n\nThe spectrum, waveform, readings and noise are real data from your QA403 over USB (9 Nov 2026)."
+    },
+    "tryv2": {
+      "x": 1520,
+      "y": 0,
+      "w": 440,
+      "size": "m",
+      "fill": "blue",
+      "page": "v2",
+      "text": "v2, laid out like the APx500. Press Play, then try:\n• Navigator: pick a measurement; tick the ones for Sequence.\n• Bench / Sequence (top). In Sequence, Run sequence plays through the ticked measurements with PASS / FAIL, then Report (PDF) and Data (CSV).\n• Frequency response, THD+N vs frequency, THD+N vs level: drag the limit handle on the graph and watch the verdict change.\n• The menu under THD+N switches the filter: 20 Hz–20 kHz, 22 Hz–22 kHz or A-weighted.\n• Film strip: Overlay the 19:57 trial run on the 21:01 spectrum.\n• Analyzer: calibration read from the QA403, sample rate, demo mode.\n• Explain and Guide as in v1.\n\nEvery graph and reading is real data from your QA403, 9 Nov 2026."
+    }
+  },
+  "designSystems": []
+}

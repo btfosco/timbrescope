@@ -1,0 +1,1273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QA403 main window, v2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0E1014}
+.app{--bg:#0E1014;--chrome:#13161B;--panel:#171A20;--panel-2:#1E222A;--line:#262A33;--line-strong:#363C48;--grid:#1D2129;--grid-major:#2B313C;--text:#E8EAEE;--text-2:#A6ACB8;--text-3:#8B929F;--accent:#4C9AFF;--accent-weak:rgba(76,154,255,0.14);--trace-l:#5AA8FF;--trace-r:#F2A541;--ov1:#B48CFF;--danger:#FF6B5D;--danger-weak:rgba(255,107,93,0.15);--ok:#3EC28F;--ok-weak:rgba(62,194,143,0.13);--warn:#E8B64C;--warn-weak:rgba(232,182,76,0.10);--overlay:rgba(5,7,10,0.62);--shadow:0 12px 40px rgba(0,0,0,0.45);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;color:#E8EAEE}
+.app .light{--bg:#ECEEF2;--chrome:#F7F8FA;--panel:#FFFFFF;--panel-2:#F2F4F7;--line:#DCE0E6;--line-strong:#C3C9D3;--grid:#EDF0F4;--grid-major:#D6DBE3;--text:#12151B;--text-2:#4A5160;--text-3:#5D6574;--accent:#1B64D8;--accent-weak:rgba(27,100,216,0.10);--trace-l:#1B64D8;--trace-r:#C8741C;--ov1:#7A4FD6;--danger:#D2392B;--danger-weak:rgba(210,57,43,0.10);--ok:#18935F;--ok-weak:rgba(24,147,95,0.10);--warn:#8F6400;--warn-weak:rgba(143,100,0,0.08);--overlay:rgba(18,21,27,0.38);--shadow:0 12px 40px rgba(18,21,27,0.18)}
+.num{font-variant-numeric:tabular-nums}
+.ico{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ico-fill{fill:currentColor;stroke:none}
+.tr{fill:none;stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.tr-thick{stroke-width:1.75}
+.tr-l{stroke:var(--trace-l)}
+.tr-r{stroke:var(--trace-r);opacity:.85}
+.tr-ov1{stroke:var(--ov1);opacity:.9}
+.tr-dash{stroke-dasharray:5 4}
+.tr-dot{stroke-dasharray:1.5 3.5}
+.tr-off{display:none}
+.gmin{fill:none;stroke:var(--grid);stroke-width:1;vector-effect:non-scaling-stroke}
+.gmaj{fill:none;stroke:var(--grid-major);stroke-width:1;vector-effect:non-scaling-stroke}
+.cur{fill:none;stroke:var(--text-3);stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+.lim{fill:none;stroke:var(--text-2);stroke-width:1.5;stroke-dasharray:7 5;vector-effect:non-scaling-stroke}
+.lim-fail{stroke:var(--danger)}
+.thumb{fill:none;stroke-width:1.25;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.app button{font:inherit;cursor:pointer}
+.app button:disabled{cursor:not-allowed;opacity:.45}
+.app input,.app select{font:inherit}
+.app button:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@keyframes qa-pulse{0%{opacity:1}50%{opacity:.3}100%{opacity:1}}
+.pulse{animation:qa-pulse 1.2s ease-in-out infinite}
+a{color:#4C9AFF}a:hover{color:#8FC0FF}
+</style>
+</helmet>
+<div class="app" style="min-height: 1180px">
+<div class="{{themeClass}}" style="min-height: 1180px; display: flex; flex-direction: column; background: var(--bg); color: var(--text); position: relative">
+
+<header style="display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--chrome); border-bottom: 1px solid var(--line); flex-wrap: wrap">
+  <div style="display: flex; align-items: center; gap: 10px; margin-right: 4px">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="0" y="0" width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFFFFF; stroke-width: 1.8"></path></svg>
+    <div style="display: flex; flex-direction: column; line-height: 1.15">
+      <span style="font-weight: 600; font-size: 14px; letter-spacing: -0.01em">QA403</span>
+      <span style="font-size: 11px; color: var(--text-3)">Audio analyzer</span>
+    </div>
+  </div>
+  <span class="num" title="The analyzer this window is using" style="display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--panel); font-size: 12px">
+    <span style="width: 8px; height: 8px; border-radius: 4px; background: {{connDot}}"></span><span style="font-weight: 500">{{connText}}</span><span style="color: var(--text-3)">{{connSub}}</span>
+  </span>
+  <div style="position: relative; display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line)" role="group" aria-label="Mode">
+    <sc-for list="{{modes}}" as="md" hint-placeholder-count="2"><button type="button" aria-pressed="{{md.on}}" onClick="{{md.pick}}" title="{{md.tip}}" style="height: 26px; padding: 0 14px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 600; background: {{md.bg}}; color: {{md.fg}}">{{md.label}}</button></sc-for>
+    <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -10px; left: -10px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">2</span></sc-if>
+  </div>
+  <div style="flex: 1 1 12px"></div>
+  <button type="button" aria-pressed="{{explain}}" onClick="{{toggleExplain}}" title="Number the parts of this window and explain them" style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: {{explainBg}}; color: {{explainFg}}; font-size: 12px; font-weight: 500">
+    <svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.4a2.6 2.6 0 0 1 5.1.7c0 1.7-2.6 2.3-2.6 3.9"></path><path d="M12 17.2v.1"></path></svg>Explain
+  </button>
+  <button type="button" aria-pressed="{{guide}}" onClick="{{toggleGuide}}" title="Show or hide the guide for this measurement" style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: {{guideBg}}; color: {{guideFg}}; font-size: 12px; font-weight: 500">
+    <svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 5.5c2.8-1 5.8-1 9 1 3.2-2 6.2-2 9-1v13c-2.8-1-5.8-1-9 1-3.2-2-6.2-2-9-1z"></path><path d="M12 6.5v13"></path></svg>Guide
+  </button>
+  <button type="button" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" title="{{themeLabel}}" style="display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2)">
+    <sc-if value="{{isDark}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"></path></svg></sc-if>
+    <sc-if value="{{isLight}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"></path></svg></sc-if>
+  </button>
+  <div style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">
+    <span class="num" title="Whether the analyzer's output is playing" style="display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid {{outBorder}}; background: {{outBg}}; color: {{outFg}}; font-size: 12px; font-weight: 500; white-space: nowrap">
+      <span class="{{outDotClass}}" style="width: 8px; height: 8px; border-radius: 4px; background: {{outDot}}"></span>{{outText}}
+    </span>
+    <button type="button" onClick="{{onRun}}" disabled="{{runDisabled}}" title="{{runTip}}" style="display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: {{runBg}}; color: #FFFFFF; font-size: 13px; font-weight: 600; white-space: nowrap">
+      <sc-if value="{{runIsPlay}}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4L19 12z" class="ico-fill"></path></svg></sc-if>
+      <sc-if value="{{runIsStop}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" class="ico-fill"></rect></svg></sc-if>
+      {{runLabel}}
+    </button>
+    <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -10px; left: -10px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">3</span></sc-if>
+  </div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; flex: 1 1 auto; align-items: stretch">
+
+<nav aria-label="Navigator" style="position: relative; flex: 1 1 250px; box-sizing: border-box; background: var(--chrome); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 18px">
+  <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: 6px; right: 8px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">1</span></sc-if>
+  <div style="padding: 0 8px; display: flex; flex-direction: column; gap: 2px">
+    <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Session</span>
+    <span class="num" style="font-size: 12.5px; color: var(--text-2)">Bench, 9 Nov 2026 · loopback</span>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 2px">
+    <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); padding: 0 8px 6px">Hardware</span>
+    <sc-for list="{{hwNodes}}" as="h" hint-placeholder-count="3">
+      <button type="button" onClick="{{h.pick}}" aria-current="{{h.current}}" style="display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 8px 8px; border: 0; border-radius: 8px; background: {{h.bg}}; color: var(--text)">
+        <svg width="17" height="17" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="flex: 0 0 17px; margin-top: 1px; color: {{h.iconColor}}"><path d="{{h.icon}}"></path></svg>
+        <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0">
+          <span style="font-weight: 500; color: {{h.fg}}">{{h.title}}</span>
+          <span class="num" style="font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{h.sub}}</span>
+        </span>
+      </button>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 2px">
+    <div style="display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px 6px">
+      <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Measurements</span>
+      <span style="font-size: 11px; color: var(--text-3)">{{checkHint}}</span>
+    </div>
+    <sc-for list="{{measNodes}}" as="m" hint-placeholder-count="7">
+      <div style="display: flex; align-items: flex-start; gap: 4px; border-radius: 8px; background: {{m.bg}}; padding: 0 6px 0 4px">
+        <input type="checkbox" id="{{m.cid}}" checked="{{m.checked}}" onChange="{{m.toggle}}" disabled="{{m.later}}" aria-label="{{m.checkLabel}}" title="{{m.checkLabel}}" style="flex: 0 0 15px; width: 15px; height: 15px; margin: 11px 2px 0 4px; accent-color: var(--accent)">
+        <button type="button" onClick="{{m.pick}}" aria-current="{{m.current}}" disabled="{{m.later}}" style="flex: 1 1 auto; display: flex; gap: 8px; align-items: flex-start; text-align: left; min-width: 0; padding: 8px 2px; border: 0; background: transparent; color: var(--text)">
+          <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto">
+            <span style="display: flex; align-items: center; gap: 6px; font-weight: 500; color: {{m.fg}}">{{m.title}}<sc-if value="{{m.later}}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--text-3)">Later</span></sc-if></span>
+            <span class="num" style="font-size: 11.5px; color: var(--text-3)">{{m.sub}}</span>
+          </span>
+          <sc-if value="{{m.hasStatus}}" hint-placeholder-val="{{ false }}"><span class="{{m.statusClass}}" title="{{m.statusText}}" style="flex: 0 0 auto; margin-top: 2px; font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 8px; background: {{m.statusBg}}; color: {{m.statusFg}}">{{m.statusText}}</span></sc-if>
+        </button>
+      </div>
+    </sc-for>
+  </div>
+</nav>
+
+<main style="flex: 999 1 600px; min-width: 0; box-sizing: border-box; padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+    <div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+      <h1 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.015em">{{title}}</h1>
+      <div class="num" style="font-size: 12px; color: var(--text-2)">{{subtitle}}</div>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+      <sc-if value="{{pending}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--warn-weak); border: 1px solid var(--line); color: var(--warn); font-size: 11.5px; font-weight: 500">Settings changed: they apply to the next run</span></sc-if>
+      <sc-if value="{{hasRealChip}}" hint-placeholder-val="{{ true }}"><span class="num" style="display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--text-2); font-size: 11.5px; font-weight: 500"><span style="width: 6px; height: 6px; border-radius: 3px; background: var(--ok)"></span>{{realChip}}</span></sc-if>
+      <sc-if value="{{showLimitToggle}}" hint-placeholder-val="{{ true }}"><button type="button" aria-pressed="{{limitsOn}}" onClick="{{toggleLimits}}" title="Show the pass/fail limit on the graph" style="height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line); background: {{limitsBg}}; color: {{limitsFg}}; font-size: 12px; font-weight: 500">Limits</button></sc-if>
+    </div>
+  </div>
+
+  <sc-if value="{{isSequence}}" hint-placeholder-val="{{ false }}">
+    <section aria-label="Sequence" style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap">
+        <span style="font-weight: 600">Sequence</span>
+        <span class="num" style="font-size: 12px; color: var(--text-3)">{{seqSummary}}</span>
+        <span style="flex: 1 1 auto"></span>
+        <sc-if value="{{seqDone}}" hint-placeholder-val="{{ false }}"><span class="num" style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 12px; background: {{seqVerdictBg}}; color: {{seqVerdictFg}}">{{seqVerdict}}</span></sc-if>
+        <button type="button" onClick="{{exportPdf}}" disabled="{{exportDisabled}}" style="height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500">Report (PDF)</button>
+        <button type="button" onClick="{{exportCsv}}" disabled="{{exportDisabled}}" style="height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500">Data (CSV)</button>
+      </div>
+      <div role="table" aria-label="Sequence results" style="display: flex; flex-direction: column">
+        <div role="row" class="num" style="display: grid; grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.6fr) 70px; gap: 10px; padding: 7px 16px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); border-bottom: 1px solid var(--line)">
+          <span role="columnheader">Status</span><span role="columnheader">Measurement</span><span role="columnheader">Result</span><span role="columnheader">Limit</span><span role="columnheader">Time</span>
+        </div>
+        <sc-for list="{{seqRows}}" as="q" hint-placeholder-count="5">
+          <div role="row" class="num" style="display: grid; grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.6fr) 70px; gap: 10px; align-items: center; padding: 6px 16px; border-bottom: 1px solid var(--line); background: {{q.bg}}">
+            <span role="cell"><span class="{{q.statusClass}}" style="display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: {{q.statusBg}}; color: {{q.statusFg}}">{{q.status}}</span></span>
+            <span role="cell"><button type="button" onClick="{{q.pick}}" style="padding: 0; border: 0; background: transparent; color: var(--text); font-weight: 500; text-align: left">{{q.name}}</button></span>
+            <span role="cell" style="color: {{q.resultColor}}">{{q.result}}</span>
+            <span role="cell" style="display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px">{{q.limitLabel}}<input class="num" type="text" value="{{q.limitValue}}" onChange="{{q.onLimit}}" aria-label="{{q.limitAria}}" style="width: 64px; height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font-size: 12px">{{q.limitUnit}}</span>
+            <span role="cell" style="color: var(--text-3); font-size: 12px">{{q.time}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{showSettings}}" hint-placeholder-val="{{ true }}">
+    <section aria-label="Settings" style="position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px">
+      <sc-for list="{{panels}}" as="pn" hint-placeholder-count="4">
+        <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="font-weight: 600">{{pn.title}}</span>
+            <sc-if value="{{pn.hasChip}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); background: {{pn.chipBg}}; color: {{pn.chipFg}}">{{pn.chip}}</span></sc-if>
+            <span style="flex: 1 1 auto"></span>
+            <button type="button" onClick="{{pn.info}}" aria-label="{{pn.infoLabel}}" title="{{pn.infoLabel}}" style="width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
+          </div>
+          <sc-for list="{{pn.rows}}" as="rw" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 11.5px; color: var(--text-2)">{{rw.label}}</span>
+              <sc-if value="{{rw.isSelect}}" hint-placeholder-val="{{ false }}">
+                <select value="{{rw.value}}" onChange="{{rw.onChange}}" aria-label="{{rw.label}}" style="height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 13px">
+                  <sc-for list="{{rw.options}}" as="op" hint-placeholder-count="3"><option value="{{op.v}}" disabled="{{op.disabled}}">{{op.label}}</option></sc-for>
+                </select>
+              </sc-if>
+              <sc-if value="{{rw.isInput}}" hint-placeholder-val="{{ false }}">
+                <span style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid {{rw.border}}; border-radius: 8px; background: var(--panel-2)">
+                  <input class="num" type="text" value="{{rw.value}}" onChange="{{rw.onChange}}" aria-label="{{rw.label}}" style="flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text); font-size: 13.5px">
+                  <span style="color: var(--text-3); font-size: 12px">{{rw.unit}}</span>
+                </span>
+              </sc-if>
+              <sc-if value="{{rw.isSeg}}" hint-placeholder-val="{{ false }}">
+                <div role="group" aria-label="{{rw.label}}" style="display: grid; grid-template-columns: {{rw.cols}}; gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line)">
+                  <sc-for list="{{rw.segs}}" as="sg" hint-placeholder-count="3"><button type="button" class="num" aria-pressed="{{sg.on}}" onClick="{{sg.pick}}" title="{{sg.tip}}" style="height: 24px; padding: 0; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: {{sg.bg}}; color: {{sg.fg}}">{{sg.label}}</button></sc-for>
+                </div>
+              </sc-if>
+              <sc-if value="{{rw.isText}}" hint-placeholder-val="{{ false }}"><span class="num" style="font-size: 12.5px; color: {{rw.color}}">{{rw.text}}</span></sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </sc-for>
+      <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">4</span></sc-if>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{showCal}}" hint-placeholder-val="{{ false }}">
+    <section aria-label="Calibration" style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap"><span style="font-weight: 600">Calibration, read from the analyzer</span><span style="font-size: 12px; color: var(--text-3)">Corrections in dB, left / right, as stored by QuantAsylum</span></div>
+      <div class="num" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 16px; font-size: 12px">
+        <sc-for list="{{calRows}}" as="cr" hint-placeholder-count="12"><div style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line)"><span style="color: var(--text-2)">{{cr.k}}</span><span style="color: var(--text)">{{cr.v}}</span></div></sc-for>
+      </div>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{showMeters}}" hint-placeholder-val="{{ true }}">
+    <section aria-label="Readings" style="position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="5">
+        <div style="background: var(--panel); border: 1px solid {{t.border}}; border-radius: 12px; padding: 10px 12px 12px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 0">
+          <div style="display: flex; align-items: center; gap: 6px; min-height: 22px">
+            <span style="font-size: 12px; color: var(--text-2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.label}}</span>
+            <sc-if value="{{t.hasCh}}" hint-placeholder-val="{{ true }}"><span style="font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 5px; border-radius: 4px; color: {{t.chColor}}; border: 1px solid {{t.chColor}}">{{t.ch}}</span></sc-if>
+            <span style="flex: 1 1 auto"></span>
+            <button type="button" onClick="{{t.info}}" aria-label="{{t.infoLabel}}" title="{{t.infoLabel}}" style="flex: 0 0 22px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
+          </div>
+          <div style="display: flex; align-items: baseline; gap: 6px">
+            <span class="num" style="font-size: 25px; font-weight: 500; letter-spacing: -0.02em; color: {{t.valueColor}}">{{t.value}}</span>
+            <span style="font-size: 12px; color: var(--text-2)">{{t.unit}}</span>
+          </div>
+          <sc-if value="{{t.hasFilter}}" hint-placeholder-val="{{ false }}">
+            <select value="{{t.filter}}" onChange="{{t.onFilter}}" aria-label="{{t.filterLabel}}" title="{{t.filterLabel}}" style="align-self: flex-start; height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text-2); font-size: 11.5px">
+              <sc-for list="{{t.filterOptions}}" as="fo" hint-placeholder-count="3"><option value="{{fo.v}}">{{fo.label}}</option></sc-for>
+            </select>
+          </sc-if>
+          <div class="num" style="font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.sub}}</div>
+        </div>
+      </sc-for>
+      <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">5</span></sc-if>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{showGraph}}" hint-placeholder-val="{{ true }}">
+    <section aria-label="{{p.title}}" style="position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px 10px">
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+        <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+          <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap"><span style="font-weight: 600">{{p.title}}</span><span style="font-size: 12px; color: var(--text-3)">{{p.hint}}</span></div>
+          <div class="num" style="font-size: 12px; color: var(--text-2)">{{p.chip}}</div>
+        </div>
+        <span style="flex: 1 1 auto"></span>
+        <sc-if value="{{hasVerdict}}" hint-placeholder-val="{{ false }}"><span class="num" title="{{verdictTip}}" style="display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; background: {{verdictBg}}; color: {{verdictFg}}; font-size: 12px; font-weight: 600">{{verdictText}}</span></sc-if>
+        <sc-for list="{{p.legend}}" as="lg" hint-placeholder-count="2"><button type="button" aria-pressed="{{lg.on}}" onClick="{{lg.toggle}}" title="{{lg.tip}}" style="display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line); background: {{lg.bg}}; color: var(--text-2); font-size: 12px"><span style="width: 14px; height: 0; border-top: 2px {{lg.style}} {{lg.color}}"></span>{{lg.label}}</button></sc-for>
+        <sc-if value="{{p.hasViewSeg}}" hint-placeholder-val="{{ false }}"><div role="group" aria-label="Show" style="display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line)"><sc-for list="{{p.viewSegs}}" as="vs" hint-placeholder-count="2"><button type="button" aria-pressed="{{vs.on}}" onClick="{{vs.pick}}" style="height: 22px; padding: 0 10px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: {{vs.bg}}; color: {{vs.fg}}">{{vs.label}}</button></sc-for></div></sc-if>
+        <button type="button" onClick="{{plotInfo}}" aria-label="How to read this graph" title="How to read this graph" style="width: 26px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
+      </div>
+      <div style="position: relative; height: 360px; padding: 12px 10px 26px 54px; box-sizing: border-box">
+        <div onMouseMove="{{onPlotMove}}" onMouseLeave="{{onPlotLeave}}" onMouseUp="{{onPlotUp}}" style="position: relative; width: 100%; height: 100%; cursor: {{plotCursor}}; border-left: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); user-select: none">
+          <svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; overflow: visible">
+            <path d="{{p.gridMinor}}" class="gmin"></path>
+            <path d="{{p.gridMajor}}" class="gmaj"></path>
+            <path d="{{p.d4}}" class="{{p.c4}}"></path>
+            <path d="{{p.d3}}" class="{{p.c3}}"></path>
+            <path d="{{p.d2}}" class="{{p.c2}}"></path>
+            <path d="{{p.d1}}" class="{{p.c1}}"></path>
+            <path d="{{p.dLim}}" class="{{limClass}}"></path>
+            <path d="{{dCur}}" class="cur"></path>
+          </svg>
+          <sc-for list="{{p.yLabels}}" as="l" hint-placeholder-count="6"><div class="num" style="position: absolute; right: calc(100% + 8px); top: {{l.top}}; transform: translateY(-50%); font-size: 11px; color: var(--text-3); white-space: nowrap">{{l.text}}</div></sc-for>
+          <sc-for list="{{p.xLabels}}" as="l" hint-placeholder-count="8"><div class="num" style="position: absolute; top: calc(100% + 7px); left: {{l.left}}; transform: translateX(-50%); font-size: 11px; color: var(--text-3); white-space: nowrap">{{l.text}}</div></sc-for>
+          <div style="position: absolute; right: calc(100% + 8px); bottom: calc(100% + 2px); font-size: 10.5px; color: var(--text-3); white-space: nowrap">{{p.yUnit}}</div>
+          <div style="position: absolute; right: 0; top: calc(100% + 7px); font-size: 10.5px; color: var(--text-3); background: var(--panel); padding-left: 4px">{{p.xUnit}}</div>
+          <sc-for list="{{p.dots}}" as="dt" hint-placeholder-count="0"><span style="position: absolute; left: {{dt.left}}; top: {{dt.top}}; width: 7px; height: 7px; margin: -4.5px 0 0 -4.5px; border-radius: 4.5px; background: var(--panel); border: 1.5px solid {{dt.color}}; pointer-events: none"></span></sc-for>
+          <sc-for list="{{p.markers}}" as="mk" hint-placeholder-count="0"><div style="position: absolute; left: {{mk.left}}; top: {{mk.top}}; transform: {{mk.tf}}; pointer-events: none; font-size: 10.5px; font-weight: 600; color: var(--text-2); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; line-height: 16px; white-space: nowrap">{{mk.name}}</div></sc-for>
+          <sc-if value="{{hasHandle}}" hint-placeholder-val="{{ false }}"><button type="button" onMouseDown="{{startDrag}}" aria-label="{{handleLabel}}" title="{{handleLabel}}" style="position: absolute; left: {{handleLeft}}; top: {{handleTop}}; width: 16px; height: 16px; margin: -8px 0 0 -8px; padding: 0; border-radius: 8px; border: 2px solid {{handleColor}}; background: var(--panel); cursor: ns-resize; z-index: 3"></button></sc-if>
+          <sc-if value="{{hasHandle}}" hint-placeholder-val="{{ false }}"><div class="num" style="position: absolute; left: {{handleLeft}}; top: {{handleTop}}; transform: translate(-100%, -150%); margin-left: -12px; font-size: 10.5px; font-weight: 600; color: {{handleColor}}; background: var(--panel); padding: 0 4px; border-radius: 4px; white-space: nowrap; pointer-events: none">{{handleText}}</div></sc-if>
+          <sc-if value="{{hasCur}}" hint-placeholder-val="{{ false }}"><div class="num" style="position: absolute; top: 6px; left: {{curLeft}}; transform: translateX(-50%); display: flex; gap: 10px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none; z-index: 4"><sc-for list="{{curParts}}" as="cp" hint-placeholder-count="2"><span style="color: {{cp.color}}; font-weight: {{cp.weight}}">{{cp.text}}</span></sc-for></div></sc-if>
+          <sc-if value="{{noData}}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 12.5px">{{noDataText}}</div></sc-if>
+        </div>
+      </div>
+      <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">6</span></sc-if>
+    </section>
+  </sc-if>
+
+  <section aria-label="Runs" style="position: relative; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; align-items: baseline; gap: 10px">
+      <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Film strip</span>
+      <span style="font-size: 12px; color: var(--text-3)">Every run is kept. Open one, or overlay it on the graph to compare.</span>
+      <span style="flex: 1 1 auto"></span>
+      <button type="button" onClick="{{filmInfo}}" aria-label="About the film strip" title="About the film strip" style="width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
+    </div>
+    <div style="display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px">
+      <sc-for list="{{film}}" as="fc" hint-placeholder-count="6">
+        <div style="flex: 0 0 186px; background: var(--panel); border: 1px solid {{fc.border}}; border-radius: 10px; padding: 8px 10px 9px; display: flex; flex-direction: column; gap: 5px">
+          <button type="button" onClick="{{fc.open}}" title="Open this run" style="padding: 0; border: 0; background: transparent; text-align: left; color: var(--text); display: flex; flex-direction: column; gap: 5px">
+            <svg viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 36px; display: block; background: var(--panel-2); border-radius: 5px"><path d="{{fc.thumb}}" class="thumb" style="stroke: {{fc.color}}"></path></svg>
+            <span style="font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{fc.title}}</span>
+          </button>
+          <span class="num" style="font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{fc.sub}}</span>
+          <div style="display: flex; align-items: center; gap: 6px">
+            <span class="num" style="font-size: 11.5px; color: var(--text-2); flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{fc.value}}</span>
+            <button type="button" aria-pressed="{{fc.overlayOn}}" onClick="{{fc.toggleOverlay}}" disabled="{{fc.overlayDisabled}}" title="{{fc.overlayTip}}" style="height: 20px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line); background: {{fc.overlayBg}}; color: {{fc.overlayFg}}; font-size: 10.5px; font-weight: 600">{{fc.overlayLabel}}</button>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+    <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">7</span></sc-if>
+  </section>
+</main>
+
+<sc-if value="{{guide}}" hint-placeholder-val="{{ false }}">
+<aside aria-label="Guide" style="flex: 1 1 320px; box-sizing: border-box; background: var(--chrome); border-left: 1px solid var(--line); padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; align-items: center; gap: 8px">
+    <svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="color: var(--accent)"><path d="M3 5.5c2.8-1 5.8-1 9 1 3.2-2 6.2-2 9-1v13c-2.8-1-5.8-1-9 1-3.2-2-6.2-2-9-1z"></path><path d="M12 6.5v13"></path></svg>
+    <span style="font-weight: 600; font-size: 14px">Guide</span>
+    <span style="font-size: 12px; color: var(--text-3)">{{guideFor}}</span>
+    <span style="flex: 1 1 auto"></span>
+    <button type="button" onClick="{{toggleGuide}}" aria-label="Close the guide" title="Close the guide" style="width: 26px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+  </div>
+  <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--accent-weak); border: 1px solid var(--line)">
+      <div style="font-weight: 600; font-size: 12.5px">What you're looking at</div>
+      <sc-for list="{{explainItems}}" as="e" hint-placeholder-count="7"><div style="display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--text-2)"><span style="flex: 0 0 18px; height: 18px; border-radius: 9px; background: var(--accent); color: #FFFFFF; font-size: 10.5px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{e.n}}</span><span>{{e.text}}</span></div></sc-for>
+    </div>
+  </sc-if>
+  <sc-if value="{{hasTopic}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line)">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">About this</div>
+      <div style="font-weight: 600; font-size: 15px">{{topicTitle}}</div>
+      <sc-for list="{{topicParas}}" as="tp" hint-placeholder-count="2"><p style="margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55">{{tp.t}}</p></sc-for>
+      <button type="button" onClick="{{backToGuide}}" style="align-self: flex-start; height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500">Back to the guide</button>
+    </div>
+  </sc-if>
+  <sc-if value="{{noTopic}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">What it does</div>
+      <p style="margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55">{{guideWhat}}</p>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Hookup</div>
+      <div style="display: flex; align-items: stretch; gap: 4px">
+        <sc-for list="{{hookBoxes}}" as="b" hint-placeholder-count="3">
+          <div style="flex: 1 1 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; text-align: center">
+            <span style="font-size: 9.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em">{{b.kicker}}</span>
+            <span style="font-size: 12px; font-weight: 600; color: {{b.color}}">{{b.name}}</span>
+          </div>
+          <sc-if value="{{b.arrow}}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="display: flex; align-items: center; color: var(--text-3)"><svg width="14" height="14" viewBox="0 0 24 24" class="ico"><path d="M4 12h15M14 7l5 5-5 5"></path></svg></div></sc-if>
+        </sc-for>
+      </div>
+      <div style="font-size: 12px; color: var(--text-3); line-height: 1.5">{{hookNote}}</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Steps</div>
+      <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{steps}}" as="st" hint-placeholder-count="4">
+          <li style="display: flex; gap: 10px; align-items: flex-start">
+            <span style="flex: 0 0 20px; height: 20px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; border: 1px solid var(--line-strong); color: var(--text-3)">{{st.num}}</span>
+            <span style="font-size: 12.5px; color: var(--text); line-height: 1.5">{{st.text}}</span>
+          </li>
+        </sc-for>
+      </ol>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Reading the result</div>
+      <ul style="margin: 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 5px">
+        <sc-for list="{{reading}}" as="rd" hint-placeholder-count="3"><li style="font-size: 12.5px; color: var(--text-2); line-height: 1.5">{{rd.t}}</li></sc-for>
+      </ul>
+    </div>
+  </sc-if>
+  <div role="note" style="display: flex; gap: 10px; padding: 12px; border-radius: 10px; background: var(--warn-weak); border: 1px solid var(--line)">
+    <svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="flex: 0 0 18px; color: var(--warn)"><path d="M12 3.8l9 15.7H3z"></path><path d="M12 10v4.5"></path><path d="M12 17.4v.1"></path></svg>
+    <div style="font-size: 12px; color: var(--text-2); line-height: 1.5"><span style="font-weight: 600; color: var(--text)">High voltage.</span> Never connect the analyzer to a point above ±50 V. For tube circuits, go through the HVIF jig and do its connect-dead check every time.</div>
+  </div>
+</aside>
+</sc-if>
+
+</div>
+
+<footer style="position: relative; display: flex; align-items: center; gap: 18px; padding: 7px 16px; background: var(--chrome); border-top: 1px solid var(--line); font-size: 12px; color: var(--text-2); flex-wrap: wrap">
+  <span style="display: flex; align-items: center; gap: 6px; color: var(--text)"><span class="{{statusDotClass}}" style="width: 7px; height: 7px; border-radius: 4px; background: {{statusDot}}"></span>{{statusText}}</span>
+  <span class="num">{{statusInput}}</span>
+  <span class="num">{{statusOutput}}</span>
+  <span class="num">48 kHz · 32-bit</span>
+  <span style="flex: 1 1 auto"></span>
+  <span class="num" style="color: var(--text-3)">QA403 1234_ABCD · calibration loaded · mac-qa403 0.0.1</span>
+</footer>
+
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+  <div role="status" style="position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); max-width: 520px; padding: 10px 14px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-size: 12.5px; color: var(--text); z-index: 30">{{toast}}</div>
+</sc-if>
+
+<sc-if value="{{sheet}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--overlay); display: flex; align-items: flex-start; justify-content: center; padding: 96px 16px; z-index: 20">
+  <div role="dialog" aria-modal="true" aria-labelledby="hookup-title-v2" style="width: 100%; max-width: 540px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow); padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; gap: 12px; align-items: flex-start">
+      <span style="flex: 0 0 36px; width: 36px; height: 36px; border-radius: 18px; background: var(--accent-weak); color: var(--accent); display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 2.5v5M15 2.5v5"></path><path d="M6.5 7.5h11v3.5a5.5 5.5 0 0 1-11 0z"></path><path d="M12 16.5v5"></path></svg></span>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h2 id="hookup-title-v2" style="margin: 0; font-size: 16px; font-weight: 600">Before the output turns on</h2>
+        <div class="num" style="font-size: 12.5px; color: var(--text-2); line-height: 1.5">{{sheetLead}}</div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <sc-for list="{{sheetChecks}}" as="c" hint-placeholder-count="4">
+        <div style="display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2)">
+          <input type="checkbox" id="{{c.id}}" checked="{{c.checked}}" onChange="{{c.toggle}}" style="margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent)">
+          <label for="{{c.id}}" style="font-size: 12.5px; color: var(--text); line-height: 1.45; cursor: pointer">{{c.text}}</label>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size: 12px; color: var(--text-3)">The output stops when you press Stop, close the window, or anything goes wrong.</div>
+    <div style="display: flex; justify-content: flex-end; gap: 8px">
+      <button type="button" onClick="{{cancelSheet}}" style="height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 13px; font-weight: 500">Cancel</button>
+      <button type="button" onClick="{{confirmSheet}}" disabled="{{confirmDisabled}}" style="height: 32px; padding: 0 16px; border-radius: 8px; border: 0; background: var(--accent); color: #FFFFFF; font-size: 13px; font-weight: 600">{{confirmLabel}}</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const set = {
+      thd: { wave: 'Sine', freq: '1000', level: '0.0', chan: 'L', range: '6', filter: '20 Hz-20 kHz', fft: '131072', win: 'Hann', avg: '1' },
+      fr: { start: '10', stop: '23000', level: '0.0', range: '6', len: '131072', smooth: '24', view: 'Gain' },
+      tvf: { start: '20', stop: '10000', steps: '15', level: '0.0', range: '6', filter: '20 Hz-20 kHz', fft: '32768', settle: 'none' },
+      tvl: { freq: '1000', from: '-40', to: '0', step: '2', filter: '20 Hz-20 kHz', fft: '32768' },
+      noise: { range: '0', weight: 'Unweighted', fft: '32768' },
+      analyzer: { rate: '48000', demo: 'off' }
+    };
+    this.defaults = JSON.parse(JSON.stringify(set));
+    this.state = {
+      mode: 'bench', sel: 'thd', checked: { thd: true, fr: true, tvf: true, tvl: true, noise: true },
+      running: false, confirmed: false, sheet: false, sheetFor: 'bench', checks: [false, false, false, false],
+      guide: false, topic: null, explain: false, theme: null, cur: null, drag: null,
+      limits: { thd: -100, fr: 0.1, tvf: -100, tvl: -85, noise: -110 }, limitsOn: true,
+      overlays: { trial: false }, showL: true, showR: true, seq: { state: 'idle', step: -1 }, toast: '',
+      set: set, data: null, dataError: false
+    };
+    this.cache = {};
+    this.timer = null;
+    this.toastTimer = null;
+    this.range = { kind: 'spectrum', top: 10, bot: -180 };
+  }
+
+  componentDidMount() {
+    fetch('/_blob/0d8031cb70b90baca14af78783ece6a1')
+      .then((r) => r.json())
+      .then((d) => { this.cache = {}; this.setState({ data: d }); })
+      .catch(() => this.setState({ dataError: true }));
+  }
+
+  componentWillUnmount() {
+    if (this.timer) clearInterval(this.timer);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+  }
+
+  // -- formatting ------------------------------------------------------------------------------------------------------
+  m(v, dp) { const t = Number(v).toFixed(dp); return t.charAt(0) === '-' ? '−' + t.slice(1) : t; }
+  sg(v, dp) { return (v > 0 ? '+' : '') + this.m(v, dp); }
+  pct(db) {
+    const p = 100 * Math.pow(10, db / 20);
+    return (p < 0.001 ? p.toPrecision(2) : p < 0.01 ? p.toFixed(5) : p.toFixed(4)) + ' %';
+  }
+  hz(f) {
+    if (f >= 10000) return (f / 1000).toFixed(2) + ' kHz';
+    if (f >= 1000) return (f / 1000).toFixed(3) + ' kHz';
+    if (f >= 100) return f.toFixed(1) + ' Hz';
+    return f.toFixed(1) + ' Hz';
+  }
+  xlog(f) { return Math.log(f / 10) / Math.log(2400); }
+
+  // -- what is on offer ------------------------------------------------------------------------------------------------
+  measList() {
+    return [
+      { id: 'thd', title: 'Level & distortion', sub: '1 kHz · 0 dBV', time: 2.9 },
+      { id: 'fr', title: 'Frequency response', sub: '10 Hz – 22 kHz sweep', time: 2.9 },
+      { id: 'tvf', title: 'THD+N vs frequency', sub: '20 Hz – 10 kHz · 15 steps', time: 12.5 },
+      { id: 'tvl', title: 'THD+N vs level', sub: '−40 to 0 dBV · 21 steps', time: 17.7 },
+      { id: 'noise', title: 'Noise & hum', sub: 'No signal', time: 0.8 },
+      { id: 'xt', title: 'Crosstalk', sub: 'Left into right', later: true },
+      { id: 'imd', title: 'Intermodulation', sub: 'Two-tone IMD', later: true }];
+  }
+
+  filterKey(f) { return f === 'A-weighted' ? 'A-weighted' : f === '22 Hz-22 kHz' ? '22 Hz-22 kHz' : '20 Hz-20 kHz'; }
+
+  // -- results and verdicts from the real data ---------------------------------------------------------------------------
+  results(d, s) {
+    if (!d) return null;
+    const f = this.filterKey(s.set.thd.filter);
+    const ref = d.ref[f];
+    const g1 = d.frsum.gain_1k_db;
+    let frDev = 0;
+    d.fr.f.forEach((x, i) => { if (x >= 20 && x <= 20000) frDev = Math.max(frDev, Math.abs(d.fr.gain[i] - g1)); });
+    const tvfWorst = d.tvf.reduce((a, r) => (r.thdn > a.thdn ? r : a), d.tvf[0]);
+    const tvfBest = d.tvf.reduce((a, r) => (r.thdn < a.thdn ? r : a), d.tvf[0]);
+    const tvlKey = s.set.tvl.filter === 'A-weighted' ? 'thdnA' : 'thdn';
+    const tvlTop = d.tvl.filter((r) => r.lvl >= -20).reduce((a, r) => Math.max(a, r[tvlKey]), -999);
+    const noise = s.set.noise.weight === 'A-weighted' ? -118.8 : -116.7;
+    return {
+      thd: { value: ref.thdn_db, pass: ref.thdn_db <= s.limits.thd, text: 'THD+N ' + this.m(ref.thdn_db, 1) + ' dB' },
+      fr: { value: frDev, pass: frDev <= s.limits.fr, text: '±' + frDev.toFixed(3) + ' dB, 20 Hz – 20 kHz' },
+      tvf: { value: tvfWorst.thdn, pass: tvfWorst.thdn <= s.limits.tvf, text: 'worst ' + this.m(tvfWorst.thdn, 1) + ' dB at ' + this.hz(tvfWorst.f), best: tvfBest },
+      tvl: { value: tvlTop, pass: tvlTop <= s.limits.tvl, text: 'worst ' + this.m(tvlTop, 1) + ' dB, −20 to 0 dBV' },
+      noise: { value: noise, pass: noise <= s.limits.noise, text: 'IN R ' + this.m(noise, 1) + ' dBV' }
+    };
+  }
+
+  limitMeta(id) {
+    return {
+      thd: { label: 'THD+N ≤', unit: 'dB', step: 0.5 },
+      fr: { label: 'within ±', unit: 'dB', step: 0.01 },
+      tvf: { label: 'THD+N ≤', unit: 'dB', step: 0.5 },
+      tvl: { label: 'THD+N ≤', unit: 'dB', step: 0.5 },
+      noise: { label: 'noise ≤', unit: 'dBV', step: 0.5 }
+    }[id];
+  }
+
+  setVal(meas, key, value) {
+    const s = this.state;
+    const next = Object.assign({}, s.set[meas]);
+    next[key] = value;
+    const set = Object.assign({}, s.set);
+    set[meas] = next;
+    const patch = { set: set };
+    if (meas === 'thd' && key === 'level') {
+      const v = parseFloat(value);
+      if (isFinite(v) && v > 0) patch.running = false;
+    }
+    this.setState(patch);
+  }
+
+  setLimit(id, value) {
+    const v = parseFloat(String(value).replace('−', '-'));
+    if (!isFinite(v)) return;
+    const limits = Object.assign({}, this.state.limits);
+    limits[id] = id === 'fr' ? Math.max(0.005, Math.min(0.25, Math.abs(v))) : v;
+    this.setState({ limits: limits });
+  }
+
+  // -- graphs ---------------------------------------------------------------------------------------------------------------
+  logGrid(top, bot, step, fmtY) {
+    let gridMinor = '', gridMajor = '';
+    const majors = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+    for (let dec = 10; dec <= 10000; dec *= 10) {
+      for (let k = 1; k <= 9; k++) {
+        const f = k * dec;
+        if (f > 24000) continue;
+        const seg = 'M' + (this.xlog(f) * 1000).toFixed(1) + ' 0V400';
+        if (majors.indexOf(f) >= 0) gridMajor += seg; else gridMinor += seg;
+      }
+    }
+    const yLabels = [];
+    for (let v = Math.floor(top / step + 1e-9) * step; v >= bot - 1e-9; v -= step) {
+      const pct = (top - v) / (top - bot) * 100;
+      gridMinor += 'M0 ' + (pct * 4).toFixed(1) + 'H1000';
+      yLabels.push({ top: pct.toFixed(2) + '%', text: fmtY(v) });
+    }
+    const xLabels = majors.map((f) => ({ left: (this.xlog(f) * 100).toFixed(2) + '%', text: f >= 1000 ? (f / 1000) + 'k' : String(f) }));
+    return { gridMinor: gridMinor, gridMajor: gridMajor, yLabels: yLabels, xLabels: xLabels };
+  }
+
+  yOf(v, top, bot) { return Math.min(400, Math.max(0, (top - v) / (top - bot) * 400)); }
+
+  linePath(pts, top, bot) {
+    let s = '', pen = false;
+    pts.forEach((p) => {
+      if (p[1] === null || p[1] === undefined || !isFinite(p[1])) { pen = false; return; }
+      s += (pen ? 'L' : 'M') + (p[0] * 1000).toFixed(1) + ' ' + this.yOf(p[1], top, bot).toFixed(1);
+      pen = true;
+    });
+    return s;
+  }
+
+  specPath(mx, mn, top, bot, maxOnly) {
+    const n = mx.length;
+    let s = '';
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) * 1000 / n).toFixed(1);
+      s += (i ? 'L' : 'M') + x + ' ' + this.yOf(mx[i] / 10, top, bot).toFixed(1);
+      if (!maxOnly) s += 'L' + x + ' ' + this.yOf(mn[i] / 10, top, bot).toFixed(1);
+    }
+    return s;
+  }
+
+  plot(sel, s) {
+    const d = s.data;
+    const empty = { title: '', hint: '', chip: '', gridMinor: '', gridMajor: '', d1: '', d2: '', d3: '', d4: '', c1: 'tr', c2: 'tr', c3: 'tr', c4: 'tr',
+      dLim: '', yLabels: [], xLabels: [], yUnit: '', xUnit: '', dots: [], markers: [], legend: [], hasViewSeg: false, viewSegs: [], kind: 'none', top: 0, bot: -1 };
+    if (!d) return empty;
+    const key = [sel, s.set.fr.view, s.set.thd.filter, s.set.tvl.filter, s.overlays.trial ? 1 : 0, s.showL ? 1 : 0, s.showR ? 1 : 0].join('|');
+    let p = this.cache[key];
+    if (!p) {
+      p = Object.assign({}, empty);
+      const dbl = (v) => (v === 0 ? '0' : this.m(v, 0));
+      if (sel === 'thd' || sel === 'noise') {
+        const top = sel === 'noise' ? -100 : 10, bot = -180, step = sel === 'noise' ? 10 : 20;
+        Object.assign(p, this.logGrid(top, bot, step, dbl), { kind: 'spectrum', top: top, bot: bot, yUnit: 'dBV', xUnit: 'Hz' });
+        const src = sel === 'noise' ? d.spec.noise : d.spec.driver;
+        p.d1 = this.specPath(src.Lmx, src.Lmn, top, bot, false);
+        p.d2 = this.specPath(src.Rmx, src.Rmn, top, bot, false);
+        p.c1 = s.showL ? 'tr tr-l' : 'tr tr-l tr-off';
+        p.c2 = s.showR ? 'tr tr-r' : 'tr tr-r tr-off';
+        if (sel === 'thd' && s.overlays.trial) { p.d3 = this.specPath(d.spec.trial.Lmx, d.spec.trial.Lmn, top, bot, true); p.c3 = 'tr tr-ov1'; }
+        p.title = 'Spectrum';
+        p.hint = 'dBV per bin · log frequency';
+        const mk = (f, v, name) => ({ left: (this.xlog(f) * 100).toFixed(2) + '%', top: 'calc(' + ((top - v) / (top - bot) * 100).toFixed(2) + '% - 22px)', tf: 'translateX(-50%)', name: name });
+        if (sel === 'thd') {
+          p.chip = 'Harmonics, dBc: H2 −137.4 · H3 −124.1 · H4 −151.5 · H5 −134.5';
+          p.markers = [
+            { left: 'calc(' + (this.xlog(1000.122) * 100).toFixed(2) + '% + 8px)', top: 'calc(' + ((top - 0) / (top - bot) * 100).toFixed(2) + '% - 2px)', tf: 'none', name: 'Tone 1.000 kHz' },
+            mk(2000.244, -137.4, 'H2'), mk(3000.366, -124.1, 'H3'), mk(4000.488, -151.5, 'H4'), mk(5000.61, -134.5, 'H5')];
+          p.legend = [
+            { label: 'IN L · 21:01', color: 'var(--trace-l)', style: 'solid', on: s.showL, toggle: () => this.setState({ showL: !s.showL }), tip: 'Show or hide the left input' },
+            { label: 'IN R · terminated', color: 'var(--trace-r)', style: 'solid', on: s.showR, toggle: () => this.setState({ showR: !s.showR }), tip: 'Show or hide the right input' }];
+          if (s.overlays.trial) p.legend.push({ label: 'IN L · trial 19:57', color: 'var(--ov1)', style: 'solid', on: true, toggle: () => this.setState({ overlays: { trial: false } }), tip: 'Remove the overlay' });
+        } else {
+          p.chip = 'Lines on L, dBV: 60 Hz −143.9 · 180 Hz −144.0 · 16.3 kHz −132.5';
+          p.markers = [mk(60, -143.9, '60 Hz'), mk(180, -144.0, '180 Hz'), mk(16341.8, -132.5, '16.3 kHz')];
+          p.legend = [
+            { label: 'IN L · output cable', color: 'var(--trace-l)', style: 'solid', on: s.showL, toggle: () => this.setState({ showL: !s.showL }), tip: 'Show or hide the left input' },
+            { label: 'IN R · terminated', color: 'var(--trace-r)', style: 'solid', on: s.showR, toggle: () => this.setState({ showR: !s.showR }), tip: 'Show or hide the right input' }];
+        }
+        p.legend = p.legend.map((l) => Object.assign({}, l, { bg: l.on ? 'var(--panel-2)' : 'transparent' }));
+      } else if (sel === 'fr') {
+        const phase = s.set.fr.view === 'Phase';
+        const top = phase ? 5 : 0.25, bot = phase ? -5 : -0.25, step = phase ? 1 : 0.05;
+        Object.assign(p, this.logGrid(top, bot, step, (v) => (phase ? this.sg(Math.round(v), 0) + '°' : (Math.abs(v) < 1e-9 ? '0.00' : this.sg(v, 2)))),
+          { kind: 'fr', top: top, bot: bot, yUnit: phase ? 'degrees' : 'dB', xUnit: 'Hz' });
+        const g1 = d.frsum.gain_1k_db;
+        p.d1 = this.linePath(d.fr.f.map((f, i) => [this.xlog(f), phase ? d.fr.phase[i] : d.fr.gain[i] - g1]), top, bot);
+        p.c1 = 'tr tr-l tr-thick';
+        p.title = phase ? 'Phase' : 'Gain';
+        p.hint = phase ? 'degrees, delay removed · log frequency' : 'dB relative to 1 kHz · log frequency';
+        p.chip = 'Loopback OUT L+ → IN L+ · log sweep 10 Hz – 23 kHz at 0 dBV · 1/24-octave bands';
+        p.hasViewSeg = true;
+        p.viewSegs = ['Gain', 'Phase'].map((v) => ({ label: v, on: s.set.fr.view === v, pick: () => this.setVal('fr', 'view', v),
+          bg: s.set.fr.view === v ? 'var(--panel)' : 'transparent', fg: s.set.fr.view === v ? 'var(--text)' : 'var(--text-3)' }));
+      } else if (sel === 'tvf') {
+        const top = -90, bot = -140, step = 10;
+        Object.assign(p, this.logGrid(top, bot, step, dbl), { kind: 'tvf', top: top, bot: bot, yUnit: 'dB', xUnit: 'Hz' });
+        p.d1 = this.linePath(d.tvf.map((r) => [this.xlog(r.f), r.thdn]), top, bot);
+        p.d2 = this.linePath(d.tvf.map((r) => [this.xlog(r.f), r.thd]), top, bot);
+        p.c1 = 'tr tr-l tr-thick';
+        p.c2 = 'tr tr-r tr-dash';
+        p.dots = d.tvf.map((r) => ({ left: (this.xlog(r.f) * 100).toFixed(2) + '%', top: ((top - r.thdn) / (top - bot) * 100).toFixed(2) + '%', color: 'var(--trace-l)' }));
+        p.title = 'THD+N and THD against frequency';
+        p.hint = 'dB relative to the tone · 0 dBV · log frequency';
+        p.chip = '15 steps, 32k each · THD+N stays between −104 and −107 dB: noise sets it, not distortion';
+        p.legend = [{ label: 'THD+N', color: 'var(--trace-l)', style: 'solid', on: true, toggle: () => {}, tip: 'Distortion plus noise', bg: 'transparent' },
+          { label: 'THD', color: 'var(--trace-r)', style: 'dashed', on: true, toggle: () => {}, tip: 'Harmonics only, up to 20 kHz', bg: 'transparent' }];
+      } else if (sel === 'tvl') {
+        const top = -60, bot = -130, step = 10;
+        let gridMinor = '', gridMajor = '';
+        for (let v = -40; v <= 0; v += 5) {
+          const seg = 'M' + ((v + 42) / 44 * 1000).toFixed(1) + ' 0V400';
+          if (v % 10 === 0) gridMajor += seg; else gridMinor += seg;
+        }
+        const yLabels = [];
+        for (let v = top; v >= bot; v -= step) {
+          const pct = (top - v) / (top - bot) * 100;
+          gridMinor += 'M0 ' + (pct * 4).toFixed(1) + 'H1000';
+          yLabels.push({ top: pct.toFixed(2) + '%', text: this.m(v, 0) });
+        }
+        const xs = (lvl) => (lvl + 42) / 44;
+        Object.assign(p, { gridMinor: gridMinor, gridMajor: gridMajor, yLabels: yLabels, kind: 'tvl', top: top, bot: bot, yUnit: 'dB', xUnit: 'dBV',
+          xLabels: [-40, -30, -20, -10, 0].map((v) => ({ left: (xs(v) * 100).toFixed(2) + '%', text: v === 0 ? '0' : this.m(v, 0) })) });
+        const aw = s.set.tvl.filter === 'A-weighted';
+        p.d1 = this.linePath(d.tvl.map((r) => [xs(r.lvl), aw ? r.thdnA : r.thdn]), top, bot);
+        p.d2 = this.linePath(d.tvl.map((r) => [xs(r.lvl), r.thd]), top, bot);
+        p.c1 = 'tr tr-l tr-thick';
+        p.c2 = 'tr tr-r tr-dash';
+        p.dots = d.tvl.map((r) => ({ left: (xs(r.lvl) * 100).toFixed(2) + '%', top: ((top - (aw ? r.thdnA : r.thdn)) / (top - bot) * 100).toFixed(2) + '%', color: 'var(--trace-l)' }));
+        p.title = 'THD+N and THD against level';
+        p.hint = 'dB relative to the tone · 1 kHz · output level in dBV';
+        p.chip = '21 steps, 32k each · input 0 dBV up to −6 dBV, then +6 dBV · ' + (aw ? 'A-weighted' : '20 Hz – 20 kHz');
+        p.legend = [{ label: aw ? 'THD+N, A-weighted' : 'THD+N', color: 'var(--trace-l)', style: 'solid', on: true, toggle: () => {}, tip: 'Distortion plus noise', bg: 'transparent' },
+          { label: 'THD', color: 'var(--trace-r)', style: 'dashed', on: true, toggle: () => {}, tip: 'Harmonics only, up to 20 kHz', bg: 'transparent' }];
+      }
+      this.cache[key] = p;
+    }
+    return p;
+  }
+
+  limitGeometry(sel, s, p) {
+    if (!s.limitsOn && s.mode === 'bench') return null;
+    const lim = s.limits[sel];
+    if (sel === 'fr') {
+      const x1 = this.xlog(20) * 1000, x2 = this.xlog(20000) * 1000;
+      const yu = this.yOf(lim, p.top, p.bot), yl = this.yOf(-lim, p.top, p.bot);
+      if (s.set.fr.view === 'Phase') return null;
+      return { d: 'M' + x1.toFixed(1) + ' ' + yu.toFixed(1) + 'H' + x2.toFixed(1) + 'M' + x1.toFixed(1) + ' ' + yl.toFixed(1) + 'H' + x2.toFixed(1),
+        left: (x2 / 10).toFixed(2) + '%', top: (yu / 4).toFixed(2) + '%', text: '±' + lim.toFixed(2) + ' dB' };
+    }
+    if (sel === 'tvf') {
+      const x1 = this.xlog(20) * 1000, x2 = this.xlog(10000) * 1000, y = this.yOf(lim, p.top, p.bot);
+      return { d: 'M' + x1.toFixed(1) + ' ' + y.toFixed(1) + 'H' + x2.toFixed(1), left: (x2 / 10).toFixed(2) + '%', top: (y / 4).toFixed(2) + '%', text: 'THD+N ≤ ' + this.m(lim, 1) + ' dB' };
+    }
+    if (sel === 'tvl') {
+      const x1 = (22 / 44) * 1000, x2 = (42 / 44) * 1000, y = this.yOf(lim, p.top, p.bot);
+      return { d: 'M' + x1.toFixed(1) + ' ' + y.toFixed(1) + 'H' + x2.toFixed(1), left: (x2 / 10).toFixed(2) + '%', top: (y / 4).toFixed(2) + '%', text: 'THD+N ≤ ' + this.m(lim, 1) + ' dB' };
+    }
+    return null;
+  }
+
+  cursorParts(sel, s, p) {
+    const d = s.data;
+    if (!d || s.cur === null || s.drag) return null;
+    const frac = Math.min(0.9999, Math.max(0, s.cur));
+    if (p.kind === 'spectrum') {
+      const src = sel === 'noise' ? d.spec.noise : d.spec.driver, n = d.cols, i = Math.floor(frac * n);
+      const f = d.fmin * Math.pow(d.fmax / d.fmin, (i + 0.5) / n);
+      const parts = [{ text: this.hz(f), color: 'var(--text)', weight: 600 },
+        { text: 'L ' + this.m(src.Lmx[i] / 10, 1), color: 'var(--trace-l)', weight: 400 },
+        { text: 'R ' + this.m(src.Rmx[i] / 10, 1), color: 'var(--trace-r)', weight: 400 }];
+      if (sel === 'thd' && s.overlays.trial) parts.push({ text: 'trial ' + this.m(d.spec.trial.Lmx[i] / 10, 1), color: 'var(--ov1)', weight: 400 });
+      return { x: (i + 0.5) * 1000 / n, parts: parts };
+    }
+    if (p.kind === 'fr') {
+      const f = 10 * Math.pow(2400, frac);
+      if (f < d.fr.f[0] || f > d.fr.f[d.fr.f.length - 1]) return null;
+      let j = 0;
+      while (j < d.fr.f.length - 2 && d.fr.f[j + 1] < f) j++;
+      const t = (Math.log(f) - Math.log(d.fr.f[j])) / (Math.log(d.fr.f[j + 1]) - Math.log(d.fr.f[j]));
+      const g = d.fr.gain[j] + t * (d.fr.gain[j + 1] - d.fr.gain[j]) - d.frsum.gain_1k_db;
+      const ph = d.fr.phase[j] + t * (d.fr.phase[j + 1] - d.fr.phase[j]);
+      return { x: frac * 1000, parts: [{ text: this.hz(f), color: 'var(--text)', weight: 600 },
+        { text: this.sg(g, 3) + ' dB', color: 'var(--trace-l)', weight: 400 }, { text: this.sg(ph, 2) + '°', color: 'var(--text-2)', weight: 400 }] };
+    }
+    if (p.kind === 'tvf') {
+      let best = d.tvf[0];
+      d.tvf.forEach((r) => { if (Math.abs(this.xlog(r.f) - frac) < Math.abs(this.xlog(best.f) - frac)) best = r; });
+      return { x: this.xlog(best.f) * 1000, parts: [{ text: this.hz(best.f), color: 'var(--text)', weight: 600 },
+        { text: 'THD+N ' + this.m(best.thdn, 1) + ' dB', color: 'var(--trace-l)', weight: 400 },
+        { text: best.thd === null ? 'THD: no harmonics below 20 kHz' : 'THD ' + this.m(best.thd, 1) + ' dB', color: 'var(--trace-r)', weight: 400 }] };
+    }
+    if (p.kind === 'tvl') {
+      const lvl = frac * 44 - 42;
+      let best = d.tvl[0];
+      d.tvl.forEach((r) => { if (Math.abs(r.lvl - lvl) < Math.abs(best.lvl - lvl)) best = r; });
+      return { x: (best.lvl + 42) / 44 * 1000, parts: [{ text: this.m(best.lvl, 0) + ' dBV', color: 'var(--text)', weight: 600 },
+        { text: 'THD+N ' + this.m(best.thdn, 1) + ' (A ' + this.m(best.thdnA, 1) + ') dB', color: 'var(--trace-l)', weight: 400 },
+        { text: 'THD ' + this.m(best.thd, 1) + ' dB', color: 'var(--trace-r)', weight: 400 }] };
+    }
+    return null;
+  }
+
+  thumbs(d) {
+    if (this.cache.thumbs) return this.cache.thumbs;
+    const fromCols = (arr, lo, hi) => {
+      let s = '';
+      const step = arr.length / 60;
+      for (let i = 0; i < 60; i++) {
+        let mx = -9999;
+        for (let k = Math.floor(i * step); k < Math.floor((i + 1) * step); k++) mx = Math.max(mx, arr[k] / 10);
+        const y = Math.min(36, Math.max(0, (hi - mx) / (hi - lo) * 36));
+        s += (i ? 'L' : 'M') + (i * 2).toFixed(1) + ' ' + y.toFixed(1);
+      }
+      return s;
+    };
+    const line = (pts, lo, hi) => pts.map((p, i) => (i ? 'L' : 'M') + (p[0] * 120).toFixed(1) + ' ' + Math.min(36, Math.max(0, (hi - p[1]) / (hi - lo) * 36)).toFixed(1)).join('');
+    const g1 = d.frsum.gain_1k_db;
+    const t = {
+      trial: fromCols(d.spec.trial.Lmx, -170, 5), driver: fromCols(d.spec.driver.Lmx, -170, 5), noise: fromCols(d.spec.noise.Rmx, -175, -125),
+      fr: line(d.fr.f.map((f, i) => [this.xlog(f) / this.xlog(22000), d.fr.gain[i] - g1]), -0.1, 0.1),
+      tvf: line(d.tvf.map((r) => [(this.xlog(r.f) - this.xlog(20)) / (this.xlog(10000) - this.xlog(20)), r.thdn]), -110, -100),
+      tvl: line(d.tvl.map((r) => [(r.lvl + 40) / 40, r.thdn]), -110, -65)
+    };
+    this.cache.thumbs = t;
+    return t;
+  }
+
+  topics() {
+    return {
+      level: ['Level', ['How big the signal at the input is, as an RMS voltage in dBV. 0 dBV is 1 volt RMS, and every 20 dB is a factor of ten.', 'Measured over the band shown on the tile, so DC and anything outside the audio band are left out.']],
+      freq: ['Frequency', ['The frequency of the strongest component, normally the test tone. The tone is placed on the centre of an FFT bin so its level reads exactly, which is why it shows 1000.12 Hz.']],
+      thd: ['THD, total harmonic distortion', ['The harmonics the device adds at 2, 3, 4 … times the tone frequency, up to 20 kHz, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB is 0.01 %.', 'This is the analyzer measuring itself through a cable, about the cleanest it can show.']],
+      thdn: ['THD+N, distortion plus noise', ['Everything at the input that isn’t the tone — harmonics, hum and hiss — compared with the tone. The menu under the reading picks the band or the A-weighting, the same choices as the Filters panel.', 'THD+N can’t be lower than THD; here it is 15 dB higher, so noise dominates.']],
+      snr: ['SNR, signal-to-noise ratio', ['How far the tone stands above the noise, harmonics left out. Higher is better. Follows the same filter as THD+N.']],
+      xtalk: ['Crosstalk, left into right', ['How much of the left input’s tone shows up on the right input. With a terminator on IN R nothing stands above the noise at 1 kHz: the −155 dB is the noise in that one FFT bin, so the true figure is lower still.']],
+      gain: ['Gain at 1 kHz', ['Output level over input level at 1 kHz: −0.008 dB through a cable, the two calibrations agreeing.']],
+      flat: ['Flatness', ['How far the gain moves from its 1 kHz value between 20 Hz and 20 kHz. Through a cable: −0.004 to +0.015 dB, the analyzer’s own response.']],
+      ph20: ['Phase at 20 Hz', ['A small lead, +0.9°: a high-pass corner far below 20 Hz somewhere in the output-to-input path. It costs nothing in level.']],
+      ph20k: ['Phase at 20 kHz', ['A small lag, −1.1°, most likely the converters’ filters near the top of the band.']],
+      delay: ['Delay', ['The time from the output to the input: 46.30 samples at 48 kHz, 0.965 ms. One clock runs both converters, so it is the same every time; the phase is shown with it removed.']],
+      worst: ['Worst THD+N across the band', ['The highest THD+N of the 15 steps. Across 20 Hz – 10 kHz the analyzer stays between −104 and −107 dB: noise sets it, not distortion.']],
+      best: ['Best THD+N across the band', ['The lowest THD+N of the 15 steps.']],
+      thd20: ['THD at 20 Hz', ['The analyzer’s own distortion rises towards the bottom of the band (−108.9 dB at 20 Hz against −122 dB at 1 kHz). Still far below what a tube stage produces.']],
+      thd1k: ['THD at 1.25 kHz', ['THD at the step nearest 1 kHz, for comparison with the Level & distortion reading.']],
+      at0: ['THD+N at 0 dBV', ['THD+N at the top of the sweep, where the signal is largest compared with the noise.']],
+      at10: ['THD+N at −10 dBV', ['THD+N 10 dB down: about 6 dB worse than at 0 dBV, because the noise stays put while the signal shrinks.']],
+      at20: ['THD+N at −20 dBV', ['20 dB down, THD+N has risen by about 16 dB: still the noise floor, not distortion.']],
+      at40: ['THD+N at −40 dBV', ['At the bottom of the sweep THD+N is −70 dB: the analyzer’s noise compared with a 10 mV signal.']],
+      noise: ['Noise', ['The RMS of everything at the input with no signal, over the band. On the 0 dBV range with a terminator this is the analyzer’s own floor: −116.7 dBV, about 1.5 microvolts.']],
+      noisea: ['A-weighted noise', ['The same noise weighted the way the ear’s sensitivity falls away at low and high frequencies. It reads lower and tracks how audible hiss is.']],
+      hum: ['Hum', ['Lines at 60 Hz and its multiples. 60 and 180 Hz usually point to pickup or a ground loop; 120 Hz to power-supply ripple. Here the left input, still on the output cable, shows 60 and 180 Hz about 10 dB above its noise.']],
+      dc: ['DC offset', ['The average voltage at the input, removed before analysis. This input sits near +9 mV with a terminator.']],
+      steps: ['Steps', ['How many tones the sweep plays. Each is a separate measurement of about 0.8 s at 32k points.']],
+      generator: ['Generator', ['What the output plays: its signal, frequency, level and which outputs. Two-tone IMD, multitones, noise and WAV files are planned; the QA403 plays any waveform. The output only turns on after you confirm the hookup.']],
+      input: ['Input', ['The largest signal the input takes before clipping. Pick about 6 dB above your signal; +24 dBV and up switch in the attenuator.']],
+      filters: ['Filters', ['Applied in software before the readings are worked out: band limits or the A-weighting curve. The analyzer has no analog filters; at these levels digital filtering does the job.']],
+      analysis: ['Analysis', ['FFT size sets the resolution and the time per measurement: 128k points at 48 kHz is 2.7 s with 0.37 Hz bins. Settling repeats a step until two readings agree, for devices that drift.']],
+      display: ['Display', ['Gain shows the level against frequency, relative to 1 kHz. Phase shows the timing shift, with the fixed delay removed.']],
+      analyzer: ['Analyzer', ['The QA403 on USB, its sample rate and the calibration it carries. Demo mode swaps in a simulated QA403, for trying the app without hardware.']],
+      signal: ['Signal path', ['Where the signal goes: from the analyzer’s output, through the device under test, back into its input.']],
+      plot_spectrum: ['Reading the spectrum', ['Across: frequency on a log scale. Up: the level in each FFT bin, in dBV. The tall line is the tone; the small lines at 2, 3, 4, 5 kHz are harmonics; the grass along the bottom is noise.', 'Point at the graph to read any frequency. Overlay a run from the film strip to compare.']],
+      plot_fr: ['Reading the response', ['Gain relative to 1 kHz across the band. The dashed lines are the limit: drag the handle to change it, and the verdict updates.']],
+      plot_tvf: ['Reading THD+N against frequency', ['Each dot is one tone. The solid line is THD+N, the dashed line THD (harmonics only). The dashed horizontal line is the limit; drag its handle.']],
+      plot_tvl: ['Reading THD+N against level', ['The straight part on the left is the noise floor: THD+N falls 2 dB for every 2 dB of extra signal. A device shows its distortion where the curve lifts off that line at the top, and clipping as a sharp rise.']],
+      limits: ['Limits', ['A limit is the line a result must stay on the right side of. Drag the handle on the graph, or type a value in the sequence table: PASS turns to FAIL the moment a result crosses it.']],
+      film: ['The film strip', ['Every run is kept with its time. Open one to see it, or overlay it on the current graph: before and after warm-up, or one tube against another.']]
+    };
+  }
+
+  guides() {
+    const through = [
+      { kicker: 'QA403', name: 'OUT L+', color: 'var(--text)', arrow: true },
+      { kicker: 'Device under test', name: 'In → Out', color: 'var(--text)', arrow: true },
+      { kicker: 'QA403', name: 'IN L+', color: 'var(--trace-l)', arrow: false }];
+    const note = '50 Ω terminators on IN L−, IN R+ and IN R−. To check the analyzer itself, a cable straight from OUT L+ to IN L+.';
+    const quiet = [
+      { kicker: 'Device input', name: 'Terminated', color: 'var(--text)', arrow: true },
+      { kicker: 'Device under test', name: 'Powered', color: 'var(--text)', arrow: true },
+      { kicker: 'QA403', name: 'IN L+', color: 'var(--trace-l)', arrow: false }];
+    return {
+      thd: { what: 'Plays a pure tone through your device and measures what the device adds: harmonics (THD) and harmonics plus noise (THD+N).', boxes: through, note: note,
+        steps: ['Wire the hookup', 'Press Run and confirm the hookup', 'Read THD and THD+N; point at the spectrum for any frequency'],
+        reading: ['−60 dB is 0.1 %, −80 dB is 0.01 %.', 'If THD+N is far above THD, noise dominates: try Noise & hum.', 'A loopback cable reads about −122 dB THD, the analyzer’s own limit.'] },
+      fr: { what: 'Plays one log sweep through the band and works out gain and phase at every frequency.', boxes: through, note: note,
+        steps: ['Wire the hookup', 'Press Run and confirm the hookup', 'Read the flatness; switch to Phase for the timing'],
+        reading: ['The gain is shown relative to 1 kHz.', 'Where the curve falls 3 dB below 1 kHz are the edges of the device’s bandwidth.'] },
+      tvf: { what: 'Steps a tone through the band at one level and measures THD+N and THD at each frequency.', boxes: through, note: note,
+        steps: ['Wire the hookup', 'Set the range and level', 'Press Run and confirm the hookup'],
+        reading: ['A rise at the low end often comes from coupling capacitors or transformers.', 'Above 10 kHz the harmonics leave the 20 kHz band, so THD has nothing to measure.'] },
+      tvl: { what: 'Steps the level up at one frequency and measures THD+N and THD at each level.', boxes: through, note: note,
+        steps: ['Wire the hookup', 'Set the level range; the input range follows automatically', 'Press Run and confirm the hookup'],
+        reading: ['At low levels the curve is the noise floor.', 'Where it lifts off at the top is the device’s distortion; a sharp rise is clipping.'] },
+      noise: { what: 'Measures what your device puts out with no signal: hiss and hum. The output stays off.', boxes: quiet,
+        note: 'Terminate the device’s input with its usual source impedance, or short it. Terminators on the analyzer’s unused inputs.',
+        steps: ['Terminate the device input; device output to IN L+', 'Choose the most sensitive range that doesn’t overload', 'Press Run'],
+        reading: ['Noise against the device’s normal output level is its signal-to-noise ratio.', 'The analyzer’s own floor is about −117 dBV on the 0 dBV range.'] },
+      analyzer: { what: 'The analyzer this window talks to over USB, straight from the Mac.', boxes: through, note: note,
+        steps: ['Plug the QA403 into the Mac', 'If Parallels has it, untick it under Devices > USB & Bluetooth'], reading: ['The calibration is read from the analyzer each time it connects.'] },
+      signal: { what: 'The route the signal takes, and the generator and input settings shared by the measurements.', boxes: through, note: note,
+        steps: ['Wire the hookup', 'Set the generator and the input range'], reading: ['Keep unused inputs terminated.'] }
+    };
+  }
+
+  tilesFor(sel, s, R) {
+    const d = s.data;
+    const L = 'var(--trace-l)', Rc = 'var(--trace-r)';
+    const filt = [{ v: '20 Hz-20 kHz', label: '20 Hz – 20 kHz' }, { v: '22 Hz-22 kHz', label: '22 Hz – 22 kHz' }, { v: 'A-weighted', label: 'A-weighted' }];
+    const dash = '—';
+    if (sel === 'thd') {
+      const f = this.filterKey(s.set.thd.filter);
+      const ref = d ? d.ref[f] : null;
+      const onFilter = (e) => this.setVal('thd', 'filter', e.target.value);
+      return [
+        { key: 'level', label: 'Level', ch: 'L', chColor: L, value: ref ? this.m(ref.level_dbv, 3) : dash, unit: 'dBV', sub: ref ? (1000 * Math.pow(10, ref.level_dbv / 20)).toFixed(1) + ' mV RMS' : '' },
+        { key: 'freq', label: 'Frequency', ch: 'L', chColor: L, value: '1000.12', unit: 'Hz', sub: 'Strongest component' },
+        { key: 'thd', label: 'THD', ch: 'L', chColor: L, value: ref ? this.m(ref.thd_db, 1) : dash, unit: 'dB', sub: ref ? this.pct(ref.thd_db) : '' },
+        { key: 'thdn', label: 'THD+N', ch: 'L', chColor: L, value: ref ? this.m(ref.thdn_db, 1) : dash, unit: 'dB', sub: ref ? this.pct(ref.thdn_db) : '', hasFilter: true, filter: s.set.thd.filter, filterOptions: filt, onFilter: onFilter, filterLabel: 'Filter for THD+N and SNR', verdict: R ? R.thd : null },
+        { key: 'snr', label: 'SNR', ch: 'L', chColor: L, value: ref ? this.m(ref.snr_db, 1) : dash, unit: 'dB', sub: 'Same filter as THD+N' },
+        { key: 'xtalk', label: 'Crosstalk', ch: 'R', chColor: Rc, value: d ? '< ' + this.m(d.ref.crosstalk, 0) : dash, unit: 'dB', sub: 'IN R terminated: at the noise' }];
+    }
+    if (sel === 'fr') {
+      return [
+        { key: 'gain', label: 'Gain at 1 kHz', ch: 'L', chColor: L, value: d ? this.m(d.frsum.gain_1k_db, 3) : dash, unit: 'dB', sub: 'Through the cable' },
+        { key: 'flat', label: 'Flatness', ch: 'L', chColor: L, value: d ? this.m(d.frsum.flat_min_db, 3) + ' / ' + this.sg(d.frsum.flat_max_db, 3) : dash, unit: 'dB', sub: '20 Hz – 20 kHz vs 1 kHz', verdict: R ? R.fr : null },
+        { key: 'ph20', label: 'Phase at 20 Hz', ch: 'L', chColor: L, value: '+0.9', unit: '°', sub: 'Delay removed' },
+        { key: 'ph20k', label: 'Phase at 20 kHz', ch: 'L', chColor: L, value: '−1.1', unit: '°', sub: 'Delay removed' },
+        { key: 'delay', label: 'Delay', ch: '', value: d ? (d.frsum.delay_frames / 48).toFixed(3) : dash, unit: 'ms', sub: d ? d.frsum.delay_frames.toFixed(2) + ' samples at 48 kHz' : '' }];
+    }
+    if (sel === 'tvf') {
+      const w = R ? R.tvf : null;
+      const at = (hzv) => (d ? d.tvf.reduce((a, r) => (Math.abs(r.f - hzv) < Math.abs(a.f - hzv) ? r : a), d.tvf[0]) : null);
+      const p20 = at(20), p1k = at(1250);
+      return [
+        { key: 'worst', label: 'Worst THD+N', ch: 'L', chColor: L, value: w ? this.m(w.value, 1) : dash, unit: 'dB', sub: d ? 'at ' + this.hz(d.tvf.reduce((a, r) => (r.thdn > a.thdn ? r : a), d.tvf[0]).f) : '', verdict: w },
+        { key: 'best', label: 'Best THD+N', ch: 'L', chColor: L, value: w ? this.m(w.best.thdn, 1) : dash, unit: 'dB', sub: w ? 'at ' + this.hz(w.best.f) : '' },
+        { key: 'thd20', label: 'THD at 20 Hz', ch: 'L', chColor: L, value: p20 ? this.m(p20.thd, 1) : dash, unit: 'dB', sub: p20 ? this.pct(p20.thd) : '' },
+        { key: 'thd1k', label: 'THD at 1.25 kHz', ch: 'L', chColor: L, value: p1k ? this.m(p1k.thd, 1) : dash, unit: 'dB', sub: p1k ? this.pct(p1k.thd) : '' },
+        { key: 'steps', label: 'Steps', ch: '', value: '15', unit: '', sub: '20 Hz – 10 kHz, 0 dBV' }];
+    }
+    if (sel === 'tvl') {
+      const aw = s.set.tvl.filter === 'A-weighted';
+      const at = (lv) => (d ? d.tvl.filter((r) => r.lvl === lv)[0] : null);
+      const v = (r) => (r ? this.m(aw ? r.thdnA : r.thdn, 1) : dash);
+      const onFilter = (e) => this.setVal('tvl', 'filter', e.target.value);
+      return [
+        { key: 'at0', label: 'THD+N at 0 dBV', ch: 'L', chColor: L, value: v(at(0)), unit: 'dB', sub: at(0) ? this.pct(aw ? at(0).thdnA : at(0).thdn) : '', hasFilter: true, filter: s.set.tvl.filter, filterOptions: [filt[0], filt[2]], onFilter: onFilter, filterLabel: 'Filter for the THD+N readings', verdict: R ? R.tvl : null },
+        { key: 'at10', label: 'At −10 dBV', ch: 'L', chColor: L, value: v(at(-10)), unit: 'dB', sub: '316 mV RMS' },
+        { key: 'at20', label: 'At −20 dBV', ch: 'L', chColor: L, value: v(at(-20)), unit: 'dB', sub: '100 mV RMS' },
+        { key: 'at40', label: 'At −40 dBV', ch: 'L', chColor: L, value: v(at(-40)), unit: 'dB', sub: '10 mV RMS' },
+        { key: 'steps', label: 'Steps', ch: '', value: '21', unit: '', sub: '2 dB apart, 1 kHz' }];
+    }
+    if (sel === 'noise') {
+      const aw = s.set.noise.weight === 'A-weighted';
+      const onFilter = (e) => this.setVal('noise', 'weight', e.target.value);
+      return [
+        { key: aw ? 'noisea' : 'noise', label: 'Noise', ch: 'R', chColor: Rc, value: aw ? '−118.8' : '−116.7', unit: 'dBV', sub: aw ? '1.15 µV, A-weighted' : '1.5 µV, 20 Hz – 20 kHz', hasFilter: true, filter: s.set.noise.weight,
+          filterOptions: [{ v: 'Unweighted', label: 'Unweighted' }, { v: 'A-weighted', label: 'A-weighted' }], onFilter: onFilter, filterLabel: 'Weighting', verdict: R ? R.noise : null },
+        { key: 'hum', label: 'Hum at 60 Hz', ch: 'L', chColor: L, value: '−143.9', unit: 'dBV', sub: '10 dB above the noise' },
+        { key: 'noise', label: 'Noise', ch: 'L', chColor: L, value: '−111.5', unit: 'dBV', sub: 'Output cable attached' },
+        { key: 'dc', label: 'DC offset', ch: 'R', chColor: Rc, value: '+9.17', unit: 'mV', sub: 'Removed before analysis' }];
+    }
+    return [];
+  }
+
+  panelsFor(sel, s) {
+    const S = s.set;
+    const row = {
+      sel: (meas, k, label, options) => ({ label: label, isSelect: true, value: S[meas][k], options: options.map((o) => (typeof o === 'string' ? { v: o, label: o, disabled: false } : Object.assign({ disabled: false }, o))), onChange: (e) => this.setVal(meas, k, e.target.value) }),
+      inp: (meas, k, label, unit) => {
+        const over = meas === 'thd' && k === 'level' && parseFloat(S.thd.level) > 0;
+        return { label: label, isInput: true, value: S[meas][k], unit: unit, border: over ? 'var(--danger)' : 'var(--line)', onChange: (e) => this.setVal(meas, k, e.target.value) };
+      },
+      seg: (meas, k, label, opts, cols) => ({ label: label, isSeg: true, cols: cols || 'repeat(' + opts.length + ', minmax(0, 1fr))',
+        segs: opts.map((o) => { const on = S[meas][k] === o.v; return { label: o.label, tip: o.tip || o.label, on: on, pick: () => this.setVal(meas, k, o.v), bg: on ? 'var(--accent)' : 'transparent', fg: on ? '#FFFFFF' : 'var(--text-2)' }; }) }),
+      txt: (label, text, color) => ({ label: label, isText: true, text: text, color: color || 'var(--text)' })
+    };
+    const info = (k) => () => this.setState({ topic: k, guide: true });
+    const ranges = [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: String(r), label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') }));
+    const inputPanel = (meas) => {
+      const r = parseInt(S[meas].range, 10), att = r >= 24;
+      return { title: 'Input', info: info('input'), infoLabel: 'About the input range', hasChip: true, chip: att ? 'Attenuator in' : 'Attenuator out', chipBg: att ? 'var(--warn-weak)' : 'transparent', chipFg: att ? 'var(--warn)' : 'var(--text-3)',
+        rows: [row.seg(meas, 'range', 'Range, dBV (the largest sine before clipping)', ranges), row.txt('Channels', 'IN L+ measured · IN R+ terminated', 'var(--text-2)')] };
+    };
+    const filterPanel = (meas, k) => ({ title: 'Filters', info: info('filters'), infoLabel: 'About the filters', hasChip: false,
+      rows: [row.sel(meas, k, 'Band and weighting', [{ v: '20 Hz-20 kHz', label: '20 Hz – 20 kHz' }, { v: '22 Hz-22 kHz', label: '22 Hz – 22 kHz', disabled: meas === 'tvl' }, { v: 'A-weighted', label: 'A-weighting' }]),
+        row.txt('Applied', 'In software, to the readings and the graph', 'var(--text-3)')] });
+    const later = (label) => ({ v: label, label: label + ' (later)', disabled: true });
+    if (sel === 'thd') {
+      const lv = parseFloat(S.thd.level), vr = isFinite(lv) ? Math.pow(10, lv / 20) : NaN;
+      return [
+        { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
+          row.sel('thd', 'wave', 'Signal', ['Sine', later('Two-tone IMD'), later('Multitone'), later('Noise'), later('WAV file')]),
+          row.inp('thd', 'freq', 'Frequency', 'Hz'), row.inp('thd', 'level', 'Level' + (isFinite(vr) ? ' (' + (vr >= 1 ? vr.toFixed(3) + ' V' : (vr * 1000).toFixed(1) + ' mV') + ' RMS)' : ''), 'dBV'),
+          row.seg('thd', 'chan', 'Plays on', [{ v: 'L', label: 'L' }, { v: 'R', label: 'R' }, { v: 'Both', label: 'Both' }])] },
+        inputPanel('thd'), filterPanel('thd', 'filter'),
+        { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
+          row.sel('thd', 'fft', 'FFT size', [{ v: '32768', label: '32k · 0.7 s · 1.46 Hz bins' }, { v: '65536', label: '64k · 1.4 s · 0.73 Hz bins' }, { v: '131072', label: '128k · 2.7 s · 0.37 Hz bins' }]),
+          row.sel('thd', 'win', 'Window', ['Hann', 'Flat top', 'Rectangle']), row.sel('thd', 'avg', 'Averages', [{ v: '1', label: 'None' }, { v: '4', label: '4' }, { v: '16', label: '16' }])] }];
+    }
+    if (sel === 'fr') {
+      return [
+        { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
+          row.txt('Signal', 'Log sweep (exponential chirp)'), row.inp('fr', 'start', 'From', 'Hz'), row.inp('fr', 'stop', 'To', 'Hz'), row.inp('fr', 'level', 'Level', 'dBV')] },
+        inputPanel('fr'),
+        { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
+          row.sel('fr', 'len', 'Length', [{ v: '65536', label: '64k · 1.4 s' }, { v: '131072', label: '128k · 2.7 s' }]),
+          row.sel('fr', 'smooth', 'Smoothing', [{ v: '24', label: '1/24 octave' }, { v: '12', label: '1/12 octave' }, { v: '3', label: '1/3 octave' }])] },
+        { title: 'Display', info: info('display'), infoLabel: 'About the display', hasChip: false, rows: [
+          row.seg('fr', 'view', 'Show', [{ v: 'Gain', label: 'Gain' }, { v: 'Phase', label: 'Phase' }]), row.txt('Reference', 'Gain relative to 1 kHz', 'var(--text-3)')] }];
+    }
+    if (sel === 'tvf') {
+      return [
+        { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
+          row.inp('tvf', 'start', 'From', 'Hz'), row.inp('tvf', 'stop', 'To', 'Hz'), row.inp('tvf', 'steps', 'Steps', ''), row.inp('tvf', 'level', 'Level', 'dBV')] },
+        inputPanel('tvf'), filterPanel('tvf', 'filter'),
+        { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
+          row.sel('tvf', 'fft', 'FFT size per step', [{ v: '32768', label: '32k · 0.7 s' }, { v: '65536', label: '64k · 1.4 s' }]),
+          row.sel('tvf', 'settle', 'Settling', [{ v: 'none', label: 'None' }, { v: '0.1', label: 'Repeat until within 0.1 dB' }])] }];
+    }
+    if (sel === 'tvl') {
+      return [
+        { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: false, rows: [
+          row.inp('tvl', 'freq', 'Frequency', 'Hz'), row.inp('tvl', 'from', 'From', 'dBV'), row.inp('tvl', 'to', 'To', 'dBV'), row.inp('tvl', 'step', 'Step', 'dB')] },
+        { title: 'Input', info: info('input'), infoLabel: 'About the input range', hasChip: true, chip: 'Automatic', chipBg: 'transparent', chipFg: 'var(--text-3)', rows: [
+          row.txt('Range', '0 dBV up to −6 dBV, then +6 dBV'), row.txt('Why', 'Each step uses the most sensitive range with 6 dB to spare', 'var(--text-3)')] },
+        filterPanel('tvl', 'filter'),
+        { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
+          row.sel('tvl', 'fft', 'FFT size per step', [{ v: '32768', label: '32k · 0.7 s' }, { v: '65536', label: '64k · 1.4 s' }])] }];
+    }
+    if (sel === 'noise') {
+      return [
+        { title: 'Generator', info: info('generator'), infoLabel: 'About the generator', hasChip: true, chip: 'Off', chipBg: 'transparent', chipFg: 'var(--text-3)', rows: [
+          row.txt('Output', 'Stays off for this measurement'), row.txt('Why', 'It listens to what the device puts out on its own', 'var(--text-3)')] },
+        inputPanel('noise'),
+        { title: 'Filters', info: info('filters'), infoLabel: 'About the filters', hasChip: false, rows: [
+          row.sel('noise', 'weight', 'Weighting', ['Unweighted', 'A-weighted']), row.txt('Band', '20 Hz – 20 kHz', 'var(--text-2)')] },
+        { title: 'Analysis', info: info('analysis'), infoLabel: 'About the analysis settings', hasChip: false, rows: [
+          row.sel('noise', 'fft', 'FFT size', [{ v: '32768', label: '32k · 0.7 s' }, { v: '131072', label: '128k · 2.7 s' }])] }];
+    }
+    if (sel === 'analyzer') {
+      return [
+        { title: 'Connection', info: info('analyzer'), infoLabel: 'About the analyzer', hasChip: true, chip: S.analyzer.demo === 'on' ? 'Demo' : 'Live', chipBg: S.analyzer.demo === 'on' ? 'var(--warn-weak)' : 'var(--ok-weak)', chipFg: S.analyzer.demo === 'on' ? 'var(--warn)' : 'var(--ok)', rows: [
+          row.txt('Analyzer', 'QuantAsylum QA403 · serial 1234_ABCD'), row.txt('Link', 'USB high speed, straight from the Mac'), row.txt('Driver', 'mac-qa403 0.0.1', 'var(--text-2)')] },
+        { title: 'Sample rate', info: info('analyzer'), infoLabel: 'About the sample rate', hasChip: false, rows: [
+          row.seg('analyzer', 'rate', 'Rate', [{ v: '48000', label: '48 kHz' }, { v: '96000', label: '96 kHz' }, { v: '192000', label: '192 kHz' }]),
+          row.txt('Note', 'Changing it resets the converters, with a click on the outputs', 'var(--text-3)')] },
+        { title: 'Demo mode', info: info('analyzer'), infoLabel: 'About demo mode', hasChip: false, rows: [
+          row.seg('analyzer', 'demo', 'Simulated QA403', [{ v: 'off', label: 'Off' }, { v: 'on', label: 'On' }]),
+          row.txt('What it does', 'Runs everything against a simulated analyzer: no hardware needed', 'var(--text-3)')] },
+        { title: 'Front panel', info: info('analyzer'), infoLabel: 'About the front panel', hasChip: false, rows: [
+          row.txt('Run light', 'On while the analyzer is measuring'), row.txt('Atten light', 'On from +24 dBV up')] }];
+    }
+    if (sel === 'signal') {
+      return [
+        { title: 'Output', info: info('generator'), infoLabel: 'About the output', hasChip: false, rows: [
+          row.txt('Signal', S.thd.wave + ' · ' + S.thd.freq + ' Hz · ' + this.m(parseFloat(S.thd.level) || 0, 1) + ' dBV'),
+          row.seg('thd', 'chan', 'Plays on', [{ v: 'L', label: 'L' }, { v: 'R', label: 'R' }, { v: 'Both', label: 'Both' }]),
+          row.txt('Ceiling', '0.0 dBV (1.00 V RMS) unless raised on purpose', 'var(--text-2)'), row.txt('Range', 'Picked automatically: the smallest that fits', 'var(--text-3)')] },
+        inputPanel('thd'),
+        { title: 'Device under test', info: info('signal'), infoLabel: 'About the signal path', hasChip: false, rows: [
+          row.txt('Now', 'None: a loopback cable, OUT L+ → IN L+'), row.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)')] }];
+    }
+    return [];
+  }
+
+  // -- actions --------------------------------------------------------------------------------------------------------------
+  seqItems() {
+    const s = this.state;
+    return this.measList().filter((m) => !m.later && s.checked[m.id]);
+  }
+
+  startSequence() {
+    if (this.timer) clearInterval(this.timer);
+    const n = this.seqItems().length;
+    if (!n) return;
+    this.setState({ seq: { state: 'running', step: 0 } });
+    this.timer = setInterval(() => {
+      const st = this.state.seq;
+      if (st.step + 1 >= n) {
+        clearInterval(this.timer);
+        this.timer = null;
+        this.setState({ seq: { state: 'done', step: n } });
+      } else {
+        this.setState({ seq: { state: 'running', step: st.step + 1 } });
+      }
+    }, 750);
+  }
+
+  stopAll() {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    const s = this.state;
+    this.setState({ running: false, seq: s.seq.state === 'running' ? { state: 'idle', step: -1 } : s.seq });
+  }
+
+  onRun() {
+    const s = this.state;
+    if (s.running || s.seq.state === 'running') { this.stopAll(); return; }
+    if (s.mode === 'bench' && s.sel === 'noise') { this.setState({ running: true }); return; }
+    if (!s.confirmed) { this.setState({ sheet: true, sheetFor: s.mode, checks: [false, false, false, false] }); return; }
+    if (s.mode === 'sequence') this.startSequence(); else this.setState({ running: true });
+  }
+
+  toast(text) {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.setState({ toast: text });
+    this.toastTimer = setTimeout(() => this.setState({ toast: '' }), 4000);
+  }
+
+  // -- render -------------------------------------------------------------------------------------------------------------
+  renderVals() {
+    const s = this.state, d = s.data;
+    const theme = s.theme || this.props.theme || 'dark';
+    const sel = s.sel;
+    const isMeas = ['thd', 'fr', 'tvf', 'tvl', 'noise'].indexOf(sel) >= 0;
+    const isSeq = s.mode === 'sequence';
+    const R = this.results(d, s);
+    const p = this.plot(isMeas ? sel : 'none', s);
+    this.range = { kind: p.kind, top: p.top, bot: p.bot };
+    const lim = isMeas ? this.limitGeometry(sel, s, p) : null;
+    const curInfo = isMeas ? this.cursorParts(sel, s, p) : null;
+    const list = this.measList();
+    const items = this.seqItems();
+    const seqRunning = s.seq.state === 'running', seqDone = s.seq.state === 'done';
+    const currentSeq = seqRunning ? items[s.seq.step] : null;
+    const lvl = parseFloat(s.set.thd.level);
+    const over = isFinite(lvl) && lvl > 0;
+    const benchOut = s.running && s.mode === 'bench' && sel !== 'noise';
+    const seqOut = seqRunning && currentSeq && currentSeq.id !== 'noise';
+    const outOn = benchOut || seqOut;
+    const freqTxt = this.hz(parseFloat(s.set.thd.freq) || 1000);
+    const outText = !outOn ? 'Output off' : seqOut ? 'Output on · ' + currentSeq.title : 'Output on · ' + freqTxt + ' · ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV';
+    const T = this.topics();
+    const G = this.guides()[isMeas ? sel : sel === 'analyzer' ? 'analyzer' : 'signal'];
+    const topic = s.topic && T[s.topic] ? T[s.topic] : null;
+    const thumbs = d ? this.thumbs(d) : null;
+    // Filters, weighting and the gain/phase view act on the data already taken, so only the other settings wait for a run.
+    const strip = (o) => { const c = Object.assign({}, o); delete c.filter; delete c.weight; delete c.view; return JSON.stringify(c); };
+    const pending = isMeas && strip(s.set[sel]) !== strip(this.defaults[sel]);
+    const verdictOf = (id) => (R ? R[id] : null);
+    const itemIds = items.map((x) => x.id);
+    const status = (m) => {
+      if (!isSeq || !s.checked[m.id] || m.later) return null;
+      const idx = itemIds.indexOf(m.id);
+      if (seqRunning && idx === s.seq.step) return { text: 'Running', bg: 'var(--accent-weak)', fg: 'var(--accent)', cls: 'pulse' };
+      if ((seqRunning && idx < s.seq.step) || seqDone) {
+        const v = verdictOf(m.id);
+        return v && v.pass ? { text: 'Pass', bg: 'var(--ok-weak)', fg: 'var(--ok)', cls: '' } : { text: 'Fail', bg: 'var(--danger-weak)', fg: 'var(--danger)', cls: '' };
+      }
+      return { text: 'Waiting', bg: 'transparent', fg: 'var(--text-3)', cls: '' };
+    };
+    const passCount = items.filter((m) => { const v = verdictOf(m.id); return v && v.pass; }).length;
+    const titles = { analyzer: 'Analyzer', signal: 'Signal path' };
+    const subtitles = {
+      thd: '1 kHz tone at 0.0 dBV · loopback OUT L+ → IN L+ · input +6 dBV · Hann · 128k FFT, 0.37 Hz bins',
+      fr: 'Log sweep 10 Hz – 23 kHz at 0.0 dBV · loopback · 128k · gain and phase by deconvolution',
+      tvf: '15 tones from 20 Hz to 10 kHz at 0.0 dBV · loopback · 32k each',
+      tvl: '1 kHz from −40 to 0 dBV in 2 dB steps · loopback · input range follows the level',
+      noise: 'No signal · input 0 dBV · IN R+ terminated, IN L+ on the idle output cable · 32k',
+      analyzer: 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application',
+      signal: 'From the analyzer’s output, through the device under test, back to its input'
+    };
+    const realTimes = { thd: '21:01', fr: '21:01', tvf: '21:01', tvl: '21:02', noise: '20:19' };
+    const tiles = isMeas ? this.tilesFor(sel, s, R) : [];
+    const handle = lim && isMeas;
+    const vSel = isMeas ? verdictOf(sel) : null;
+    const showVerdict = isMeas && vSel && (s.limitsOn || isSeq);
+    const meta = isMeas ? this.limitMeta(sel) : null;
+    const rangeNow = isMeas && s.set[sel].range !== undefined ? s.set[sel].range : s.set.thd.range;
+    const cal = [
+      ['In 0 dBV', '+9.623 / +9.616'], ['In +6 dBV', '+9.766 / +9.760'], ['In +12 dBV', '+9.471 / +9.463'], ['In +18 dBV', '+9.636 / +9.627'],
+      ['In +24 dBV', '+9.535 / +9.529'], ['In +30 dBV', '+9.678 / +9.673'], ['In +36 dBV', '+9.383 / +9.376'], ['In +42 dBV', '+9.548 / +9.540'],
+      ['Out −12 dBV', '−1.229 / −1.226'], ['Out −2 dBV', '−1.054 / −1.052'], ['Out +8 dBV', '−1.299 / −1.298'], ['Out +18 dBV', '−1.122 / −1.122']];
+    const film = [
+      { id: 'trial', meas: 'thd', title: 'Loopback 1 kHz', sub: 'Trial script · 19:57', value: 'THD+N −107.5 dB', color: 'var(--ov1)', overlay: true },
+      { id: 'driver', meas: 'thd', title: 'Loopback 1 kHz', sub: 'Through the driver · 21:01', value: 'THD+N −107.4 dB', color: 'var(--trace-l)', overlay: false, current: true },
+      { id: 'fr', meas: 'fr', title: 'Frequency response', sub: 'Loopback · 21:01', value: '−0.004 / +0.015 dB', color: 'var(--trace-l)', overlay: false },
+      { id: 'tvf', meas: 'tvf', title: 'THD+N vs frequency', sub: 'Loopback · 21:01', value: 'Worst −104.0 dB', color: 'var(--trace-l)', overlay: false },
+      { id: 'tvl', meas: 'tvl', title: 'THD+N vs level', sub: 'Loopback · 21:02', value: '−106.5 dB at 0 dBV', color: 'var(--trace-l)', overlay: false },
+      { id: 'noise', meas: 'noise', title: 'Noise floor', sub: '0 dBV range · 20:19', value: '−116.7 dBV (IN R)', color: 'var(--trace-r)', overlay: false }
+    ].map((c) => {
+      const on = c.id === 'trial' && s.overlays.trial;
+      const canOverlay = c.overlay && sel === 'thd';
+      return Object.assign({}, c, {
+        thumb: thumbs ? thumbs[c.id] : '', border: sel === c.meas && (c.current || c.id !== 'trial') ? 'var(--accent)' : 'var(--line)',
+        open: () => this.setState({ sel: c.meas, topic: null, cur: null }),
+        overlayOn: on, overlayDisabled: !canOverlay,
+        overlayTip: c.overlay ? (sel === 'thd' ? 'Draw this run on the spectrum' : 'Open Level & distortion to overlay this run') : c.current ? 'This is the run on the graph' : 'Only one run of this kind so far',
+        overlayLabel: c.current ? 'Shown' : on ? 'Overlaid' : 'Overlay',
+        overlayBg: on ? 'var(--accent-weak)' : 'transparent', overlayFg: on ? 'var(--accent)' : 'var(--text-3)',
+        toggleOverlay: () => this.setState({ overlays: { trial: !s.overlays.trial } })
+      });
+    });
+    const checkTexts = [
+      'OUT L+ goes to your device’s input, or straight to IN L+ to check the analyzer itself.',
+      'Your device’s output goes to IN L+.',
+      'Unused inputs have 50 Ω terminators.',
+      'Nothing connected to the analyzer is above ±50 V.'];
+    const seqLead = 'The sequence plays tones and a sweep on OUT L+, never above 0.0 dBV (1.00 V RMS). Check the hookup first:';
+    const benchLead = 'The analyzer will play ' + freqTxt + ' at ' + this.m(isFinite(lvl) ? lvl : 0, 1) + ' dBV on ' + (s.set.thd.chan === 'L' ? 'OUT L+' : s.set.thd.chan === 'R' ? 'OUT R+' : 'OUT L+ and OUT R+') + '. Check the hookup first:';
+    return {
+      themeClass: theme === 'light' ? 'theme light' : 'theme',
+      isDark: theme !== 'light', isLight: theme === 'light',
+      themeLabel: theme === 'light' ? 'Switch to the dark theme' : 'Switch to the light theme',
+      toggleTheme: () => this.setState({ theme: theme === 'light' ? 'dark' : 'light' }),
+      connDot: s.set.analyzer.demo === 'on' ? 'var(--warn)' : 'var(--ok)',
+      connText: s.set.analyzer.demo === 'on' ? 'Demo' : 'Connected',
+      connSub: s.set.analyzer.demo === 'on' ? 'simulated QA403' : 'QA403 · USB · 48 kHz',
+      modes: [{ id: 'bench', label: 'Bench', tip: 'Live: settings act at once, readings update continuously' }, { id: 'sequence', label: 'Sequence', tip: 'Run the ticked measurements in order, with limits and a report' }].map((md) => ({
+        label: md.label, tip: md.tip, on: s.mode === md.id, pick: () => { this.stopAll(); this.setState({ mode: md.id }); },
+        bg: s.mode === md.id ? 'var(--panel)' : 'transparent', fg: s.mode === md.id ? 'var(--text)' : 'var(--text-3)' })),
+      explain: s.explain,
+      toggleExplain: () => this.setState({ explain: !s.explain, guide: s.explain ? s.guide : true }),
+      explainBg: s.explain ? 'var(--accent-weak)' : 'var(--panel)', explainFg: s.explain ? 'var(--accent)' : 'var(--text-2)',
+      guide: s.guide, toggleGuide: () => this.setState({ guide: !s.guide }),
+      guideBg: s.guide ? 'var(--accent-weak)' : 'var(--panel)', guideFg: s.guide ? 'var(--accent)' : 'var(--text-2)',
+      outText: outText, outBg: outOn ? 'var(--danger-weak)' : 'transparent', outFg: outOn ? 'var(--danger)' : 'var(--text-3)',
+      outBorder: outOn ? 'var(--danger)' : 'var(--line)', outDot: outOn ? 'var(--danger)' : 'var(--text-3)', outDotClass: outOn ? 'pulse' : '',
+      runIsStop: s.running || seqRunning, runIsPlay: !(s.running || seqRunning),
+      runLabel: s.running || seqRunning ? 'Stop' : isSeq ? 'Run sequence' : 'Run',
+      runBg: s.running || seqRunning ? 'var(--danger)' : 'var(--accent)',
+      runDisabled: !(s.running || seqRunning) && ((isSeq && items.length === 0) || (!isSeq && (!isMeas || (over && sel === 'thd')))),
+      runTip: isSeq ? 'Run the ticked measurements in order' : isMeas ? 'Measure continuously with these settings' : 'Pick a measurement first',
+      onRun: () => this.onRun(),
+      hwNodes: [
+        { id: 'analyzer', title: 'Analyzer', sub: 'QA403 1234_ABCD · USB · 48 kHz', icon: 'M4 6.5h16v11H4zM7 17.5v2M17 17.5v2M8 10h3M8 13h6' },
+        { id: 'signal', title: 'Signal path', sub: 'OUT L+ → device → IN L+', icon: 'M3 12h4M17 12h4M7 8h10v8H7z' }
+      ].map((h) => ({ ...h, current: sel === h.id, pick: () => this.setState({ sel: h.id, topic: null, cur: null }), bg: sel === h.id ? 'var(--accent-weak)' : 'transparent',
+        fg: sel === h.id ? 'var(--text)' : 'var(--text-2)', iconColor: sel === h.id ? 'var(--accent)' : 'var(--text-3)' })),
+      checkHint: isSeq ? 'Ticked ones run' : 'Tick for Sequence',
+      measNodes: list.map((m, i) => {
+        const st = status(m, i);
+        return { cid: 'mcheck-' + m.id, title: m.title, sub: m.sub, later: !!m.later, checked: !m.later && !!s.checked[m.id], checkLabel: 'Include ' + m.title + ' in the sequence',
+          toggle: () => { const c = Object.assign({}, s.checked); c[m.id] = !c[m.id]; this.setState({ checked: c }); },
+          pick: () => this.setState({ sel: m.id, topic: null, cur: null }), current: sel === m.id,
+          bg: sel === m.id ? 'var(--accent-weak)' : 'transparent', fg: sel === m.id ? 'var(--text)' : 'var(--text-2)',
+          hasStatus: !!st, statusText: st ? st.text : '', statusBg: st ? st.bg : 'transparent', statusFg: st ? st.fg : 'var(--text-3)', statusClass: st ? st.cls : '' };
+      }),
+      title: isMeas ? list.filter((m) => m.id === sel)[0].title : titles[sel],
+      subtitle: subtitles[sel],
+      pending: pending,
+      hasRealChip: isMeas && !!d, realChip: isMeas ? 'Real data from your QA403 · 9 Nov ' + realTimes[sel] : '',
+      showLimitToggle: isMeas && !isSeq && sel !== 'thd' && sel !== 'noise' ? true : false,
+      limitsOn: s.limitsOn, toggleLimits: () => this.setState({ limitsOn: !s.limitsOn }),
+      limitsBg: s.limitsOn ? 'var(--accent-weak)' : 'transparent', limitsFg: s.limitsOn ? 'var(--accent)' : 'var(--text-2)',
+      isSequence: isSeq,
+      seqSummary: items.length + ' measurement' + (items.length === 1 ? '' : 's') + ' · about ' + Math.round(items.reduce((a, m) => a + m.time, 0)) + ' s on the analyzer',
+      seqDone: seqDone, seqVerdict: passCount + ' of ' + items.length + ' passed',
+      seqVerdictBg: passCount === items.length ? 'var(--ok-weak)' : 'var(--danger-weak)', seqVerdictFg: passCount === items.length ? 'var(--ok)' : 'var(--danger)',
+      exportDisabled: !seqDone,
+      exportPdf: () => this.toast('In the app this saves a PDF report: settings, graphs, limits and verdicts, with the analyzer’s serial and calibration.'),
+      exportCsv: () => this.toast('In the app this saves every reading and graph point as CSV, one file per measurement.'),
+      seqRows: items.map((m) => {
+        const st = status(m) || { text: 'Waiting', bg: 'transparent', fg: 'var(--text-3)', cls: '' };
+        const v = verdictOf(m.id), mt = this.limitMeta(m.id);
+        const shown = seqDone || (seqRunning && items.indexOf(m) < s.seq.step);
+        return { name: m.title, pick: () => this.setState({ sel: m.id, topic: null, cur: null }), status: st.text, statusBg: st.bg, statusFg: st.fg, statusClass: st.cls,
+          result: shown && v ? v.text : '—', resultColor: shown && v ? (v.pass ? 'var(--text)' : 'var(--danger)') : 'var(--text-3)',
+          limitLabel: mt.label, limitValue: m.id === 'fr' ? s.limits.fr.toFixed(2) : this.m(s.limits[m.id], 1), limitUnit: mt.unit, limitAria: 'Limit for ' + m.title,
+          onLimit: (e) => this.setLimit(m.id, e.target.value), time: '≈ ' + m.time.toFixed(1) + ' s', bg: sel === m.id ? 'var(--accent-weak)' : 'transparent' };
+      }),
+      showSettings: !isSeq || !isMeas, panels: this.panelsFor(sel, s),
+      showCal: sel === 'analyzer', calRows: cal.map((c) => ({ k: c[0], v: c[1] })),
+      showMeters: isMeas,
+      tiles: tiles.map((t) => ({
+        hasCh: !!t.ch, ch: t.ch || '', chColor: t.chColor || 'var(--text-3)', label: t.label, value: t.value, unit: t.unit, sub: t.sub,
+        valueColor: t.value === '—' ? 'var(--text-3)' : t.verdict && (s.limitsOn || isSeq) && !t.verdict.pass ? 'var(--danger)' : 'var(--text)',
+        border: t.verdict && (s.limitsOn || isSeq) && !t.verdict.pass ? 'var(--danger)' : 'var(--line)',
+        info: () => this.setState({ topic: t.key, guide: true }), infoLabel: 'About ' + t.label + (t.ch ? ' (' + t.ch + ')' : ''),
+        hasFilter: !!t.hasFilter, filter: t.filter || '', filterOptions: t.filterOptions || [], onFilter: t.onFilter || (() => {}), filterLabel: t.filterLabel || '' })),
+      showGraph: isMeas, p: p,
+      hasVerdict: !!showVerdict,
+      verdictText: vSel ? (vSel.pass ? 'PASS' : 'FAIL') + ' · ' + meta.label + (sel === 'fr' ? s.limits.fr.toFixed(2) : ' ' + this.m(s.limits[sel], 1)) + ' ' + meta.unit : '',
+      verdictBg: vSel && vSel.pass ? 'var(--ok-weak)' : 'var(--danger-weak)', verdictFg: vSel && vSel.pass ? 'var(--ok)' : 'var(--danger)',
+      verdictTip: vSel ? 'Result: ' + vSel.text : '',
+      limClass: lim ? (vSel && !vSel.pass ? 'lim lim-fail' : 'lim') : 'lim',
+      plotInfo: () => this.setState({ topic: 'plot_' + (sel === 'noise' ? 'spectrum' : sel === 'thd' ? 'spectrum' : sel), guide: true }),
+      onPlotMove: (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        if (this.state.drag) {
+          const rg = this.range;
+          const frac = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+          const v = rg.top - frac * (rg.top - rg.bot);
+          const mt = this.limitMeta(this.state.drag);
+          const snapped = Math.round(v / mt.step) * mt.step;
+          this.setLimit(this.state.drag, this.state.drag === 'fr' ? Math.abs(snapped) : snapped);
+        } else {
+          this.setState({ cur: (e.clientX - r.left) / r.width });
+        }
+      },
+      onPlotLeave: () => this.setState({ cur: null, drag: null }),
+      onPlotUp: () => { if (this.state.drag) this.setState({ drag: null }); },
+      plotCursor: s.drag ? 'ns-resize' : 'crosshair',
+      dCur: curInfo ? 'M' + curInfo.x.toFixed(1) + ' 0V400' : '',
+      hasCur: !!curInfo, curLeft: curInfo ? Math.min(85, Math.max(15, curInfo.x / 10)).toFixed(1) + '%' : '0%', curParts: curInfo ? curInfo.parts : [],
+      hasHandle: !!handle,
+      handleLeft: lim ? lim.left : '0%', handleTop: lim ? lim.top : '0%', handleText: lim ? lim.text : '',
+      handleColor: vSel && !vSel.pass ? 'var(--danger)' : 'var(--text-2)',
+      handleLabel: 'Drag to move the limit',
+      startDrag: (e) => { e.preventDefault(); this.setState({ drag: sel, cur: null }); },
+      noData: isMeas && !d, noDataText: s.dataError ? 'The measurement data didn’t load.' : 'Loading the measurements…',
+      film: film, filmInfo: () => this.setState({ topic: 'film', guide: true }),
+      guideFor: isMeas ? list.filter((m) => m.id === sel)[0].title : titles[sel],
+      hasTopic: !!topic, noTopic: !topic, topicTitle: topic ? topic[0] : '', topicParas: topic ? topic[1].map((t) => ({ t: t })) : [],
+      backToGuide: () => this.setState({ topic: null }),
+      guideWhat: G.what, hookBoxes: G.boxes, hookNote: G.note,
+      steps: G.steps.map((t, i) => ({ text: t, num: String(i + 1) })), reading: G.reading.map((t) => ({ t: t })),
+      explainItems: [
+        'Navigator: the analyzer, the signal path, and the measurements. Tick measurements to put them in the sequence.',
+        'Bench runs one measurement live; Sequence runs the ticked ones in order, checks limits and makes a report.',
+        'Run, and whether the output is playing. It turns red while a signal is on.',
+        'Settings for the selected measurement: generator, input, filters, analysis.',
+        'Readings. The (i) explains each one; the menu under THD+N picks the filter.',
+        'The graph. Point at it to read values; drag the limit handle to change the limit.',
+        'Film strip: every run, kept. Open one, or overlay it to compare.'].map((t, i) => ({ n: String(i + 1), text: t })),
+      statusText: seqRunning ? 'Sequence · ' + (s.seq.step + 1) + ' of ' + items.length + ' · ' + currentSeq.title : seqDone && isSeq ? 'Sequence finished · ' + passCount + ' of ' + items.length + ' passed' : s.running ? 'Measuring · live' : 'Ready',
+      statusDot: seqRunning || s.running ? 'var(--accent)' : 'var(--ok)', statusDotClass: seqRunning || s.running ? 'pulse' : '',
+      statusInput: sel === 'tvl' ? 'Input range follows the level' : 'Input ' + (rangeNow === '0' ? '0' : '+' + rangeNow) + ' dBV · attenuator ' + (parseInt(rangeNow, 10) >= 24 ? 'in' : 'out'),
+      statusOutput: sel === 'noise' ? 'Output not used' : 'Output range picked automatically',
+      hasToast: !!s.toast, toast: s.toast,
+      sheet: s.sheet, sheetLead: s.sheetFor === 'sequence' ? seqLead : benchLead,
+      sheetChecks: checkTexts.map((t, i) => ({ id: 'v2-hook-' + i, text: t, checked: s.checks[i],
+        toggle: () => { const c = s.checks.slice(); c[i] = !c[i]; this.setState({ checks: c }); } })),
+      cancelSheet: () => this.setState({ sheet: false }),
+      confirmSheet: () => { const f = s.sheetFor; this.setState({ sheet: false, confirmed: true }); if (f === 'sequence') this.startSequence(); else this.setState({ running: true }); },
+      confirmDisabled: s.checks.indexOf(false) >= 0,
+      confirmLabel: s.sheetFor === 'sequence' ? 'Confirm and run the sequence' : 'Confirm and run'
+    };
+  }
+}
+</script>
+</body>
+</html>
