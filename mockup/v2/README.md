@@ -1,7 +1,7 @@
 # Mockup v2, 9 Nov 2026: Audio Precision-style layout
 
 The second mockup, published on the same design canvas as v1
-(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794294075-5cfa), on the page "v2". v1 stays on its own
+(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794296875-7b05), on the page "v2". v1 stays on its own
 page, unchanged (`../v1`).
 
 Layout, after the APx500: a navigator on the left (analyzer, signal path, a checklist of measurements); Bench and
@@ -69,3 +69,5 @@ the analyzer's own), and the report and demo-mode buttons, which only say what t
 Checked before publishing: the board's logic was run in JavaScriptCore (`osascript -l JavaScript`) against the real
 data, 887 renders across every page and option, with no errors, no missing help topic, no NaN, and every template
 hole filled.
+
+Version 9: the film strip shows only on the measurement pages, not on Session, Analyzer or Signal path (owner's review).
