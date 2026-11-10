@@ -150,6 +150,24 @@
           res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
       ];
     },
+    zout(res, S) {
+      const C = res ? res.channels : null, pl = played(res);
+      const ohm = (z) => (z === null || z === undefined ? [DASH, ''] : z >= 1000 ? [(z / 1000).toPrecision(4), 'kΩ'] : z >= 1 ? [z.toPrecision(4), 'Ω'] : [(z * 1000).toPrecision(4), 'mΩ']);
+      const lr = (fn, sub) => ['L', 'R'].map((c) => {
+        const on = C && C[c] && pl.indexOf(c) >= 0;
+        const p = on ? fn(c) : [DASH, ''];
+        return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '');
+      });
+      const loads = res ? res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') : '';
+      return [
+        tile('Zout at 1 kHz', 'zout_z', lr((c) => ohm(C[c].z1k)), res ? 'From ' + loads : 'Run to measure'),
+        tile('At 20 Hz / 20 kHz', 'zout_z', lr((c) => { const a = ohm(C[c].z20), b = ohm(C[c].z20k); return a[1] === b[1] ? [(+a[0]).toPrecision(3) + ' / ' + (+b[0]).toPrecision(3), a[1]] : [a.join(' ') + ' / ' + b.join(' '), '']; })),
+        tile('Largest', 'zout_z', lr((c) => ohm(C[c].worst), (c) => 'at ' + QA.hzShort(C[c].worstAt)), res ? 'Across the sweep' : ''),
+        tile('Damping factor at 1 kHz', 'zout_df', lr((c) => [C[c].df1k === null ? DASH : m(C[c].df1k, C[c].df1k < 10 ? 2 : 1), ''], (c) => 'lowest ' + m(C[c].dfMin, 2)), res ? 'Against ' + res.nominal + ' Ω' : ''),
+        tile('Series R and L', 'zout_rl', lr((c) => [ohm(C[c].seriesR).join(' '), ''], (c) => m(C[c].seriesLuH, 1) + ' µH'), res ? 'The best fit: R + j2πfL' : ''),
+        tile('Level change', 'zout_change', lr((c) => [sg(C[c].change1k, 3), 'dB']), res ? 'Load 2 against load 1, at 1 kHz' + (pl.split('').some((c) => C[c] && C[c].watts2 !== null) ? ' · at most ' + QA.wParts(Math.max.apply(null, pl.split('').map((c) => (C[c] && C[c].watts2) || 0))).join(' ') + ' into load 2' : '') : ''),
+      ];
+    },
     tvl(res, S, v, settings) {
       const C = res ? res.channels : null;
       const pl = played(res);

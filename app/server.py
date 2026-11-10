@@ -280,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_hookup_revoke(self):
         self._json(200, self.ctl.revoke_hookup())
 
-    @route("POST", r"/api/v1/run", "Run one measurement: {measurement: thd|fr|noise|tvf|tvl}. Returns the job.")
+    @route("POST", r"/api/v1/run", "Run one measurement: {measurement: thd|fr|noise|tvf|tvl|zout}. Returns the job.")
     def post_run(self):
         self._json(202, self.ctl.run(self._body().get("measurement", "")))
 
@@ -300,6 +300,10 @@ class Handler(BaseHTTPRequestHandler):
     def post_job_cancel(self, jid):
         self._json(200, self.ctl.cancel_job(jid))
 
+    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by}. Only once the person at the bench has done it.")
+    def post_job_continue(self, jid):
+        self._json(200, self.ctl.continue_job(jid, str(self._body().get("by", ""))))
+
     @route("POST", r"/api/v1/live/start", "Bench live mode: {measurement: thd|noise}.")
     def post_live_start(self):
         self._json(200, self.ctl.live_start(self._body().get("measurement", "")))
@@ -316,11 +320,11 @@ class Handler(BaseHTTPRequestHandler):
     def post_live_keep(self):
         self._json(200, self.ctl.live_keep())
 
-    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)", "The run on show for a measurement, analysed with the current settings (?graph=0: readings only).")
+    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl|zout)", "The run on show for a measurement, analysed with the current settings (?graph=0: readings only).")
     def get_results(self, m):
         self._json(200, self._strip(self.ctl.results(m)))
 
-    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them.")
+    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl|zout)/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them.")
     def get_results_readings(self, m):
         from .readings import readings_rows
         res = self.ctl.results(m)
@@ -328,7 +332,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
-    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)/plot\.png", "A PNG of the run on show: ?view=&width=&height=&theme=.")
+    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl|zout)/plot\.png", "A PNG of the run on show: ?view=&width=&height=&theme=.")
     def get_results_plot(self, m):
         res = self.ctl.results(m)
         if res["results"] is None:
@@ -360,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
     def delete_run(self, rid):
         self._json(200, self.ctl.delete_run(rid))
 
-    @route("PUT", r"/api/v1/overlays/(thd|fr|noise|tvf|tvl)", "Overlay earlier runs on a graph: {runIds: [...]} (at most 4).")
+    @route("PUT", r"/api/v1/overlays/(thd|fr|noise|tvf|tvl|zout)", "Overlay earlier runs on a graph: {runIds: [...]} (at most 4).")
     def put_overlays(self, m):
         self._json(200, self.ctl.set_overlays(m, self._body().get("runIds") or []))
 
@@ -369,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.ctl.lock:
             self._json(200, dict(self.ctl.view))
 
-    @route("PUT", r"/api/v1/view", "Show a page in the window: {page?: thd|fr|noise|tvf|tvl|project|analyzer|signal, mode?: bench|sequence}.")
+    @route("PUT", r"/api/v1/view", "Show a page in the window: {page?: thd|fr|noise|tvf|tvl|zout|project|analyzer|signal, mode?: bench|sequence}.")
     def put_view(self):
         self._json(200, self.ctl.set_view(self._body()))
 

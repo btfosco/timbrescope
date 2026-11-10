@@ -305,6 +305,54 @@
     return M;
   }
 
+  // A linear axis over log10 of the values, labelled in the values themselves (ohms, a damping factor): the drawing
+  // stays linear, the traces are plotted as log10.
+  const logVals = (vals, fmt) => {
+    const vs = vals.filter((v) => ok(v) && v > 0);
+    let lo = vs.length ? Math.min.apply(null, vs) : 0.1, hi = vs.length ? Math.max.apply(null, vs) : 10;
+    if (hi / lo < 10) { const g = Math.sqrt(hi * lo); lo = g / Math.sqrt(10); hi = g * Math.sqrt(10); }
+    const L0 = Math.floor(Math.log10(lo / 1.2) * 10) / 10, L1 = Math.ceil(Math.log10(hi * 1.2) * 10) / 10, ticks = [];
+    for (let d = Math.floor(L0); d <= Math.ceil(L1); d++) {
+      [1, 2, 5].forEach((k) => { const v = Math.log10(k) + d; if (v >= L0 - 1e-9 && v <= L1 + 1e-9) ticks.push({ v, major: k === 1, label: fmt(k * Math.pow(10, d)) }); });
+    }
+    return { lo: L0, hi: L1, log: false, ticks, map: (v) => (v - L0) / (L1 - L0), inv: (t) => L0 + t * (L1 - L0) };
+  };
+  const ohmFmt = (z) => (z >= 1000 ? +(z / 1000).toPrecision(3) + 'k' : z >= 1 ? String(+z.toPrecision(3)) : +(z * 1000).toPrecision(3) + 'm');
+
+  function zoutModel(res, S) {
+    const g = res.graph, f = g.f || [];
+    const chans = ['L', 'R'].filter((c) => g[c]);
+    const view = S.show || 'Impedance';
+    const logy = view === 'Impedance' || view === 'Damping factor';
+    const key = { Impedance: 'mag', 'Damping factor': 'df', Phase: 'phase', 'R and X': 'r' }[view];
+    const vals = [];
+    chans.forEach((c) => { vals.push(...g[c][key]); if (view === 'R and X') vals.push(...g[c].x); });
+    const y = logy ? logVals(vals, view === 'Impedance' ? ohmFmt : (v) => String(+v.toPrecision(3))) : fitAxis(vals, view === 'Phase' ? 2 : 0.01, { fmt: view === 'Phase' ? degFmt : sgFmt });
+    const lo = f.length ? f[0] / 1.15 : 20, hi = f.length ? f[f.length - 1] * 1.15 : 20000;
+    const M = { kind: 'zout', x: logAxis(lo, hi), y, xUnit: 'Hz', yUnit: { Impedance: 'Ω', 'Damping factor': 'DF', Phase: 'degrees', 'R and X': 'Ω' }[view], series: [], markers: [] };
+    const yv = (v) => (logy ? (ok(v) && v > 0 ? Math.log10(v) : null) : v);
+    chans.slice().reverse().forEach((c) => {
+      if (!chOn(c)) return;
+      if (view === 'R and X') M.series.push({ type: 'line', pts: f.map((x, i) => [x, g[c].x[i]]), color: chColor(c), width: 1.3, dash: [5, 4] });
+      M.series.push({ type: 'line', pts: f.map((x, i) => [x, yv(g[c][key][i])]), color: chColor(c), width: 1.9, dots: true });
+    });
+    const fmtV = (c, i) => (view === 'Impedance' ? ohmFmt(g[c].mag[i]) + ' Ω, ' + sg(g[c].phase[i], 1) + '°'
+      : view === 'Damping factor' ? 'DF ' + m(g[c].df[i], 2) : view === 'Phase' ? sg(g[c].phase[i], 2) + '°' : 'R ' + m(g[c].r[i], 4) + ' Ω, X ' + sg(g[c].x[i], 4) + ' Ω');
+    M.cursor = (t) => {
+      if (!f.length) return null;
+      const fx = M.x.inv(t);
+      let i = 0;
+      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
+      const parts = [{ t: QA.hz(f[i]), head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + fmtV(c, i), color: chColor(c) }); });
+      return { x: f[i], parts };
+    };
+    M.title = { Impedance: 'Output impedance', 'Damping factor': 'Damping factor', Phase: 'Output impedance, phase', 'R and X': 'Resistance and reactance' }[view];
+    M.hint = (logy ? 'log scale' : view === 'Phase' ? 'positive: inductive' : 'R solid, X dashed') + ' · log frequency' + (view === 'Damping factor' ? ' · against ' + res.nominal + ' Ω' : '');
+    M.chip = res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') + ' · ' + f.length + ' tones each';
+    return M;
+  }
+
   function model(page) {
     const settings = QA.settings();
     if (!settings || !QA.isMeas(page)) return null;
@@ -318,6 +366,7 @@
     if ((page === 'thd' || page === 'noise') && S.view === 'Waveform') return waveModel(page, res);
     if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
     if (page === 'fr') return frModel(res, S, ovs, page);
+    if (page === 'zout') return zoutModel(res, S);
     return steppedModel(page, res, S, ovs);
   }
 
@@ -532,6 +581,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd' || page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay']);
+    else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else {
       const opts = page === 'tvf' ? ['THD+N', 'Level', 'Gain', 'Phase', 'SNR', 'Harmonics'] : ['THD+N', 'Output level', 'Gain'];
       views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(o === 'THD+N' ? 'THD+N and THD' : o)}</option>`).join('')}</select>`;

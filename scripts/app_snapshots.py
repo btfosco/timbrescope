@@ -21,7 +21,7 @@ from app.controller import Controller  # noqa: E402
 from app.server import AppServer  # noqa: E402
 from app.store import Store  # noqa: E402
 
-PAGES = ["welcome", "session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl"]   # welcome: no project open
+PAGES = ["welcome", "session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl", "zout"]   # welcome: no project open
 
 
 def snapshot(window, path: Path, height: int) -> None:
@@ -62,11 +62,13 @@ def main() -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="qa403-shots-")
-    factory = None
+    factory, stage = None, None
     if a.amp:
+        from qa403.dut import OutputStage
         from qa403.fake import FakeAnalyzer
+        stage = OutputStage(r_ohm=1.1, l_h=25e-6, load_ohm=8.0)
         factory = lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0,  # noqa: E731
-                                       dut_clip_v=12.0, realtime=False)
+                                       dut_clip_v=12.0, dut_out=stage, realtime=False)
     ctl = Controller(Store(Path(tmp), config_dir=Path(tmp) / "cfg"), demo=True, fake_realtime=False, fake_factory=factory)
     srv = AppServer(ctl, port=0, api_file=None).start()
     ctl.new_project("EL84 amp, rev A", {"dut": "device", "device": "EL84 push-pull amp"})
@@ -76,12 +78,21 @@ def main() -> int:
     ctl.patch_settings({"thd": {"fft": 32768}, "tvf": {"pts": "ISO3", "fft": 8192, "settle": None}, "tvl": {"fft": 8192}})
     if a.amp:
         ctl.patch_settings({"session": {"load": 8}, "thd": {"drive": "Output watts", "outW": 1.0, "range": "Auto"},
+                            "zout": {"load2": 4, "pts": "ISO3", "fft": 8192},
                             "tvl": {"drive": "Output watts", "fromW": 0.05, "toW": 10.0, "step": 1.0, "stopAt": 10},
                             "fr": {"drive": "Output volts", "outV": 2.83, "range": "Auto"}})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
-    for m in ("thd", "noise", "fr", "tvf", "tvl"):
+    for m in ("thd", "noise", "fr", "tvf", "tvl") + (("zout",) if a.amp else ()):
         job = ctl.run(m)
+        if m == "zout":                       # the load swap: the simulated stage's load changes, then Continue
+            while ctl.job_info(job["id"])["state"] == "running":
+                time.sleep(0.05)
+            stage.load_ohm = 4.0
+            ctl.continue_job(job["id"], by="snapshots")
         ctl.wait_job(job["id"], 300)
+        if m == "zout":
+            stage.load_ohm = 8.0
+            ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
     ctl.patch_settings({"session": {"operator": "Claude"}})
     window = webview.create_window("QA403", srv.url + "/", width=a.width, height=a.height, hidden=a.hidden)
     if a.hidden:

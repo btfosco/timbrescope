@@ -1,0 +1,146 @@
+"""Output impedance and damping factor: two passes into two loads with a swap between, against a simulated amplifier
+whose output is a known R + L (qa403.dut.OutputStage), on the engine and through the controller's pause."""
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from app import zout as Z
+from app.controller import ApiError, Controller
+from app.store import Store
+from qa403 import QA403
+from qa403.dut import OutputStage
+from qa403.fake import FakeAnalyzer
+
+
+def amp(stage, gain_db=20.0):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=gain_db, dut_out=stage)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa, fake
+
+
+def zsettings(load1=8.0, load2=4.0, **g):
+    s = ST.defaults()
+    s["session"].update(dut="device", device="Test amp", load=load1)
+    s["zout"].update(dict(load2=load2, pts="1", fft=16384, level=-20.0), **g)
+    return s
+
+
+def run(qa, stage, s, swap_to):
+    prompts = []
+
+    def pause(text, info):
+        prompts.append((text, info))
+        stage.load_ohm = swap_to                   # the person swaps the load
+    raw = Z.acquire(E.Ctx(qa, s, pause=pause))
+    return Z.analyse(raw, s), prompts
+
+
+def test_a_valve_amp_like_output_reads_its_r_and_l():
+    stage = OutputStage(r_ohm=1.2, l_h=40e-6, load_ohm=8.0)
+    qa, fake = amp(stage)
+    r, prompts = run(qa, stage, zsettings(), 4.0)
+    assert len(prompts) == 1 and "4 Ω" in prompts[0][0] and prompts[0][1]["to"] == 4.0
+    f = np.array(r["graph"]["f"])
+    for c in "LR":
+        mag = np.array(r["graph"][c]["mag"])
+        want = np.abs(stage.z_seen(f, 48000))
+        assert np.max(np.abs(mag - want) / want) < 0.01, (mag, want)       # within 1 % at every frequency
+        ch = r["channels"][c]
+        assert ch["seriesR"] == pytest.approx(1.2, rel=0.01)
+        assert ch["df1k"] == pytest.approx(8.0 / abs(stage.z_seen(1000.0, 48000)), rel=0.01)
+        assert ch["change1k"] < -1.0                                       # 4 ohm pulls the level down
+    assert not [c for c in r["checks"] if c["level"] != "ok"]
+
+
+def test_a_line_stage_open_then_10k():
+    stage = OutputStage(r_ohm=600.0, l_h=0.0, load_ohm=None)            # a cathode follower's ~600 ohm, no load
+    qa, fake = amp(stage, gain_db=0.0)
+    s = zsettings(load1=0.0, load2=10000.0, openOk=True, level=-10.0)
+    r, _ = run(qa, stage, s, 10000.0)
+    for c in "LR":
+        assert r["channels"][c]["z1k"] == pytest.approx(600.0, rel=0.01)
+
+
+def test_refusals_before_anything_plays():
+    s = zsettings(load1=8.0, load2=0.0)
+    assert "no load" in Z.problem(s)                                     # open needs asking for
+    s["zout"]["openOk"] = True
+    assert Z.problem(s) is None
+    s = zsettings(load1=8.0, load2=8.0)
+    assert "same" in Z.problem(s)
+    s = zsettings()
+    s["session"]["dut"] = "none"
+    assert "device" in Z.problem(s)
+
+
+def test_an_unswapped_load_is_flagged():
+    stage = OutputStage(r_ohm=1.0, load_ohm=8.0)
+    qa, fake = amp(stage)
+    r, _ = run(qa, stage, zsettings(), 8.0)                               # Continue, but the load stayed on
+    assert any("swapped" in c["text"] for c in r["checks"])
+
+
+@pytest.fixture
+def ctl(tmp_path):
+    holder = {}
+
+    def factory():
+        holder["stage"] = OutputStage(r_ohm=1.0, l_h=20e-6, load_ohm=8.0)
+        return FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_out=holder["stage"],
+                            realtime=False)
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False, fake_factory=factory)
+    c.new_project("Zout")
+    c.patch_settings({"session": {"dut": "device", "device": "Test amp", "load": 8},
+                      "zout": {"load2": 4, "pts": "1", "fft": 8192}})
+    c.connect()
+    c.holder = holder
+    yield c
+    c.shutdown()
+
+
+def test_the_job_waits_for_the_swap_then_the_hookup_lapses(ctl):
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    job = ctl.run("zout")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and ctl.job_info(job["id"])["state"] != "waiting":
+        time.sleep(0.05)
+    info = ctl.job_info(job["id"])
+    assert info["state"] == "waiting" and "4 Ω" in info["prompt"]["text"]
+    assert not ctl.status()["armed"]                                      # silent while the person swaps
+    with pytest.raises(ApiError):
+        ctl.run("thd")                                                    # busy while it waits
+    ctl.holder["stage"].load_ohm = 4.0
+    ctl.continue_job(job["id"], by="test")
+    done = ctl.wait_job(job["id"], 60)
+    assert done["state"] == "done", done
+    r = ctl.results("zout")["results"]
+    assert r["channels"]["L"]["z1k"] == pytest.approx(1.0, rel=0.02)
+    assert not ctl.hookup_info()["confirmed"]                             # the first load must go back first
+    with pytest.raises(ApiError) as e:
+        ctl.run_sequence(["thd", "zout"])
+    assert e.value.code == "not_in_sequence"
+
+
+def test_cancel_at_the_swap(ctl):
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    job = ctl.run("zout")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and ctl.job_info(job["id"])["state"] != "waiting":
+        time.sleep(0.05)
+    ctl.cancel_job(job["id"])
+    assert ctl.wait_job(job["id"], 10)["state"] == "cancelled"
+    assert not ctl.status()["armed"] and not ctl.hookup_info()["confirmed"]
+
+
+def test_the_default_sequence_leaves_output_impedance_out(ctl):
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    job = ctl.run_sequence()
+    assert "zout" not in job["measurements"] and job["measurements"]
+    ctl.cancel_job(job["id"])
+    ctl.wait_job(job["id"], 30)

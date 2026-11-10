@@ -54,6 +54,9 @@ class Job:
         self.finished: Optional[str] = None
         self.cancel = threading.Event()
         self.done = threading.Event()
+        self.resume = threading.Event()               # Continue, after the person did what the prompt asked
+        self.prompt: Optional[dict] = None             # while state is "waiting": {text, ...}
+        self.asked = False                             # a prompt was shown: the bench may no longer match the hookup
         self.step = {"measurement": None, "index": 0, "of": len(measurements), "k": 0, "n": 1, "message": "Starting"}
         self.run_ids: List[str] = []
         self.results: List[dict] = []
@@ -63,7 +66,7 @@ class Job:
     def public(self) -> dict:
         return {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state,
                 "created": self.created, "finished": self.finished, "progress": dict(self.step),
-                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error}
+                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
 
 
 class LiveBench:
@@ -451,7 +454,7 @@ class Controller:
         return self.qa
 
     def _need_idle_analyzer(self, what: str) -> None:
-        if self.job is not None and self.job.state == "running":
+        if self.job is not None and self.job.state in ("running", "waiting"):
             raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
 
     def status(self) -> dict:
@@ -477,7 +480,7 @@ class Controller:
             return f"live · {f:g} Hz · {dbv:+.1f} dBV · {ch}"
         if self.idle is not None:
             return "idle tone"
-        if self.job is not None and self.job.state == "running" and self.qa is not None and self.qa.armed:
+        if self.job is not None and self.job.state in ("running", "waiting") and self.qa is not None and self.qa.armed:
             return f"measuring · {ST.TITLES.get(self.job.step.get('measurement') or '', '')}"
         return None
 
@@ -572,7 +575,7 @@ class Controller:
     def revert(self, meas: str, kind: str) -> dict:
         with self.lock:
             if meas not in ST.MEASUREMENTS or kind not in ("run", "applied"):
-                raise ApiError(400, "bad_request", "measurement is one of thd, fr, noise, tvf, tvl; kind is run or applied")
+                raise ApiError(400, "bad_request", "measurement is one of thd, fr, noise, tvf, tvl, zout; kind is run or applied")
             snap = self._snapshot(meas)
             if not snap:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
@@ -650,6 +653,10 @@ class Controller:
             problem = E.drive_problem(meas, self.settings)
             if problem:
                 raise ApiError(400, "drive_unmet", problem)
+            if meas == "zout":
+                problem = E._zout.problem(self.settings)
+                if problem:
+                    raise ApiError(400, "zout_setup", problem)
 
     # -- runs and jobs ----------------------------------------------------------------------------------------------------
     def run(self, meas: str) -> dict:
@@ -657,16 +664,19 @@ class Controller:
 
     def run_sequence(self, measurements: Optional[List[str]] = None) -> dict:
         with self.lock:
-            ms = measurements or [m for m in ST.MEASUREMENTS if self.settings["sequence"][m]]
+            ms = measurements or [m for m in ST.SEQUENCED if self.settings["sequence"].get(m)]
         if not ms:
             raise ApiError(400, "empty_sequence", "No measurements ticked for the sequence.")
+        bad = [m for m in ms if m not in ST.SEQUENCED]
+        if bad:
+            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} stops for a load swap: run it on its own.")
         return self._start_job("sequence", ms)
 
     def _start_job(self, kind: str, ms: List[str]) -> dict:
         with self.lock:
             for m in ms:
                 if m not in ST.MEASUREMENTS:
-                    raise ApiError(400, "bad_measurement", f"No measurement {m!r}: thd, fr, noise, tvf or tvl.")
+                    raise ApiError(400, "bad_measurement", f"No measurement {m!r}: thd, fr, noise, tvf, tvl or zout.")
             self._need_project("measure")
             self._need_qa()
             self._need_idle_analyzer("start another")
@@ -709,8 +719,11 @@ class Controller:
                 qa.input_wiring = w["in"]
                 if E.needs_tone(m, snap):
                     qa.arm(ST.CEILING_DBV, output=w["out"])
+
+                def pause(text, info, w=w):
+                    self._pause(job, qa, w["out"], text, info)
                 try:
-                    raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress))
+                    raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause))
                 finally:
                     qa.disarm()
                 raw.meta["analyzer"] = self.analyzer_record(qa)
@@ -749,10 +762,46 @@ class Controller:
         finally:
             with self.lock:
                 job.finished = _now()
+                job.prompt = None
+                if job.asked and self.hookup is not None:
+                    # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
+                    self.hookup = None
+                    self._log("hookup", "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
+                                        "then confirm the hookup again.", job=job.id)
                 job.done.set()
-                if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing":
+                if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked:
                     self._start_idle()
                 self._bump()
+
+    def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict) -> None:
+        """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel."""
+        qa.disarm()
+        with self.lock:
+            job.state, job.prompt, job.asked = "waiting", dict(info, text=text), True
+            job.resume.clear()
+            self._log("job", "Waiting: " + text, job=job.id)
+            self._bump()
+        while not job.resume.wait(0.1):
+            if job.cancel.is_set():
+                raise E.Cancelled("cancelled at the prompt")
+        if job.cancel.is_set():
+            raise E.Cancelled("cancelled at the prompt")
+        with self.lock:
+            job.state, job.prompt = "running", None
+            self._bump()
+        qa.arm(ST.CEILING_DBV, output=out_wiring)
+
+    def continue_job(self, jid: str, by: str = "") -> dict:
+        """The person at the bench did what the waiting job asked (only they can say so)."""
+        with self.lock:
+            job = self.jobs.get(jid)
+            if job is None:
+                raise ApiError(404, "no_such_job", f"No job {jid}.")
+            if job.state != "waiting":
+                raise ApiError(409, "not_waiting", f"Job {jid} isn't waiting for anything (it is {job.state}).")
+            self._log("job", f"Continued by {(by or 'the window')[:200]}: " + (job.prompt or {}).get("text", ""), job=job.id)
+            job.resume.set()
+            return job.public()
 
     def _analysis_differs(self, m: str, snap: dict) -> bool:
         return self._analysis_changed(m, snap, self.settings)
@@ -987,7 +1036,7 @@ class Controller:
             if page == "project":
                 page = "session"                            # the Project page (its old name stays in the API)
             if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal"):
-                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, project (or session), analyzer or signal")
+                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, zout, project (or session), analyzer or signal")
             if mode not in ("bench", "sequence"):
                 raise ApiError(400, "bad_mode", "mode is bench or sequence")
             if mode != self.view["mode"] and self.live is not None:
@@ -1136,7 +1185,7 @@ class Controller:
 
     def shutdown(self) -> None:
         with self.lock:
-            if self.job is not None and self.job.state == "running":
+            if self.job is not None and self.job.state in ("running", "waiting"):
                 self.job.cancel.set()
         if self.job is not None and self.job.thread is not None:
             self.job.thread.join(timeout=10)

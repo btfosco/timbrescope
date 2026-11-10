@@ -17,7 +17,8 @@ THEMES = {
     "dark": {"bg": "#171A20", "grid": "#23272F", "major": "#343A46", "text": "#E8EAEE", "muted": "#8B929F", "L": "#5AA8FF", "R": "#F2A541", "limit": "#A6ACB8", "fail": "#FF6B5D"},
 }
 VIEWS = {"thd": ("spectrum", "waveform"), "noise": ("spectrum", "waveform"), "fr": ("gain", "phase", "gd"),
-         "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain")}
+         "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
+         "zout": ("impedance", "df", "phase", "rx")}
 
 
 def default_view(m: str, settings: dict) -> str:
@@ -27,6 +28,8 @@ def default_view(m: str, settings: dict) -> str:
         return {"Gain": "gain", "Phase": "phase", "Group delay": "gd"}[settings["fr"]["view"]]
     if m == "tvf":
         return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics"}[settings["tvf"]["show"]]
+    if m == "zout":
+        return {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx"}[settings["zout"]["show"]]
     return {"THD+N": "thdn", "Output level": "output", "Gain": "gain"}[settings["tvl"]["show"]]
 
 
@@ -132,6 +135,29 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)"}[view]
+    elif m == "zout":
+        g = results["graph"]
+        f = g["f"]
+        for c in "RL":
+            d = g.get(c)
+            if not d:
+                continue
+            if view == "impedance":
+                ax.plot(f, d["mag"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
+            elif view == "df":
+                ax.plot(f, d["df"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
+            elif view == "phase":
+                ax.plot(f, d["phase"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
+            else:
+                ax.plot(f, d["r"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="R, OUT " + c)
+                ax.plot(f, d["x"], color=t[c], linestyle="dashed", linewidth=1, label="X, OUT " + c)
+        _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
+        if view in ("impedance", "df"):
+            ax.set_yscale("log")
+        ax.set_ylabel({"impedance": "Ω", "df": f"against {results['nominal']:g} Ω", "phase": "degrees", "rx": "Ω"}[view])
+        loads = " and ".join("open" if r <= 0 else f"{r:g} Ω" for r in results["loads"])
+        title = "Output impedance · " + {"impedance": "|Z|", "df": "damping factor", "phase": "phase of Z",
+                                         "rx": "R (solid) and X (dashed)"}[view] + f" · from {loads}"
     else:  # tvl
         steps = results["steps"]
         d = results.get("drive")

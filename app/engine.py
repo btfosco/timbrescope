@@ -55,6 +55,9 @@ class Ctx:
     settings: dict
     should_stop: Callable[[], bool] = lambda: False
     progress: Callable[[int, int, str], None] = lambda k, n, msg: None
+    # Ask the person at the bench to do something (swap a load) and wait for them: (text, details). The app's controller
+    # silences the outputs meanwhile; it raises Cancelled if they cancel. None: no person to ask.
+    pause: Optional[Callable[[str, dict], None]] = None
 
     def check(self) -> None:
         if self.should_stop():
@@ -1024,6 +1027,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
 # -- the table the app uses --------------------------------------------------------------------------------------------------
 ACQUIRE = {"thd": acquire_thd, "noise": acquire_noise, "fr": acquire_fr, "tvf": acquire_tvf, "tvl": acquire_tvl}
 ANALYSE = {"thd": analyse_thd, "noise": analyse_noise, "fr": analyse_fr, "tvf": analyse_tvf, "tvl": analyse_tvl}
+from . import zout as _zout  # noqa: E402  (it builds on the helpers above)
+ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
 
 
 def needs_tone(meas: str, settings: dict) -> bool:

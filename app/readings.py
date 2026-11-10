@@ -70,6 +70,14 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
         both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
+    elif m == "zout":
+        both("|Z| at 20 Hz", "z20", 4, "Ω"); both("|Z| at 1 kHz", "z1k", 4, "Ω"); both("|Z| at 20 kHz", "z20k", 4, "Ω")
+        both("Largest |Z|", "worst", 4, "Ω"); both("  at", "worstAt", 0, "Hz")
+        both(f"Damping factor at 1 kHz, against {r.get('nominal', 8):g} Ω", "df1k", 2); both("Lowest damping factor", "dfMin", 2)
+        both("Series R", "seriesR", 4, "Ω"); both("Series L", "seriesLuH", 1, "µH")
+        both("Level change at 1 kHz, second load", "change1k", 4, "dB")
+        if any((ch.get(c) or {}).get("watts2") is not None for c in "LR"):
+            both("Power into the second load, at most", "watts2", 3, "W")
     elif m == "tvl" and d:
         u = d["unit"]
         for pct in ("1", "3", "10"):
@@ -95,7 +103,8 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                            ("sample rate Hz", a.get("rate")),
                            ("FFT size", g.get("fft") or g.get("len")), ("window", g.get("win")),
                            ("band", g.get("band")), ("weighting", g.get("weight")),
-                           ("load ohms", r.get("loadOhms")), ("level", drive_line(r))):
+                           ("load ohms", r.get("loadOhms")), ("level", drive_line(r)),
+                           ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None)):
             if value not in (None, ""):
                 w.writerow([key, value])
         w.writerow([])
@@ -112,6 +121,16 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                     x = st[c] or {}
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),
                             x.get("thdn"), x.get("snr")]
+                w.writerow(row)
+        elif m == "zout":
+            g = r["graph"]
+            w.writerow(["frequency Hz"] + [f"{c} {k}" for c in "LR" for k in ("|Z| ohm", "phase deg", "R ohm", "X ohm",
+                                                                            "damping factor", "level change dB")])
+            for i, fq in enumerate(g["f"]):
+                row = [fq]
+                for c in "LR":
+                    d = g.get(c)
+                    row += [d[k][i] for k in ("mag", "phase", "r", "x", "df", "change")] if d else [""] * 6
                 w.writerow(row)
         elif m == "fr":
             g = r["graph"]

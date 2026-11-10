@@ -8,7 +8,8 @@ each measurement to someone who is new to it.
 Frequency response as a log sweep or stepped, Noise & hum, stepped frequency and level sweeps), Bench live mode,
 Sequence with limits and a PDF/CSV report, projects on disk, levels set at the device's output (volts, or watts into
 the load: a quiet probe reads the gain first, so "THD at 1 W into 8 Ω" and THD+N against watts work on an amplifier),
-and a documented local HTTP API that drives all of it
+output impedance and damping factor (two loads, with a pause for the swap), and a documented local HTTP API that
+drives all of it
 ([docs/api.md](docs/api.md)). On a balanced stereo loopback (10 Nov 2026, `captures/2026-11-10_app_api_hw`) it reads
 THD+N −107.5 / −107.4 dB at 1 kHz 0 dBV, level within 0.011 dB, flatness −0.004 / +0.015 dB from 20 Hz to 20 kHz, the
 analyzer's own noise −112.1 / −112.3 dBV: the same as the driver's scripts of 9 Nov, which agreed with QuantAsylum's

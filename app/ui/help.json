@@ -869,6 +869,76 @@
    "paras": [
     "The most the device put out across the sweep, per channel, and the gain the probe read before it began. A sweep that stopped at the ceiling or at its THD+N stop shows how far it got."
    ]
+  },
+  "zout": {
+   "title": "Output impedance",
+   "paras": [
+    "How stiff the device’s output is: its Thevenin impedance, the resistance (and, from an output transformer, the inductance) in series with an ideal source. It sets how much the level sags into a load, and, for a loudspeaker amplifier, how well it controls the cone: the damping factor.",
+    "The app plays the same tones into two loads, with a pause between them for you to swap the load, and works the impedance out from how much each tone’s level changes: Z = (V2 − V1) ÷ (V1/R1 − V2/R2), with the analyzer’s own input (100 kΩ unbalanced, 200 kΩ balanced) counted across each load. Both passes play the same level on the same input range, so the analyzer’s own gain cancels.",
+    "A valve amplifier reads about 0.5 to 3 Ω at its 8 Ω tap (a damping factor of 3 to 15), rising at the top of the band where the transformer’s leakage inductance shows; a cathode follower a few hundred ohms; a plain triode stage a few kΩ."
+   ]
+  },
+  "zout_loads": {
+   "title": "The two loads",
+   "paras": [
+    "The first load is the one named on the Project page: the hookup check confirms it before anything plays. The second is typed here. For a loudspeaker amplifier, 8 Ω then 4 Ω, or 8 Ω then 16 Ω; for a line stage, no load then 10 kΩ, say.",
+    "The further apart the loads, the bigger the change in level and the better the reading: an output impedance far below both loads changes the level by only hundredths of a dB.",
+    "The same drive into a smaller load takes more power: 8 Ω to 4 Ω roughly doubles it. Rate the second load for that.",
+    "After the second pass the second load is still connected, so the app withdraws the hookup confirmation: put the first load back and confirm again before anything else plays."
+   ]
+  },
+  "zout_open": {
+   "title": "A pass with no load",
+   "paras": [
+    "Measuring into the analyzer’s input alone gives the biggest change in level, so the most precise reading for a line stage or a preamp.",
+    "Never for a valve amplifier with an output transformer: unloaded, its plate swings can flash over the transformer and the valve sockets. It stays off unless you allow it here."
+   ]
+  },
+  "zout_df": {
+   "title": "Damping factor",
+   "paras": [
+    "The loudspeaker’s nominal impedance over the amplifier’s output impedance: 8 Ω ÷ 1 Ω is a damping factor of 8. Valve amplifiers without feedback sit around 2 to 5, with feedback 10 to 20; solid-state ones often over 100.",
+    "Above about 20 it hardly changes how a loudspeaker sounds: the speaker cable and the crossover’s own resistance then dominate."
+   ]
+  },
+  "zout_show": {
+   "title": "What the graph shows",
+   "paras": [
+    "Impedance: |Z| in ohms on a log scale. Damping factor: the nominal load over |Z|. Phase: positive is inductive (the transformer’s leakage inductance), negative capacitive. R and X: the resistance (solid) and reactance (dashed)."
+   ]
+  },
+  "zout_z": {
+   "title": "Output impedance readings",
+   "paras": [
+    "|Z| at 1 kHz, at the ends of the band, and the largest across the sweep, per channel. A valve amplifier’s usually rises at both ends: at the bottom from the coupling capacitors and the transformer’s primary inductance, at the top from its leakage inductance."
+   ]
+  },
+  "zout_rl": {
+   "title": "Series R and L",
+   "paras": [
+    "The output as a resistor in series with an inductor: R from the median of the resistance up to 2 kHz, L from the reactance across the whole sweep (X = 2πfL). Real outputs aren’t exactly this, but it summarises one in two numbers."
+   ]
+  },
+  "zout_change": {
+   "title": "Level change",
+   "paras": [
+    "How much the level moved when the load was swapped, at 1 kHz: the raw measurement everything else comes from. Hundredths of a dB mean the output impedance is far below the loads; under 0.01 dB the app warns that the load may never have been swapped.",
+    "Underneath, the most power the second pass put into the second load."
+   ]
+  },
+  "job_wait": {
+   "title": "A measurement waiting for you",
+   "paras": [
+    "Some measurements need a change at the bench part way: Output impedance needs the load swapped between its two passes. The outputs are silent and disarmed while it waits.",
+    "Do what the banner says, then click Done: continue. Cancel stops the measurement. Either way the hookup confirmation is withdrawn afterwards, because the bench no longer matches it."
+   ]
+  },
+  "plot_zout": {
+   "title": "The output impedance graph",
+   "paras": [
+    "One point per tone, per channel, from the level change between the two loads. Impedance and damping factor are on a log scale: a valve amplifier’s output often spans a decade across the band.",
+    "A curve that rises at the top is the output transformer’s leakage inductance (positive phase); one that rises at the bottom, its primary inductance or a coupling capacitor. A scattered, noisy curve means the level hardly changed between the loads: use loads further apart, or a higher level."
+   ]
   }
  },
  "guides": {

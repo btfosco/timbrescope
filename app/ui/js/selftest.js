@@ -95,7 +95,7 @@
   }
 
   async function pages() {
-    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl']) {
+    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'zout']) {
       await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
     }
   }
@@ -262,6 +262,34 @@
       await click('[data-set="thd.drive"][data-v="Generator"]');
       await until('back to the generator', () => QA.settings().thd.drive === 'Generator');
       return r.results.summary + ' · ' + M.xUnit + ' · generator ' + d.generatorDbv.toFixed(2) + ' dBV for ' + d.text;
+    });
+    await step('output impedance: the load swap waits for Continue, then the hookup lapses', async () => {
+      // The demo is a loopback, so nothing changes between the loads: the run warns that the load wasn't swapped.
+      await QA.set('session', 'dut', 'device');
+      await QA.set('session', 'device', 'Demo amplifier');
+      await QA.set('session', 'load', 8);
+      await nav('zout');
+      await type('input[data-set="zout.load2"]', '4');
+      await choose('select[data-set="zout.pts"]', '1');
+      await choose('select[data-set="zout.fft"]', 8192);
+      await until('settings', () => QA.settings().zout.load2 === 4 && QA.settings().zout.pts === '1' && QA.settings().zout.fft === 8192);
+      const runs0 = QA.S.server.session.runs;
+      await click('[data-act="run"]');
+      if ($('#sheet .dialog')) await confirmSheet();
+      await until('the wait banner', () => $('.banner.wait [data-act="job-continue"]'), 60000);
+      if (QA.S.server.analyzer.outputOn) throw new Error('an output played while waiting');
+      await click('.banner.wait [data-act="job-continue"]');
+      const j = await until('the job to finish', () => { const x = QA.S.server.job; return x && x.state !== 'running' && x.state !== 'waiting' ? x : null; }, 90000);
+      if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
+      await until('the run', () => QA.S.server.session.runs > runs0);
+      const r = await resultsFor('zout', j.runIds[0]);
+      await until('the impedance graph', () => QA.graph.model() && QA.graph.model().kind === 'zout');
+      for (const v of ['Damping factor', 'Phase', 'R and X', 'Impedance']) { await click(`[data-set="zout.show"][data-v="${v}"]`); await until(v, () => QA.settings().zout.show === v); }
+      if (QA.S.server.hookup.confirmed) throw new Error('the hookup should lapse after a load swap');
+      if (!r.results.checks.some((c) => /swapped/.test(c.text))) throw new Error('no warning about an unswapped load');
+      await QA.set('session', 'load', 0);
+      await QA.set('session', 'dut', 'none');
+      return r.results.summary.slice(0, 60);
     });
     await step('an overlay on the spectrum', async () => {
       await nav('thd');

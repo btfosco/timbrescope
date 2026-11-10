@@ -156,7 +156,7 @@
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
-    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : '';
+    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : '';  // (zout has its readings in tiles)
     if (show('steps', !!stepsHtml) && stepsHtml) QA.setHTML($('steps'), stepsHtml);
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
@@ -201,7 +201,7 @@
   QA.on('single', () => start('run'));
   QA.on('stop', async () => {
     const st = QA.S.server;
-    if (st.job && st.job.state === 'running') await call(() => QA.post('/api/v1/jobs/' + st.job.id + '/cancel', {}));
+    if (QA.jobActive(st.job)) await call(() => QA.post('/api/v1/jobs/' + st.job.id + '/cancel', {}));
     else if (st.live) await call(() => QA.post('/api/v1/live/stop', {}));
   });
   QA.on('keep', async () => { const r = await call(() => QA.post('/api/v1/live/keep', {})); if (r) QA.toast('Kept as ' + r.id + ' in the film strip.'); });
@@ -226,6 +226,8 @@
     go(sh.action, sh.meas);
   });
   QA.on('hookup-revoke', () => call(() => QA.post('/api/v1/hookup/revoke', {})));
+  // A job waiting for the person at the bench (a load swap): they say it's done.
+  QA.on('job-continue', async () => { const j = QA.S.server.job; if (j && j.state === 'waiting') await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', { by: 'the window' })); });
   QA.on('report', async (t) => {
     QA.toast('Making the report…', 20000);
     const body = { format: t.dataset.fmt || 'both' };

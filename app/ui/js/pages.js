@@ -27,6 +27,10 @@
     if (meas === 'noise') return 'nothing: the outputs stay off';
     if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop) + ' at ' + atLv(S.tvf.level) + ' ' + where;
+    if (meas === 'zout') {
+      const Z = S.zout, R1 = QA.loadOhms(), R2 = +Z.load2, ld = (r) => (r > 0 ? r + ' Ω' : 'no load');
+      return QA.stepPoints({ start: Z.start, stop: Z.stop, pts: Z.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(Z.start) + ' to ' + QA.hzShort(Z.stop) + ' at ' + atLv(Z.level) + ' ' + where + ', into ' + ld(R1) + ', then, after you swap it, into ' + ld(R2);
+    }
     if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + (dr ? (dr.err ? '—' : QA.outText(dr.lo, dr)) + ' up to ' + out(dr) : m(S.tvl.from, 1) + ' to ' + at(S.tvl.to)) + ', ' + where;
     if (S.thd.wave !== 'Sine') return 'nothing: listen only';
     if (dr) return QA.hz(S.thd.freq) + ' at ' + out(dr) + ' ' + where;
@@ -40,6 +44,7 @@
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'On' ? 2 * 32768 / rate + 2 * S.analyzer.settle : 0);
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.len / rate + 0.5;
+    if (meas === 'zout') return 2 * QA.stepTime(QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf').length, S.zout.fft, S.zout.dwell) + 3;
     const n = QA.stepPoints(S[meas], meas).length;
     return QA.stepTime(n, S[meas].fft, S[meas].dwell, S[meas].settle);
   };
@@ -47,7 +52,7 @@
   // -- the header ---------------------------------------------------------------------------------------------------------
   function bar() {
     const st = QA.S.server, a = st.analyzer, page = QA.page(), mode = QA.mode();
-    const job = st.job && st.job.state === 'running' ? st.job : null;
+    const job = QA.jobActive(st.job) ? st.job : null;
     const live = st.live;
     const conn = a.connected ? (a.demo ? ['warn', 'Demo', 'simulated QA403 · ' + (a.rate / 1000) + ' kHz'] : ['ok', 'QA403', (a.serial ? 'serial ' + a.serial + ' · ' : '') + (a.rate / 1000) + ' kHz']) : ['bad', 'Not connected', a.error ? 'see the Analyzer page' : 'click to connect'];
     const proj = st.project;
@@ -97,6 +102,7 @@
         }
         return ['Ready', 'plain'];
       }
+      if (job && job.state === 'waiting' && job.progress.measurement === id) return ['Waiting', 'live'];
       if (job && job.state === 'running' && job.progress.measurement === id) return ['Running', 'live'];
       if (st.live && st.live.measurement === id) return ['Live', 'live'];
       if (last && last.verdict !== null && last.verdict !== undefined && S.limits.on) return last.verdict ? ['Pass', 'ok'] : ['Fail', 'bad'];
@@ -105,7 +111,8 @@
     const tagCss = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' };
     const meas = (id, title, sub) => {
       const s = status(id);
-      return `<div class="nav-meas${page === id ? ' current' : ''}"><input type="checkbox" data-set="sequence.${id}" ${S.sequence[id] ? 'checked' : ''} aria-label="Include ${esc(title)} in the sequence" title="Include in the sequence">`
+      const seq = QA.SEQ.indexOf(id) >= 0;
+      return `<div class="nav-meas${page === id ? ' current' : ''}">${seq ? `<input type="checkbox" data-set="sequence.${id}" ${S.sequence[id] ? 'checked' : ''} aria-label="Include ${esc(title)} in the sequence" title="Include in the sequence">` : `<input type="checkbox" disabled aria-label="${esc(title)} runs on its own" title="Runs on its own: it stops for a load swap">`}`
         + `<button type="button" class="nav-item" data-act="nav" data-page="${id}" aria-current="${page === id}"><span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span>${s ? `<span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${s[0]}</span>` : ''}</button></div>`;
     };
     const later = (topic, title, sub) => `<div class="nav-meas"><input type="checkbox" disabled aria-label="${esc(title)}, later"><button type="button" class="nav-item" data-topic="${topic}" title="Planned: what it will do"><span class="grow"><b style="color: var(--text-3)">${esc(title)}<span class="later-tag">Later</span></b><small>${esc(sub)}</small></span></button></div>`;
@@ -124,7 +131,8 @@
       + `<div class="nav-head sub">Stepped sweeps${QA.infoBtn('stepped', 'About stepped sweeps')}</div>`
       + meas('tvf', 'Frequency sweep', nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
       + later('later_xt', 'Crosstalk sweep', 'One channel driven, the other read')
-      + `<div class="nav-head sub">Other tests</div>` + later('later_imd', 'Intermodulation', 'SMPTE, ITU-R (CCIF) and DIN') + later('later_more', 'More tests', 'Impedance, power, RLC …')
+      + `<div class="nav-head sub">Other tests</div>` + meas('zout', 'Output impedance', (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
+      + later('later_imd', 'Intermodulation', 'SMPTE, ITU-R (CCIF) and DIN') + later('later_more', 'More tests', 'Impedance via a resistor, RLC …')
       + `</div>`;
   }
 
@@ -149,6 +157,7 @@
     if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : 'log sweep') + ' at ' + lvText(res.level));
     if (page === 'tvf') parts.push(res.steps.length + ' tones at ' + lvText(res.level));
     if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
+    if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then '));
     if (res.inputRange !== undefined && res.inputRange !== null) parts.push('input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV');
     if (res.averages > 1) parts.push(res.averages + ' averages');
     if (run.live) parts.push('kept from live');
@@ -189,6 +198,9 @@
     }
     if (st.error && st.error !== QA.S.ui.dismissed && a.connected) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
     const job = st.job;
+    if (job && job.state === 'waiting' && job.prompt) {
+      out.push(`<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(QA.titles[job.progress.measurement] || 'The measurement')} is waiting for you.</b> ${esc(job.prompt.text)} The outputs are silent until then.</span><button type="button" class="primary" data-act="job-continue">Done: continue</button><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`);
+    }
     if (job && job.state === 'running') {
       const p = job.progress;
       const frac = p.of ? (p.index + (p.n ? Math.min(p.k, p.n) / p.n : 0)) / p.of : 0;

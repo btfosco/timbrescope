@@ -228,9 +228,14 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
 
 - `POST /api/v1/run` `{measurement}` → `202` with the job.
 - `POST /api/v1/sequence` `{measurements?: [...]}` → `202` with the job. Without a list it runs the ticked ones
-  (`settings.sequence`), in the order thd, fr, noise, tvf, tvl.
+  (`settings.sequence`), in the order thd, fr, noise, tvf, tvl. Output impedance (`zout`) can't be in a sequence
+  (`400 not_in_sequence`): it stops for a load swap.
 - `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes (default 120 s,
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
+- `POST /api/v1/jobs/{id}/continue` `{by}`: a job in state `waiting` carries on. Its `prompt` `{text, ...}` says what the
+  person at the bench must do first (swap a load); a script sends this **only after they have said they did it**, and
+  `by` records who and how. The outputs are silent and disarmed while a job waits; `wait` keeps waiting through it.
+  Afterwards (done, failed or cancelled) the hookup confirmation is withdrawn, because the bench no longer matches it.
 
 A job:
 
@@ -246,7 +251,8 @@ A job:
  "error": null}
 ```
 
-`state` is `running`, `done`, `cancelled` or `failed` (then `error` says why). One job runs at a time: starting
+`state` is `running`, `waiting` (for the person at the bench, with `prompt`), `done`, `cancelled` or `failed` (then
+`error` says why). One job runs at a time: starting
 another, connecting, or changing the rate while one runs gives `409 busy`. Each finished measurement becomes a run, is
 saved with the project (settings, results, verdict and the raw recordings) and goes on show.
 
@@ -320,6 +326,19 @@ phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side; null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
 and `worstTopThdn` over every step but the one that tripped a THD+N stop. `tvf` has `level`; `tvl` has `freq`.
+
+**Output impedance (`zout`)**: two passes of stepped tones (`zout.start` to `zout.stop`, `zout.pts`), the same
+generator level (or `drive`, set into the first load) on the same input range: first into the load named on the
+Project page (`session.load`), then, after a pause for the person to swap it, into `zout.load2` (0 is no load, allowed
+only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) without a device, with the same load twice,
+or with no load unless allowed. From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
+load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced). Results:
+`loads [R1, R2]`, `inputOhms`, `nominal` (`zout.nominal`, the damping factor's reference), `level`, `drive`,
+`inputRange`, per channel `z20`, `z1k`, `z20k`, `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor),
+`seriesR` (Ω) and `seriesLuH` (the best series R + L), `change1k` and `changeMin` (dB: the level change the
+reading comes from), `watts2` (the most power into the second load); and `graph {f, L, R}` with per channel `mag`,
+`phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.01 dB (the load was probably not swapped)
+and a change the wrong way (the loads swapped the other way round). No verdict.
 
 **Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
@@ -414,6 +433,9 @@ shown to a person.
 | 400 | `invalid_setting` | a setting's value is out of range, of the wrong type, or inconsistent (`group`, `key` say which) |
 | 400 | `above_ceiling` | the measurement would play above 0 dBV at the device |
 | 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs |
+| 400 | `zout_setup` | output impedance can't run as set: no device, the same load twice, or no load without `zout.openOk` |
+| 400 | `not_in_sequence` | output impedance stops for a load swap: it runs on its own, not in a sequence |
+| 409 | `not_waiting` | continue was sent to a job that isn't waiting |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_mode`, `bad_measurement`, `wrong_measurement`, `not_live`, `empty_sequence` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |
@@ -485,6 +507,21 @@ for w in ("Hann", "Blackman-Harris", "Flat top"):
    --out captures/<date>_<name>` runs every measurement through the API and writes `summary.txt`, `results.json` and
    PNGs to compare with the last capture (for example `captures/2026-11-10_app_api_hw`).
 4. `python -m app --smoke-hw` checks the window on the QA403 with the outputs off.
+
+### Output impedance, with the load swap
+
+```python
+c.set(session={"dut": "device", "device": "EL84 amp", "load": 8}, zout={"load2": 4, "pts": "ISO"})
+c.confirm_hookup(by="Brian, in chat: amp on the 8 ohm load, outputs to IN L and IN R")
+job = c.run("zout")
+while c.job(job["id"])["state"] == "running":
+    time.sleep(0.5)
+print(c.job(job["id"])["prompt"]["text"])        # tell the person; wait for them to say it's done
+c.continue_job(job["id"], by="Brian, in chat: 4 ohm load on")
+c.wait(job["id"])
+print(c.readings("zout")["rows"])
+# the hookup has lapsed: the 4 ohm load is still on. Put the 8 ohm back, and confirm again before anything else.
+```
 
 ### Leave the bench as you found it
 

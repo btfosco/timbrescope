@@ -26,11 +26,12 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
 WEIGHTS = ("None", "A", "C")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl")
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "zout")
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl")   # zout pauses for a load swap: it runs on its own
 DRIVES = ("Generator", "Output volts", "Output watts")
-DRIVEN = ("thd", "fr", "tvf", "tvl")      # the measurements whose level can be set at the device's output
+DRIVEN = ("thd", "fr", "tvf", "tvl", "zout")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
-          "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep"}
+          "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance"}
 
 
 class SettingsError(ValueError):
@@ -231,6 +232,20 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain"), "st_show"),
     },
+    "zout": {
+        "load2": N("run", 4.0, "Second load", 0.0, 1e6, "Ω", "zout_loads"),
+        "openOk": B("run", False, "Allow a pass with no load", "zout_open"),
+        "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
+        "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
+        "pts": E("run", "ISO", "Points", ("ISO3", "ISO", "1", "3", "6"), "points"),
+        "level": N("run", -20.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
+        **drive_fields(volts=1.0, watts=0.5),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
+        "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
+        "nominal": N("analysis", 8.0, "Damping factor against", 0.1, 1e6, "Ω", "zout_df"),
+        "show": E("view", "Impedance", "Graph shows", ("Impedance", "Damping factor", "Phase", "R and X"), "zout_show"),
+    },
     "limits": {
         "on": B("view", True, "Show limits", "limits"),
         "thd": N("view", -100.0, "THD+N at most", -200.0, 0.0, "dB", "limits"),
@@ -239,7 +254,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "tvf": N("view", -100.0, "Worst THD+N at most", -200.0, 0.0, "dB", "limits"),
         "tvl": N("view", -85.0, "THD+N at most, -20 to 0 dBV", -200.0, 0.0, "dB", "limits"),
     },
-    "sequence": {m: B("view", True, "Include " + TITLES[m], "seq") for m in MEASUREMENTS},
+    "sequence": {m: B("view", True, "Include " + TITLES[m], "seq") for m in SEQUENCED},
 }
 
 # What a measurement's run depends on besides its own group.
@@ -249,6 +264,7 @@ SHARED_RUN_KEYS = {
     "tvf": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "tvl": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "noise": [("path", "mode"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle")],
+    "zout": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
 }
 
 
@@ -331,7 +347,7 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
             raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
         raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
-    for g in ("fr", "tvf"):
+    for g in ("fr", "tvf", "zout"):
         if not s[g]["start"] < s[g]["stop"]:
             raise SettingsError(g, "stop", "'To' must be above 'From'")
         if s[g]["stop"] >= nyq * 0.98:

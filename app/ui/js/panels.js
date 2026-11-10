@@ -245,6 +245,36 @@
           R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? 'Noise reads ' + N.extGain + ' dB lower: the device’s equivalent input noise.' : 'Noise as the analyzer sees it.'),
           R.inp('noise', 'snrRef', 'SNR against', 'dBV', 'snrref', 'SNR is ' + m(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1))])];
     },
+    zout(c) {
+      const Z = S.zout, R1 = QA.loadOhms(), R2 = +Z.load2, dut = S.session.dut === 'device';
+      const zg = { start: Z.start, stop: Z.stop, pts: Z.pts, spacing: 'Log' };
+      const np = QA.stepPoints(zg, 'tvf').length, d = QA.drive('zout');
+      const lv = Z.level, lh = c.levelHint(lv);
+      const sig = d ? d.targetDbv : lv;
+      const ld = (r) => (r > 0 ? r + ' Ω' : 'no load (the analyzer’s input only)');
+      const open = R1 <= 0 || R2 <= 0;
+      // The same drive into the second load: roughly (R1 / R2) times the power into the first, the output's own
+      // impedance aside.
+      const v1 = isFinite(sig) ? Math.pow(10, sig / 20) : NaN;
+      const p2 = R2 > 0 && isFinite(v1) && d ? v1 * v1 / R2 : NaN;
+      const loads = [R.txt('First load', dut ? ld(R1) : 'Name the device first', dut ? 'var(--text)' : 'var(--danger)', 'zout_loads', 'Set on the Project page, with the device: the hookup check confirms it.'),
+        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? 'The same as the first: it must differ.' : (R2 > 0 ? (isFinite(p2) ? 'About ' + QA.wParts(p2).join(' ') + ' into it at this drive: rate it for twice that.' : 'Rate it for the power the drive puts into it.') : 'No load: the analyzer’s input only.') + (R1 > 0 && R2 > 0 && R2 < R1 ? ' A smaller load takes more power at the same drive.' : ''), R2 === R1 ? 'bad' : '', R2 === R1, (v) => (v > 0 ? String(v) : '0')),
+        R.seg('zout', 'openOk', 'A pass with no load', [{ v: false, label: 'Not allowed' }, { v: true, label: 'Allowed: line stages' }], 'zout_open',
+          Z.openOk ? 'Allowed: never with a valve amplifier’s output transformer, which can flash over unloaded.' : 'A load on both passes: the safe choice for amplifiers.', Z.openOk ? 'warn' : (open ? 'bad' : ''))];
+      const sweep = [R.inp('zout', 'start', 'From', 'Hz', 'fr_range'), R.inp('zout', 'stop', 'To', 'Hz', 'fr_range'),
+        R.sel('zout', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones in each pass.'),
+        ...c.driveRows('zout')].concat(d ? [] : [R.inp('zout', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1))]);
+      return [
+        panel('Loads', 'zout_loads', loads, [ld(R1).split(' (')[0] + ' → ' + ld(R2).split(' (')[0], 'var(--accent-weak)', 'var(--accent)']),
+        panel('Sweep', 'zout', sweep.concat(c.outRows(d ? NaN : lv)), ['≈ ' + QA.secs(QA.estimate('zout'))]),
+        panel('Each step', 'stepped', [c.rangeRow('zout', sig), c.dwellRow('zout'),
+          R.sel('zout', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(Z.fft)),
+          R.txt('Both passes', 'The same level, on the same input range: only the load changes', 'var(--text-2)', 'zout')]),
+        panel('Readings', 'zout_show', [R.inp('zout', 'nominal', 'Damping factor against', 'Ω', 'zout_df', 'Damping factor = ' + Z.nominal + ' Ω ÷ the output impedance: the speaker it drives.'),
+          R.sel('zout', 'show', 'Graph shows', ['Impedance', 'Damping factor', 'Phase', 'R and X'], 'zout_show',
+            { Impedance: '|Z| in ohms, log scale.', 'Damping factor': 'The nominal load over |Z|, log scale.', Phase: 'Z’s phase: positive is inductive, the output transformer’s leakage.', 'R and X': 'Resistance solid, reactance dashed.' }[Z.show])]),
+      ];
+    },
     tvf(c) { return stepped('tvf', c); },
     tvl(c) { return stepped('tvl', c); },
     session(c) {

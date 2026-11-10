@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 53 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 54 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -22,11 +22,12 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/hookup` | The hookup checks for the current wiring, and whether they're confirmed. |
 | POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
 | POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
-| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl}. Returns the job. |
+| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/zout}. Returns the job. |
 | POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job. |
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
 | POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
+| POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by}. Only once the person at the bench has done it. |
 | POST | `/api/v1/live/start` | Bench live mode: {measurement: thd/noise}. |
 | POST | `/api/v1/live/stop` | Stop live mode (the outputs go silent). |
 | GET | `/api/v1/live/latest` | The newest live result: ?after=SEQ (null when nothing newer). |
@@ -42,7 +43,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/runs/{runId}` | Delete a run and its recordings. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` | What the window shows: {page, mode}. |
-| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/project/analyzer/signal, mode?: bench/sequence}. |
+| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/zout/project/analyzer/signal, mode?: bench/sequence}. |
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
 | GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |
@@ -228,6 +229,25 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
 | `show` | Graph shows | "THD+N", "Output level", "Gain" | `"THD+N"` |  | view | always |
+
+### `zout`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `load2` | Second load | 0 … 1e+06 | `4.0` | Ω | run | always |
+| `openOk` | Allow a pass with no load | true, false | `false` |  | run | always |
+| `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
+| `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
+| `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
+| `level` | Level at the device | -120 … 0 | `-20.0` | dBV | run | drive == "Generator" |
+| `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
+| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
+| `outW` | Output power | 1e-05 … 1000 | `0.5` | W | run | drive == "Output watts" |
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
+| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
+| `nominal` | Damping factor against | 0.1 … 1e+06 | `8.0` | Ω | analysis | always |
+| `show` | Graph shows | "Impedance", "Damping factor", "Phase", "R and X" | `"Impedance"` |  | view | always |
 
 ### `limits`
 
