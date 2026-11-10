@@ -1,0 +1,202 @@
+"""Stepped sweeps: the generator steps through a list of frequencies or levels and every step is measured as a steady
+tone. Slower than a log sweep (chirp), but each point also gives THD, THD+N and SNR; a device gets time to settle at
+every step (output transformers, coupling capacitors, limiters); and a level sweep can stop before the device clips.
+The same idea as the APx500's stepped sweeps and QuantAsylum's AMP FR+, THD vs Frequency and THD vs Level tests.
+
+Levels are at the device, as everywhere in this package, and the caller arms the output after the hookup check; a
+sweep that would go above the ceiling is refused before anything plays."""
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass, field
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+from . import protocol as P
+from .errors import AboveCeiling, NotArmed
+from .measure import analyse_tone, window
+
+# The analyzer's own output-to-input delay, frames, by sample rate, removed from phase readings so a straight loopback
+# reads 0 degrees. 48 kHz: 46.30 frames, measured three times on 9 Nov 2026 (captures/2026-11-09_loopback_sweeps and
+# _balanced_stereo). Other rates aren't measured yet: phase reads None there unless the caller passes delay_frames.
+LOOPBACK_DELAY_FRAMES = {48000: 46.30}
+RANGE_HEADROOM_DB = 3.0          # auto-ranging keeps the expected level this far below the input range
+
+
+def points(start: float, stop: float, n: Optional[int] = None, per_octave: Optional[float] = None,
+           step: Optional[float] = None, spacing: str = "log") -> np.ndarray:
+    """A sweep's set points, start and stop included. Give n (total points); per_octave (log spacing, frequency); or
+    step (linear spacing, for example 2 dB in a level sweep)."""
+    if sum(v is not None for v in (n, per_octave, step)) != 1:
+        raise ValueError("give exactly one of n, per_octave or step")
+    if spacing not in ("log", "linear"):
+        raise ValueError("spacing is 'log' or 'linear'")
+    if per_octave is not None:
+        if spacing != "log" or start <= 0 or stop <= 0:
+            raise ValueError("points per octave needs log spacing and positive frequencies")
+        n = max(2, int(round(abs(math.log2(stop / start)) * per_octave)) + 1)
+    if step is not None:
+        if spacing != "linear" or step <= 0:
+            raise ValueError("a fixed step needs linear spacing and a positive step")
+        k = int(math.floor(abs(stop - start) / step + 1e-9))
+        v = start + np.sign(stop - start) * step * np.arange(k + 1)
+        return v if math.isclose(v[-1], stop) else np.append(v, stop)
+    if n < 2:
+        raise ValueError("a sweep needs at least two points")
+    if spacing == "log":
+        if start <= 0 or stop <= 0:
+            raise ValueError("log spacing needs positive start and stop")
+        return np.geomspace(start, stop, n)
+    return np.linspace(start, stop, n)
+
+
+def auto_range(expected_dbv: float, headroom_db: float = RANGE_HEADROOM_DB) -> int:
+    """The most sensitive input range that keeps `expected_dbv` headroom_db below full scale (+42 dBV at most)."""
+    for r in P.INPUT_RANGES_DBV:
+        if expected_dbv + headroom_db <= r:
+            return r
+    return P.INPUT_RANGES_DBV[-1]
+
+
+@dataclass
+class Reading:
+    level_dbv: float                 # RMS in the band, fundamental included
+    fundamental_dbv: float
+    gain_db: float                   # fundamental against the generator level at the device
+    phase_deg: Optional[float]       # against the generator, the analyzer's own delay removed; None if not known
+    thd_db: float
+    thdn_db: float
+    snr_db: float
+    harmonics_dbc: List[Tuple[int, float]] = field(default_factory=list)
+
+
+@dataclass
+class Step:
+    set_value: float                 # the frequency (Hz) or level (dBV) asked for
+    freq_hz: float                   # as played: bin-centred for the block
+    level_dbv: float                 # generator level at the device
+    input_range: int
+    output_range: Optional[int]
+    readings: Dict[str, Reading]     # by input, "L" and/or "R"
+    overloaded: bool = False
+    retried: bool = False            # an overload moved the input up a range and the step was measured again
+
+
+@dataclass
+class SweepResult:
+    variable: str                    # "frequency" or "level"
+    steps: List[Step]
+    stopped: Optional[str] = None    # why it ended early, if it did
+
+    def series(self, channel: str, name: str) -> np.ndarray:
+        """One reading across the steps, e.g. series("L", "thdn_db"); NaN where a value is missing."""
+        out = []
+        for s in self.steps:
+            r = s.readings.get(channel)
+            v = None if r is None else getattr(r, name)
+            out.append(np.nan if v is None else float(v))
+        return np.array(out)
+
+    @property
+    def x(self) -> np.ndarray:
+        return np.array([s.freq_hz if self.variable == "frequency" else s.level_dbv for s in self.steps])
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def phase_against_generator(x: np.ndarray, freq_hz: float, fs: int, block_start: int,
+                            delay_frames: Optional[float]) -> Optional[float]:
+    """Phase of the tone in x against the tone the generator played (a sine starting at frame 0 of the stream), with
+    the analyzer's own delay removed. Wrapped to -180..180 degrees."""
+    if delay_frames is None:
+        return None
+    w = window("hann", len(x))
+    k = np.arange(len(x))
+    rot = np.exp(-2j * np.pi * freq_hz * k / fs)
+    meas = np.sum(x * w * rot)
+    ref = np.sum(np.sin(2 * np.pi * freq_hz * (block_start + k) / fs) * w * rot)
+    deg = math.degrees(np.angle(meas / ref)) + 360.0 * freq_hz * delay_frames / fs
+    return (deg + 180.0) % 360.0 - 180.0
+
+
+def _check_plan(qa, levels: Iterable[float]) -> None:
+    if qa.ceiling_dbv is None:
+        raise NotArmed("arm the output after the hookup check before a sweep")
+    top = max(levels)
+    if top > qa.ceiling_dbv + 1e-9:
+        raise AboveCeiling(f"the sweep goes to {top:+.1f} dBV at the device, above the {qa.ceiling_dbv:+.1f} dBV "
+                           f"ceiling; nothing was played")
+
+
+def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: int, channels: str,
+           input_range, gain_guess_db: float, dwell_s: float, lo: float, hi: float, window_name: str,
+           weighting: str, delay_frames: Optional[float], stop_thdn_db: Optional[float]) -> SweepResult:
+    if channels not in ("L", "R", "LR"):
+        raise ValueError("channels is 'L', 'R' or 'LR'")
+    _check_plan(qa, [lvl for _, _, lvl in plan])
+    delay = LOOPBACK_DELAY_FRAMES.get(qa.sample_rate) if delay_frames is None else delay_frames
+    auto = input_range == "auto"
+    if not auto:
+        qa.set_input_range(int(input_range))
+    steps: List[Step] = []
+    stopped = None
+    expected = None
+    for set_value, freq, lvl in plan:
+        if auto:
+            want = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
+            r = auto_range(want)
+            if r != qa.input_range:
+                qa.set_input_range(r)
+        rec = qa.record(n, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
+        retried = False
+        while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+            qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
+            rec = qa.record(n, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
+            retried = True
+        readings = {}
+        for c in channels:
+            x = rec.left if c == "L" else rec.right
+            t = analyse_tone(x, rec.fs, rec.tone_hz, lo=lo, hi=hi, window_name=window_name, weighting=weighting)
+            readings[c] = Reading(t.level_dbv, t.fundamental_dbv, t.fundamental_dbv - lvl,
+                                  phase_against_generator(x, rec.tone_hz, rec.fs, rec.block_start, delay),
+                                  t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
+        steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
+                          readings, rec.overloaded, retried))
+        expected = max(r.level_dbv for r in readings.values())
+        if rec.overloaded:
+            stopped = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}"
+            break
+        if stop_thdn_db is not None:
+            worst = max(r.thdn_db for r in readings.values())
+            if worst > stop_thdn_db:
+                stopped = (f"THD+N reached {worst:.1f} dB ({100 * 10 ** (worst / 20):.2g} %), above the "
+                           f"{stop_thdn_db:.1f} dB stop limit, at step {len(steps)}")
+                break
+    return SweepResult(variable, steps, stopped)
+
+
+def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32768, channels: str = "L",
+                    input_range="auto", gain_guess_db: float = 0.0, dwell_s: float = 0.0, lo: float = 20.0,
+                    hi: float = 20000.0, window_name: str = "hann", weighting: str = "none",
+                    delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None) -> SweepResult:
+    """Step the generator through `freqs` at `level_dbv` (at the device) and measure each step: level, gain and phase
+    against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
+    from the step before (gain_guess_db for the first) and moves up a range and repeats a step that overloads."""
+    plan = [(f, f, level_dbv) for f in freqs]
+    return _sweep(qa, "frequency", plan, n=n, channels=channels, input_range=input_range,
+                  gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
+                  weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db)
+
+
+def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",
+                input_range="auto", gain_guess_db: float = 0.0, dwell_s: float = 0.0, lo: float = 20.0,
+                hi: float = 20000.0, window_name: str = "hann", weighting: str = "none",
+                delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None) -> SweepResult:
+    """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
+    step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping."""
+    plan = [(lvl, freq_hz, lvl) for lvl in levels]
+    return _sweep(qa, "level", plan, n=n, channels=channels, input_range=input_range,
+                  gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
+                  weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db)

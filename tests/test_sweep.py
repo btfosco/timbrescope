@@ -1,0 +1,92 @@
+import numpy as np
+import pytest
+
+from qa403 import QA403, AboveCeiling, NotArmed
+from qa403 import sweep as S
+from qa403.fake import FakeAnalyzer
+
+
+def armed(wiring=None, ceiling=0.0, **fake_kw):
+    fake = FakeAnalyzer(wiring=wiring or {"IN L": "OUT L", "IN R": "OUT R"}, **fake_kw)
+    qa = QA403(fake, settle_s=0.0, via6_s=0.0)
+    qa.connect()
+    qa.arm(ceiling)
+    return qa, fake
+
+
+def test_points():
+    assert S.points(20, 20000, per_octave=1).tolist() == pytest.approx(np.geomspace(20, 20000, 11).tolist())
+    assert len(S.points(20, 20000, n=31)) == 31
+    assert S.points(-40, 0, step=2, spacing="linear").tolist() == list(range(-40, 1, 2))
+    assert S.points(-40, -1, step=2, spacing="linear")[-1] == -1          # the stop point is always included
+    with pytest.raises(ValueError):
+        S.points(20, 20000, n=10, per_octave=3)
+
+
+def test_auto_range_keeps_headroom():
+    assert S.auto_range(-20) == 0
+    assert S.auto_range(-3.5) == 0
+    assert S.auto_range(-2.5) == 6
+    assert S.auto_range(50) == 42
+
+
+def test_frequency_sweep_of_a_loopback_reads_flat_gain_and_zero_phase():
+    qa, fake = armed()
+    freqs = S.points(20, 20000, per_octave=1)
+    res = S.frequency_sweep(qa, freqs, -6.0, channels="LR", delay_frames=fake.latency)
+    assert res.stopped is None and len(res.steps) == len(freqs)
+    for c in "LR":
+        assert np.nanmax(np.abs(res.series(c, "gain_db"))) < 0.01
+        assert np.nanmax(np.abs(res.series(c, "phase_deg"))) < 0.05
+        assert np.nanmax(np.abs(res.series(c, "level_dbv") + 6.0)) < 0.01     # 20 Hz included: no band-edge loss
+    assert {s.input_range for s in res.steps} == {0}                           # -6 dBV + 3 dB headroom: the 0 dBV range
+
+
+def test_phase_reads_the_analyzer_delay_when_it_is_not_removed():
+    qa, fake = armed()
+    res = S.frequency_sweep(qa, [1000.0], -6.0, delay_frames=0.0)
+    expect = -360 * res.steps[0].freq_hz * fake.latency / qa.sample_rate
+    assert res.steps[0].readings["L"].phase_deg == pytest.approx((expect + 180) % 360 - 180, abs=0.05)
+
+
+def test_dwell_plays_longer_and_still_reads_the_block():
+    qa, fake = armed()
+    a = S.frequency_sweep(qa, [1000.0], -10.0, delay_frames=fake.latency)
+    b = S.frequency_sweep(qa, [1000.0], -10.0, delay_frames=fake.latency, dwell_s=0.2)
+    assert b.steps[0].readings["L"].gain_db == pytest.approx(a.steps[0].readings["L"].gain_db, abs=0.005)
+    assert b.steps[0].readings["L"].phase_deg == pytest.approx(0.0, abs=0.05)
+
+
+def test_level_sweep_ranges_up_with_the_level():
+    qa, fake = armed()
+    res = S.level_sweep(qa, S.points(-40, 0, step=5, spacing="linear"), 1000.0)
+    assert res.stopped is None and len(res.steps) == 9
+    assert res.steps[0].input_range == 0 and res.steps[-1].input_range == 6     # 0 dBV + 3 dB headroom needs +6
+    assert np.nanmax(np.abs(res.series("L", "gain_db"))) < 0.01
+
+
+def test_level_sweep_stops_at_the_thdn_limit():
+    qa, fake = armed(distortion=(0.0, 0.05))         # third harmonic grows 2 dB per dB: -52 dB at -10 dBV, -42 at -5
+    res = S.level_sweep(qa, S.points(-40, 0, step=5, spacing="linear"), 1000.0, stop_thdn_db=-50.0)
+    assert len(res.steps) == 8 and res.steps[-1].level_dbv == -5.0
+    assert "stop limit" in res.stopped
+    assert res.series("L", "thdn_db")[-1] > -50 > res.series("L", "thdn_db")[-2]
+
+
+def test_an_overloading_step_is_measured_again_one_range_up():
+    qa, fake = armed(ceiling=3.0)
+    res = S.frequency_sweep(qa, [1000.0], 3.0, gain_guess_db=-20.0)    # the guess picks the 0 dBV range: +3 overloads
+    s = res.steps[0]
+    assert s.retried and s.input_range == 6 and not s.overloaded and res.stopped is None
+    assert s.readings["L"].gain_db == pytest.approx(0.0, abs=0.01)
+
+
+def test_sweeps_refuse_to_start_above_the_ceiling_or_unarmed():
+    qa, fake = armed(ceiling=-10.0)
+    streams = fake.streams
+    with pytest.raises(AboveCeiling):
+        S.level_sweep(qa, [-20, -10, -5], 1000.0)
+    assert fake.streams == streams                                            # nothing played
+    qa.disarm()
+    with pytest.raises(NotArmed):
+        S.frequency_sweep(qa, [1000.0], -20.0)

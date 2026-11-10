@@ -12,7 +12,7 @@ within 0.1 dB, noise floors within 0.4 dB. The plan and progress are in issue #1
 
 | Part | What it is |
 |---|---|
-| `qa403/` | Python package: the USB driver (registers, calibration, streaming), the safety layer (output ceiling, hookup confirmation, resting state) and the measurement engine (RMS, THD, THD+N, SNR, frequency response), checked against QuantAsylum's application |
+| `qa403/` | Python package: the USB driver (registers, calibration, streaming), the safety layer (output ceiling, hookup confirmation, resting state) and the measurement engine (RMS, THD, THD+N, SNR, frequency response, stepped frequency and level sweeps; all of QuantAsylum's windows, A and C weighting, power and synchronous averaging), checked against QuantAsylum's application |
 | `app/` | the Mac app: a native window with a web-technology interface and fast high-resolution plots, on top of the engine |
 | `mockup/` | clickable design mockup of the main window |
 | `docs/protocol.md` | everything known about the analyzer's USB interface, with sources |

@@ -47,6 +47,7 @@ class Recording:
     adc_peak_fraction: float
     output_wiring: Optional[str] = None   # "unbalanced" or "balanced" when a signal played
     input_wiring: str = "unbalanced"      # as the caller described it: the analyzer always reads IN+ minus IN-
+    block_start: int = 0                  # where the block starts in the played stream, in frames (for phase readings)
 
 
 class QA403:
@@ -224,27 +225,35 @@ class QA403:
         return self._play(n, bufs[0], bufs[1], tone_hz=None, tone_dbv=None, playing=playing, keep_all=keep_all)
 
     def record(self, n: int, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
-               channels: str = "L") -> Recording:
+               channels: str = "L", dwell_s: float = 0.0) -> Recording:
         """Record an n-frame block from both inputs, with the outputs silent or playing a tone on `channels`
-        ("L", "R" or "LR"). n is a multiple of 2048 frames (any power of two from 2048 up)."""
+        ("L", "R" or "LR"). n is a multiple of 2048 frames (any power of two from 2048 up). dwell_s plays the tone
+        that much longer before the block (rounded up to whole 2048-frame chunks), for a device that needs time to
+        settle at a new frequency or level."""
         self._need()
         fs = self.sample_rate
+        extra = 0
         if tone_hz is None:
             out_l = out_r = signals.silence(fs, n)
             freq = None
         else:
+            if dwell_s < 0:
+                raise ValueError("dwell_s can't be negative")
+            extra = -(-int(round(dwell_s * fs)) // P.CHUNK_FRAMES) * P.CHUNK_FRAMES
             if tone_dbv is None:
                 raise ValueError("a tone needs a level (tone_dbv)")
             if channels not in ("L", "R", "LR"):
                 raise ValueError("channels is 'L', 'R' or 'LR'")
-            wave, freq = signals.tone(tone_hz, tone_dbv, fs, n)
+            wave, freq = signals.tone(tone_hz, tone_dbv, fs, n, extra_lead=extra)
             silent = np.zeros_like(wave)
             out_l = wave if "L" in channels else silent
             out_r = wave if "R" in channels else silent
-        return self._play(n, out_l, out_r, tone_hz=freq, tone_dbv=tone_dbv, playing=tone_hz is not None)
+        return self._play(n, out_l, out_r, tone_hz=freq, tone_dbv=tone_dbv, playing=tone_hz is not None,
+                          skip=signals.lead_frames(fs) + extra)
 
     def _play(self, n: int, out_l: np.ndarray, out_r: np.ndarray, tone_hz: Optional[float],
-              tone_dbv: Optional[float], playing: bool, keep_all: bool = False) -> Recording:
+              tone_dbv: Optional[float], playing: bool, keep_all: bool = False,
+              skip: Optional[int] = None) -> Recording:
         if n < P.CHUNK_FRAMES or n % P.CHUNK_FRAMES:
             raise ValueError(f"block length {n} must be a multiple of {P.CHUNK_FRAMES} frames")
         fs = self.sample_rate
@@ -272,12 +281,14 @@ class QA403:
         raw_l, raw_r = P.deinterleave_in(data_in)
         peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
         adc_l_db, adc_r_db = cal.adc_db[self.input_range]
-        keep = slice(None) if keep_all else slice(lead, lead + n)
+        start = lead if skip is None else skip
+        keep = slice(None) if keep_all else slice(start, start + n)
         left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep]
         right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep]
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
-                         self.output_wiring if playing else None, self.input_wiring)
+                         self.output_wiring if playing else None, self.input_wiring,
+                         block_start=0 if keep_all else start)
 
     def _after_failed_tone(self) -> None:
         """Something went wrong while a tone played: disarm, and push a short silent block so the outputs end at zero
