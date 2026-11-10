@@ -1,0 +1,101 @@
+Project /private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/wave_projects/check.qa403
+
+48 kHz · Square 1000 Hz · rise 47.0 / 47.0 µs · overshoot 0.0 / 0.0 % · tilt 0.10 / 0.10 % · 7.7 s · input +0
+    Level, peak to peak                  1.9978 V       1.9959 V
+    Gain                                -0.002 dB      -0.011 dB
+    Rise time, 10-90 %                   47.05 µs       47.05 µs
+    Fall time                            47.05 µs       47.05 µs
+      the stimulus's own                 47.07 µs       47.07 µs
+    Overshoot                              0.04 %         0.04 %
+    Undershoot                             0.04 %         0.04 %
+    Ringing                                     —              —
+    Settling to 1 %                       42.9 µs        42.9 µs
+    Tilt                                  0.096 %        0.096 %
+      a low corner near                         —              —
+    Fastest slope                      0.043 V/µs     0.043 V/µs
+
+48 kHz · Square 50 Hz · rise 47.1 / 47.1 µs · overshoot 0.1 / 0.1 % · tilt 1.91 / 1.91 % · 14.7 s · input +6
+    Level, peak to peak                  1.9970 V       1.9952 V
+    Gain                                -0.004 dB      -0.012 dB
+    Rise time, 10-90 %                   47.12 µs       47.12 µs
+    Fall time                            47.12 µs       47.12 µs
+      the stimulus's own                 47.15 µs       47.15 µs
+    Overshoot                              0.08 %         0.08 %
+    Undershoot                             0.08 %         0.08 %
+    Ringing                                     —              —
+    Settling to 1 %                       42.9 µs        42.9 µs
+    Tilt                                  1.911 %        1.910 %
+      a low corner near                   0.31 Hz        0.31 Hz
+    Fastest slope                      0.043 V/µs     0.043 V/µs
+
+48 kHz · Square 2400 Hz · rise 46.9 / 46.9 µs · overshoot 0.0 / 0.0 % · tilt — / — % · 7.8 s · input +6
+    Level, peak to peak                  1.9923 V       1.9905 V
+    Gain                                -0.004 dB      -0.012 dB
+    Rise time, 10-90 %                   46.85 µs       46.85 µs
+    Fall time                            46.85 µs       46.85 µs
+      the stimulus's own                 46.87 µs       46.87 µs
+    Overshoot                              0.00 %         0.00 %
+    Undershoot                             0.00 %         0.00 %
+    Ringing                                     —              —
+    Settling to 1 %                       62.3 µs        62.3 µs
+    Tilt                                        —              —
+      a low corner near                         —              —
+    Fastest slope                      0.043 V/µs     0.043 V/µs
+
+48 kHz · Triangle 1000 Hz · linearity 0.01 / 0.01 % · 7.8 s · input +6
+    Level, peak to peak                  1.9992 V       1.9975 V
+    Gain                                -0.003 dB      -0.011 dB
+    Linearity error                       0.012 %        0.012 %
+    Rise against fall                      0.00 %         0.00 %
+    Flat at the peaks                       4.2 %          4.2 %
+    Fastest slope                     0.0043 V/µs    0.0043 V/µs
+
+192 kHz · Square 999 Hz · rise 11.9 / 11.9 µs · overshoot 0.0 / 0.0 % · tilt 0.12 / 0.12 % · 47.3 s · input +6
+    Level, peak to peak                  1.9973 V       1.9955 V
+    Gain                                -0.003 dB      -0.011 dB
+    Rise time, 10-90 %                   11.93 µs       11.93 µs
+    Fall time                            11.93 µs       11.93 µs
+      the stimulus's own                 11.77 µs       11.77 µs
+    Overshoot                              0.04 %         0.04 %
+    Undershoot                             0.04 %         0.04 %
+    Ringing                                     —              —
+    Settling to 1 %                       10.7 µs        10.7 µs
+    Tilt                                  0.123 %        0.123 %
+      a low corner near                         —              —
+    Fastest slope                      0.170 V/µs     0.170 V/µs
+
+192 kHz · Square 50 Hz · rise 11.9 / 11.9 µs · overshoot 0.1 / 0.1 % · tilt 1.92 / 1.92 % · 4.5 s · input +6
+    Level, peak to peak                  1.9968 V       1.9950 V
+    Gain                                -0.005 dB      -0.013 dB
+    Rise time, 10-90 %                   11.94 µs       11.94 µs
+    Fall time                            11.94 µs       11.94 µs
+      the stimulus's own                 11.79 µs       11.79 µs
+    Overshoot                              0.07 %         0.07 %
+    Undershoot                             0.07 %         0.07 %
+    Ringing                                     —              —
+    Settling to 1 %                       10.4 µs        10.4 µs
+    Tilt                                  1.924 %        1.923 %
+      a low corner near                   0.31 Hz        0.30 Hz
+    Fastest slope                      0.169 V/µs     0.169 V/µs
+
+192 kHz · Square 9601 Hz · rise 11.9 / 11.9 µs · overshoot 0.0 / 0.0 % · tilt — / — % · 2.8 s · input +0
+    Level, peak to peak                  1.9920 V       1.9901 V
+    Gain                                -0.005 dB      -0.013 dB
+    Rise time, 10-90 %                   11.87 µs       11.87 µs
+    Fall time                            11.87 µs       11.87 µs
+      the stimulus's own                 11.72 µs       11.72 µs
+    Overshoot                              0.00 %         0.00 %
+    Undershoot                             0.00 %         0.00 %
+    Ringing                                     —              —
+    Settling to 1 %                       15.6 µs        15.6 µs
+    Tilt                                        —              —
+      a low corner near                         —              —
+    Fastest slope                      0.170 V/µs     0.170 V/µs
+
+192 kHz · Triangle 999 Hz · linearity 0.01 / 0.01 % · 2.8 s · input +0
+    Level, peak to peak                  1.9990 V       1.9971 V
+    Gain                                -0.004 dB      -0.013 dB
+    Linearity error                       0.006 %        0.006 %
+    Rise against fall                      0.00 %         0.00 %
+    Flat at the peaks                       2.3 %          2.3 %
+    Fastest slope                     0.0041 V/µs    0.0041 V/µs

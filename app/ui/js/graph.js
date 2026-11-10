@@ -319,6 +319,45 @@
   };
   const ohmFmt = (z) => (z >= 1000 ? +(z / 1000).toPrecision(3) + 'k' : z >= 1 ? String(+z.toPrecision(3)) : +(z * 1000).toPrecision(3) + 'm');
 
+  // Square and triangle: one averaged period, or zoomed on an edge, the stimulus dashed (scaled to the output).
+  function sqModel(res, S) {
+    const g = res.graph, T = g.T;
+    const chans = ['L', 'R'].filter((c) => g[c]);
+    const edge = S.view !== 'One period' && g.edges ? g.edges[S.view === 'Rising edge' ? 'rise' : 'fall'] : null;
+    // One period (decimated), or an edge at full resolution (its stimulus already scaled to the output)
+    const src = edge ? Object.assign({ stim: edge.stim }, ...chans.map((c) => ({ [c]: edge[c] }))) : g;
+    const Mn = src.stim.length;
+    const span = edge ? edge.dtUs * Mn : T * 1e6;
+    const t0 = edge ? edge.t0Us : 0;
+    const scale = (edge ? span : T * 1e6) >= 5000 ? 1000 : 1, unit = scale === 1000 ? 'ms' : 'µs';
+    const a = 0, b = Mn;
+    const tOf = (i) => (t0 + i * (edge ? edge.dtUs : T * 1e6 / Mn)) / scale;
+    const ref = src.stim.slice();
+    if (chans.length && !edge) {
+      const ys = g[chans[0]], mx = (v) => Math.max.apply(null, v), mn = (v) => Math.min.apply(null, v);
+      const k = (mx(ref) - mn(ref)) > 0 ? (mx(ys) - mn(ys)) / (mx(ref) - mn(ref)) : 1;
+      for (let i = 0; i < ref.length; i++) ref[i] *= k;
+    }
+    const vals = [];
+    chans.forEach((c) => { if (src[c]) for (let i = a; i < b; i++) vals.push(src[c][i]); });
+    for (let i = a; i < b; i++) vals.push(ref[i]);
+    const M = { kind: 'sqwave', x: fitAxis([tOf(a), tOf(b - 1)], 1e-6), y: fitAxis(vals, 0.01, { fmt: sgFmt }), xUnit: unit, yUnit: 'V', series: [], markers: [] };
+    M.x = linAxis(tOf(a), tOf(b - 1), niceStep(tOf(b - 1) - tOf(a), 8));
+    const pts = (arr) => { const out = []; const step = Math.max(1, Math.floor((b - a) / 1200)); for (let i = a; i < b; i += step) out.push([tOf(i), arr[i]]); return out; };
+    M.series.push({ type: 'line', pts: pts(ref), color: '--text-3', width: 1, dash: [5, 4] });
+    chans.slice().reverse().forEach((c) => { if (chOn(c) && src[c]) M.series.push({ type: 'line', pts: pts(src[c]), color: chColor(c), width: 1.8 }); });
+    M.cursor = (t) => {
+      const x = M.x.inv(t), i = Math.max(a, Math.min(b - 1, Math.round((x * scale - t0) / (edge ? edge.dtUs : T * 1e6 / Mn))));
+      const parts = [{ t: m(tOf(i), scale === 1 ? 1 : 3) + ' ' + unit, head: true }];
+      chans.forEach((c) => { if (chOn(c) && src[c]) parts.push({ t: c + ' ' + sg(src[c][i], 4) + ' V', color: chColor(c) }); });
+      return { x: tOf(i), parts };
+    };
+    M.title = res.shape + ' wave, ' + (S.view === 'One period' ? 'one period' : S.view.toLowerCase());
+    M.hint = 'volts against time · averaged over ' + res.averages + ' block' + (res.averages === 1 ? '' : 's');
+    M.chip = 'Dashed: the stimulus, scaled to the output · ' + QA.hzShort(res.freq);
+    return M;
+  }
+
   function zoutModel(res, S) {
     const g = res.graph, f = g.f || [];
     const chans = ['L', 'R'].filter((c) => g[c]);
@@ -367,6 +406,7 @@
     if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
     if (page === 'fr') return frModel(res, S, ovs, page);
     if (page === 'zout') return zoutModel(res, S);
+    if (page === 'wave') return sqModel(res, S);
     return steppedModel(page, res, S, ovs);
   }
 
@@ -582,6 +622,7 @@
     if (page === 'thd' || page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay']);
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
+    else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else {
       const opts = page === 'tvf' ? ['THD+N', 'Level', 'Gain', 'Phase', 'SNR', 'Harmonics'] : ['THD+N', 'Output level', 'Gain'];
       views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(o === 'THD+N' ? 'THD+N and THD' : o)}</option>`).join('')}</select>`;
@@ -614,7 +655,7 @@
       const empty = document.getElementById('plotEmpty');
       const job = QA.S.server.job;
       const running = job && job.state === 'running' && job.measurements.indexOf(page) >= 0;
-      QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : running ? 'Measuring…' : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
+      QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…' : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
     },
     invalidate() { lastKey = null; },
     // The pointer: x in the plot as 0..1, or null outside.

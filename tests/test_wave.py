@@ -1,0 +1,98 @@
+"""Square and triangle waves: the band-limited stimulus, and the edge and ramp readings against devices whose answers
+are known (a first-order high-pass for tilt, an underdamped second-order low-pass for overshoot and ringing)."""
+import math
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from app import wave as W
+from qa403 import QA403
+from qa403.fake import FakeAnalyzer
+
+
+def period_through(shape, f, fs, n, H):
+    """One period of the stimulus through a device with response H(f), as the analysis sees it."""
+    k = int(round(f * n / fs))
+    A = W._harmonics(W.stimulus_block(shape, k, n, fs, 1.0), k)
+    hs = np.arange(1, len(A) + 1) * k * fs / n
+    y = W._period(A * H(hs))
+    return np.roll(y, W._roll_to_edge(y, shape)), 1 / (k * fs / n)
+
+
+def test_the_stimulus_is_clean():
+    fs, n = 192000, 65536
+    k = int(round(1000 * n / fs))
+    x = W.stimulus_block("Square", k, n, fs, 1.0)
+    assert np.abs(x).max() == pytest.approx(1.0)
+    y, T = period_through("Square", 1000, fs, n, lambda f: np.ones_like(f))
+    r = W.analyse_square(y, T)
+    assert r["overshootPct"] < 0.1 and r["riseUs"] == pytest.approx(0.34 / (W.EDGE_FRACTION * fs) * 1e6, rel=0.05)
+    assert abs(r["tiltPct"]) < 0.1 and r["lfCornerHz"] is None
+
+
+def test_tilt_reads_a_low_frequency_corner():
+    fl = 2.0                                              # a 2 Hz high-pass (a coupling capacitor) under a 50 Hz square
+    y, T = period_through("Square", 50, 48000, 131072, lambda f: 1j * f / (1j * f + fl))
+    r = W.analyse_square(y, T)
+    assert r["tiltPct"] == pytest.approx(100 * math.pi * fl / 50, rel=0.1)
+    assert r["lfCornerHz"] == pytest.approx(fl, rel=0.1)
+
+
+def test_overshoot_and_ringing_of_an_underdamped_stage():
+    # A resonance well inside the stimulus's band (it rolls off from 28.8 kHz at 192 kHz), lightly damped: the ideal
+    # step's overshoot, 37 %, less the little the stimulus's own roll-off takes off at 8 kHz.
+    f0, z = 8000.0, 0.3
+    H = lambda f: f0 ** 2 / (f0 ** 2 - f ** 2 + 2j * z * f0 * f)          # noqa: E731
+    y, T = period_through("Square", 500, 192000, 65536, H)
+    r = W.analyse_square(y, T)
+    expect = 100 * math.exp(-math.pi * z / math.sqrt(1 - z * z))
+    assert expect * 0.9 < r["overshootPct"] < expect * 1.02
+    assert r["ringKhz"] == pytest.approx(f0 * math.sqrt(1 - z * z) / 1000, rel=0.08)
+    assert r["settleUs"] > 50
+
+
+def test_a_slew_limited_triangle_and_a_clipped_one():
+    y, T = period_through("Triangle", 1000, 48000, 65536, lambda f: np.ones_like(f))
+    r = W.analyse_triangle(y, T)
+    assert r["linearityPct"] < 0.1 and abs(r["symmetryPct"]) < 0.1
+    clipped = np.clip(y, -0.8, 0.8)
+    r2 = W.analyse_triangle(clipped, T)
+    assert r2["flatPct"] > r["flatPct"] + 10
+
+
+@pytest.fixture
+def amp():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa
+
+
+def test_a_square_set_at_the_output_through_a_20_db_amp(amp):
+    s = ST.defaults()
+    s["wave"].update(shape="Square", freq=1000, drive="Output volts", outVpp=10.0, fft=32768, avg=2)
+    r = W.analyse(W.acquire(E.Ctx(amp, s)), s)
+    assert r["drive"]["generatorVpp"] == pytest.approx(1.0, rel=0.01)
+    for c in "LR":
+        assert r["channels"][c]["vpp"] == pytest.approx(10.0, rel=0.01)
+        assert r["channels"][c]["gainDb"] == pytest.approx(20.0, abs=0.05)
+        assert r["channels"][c]["overshootPct"] < 0.5
+    v = E.verdict("wave", r, {"wave": 10.0})
+    assert v["pass"] and v["metric"] == "Overshoot"
+
+
+def test_refusals(amp):
+    s = ST.defaults()
+    s["wave"].update(vpp=2.83)
+    assert E.peak_level("wave", s) == pytest.approx(0.0, abs=0.01)
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(s, {"wave": {"vpp": 3.0}})                       # above the ceiling, a peak
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(s, {"wave": {"freq": 5000}})                     # no 9th harmonic at 48 kHz
+    s["wave"].update(drive="Output volts", outVpp=40.0, freq=1000, fft=16384, avg=1)
+    with pytest.raises(E.MeasureError) as e:
+        W.acquire(E.Ctx(amp, s))                                           # 4 Vpp in: above the ceiling
+    assert "ceiling" in str(e.value)

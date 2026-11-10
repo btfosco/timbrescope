@@ -95,7 +95,7 @@
   }
 
   async function pages() {
-    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'zout']) {
+    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'zout', 'wave']) {
       await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
     }
   }
@@ -262,6 +262,20 @@
       await click('[data-set="thd.drive"][data-v="Generator"]');
       await until('back to the generator', () => QA.settings().thd.drive === 'Generator');
       return r.results.summary + ' · ' + M.xUnit + ' · generator ' + d.generatorDbv.toFixed(2) + ' dBV for ' + d.text;
+    });
+    await step('square and triangle: a period, the edges, the readings', async () => {
+      await nav('wave');
+      await choose('select[data-set="wave.fft"]', 16384);
+      await choose('select[data-set="wave.avg"]', 2);
+      await until('settings', () => QA.settings().wave.fft === 16384 && QA.settings().wave.avg === 2);
+      const r = await runOnce('wave');
+      if (!(r.results.channels.L.riseUs > 0) || r.results.channels.L.overshootPct > 1) throw new Error('square: ' + JSON.stringify(r.results.channels.L));
+      for (const v of ['Rising edge', 'Falling edge', 'One period']) { await click(`[data-set="wave.view"][data-v="${v}"]`); await until(v, () => QA.graph.model() && QA.graph.model().kind === 'sqwave' && QA.settings().wave.view === v); }
+      await click('[data-set="wave.shape"][data-v="Triangle"]');
+      const t = await runOnce('wave');
+      if (!(t.results.channels.L.linearityPct < 1)) throw new Error('triangle: ' + JSON.stringify(t.results.channels.L));
+      await click('[data-set="wave.shape"][data-v="Square"]');
+      return r.results.summary + ' · ' + t.results.summary;
     });
     await step('output impedance: the load swap waits for Continue, then the hookup lapses', async () => {
       // The demo is a loopback, so nothing changes between the loads: the run warns that the load wasn't swapped.

@@ -20,8 +20,8 @@ from qa403.measure import window
 from . import engine as E
 from .settings import wiring
 
-INPUT_OHMS = {"balanced": 200e3, "unbalanced": 100e3}
-SMALL_CHANGE_DB = 0.01           # a level change below this between the passes: the load was probably never swapped
+SMALL_CHANGE_DB = 0.003          # a level change below this between the passes: the load was probably never swapped
+MAX_ROOM_DB = 30.0               # the most room left on the input range for the second pass's rise
 
 
 def loads_of(s: dict):
@@ -64,6 +64,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     why = problem(s)
     if why:
         raise E.MeasureError(why)
+    if ctx.pause is None:
+        raise E.MeasureError("Output impedance stops for the person at the bench to swap the load: run it from the app.")
     chans = w["channels"]
     fs, n = qa.sample_rate, int(g["fft"])
     r1, r2 = loads_of(s)
@@ -71,12 +73,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if not pts:
         raise E.MeasureError("no frequencies between From and To")
     drive, gen, gain = E._drive_and_level(ctx, "zout", E.PROBE_HZ, chans)
-    if drive is None and g["range"] == "Auto":
-        # Set by the generator: read the level once at 1 kHz for the range (a device's gain is unknown).
+    if drive is None:
+        # Set by the generator: read the level once at 1 kHz, on +42 dBV, for the range and the power into load 2.
         E._set_range(ctx, 42)
         rec = qa.record(8192, tone_hz=E.PROBE_HZ, tone_dbv=gen, channels=chans)
         gain = max(E.M.dbv(float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in (rec.left, rec.right)) - gen
-    up = 6.0 if (r2 <= 0 or (r1 > 0 and r2 > r1)) else 0.0    # the second pass reads higher: room for it
+    # The second pass reads higher when its load is larger: at most by the ratio of the loads (an output impedance far
+    # above both), so leave that much room on the range both passes share.
+    rin = float(g["rin"])
+    up = min(MAX_ROOM_DB, max(0.0, 20 * math.log10(_par(r2, rin) / _par(r1, rin))))
     rng = SW.auto_range(gen + gain + up) if g["range"] == "Auto" else int(g["range"])
     E._set_range(ctx, rng)
     passes = []
@@ -120,7 +125,7 @@ def _par(r: float, rin: float) -> float:
 def analyse(raw: E.Raw, s: dict) -> dict:
     g, meta, fs = s["zout"], raw.meta, raw.fs
     played = meta.get("channels") or "LR"
-    rin = INPUT_OHMS.get(meta.get("in_wiring") or "balanced", 200e3)
+    rin = float(g.get("rin", 100e3))
     r1, r2 = float(meta["load1"]), float(meta["load2"])
     p1, p2 = _par(r1, rin), _par(r2, rin)
     nominal = float(g["nominal"])
@@ -155,7 +160,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         still[c] = bool(float(np.max(np.abs(change))) < SMALL_CHANGE_DB)
         if still[c]:
             checks.append({"level": "warn", "text": f"The {side} output's level changed by at most {np.max(np.abs(change)):.4f} dB "
-                                                    "between the passes: was the load swapped? The impedance reads as noise."})
+                                                    "between the passes: was the load swapped? If it was, the output impedance "
+                                                    "is too small to read with these loads (use loads further apart)."})
         elif (p2 < p1) == (float(np.median(change)) > 0):
             checks.append({"level": "bad", "text": f"The {side} output got {'louder' if p2 < p1 else 'quieter'} with the "
                                                    f"{'smaller' if p2 < p1 else 'larger'} load: the loads look swapped the "

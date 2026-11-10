@@ -150,6 +150,31 @@
           res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
       ];
     },
+    wave(res, S, v) {
+      const C = res ? res.channels : null, pl = played(res), sq = res ? res.shape === 'Square' : S.shape === 'Square';
+      const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {
+        const on = C && C[c] && pl.indexOf(c) >= 0;
+        const p = on ? fn(c) : [DASH, ''];
+        return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
+      });
+      const st = res ? res.stimulus : null;
+      const lvl = tile('Level, peak to peak', 'wave_level', lr((c) => QA.vParts(C[c].vpp), (c) => sg(C[c].gainDb, 2) + ' dB'), res ? 'Gain against the stimulus' : 'Run to measure');
+      if (!sq) {
+        return [lvl,
+          tile('Linearity', 'wave_lin', lr((c) => [m(C[c].linearityPct, 3), '%']), res ? 'The ramps’ largest bend from a straight line' : ''),
+          tile('Rise against fall', 'wave_lin', lr((c) => [sg(C[c].symmetryPct, 2), '%']), res ? 'Of the period: 0 is symmetrical' : ''),
+          tile('Flat at the peaks', 'wave_lin', lr((c) => [m(C[c].flatPct, 1), '%'], () => (st ? 'stimulus ' + m(st.flatPct, 1) + ' %' : '')), res ? 'More than the stimulus: clipping or slew limiting' : ''),
+          tile('Fastest slope', 'wave_slew', lr((c) => [m(C[c].slewVus, 4), 'V/µs'])),
+        ];
+      }
+      return [lvl,
+        tile('Rise time', 'wave_rise', lr((c) => [m(C[c].riseUs, 2), 'µs'], (c) => 'fall ' + m(C[c].fallUs, 2)), st ? 'The stimulus’s own: ' + m(st.riseUs, 1) + ' µs' : ''),
+        tile('Overshoot', 'wave_over', lr((c) => [m(C[c].overshootPct, 2), '%'], (c) => 'under ' + m(C[c].undershootPct, 2) + ' %', v), res ? 'Against the flat top’s own line' : '', { verdict: v }),
+        tile('Ringing', 'wave_ring', lr((c) => (C[c].ringKhz === null ? ['none', ''] : [m(C[c].ringKhz, 1), 'kHz']), (c) => (C[c].settleUs === null ? '' : 'settles ' + m(C[c].settleUs, 0) + ' µs')), res ? 'After the rising edge, to within 1 %' : ''),
+        tile('Tilt', 'wave_tilt', lr((c) => [m(C[c].tiltPct, 2), '%'], (c) => (C[c].lfCornerHz === null ? '' : 'corner ≈ ' + m(C[c].lfCornerHz, C[c].lfCornerHz < 10 ? 2 : 1) + ' Hz')), res ? 'The flat tops’ sag: the bass corner shows here' : ''),
+        tile('Fastest slope', 'wave_slew', lr((c) => [m(C[c].slewVus, 3), 'V/µs'])),
+      ];
+    },
     zout(res, S) {
       const C = res ? res.channels : null, pl = played(res);
       const ohm = (z) => (z === null || z === undefined ? [DASH, ''] : z >= 1000 ? [(z / 1000).toPrecision(4), 'kΩ'] : z >= 1 ? [z.toPrecision(4), 'Ω'] : [(z * 1000).toPrecision(4), 'mΩ']);
@@ -161,7 +186,7 @@
       const loads = res ? res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') : '';
       return [
         tile('Zout at 1 kHz', 'zout_z', lr((c) => ohm(C[c].z1k)), res ? 'From ' + loads : 'Run to measure'),
-        tile('At 20 Hz / 20 kHz', 'zout_z', lr((c) => { const a = ohm(C[c].z20), b = ohm(C[c].z20k); return a[1] === b[1] ? [(+a[0]).toPrecision(3) + ' / ' + (+b[0]).toPrecision(3), a[1]] : [a.join(' ') + ' / ' + b.join(' '), '']; })),
+        tile('At 20 Hz / 20 kHz', 'zout_z', lr((c) => { const a = ohm(C[c].z20), b = ohm(C[c].z20k); return a[1] && a[1] === b[1] ? [(+a[0]).toPrecision(3) + ' / ' + (+b[0]).toPrecision(3), a[1]] : [a.join(' ').trim() + ' / ' + b.join(' ').trim(), '']; })),
         tile('Largest', 'zout_z', lr((c) => ohm(C[c].worst), (c) => 'at ' + QA.hzShort(C[c].worstAt)), res ? 'Across the sweep' : ''),
         tile('Damping factor at 1 kHz', 'zout_df', lr((c) => [C[c].df1k === null ? DASH : m(C[c].df1k, C[c].df1k < 10 ? 2 : 1), ''], (c) => 'lowest ' + m(C[c].dfMin, 2)), res ? 'Against ' + res.nominal + ' Ω' : ''),
         tile('Series R and L', 'zout_rl', lr((c) => [ohm(C[c].seriesR).join(' '), ''], (c) => m(C[c].seriesLuH, 1) + ' µH'), res ? 'The best fit: R + j2πfL' : ''),

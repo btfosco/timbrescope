@@ -1,0 +1,340 @@
+"""Square and triangle waves: how a device handles edges and ramps, read off one averaged period.
+
+The stimulus is band-limited on purpose: its odd harmonics roll off as a Gaussian, -3 dB at EDGE_FRACTION of the
+sample rate, so its edges don't ring and any overshoot or ringing on the way back is the device's (and the analyzer's
+anti-alias filter's, which is why the stimulus's own rise time is reported beside the device's). The frequency is
+bin-centred, so the block holds a whole number of periods and repeats exactly: the device's periodic response is the
+set of harmonic bins of the recording, averaged over blocks and resynthesised as one period at fine resolution, which
+also removes everything that isn't locked to the generator (noise, hum).
+
+Square: rise and fall times (10-90 %), overshoot and undershoot against the flat top's own line, ringing (frequency
+and settling to 1 %), tilt (the flat top's sag over a half period: a low-frequency corner near tilt x f / pi), and the
+fastest slope (slew). Triangle: linearity of each ramp, rise against fall, and flat tops (clipping or slew limiting).
+Levels are peak-to-peak volts: the ceiling is a peak, 2.83 V peak to peak at 0 dBV."""
+from __future__ import annotations
+
+import math
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+
+from qa403 import signals
+from qa403 import sweep as SW
+
+from . import engine as E
+from .settings import CEILING_DBV, wiring
+
+EDGE_FRACTION = 0.15            # the stimulus's Gaussian roll-off: -3 dB at 0.15 x the sample rate
+MIN_HARMONIC = 9                # a square needs its 9th harmonic below 0.45 x the rate to look like one
+PERIOD_POINTS = 4096            # the period as the graph shows it
+OVERSAMPLE = 8                  # the period is read at 8 points per sample period (at least PERIOD_POINTS) ...
+MAX_POINTS = 1 << 17            # ... up to this many
+EDGE_POINTS = 1500              # an edge view's points
+TILT_MIN_HALF = 10              # tilt is read only when a half period is at least this many stimulus rise times
+CEILING_VPP = 2 * math.sqrt(2) * 10 ** (CEILING_DBV / 20)
+RING_FLOOR = 0.005              # ringing smaller than this fraction of the step isn't counted
+SETTLE = 0.01                   # settled: within 1 % of the step
+TILT_MEANINGFUL = 0.002         # a tilt under 0.2 % is the stimulus's own ripple: no low-frequency corner from it
+FLAT_EXCESS = 2.0               # a triangle's peaks flat for this many % of the period more than the stimulus's
+
+
+def max_freq(fs: int) -> float:
+    return 0.45 * fs / MIN_HARMONIC
+
+
+def _gauss(f: np.ndarray, fs: int) -> np.ndarray:
+    f3 = EDGE_FRACTION * fs
+    return np.exp(-(math.log(2) / 2) * (f / f3) ** 2)
+
+
+def stimulus_block(shape: str, k: int, n: int, fs: int, amp: float) -> np.ndarray:
+    """One n-frame block (k periods) of the band-limited square or triangle, `amp` volts peak; it repeats every n."""
+    spec = np.zeros(n // 2 + 1, dtype=complex)
+    f0 = k * fs / n
+    for h in range(1, (n // 2) // k + 1, 2):
+        if h * f0 >= 0.49 * fs:
+            break
+        a = 4 / (math.pi * h) if shape == "Square" else 8 / (math.pi ** 2 * h * h) * (-1) ** ((h - 1) // 2)
+        spec[h * k] = -1j * a * amp * n / 2 * _gauss(np.array(h * f0), fs)
+    x = np.fft.irfft(spec, n)
+    peak = float(np.abs(x).max())
+    return x * (amp / peak) if peak > 0 else x                      # exactly `amp` peak, whatever the rounding
+
+
+def _harmonics(x: np.ndarray, k: int) -> np.ndarray:
+    """The complex amplitudes (volts peak) of every harmonic of the block's k-period tone, h = 1, 2 ..."""
+    n = len(x)
+    X = np.fft.rfft(x - x.mean())
+    hs = np.arange(1, (n // 2) // k + 1)
+    return X[hs * k] * 2 / n
+
+
+def _period(A: np.ndarray, points: int = PERIOD_POINTS) -> np.ndarray:
+    """One period from its harmonics, at `points` points."""
+    spec = np.zeros(points // 2 + 1, dtype=complex)
+    m = min(len(A), points // 2 - 1)
+    spec[1:m + 1] = A[:m] * points / 2                # a cos(2 pi h t / T + phi) <- A_h = a e^(i phi)
+    return np.fft.irfft(spec, points)
+
+
+def _cross(y: np.ndarray, level: float, start: int, step: int) -> Optional[float]:
+    """Where y crosses `level`, walking from `start` by `step` (+1 or -1), as a fractional index; None if it doesn't
+    within a half period."""
+    n = len(y)
+    i = start + step * np.arange(n // 2 + 1)
+    v = y[i % n] - level
+    hit = np.flatnonzero(v[:-1] * v[1:] <= 0)
+    for j in hit:
+        a, b = v[j], v[j + 1]
+        if a != b:
+            return float(i[j] + step * (-a) / (b - a))
+    return None
+
+
+def _edge_time(y, lo, hi, centre, rising) -> Optional[float]:
+    """10-90 % time of the edge through `centre` (an index), in samples."""
+    amp = hi - lo
+    a = _cross(y, lo + (0.1 if rising else 0.9) * amp, int(centre), -1)
+    b = _cross(y, lo + (0.9 if rising else 0.1) * amp, int(centre), +1)
+    if a is None or b is None:
+        return None
+    return b - a
+
+
+def analyse_square(y: np.ndarray, T: float) -> dict:
+    """Metrics of one period y (rolled so its rising edge is at an eighth of the way in), T seconds long."""
+    M = len(y)
+    dt = T / M
+    e1, e2 = M // 8, M // 8 + M // 2                   # the rising and falling edges
+    half = M // 2
+    hi_seg = np.arange(e1 + int(0.3 * half), e1 + int(0.9 * half))
+    lo_seg = np.arange(e2 + int(0.3 * half), e2 + int(0.9 * half)) % M
+    t = np.arange(M)
+    p_hi = np.polyfit(t[hi_seg], y[hi_seg], 1)
+    lo_t = np.where(lo_seg < e1, lo_seg + M, lo_seg)
+    p_lo = np.polyfit(lo_t, y[lo_seg], 1)
+    top, bottom = np.polyval(p_hi, e1 + half / 2), np.polyval(p_lo, e2 + half / 2)
+    amp = top - bottom
+    out = {"vpp": float(amp)}
+    if not amp > 0:
+        return out
+    rise = _edge_time(y, bottom, top, e1, True)
+    fall = _edge_time(y, bottom, top, e2, False)
+    # Overshoot: the peak just after each edge against the flat top's own line there (so tilt doesn't count).
+    first = np.arange(e1, e1 + int(0.3 * half))
+    dev_hi = y[first] - np.polyval(p_hi, first)
+    k = int(np.argmax(dev_hi))
+    over = max(0.0, float(dev_hi[k]) / amp)
+    first_lo = np.arange(e2, e2 + int(0.3 * half)) % M
+    dev_lo = np.polyval(p_lo, np.where(first_lo < e1, first_lo + M, first_lo)) - y[first_lo]
+    under = max(0.0, float(dev_lo.max()) / amp)
+    # Ringing: extrema of the deviation after the overshoot's peak, while they stay above the floor.
+    ring_hz, settle = None, None
+    d = dev_hi[k:]
+    ext = [i for i in range(1, len(d) - 1) if (d[i] - d[i - 1]) * (d[i + 1] - d[i]) < 0 and abs(d[i]) > RING_FLOOR * amp]
+    if len(ext) >= 2:
+        ring_hz = 1.0 / (2 * float(np.mean(np.diff(ext))) * dt)
+    mid = _cross(y, bottom + amp / 2, e1 - half // 4, +1)
+    big = np.flatnonzero(np.abs(y[first] - np.polyval(p_hi, first)) > SETTLE * amp)
+    if mid is not None and big.size:
+        settle = max(0.0, (first[big[-1]] - mid) * dt)
+    # Tilt, as on a scope: each flat top's sag over its half period against its height above the middle (half the
+    # step), positive when it droops. A first-order low corner fL tilts it by about pi fL / f.
+    tilt = (-(p_hi[0] * half) + p_lo[0] * half) / amp
+    slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / dt
+    return {"vpp": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
+            "overshootPct": 100 * over, "undershootPct": 100 * under, "ringKhz": None if ring_hz is None else ring_hz / 1000,
+            "settleUs": None if settle is None else settle * 1e6, "tiltPct": 100 * tilt,
+            "lfCornerHz": abs(tilt) / (math.pi * T) if T > 0 and abs(tilt) >= TILT_MEANINGFUL else None, "slewVus": slew / 1e6}
+
+
+def analyse_triangle(y: np.ndarray, T: float) -> dict:
+    M = len(y)
+    i_lo, i_hi = int(np.argmin(y)), int(np.argmax(y))
+    top, bottom = float(y[i_hi]), float(y[i_lo])
+    amp = top - bottom
+    if not amp > 0:
+        return {"vpp": float(amp)}
+    up = (i_hi - i_lo) % M
+    down = M - up
+
+    def ramp_error(a, length):
+        idx = (a + np.arange(int(0.1 * length), int(0.9 * length))) % M
+        tt = np.arange(len(idx))
+        p = np.polyfit(tt, y[idx], 1)
+        return float(np.max(np.abs(y[idx] - np.polyval(p, tt)))) / amp
+    lin = max(ramp_error(i_lo, up), ramp_error(i_hi, down))
+    flat = float(np.mean((y > top - 0.005 * amp) | (y < bottom + 0.005 * amp)))
+    slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / (T / M)
+    return {"vpp": amp, "linearityPct": 100 * lin, "symmetryPct": 100 * (up - down) / M, "flatPct": 100 * flat,
+            "slewVus": slew / 1e6}
+
+
+def _points(T: float, fs: int) -> int:
+    want = max(PERIOD_POINTS, int(OVERSAMPLE * T * fs))
+    return min(MAX_POINTS, 1 << int(math.ceil(math.log2(want))))
+
+
+def _decimate(y: np.ndarray, points: int) -> np.ndarray:
+    return y[:: max(1, len(y) // points)][:points]
+
+
+def _edge_window(y: np.ndarray, centre: int, T: float, rise_s: Optional[float]) -> Tuple[int, int]:
+    """The samples around an edge worth showing: a few rise times before it, enough after for ringing to die out."""
+    M = len(y)
+    r = rise_s or T / 50
+    before = min(T / 8, max(5 * r, 50e-6))
+    after = min(3 * T / 8, max(40 * r, 400e-6))
+    return int(centre - before / T * M), int(centre + after / T * M)
+
+
+def _edge(y: np.ndarray, stim: np.ndarray, a: int, b: int, T: float) -> dict:
+    M = len(y)
+    idx = np.arange(a, b) % M
+    step = max(1, len(idx) // EDGE_POINTS)
+    idx = idx[::step]
+    dt = T / M * step
+    return {"t0Us": a * T / M * 1e6, "dtUs": dt * 1e6, "y": [E.num(v, 6) for v in y[idx]], "stim": [E.num(v, 6) for v in stim[idx]]}
+
+
+def _roll_to_edge(y: np.ndarray, shape: str) -> int:
+    """How far to roll y so the rising edge (square) or the minimum (triangle) sits an eighth of the way in."""
+    M = len(y)
+    if shape == "Triangle":
+        return M // 8 - int(np.argmin(y))
+    mid = (y.max() + y.min()) / 2
+    s = np.sign(y - mid)
+    ups = np.flatnonzero((s[:-1] < 0) & (s[1:] >= 0))
+    i = int(ups[0]) if ups.size else 0
+    return M // 8 - i
+
+
+def acquire(ctx: E.Ctx) -> E.Raw:
+    s, qa = ctx.settings, ctx.qa
+    g, w = s["wave"], wiring(s["path"])
+    fs, n, avg = qa.sample_rate, int(g["fft"]), int(g["avg"])
+    chans = w["channels"]
+    if float(g["freq"]) > max_freq(fs) * 1.0001:
+        raise E.MeasureError(f"At {fs // 1000} kHz a {g['shape'].lower()} wave goes up to {max_freq(fs):.0f} Hz: it needs its "
+                             f"{MIN_HARMONIC}th harmonic under {0.45 * fs / 1000:g} kHz. Choose a lower frequency or a higher rate.")
+    f = signals.bin_centred(float(g["freq"]), fs, n)
+    k = int(round(f * n / fs))
+    drive, gain = None, None
+    if g.get("drive", "Generator") == "Output volts":
+        target = float(g["outVpp"])
+        tdbv = 20 * math.log10(target / (2 * math.sqrt(2)))            # the sine with the same peak
+        if target / 2 > E.INPUT_PEAK_LIMIT_V:
+            raise E.MeasureError(f"{target:g} V peak to peak is {target / 2:g} V peak at the inputs, above the "
+                                 f"{E.INPUT_PEAK_LIMIT_V:g} V this app drives to. Nothing was played.")
+        pr = E.probe_gain(ctx, tdbv, f, chans)
+        gain = max(pr["gainDb"].values())
+        vpp = target / 10 ** (gain / 20)
+        drive = dict(pr, by="Output volts", unit="Vpp", target=target, targetDbv=round(tdbv, 4), generatorVpp=round(vpp, 6),
+                     text=f"{target:g} V peak to peak")
+    else:
+        vpp = float(g["vpp"])
+    if vpp > CEILING_VPP * (1 + 1e-9):
+        raise E.MeasureError(f"{vpp:.3f} V peak to peak at the device is above the {CEILING_VPP:.2f} V the {CEILING_DBV:+.1f} dBV "
+                             "ceiling allows (it is a peak). " + ("Only the probe played." if drive else "Nothing was played."))
+    block = stimulus_block(g["shape"], k, n, fs, vpp / 2)
+    lead = signals.lead_frames(fs)
+    total = 2 * lead + avg * n
+    full = block[(np.arange(total) - lead) % n]
+    if g["range"] == "Auto":
+        if gain is not None:
+            expect = 20 * math.log10(vpp / 2 * 10 ** (gain / 20) / math.sqrt(2))
+        else:
+            E._set_range(ctx, 42)
+            ctx.progress(0, 2, "Setting the input range")
+            short = block[(np.arange(2 * lead + n) - lead) % n]
+            rec = qa.record_waveform(n, left=short if "L" in chans else None, right=short if "R" in chans else None)
+            peak = max(float(np.abs(rec.left - rec.left.mean()).max()), float(np.abs(rec.right - rec.right.mean()).max()))
+            expect = 20 * math.log10(max(peak, 1e-6) / math.sqrt(2))
+        rng = SW.auto_range(expect)
+    else:
+        rng = int(g["range"])
+    while True:
+        E._set_range(ctx, rng)
+        ctx.check()
+        ctx.progress(1, 2, f"{g['shape']} at {f:g} Hz, {vpp:.3g} V peak to peak")
+        rec = qa.record_waveform(avg * n, left=full if "L" in chans else None, right=full if "R" in chans else None)
+        if not (rec.overloaded and g["range"] == "Auto" and rng < 42):
+            break
+        rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
+    arrays = {"L": rec.left.astype(np.float32).reshape(avg, n), "R": rec.right.astype(np.float32).reshape(avg, n),
+              "stim": block.astype(np.float32)}
+    return E.Raw("wave", fs, arrays, {"shape": g["shape"], "f": f, "k": k, "vpp": vpp, "channels": chans, "drive": drive,
+                                      "input_range": qa.input_range, "overloaded": rec.overloaded, "out_wiring": w["out"],
+                                      "in_wiring": w["in"], "load_ohms": E.load_ohms(s)})
+
+
+def analyse(raw: E.Raw, s: dict) -> dict:
+    meta, fs = raw.meta, raw.fs
+    shape, f, k = meta["shape"], float(meta["f"]), int(meta["k"])
+    T = 1.0 / f
+    played = meta.get("channels") or "LR"
+    M = _points(T, fs)
+    stim = _period(_harmonics(raw.arrays["stim"].astype(float), k), M)
+    stim = np.roll(stim, _roll_to_edge(stim, shape))
+    ana = analyse_square if shape == "Square" else analyse_triangle
+    ref = ana(stim, T)
+    rise_s = (ref.get("riseUs") or 0) * 1e-6 or None
+    tilt_ok = shape == "Square" and rise_s is not None and T / 2 >= TILT_MIN_HALF * rise_s
+    chans: Dict[str, Optional[dict]] = {}
+    graph = {"T": T, "points": PERIOD_POINTS, "stim": [E.num(v, 6) for v in _decimate(stim, PERIOD_POINTS)], "edges": {}}
+    windows = {"rise": _edge_window(stim, M // 8, T, rise_s), "fall": _edge_window(stim, M // 8 + M // 2, T, rise_s)}
+    for c in "LR":
+        if c not in played:
+            chans[c] = None
+            continue
+        A = np.mean([_harmonics(b.astype(float), k) for b in raw.arrays[c]], axis=0)
+        y = _period(A, M)
+        y = np.roll(y, _roll_to_edge(y, shape))
+        r = ana(y, T)
+        r["gainDb"] = 20 * math.log10(r["vpp"] / ref["vpp"]) if r.get("vpp", 0) > 0 and ref.get("vpp", 0) > 0 else None
+        if shape == "Square":
+            # The device's own tilt: what the stimulus's shape alone reads is taken off; with too short a flat top to
+            # tell a sag from the edges, none.
+            if tilt_ok and r.get("tiltPct") is not None:
+                r["tiltPct"] -= ref.get("tiltPct") or 0.0
+                r["lfCornerHz"] = abs(r["tiltPct"]) / 100 / (math.pi * T) if abs(r["tiltPct"]) / 100 >= TILT_MEANINGFUL else None
+            else:
+                r["tiltPct"], r["lfCornerHz"] = None, None
+        chans[c] = {key: (E.num(v, 5) if isinstance(v, float) else v) for key, v in r.items()}
+        graph[c] = [E.num(v, 6) for v in _decimate(y, PERIOD_POINTS)]
+        for name, (a, b) in windows.items():
+            e = _edge(y, stim * (r["vpp"] / ref["vpp"] if ref.get("vpp") else 1.0), a, b, T)
+            graph["edges"].setdefault(name, {"t0Us": e["t0Us"], "dtUs": e["dtUs"], "stim": e["stim"]})[c] = e["y"]
+    checks = []
+    if meta.get("overloaded"):
+        checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    if shape == "Square" and ref.get("riseUs"):
+        checks.append({"level": "ok", "text": f"The stimulus's own edges rise in {ref['riseUs']:.1f} µs at {fs // 1000} kHz: the "
+                                              "device can't read faster than that." + (" 192 kHz gives edges four times faster."
+                                                                                       if fs < 192000 else "")})
+    if shape == "Triangle":
+        for c in played:
+            extra = (chans[c].get("flatPct") or 0) - (ref.get("flatPct") or 0) if chans.get(c) else 0
+            if extra > FLAT_EXCESS:
+                checks.append({"level": "warn", "text": f"The {'left' if c == 'L' else 'right'} output's peaks are flat for "
+                                                        f"{extra:.0f} % more of the period than the stimulus's: clipping or "
+                                                        "slew limiting."})
+    on = [c for c in played if chans.get(c)]
+    if shape == "Square":
+        summary = (f"Square {f:.0f} Hz · rise " + " / ".join(_fmt(chans[c].get("riseUs"), 1) for c in on) + " µs · overshoot "
+                   + " / ".join(_fmt(chans[c].get("overshootPct"), 1) for c in on) + " % · tilt "
+                   + " / ".join(_fmt(chans[c].get("tiltPct"), 2) for c in on) + " %")
+    else:
+        summary = (f"Triangle {f:.0f} Hz · linearity " + " / ".join(_fmt(chans[c].get("linearityPct"), 2) for c in on) + " %")
+    return {"meas": "wave", "fs": fs, "shape": shape, "freq": f, "vpp": meta["vpp"], "channelsPlayed": played,
+            "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None, "inputRange": meta.get("input_range"),
+            "overloaded": meta.get("overloaded"), "averages": int(raw.arrays["L"].shape[0]),
+            "stimulus": {key: (E.num(v, 5) if isinstance(v, float) else v) for key, v in ref.items()},
+            "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+
+
+def _fmt(v, dp):
+    if v is None:
+        return "—"
+    t = f"{v:.{dp}f}"
+    return t[1:] if t.startswith("-") and float(t) == 0 else t

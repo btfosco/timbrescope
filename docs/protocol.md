@@ -117,6 +117,12 @@ There is no mode to set: the hardware is differential on both sides. Sources: **
   leaving +24 … +42 dBV on their QA403. Checked here with a tone playing from the moment of the range write
   (`scripts/settling_checks.py attenuator`, `captures/2026-11-10_settling_checks`): 42 → 6, 42 → 0 via +6, 30 → 18
   and 12 → 6 all read within 0.1 dB of the final level from the first 50 ms window on [T]. No extra wait is needed.
+- **A low corner near 0.3 Hz, and edges of 12 µs:** on the balanced loopback a 50 Hz square sags 1.91 % over each
+  flat top at 48 and 192 kHz alike (`scripts/wave_check.py`, `captures/2026-11-10_wave_hw`): a first-order corner at
+  0.31 Hz somewhere in the outputs or inputs, not DC coupling end to end. A device's tilt at 50 Hz reads on top of it.
+  Edges: the app's band-limited square (Gaussian, −3 dB at 0.15 × the rate) comes back with a 10–90 % rise of
+  47.05 µs at 48 kHz (the stimulus's own: 47.07 µs) and 11.93 µs at 192 kHz (11.77 µs): the analyzer itself adds
+  about 0.16 µs at 192 kHz, no overshoot (0.04 %) and no ringing [T].
 - **DC settling:** after an input-range change the DC offset settles with a time constant of about 0.6 s (the right
   input ends near +9 mV). Most of it lies below 20 Hz [T].
 - **Sample-rate changes** reset the converters: QuantAsylum's application gives a click on the outputs and DC settling

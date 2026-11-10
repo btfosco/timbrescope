@@ -59,12 +59,44 @@ def test_a_valve_amp_like_output_reads_its_r_and_l():
 
 
 def test_a_line_stage_open_then_10k():
-    stage = OutputStage(r_ohm=600.0, l_h=0.0, load_ohm=None)            # a cathode follower's ~600 ohm, no load
+    stage = OutputStage(r_ohm=600.0, l_h=0.0, load_ohm=None, input_ohm=100e3)   # a cathode follower, no load
     qa, fake = amp(stage, gain_db=0.0)
     s = zsettings(load1=0.0, load2=10000.0, openOk=True, level=-10.0)
     r, _ = run(qa, stage, s, 10000.0)
     for c in "LR":
         assert r["channels"][c]["z1k"] == pytest.approx(600.0, rel=0.01)
+
+
+def test_a_12ax7_stage_10k_then_open_has_room_on_the_range():
+    # 38 kohm out: opening the 10k load lifts the level by about 12 dB in the second pass
+    stage = OutputStage(r_ohm=38000.0, load_ohm=10000.0, input_ohm=100e3)
+    qa, fake = amp(stage, gain_db=0.0)
+    for level in (-12.0, -6.0, -2.0):
+        stage.load_ohm = 10000.0
+        r, _ = run(qa, stage, zsettings(load1=10000.0, load2=0.0, openOk=True, level=level), None)
+        assert r["channels"]["L"]["z1k"] == pytest.approx(38000.0, rel=0.02), level
+
+
+def test_the_input_impedance_setting_matters_with_large_loads():
+    stage = OutputStage(r_ohm=1000.0, load_ohm=10000.0, input_ohm=200e3)          # a balanced output: 200k across it
+    qa, fake = amp(stage, gain_db=0.0)
+    s = zsettings(load1=10000.0, load2=0.0, openOk=True, level=-10.0)
+
+    def pause(text, info):
+        stage.load_ohm = None
+    raw = Z.acquire(E.Ctx(qa, s, pause=pause))
+    s["zout"]["rin"] = 200000
+    assert Z.analyse(raw, s)["channels"]["L"]["z1k"] == pytest.approx(1000.0, rel=0.01)
+    s["zout"]["rin"] = 100000                                                       # the wrong choice: 0.5 % out here
+    assert Z.analyse(raw, s)["channels"]["L"]["z1k"] == pytest.approx(1005.0, rel=0.002)
+
+
+def test_no_person_to_ask_is_refused_before_anything_plays():
+    stage = OutputStage(r_ohm=1.0, load_ohm=8.0)
+    qa, fake = amp(stage)
+    with pytest.raises(E.MeasureError):
+        Z.acquire(E.Ctx(qa, zsettings()))
+    assert fake.streams == 0
 
 
 def test_refusals_before_anything_plays():
@@ -125,6 +157,21 @@ def test_the_job_waits_for_the_swap_then_the_hookup_lapses(ctl):
     with pytest.raises(ApiError) as e:
         ctl.run_sequence(["thd", "zout"])
     assert e.value.code == "not_in_sequence"
+
+
+def test_withdrawing_the_hookup_while_waiting_stops_the_second_pass(ctl):
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    job = ctl.run("zout")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and ctl.job_info(job["id"])["state"] != "waiting":
+        time.sleep(0.05)
+    fake = ctl.qa.transport
+    n0 = fake.streams
+    ctl.revoke_hookup()
+    ctl.continue_job(job["id"], by="test")
+    done = ctl.wait_job(job["id"], 30)
+    assert done["state"] == "failed" and "withdrawn" in done["error"]
+    assert fake.streams == n0 and not ctl.status()["armed"]                # nothing more played
 
 
 def test_cancel_at_the_swap(ctl):

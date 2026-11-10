@@ -91,7 +91,7 @@
     const wiringHint = w.mixed ? 'Outputs ' + w.out + ', inputs ' + w.in + ': set each end on the Signal path page.' : w.bal ? 'OUT+ and OUT− to the device; its + and − back to IN+ and IN−.' : 'OUT+ to the device; its output back to IN+, a terminator on IN−; OUT− open.';
     const wiringRows = () => [R.seg('path', 'mode', 'Wiring, both ends', modeOpts, 'wiring', wiringHint)];
     const chanHint = w.outs.length === 2 ? 'Both outputs play; both inputs are measured.' : 'Only the ' + (w.outs[0] === 'L' ? 'left' : 'right') + ' output plays; the other input shows crosstalk.';
-    const outRows = (lv) => wiringRows().concat([R.seg('path', 'chan', 'Channels that play', ['Left', 'Right', 'Both'], 'channels', chanHint), R.txt('On the outputs', legText(lv), 'var(--text-2)', 'legs')]);
+    const outRows = (lv, text) => wiringRows().concat([R.seg('path', 'chan', 'Channels that play', ['Left', 'Right', 'Both'], 'channels', chanHint), R.txt('On the outputs', text || legText(lv), 'var(--text-2)', 'legs')]);
     const rangeOpts = (auto) => (auto ? [{ v: 'Auto', label: 'Auto', tip: 'Measure first, then pick the range' }] : []).concat(RANGES.map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') })));
     const rangeHint = (meas, sig) => {
       const rv = S[meas].range;
@@ -271,8 +271,31 @@
           R.sel('zout', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(Z.fft)),
           R.txt('Both passes', 'The same level, on the same input range: only the load changes', 'var(--text-2)', 'zout')]),
         panel('Readings', 'zout_show', [R.inp('zout', 'nominal', 'Damping factor against', 'Ω', 'zout_df', 'Damping factor = ' + Z.nominal + ' Ω ÷ the output impedance: the speaker it drives.'),
+          R.seg('zout', 'rin', 'The analyzer’s input across the load', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin',
+            +Z.rin === 100000 ? 'A single-ended output (one side grounded): IN+ alone loads it. Most valve gear.' : 'A floating or balanced output across IN+ and IN−.'),
           R.sel('zout', 'show', 'Graph shows', ['Impedance', 'Damping factor', 'Phase', 'R and X'], 'zout_show',
             { Impedance: '|Z| in ohms, log scale.', 'Damping factor': 'The nominal load over |Z|, log scale.', Phase: 'Z’s phase: positive is inductive, the output transformer’s leakage.', 'R and X': 'Resistance solid, reactance dashed.' }[Z.show])]),
+      ];
+    },
+    wave(c) {
+      const W = S.wave, by = W.drive === 'Output volts', rate = c.rate, top = rate * 0.05;
+      const fsq = Math.max(1, Math.round(W.freq / (rate / W.fft))) * rate / W.fft;
+      const edgeUs = 0.34 / (0.15 * rate) * 1e6;
+      const probeDbv = 20 * Math.log10(W.outVpp / (2 * Math.SQRT2));
+      const sig = by ? probeDbv : 20 * Math.log10(W.vpp / (2 * Math.SQRT2));
+      const sigRows = [R.seg('wave', 'shape', 'Shape', ['Square', 'Triangle'], 'wave_shape',
+        W.shape === 'Square' ? 'Edges: rise time, overshoot, ringing, and tilt from the low end. Its edges are smoothed so they don’t ring on their own: ' + edgeUs.toFixed(1) + ' µs at this rate.' : 'Ramps: how straight they stay, and flat peaks where the device clips or runs out of slew rate.'),
+        R.inp('wave', 'freq', 'Frequency', 'Hz', 'wave_freq', W.freq > top ? 'At most ' + top + ' Hz at this rate: a square needs its 9th harmonic.' : 'Plays ' + fsq.toFixed(fsq < 100 ? 2 : 1) + ' Hz. ' + (W.freq <= 100 ? 'Low: the tilt shows the bass corner.' : W.freq >= 1000 ? 'High: the edges show ringing and stability.' : ''), W.freq > top ? 'bad' : '', W.freq > top),
+        R.seg('wave', 'drive', 'Set the level by', [{ v: 'Generator', label: 'Generator' }, { v: 'Output volts', label: 'Volts out' }], 'drive', by ? 'Peak to peak at the device’s output: a sine probe reads the gain first.' : 'Peak to peak at the device’s input.')];
+      if (by) sigRows.push(R.inp('wave', 'outVpp', 'Output, peak to peak', 'Vpp', 'drive', (W.outVpp / 2).toFixed(3) + ' V peak at the output; the probe starts at ' + m(QA.probeLevel(probeDbv, 80), 1) + ' dBV.', W.outVpp / 2 > 40 ? 'bad' : '', W.outVpp / 2 > 40));
+      else sigRows.push(R.inp('wave', 'vpp', 'Level at the device, peak to peak', 'Vpp', 'wave_level', W.vpp > 2.8284 ? 'Above the 2.83 Vpp the 0 dBV ceiling allows (it’s a peak).' : (W.vpp / 2).toFixed(3) + ' V peak' + (c.w.bal ? ', half of it on each leg.' : '.'), W.vpp > 2.8284 ? 'bad' : '', W.vpp > 2.8284));
+      const blockOpts = [16384, 32768, 65536, 131072, 262144].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) }));
+      return [
+        panel('Signal', 'wave', sigRows.concat(c.outRows(NaN, by ? '' : (c.w.bal ? m(W.vpp / 2, 3) + ' V peak to peak on each leg, ' + m(W.vpp, 3) + ' V across ' + (c.w.outs.length === 2 ? 'each pair' : 'the pair') : m(W.vpp, 3) + ' V peak to peak on ' + (c.w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open'))), [W.shape]),
+        c.inputPanel('wave', sig + 3),
+        panel('Averaging', 'avg', [R.sel('wave', 'fft', 'Block', blockOpts, 'fft', 'Each block holds whole periods; ' + Math.round(fsq * W.fft / rate) + ' of them here.'),
+          R.sel('wave', 'avg', 'Blocks averaged', [1, 2, 4, 8, 16].map((v) => ({ v, label: String(v) })), 'avg', 'Every period in every block is averaged into one: noise and hum that aren’t locked to the generator drop out.')]),
+        panel('Display', 'wave_view', [R.seg('wave', 'view', 'Graph', ['One period', 'Rising edge', 'Falling edge'], 'wave_view', { 'One period': 'The whole period, the stimulus dashed behind it.', 'Rising edge': 'Zoomed on the rising edge: rise time, overshoot and ringing.', 'Falling edge': 'Zoomed on the falling edge.' }[W.view])]),
       ];
     },
     tvf(c) { return stepped('tvf', c); },

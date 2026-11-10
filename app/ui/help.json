@@ -939,6 +939,88 @@
     "One point per tone, per channel, from the level change between the two loads. Impedance and damping factor are on a log scale: a valve amplifier’s output often spans a decade across the band.",
     "A curve that rises at the top is the output transformer’s leakage inductance (positive phase); one that rises at the bottom, its primary inductance or a coupling capacitor. A scattered, noisy curve means the level hardly changed between the loads: use loads further apart, or a higher level."
    ]
+  },
+  "wave": {
+   "title": "Square and triangle waves",
+   "paras": [
+    "The oldest amplifier test on a scope, measured. A square wave shows how the device handles a sudden step: how fast it rises, whether it overshoots and rings (an output transformer’s resonance, or a feedback loop near instability), and whether its flat tops sag (the bass corner). A triangle shows how straight it keeps a steady ramp, and where it clips or runs out of slew rate.",
+    "The app plays a band-limited wave whose edges are smoothed so they don’t ring by themselves, records whole periods, averages every period into one, and reads it. The stimulus’s own edge time is shown beside the device’s: at 48 kHz nothing can rise faster than about 47 µs; at 192 kHz, 12 µs, which is what a valve amplifier’s 50 to 100 kHz bandwidth needs.",
+    "Typical: 1 kHz and 10 kHz squares into the load for ringing (192 kHz rate), 40 or 50 Hz for tilt. Try a capacitor across the load (a 2 µF test) to see whether a feedback amplifier rings or oscillates."
+   ]
+  },
+  "wave_shape": {
+   "title": "Shape",
+   "paras": [
+    "Square: edges and flat tops. Triangle: straight ramps, so clipping and slew limiting show as flat or rounded peaks and bent ramps."
+   ]
+  },
+  "wave_freq": {
+   "title": "Frequency",
+   "paras": [
+    "Low (20 to 100 Hz) for tilt, which shows the bass corner; 1 kHz for a general look; as high as the rate allows for ringing. The highest is a twentieth of the sample rate (2.4 kHz at 48 kHz, 9.6 kHz at 192 kHz): a square needs at least its 9th harmonic to look like one."
+   ]
+  },
+  "wave_level": {
+   "title": "Level, peak to peak",
+   "paras": [
+    "Square and triangle levels are peak to peak, as on a scope. The ceiling is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most. Set by Volts out, a sine probe reads the device’s gain first, as for the other measurements."
+   ]
+  },
+  "wave_view": {
+   "title": "The waveform graph",
+   "paras": [
+    "One averaged period, or zoomed on the rising or falling edge. The stimulus is dashed behind it, scaled to the output, so what the device adds stands out."
+   ]
+  },
+  "plot_sqwave": {
+   "title": "The waveform graph",
+   "paras": [
+    "Volts against time, one period averaged from every period recorded: noise and hum that aren’t locked to the generator average away. The dashed trace is the stimulus, scaled to the output’s height."
+   ]
+  },
+  "wave_rise": {
+   "title": "Rise time",
+   "paras": [
+    "10 % to 90 % of the step, rising (and falling underneath). A device’s bandwidth is about 0.35 ÷ its rise time: 7 µs is 50 kHz. It can’t read faster than the stimulus’s own edge, shown underneath."
+   ]
+  },
+  "wave_over": {
+   "title": "Overshoot",
+   "paras": [
+    "How far the output goes past the flat top just after the edge, as a percentage of the step, measured against the flat top’s own line so tilt doesn’t count. A few percent is normal for a feedback amplifier; tens of percent with ringing means it is close to instability, especially into a capacitive load."
+   ]
+  },
+  "wave_ring": {
+   "title": "Ringing",
+   "paras": [
+    "The frequency of the oscillation after the edge, and how long it takes to settle within 1 % of the flat top. An output transformer’s leakage resonance typically rings at 30 to 100 kHz: it needs the 192 kHz rate to show."
+   ]
+  },
+  "wave_tilt": {
+   "title": "Tilt",
+   "paras": [
+    "How much each flat top sags over its half period, against its height above the middle, as a scope user reads it. A first-order bass corner fL tilts a square of frequency f by about π fL ÷ f: 10 % at 50 Hz is a corner near 1.6 Hz. Coupling capacitors and the output transformer’s primary inductance cause it.",
+    "The analyzer itself has a corner near 0.3 Hz: on its own loopback a 50 Hz square tilts 1.9 %. A device’s tilt at 50 Hz reads on top of that; the stimulus’s own shape is already taken off."
+   ]
+  },
+  "wave_slew": {
+   "title": "Fastest slope",
+   "paras": [
+    "The steepest the output moves, in volts per microsecond. If it stays the same when the level goes up, the device is slew limited: its edges become straight ramps."
+   ]
+  },
+  "wave_lin": {
+   "title": "Triangle readings",
+   "paras": [
+    "Linearity: each ramp’s largest departure from a straight line, as a percentage of the swing. Rise against fall: a ramp that takes longer one way than the other. Flat at the peaks: the share of the period within 0.5 % of a peak; more than the stimulus’s own rounded tips means clipping or slew limiting."
+   ]
+  },
+  "zout_rin": {
+   "title": "The analyzer’s input across the load",
+   "paras": [
+    "The analyzer’s own input is part of each load: 100 kΩ from IN+ to ground, so 100 kΩ across a single-ended output whose other side is grounded (even when IN− takes the ground), and 200 kΩ across a floating or balanced output.",
+    "It matters only with large loads or none, and more the higher the output impedance: from 10 kΩ to no load, the wrong choice reads a 1 kΩ output 0.5 % out, a 38 kΩ one (a plain 12AX7 stage) 16 % out. With loudspeaker loads it makes no difference."
+   ]
   }
  },
  "guides": {

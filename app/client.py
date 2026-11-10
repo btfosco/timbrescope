@@ -122,7 +122,8 @@ class Client:
         return self.get(f"/api/v1/jobs/{jid}")
 
     def wait(self, jid: str, timeout: float = 600):
-        """Wait for a job, polling in slices so long jobs don't hit HTTP timeouts."""
+        """Wait for a job, polling in slices so long jobs don't hit HTTP timeouts. Returns when it finishes, or when it
+        waits for the person at the bench (state "waiting": its prompt says what to do; then continue_job)."""
         import time
         end = time.monotonic() + timeout
         while True:
@@ -267,7 +268,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--by", required=True, help="who confirmed it, and how")
     sub.add_parser("revoke")
     p = sub.add_parser("run", help="run a measurement")
-    p.add_argument("measurement", choices=["thd", "fr", "noise", "tvf", "tvl", "zout"])
+    p.add_argument("measurement", choices=["thd", "fr", "noise", "tvf", "tvl", "zout", "wave"])
     p.add_argument("--wait", action="store_true")
     p = sub.add_parser("sequence", help="run a sequence")
     p.add_argument("measurements", nargs="*")
@@ -278,6 +279,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("id")
     p = sub.add_parser("cancel")
     p.add_argument("id")
+    p = sub.add_parser("continue", help="a waiting job (a load swap): carry on, only once the person at the bench has done it")
+    p.add_argument("id")
+    p.add_argument("--by", required=True, help="who did it, and how they said so")
     p = sub.add_parser("live", help="live start thd|noise, live stop, live latest, live keep")
     p.add_argument("action", choices=["start", "stop", "latest", "keep"])
     p.add_argument("measurement", nargs="?")
@@ -332,6 +336,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = c.run(a.measurement, wait=a.wait)
         elif a.cmd == "sequence":
             out = c.sequence(a.measurements or None, wait=a.wait)
+        elif a.cmd == "continue":
+            out = c.continue_job(a.id, a.by)
         elif a.cmd in ("job", "wait", "cancel"):
             out = {"job": c.job, "wait": c.wait, "cancel": c.cancel}[a.cmd](a.id)
         elif a.cmd == "live":

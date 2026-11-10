@@ -21,7 +21,7 @@ from app.controller import Controller  # noqa: E402
 from app.server import AppServer  # noqa: E402
 from app.store import Store  # noqa: E402
 
-PAGES = ["welcome", "session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl", "zout"]   # welcome: no project open
+PAGES = ["welcome", "session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl", "zout", "wave"]   # welcome: no project open
 
 
 def snapshot(window, path: Path, height: int) -> None:
@@ -82,7 +82,7 @@ def main() -> int:
                             "tvl": {"drive": "Output watts", "fromW": 0.05, "toW": 10.0, "step": 1.0, "stopAt": 10},
                             "fr": {"drive": "Output volts", "outV": 2.83, "range": "Auto"}})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
-    for m in ("thd", "noise", "fr", "tvf", "tvl") + (("zout",) if a.amp else ()):
+    for m in ("thd", "noise", "fr", "tvf", "tvl", "wave") + (("zout",) if a.amp else ()):
         job = ctl.run(m)
         if m == "zout":                       # the load swap: the simulated stage's load changes, then Continue
             while ctl.job_info(job["id"])["state"] == "running":

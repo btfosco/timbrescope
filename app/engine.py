@@ -291,6 +291,9 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
         return None
     load = load_ohms(s)
     if by == "Output watts" and load <= 0:
+        if s["session"].get("dut") == "device":
+            raise MeasureError("Watts need a load, and none is named on the Project page: name it there, or set the "
+                               "level in volts.")
         raise MeasureError("Setting the level in watts needs the load on the device's output: name the device and its "
                            "load on the Project page.")
     unit = "V" if by == "Output volts" else "W"
@@ -1027,8 +1030,10 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
 # -- the table the app uses --------------------------------------------------------------------------------------------------
 ACQUIRE = {"thd": acquire_thd, "noise": acquire_noise, "fr": acquire_fr, "tvf": acquire_tvf, "tvl": acquire_tvl}
 ANALYSE = {"thd": analyse_thd, "noise": analyse_noise, "fr": analyse_fr, "tvf": analyse_tvf, "tvl": analyse_tvl}
-from . import zout as _zout  # noqa: E402  (it builds on the helpers above)
+from . import zout as _zout  # noqa: E402  (they build on the helpers above)
+from . import wave as _wave  # noqa: E402
 ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
+ACQUIRE["wave"], ANALYSE["wave"] = _wave.acquire, _wave.analyse
 
 
 def needs_tone(meas: str, settings: dict) -> bool:
@@ -1043,8 +1048,10 @@ def peak_level(meas: str, settings: dict) -> float:
     """The largest level the measurement plays at the device, for the ceiling check before anything plays. Set at the
     device's output, that is the probe's until the probe has run (the engine checks the level it sets from it)."""
     g = settings[meas]
-    if meas in DRIVEN and g.get("drive", "Generator") != "Generator":
+    if (meas in DRIVEN or meas == "wave") and g.get("drive", "Generator") != "Generator":
         return PROBE_MAX_DBV
+    if meas == "wave":                                # a peak to peak level: the sine with the same peak
+        return 20 * math.log10(g["vpp"] / (2 * math.sqrt(2)))
     if meas == "thd":
         return g["level"]
     if meas == "tvl":
@@ -1072,13 +1079,15 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v = None if r.get("flatMin") is None else max(abs(r["flatMin"]), abs(r["flatMax"]))
         elif meas == "tvf":
             v = r.get("worstThdn")
+        elif meas == "wave":
+            v = r.get("overshootPct") if results.get("shape") == "Square" else None
         else:
             v = r.get("worstTopThdn")
         if v is not None:
             vals[c] = v
     if not vals:
         return None
-    metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from 1 kHz", "tvf": "Worst THD+N",
+    metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from 1 kHz", "tvf": "Worst THD+N", "wave": "Overshoot",
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
     passes = {c: v <= lim for c, v in vals.items()}
     return {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}

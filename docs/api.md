@@ -340,9 +340,23 @@ reading comes from), `watts2` (the most power into the second load); and `graph 
 `phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.01 dB (the load was probably not swapped)
 and a change the wrong way (the loads swapped the other way round). No verdict.
 
+**Square & triangle (`wave`)**: `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
+peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
+gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
+is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %),
+`overshootPct`, `undershootPct` (against the flat top's own line), `ringKhz` and `settleUs` (to 1 %), `tiltPct` (each
+flat top's sag against half the step, the stimulus's own shape taken off; null when the period is too short for a flat
+top) and `lfCornerHz` (π fL / f ≈ tilt; null under 0.2 %), `slewVus`; for a triangle `linearityPct`, `symmetryPct`,
+`flatPct`, `slewVus`. Every period recorded is averaged into one, from the harmonics of the block, so noise and hum not
+locked to the generator drop out. `graph {T, points, stim, L, R, edges {rise, fall: {t0Us, dtUs, stim, L, R}}}`: one
+period at 4096 points and each edge at full resolution, the stimulus there scaled to the output. The highest frequency
+is a twentieth of the rate (a square needs its 9th harmonic). The levels are peak to peak: 2.83 V at most (the 0 dBV
+ceiling is a peak). On the loopback the analyzer's own 0.31 Hz corner tilts a 50 Hz square by 1.9 %.
+
 **Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
-0 dBV (`tvl`; set at the output, short of the step that stopped it). Verdicts are always worked out; the window shows them when `limits.on` is true or in Sequence mode.
+0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
+has none), none for `zout`. Verdicts are always worked out; the window shows them when `limits.on` is true or in Sequence mode.
 
 ## Live mode
 

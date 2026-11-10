@@ -26,12 +26,14 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
 WEIGHTS = ("None", "A", "C")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "zout")
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl")   # zout pauses for a load swap: it runs on its own
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "zout", "wave")
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "wave")   # zout pauses for a load swap: it runs on its own
+WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "zout")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
-          "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance"}
+          "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
+          "wave": "Square & triangle"}
 
 
 class SettingsError(ValueError):
@@ -243,8 +245,21 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
+        "rin": E("analysis", 100000, "The analyzer's input across the load", (100000, 200000), "zout_rin", "Ω"),
         "nominal": N("analysis", 8.0, "Damping factor against", 0.1, 1e6, "Ω", "zout_df"),
         "show": E("view", "Impedance", "Graph shows", ("Impedance", "Damping factor", "Phase", "R and X"), "zout_show"),
+    },
+    "wave": {
+        "shape": E("run", "Square", "Shape", ("Square", "Triangle"), "wave_shape"),
+        "freq": N("run", 1000.0, "Frequency", 1.0, 9600.0, "Hz", "wave_freq"),
+        "drive": E("run", "Generator", "Set the level by", ("Generator", "Output volts"), "drive"),
+        "vpp": N("run", 1.0, "Level at the device, peak to peak", 0.001, round(2 * math.sqrt(2) * 10 ** (CEILING_DBV / 20), 4), "Vpp",
+                 "wave_level", relevant=by_gen),
+        "outVpp": N("run", 2.0, "Output, peak to peak", 0.001, 80.0, "Vpp", "drive", relevant=by_v),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "fft": E("run", 65536, "Block", (16384, 32768, 65536, 131072, 262144), "fft"),
+        "avg": E("run", 4, "Blocks averaged", (1, 2, 4, 8, 16), "avg"),
+        "view": E("view", "One period", "Graph", ("One period", "Rising edge", "Falling edge"), "wave_view"),
     },
     "limits": {
         "on": B("view", True, "Show limits", "limits"),
@@ -253,8 +268,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "noise": N("view", -110.0, "Noise at most", -200.0, 0.0, "dBV", "limits"),
         "tvf": N("view", -100.0, "Worst THD+N at most", -200.0, 0.0, "dB", "limits"),
         "tvl": N("view", -85.0, "THD+N at most, -20 to 0 dBV", -200.0, 0.0, "dB", "limits"),
+        "wave": N("view", 10.0, "Square overshoot at most", 0.0, 100.0, "%", "limits"),
     },
-    "sequence": {m: B("view", True, "Include " + TITLES[m], "seq") for m in SEQUENCED},
+    "sequence": {m: B("view", m != "wave", "Include " + TITLES[m], "seq") for m in SEQUENCED},
 }
 
 # What a measurement's run depends on besides its own group.
@@ -265,6 +281,7 @@ SHARED_RUN_KEYS = {
     "tvl": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "noise": [("path", "mode"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle")],
     "zout": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
+    "wave": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
 }
 
 
@@ -359,6 +376,8 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
         raise SettingsError("tvl", "toV", "'To' must be above 'From'")
     if by_w(t) and not t["fromW"] < t["toW"]:
         raise SettingsError("tvl", "toW", "'To' must be above 'From'")
+    if s["wave"]["freq"] > WAVE_MAX * 2 * nyq * 1.0001:
+        raise SettingsError("wave", "freq", f"at most {WAVE_MAX * 2 * nyq:g} Hz at this sample rate: a square wave needs its 9th harmonic")
     if s["tvl"]["freq"] >= nyq * 0.95:
         raise SettingsError("tvl", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
 

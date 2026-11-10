@@ -70,6 +70,18 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
         both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
+    elif m == "wave":
+        both("Level, peak to peak", "vpp", 4, "V"); both("Gain", "gainDb", 3, "dB")
+        st = r.get("stimulus") or {}
+        if r.get("shape") == "Square":
+            both("Rise time, 10-90 %", "riseUs", 2, "µs"); both("Fall time", "fallUs", 2, "µs")
+            rows.append(["  the stimulus's own", _fmt(st.get("riseUs"), 2, "µs"), _fmt(st.get("riseUs"), 2, "µs")])
+            both("Overshoot", "overshootPct", 2, "%"); both("Undershoot", "undershootPct", 2, "%")
+            both("Ringing", "ringKhz", 2, "kHz"); both("Settling to 1 %", "settleUs", 1, "µs")
+            both("Tilt", "tiltPct", 3, "%"); both("  a low corner near", "lfCornerHz", 2, "Hz"); both("Fastest slope", "slewVus", 3, "V/µs")
+        else:
+            both("Linearity error", "linearityPct", 3, "%"); both("Rise against fall", "symmetryPct", 2, "%")
+            both("Flat at the peaks", "flatPct", 1, "%"); both("Fastest slope", "slewVus", 4, "V/µs")
     elif m == "zout":
         both("|Z| at 20 Hz", "z20", 4, "Ω"); both("|Z| at 1 kHz", "z1k", 4, "Ω"); both("|Z| at 20 kHz", "z20k", 4, "Ω")
         both("Largest |Z|", "worst", 4, "Ω"); both("  at", "worstAt", 0, "Hz")
@@ -122,6 +134,11 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),
                             x.get("thdn"), x.get("snr")]
                 w.writerow(row)
+        elif m == "wave":
+            g = r["graph"]
+            w.writerow(["time us", "stimulus V", "L V", "R V"])
+            for i in range(g["points"]):
+                w.writerow([round(i * g["T"] / g["points"] * 1e6, 4), g["stim"][i]] + [g[c][i] if g.get(c) else "" for c in "LR"])
         elif m == "zout":
             g = r["graph"]
             w.writerow(["frequency Hz"] + [f"{c} {k}" for c in "LR" for k in ("|Z| ohm", "phase deg", "R ohm", "X ohm",

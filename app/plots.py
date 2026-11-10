@@ -18,7 +18,7 @@ THEMES = {
 }
 VIEWS = {"thd": ("spectrum", "waveform"), "noise": ("spectrum", "waveform"), "fr": ("gain", "phase", "gd"),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
-         "zout": ("impedance", "df", "phase", "rx")}
+         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall")}
 
 
 def default_view(m: str, settings: dict) -> str:
@@ -28,6 +28,8 @@ def default_view(m: str, settings: dict) -> str:
         return {"Gain": "gain", "Phase": "phase", "Group delay": "gd"}[settings["fr"]["view"]]
     if m == "tvf":
         return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics"}[settings["tvf"]["show"]]
+    if m == "wave":
+        return {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"}[settings["wave"]["view"]]
     if m == "zout":
         return {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx"}[settings["zout"]["show"]]
     return {"THD+N": "thdn", "Output level": "output", "Gain": "gain"}[settings["tvl"]["show"]]
@@ -135,6 +137,30 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)"}[view]
+    elif m == "wave":
+        g = results["graph"]
+        on = [c for c in "LR" if g.get(c)]
+        if view == "period" or not (g.get("edges") or {}).get(view):
+            M, T = g["points"], g["T"]
+            tt = np.arange(M) * T / M * 1e6
+            ref = np.array(g["stim"], dtype=float)
+            if on:
+                ys = np.array(g[on[0]], dtype=float)
+                ref = ref * (np.ptp(ys) / np.ptp(ref) if np.ptp(ref) > 0 else 1.0)
+            traces = {c: np.array(g[c], dtype=float) for c in on}
+        else:                                          # an edge, at full resolution, the stimulus already scaled
+            e = g["edges"][view]
+            ref = np.array(e["stim"], dtype=float)
+            tt = e["t0Us"] + np.arange(len(ref)) * e["dtUs"]
+            traces = {c: np.array(e[c], dtype=float) for c in on if e.get(c)}
+        ax.plot(tt, ref, color=t["limit"], linestyle="dashed", linewidth=1, label="stimulus, scaled")
+        for c in "RL":
+            if c in traces:
+                ax.plot(tt, traces[c], color=t[c], linewidth=1.4, label="OUT " + c)
+        ax.set_xlabel("µs")
+        ax.set_ylabel("V")
+        title = f"{results['shape']} {results['freq']:.0f} Hz · " + {"period": "one period, averaged", "rise": "rising edge",
+                                                                       "fall": "falling edge"}[view]
     elif m == "zout":
         g = results["graph"]
         f = g["f"]
