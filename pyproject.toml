@@ -10,7 +10,11 @@ requires-python = ">=3.9"
 dependencies = ["numpy>=1.26", "libusb1>=3.1"]
 
 [project.optional-dependencies]
+app = ["pywebview>=5"]
 dev = ["pytest>=8"]
 
 [tool.setuptools]
-packages = ["qa403"]
+packages = ["qa403", "app"]
+
+[tool.setuptools.package-data]
+app = ["ui/*"]

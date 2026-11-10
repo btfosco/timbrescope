@@ -36,9 +36,22 @@ package for its measurement scripts.
 
 ## Requirements
 
-macOS (tested on Apple silicon), Homebrew `libusb` (`brew install libusb`), Python 3.9 or later, then
+macOS (tested on Apple silicon), Homebrew `libusb` (`brew install libusb`), Python 3.9 or later for the engine, then
 `python3 -m pip install -e .` in this folder. Only one program can hold the analyzer at a time: if Parallels has it,
 untick the QA403 under Devices → USB & Bluetooth first.
+
+## The app
+
+Set up once, with Homebrew's Python (`brew install python@3.13`):
+
+    /opt/homebrew/bin/python3.13 -m venv .venv
+    .venv/bin/python -m pip install -e ".[app,dev]"
+
+Then `.venv/bin/python -m app` opens the window on the QA403 (outputs off until Run and the hookup check), or
+`.venv/bin/python -m app --demo` on the simulated analyzer. Two self-tests open the window hidden and exit 0 when they
+pass: `--smoke` (demo mode: a tone read and drawn, a live change, stop) and `--smoke-hw` (the QA403 with the outputs
+off: live noise read and drawn, stop). So far the window has Level & distortion, live, both channels: generator,
+wiring, input range, FFT size and window; level, THD, THD+N, SNR and phase per channel; the live spectrum.
 
 ## Credits
 
