@@ -110,7 +110,7 @@ The app enforces these; a script must also respect them in what it asks for.
 |---|---|
 | `rev` | A number that goes up at every change |
 | `app` | `{version, dataDir}` |
-| `analyzer` | As `GET /status`: `connected, demo, serial, rate, inputRange, outputRange, armed, outputWiring, outputOn, error` |
+| `analyzer` | As `GET /status`: `connected, demo, serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, outputOn, error` |
 | `session` | `{id, path, created, fields, runs}` |
 | `settings` | Every setting, by group |
 | `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...]}`, each `{group, key, label}` |
@@ -129,7 +129,16 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 ## The analyzer
 
 - `GET /api/v1/status`: `connected`, `demo`, `serial`, `rate`, `inputRange` / `outputRange` (dBV), `armed`,
-  `outputOn` (what is playing, in words, or `null`), `error`.
+  `outputOn` (what is playing, in words, or `null`), `error`, and while connected:
+  - `firmware`: the analyzer's firmware build (60 on the bench unit), from its status registers;
+  - `telemetry {usbVolts, usbMilliamps, temperatureC, at}`: refreshed about once a second (`at` is Unix time). The
+    board runs at 25-40 °C; above about 45 °C its noise floor starts to move;
+  - `clockSettling`: seconds until the converters' clock has settled after a sample-rate change (0 when settled).
+    Until then THD+N reads up to 15 dB high, so jobs wait it out (their progress message says so) and live mode
+    doesn't average. `analyzer.relock` sets the wait (45 s by default; 0 in demo mode);
+  - `linkError`: set if the once-a-second link check (the scratch register written and read back, which also keeps
+    the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
+    within a second or two, even when nothing is measuring.
 - `POST /api/v1/connect` `{demo?: bool, rate?: 48000|96000|192000}`: connects (the app also tries at start). Errors:
   `analyzer_not_found` (unplugged, or the VM has it), `analyzer_busy` (another program has it), `analyzer_error`.
   Each has `demoAvailable: true`.
@@ -229,7 +238,21 @@ hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange
 | `phase` | against the generator, the analyzer's own delay removed, degrees (null at a rate without a known delay) |
 | `thd`, `thdn`, `snr` | dB (THD and THD+N relative to the fundamental) |
 | `peakHz` | the strongest bin's frequency |
-| `harmonics` | `[{n, hz, dbc, dbv}]`, H2 up to H10 below the Nyquist limit, whatever the band |
+| `harmonics` | `[{n, hz, dbc, dbv}]`, H2 up to H10 below the Nyquist limit, whatever the band; `dbc: null` for a harmonic less than 3 dB above the noise around it |
+
+How these are worked out:
+
+- **THD** sums the harmonics `thd.harm` names: `H10` (the default) or `H5` count H2 up to H10 or H5 as far as the
+  analyzer captures (0.45 × the sample rate), whatever the band; `Band` counts every harmonic below the band's top.
+  Each harmonic is found within 2 bins of h × the measured fundamental, and the noise expected in its bins (from the
+  median of the bins either side) is subtracted: the floor isn't counted as distortion, so a clean loopback's THD
+  reads lower than an analyzer that doesn't do this.
+- **THD+N** is everything in the band outside the fundamental's notch (±10 Hz, or its main lobe if wider), against the
+  fundamental. A tone that isn't bin-centred (`round` Off, a typed fundamental, an external source) leaks into its
+  neighbours: the notch then widens as far as that leakage stands out of the noise, at most a quarter octave each
+  side. Use Blackman-Harris for an external source.
+- **Weighting** (A, C) applies to the noise only, THD+N and SNR, as on an analog analyzer where the filter follows
+  the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 
 plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL}` dB (when both channels play and
 `thd.xtalk` is On), and `graph.spectrum {fmin, fmax, cols, Lmx, Lmn, Rmx, Rmn}` (per log-spaced column the largest and
@@ -242,9 +265,13 @@ around), `biggestLine`, `snr` (against `noise.snrRef`).
 
 **Frequency response (`fr`)**: `method` (`Chirp` or `Stepped`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
 `match {at1kDb, bandDevDb}`, and per channel `playing`, `gain1k` (dB against the generator), `flatMin` / `flatMax` (dB
-against 1 kHz, 20 Hz – 20 kHz), `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs),
-`delayFrames`, `delayMs`. `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd}`
-with the display settings (normalisation, delay) applied.
+against 1 kHz, 20 Hz – 20 kHz), `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs,
+from the unwrapped phase), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
+what is removed from the phase, so a device's own lag shows), `fittedDelayFrames` (the delay the data alone suggest)
+and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), and `gated` (true when the
+chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz).
+`graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd}` with the display settings
+(normalisation, delay) applied. Band frequencies are the mean of the FFT bins each band averages.
 
 **Stepped sweeps (`tvf`, `tvl`)**: `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled,
 overloaded, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc]}`; `stopped`
@@ -278,7 +305,10 @@ live (`liveStopped` in the PATCH reply says why). State's `live` has `blocks`, `
 
 - `GET /api/v1/runs`: the session's runs: `[{id, meas, created, summary, verdict (true/false/null), wiring, dut,
   device, live?, sequence?}]`.
-- `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict.
+- `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
+  (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
+  loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is
+  connected later).
 - `GET /api/v1/runs/{id}/results`: the same run analysed with the current analysis settings (what an overlay draws).
 - `POST /api/v1/runs/{id}/open`: put it on show (its page opens in the window). `DELETE /api/v1/runs/{id}`.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
@@ -294,7 +324,8 @@ live (`liveStopped` in the PATCH reply says why). State's `live` has `blocks`, `
 A session is a folder in the data directory holding `session.json` (fields, settings, run list, log) and `runs/`
 (per run a JSON record and an `.npz` of the raw recordings).
 
-- `GET /api/v1/session`, `GET /api/v1/sessions`.
+- `GET /api/v1/session`, `GET /api/v1/sessions` (a folder whose `session.json` can't be read, or was written by a newer
+  version of the app, is listed with an `error` instead of being left out; opening it gives 409 `session_unreadable`).
 - `POST /api/v1/sessions` `{fields?: {name, dut: "none"|"device", device, model, serial, tubes, operator, notes}}`:
   start a new one (the hookup must be confirmed again). `POST /api/v1/sessions/{id}/open`.
 - `GET /api/v1/log?after=N`: the session's events (connections, hookup confirmations with who and how, runs, live,
@@ -326,6 +357,7 @@ shown to a person.
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
 | 409 | `busy` | a job is running |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
+| 409 | `session_unreadable` | the session's file can't be read, or is from a newer version |
 | 413 | `too_large` | a body over 2 MB |
 | 500 | `internal`, `analysis_failed` | a bug: the message says what failed |
 | 501 | `not_supported` | (reveal off macOS) |

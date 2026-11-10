@@ -527,7 +527,8 @@
   "front": {
    "title": "Front-panel lights",
    "paras": [
-    "Run: on while the analyzer streams. Atten: on when the input attenuator is in, +24 dBV and up. The Link light isn’t documented by QuantAsylum for the QA403 and hasn’t lit in testing here."
+    "Run: on while the analyzer streams. Atten: on when the input attenuator is in, +24 dBV and up.",
+    "Link: on while the app is connected. QuantAsylum’s application keeps it lit by writing a pattern to the analyzer’s scratch register about once a second and reading it back (found in qa40x-rs’s recordings of its USB traffic); this app does the same between measurements. During live mode the app leaves the analyzer alone while it streams, so Link may go dark until live mode stops."
    ]
   },
   "cal": {
@@ -805,6 +806,20 @@
    "title": "Driving the app from a script",
    "paras": [
     "Everything the window does goes through a local, token-protected HTTP API (docs/api.md), so a script, or Claude Code, can drive the app too: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. The window follows along."
+   ]
+  },
+  "relock": {
+   "title": "Wait after a rate change",
+   "paras": [
+    "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on the bench here, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
+    "So measurements wait this long after a rate change, with the time left shown in the progress line, and live mode starts its average only once the wait is over. 45 s covers everything seen so far."
+   ]
+  },
+  "telemetry": {
+   "title": "Firmware, USB supply and temperature",
+   "paras": [
+    "Read from the analyzer’s status registers, which QuantAsylum’s application polls about once a second. They aren’t published by QuantAsylum: their meaning comes from qa40x-rs’s recordings of that traffic, and the app only reads them, never writes.",
+    "A QA403 draws about 0.9 A from USB at 4.85 V. Its board runs around 25–40 °C; above about 45 °C its own noise floor starts to move."
    ]
   }
  },

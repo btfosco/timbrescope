@@ -92,7 +92,9 @@ def test_frequency_response_by_log_sweep_and_its_display_options(qa):
         ch = r["channels"][c]
         assert ch["gain1k"] == pytest.approx(0.0, abs=0.02)        # a gain: output against the generator
         assert abs(ch["flatMin"]) < 0.02 and abs(ch["flatMax"]) < 0.02
-        assert ch["delayFrames"] == pytest.approx(46, abs=0.05)    # the simulated analyzer's latency
+        assert ch["delayFrames"] == pytest.approx(46.3036, abs=1e-3)   # the analyzer's calibrated delay, taken out
+        assert ch["fittedDelayFrames"] == pytest.approx(46, abs=0.05)  # what the simulated analyzer's data say
+        assert not ch["gated"]                                          # 65536 frames: too short a sweep to gate
     assert r["checks"][0]["level"] == "ok"
     assert abs(r["match"]["at1kDb"]) < 0.05
     v = E.verdict("fr", r, {"fr": 0.1})

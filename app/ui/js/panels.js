@@ -150,7 +150,8 @@
       const f0 = res && res.tone ? res.tone.hz : null;
       const fundHint = fund === 'Generator' ? 'The tone the outputs play' + (f0 ? ', ' + QA.hz(f0) : '') + '.' : fund === 'Strongest peak' ? 'Whatever is largest in the band' + (res ? ': ' + QA.hz(res.fundamentalHz) : '') + '.' : 'Uses ' + QA.hzShort(T.fundHz) + '.';
       const bandTop = Math.min(23, Math.floor((T.band === 'Custom' ? T.hi : T.band === '22-22k' ? 22000 : T.band === '10-24k' ? 24000 : 20000) / (f0 || fr || 1000)));
-      const harmHint = { Band: 'Every harmonic below the top of the band: H2 to H' + bandTop + ' here.', H5: 'H2 to H5 only, as some datasheets do.', H10: 'H2 to H' + Math.min(10, bandTop) + '.' }[T.harm];
+      const capTop = Math.floor(0.45 * QA.rate() / (f0 || fr || 1000));
+      const harmHint = { Band: 'Every harmonic below the top of the band: H2 to H' + bandTop + ' here.', H5: 'H2 to H' + Math.min(5, capTop) + ', as some datasheets do, wherever they fall.', H10: 'H2 to H' + Math.min(10, capTop) + ', as far as the analyzer captures, whatever the band.' }[T.harm] + ' Noise in a harmonic’s bins isn’t counted.';
       const ex = res && res.channels ? res.channels.L.thdn : null;
       const lvL = res && res.channels ? res.channels.L.level : null;
       const unitsHint = { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS; dBu = dBV + 2.2.', V: 'Volts RMS; the graph stays in dBV.', dBr: '0 dBr = ' + (T.dbrRef === 'Typed' ? m(T.dbrVal, 1) + ' dBV, typed.' : 'the left level' + (lvL !== null ? ', ' + m(lvL, 3) + ' dBV.' : '.')) }[T.units];
@@ -239,16 +240,22 @@
       const rateHint = { 48000: 'Captures to 24 kHz: the audio band, with the most resolution per second.', 96000: 'Captures to 48 kHz: harmonics of high tones, ultrasonic junk from class-D and switching supplies.', 192000: 'Captures to 96 kHz: wide-band checks, such as a tube stage to 80 kHz.' }[A.rate] + ' A change clicks the outputs and the inputs’ DC settles for a few seconds.';
       return [
         panel('Connection', 'analyzer', [R.txt('Analyzer', st.connected ? (st.demo ? 'Simulated QA403 (demo mode)' : 'QuantAsylum QA403 · serial ' + st.serial) : 'Not connected', st.connected ? 'var(--text)' : 'var(--danger)', 'analyzer'),
-          R.txt('Link', st.connected ? (st.demo ? 'None: everything is simulated' : 'USB high speed, straight from the Mac') : (st.error || 'Plug in the QA403, then Connect'), 'var(--text-2)', 'link'),
+          R.txt('Link', st.connected ? (st.demo ? 'None: everything is simulated' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then Connect'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
+          ...(st.connected ? [R.txt('Firmware', st.firmware != null ? String(st.firmware) + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
+            R.txt('USB supply', st.telemetry ? st.telemetry.usbVolts.toFixed(2) + ' V · ' + st.telemetry.usbMilliamps + ' mA' + (st.demo ? ' (simulated)' : '') : '—', 'var(--text-2)', 'telemetry'),
+            R.txt('Temperature', st.telemetry ? st.telemetry.temperatureC.toFixed(1) + ' °C' + (st.demo ? ' (simulated)' : '') : '—', st.telemetry && st.telemetry.temperatureC >= 45 ? 'var(--warn)' : 'var(--text-2)', 'telemetry')] : []),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${st.connected ? R.button('Disconnect', 'disconnect') : R.button('Connect', 'connect') + R.button('Use demo mode', 'connect-demo')}</div></div>`],
           [st.connected ? (st.demo ? 'Demo' : 'Live') : 'Offline', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
-        panel('Sample rate', 'rate', [R.seg('analyzer', 'rate', 'Rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' }], 'rate', rateHint)]),
+        panel('Sample rate', 'rate', [R.seg('analyzer', 'rate', 'Rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' }], 'rate', rateHint),
+          R.sel('analyzer', 'relock', 'Wait after a rate change', [{ v: 0, label: 'Don’t wait' }, { v: 20, label: '20 s' }, { v: 45, label: '45 s' }, { v: 60, label: '60 s' }], 'relock',
+            A.relock >= 45 ? 'Measurements wait until the analyzer’s clock has re-locked: THD+N reads up to 15 dB high before then.' : A.relock > 0 ? 'Shorter than the 36 s it took here once: THD+N may still read high.' : 'Measures at once: THD+N can read up to 15 dB high for the first ~40 s.', A.relock >= 45 ? '' : 'warn')]
+          .concat(st.connected && st.clockSettling > 0 ? [R.txt('Clock', 'Settling after the rate change: ' + Math.ceil(st.clockSettling) + ' s to go', 'var(--warn)', 'relock')] : [])),
         panel('Generator safety', 'ceiling', [R.txt('Ceiling', '0.0 dBV at the device (1.00 V RMS)', 'var(--text)', 'ceiling'),
           R.seg('analyzer', 'idle', 'Between runs', [{ v: 'Off', label: 'Outputs off' }, { v: 'Keep playing', label: 'Keep playing' }], 'idle', A.idle === 'Off' ? 'Silent whenever nothing is measuring: the safe choice.' : 'The Level & distortion tone carries on after a run; the output pill stays red.', A.idle === 'Off' ? '' : 'warn')]),
         panel('Input timing', 'settle', [R.sel('analyzer', 'settle', 'Wait after a range change', [{ v: 0.1, label: '0.1 s' }, { v: 0.3, label: '0.3 s' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }], 'settle', A.settle <= 0.1 ? 'Quick; the DC is still settling, which shows below 20 Hz.' : A.settle <= 0.3 ? 'Enough for audio-band readings.' : 'For noise readings down to a few hertz.'),
           R.txt('Burst guard', 'Into 0 dBV from +24 dBV and up: via +6 dBV, 100 ms there', 'var(--text-2)', 'burst')]),
         panel('Demo mode', 'demo', [R.seg('analyzer', 'demo', 'Simulated QA403', [{ v: false, label: 'Off' }, { v: true, label: 'On' }], 'demo', A.demo ? 'Everything runs against a simulated analyzer (a balanced stereo loopback).' : 'The real analyzer on USB.')]),
-        panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'Not documented for the QA403', 'var(--text-3)', 'front')]),
+        panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'On while connected (dark during live mode)', 'var(--text)', 'front')]),
       ];
     },
     signal(c) {

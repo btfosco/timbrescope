@@ -58,6 +58,15 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["run", rec["id"], ST.TITLES[m], rec["created"]])
+        a = rec.get("analyzer") or {}
+        g = (rec.get("settings") or {}).get(m) or {}
+        for key, value in (("created (UTC)", rec.get("createdUtc")),
+                           ("analyzer", _describe_analyzer(a) if a else None),
+                           ("sample rate Hz", a.get("rate")),
+                           ("FFT size", g.get("fft") or g.get("len")), ("window", g.get("win")),
+                           ("band", g.get("band")), ("weighting", g.get("weight"))):
+            if value not in (None, ""):
+                w.writerow([key, value])
         w.writerow([])
         w.writerow(["reading", "L", "R"])
         w.writerows(readings_rows(m, r))
@@ -88,3 +97,37 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                 w.writerow(["harmonic", "Hz", "L dBc", "R dBc"])
                 for hl, hr in zip(r["channels"]["L"]["harmonics"], r["channels"]["R"]["harmonics"]):
                     w.writerow([f"H{hl['n']}", hl["hz"], hl["dbc"], hr["dbc"]])
+
+
+def _describe_analyzer(a: dict) -> str:
+    if a.get("demo"):
+        text = "simulated QA403 (demo)"
+    else:
+        text = "QuantAsylum QA403 " + str(a.get("serial") or "")
+        if a.get("firmware") is not None:
+            text += f", firmware {a['firmware']}"
+    if a.get("rate"):
+        text += f", {int(a['rate']) // 1000} kHz"
+    if a.get("calibrated"):
+        text += ", calibration loaded"
+    return text
+
+
+def analyzer_line(recs: list, ctl) -> str:
+    """The analyzer as the runs recorded it when they were measured. Runs from before that was recorded fall back to
+    what is connected now, and say so."""
+    seen, missing = {}, []
+    for rec in recs:
+        a = rec.get("analyzer")
+        if a:
+            seen.setdefault(_describe_analyzer(a), []).append(rec["id"])
+        else:
+            missing.append(rec["id"])
+    parts = [k if len(seen) == 1 and not missing else f"{k} ({', '.join(v)})" for k, v in seen.items()]
+    if missing:
+        st = ctl.status()
+        now = {"demo": st.get("demo"), "serial": st.get("serial"), "firmware": st.get("firmware"), "rate": st.get("rate"),
+               "calibrated": ctl.qa is not None and ctl.qa.calibration is not None}
+        parts.append(f"{_describe_analyzer(now) if st.get('connected') else 'not recorded'} "
+                     f"({', '.join(missing)}: as connected when this report was made)")
+    return "**Analyzer: " + ("; ".join(parts) if parts else "not recorded")

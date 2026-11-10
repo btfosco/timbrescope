@@ -16,7 +16,8 @@ from . import APP_VERSION                                                  # noq
 from . import plots                                                        # noqa: E402
 from . import settings as ST                                               # noqa: E402
 from .controller import ApiError                                           # noqa: E402
-from .readings import readings_rows, write_csv                            # noqa: E402,F401
+from .readings import analyzer_line as _analyzer_line, readings_rows, write_csv   # noqa: E402,F401
+
 
 
 def _text_page(pdf, lines, title):
@@ -51,8 +52,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None) -> 
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid}.")
         session = dict(ctl.settings["session"])
-        status = ctl.status()
-        cal_loaded = ctl.qa is not None and ctl.qa.calibration is not None
+        analyzer_line = _analyzer_line(recs, ctl)
         out_dir = ctl.session.reports_dir() / _dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
     files = []
@@ -68,8 +68,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None) -> 
                      "Device under test: " + ("none (loopback check)" if session.get("dut") == "none" else
                                               ", ".join(x for x in (session.get("device"), session.get("model"), session.get("serial"), session.get("tubes")) if x)),
                      f"Operator: {session.get('operator') or '—'}", f"Notes: {session.get('notes') or '—'}", None,
-                     f"**Analyzer: {'simulated QA403 (demo)' if status.get('demo') else 'QuantAsylum QA403 ' + str(status.get('serial', ''))}"
-                     + (f", {status.get('rate', 0) // 1000} kHz" if status.get("rate") else "") + (", calibration loaded" if cal_loaded else ""),
+                     analyzer_line,
                      f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by mac-qa403 {APP_VERSION}", None, "**Runs"]
             for rec in recs:
                 v = rec.get("verdict")

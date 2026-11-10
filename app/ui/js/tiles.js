@@ -28,10 +28,10 @@
     if (db === null || db === undefined || !isFinite(db)) return [DASH, '', 'nothing to count in the band'];
     return unit === '%' ? [QA.pct(db).replace(' %', ''), '%', m(db, 1) + ' dB'] : [m(db, 1), 'dB', QA.pct(db)];
   };
-  // How many harmonics THD counts, from the band and the Harmonics setting.
+  // How many harmonics THD counts: H5 and H10 as far as the analyzer captures (0.45 of the rate), Band below its top.
   QA.harmTop = (S, res) => {
     if (!res || !res.fundamentalHz) return 0;
-    const hi = res.band ? res.band[1] : 20000;
+    const hi = S.harm === 'Band' ? (res.band ? res.band[1] : 20000) : 0.45 * (QA.rate ? QA.rate() : 48000);
     const cap = { H5: 5, H10: 10 }[S.harm] || 99;
     return Math.min(cap, Math.floor(hi / res.fundamentalHz + 1e-9));
   };

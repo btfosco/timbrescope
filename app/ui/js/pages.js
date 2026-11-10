@@ -122,7 +122,7 @@
     const st = QA.S.server;
     if (st.live && st.live.measurement === page) {
       const lv = st.live;
-      return 'Live · ' + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
+      return 'Live · ' + (lv.clockSettling > 0 ? 'waiting ' + Math.ceil(lv.clockSettling) + ' s for the clock to settle after the rate change · ' : '') + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
     }
     const r = QA.S.results[page];
     const res = r && r.results;

@@ -22,10 +22,20 @@ import numpy as np
 from .engine import Raw
 
 DEFAULT_ROOT = Path.home() / "Documents" / "QA403"
+SESSION_VERSION = 1             # session.json format; a newer one is refused rather than misread
+
+
+class SessionUnreadable(Exception):
+    """A session folder whose session.json can't be read, or was written by a newer version of the app."""
 
 
 def _now() -> str:
     return _dt.datetime.now().isoformat(timespec="seconds")
+
+
+def _now_utc() -> str:
+    """The same moment in UTC, to the millisecond: `created` is local time for display; this one is unambiguous."""
+    return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _slug(text: str) -> str:
@@ -84,7 +94,8 @@ class Session:
         arrays = {k: np.asarray(v) for k, v in raw.arrays.items()}
         np.savez_compressed(runs_dir / f"{rid}.npz", __meta__=np.array(json.dumps(raw.meta, default=_json_default)),
                             __fs__=np.array(raw.fs), __meas__=np.array(raw.meas), **arrays)
-        record = {"id": rid, "meas": meas, "created": _now(), "settings": settings, "results": results, "verdict": verdict}
+        record = {"id": rid, "meas": meas, "created": _now(), "createdUtc": _now_utc(), "settings": settings,
+                  "results": results, "verdict": verdict}
         if extra:
             record.update(extra)
         _dump(runs_dir / f"{rid}.json", record)
@@ -166,7 +177,8 @@ class Store:
             k += 1
             path = self.root / f"{stamp}-{k}_{_slug(fields.get('name', 'session'))}"
         (path / "runs").mkdir(parents=True)
-        data = {"version": 1, "created": _now(), "settings": settings, "runs": [], "runCount": 0, "log": [], "logCount": 0}
+        data = {"version": SESSION_VERSION, "created": _now(), "createdUtc": _now_utc(), "settings": settings, "runs": [],
+                "runCount": 0, "log": [], "logCount": 0}
         s = Session(path, data)
         s.log("session", "Session started")
         s.save()
@@ -181,18 +193,28 @@ class Store:
             try:
                 with open(f, encoding="utf-8") as fh:
                     d = json.load(fh)
-            except (OSError, json.JSONDecodeError):
+            except (OSError, json.JSONDecodeError) as e:      # listed, not hidden: the folder is still there
+                out.append({"id": p.name, "name": p.name, "created": None, "runs": 0, "error": f"unreadable: {e}"})
                 continue
-            out.append({"id": p.name, "name": d.get("settings", {}).get("session", {}).get("name", p.name),
-                        "created": d.get("created"), "runs": len(d.get("runs", []))})
+            entry = {"id": p.name, "name": d.get("settings", {}).get("session", {}).get("name", p.name),
+                     "created": d.get("created"), "runs": len(d.get("runs", []))}
+            if int(d.get("version", 1)) > SESSION_VERSION:
+                entry["error"] = f"written by a newer version of the app (format {d.get('version')})"
+            out.append(entry)
         return out
 
     def open_session(self, sid: str) -> Session:
         p = self.root / sid
         if "/" in sid or ".." in sid or not (p / "session.json").exists():
             raise KeyError(sid)
-        with open(p / "session.json", encoding="utf-8") as f:
-            data = json.load(f)
+        try:
+            with open(p / "session.json", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError) as e:
+            raise SessionUnreadable(f"Session {sid} can't be read: {e}") from None
+        if int(data.get("version", 1)) > SESSION_VERSION:
+            raise SessionUnreadable(f"Session {sid} was written by a newer version of the app (format "
+                                    f"{data.get('version')}); this one reads format {SESSION_VERSION}.")
         data.setdefault("runs", [])
         data.setdefault("log", [])
         return Session(p, data)

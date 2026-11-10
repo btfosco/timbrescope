@@ -24,11 +24,12 @@ import numpy as np
 from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
 from qa403 import protocol as P
 from qa403.fake import FakeAnalyzer
+from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
 from . import APP_VERSION
 from . import engine as E
 from . import settings as ST
-from .store import Session, Store
+from .store import Session, SessionUnreadable, Store
 
 
 class ApiError(Exception):
@@ -119,8 +120,8 @@ class LiveBench:
                 return
             if blk is None:
                 return
-            if not blk.settled:
-                continue
+            if not blk.settled or self.qa.clock_settling() > 0:
+                continue                              # not yet: the output just changed, or the clock is re-locking
             with self.ctl.lock:
                 if self.session is not session:
                     return
@@ -200,7 +201,7 @@ class LiveBench:
         return {"measurement": self.meas, "running": self.session is not None and self.session.running and self.error is None,
                 "seq": self.seq, "error": self.error, "averaged": len(self.blocks), "of": self.blocks.maxlen,
                 "blocks": st.blocks if st else 0, "dropped": st.dropped if st else 0, "underruns": st.underruns if st else 0,
-                "toneOn": bool(self._tone(self.settings))}
+                "toneOn": bool(self._tone(self.settings)), "clockSettling": round(self.qa.clock_settling(), 1)}
 
 
 class Controller:
@@ -215,7 +216,7 @@ class Controller:
         self.settings = ST.defaults()
         self.settings["analyzer"]["demo"] = bool(demo)
         if session_id is None:                          # carry on in the newest session if nothing was measured in it
-            newest = next(iter(store.list_sessions()), None)
+            newest = next((x for x in store.list_sessions() if not x.get("error")), None)
             if newest is not None and newest["runs"] == 0:
                 session_id = newest["id"]
         if session_id:
@@ -282,9 +283,12 @@ class Controller:
                 if a["demo"]:
                     fake = self.fake_factory() if self.fake_factory else FakeAnalyzer(
                         wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=self.fake_realtime)
-                    qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=float(a["settle"]))
+                    qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=0.0,
+                               keepalive_s=P.KEEPALIVE_S)
                 else:
-                    qa = QA403(sample_rate=int(a["rate"]), settle_s=float(a["settle"]))
+                    qa = QA403(sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=float(a["relock"]),
+                               keepalive_s=P.KEEPALIVE_S)
+                qa.on_lost = self._keepalive_lost(qa)
                 qa.connect()
             except AnalyzerNotFound as e:
                 self.error = str(e)
@@ -313,6 +317,26 @@ class Controller:
             self.session.log("analyzer", "Disconnected")
             self._bump()
             return self.status()
+
+    def _keepalive_lost(self, qa):
+        """For the analyzer's keepalive thread: it found the analyzer gone. Marked from a thread of its own, so the
+        keepalive thread never waits on the controller's lock."""
+        def mark():
+            with self.lock:
+                if self.qa is qa and qa.connected:
+                    self._lost(qa)
+                    self._bump()
+        return lambda err: threading.Thread(target=mark, name="qa403-app-lost", daemon=True).start()
+
+    def analyzer_record(self, qa=None) -> dict:
+        """What made a run: stored with it, so a report or a re-analysis later describes the analyzer that measured."""
+        qa = qa or self.qa
+        if qa is None:
+            return {}
+        return {"serial": qa.info.serial if qa.info else "", "firmware": qa.firmware,
+                "demo": bool(self.settings["analyzer"]["demo"]), "rate": qa.sample_rate,
+                "calibrated": qa.calibration is not None, "telemetry": qa.telemetry,
+                "loopbackDelayFrames": LOOPBACK_DELAY_FRAMES.get(qa.sample_rate)}
 
     def _lost(self, qa) -> None:
         """The analyzer stopped answering (unplugged): mark it gone, so status says so and Connect starts afresh."""
@@ -346,7 +370,9 @@ class Controller:
         out = {"connected": connected, "demo": bool(self.settings["analyzer"]["demo"]), "error": self.error}
         if connected:
             out.update(serial=qa.info.serial if qa.info else "", rate=qa.sample_rate, inputRange=qa.input_range,
-                       outputRange=qa.output_range, armed=qa.armed, outputWiring=qa.output_wiring if qa.armed else None)
+                       outputRange=qa.output_range, armed=qa.armed, outputWiring=qa.output_wiring if qa.armed else None,
+                       firmware=qa.firmware, telemetry=qa.telemetry, clockSettling=round(qa.clock_settling(), 1),
+                       linkError=qa.link_error)
         out["outputOn"] = self._output_on()
         return out
 
@@ -396,6 +422,8 @@ class Controller:
             self.settings = new
             if self.qa is not None and a0["settle"] != a1["settle"]:
                 self.qa.settle_s = float(a1["settle"])
+            if self.qa is not None and a0["relock"] != a1["relock"] and not a1["demo"]:
+                self.qa.relock_s = float(a1["relock"])
             if reconnect:
                 self.connect()
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
@@ -550,6 +578,12 @@ class Controller:
                         job.step = {"measurement": m, "index": i, "of": len(job.measurements), "k": int(k), "n": int(n), "message": msg}
                         self._bump()
 
+                if qa.clock_settling() > 0:
+                    qa.wait_for_clock(lambda left: progress(0, 1, f"Waiting {left:.0f} s for the analyzer's clock to "
+                                                                  "settle after the sample-rate change"),
+                                      cancelled=job.cancel.is_set)
+                    if job.cancel.is_set():
+                        raise E.Cancelled("cancelled")
                 w = ST.wiring(snap["path"])
                 qa.input_wiring = w["in"]
                 if E.needs_tone(m, snap):
@@ -558,10 +592,14 @@ class Controller:
                     raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress))
                 finally:
                     qa.disarm()
+                raw.meta["analyzer"] = self.analyzer_record(qa)
                 results = E.ANALYSE[m](raw, snap)
                 verdict = E.verdict(m, results, snap["limits"])
                 with self.lock:
-                    info = self.session.add_run(m, snap, raw, results, verdict, {"sequence": job.id} if job.kind == "sequence" else None)
+                    extra = {"analyzer": raw.meta["analyzer"]}
+                    if job.kind == "sequence":
+                        extra["sequence"] = job.id
+                    info = self.session.add_run(m, snap, raw, results, verdict, extra)
                     self.current[m] = info["id"]
                     self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
                     job.run_ids.append(info["id"])
@@ -667,10 +705,11 @@ class Controller:
             if lv is None or not lv.blocks:
                 raise ApiError(409, "nothing_live", "Nothing live to keep.")
             raw = lv.raw()
+            raw.meta["analyzer"] = self.analyzer_record()
             snap = copy.deepcopy(self.settings)
             results = lv.analyse(snap)
             verdict = E.verdict(lv.meas, results, snap["limits"])
-            info = self.session.add_run(lv.meas, snap, raw, results, verdict, {"live": True})
+            info = self.session.add_run(lv.meas, snap, raw, results, verdict, {"live": True, "analyzer": raw.meta["analyzer"]})
             self.current[lv.meas] = info["id"]
             self._results[lv.meas] = results
             self.session.log("run", f"Kept from live: {ST.TITLES[lv.meas]}: {results.get('summary', '')}", run=info["id"])
@@ -852,6 +891,8 @@ class Controller:
                 sess = self.store.open_session(sid)
             except KeyError:
                 raise ApiError(404, "no_such_session", f"No session {sid}.")
+            except SessionUnreadable as e:
+                raise ApiError(409, "session_unreadable", str(e))
             self.session = sess
             a = self.settings["analyzer"]
             self.settings = self._merge_defaults(sess.data.get("settings") or {})

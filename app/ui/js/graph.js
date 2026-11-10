@@ -103,9 +103,11 @@
       (C.L.harmonics || []).forEach((h, i) => {
         const hr = (C.R.harmonics || [])[i];
         if (!(h.hz < sp.fmax)) return;
-        const v = Math.max(ok(h.dbv) ? h.dbv : -999, hr && ok(hr.dbv) ? hr.dbv : -999);
+        let v = Math.max(ok(h.dbv) ? h.dbv : -999, hr && ok(hr.dbv) ? hr.dbv : -999);
+        const under = v < -900;                     // under the noise floor on both channels: marked where the floor is
+        if (under && ok(h.floorDbc) && ok(C.L.fundamental)) v = C.L.fundamental + h.floorDbc;
         if (v < -900) return;
-        M.markers.push({ id: 'H' + h.n, x: h.hz, y: v + off, name: 'H' + h.n, dim: h.n > topH, prio: h.n <= 5 ? 1 : 0 });
+        M.markers.push({ id: 'H' + h.n, x: h.hz, y: v + off, name: 'H' + h.n, dim: under || h.n > topH, prio: h.n <= 5 ? 1 : 0 });
       });
     }
     if (page === 'noise') {
@@ -412,7 +414,9 @@
         rows = ['L', 'R'].map((c) => {
           const hs = C[c].harmonics || [];
           const h = hs.find((x) => x.n === n);
-          if (!h || !ok(h.dbc)) return { c, t: 'not measured' };
+          if (!h) return { c, t: 'not measured' };
+          sub = QA.hz(h.hz);
+          if (!ok(h.dbc)) return { c, t: ok(h.floorDbc) ? 'under the noise floor here, about ' + m(h.floorDbc, 1) + ' dBc' : 'not measured' };
           let tot = 0;
           hs.forEach((x) => { if (x.n <= topH && ok(x.dbc)) tot += Math.pow(10, x.dbc / 10); });
           const share = n <= topH && tot > 0 ? Math.round(100 * Math.pow(10, h.dbc / 10) / tot) : null;

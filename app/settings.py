@@ -103,6 +103,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "demo": E("label", False, "Demo mode", (False, True), "demo"),
         "idle": E("view", "Off", "Generator between runs", ("Off", "Keep playing"), "idle"),
         "settle": E("run", 0.3, "Wait after a range change", (0.1, 0.3, 1.0, 2.0), "settle", "s"),
+        "relock": E("run", 45, "Wait after a rate change", (0, 20, 45, 60), "relock", "s"),
     },
     "thd": {
         "wave": E("run", "Sine", "Signal", ("Sine", "Off: listen only"), "gen_signal"),
@@ -121,7 +122,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "fund": E("analysis", "Generator", "Fundamental", ("Generator", "Strongest peak", "Typed"), "fund"),
         "fundHz": N("analysis", 1000.0, "Fundamental at", 1.0, 96000.0, "Hz", "fund", relevant=lambda g: g["fund"] == "Typed"),
-        "harm": E("analysis", "Band", "Harmonics counted", ("Band", "H5", "H10"), "harm"),
+        "harm": E("analysis", "H10", "Harmonics counted", ("H10", "H5", "Band"), "harm"),
         "thdUnit": E("analysis", "dB", "THD and THD+N in", ("dB", "%"), "thdunit"),
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "dBr"), "units"),
         "dbrRef": E("analysis", "Left level", "0 dBr is", ("Left level", "Typed"), "dbr", relevant=lambda g: g["units"] == "dBr"),

@@ -12,6 +12,10 @@ import numpy as np
 
 # Half-width, in bins, of a bin-centred tone's main lobe per window; harmonics and the fundamental are summed over it.
 _LOBE = {"rect": 1, "bartlett": 2, "hamming": 2, "hann": 2, "blackmanharris": 4, "flattop": 5}
+# The cosine-sum windows' coefficients (Bartlett, the triangle, is the one that isn't), for their leakage shape.
+_COSINE_SUMS = {"rect": (1.0,), "hann": (0.5, 0.5), "hamming": (0.54, 0.46),
+                "blackmanharris": (0.35875, 0.48829, 0.14128, 0.01168),
+                "flattop": (0.21557895, 0.41663158, 0.277263158, 0.083578947, 0.006947368)}
 WINDOWS = tuple(_LOBE)                       # the first five are QuantAsylum's list; Blackman-Harris is ours
 
 
@@ -41,6 +45,7 @@ class Spectrum:
     pwr: np.ndarray          # volts squared per bin: sums over a band give the band's power
     fs: int
     window: str
+    averages: int = 1        # power spectra averaged into this one (the noise statistics depend on it)
 
     @property
     def bin_hz(self) -> float:
@@ -102,7 +107,48 @@ def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "pow
     specs = [spectrum(b, fs, window_name) for b in blocks]
     pwr = np.mean([sp.pwr for sp in specs], axis=0)
     amp = np.sqrt(np.mean([sp.amp ** 2 for sp in specs], axis=0))
-    return Spectrum(specs[0].f, amp, pwr, fs, window_name)
+    return Spectrum(specs[0].f, amp, pwr, fs, window_name, len(specs))
+
+
+def leakage(window_name: str, nu) -> np.ndarray:
+    """|W(nu)| / W(0): how much of a tone a window lets into a bin `nu` bins away from it (the large-N limit)."""
+    nu = np.asarray(nu, dtype=float)
+    if window_name == "bartlett":
+        return np.sinc(nu / 2) ** 2
+    a = _COSINE_SUMS[window_name]
+    w = a[0] * np.sinc(nu)
+    for m in range(1, len(a)):
+        w = w + 0.5 * a[m] * (np.sinc(nu - m) + np.sinc(nu + m))
+    return np.abs(w) / a[0]
+
+
+def enbw(window_name: str) -> float:
+    """Equivalent noise bandwidth in bins: a bin-centred tone puts 1/enbw of its power in its own bin."""
+    if window_name == "bartlett":
+        return 4.0 / 3.0
+    a = _COSINE_SUMS[window_name]
+    return (a[0] ** 2 + sum(x * x for x in a[1:]) / 2) / a[0] ** 2
+
+
+def _median_factor(averages: int) -> float:
+    """Median over mean of the noise power in one bin of an `averages`-fold power average (chi-squared with 2M degrees
+    of freedom, Wilson-Hilferty): ln 2 for one spectrum, nearer 1 the more are averaged."""
+    return (1 - 1 / (9 * max(1, averages))) ** 3
+
+
+def _peak_offset(amp: np.ndarray, k: int) -> float:
+    """Where a tone peaking in bin k really is, in bins from k: a parabola through the log amplitudes of k-1, k, k+1."""
+    if k < 1 or k + 1 >= len(amp):
+        return 0.0
+    a, b, c = np.log(np.maximum(amp[k - 1:k + 2], 1e-300))
+    den = a - 2 * b + c
+    return float(np.clip(0.5 * (a - c) / den, -0.5, 0.5)) if den < 0 else 0.0
+
+
+def _local_noise(pwr: np.ndarray, k: int, lobe: int, span: int = 16) -> float:
+    """Noise power per bin around bin k: the median of `span` bins each side of its lobe."""
+    v = np.concatenate([pwr[max(1, k - lobe - 1 - span):max(1, k - lobe - 1)], pwr[k + lobe + 2:k + lobe + 2 + span]])
+    return float(np.median(v)) if len(v) else 0.0
 
 
 def a_weighting(f: np.ndarray) -> np.ndarray:
@@ -121,8 +167,9 @@ class ToneResult:
     thd_db: float
     thdn_db: float
     snr_db: float
-    harmonics_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, dBc), 2 .. up to the band edge
+    harmonics_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, dBc); -inf: under the floor
     fundamental_dbv: float = float("nan")  # the fundamental alone (its main lobe): what a gain or response reading uses
+    harmonic_floors_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, the noise in its lobe, dBc)
 
     @property
     def thd_pct(self) -> float:
@@ -134,50 +181,91 @@ class ToneResult:
 
 
 def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float = 20000.0,
-                 window_name: str = "hann", weighting: str = "none", max_harmonic: Optional[int] = None) -> ToneResult:
-    """THD: harmonics 2, 3 ... up to `hi` (or `max_harmonic`, if lower), each summed over its main lobe, against the
-    fundamental. THD+N: everything in the band outside +/-10 Hz (or the main lobe, if wider) of the fundamental. SNR:
-    the same with the harmonics left out. `lo` and `hi` are the band filters (for example 22 Hz and 22 kHz); weighting
-    "A" or "C" weights everything, fundamental included, before the sums (the usual way to quote a weighted THD+N)."""
-    return analyse_tone_spectrum(spectrum(x, fs, window_name), f0, lo, hi, weighting, max_harmonic)
+                 window_name: str = "hann", weighting: str = "none", max_harmonic: Optional[int] = None,
+                 harm_hi: Optional[float] = None) -> ToneResult:
+    """THD: harmonics 2, 3 ... up to `max_harmonic` and `harm_hi` (default 0.45 fs: everything the analyzer captures,
+    whatever the band), each found within 2 bins of h times the measured fundamental and summed over its main lobe,
+    less the noise expected there (the median of the bins either side): the floor doesn't count as distortion, and a
+    harmonic less than 3 dB above it reads nothing (-inf). THD+N: everything in the band outside the fundamental's
+    notch (+/-10 Hz or its main lobe, whichever is wider; for a tone between bins, as far as its leakage stands out of
+    the floor, at most a quarter octave), against the fundamental. SNR: the same without the harmonics. `lo` and `hi`
+    are the band filters (for example 22 Hz and 22 kHz). Weighting "A" or "C" applies to the noise only (THD+N and
+    SNR), as on an analog analyzer, where the filter follows the notch: the fundamental, the harmonics and the level
+    stay unweighted."""
+    return analyse_tone_spectrum(spectrum(x, fs, window_name), f0, lo, hi, weighting, max_harmonic, harm_hi)
 
 
 def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 20000.0, weighting: str = "none",
-                          max_harmonic: Optional[int] = None) -> ToneResult:
+                          max_harmonic: Optional[int] = None, harm_hi: Optional[float] = None) -> ToneResult:
     """analyse_tone on a spectrum already taken, for example an averaged one (average_spectra)."""
     window_name = s.window
-    if weighting != "none":
-        g = weighting_gain(weighting, s.f)
-        s = Spectrum(s.f, s.amp * np.sqrt(g), s.pwr * g, s.fs, s.window)
     lobe = _LOBE[window_name]
+    sw = s
+    if weighting != "none":                       # weighting is for the noise: the residual and the SNR's noise
+        g = weighting_gain(weighting, s.f)
+        sw = Spectrum(s.f, s.amp * np.sqrt(g), s.pwr * g, s.fs, s.window, s.averages)
     band = (s.f >= lo) & (s.f <= hi)
     ipk = np.flatnonzero(band)[np.argmax(s.amp[band])]
     k0 = int(round(f0 / s.bin_hz))
     a = max(k0 - lobe - 1, 1)                     # near DC a wide window's search would start below bin 1
     k0 = a + int(np.argmax(s.amp[a:k0 + lobe + 2]))
+    frac = _peak_offset(s.amp, k0)                # the tone's offset from bin k0: 0 for a bin-centred tone
+    off_bin = abs(frac) > 0.05
+    f_fund = (k0 + frac) * s.bin_hz if off_bin else float(s.f[k0])
+    nbins = len(s.pwr)
 
-    def lobe_power(k):
-        return float(s.pwr[max(k - lobe, 1):k + lobe + 1].sum())
+    def lobe_power(spec, k):
+        return float(spec.pwr[max(k - lobe, 1):k + lobe + 1].sum())
 
-    p1 = lobe_power(k0)
-    top = int(hi / (k0 * s.bin_hz))
-    orders = range(2, (min(top, max_harmonic) if max_harmonic else top) + 1)
+    p1 = lobe_power(s, k0)
+    top_hz = harm_hi if harm_hi is not None else 0.45 * s.fs     # everything the analyzer captures, whatever the band
+    top_hz = min(top_hz, s.fs / 2 - (lobe + 1) * s.bin_hz)
+    top = int(top_hz / f_fund) if f_fund > 0 else 1
+    if max_harmonic:
+        top = min(top, max_harmonic)
+    orders = range(2, top + 1)
     if k0 <= 2 * lobe:
         # The fundamental is so few bins up that H2's lobe overlaps its own: no harmonic can be told apart from the
         # fundamental (a 17.6 Hz tone in an 8k FFT read THD -7.8 dB before this). THD reads nothing; THD+N stands.
         orders = range(0)
-    harmonics = [(h, lobe_power(h * k0)) for h in orders]
-    ph = sum(p for _, p in harmonics)
+    med = _median_factor(s.averages)
+    harmonics, floors, ph, ph_w = [], [], 0.0, 0.0
+    for h in orders:
+        c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is, searched over 2 bins either side
+        if c + lobe >= nbins:
+            break
+        lo_k = max(c - 2, 1)
+        kh = lo_k + int(np.argmax(s.amp[lo_k:min(c + 3, nbins)]))
+        raw = lobe_power(s, kh)
+        noise = (2 * lobe + 1) * _local_noise(s.pwr, kh, lobe) / med
+        p = raw - noise if raw > 2 * noise else 0.0    # the floor isn't distortion; under 3 dB above it reads nothing
+        harmonics.append((h, p))
+        floors.append((h, noise))
+        ph += p
+        if p > 0:
+            ph_w += lobe_power(sw, kh) * p / raw
     half = max(10.0, (lobe + 1) * s.bin_hz)
+    if off_bin:
+        # A tone between bins leaks into its neighbours, as far as its window lets it: notch as far as that leakage
+        # stands above a tenth of the floor, at most a quarter octave each side.
+        floor = float(np.median(s.pwr[band])) / med
+        if floor > 0:
+            k = np.arange(1, 4097)
+            leak = p1 / enbw(window_name) * np.maximum(leakage(window_name, k - frac), leakage(window_name, k + frac)) ** 2
+            over = np.flatnonzero(leak > 0.1 * floor)
+            if len(over):
+                half = max(half, min((k[over[-1]] + 1) * s.bin_hz, f_fund * (2 ** 0.25 - 1)))
+    notch = (np.abs(s.f - f_fund) <= half) & (s.f > 0)
+    pn = float(s.pwr[notch].sum())                # the fundamental: unweighted, as is everything but the noise
+    rest = float(s.pwr[band & ~notch].sum())
+    rest_w = float(sw.pwr[band & ~notch].sum())
     # The band filters limit the noise, not the tone: the fundamental counts in full even when its lobe crosses a band
     # edge (a 20.5 Hz tone read with a 20 Hz edge lost two Hann bins, 0.8 dB, before this).
-    notch = (np.abs(s.f - s.f[k0]) <= half) & (s.f > 0)
-    pn = float(s.pwr[notch].sum())
-    rest = float(s.pwr[band & ~notch].sum())
     return ToneResult(level_dbv=db_power(pn + rest), peak_dbv=dbv(float(s.amp[ipk])), freq_hz=float(s.f[ipk]),
-                      thd_db=db_power(ph / p1), thdn_db=db_power(rest / pn),
-                      snr_db=db_power(pn / max(rest - ph, 1e-30)),
-                      harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1))
+                      thd_db=db_power(ph / p1), thdn_db=db_power(rest_w / pn),
+                      snr_db=db_power(pn / max(rest_w - ph_w, 1e-30)),
+                      harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1),
+                      harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors])
 
 
 @dataclass
@@ -218,19 +306,30 @@ def analyse_noise(x: np.ndarray, fs: int, lo: float = 20.0, hi: float = 20000.0,
 
 @dataclass
 class FrequencyResponse:
-    f: np.ndarray                  # Hz, log-spaced band centres
+    f: np.ndarray                  # Hz, the mean frequency of each band's bins
     gain_db: np.ndarray            # response / stimulus
-    phase_deg: np.ndarray          # after removing the measured delay
-    delay_frames: float            # output-to-input delay: whole frames from the impulse response, plus the fraction
-                                   # from the phase slope
+    phase_deg: np.ndarray          # after removing delay_frames
+    delay_frames: float            # the delay removed from the phase: the analyzer's own when it was given, else fitted
+    fitted_delay_frames: float = float("nan")   # what the data say: whole frames from the impulse response's peak plus
+                                                # the fraction from the phase slope (a DUT's own lag included)
+    gated: bool = False                         # the sweep's harmonic echoes were gated out
 
 
 def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0,
-                       f_hi: float = 20000.0, per_octave: int = 24) -> FrequencyResponse:
+                       f_hi: float = 20000.0, per_octave: int = 24, delay_frames: Optional[float] = None,
+                       sweep: Optional[Tuple[float, float, float]] = None) -> FrequencyResponse:
     """Gain and phase of `response` against `stimulus` (same length, the stimulus a sweep that fits inside it), by
-    deconvolution, averaged over 1/`per_octave`-octave bands. The delay is removed from the phase: whole frames from
-    the peak of the impulse response, then the fraction of a frame from the slope of the remaining phase between
-    100 Hz and 10 kHz (on the QA403 the delay is 46.3 frames; the 0.3 alone would read as -47 degrees at 20 kHz)."""
+    deconvolution, averaged over 1/`per_octave`-octave bands.
+
+    `delay_frames` is the analyzer's own output-to-input delay (qa403.sweep.LOOPBACK_DELAY_FRAMES): when it is given,
+    exactly that is taken out of the phase, so a device's own lag shows (a 30 kHz roll-off is -34 degrees at 20 kHz;
+    fitted away, it read +3.7). Without it the delay is fitted: whole frames from the impulse response's peak, then the
+    fraction from the phase slope between 100 Hz and 10 kHz. Either way the fit is reported, as fitted_delay_frames.
+
+    `sweep` = (f1, f2, length in frames) of an exponential sweep: the harmonic distortion's echoes of the impulse
+    response, which a log sweep puts before it (Farina), are gated out when the sweep is long enough, so a distorting
+    device's harmonics don't ripple the low end (1 % H2 and H3: 0.16 dB peak to peak below 200 Hz, 0.010 dB gated).
+    `gated` in the result says whether it was."""
     stimulus = np.asarray(stimulus, dtype=float)
     response = np.asarray(response, dtype=float)
     if len(stimulus) != len(response):
@@ -240,15 +339,23 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
     f = np.fft.rfftfreq(n, 1 / fs)
     strong = np.abs(X) > np.abs(X).max() * 1e-3
     H = np.where(strong, Y / np.where(strong, X, 1), 0)
-    delay = int(np.argmax(np.abs(np.fft.irfft(H, n))[: n // 2]))
-    H = H * np.exp(2j * np.pi * f * delay / fs)
+    gated = None
+    if sweep is not None:
+        gated = _gate_harmonics(H, n, fs, *sweep)
+        if gated is not None:
+            H = np.where(strong, gated, 0)
+    whole = int(np.argmax(np.abs(np.fft.irfft(H, n))[: n // 2]))
+    fitted = float(whole)
+    Hw = H * np.exp(2j * np.pi * f * whole / fs)
     fit = strong & (f >= 100) & (f <= min(10000, 0.4 * fs))
+    frac = 0.0
     if fit.sum() > 10:
-        ph = np.unwrap(np.angle(H[fit]))
+        ph = np.unwrap(np.angle(Hw[fit]))
         frac = -float(np.sum(ph * f[fit]) / (2 * np.pi * np.sum(f[fit] ** 2))) * fs
         if abs(frac) < 1:
-            H = H * np.exp(2j * np.pi * f * frac / fs)
-            delay = delay + frac
+            fitted = whole + frac
+    removed = float(delay_frames) if delay_frames is not None else fitted
+    H = H * np.exp(2j * np.pi * f * removed / fs)
     edges = f_lo * 2 ** (np.arange(int(np.log2(f_hi / f_lo) * per_octave) + 2) / per_octave)
     centres, gain, phase = [], [], []
     for a, b in zip(edges[:-1], edges[1:]):
@@ -256,7 +363,30 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
         if m.sum() == 0:
             continue
         h = H[m].mean()
-        centres.append(np.sqrt(a * b))
+        centres.append(float(f[m].mean()))       # where the averaged bins are, not the band's nominal centre
         gain.append(20 * np.log10(np.abs(h)))
         phase.append(np.degrees(np.angle(h)))
-    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), delay)
+    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), removed, fitted, gated is not None)
+
+
+def _gate_harmonics(H: np.ndarray, n: int, fs: int, f1: float, f2: float, length: float) -> Optional[np.ndarray]:
+    """Gate the impulse response around its peak to drop an exponential sweep's harmonic echoes, which land before it
+    (order k at length*ln(k)/ln(f2/f1) frames earlier, wrapped round to the end): keep from half-way to the H2 echo
+    before the peak to half the record after it, with raised-cosine tapers a quarter of the H2 distance long (the
+    shape tonebench uses). None when that leaves less than 0.1 s before the peak: the gate would then cut into the
+    response's own low-frequency ringing and ripple the bottom octave itself (0.09 dB on a 65536-frame sweep, against
+    0.007 dB on the 131072-frame default)."""
+    if not (f2 > f1 > 0) or length <= 0:
+        return None
+    d2 = length * np.log(2) / np.log(f2 / f1)
+    pre, post = int(d2 / 2), n // 2
+    if pre < 0.1 * fs:
+        return None
+    tap = max(1, pre // 2)
+    h = np.fft.irfft(H, n)
+    peak = int(np.argmax(np.abs(h)))
+    off = np.arange(-pre, post + 1)
+    edge = np.minimum(off + pre, post - off)
+    g = np.zeros(n)
+    g[(off + peak) % n] = np.where(edge >= tap, 1.0, 0.5 - 0.5 * np.cos(np.pi * edge / tap))
+    return np.fft.rfft(h * g)

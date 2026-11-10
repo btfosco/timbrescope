@@ -27,6 +27,7 @@ MAX_FRAMES = 1 << 23               # averages x FFT size per measurement, 8M fra
 ISO3 = (20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500,
         3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000)
 LOOPBACK_GAIN_DB = 0.1             # a straight loopback reads within this of 0 dB
+SWEEP_MARGIN = 2048                          # silent frames each side of a log sweep (signals.log_sweep)
 SMOOTH_PER_OCTAVE = {"None": 96, "48": 48, "24": 24, "12": 12, "6": 6, "3": 3}
 
 
@@ -120,6 +121,30 @@ def dft_at(x: np.ndarray, f: float, fs: int) -> complex:
     w = M.window("hann", len(x))
     k = np.arange(len(x))
     return complex(np.sum(x * w * np.exp(-2j * np.pi * f * k / fs)))
+
+
+def distinct_bins(pts: List[float], fs: int, n: int) -> List[float]:
+    """Stepped tones are played bin-centred, so set points that round to the same FFT bin would measure one tone twice
+    (20 and 21.19 Hz are both bin 14 of a 32k FFT at 48 kHz): keep the first of each."""
+    seen, out = set(), []
+    for f in pts:
+        k = int(round(f * n / fs))
+        if k >= 1 and k not in seen:
+            seen.add(k)
+            out.append(f)
+    return out
+
+
+def _sweep_checks(steps: List[dict], played: str) -> List[dict]:
+    out = []
+    unsettled = sum(1 for st in steps if st["settled"] is False)
+    if unsettled:
+        out.append({"level": "warn", "text": f"{unsettled} step(s) never settled."})
+    no_thd = sum(1 for st in steps if any(st.get(c) and st[c]["thd"] is None and st[c]["thdn"] is not None for c in played))
+    if no_thd:
+        out.append({"level": "warn", "text": f"{no_thd} low step(s) are too few FFT bins up to tell harmonics from the "
+                                             "fundamental, so they have no THD: a larger FFT per step fixes that."})
+    return out
 
 
 def step_points(g: dict, kind: str) -> List[float]:
@@ -265,6 +290,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     lo, hi = band_of(g, fs)
     wt = weighting_of(g)
     maxh = {"H5": 5, "H10": 10}.get(g["harm"])
+    harm_hi = hi if g["harm"] == "Band" else None      # H5 / H10: as far as the analyzer captures, not just the band
     tone = meta["tone"]
     sync = g["avgType"] == "Synchronous" and tone and raw.arrays["L"].shape[0] > 1
     sps, chans = {}, {}
@@ -275,13 +301,15 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         sps[c] = sp
         if f0 is None:
             f0 = _fundamental(g, meta, sp, lo, hi)
-        r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh)
+        r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh, harm_hi)
         rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", 10)
         fund = r.fundamental_dbv
-        harm = [{"n": h, "hz": num(h * f0, 3), "dbc": num(v, 2), "dbv": num(rh.fundamental_dbv + v, 2)} for h, v in rh.harmonics_dbc]
+        floors = dict(rh.harmonic_floors_dbc)
+        harm = [{"n": h, "hz": num(h * f0, 3), "dbc": num(v, 2), "dbv": num(rh.fundamental_dbv + v, 2),
+                 "floorDbc": num(floors.get(h), 1)} for h, v in rh.harmonics_dbc]
         ph = None
         if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
-            ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], LOOPBACK_DELAY_FRAMES.get(fs),
+            ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], loop_delay(raw),
                                          meta.get("phase0", 0.0))
         chans[c] = {"level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
                     "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
@@ -423,7 +451,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
     chans = w["channels"]
     dbv = float(g["level"])
     if g["method"] == "Stepped":
-        pts = step_points(g, "fr")
+        pts = distinct_bins(step_points(g, "fr"), fs, 32768)
         rng = g["range"]
         if rng != "Auto":
             _set_range(ctx, int(rng))
@@ -469,7 +497,10 @@ def _interp(f, y, at, reach: float = 1.05):
 
 
 def _group_delay(f, phase_deg) -> list:
-    f, ph = np.asarray(f), np.asarray(phase_deg)
+    """Group delay in microseconds, -dphi/domega, from the phase unwrapped first: a phase that wraps through +/-180
+    (an inverting stage does it at once) would otherwise read as a spike of tens of milliseconds."""
+    f = np.asarray(f, dtype=float)
+    ph = np.degrees(np.unwrap(np.radians(np.asarray(phase_deg, dtype=float))))
     out = []
     for i in range(len(f)):
         a, b = max(0, i - 1), min(len(f) - 1, i + 1)
@@ -487,13 +518,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         for c in "LR":
             pts = [st for st in steps if st[c] is not None]
             per[c] = {"f": [st["f"] for st in pts], "gain": [st[c]["gain"] for st in pts], "phase": [st[c]["phase"] if st[c]["phase"] is not None else 0.0 for st in pts],
-                      "delay": LOOPBACK_DELAY_FRAMES.get(fs)}
+                      "delay": loop_delay(raw), "fitted": None}
     else:
         n_oct = SMOOTH_PER_OCTAVE[g["smooth"]]
         lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
+        stim = raw.arrays["stim"].astype(float)
+        sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
         for c in "LR":
-            fr = M.frequency_response(raw.arrays["stim"].astype(float), raw.arrays[c].astype(float), fs, lo, hi, n_oct)
-            per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames}
+            fr = M.frequency_response(stim, raw.arrays[c].astype(float), fs, lo, hi, n_oct, delay_frames=loop_delay(raw),
+                                      sweep=sweep)
+            per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
+                      "fitted": fr.fitted_delay_frames, "gated": fr.gated}
     chans = {}
     played = meta.get("channels") or "LR"
     for c in "LR":
@@ -505,7 +540,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         chans[c] = {"playing": c in played, "gain1k": num(g1), "flatMin": num(flat[0]), "flatMax": num(flat[1]),
                     "phase20": num(_interp(p["f"], p["phase"], 20.0), 3), "phase20k": num(_interp(p["f"], p["phase"], 20000.0), 3),
                     "gd20us": num(_interp(p["f"], gd, 20.0), 2), "delayFrames": num(p["delay"], 4),
-                    "delayMs": num(p["delay"] / fs * 1000, 5) if p["delay"] is not None else None}
+                    "delayMs": num(p["delay"] / fs * 1000, 5) if p["delay"] is not None else None,
+                    "fittedDelayFrames": num(p.get("fitted"), 4), "gated": bool(p.get("gated")),
+                    "extraDelayUs": num((p["fitted"] - p["delay"]) / fs * 1e6, 3)
+                    if p.get("fitted") is not None and p["delay"] is not None else None}
     rel = None
     fL, fR = per["L"]["f"], per["R"]["f"]
     if len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
@@ -538,7 +576,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                         "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in _group_delay(rel["f"], rel["phase"])]}
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in played if chans[c]["flatMin"] is not None]
     gains = [chans[c]["gain1k"] for c in played if chans[c]["gain1k"] is not None]     # already gains, against the generator
-    delays = [chans[c]["delayFrames"] for c in played if chans[c]["delayFrames"] is not None]
+    delays = [chans[c]["fittedDelayFrames"] for c in played if chans[c]["fittedDelayFrames"] is not None]
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, float(np.mean(delays)) if delays and not stepped else None, fs)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
@@ -569,7 +607,7 @@ def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
 def acquire_tvf(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["tvf"], wiring(s["path"])
-    pts = step_points(g, "tvf")
+    pts = distinct_bins(step_points(g, "tvf"), qa.sample_rate, int(g["fft"]))
     if not pts:
         raise MeasureError("no frequencies between From and To")
     rng = g["range"]
@@ -599,12 +637,18 @@ def acquire_tvl(ctx: Ctx) -> Raw:
                                                      "out_wiring": w["out"], "in_wiring": w["in"]})
 
 
+def loop_delay(raw: Raw) -> Optional[float]:
+    """The analyzer's own output-to-input delay, as stored with the run (older runs: the value in qa403.sweep)."""
+    stored = (raw.meta.get("analyzer") or {}).get("loopbackDelayFrames")
+    return float(stored) if stored is not None else LOOPBACK_DELAY_FRAMES.get(raw.fs)
+
+
 def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
     fs = raw.fs
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
     wt = weighting_of(g)
-    delay = LOOPBACK_DELAY_FRAMES.get(fs)
+    delay = loop_delay(raw)
     played = raw.meta.get("channels") or "LR"
     out = []
     for i, st in enumerate(raw.meta["steps"]):
@@ -615,7 +659,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
                 row[c] = None
                 continue
             x = raw.arrays[c][i].astype(float)
-            r = M.analyse_tone(x, fs, st["f"], lo=lo, hi=hi, window_name=win, weighting=wt)
+            r = M.analyse_tone(x, fs, st["f"], lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
             ph = phase_against_generator(x, st["f"], fs, st["block_start"], delay)
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - st["dbv"], 5),
                       "phase": num(ph, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
@@ -644,8 +688,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
             "summary": f"{len(steps)} steps · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
-            "checks": [{"level": "warn", "text": f"{sum(1 for st in steps if st['settled'] is False)} step(s) never settled."}]
-            if any(st["settled"] is False for st in steps) else []}
+            "checks": _sweep_checks(steps, played)}
 
 
 def analyse_tvl(raw: Raw, s: dict) -> dict:

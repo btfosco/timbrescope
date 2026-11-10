@@ -1,0 +1,186 @@
+QA403 app API check · 2026-11-10 09:23 · QA403 1234_ABCD · 48 kHz
+Hookup confirmed by: Brian, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' (balanced stereo loopback, no terminators)
+  - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
+  - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
+  - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
+  - An input pair with nothing on it is terminated; nothing but the device is connected to an output.
+  - Nothing connected to the analyzer is above +/-50 V.
+
+Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 1 · r0001 · 9.1 s · THD+N -107.7 / -107.6 dB
+    Level                                    -0.001 dBV       -0.009 dBV
+    Fundamental                              -0.001 dBV       -0.009 dBV
+    Gain                                     -0.0014 dB       -0.0093 dB
+    THD                                       -117.0 dB        -114.6 dB
+    THD+N                                     -107.7 dB        -107.6 dB
+    SNR                                        108.3 dB         108.5 dB
+    Phase                                       0.028 °          0.026 °
+    Channel match, R−L                       -0.0078 dB         -0.002 °
+    Crosstalk L→R / R→L                       -134.2 dB        -123.4 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    PASS: THD+N limit -100.0
+
+Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 2 · r0002 · 8.8 s · THD+N -107.7 / -107.6 dB
+    Level                                    -0.002 dBV       -0.009 dBV
+    Fundamental                              -0.002 dBV       -0.009 dBV
+    Gain                                     -0.0015 dB       -0.0093 dB
+    THD                                       -117.0 dB        -114.6 dB
+    THD+N                                     -107.7 dB        -107.6 dB
+    SNR                                        108.3 dB         108.6 dB
+    Phase                                       0.028 °          0.026 °
+    Channel match, R−L                       -0.0078 dB         -0.002 °
+    Crosstalk L→R / R→L                       -134.5 dB        -123.6 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    PASS: THD+N limit -100.0
+
+Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 3 · r0003 · 8.8 s · THD+N -107.6 / -107.5 dB
+    Level                                    -0.002 dBV       -0.009 dBV
+    Fundamental                              -0.002 dBV       -0.009 dBV
+    Gain                                     -0.0015 dB       -0.0093 dB
+    THD                                       -116.9 dB        -114.5 dB
+    THD+N                                     -107.6 dB        -107.5 dB
+    SNR                                        108.2 dB         108.4 dB
+    Phase                                       0.028 °          0.026 °
+    Channel match, R−L                       -0.0078 dB         -0.002 °
+    Crosstalk L→R / R→L                       -133.9 dB        -123.3 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    PASS: THD+N limit -100.0
+
+  The run on show, analysed again with each window (no new acquisition):
+    Hann             level L -0.0015 dBV · THD+N -107.6 / -107.5 dB · THD -116.9 dB
+    Blackman-Harris  level L -0.0015 dBV · THD+N -107.6 / -107.5 dB · THD -116.9 dB
+    Flat top         level L -0.0015 dBV · THD+N -107.7 / -107.5 dB · THD -116.9 dB
+    Rectangle        level L -0.0015 dBV · THD+N -107.5 / -107.3 dB · THD -117.0 dB
+
+Level & distortion at -20 dBV, automatic range · r0004 · 9.8 s · THD+N -92.0 / -92.1 dB
+    Level                                   -20.000 dBV      -20.009 dBV
+    Fundamental                             -20.000 dBV      -20.009 dBV
+    Gain                                     -0.0003 dB       -0.0092 dB
+    THD                                       -120.2 dB        -118.2 dB
+    THD+N                                      -92.0 dB         -92.1 dB
+    SNR                                         92.0 dB          92.1 dB
+    Phase                                       0.025 °          0.023 °
+    Channel match, R−L                       -0.0089 dB         -0.002 °
+    Crosstalk L→R / R→L                       -125.3 dB        -116.2 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    FAIL: THD+N limit -100.0
+    input range picked: 0 dBV
+
+Noise & hum, 0 dBV range, floors on +6 and +42 · r0005 · 3.3 s · Noise -112.1 / -112.3 dBV
+    Noise (band, weighting)                 -112.11 dBV      -112.26 dBV
+    Unweighted                              -112.11 dBV      -112.26 dBV
+    A-weighted                              -114.16 dBV      -114.37 dBV
+    C-weighted                              -115.54 dBV      -115.75 dBV
+    DC                                        -1.191 mV         8.691 mV
+    SNR                                        112.1 dB         112.3 dB
+    Floor on +6 dBV                         -109.95 dBV      -110.61 dBV
+    Floor on +42 dBV                         -76.61 dBV       -77.08 dBV
+    PASS: Noise limit -110.0
+
+Frequency response, log sweep 10 Hz - 23 kHz at 0 dBV · r0006 · 3.3 s · Flat within ±0.015 dB, 20 Hz – 20 kHz
+    Gain at 1 kHz                            -0.0015 dB       -0.0093 dB
+    Flatness, low                            -0.0047 dB       -0.0044 dB
+    Flatness, high                            0.0146 dB        0.0143 dB
+    Phase at 20 Hz                              0.860 °          0.857 °
+    Phase at 20 kHz                            -1.121 °         -1.155 °
+    Group delay at 20 Hz                       128.0 µs         132.7 µs
+    Delay                                     0.9647 ms        0.9647 ms
+    [ok] Reads like a straight loopback: gain -0.005 dB, delay 46.30 frames.
+    PASS: Deviation from 1 kHz limit 0.1
+
+Frequency response, stepped · r0007 · 26.5 s · Flat within ±0.014 dB, 20 Hz – 20 kHz
+    Gain at 1 kHz                            -0.0017 dB       -0.0095 dB
+    Flatness, low                            -0.0038 dB       -0.0037 dB
+    Flatness, high                            0.0136 dB        0.0133 dB
+    Phase at 20 Hz                              0.846 °          0.846 °
+    Phase at 20 kHz                            -1.121 °         -1.155 °
+    Group delay at 20 Hz                        92.0 µs          92.2 µs
+    Delay                                     0.9647 ms        0.9647 ms
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    PASS: Deviation from 1 kHz limit 0.1
+
+Stepped frequency sweep at 0 dBV, settling 0.05 dB · r0008 · 52.8 s · 31 steps · worst THD+N -105.9 dB
+    Worst THD+N                               -106.3 dB        -105.9 dB
+      at                                        20.5 Hz          20.5 Hz
+    Best THD+N                                -108.4 dB        -108.9 dB
+    Gain, lowest                             -0.0059 dB       -0.0137 dB
+    Gain, highest                             0.0114 dB        0.0034 dB
+    Phase, first step                           0.846 °          0.846 °
+    Phase, last step                           -1.121 °         -1.155 °
+    [warn] 3 low step(s) are too few FFT bins up to tell harmonics from the fundamental, so they have no THD: a larger FFT per step fixes that.
+    PASS: Worst THD+N limit -100.0
+
+Stepped level sweep, 1 kHz · r0009 · 18.5 s · 21 levels · worst THD+N from −20 dBV -92.1 dB
+    Worst THD+N, −20 to 0 dBV                  -92.2 dB         -92.1 dB
+    Gain, largest departure                  -0.0022 dB       -0.0100 dB
+    THD+N at 0 dBV                            -107.5 dB        -107.6 dB
+    THD+N at -10 dBV                          -101.8 dB        -101.7 dB
+    THD+N at -20 dBV                           -92.2 dB         -92.1 dB
+    THD+N at -40 dBV                           -72.1 dB         -72.2 dB
+    PASS: Worst THD+N, −20 to 0 dBV limit -85.0
+
+Live, 1 kHz, 16k blocks averaged 4: 17 results in 7.0 s · blocks 18, dropped 0, underruns 0
+    L phase against the generator over the first 8: +0.0276 to +0.0276 deg
+    before the change: L -0.0021 dBV, THD+N -107.6 dB
+    after -6 dBV: L -6.0022 dBV, R -6.0100 dBV, THD+N -102.9 dB
+    kept as r0010; outputs after stop: None, armed False
+
+Sequence thd, noise, fr: done in 15.7 s: thd THD+N -107.5 / -107.4 dB PASS; noise Noise -112.0 / -112.2 dBV PASS; fr Flat within ±0.015 dB, 20 Hz – 20 kHz PASS
+    report: 6 files in /Users/btf/Documents/QA403/2026-11-10_092327_api-check-10-nov-09-23/reports/2026-11-10_092612
+
+Stepped against the log sweep, left: gain at 1 kHz -0.0017 vs -0.0015 dB; phase at 20 Hz +0.846 vs +0.860 deg; at 20 kHz -1.121 vs -1.121 deg (the stepped tones sit on FFT bins: the first is 20.5 Hz)
+
+== 96 kHz ==
+
+Frequency response, log sweep at 96 kHz · r0014 · 46.8 s · Flat within ±0.029 dB, 20 Hz – 20 kHz
+    Gain at 1 kHz                            -0.0023 dB       -0.0101 dB
+    Flatness, low                            -0.0287 dB       -0.0289 dB
+    Flatness, high                            0.0016 dB        0.0012 dB
+    Phase at 20 Hz                              0.860 °          0.869 °
+    Phase at 20 kHz                             0.726 °          0.692 °
+    Group delay at 20 Hz                        60.3 µs         127.4 µs
+    Delay                                     0.4843 ms        0.4843 ms
+    [ok] Reads like a straight loopback: gain -0.006 dB, delay 46.48 frames.
+    PASS: Deviation from 1 kHz limit 0.1
+    delay 46.4913 / 46.4913 frames
+
+Level & distortion at 96 kHz · r0015 · 4.7 s · THD+N -107.4 / -107.2 dB
+    Level                                    -0.002 dBV       -0.010 dBV
+    Fundamental                              -0.002 dBV       -0.010 dBV
+    Gain                                     -0.0023 dB       -0.0102 dB
+    THD                                       -116.7 dB        -114.2 dB
+    THD+N                                     -107.4 dB        -107.2 dB
+    SNR                                        108.0 dB         108.2 dB
+    Phase                                       0.062 °          0.060 °
+    Channel match, R−L                       -0.0078 dB         -0.002 °
+    Crosstalk L→R / R→L                       -134.3 dB        -123.4 dB
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    PASS: THD+N limit -100.0
+
+== 192 kHz ==
+
+Frequency response, log sweep at 192 kHz · r0016 · 46.1 s · Flat within ±0.038 dB, 20 Hz – 20 kHz
+    Gain at 1 kHz                            -0.0019 dB       -0.0098 dB
+    Flatness, low                            -0.0379 dB       -0.0381 dB
+    Flatness, high                            0.0113 dB        0.0069 dB
+    Phase at 20 Hz                              0.907 °          0.895 °
+    Phase at 20 kHz                             0.291 °          0.258 °
+    Group delay at 20 Hz                       216.3 µs         186.2 µs
+    Delay                                     0.2439 ms        0.2439 ms
+    [ok] Reads like a straight loopback: gain -0.006 dB, delay 46.83 frames.
+    PASS: Deviation from 1 kHz limit 0.1
+    delay 46.8366 / 46.8366 frames
+
+Level & distortion at 192 kHz · r0017 · 2.6 s · THD+N -107.3 / -106.9 dB
+    Level                                    -0.002 dBV       -0.010 dBV
+    Fundamental                              -0.002 dBV       -0.010 dBV
+    Gain                                     -0.0019 dB       -0.0097 dB
+    THD                                       -116.4 dB        -113.6 dB
+    THD+N                                     -107.3 dB        -106.9 dB
+    SNR                                        107.8 dB         107.9 dB
+    Phase                                       0.034 °          0.032 °
+    Channel match, R−L                       -0.0079 dB         -0.002 °
+    Crosstalk L→R / R→L                       -136.2 dB        -123.2 dB
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    PASS: THD+N limit -100.0
+
+Hookup confirmation withdrawn; outputs off: True
