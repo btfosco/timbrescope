@@ -90,6 +90,17 @@ def test_frequency_response_of_a_delayed_copy():
     full, block = signals.log_sweep(10, 22000, 0.0, FS, n)
     response = np.concatenate([np.zeros(46), block])[:n] * 10 ** (-1 / 20)    # 1 dB down, 46 frames late
     fr = M.frequency_response(block, response, FS)
-    assert fr.delay_frames == 46
+    assert fr.delay_frames == pytest.approx(46, abs=0.01)
     assert np.allclose(fr.gain_db, -1.0, atol=0.01)
     assert np.allclose(fr.phase_deg, 0.0, atol=0.5)
+
+
+def test_frequency_response_removes_a_fractional_delay():
+    from qa403 import signals
+    n = 65536
+    full, block = signals.log_sweep(10, 22000, 0.0, FS, n)
+    f = np.fft.rfftfreq(n, 1 / FS)
+    response = np.fft.irfft(np.fft.rfft(block) * np.exp(-2j * np.pi * f * 46.3 / FS), n)
+    fr = M.frequency_response(block, response, FS)
+    assert fr.delay_frames == pytest.approx(46.3, abs=0.01)
+    assert np.allclose(fr.phase_deg[fr.f < 18000], 0.0, atol=0.5)

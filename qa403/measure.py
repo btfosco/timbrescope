@@ -163,14 +163,16 @@ class FrequencyResponse:
     f: np.ndarray                  # Hz, log-spaced band centres
     gain_db: np.ndarray            # response / stimulus
     phase_deg: np.ndarray          # after removing the measured delay
-    delay_frames: int              # the output-to-input delay found in the impulse response
+    delay_frames: float            # output-to-input delay: whole frames from the impulse response, plus the fraction
+                                   # from the phase slope
 
 
 def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0,
                        f_hi: float = 20000.0, per_octave: int = 24) -> FrequencyResponse:
     """Gain and phase of `response` against `stimulus` (same length, the stimulus a sweep that fits inside it), by
-    deconvolution, averaged over 1/`per_octave`-octave bands. The delay is taken from the peak of the impulse response
-    and removed from the phase."""
+    deconvolution, averaged over 1/`per_octave`-octave bands. The delay is removed from the phase: whole frames from
+    the peak of the impulse response, then the fraction of a frame from the slope of the remaining phase between
+    100 Hz and 10 kHz (on the QA403 the delay is 46.3 frames; the 0.3 alone would read as -47 degrees at 20 kHz)."""
     stimulus = np.asarray(stimulus, dtype=float)
     response = np.asarray(response, dtype=float)
     if len(stimulus) != len(response):
@@ -182,6 +184,13 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
     H = np.where(strong, Y / np.where(strong, X, 1), 0)
     delay = int(np.argmax(np.abs(np.fft.irfft(H, n))[: n // 2]))
     H = H * np.exp(2j * np.pi * f * delay / fs)
+    fit = strong & (f >= 100) & (f <= min(10000, 0.4 * fs))
+    if fit.sum() > 10:
+        ph = np.unwrap(np.angle(H[fit]))
+        frac = -float(np.sum(ph * f[fit]) / (2 * np.pi * np.sum(f[fit] ** 2))) * fs
+        if abs(frac) < 1:
+            H = H * np.exp(2j * np.pi * f * frac / fs)
+            delay = delay + frac
     edges = f_lo * 2 ** (np.arange(int(np.log2(f_hi / f_lo) * per_octave) + 2) / per_octave)
     centres, gain, phase = [], [], []
     for a, b in zip(edges[:-1], edges[1:]):
