@@ -1,0 +1,54 @@
+Settling checks, 2026-11-10 08:46:56. Hookup: Brian, in chat 10 Nov 2026: 'YES' to 'Is the loopback still connected as last night?' (balanced stereo loopback: OUT L/R to IN L/R + and -, no terminators)
+Wiring: outputs balanced, inputs balanced.
+Attenuator release: 1 kHz at -10 dBV on both channels, level in 50 ms windows after the range write.
+  42 -> 6                  block starts 0.055 s after the write. L: final -10.00 dBV, lowest -0.00 dB at 2.68 s, within 0.1 dB from 0.06 s; R: final -10.01 dBV, lowest -0.00 dB at 2.68 s, within 0.1 dB from 0.06 s
+      L, first 1.2 s (dB re final): +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0
+  42 -> 0 (via +6)         block starts 0.155 s after the write. L: final -10.00 dBV, lowest -0.00 dB at 2.78 s, within 0.1 dB from 0.15 s; R: final -10.01 dBV, lowest -0.00 dB at 2.78 s, within 0.1 dB from 0.15 s
+      L, first 1.2 s (dB re final): +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0
+  30 -> 18                 block starts 0.052 s after the write. L: final -10.00 dBV, lowest -0.00 dB at 2.68 s, within 0.1 dB from 0.05 s; R: final -10.01 dBV, lowest -0.00 dB at 2.73 s, within 0.1 dB from 0.05 s
+      L, first 1.2 s (dB re final): +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0
+  12 -> 6 (no attenuator)  block starts 0.053 s after the write. L: final -10.00 dBV, lowest -0.00 dB at 2.73 s, within 0.1 dB from 0.05 s; R: final -10.01 dBV, lowest -0.00 dB at 2.73 s, within 0.1 dB from 0.05 s
+      L, first 1.2 s (dB re final): +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0 +0.0
+Clock re-lock: THD+N of a 0 dBV 1 kHz tone (131072 points, Hann, 20 Hz-20 kHz) after each rate change.
+  96 kHz (rate changed at t = 0):
+    t =   0.0 s   THD+N  -94.87 /  -94.85 dB   THD -116.39 / -113.88 dB
+    t =   4.0 s   THD+N  -98.57 /  -98.53 dB   THD -116.45 / -113.78 dB
+    t =   8.0 s   THD+N  -99.76 /  -99.71 dB   THD -116.58 / -113.89 dB
+    t =  12.0 s   THD+N -107.69 / -107.41 dB   THD -116.71 / -113.77 dB
+    t =  16.0 s   THD+N -107.63 / -107.50 dB   THD -116.17 / -113.91 dB
+    t =  20.0 s   THD+N -106.59 / -106.39 dB   THD -116.75 / -113.97 dB
+    t =  24.0 s   THD+N -107.61 / -107.31 dB   THD -116.46 / -113.78 dB
+    t =  28.0 s   THD+N -107.62 / -107.31 dB   THD -116.48 / -113.75 dB
+    t =  32.0 s   THD+N -107.58 / -107.38 dB   THD -116.53 / -114.06 dB
+    t =  36.0 s   THD+N -107.36 / -107.23 dB   THD -116.31 / -113.92 dB
+    t =  40.0 s   THD+N -107.70 / -107.50 dB   THD -116.51 / -113.79 dB
+    t =  44.0 s   THD+N -107.41 / -107.21 dB   THD -116.45 / -113.87 dB
+    t =  48.1 s   THD+N -107.52 / -107.36 dB   THD -116.55 / -113.89 dB
+  192 kHz (rate changed at t = 0):
+    t =   0.0 s   THD+N -106.00 / -105.80 dB   THD -116.08 / -113.10 dB
+    t =   4.0 s   THD+N -107.67 / -107.17 dB   THD -116.01 / -112.95 dB
+    t =   8.0 s   THD+N -107.64 / -107.30 dB   THD -116.12 / -113.22 dB
+    t =  12.0 s   THD+N  -96.42 /  -96.38 dB   THD -115.88 / -113.13 dB
+    t =  16.0 s   THD+N  -96.50 /  -96.46 dB   THD -116.03 / -113.16 dB
+    t =  20.0 s   THD+N -107.50 / -107.09 dB   THD -115.64 / -112.89 dB
+    t =  24.0 s   THD+N -107.38 / -107.10 dB   THD -115.55 / -113.04 dB
+    t =  28.0 s   THD+N -107.57 / -107.31 dB   THD -115.88 / -113.02 dB
+    t =  32.0 s   THD+N -107.41 / -107.12 dB   THD -115.80 / -113.06 dB
+    t =  36.0 s   THD+N -107.38 / -106.93 dB   THD -116.13 / -113.17 dB
+    t =  40.0 s   THD+N -107.33 / -106.92 dB   THD -115.78 / -112.98 dB
+    t =  44.0 s   THD+N -107.54 / -107.23 dB   THD -115.75 / -113.10 dB
+    t =  48.0 s   THD+N -107.32 / -107.03 dB   THD -115.96 / -113.20 dB
+  48 kHz (rate changed at t = 0):
+    t =   0.0 s   THD+N  -92.92 /  -92.91 dB   THD -116.71 / -114.09 dB
+    t =   4.0 s   THD+N -100.36 / -100.31 dB   THD -116.63 / -114.22 dB
+    t =   8.0 s   THD+N -102.14 / -102.11 dB   THD -116.65 / -114.10 dB
+    t =  12.0 s   THD+N -100.47 / -100.43 dB   THD -116.64 / -114.26 dB
+    t =  16.0 s   THD+N -100.39 / -100.35 dB   THD -116.87 / -114.22 dB
+    t =  20.0 s   THD+N -101.50 / -101.46 dB   THD -116.73 / -114.24 dB
+    t =  24.0 s   THD+N -100.64 / -100.61 dB   THD -116.76 / -114.23 dB
+    t =  28.0 s   THD+N -102.44 / -102.42 dB   THD -116.80 / -114.19 dB
+    t =  32.0 s   THD+N -101.13 / -101.11 dB   THD -116.69 / -114.07 dB
+    t =  36.0 s   THD+N -107.60 / -107.44 dB   THD -116.71 / -114.20 dB
+    t =  40.0 s   THD+N -107.60 / -107.49 dB   THD -116.71 / -114.23 dB
+    t =  44.0 s   THD+N -107.57 / -107.39 dB   THD -116.71 / -114.15 dB
+    t =  48.0 s   THD+N -107.66 / -107.55 dB   THD -116.67 / -114.20 dB

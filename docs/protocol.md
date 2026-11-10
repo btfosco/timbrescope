@@ -4,14 +4,19 @@ Sources: **[P]** PyQa40x (QuantAsylum, MIT) · **[B]** QA40x_BareMetal (QuantAsy
 Dechamps; the sample-rate register came from private correspondence with QuantAsylum) · **[W]** QuantAsylum's QA40x
 wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769; Matt's reply of
 6 Aug 2026 shows the register-9 values) · **[T]** our trial, 9 Nov 2026 (tube-bench `scripts/qa403_usb_trial.py`,
-`captures/2026-11-09_qa403_usb_trial/summary.txt`), unit serial 1234_ABCD.
+`captures/2026-11-09_qa403_usb_trial/summary.txt`), unit serial 1234_ABCD, and later bench checks here · **[R]** qa40x-rs
+(github.com/GarageDeveloper/qa40x-rs, MIT/Apache; `doc/device-notes.md` comes from USB captures of QuantAsylum's
+application) · **[TB]** tonebench (github.com/breedj/tonebench-audio-equipment-analyzer, no licence: facts only;
+measurements on QA403 serial 4039_C589, firmware 60).
 
 ## Identity
 
 - VID 0x16C0, PID 0x4E39 for the QA403 (0x4E37 for the QA402) [P][B][W]. In firmware-update (bootloader) mode the
   analyzer appears as 0x1FC9:0x0022 [W].
 - High-speed USB, one configuration, interface 0, vendor class 255. Bulk endpoints 0x01/0x81 (registers), 0x02/0x82
-  (samples), 0x03/0x83 (not used by any published code) [T].
+  (samples), 0x03/0x83 (the front-panel I2S expansion port's stream, per [R]; not used here) [T][R].
+- Register 0x0F, written 0xDEADBEEF then 0xCAFEBABE, resets the analyzer into that bootloader (an NXP KBOOT ROM
+  bootloader) for a firmware update [R]. Never written here; the two-value unlock means a stray write can't do it.
 - macOS attaches no driver and leaves the device unconfigured: select configuration 1, then claim interface 0 [T][B].
 
 ## Registers
@@ -21,18 +26,32 @@ with bit 7 set and value 0, then read four bytes (big-endian) from endpoint 0x81
 
 | Register | Use | Source |
 |---|---|---|
-| 0 | scratch: write a value and read it back to check the link | [B] |
+| 0 | scratch: write a value and read it back to check the link. QuantAsylum's application writes it about once a second (and reads the status registers): that is what keeps the LINK LED lit [R]. The driver checks the link this way at connect, retrying once for a stale answer, and keeps it up every second between acquisitions (`QA403.keepalive`). | [B][R][T] |
 | 5 | input range: the index of 0, 6, 12 … 42 dBV; 24 dBV and up put the attenuator in (Atten LED) | [P][B][T] |
 | 6 | output range: 0, 1, 2, 3 = −12, −2, +8, +18 dBV | [P][B] |
 | 8 | streaming: 5 starts it (and lights the RUN LED), 0 stops it | [P][B] |
-| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz; QuantAsylum's code also has 3 = 384 kHz, without saying which models take it [F] (not used here) | [A][P][F] |
+| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only: the ADC runs at 382.7 kHz with the 192 kHz noise floor, but played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out on this unit. Not used here. | [A][P][F][TB] |
 | 0x0D | calibration page select (0x10) | [P] |
 | 0x19 | calibration data: 128 reads in a row return the 512-byte page | [P] |
 
-Not known for the QA403: the Link LED, the firmware version, overload flags. On the older QA401, QuantAsylum told the
-ASIO401 author that writing register 7 = 3 at intervals "seems to keep the Link LED on during streaming" [A]; nothing
-published says the same for the QA403, and the QA401's register map differs. Unpublished registers are not written
-(README, Safety).
+Status registers, read-only (from [R]'s captures of QuantAsylum's application, which polls them; read here with the
+owner's agreement of 10 Nov 2026, never written):
+
+| Register | Reads | On this unit [T] |
+|---|---|---|
+| 0x10 | firmware build | 60 |
+| 0x11 | USB supply, mV | 4950 |
+| 0x12 | USB current, mA | 790 |
+| 0x16 | board temperature, tenths of a degree C | 250 (25.0 °C) |
+| 0x1D | the serial number's hex digits | 0x1234ABCD = "1234_ABCD", as the USB serial string |
+
+[R] also lists 0x0A (front-panel I2S on/off; QuantAsylum's application writes 0 at connect), 0x0B (I2S width),
+0x13 (isolated-rail current; a constant 0x1212 on a QA403 [TB]), 0x14/0x15 (a firmware trace buffer and its length),
+0x1B/0x1C (constant capability words) and 0x1E (stream status). None of them is touched here.
+
+Not known: overload flags. On the older QA401, writing register 7 = 3 at intervals "seems to keep the Link LED on
+during streaming" [A]; nothing uses register 7 on the QA40x, where the LINK LED follows register 0 instead [R]. Read
+once on 10 Nov 2026, register 7 held 0 [T]. Unpublished registers are not written (README, Safety).
 
 ASIO401's reset writes 8 = 0, then 5, 6 and 9, then waits 50 ms, because otherwise "the hardware 'skips past' the zero
 state" [A].
@@ -94,14 +113,32 @@ There is no mode to set: the hardware is differential on both sides. Sources: **
   there: no burst. But +42 → +6 → 0 with only a register read (about a millisecond) at +6 bursts too; 50 ms at +6
   does not, and neither does waiting 2.5 s. The driver keeps at least 100 ms between the attenuator coming out and
   0 dBV [T].
+- **The attenuator's release is prompt on this unit.** [TB] measured readings "exactly 24 dB low" for about 1.05 s after
+  leaving +24 … +42 dBV on their QA403. Checked here with a tone playing from the moment of the range write
+  (`scripts/settling_checks.py attenuator`, `captures/2026-11-10_settling_checks`): 42 → 6, 42 → 0 via +6, 30 → 18
+  and 12 → 6 all read within 0.1 dB of the final level from the first 50 ms window on [T]. No extra wait is needed.
 - **DC settling:** after an input-range change the DC offset settles with a time constant of about 0.6 s (the right
   input ends near +9 mV). Most of it lies below 20 Hz [T].
 - **Sample-rate changes** reset the converters: QuantAsylum's application gives a click on the outputs and DC settling
-  for a second or two (tube-bench QA403 notes).
+  for a second or two (tube-bench QA403 notes). They also leave the converters' clock re-locking, in small steps of
+  sampling phase (20.3 ns [TB]), for up to about 40 s. Meanwhile a tone grows a skirt of noise and THD+N reads high;
+  THD doesn't change. Measured on a 0 dBV 1 kHz loopback (`scripts/settling_checks.py relock`): THD+N −94.9 dB at
+  once, −107.5 dB from 12 s at 96 kHz; settled from 20 s at 192 kHz (−96.4 dB at 12–16 s); −92.9 dB at once and
+  −100 to −102 dB until 32 s at 48 kHz, −107.6 dB from 36 s [T]. Settled, all three rates read the same −107.5 dB: the
+  earlier "THD+N −97.5 / −94.8 dB at 96 / 192 kHz" came from measuring 6 and 4 s after the change. The driver records
+  when it changed the rate and acquisitions wait `relock_s` (the app's "Wait after a rate change", 45 s by default).
+- **Register 8 outlives its host** [TB]: a program that dies mid-acquisition leaves the analyzer streaming, and only a
+  power cycle stopped it in their tests, for QuantAsylum's application too. At open the transport writes 8 = 0 and
+  drains both IN endpoints (sample data, a stale register answer) before the link check [TB][R].
+- **Register traffic during an acquisition:** [TB] saw register traffic while sample transfers were in flight hang a
+  transfer until a power cycle; [R] traced its own such failure to undrained cancelled transfers, and says
+  QuantAsylum's application does write register 0 during measurements. Here one lock serialises every register
+  exchange and acquisition, and the keepalive skips while a continuous (live) stream is open, so LINK can go dark during
+  live mode.
 - **Third harmonic:** about 3 dB lower through this path than through QuantAsylum's application (−124.5 against
   −121.6 dBc). Our THD arithmetic reproduces the application's to 0.1 dB on the application's own samples, so the
   difference is in the signal; the cause is not known [T].
-- **Front-panel LEDs:** RUN follows register 8 [B]; Atten follows the input range [T]; Link never lit in the trial, nor in
-  the app (10 Nov). QuantAsylum's wiki says Link stays on "if the application is running" [W]: something the
-  application does, not yet known.
+- **Front-panel LEDs:** RUN follows register 8 [B]; Atten follows the input range [T]; Link stays on "if the
+  application is running" [W], because the application writes register 0 about once a second [R]. Until 10 Nov 2026
+  this code never wrote register 0, and Link never lit; the keepalive now does it.
 - **One owner at a time:** either QuantAsylum's application (or a Parallels VM holding the device) or this code.

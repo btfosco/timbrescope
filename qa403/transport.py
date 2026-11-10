@@ -13,6 +13,7 @@ from .errors import AnalyzerBusy, AnalyzerNotFound, TransferError, Unplugged
 
 REGISTER_TIMEOUT_MS = 1000
 TRANSFER_TIMEOUT_MS = 1000
+_NO_LOCK = __import__("contextlib").nullcontext()
 OUT_IN_FLIGHT = 5                    # as PyQa40x: up to five output transfers queued, one input read per output
 STREAM_QUEUE_S = 0.2                 # a continuous stream keeps at least this much output queued (5 chunks at 48 kHz)
 
@@ -78,6 +79,16 @@ class Transport:
         """Start a continuous acquisition (see Stream)."""
         raise NotImplementedError
 
+    def is_streaming(self) -> bool:
+        """Whether a continuous stream is open. Register traffic must wait while it is: tonebench saw a register
+        exchange during in-flight sample transfers hang a QA403 until it was power-cycled."""
+        return False
+
+    def io_lock(self):
+        """The lock that serialises register exchanges and acquisitions (a transport without one returns a dummy)."""
+        lock = getattr(self, "_io", None)
+        return lock if lock is not None else _NO_LOCK
+
 
 class UsbTransport(Transport):
     """The real analyzer over libusb (Homebrew libusb plus the `libusb1` package)."""
@@ -86,6 +97,8 @@ class UsbTransport(Transport):
         self.pid = pid
         self._ctx = None
         self._h = None
+        self._io = threading.RLock()      # one register exchange or acquisition at a time, from any thread
+        self.continuous = False           # a continuous stream (live, idle tone) is open
 
     # -- open and close ---------------------------------------------------------------------------------------------
     def open(self) -> DeviceInfo:
@@ -113,8 +126,31 @@ class UsbTransport(Transport):
             self.close()
             raise AnalyzerBusy("The QA403 is in use by another program (QuantAsylum's application, or another "
                                "window of this one). Close it and try again.") from None
+        self._recover()
         return DeviceInfo(self._string(h.getManufacturer), self._string(h.getProduct),
                           self._string(h.getSerialNumber), before)
+
+    def _recover(self) -> None:
+        """Undo what a program that died mid-acquisition leaves behind: register 8 is device state, so the analyzer
+        keeps streaming after its host is gone (only a power cycle stopped it, for QuantAsylum's application too, per
+        tonebench), and samples or a register answer may be waiting. Stop streaming, then drain both IN endpoints."""
+        usb1, h = self._usb1, self._h
+        try:
+            h.bulkWrite(P.EP_REG_OUT, P.pack_write(P.REG_STREAM, P.STREAM_STOP), REGISTER_TIMEOUT_MS)
+        except usb1.USBError:
+            pass
+        for ep, size in ((P.EP_DATA_IN, P.CHUNK_BYTES), (P.EP_REG_IN, 4)):
+            for _ in range(64):
+                try:
+                    h.bulkRead(ep, size, 50)
+                except usb1.USBErrorTimeout:
+                    break
+                except usb1.USBError:
+                    try:
+                        h.clearHalt(ep)
+                    except usb1.USBError:
+                        pass
+                    break
 
     @staticmethod
     def _string(getter) -> str:
@@ -148,26 +184,45 @@ class UsbTransport(Transport):
             raise Unplugged("The analyzer connection is closed.")
         return self._h
 
-    def write_register(self, reg: int, value: int) -> None:
+    def _gone(self) -> bool:
+        """Whether the analyzer has left the bus (an I/O or pipe error can mean either a glitch or an unplug)."""
         try:
-            self._handle().bulkWrite(P.EP_REG_OUT, P.pack_write(reg, value), REGISTER_TIMEOUT_MS)
-        except self._usb1.USBErrorNoDevice:
-            raise Unplugged("The analyzer was unplugged.") from None
-        except self._usb1.USBError as e:
-            raise TransferError(f"register {reg} write failed: {e}") from None
+            return self._ctx is None or self._ctx.getByVendorIDAndProductID(P.VID, self.pid) is None
+        except Exception:
+            return False
+
+    def _usb_error(self, e: Exception, what: str) -> Exception:
+        usb1 = self._usb1
+        if isinstance(e, (usb1.USBErrorNoDevice, usb1.USBErrorNotFound)) or (
+                isinstance(e, (usb1.USBErrorIO, usb1.USBErrorPipe)) and self._gone()):
+            return Unplugged("The analyzer was unplugged.")
+        return TransferError(f"{what} failed: {e}")
+
+    def write_register(self, reg: int, value: int) -> None:
+        with self._io:
+            try:
+                self._handle().bulkWrite(P.EP_REG_OUT, P.pack_write(reg, value), REGISTER_TIMEOUT_MS)
+            except self._usb1.USBError as e:
+                raise self._usb_error(e, f"register {reg} write") from None
 
     def read_register(self, reg: int) -> int:
-        try:
-            h = self._handle()
-            h.bulkWrite(P.EP_REG_OUT, P.pack_read(reg), REGISTER_TIMEOUT_MS)
-            return P.unpack_read(h.bulkRead(P.EP_REG_IN, 4, REGISTER_TIMEOUT_MS))
-        except self._usb1.USBErrorNoDevice:
-            raise Unplugged("The analyzer was unplugged.") from None
-        except self._usb1.USBError as e:
-            raise TransferError(f"register {reg} read failed: {e}") from None
+        with self._io:
+            try:
+                h = self._handle()
+                h.bulkWrite(P.EP_REG_OUT, P.pack_read(reg), REGISTER_TIMEOUT_MS)
+                return P.unpack_read(h.bulkRead(P.EP_REG_IN, 4, REGISTER_TIMEOUT_MS))
+            except self._usb1.USBError as e:
+                raise self._usb_error(e, f"register {reg} read") from None
+
+    def is_streaming(self) -> bool:
+        return self.continuous
 
     # -- streaming --------------------------------------------------------------------------------------------------
     def stream(self, out: bytes) -> bytes:
+        with self._io:
+            return self._stream(out)
+
+    def _stream(self, out: bytes) -> bytes:
         usb1 = self._usb1
         h = self._handle()
         if not out or len(out) % P.CHUNK_BYTES:
@@ -176,8 +231,9 @@ class UsbTransport(Transport):
         received: List[Optional[bytes]] = [None] * len(chunks)
         errors: list = []
         free_out = threading.Semaphore(OUT_IN_FLIGHT)
-        lock = threading.Lock()
-        remaining = [2 * len(chunks)]
+        cv = threading.Condition()
+        remaining = [2 * len(chunks)]       # transfers still to complete before the acquisition is whole
+        inflight = [0]                      # submitted and not yet completed (what teardown has to wait for)
         finished = threading.Event()
 
         def done(t):
@@ -188,10 +244,22 @@ class UsbTransport(Transport):
                 received[idx] = bytes(t.getBuffer()[:t.getActualLength()])
             if ep == P.EP_DATA_OUT:
                 free_out.release()
-            with lock:
+            with cv:
                 remaining[0] -= 1
+                inflight[0] -= 1
                 if remaining[0] == 0:
                     finished.set()
+                cv.notify_all()
+
+        def submit(t):
+            with cv:
+                inflight[0] += 1
+            try:
+                t.submit()
+            except usb1.USBError as e:
+                with cv:
+                    inflight[0] -= 1
+                raise self._usb_error(e, "queueing a transfer") from None
 
         stop = threading.Event()
 
@@ -211,8 +279,8 @@ class UsbTransport(Transport):
                 t_out.setBulk(P.EP_DATA_OUT, chunk, callback=done, user_data=i, timeout=TRANSFER_TIMEOUT_MS)
                 t_in.setBulk(P.EP_DATA_IN, P.CHUNK_BYTES, callback=done, user_data=i, timeout=TRANSFER_TIMEOUT_MS)
                 transfers += [t_out, t_in]
-                t_out.submit()
-                t_in.submit()
+                submit(t_out)
+                submit(t_in)
             frames = len(out) // P.FRAME_BYTES
             if not finished.wait(timeout=5 + frames / 48000):
                 raise TransferError("the analyzer did not finish the acquisition")
@@ -223,14 +291,15 @@ class UsbTransport(Transport):
                         t.cancel()
                     except usb1.USBError:
                         pass
-            finished.wait(timeout=2)
+            with cv:                        # every transfer that went out has to come back before streaming stops
+                cv.wait_for(lambda: inflight[0] <= 0, 2.0)
             try:
                 self.write_register(P.REG_STREAM, P.STREAM_STOP)
             finally:
                 stop.set()
                 worker.join()
         if errors:
-            if usb1.TRANSFER_NO_DEVICE in errors:
+            if usb1.TRANSFER_NO_DEVICE in errors or self._gone():
                 raise Unplugged("The analyzer was unplugged during an acquisition.")
             raise TransferError(f"USB transfer errors during the acquisition (libusb status {sorted(set(errors))})")
         data = b"".join(r for r in received if r is not None)
@@ -263,8 +332,11 @@ class _UsbStream(Stream):
         self.pump = threading.Thread(target=self._pump, name="qa403-usb-stream", daemon=True)
         self.pump.start()
         try:
-            transport.write_register(P.REG_STREAM, P.STREAM_START)
+            with transport._io:                       # flagged before streaming starts: no register traffic from here
+                transport.continuous = True
+                transport.write_register(P.REG_STREAM, P.STREAM_START)
         except Exception:
+            transport.continuous = False
             self.stop_pump.set()
             self.pump.join()
             raise
@@ -291,7 +363,7 @@ class _UsbStream(Stream):
     def _raise_errors(self) -> None:
         errs = self.stats.errors
         if errs:
-            if self.usb1.TRANSFER_NO_DEVICE in errs:
+            if self.usb1.TRANSFER_NO_DEVICE in errs or self.t._gone():
                 raise Unplugged("The analyzer was unplugged during a live acquisition.")
             raise TransferError(f"USB transfer errors during a live acquisition (libusb status {sorted(set(errs))})")
 
@@ -316,10 +388,8 @@ class _UsbStream(Stream):
         try:
             t_out.submit()
             t_in.submit()
-        except self.usb1.USBErrorNoDevice:
-            raise Unplugged("The analyzer was unplugged during a live acquisition.") from None
         except self.usb1.USBError as e:
-            raise TransferError(f"couldn't queue a live transfer: {e}") from None
+            raise self.t._usb_error(e, "queueing a live transfer") from None
 
     def get(self, timeout: float = 2.0) -> bytes:
         with self.cv:
@@ -351,10 +421,12 @@ class _UsbStream(Stream):
                     pass
             with self.cv:
                 self.cv.wait_for(lambda: not self.live, 2.0)
+            self.t.continuous = False
             try:
                 self.t.write_register(P.REG_STREAM, P.STREAM_STOP)
             except Exception:
                 pass
         finally:
+            self.t.continuous = False
             self.stop_pump.set()
             self.pump.join()

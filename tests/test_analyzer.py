@@ -9,6 +9,7 @@ from qa403.measure import analyse_noise, analyse_tone
 def connected(fake=None, **kw):
     fake = fake or FakeAnalyzer()
     kw.setdefault("settle_s", 0.0)
+    kw.setdefault("relock_s", 0.0)
     qa = QA403(fake, **kw)
     qa.connect()
     return qa, fake
@@ -20,7 +21,8 @@ def input_writes(fake):
 
 def test_connect_starts_at_rest_and_reads_calibration():
     qa, fake = connected()
-    assert fake.writes[:3] == [(8, 0), (6, 0), (5, 7)]          # streaming off, output -12, input +42
+    assert fake.writes[0][0] == 0                               # the link check on the scratch register first
+    assert fake.writes[1:4] == [(8, 0), (6, 0), (5, 7)]         # then streaming off, output -12, input +42
     assert not any(r == 9 for r, _ in fake.writes)             # already at 48 kHz: the rate isn't rewritten
     assert qa.calibration.adc_db[0][0] == pytest.approx(9.6, abs=1e-5)
     assert qa.input_range == 42 and qa.attenuator_in
@@ -258,3 +260,113 @@ def test_a_silent_live_session_uses_the_quietest_output_range():
     with qa.live(block=8192) as s:
         assert s.next_block(timeout=5) is not None
     assert qa.output_range == -12
+
+
+# -- the link check, the LINK keepalive and the status registers ----------------------------------------------------------
+import threading  # noqa: E402
+import time  # noqa: E402
+
+from qa403 import protocol as P  # noqa: E402
+from qa403.errors import TransferError  # noqa: E402
+
+
+class StaleFake(FakeAnalyzer):
+    """Answers the scratch register wrongly `bad` times (a stale answer left by a program that died mid-exchange)."""
+
+    def __init__(self, bad=1, **kw):
+        super().__init__(**kw)
+        self.bad = bad
+
+    def read_register(self, reg):
+        value = super().read_register(reg)
+        if reg == P.REG_SCRATCH and self.bad > 0:
+            self.bad -= 1
+            return value ^ 0xFFFF
+        return value
+
+
+def test_connect_reads_firmware_serial_and_telemetry():
+    qa, fake = connected()
+    assert qa.firmware == 60
+    assert qa.telemetry["usbVolts"] == 4.85 and qa.telemetry["usbMilliamps"] == 870
+    assert qa.telemetry["temperatureC"] == 31.5
+    assert qa.serial_register is None                           # the simulator's serial register reads 0
+    fake.status[P.REG_SERIAL] = 0x1234ABCD
+    qa._read_identity()
+    assert qa.serial_register == "1234_ABCD"
+
+
+def test_status_registers_are_read_only_and_others_refused():
+    P.pack_read(P.REG_TEMPERATURE)
+    with pytest.raises(ValueError):
+        P.pack_write(P.REG_TEMPERATURE, 1)
+    for reg in (7, 0x0F):                                       # the QA401's LED register; the bootloader unlock
+        with pytest.raises(ValueError):
+            P.pack_write(reg, 3)
+        with pytest.raises(ValueError):
+            P.pack_read(reg)
+
+
+def test_link_check_tries_twice_then_gives_up():
+    qa, fake = connected(StaleFake(bad=1))                      # one stale answer: the second try passes
+    assert qa.connected
+    fake = StaleFake(bad=5)
+    with pytest.raises(TransferError):
+        QA403(fake, settle_s=0.0, relock_s=0.0).connect()
+    assert not fake.is_open                                     # and the analyzer is let go
+
+
+def test_keepalive_writes_the_scratch_register_and_reads_status():
+    qa, fake = connected()
+    fake.status[P.REG_TEMPERATURE] = 402
+    n = len(fake.writes)
+    assert qa.keepalive()
+    assert [r for r, _ in fake.writes[n:]] == [P.REG_SCRATCH]
+    assert qa.telemetry["temperatureC"] == 40.2 and qa.link_error is None
+
+
+def test_keepalive_waits_while_a_continuous_stream_is_open():
+    qa, fake = connected()
+    with qa.live(block=2048) as live:
+        live.next_block()
+        assert not qa.keepalive()
+    assert not fake.stream_writes                               # no register traffic while it streamed
+    assert qa.keepalive()
+
+
+def test_acquisitions_keep_link_lit():
+    qa, fake = connected()
+    qa._last_keepalive = -1e9
+    qa.record(2048)
+    assert (P.REG_SCRATCH in [r for r, _ in fake.writes[-6:]])
+
+
+def test_keepalive_thread_runs_stops_and_reports_an_unplug():
+    lost = threading.Event()
+    qa, fake = connected(keepalive_s=0.2, on_lost=lambda e: lost.set())
+    n = sum(1 for r, _ in fake.writes if r == P.REG_SCRATCH)
+    time.sleep(0.7)
+    assert sum(1 for r, _ in fake.writes if r == P.REG_SCRATCH) >= n + 2
+    fake.is_open = False                                        # unplugged
+    assert lost.wait(2.0)
+    qa.close()
+    qa2, fake2 = connected(keepalive_s=0.2)
+    qa2.close()
+    k = len(fake2.writes)
+    time.sleep(0.5)
+    assert len(fake2.writes) == k                               # the thread stopped with the connection
+
+
+def test_acquisitions_wait_for_the_clock_after_a_rate_change():
+    qa, fake = connected(sample_rate=96000, relock_s=0.4)
+    assert qa.rate_written and 0 < qa.clock_settling() <= 0.4
+    seen = []
+    qa.wait_for_clock(progress=seen.append)
+    assert seen and qa.clock_settling() == 0
+    qa2, _ = connected(sample_rate=192000, relock_s=0.4)
+    left, t = qa2.clock_settling(), time.monotonic()
+    qa2.record(2048)
+    assert left > 0.1 and time.monotonic() - t >= left - 0.02   # record() waited for it too
+    assert qa2.clock_settling() == 0
+    qa3, _ = connected(sample_rate=48000, relock_s=0.0)
+    assert qa3.clock_settling() == 0

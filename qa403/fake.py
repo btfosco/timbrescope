@@ -5,6 +5,7 @@ It also logs every register write, and can be absent, busy or unplugged. Continu
 latency across chunks, so a continuous tone comes back continuous; they can log what they played (keep_stream_out)."""
 from __future__ import annotations
 
+import threading
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -47,6 +48,10 @@ class FakeAnalyzer(Transport):
         self.stream_out: List[bytes] = []
         self.unplug_after_chunks: Optional[int] = None
         self.stream_chunks = 0
+        self._io = threading.RLock()
+        # Status registers, as a QA403 answers them (firmware 60 is what tonebench's unit reports)
+        self.status = {P.REG_FIRMWARE: 60, P.REG_USB_MV: 4850, P.REG_USB_MA: 870, P.REG_TEMPERATURE: 315,
+                       P.REG_SERIAL: 0}
 
     # -- the Transport interface ------------------------------------------------------------------------------------
     def open(self) -> DeviceInfo:
@@ -88,13 +93,22 @@ class FakeAnalyzer(Transport):
     def read_register(self, reg: int) -> int:
         self._check()
         P.pack_read(reg)
+        if reg in P.STATUS_REGISTERS:
+            return self.status[reg]
         if reg == P.REG_CAL_DATA:
             word = int.from_bytes(self.page[4 * self._cal_word:4 * self._cal_word + 4], "little")
             self._cal_word = (self._cal_word + 1) % P.CAL_PAGE_WORDS
             return word
         return self.registers.get(reg, 0)
 
+    def is_streaming(self) -> bool:
+        return self.streaming
+
     def stream(self, out: bytes) -> bytes:
+        with self._io:
+            return self._stream(out)
+
+    def _stream(self, out: bytes) -> bytes:
         self._check()
         if not out or len(out) % P.CHUNK_BYTES:
             raise ValueError("stream length is not a whole number of chunks")
@@ -170,8 +184,9 @@ class _FakeStream(Stream):
         self.started = time.monotonic()
         self.frames = 0
         self.closed = False
-        fake.write_register(P.REG_STREAM, P.STREAM_START)
-        fake.streaming = True
+        with fake._io:
+            fake.write_register(P.REG_STREAM, P.STREAM_START)
+            fake.streaming = True
 
     def put(self, chunk: bytes) -> None:
         f = self.fake
@@ -205,6 +220,7 @@ class _FakeStream(Stream):
         if self.closed:
             return
         self.closed = True
-        self.fake.streaming = False
-        if self.fake.is_open:
-            self.fake.write_register(P.REG_STREAM, P.STREAM_STOP)
+        with self.fake._io:
+            self.fake.streaming = False
+            if self.fake.is_open:
+                self.fake.write_register(P.REG_STREAM, P.STREAM_STOP)

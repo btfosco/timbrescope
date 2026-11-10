@@ -24,10 +24,26 @@ REG_STREAM = 8                      # STREAM_START lights the RUN LED; STREAM_ST
 REG_SAMPLE_RATE = 9                 # index into SAMPLE_RATES; writing it resets the converters
 REG_CAL_PAGE = 0x0D                 # CAL_PAGE_SELECT, then CAL_PAGE_WORDS reads of REG_CAL_DATA
 REG_CAL_DATA = 0x19
-# The only registers this package ever writes or reads. QuantAsylum has not published the others, and the analyzer
-# has a firmware-update mode; an unknown register is not something to experiment with on someone's instrument.
+# The only registers this package ever writes. QuantAsylum has not published the others, and the analyzer has a
+# firmware-update mode (register 0x0F, behind a two-value unlock); an unknown register is not something to experiment
+# with on someone's instrument.
 PUBLISHED_REGISTERS = frozenset({REG_SCRATCH, REG_INPUT_RANGE, REG_OUTPUT_RANGE, REG_STREAM, REG_SAMPLE_RATE,
                                  REG_CAL_PAGE, REG_CAL_DATA})
+
+# Read-only status registers that QuantAsylum's application polls about once a second (seen in qa40x-rs's USB
+# captures of it, doc/device-notes.md; decodings validated on hardware there). Read, never written; the owner agreed
+# to reading them on 10 Nov 2026.
+REG_FIRMWARE = 0x10                 # firmware build number
+REG_USB_MV = 0x11                   # USB supply, millivolts
+REG_USB_MA = 0x12                   # USB current, milliamps
+REG_TEMPERATURE = 0x16              # board temperature, tenths of a degree C
+REG_SERIAL = 0x1D                   # the serial number's hex digits: 0x1234ABCD for "1234_ABCD"
+STATUS_REGISTERS = frozenset({REG_FIRMWARE, REG_USB_MV, REG_USB_MA, REG_TEMPERATURE, REG_SERIAL})
+READABLE_REGISTERS = PUBLISHED_REGISTERS | STATUS_REGISTERS
+
+# What QuantAsylum's application does to keep the front panel's LINK LED lit (qa40x-rs, from its USB captures): write
+# a pattern to the scratch register about once a second and read it back. Without it LINK stays dark.
+KEEPALIVE_S = 1.0
 
 STREAM_START, STREAM_STOP = 5, 0
 CAL_PAGE_SELECT = 0x10
@@ -57,7 +73,7 @@ def pack_write(reg: int, value: int) -> bytes:
 
 def pack_read(reg: int) -> bytes:
     """Register read request: the register number with bit 7 set; the answer is four bytes on EP_REG_IN."""
-    _check_register(reg)
+    _check_register(reg, READABLE_REGISTERS)
     return struct.pack(">BI", 0x80 | reg, 0)
 
 
@@ -67,9 +83,14 @@ def unpack_read(data: bytes) -> int:
     return struct.unpack(">I", bytes(data[:4]))[0]
 
 
-def _check_register(reg: int) -> None:
-    if reg not in PUBLISHED_REGISTERS:
+def _check_register(reg: int, allowed: frozenset = PUBLISHED_REGISTERS) -> None:
+    if reg not in allowed:
         raise ValueError(f"register {reg:#x} is not one QuantAsylum has published; refusing to touch it")
+
+
+def serial_text(raw: int) -> str:
+    """Register 0x1D as the serial number is printed (and given as the USB serial string): 0x1234ABCD -> "1234_ABCD"."""
+    return f"{(raw >> 16) & 0xFFFF:04X}_{raw & 0xFFFF:04X}"
 
 
 def input_range_index(dbv: int) -> int:

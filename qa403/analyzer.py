@@ -10,7 +10,12 @@
 - after any error during a tone the output is flushed with silence where possible and disarmed;
 - the input never reaches 0 dBV within VIA6_S of the attenuator coming out: from an attenuated range (+24 dBV and up)
   it goes through +6 dBV and waits there, and from a lower range it waits out what is left. Otherwise the analyzer
-  produces a burst on both inputs about a second later (docs/protocol.md).
+  produces a burst on both inputs about a second later (docs/protocol.md);
+- after a sample-rate change the converters' clock takes up to ~40 s to settle, and THD+N reads high until it has:
+  acquisitions wait out relock_s (clock_settling, wait_for_clock);
+- the LINK LED is kept lit as QuantAsylum's application keeps it: the scratch register written and read back about
+  once a second (keepalive), never while a continuous stream is open. The keepalive also reads the status registers
+  (USB supply and current, temperature).
 
 Nothing here knows about high voltage: the +/-50 V rule and the HVIF jig stay manual."""
 from __future__ import annotations
@@ -18,13 +23,13 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Dict, Optional
 
 import numpy as np
 
 from . import protocol as P
 from . import signals
-from .errors import AboveCeiling, NotArmed, NotConnected, QA403Error, Unplugged
+from .errors import AboveCeiling, NotArmed, NotConnected, QA403Error, TransferError, Unplugged
 from .transport import DeviceInfo, Transport, UsbTransport
 
 REST_INPUT_DBV = 42
@@ -32,6 +37,8 @@ REST_OUTPUT_DBV = -12
 OUTPUT_MARGIN_DB = 0.5          # a tone's peak stays at least this far below the output range's full-scale peak
 OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the input clipped
 WIRINGS = ("unbalanced", "balanced")
+RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
+_RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
 
 
 @dataclass
@@ -61,7 +68,9 @@ class QA403:
     """
 
     def __init__(self, transport: Optional[Transport] = None, *, sample_rate: int = 48000,
-                 settle_s: float = 0.3, via6_s: Optional[float] = 0.1, input_wiring: str = "unbalanced"):
+                 settle_s: float = 0.3, via6_s: Optional[float] = 0.1, input_wiring: str = "unbalanced",
+                 relock_s: float = RELOCK_S, keepalive_s: Optional[float] = None,
+                 on_lost: Optional[Callable[[Exception], None]] = None):
         self.transport = transport if transport is not None else UsbTransport()
         P.sample_rate_index(sample_rate)
         self.sample_rate = sample_rate
@@ -81,11 +90,25 @@ class QA403:
         self._attenuator_out_at = -1e9        # when the input last left an attenuated range
         self.rate_written = False
         self._live = None                     # the LiveSession running, if any (see live())
+        self.relock_s = relock_s              # how long acquisitions wait after a sample-rate change (0: not at all)
+        self.rate_changed_at: Optional[float] = None
+        self.keepalive_s = keepalive_s        # also keep LINK lit from a background thread this often (None: only
+                                              # before acquisitions)
+        self.on_lost = on_lost                # called from that thread if it finds the analyzer gone
+        self.firmware: Optional[int] = None   # status registers (read-only, see protocol.STATUS_REGISTERS)
+        self.serial_register: Optional[str] = None
+        self.telemetry: Optional[dict] = None
+        self.link_error: Optional[str] = None
+        self._pattern = 0
+        self._last_keepalive = -1e9
+        self._ka_thread: Optional[threading.Thread] = None
+        self._ka_stop = threading.Event()
 
     # -- connection -------------------------------------------------------------------------------------------------
     def connect(self) -> DeviceInfo:
         info = self.transport.open()
         try:
+            self._verify_link()
             self._rest()
             # The registers read back what was last written (tested 9 Nov 2026), so the rate is written only when it
             # changes: writing it resets the converters, which clicks the outputs.
@@ -93,7 +116,9 @@ class QA403:
             self.rate_written = self.transport.read_register(P.REG_SAMPLE_RATE) != rate
             if self.rate_written:
                 self.transport.write_register(P.REG_SAMPLE_RATE, rate)
-                time.sleep(0.05)              # ASIO401: let the hardware settle before the next register write
+                _RATE_CHANGED_AT[info.serial] = time.monotonic()
+                time.sleep(0.1)               # PyQa40x: let the converters restart before the next register write
+            self.rate_changed_at = _RATE_CHANGED_AT.get(info.serial)
             self.transport.write_register(P.REG_CAL_PAGE, P.CAL_PAGE_SELECT)
             words = [self.transport.read_register(P.REG_CAL_DATA) for _ in range(P.CAL_PAGE_WORDS)]
             self.calibration = P.decode_calibration(b"".join(int(w).to_bytes(4, "little") for w in words))
@@ -102,11 +127,130 @@ class QA403:
             raise
         self.info, self.connected = info, True
         self._input_changed_at = time.monotonic()
+        self._read_identity()
+        if self.keepalive_s:
+            self._ka_stop.clear()
+            self._ka_thread = threading.Thread(target=self._keepalive_loop, name="qa403-keepalive", daemon=True)
+            self._ka_thread.start()
         return info
+
+    # -- the link, the LINK LED and the status registers ---------------------------------------------------------------
+    def _next_pattern(self) -> int:
+        self._pattern = (self._pattern + 1) & 0xFFFF
+        return 0x51A40000 | self._pattern
+
+    def _verify_link(self) -> None:
+        """Write a pattern to the scratch register and read it back, as QuantAsylum's code checks the link. A program
+        that died mid-exchange can leave a stale answer waiting, so a second try before giving up."""
+        for _ in range(2):
+            pattern = self._next_pattern()
+            self.transport.write_register(P.REG_SCRATCH, pattern)
+            got = self.transport.read_register(P.REG_SCRATCH)
+            if got == pattern:
+                self._last_keepalive = time.monotonic()
+                return
+        raise TransferError(f"the analyzer answered {got:#010x} for {pattern:#010x} on its scratch register: unplug it, "
+                            "plug it back in and connect again")
+
+    def _read_identity(self) -> None:
+        """Firmware build and serial number from the status registers, best effort (they are not published)."""
+        try:
+            self.firmware = int(self.transport.read_register(P.REG_FIRMWARE))
+            raw = self.transport.read_register(P.REG_SERIAL)
+            self.serial_register = P.serial_text(raw) if raw else None
+            self._read_telemetry()
+        except Unplugged:
+            raise
+        except (QA403Error, ValueError):
+            pass
+
+    def _read_telemetry(self) -> None:
+        try:
+            mv = self.transport.read_register(P.REG_USB_MV)
+            ma = self.transport.read_register(P.REG_USB_MA)
+            deci_c = self.transport.read_register(P.REG_TEMPERATURE)
+        except Unplugged:
+            raise
+        except (QA403Error, ValueError):
+            return
+        self.telemetry = {"usbVolts": round(mv / 1000.0, 3), "usbMilliamps": int(ma),
+                          "temperatureC": round(deci_c / 10.0, 1), "at": time.time()}
+
+    def keepalive(self) -> bool:
+        """One keepalive, as QuantAsylum's application does about once a second (it is what keeps the LINK LED lit):
+        write a pattern to the scratch register, read it back, read the status registers. Skipped, returning False,
+        while a continuous stream is open: register traffic waits for it (checked and done under the transport's
+        lock, so a stream can't start in between)."""
+        with self.transport.io_lock():
+            if not self.connected or self.transport.is_streaming():
+                return False
+            pattern = self._next_pattern()
+            self.transport.write_register(P.REG_SCRATCH, pattern)
+            ok = self.transport.read_register(P.REG_SCRATCH) == pattern
+            self._last_keepalive = time.monotonic()
+            self.link_error = None if ok else "the analyzer's scratch register read back wrong"
+            self._read_telemetry()
+        return True
+
+    def keepalive_if_due(self) -> None:
+        if self.connected and time.monotonic() - self._last_keepalive >= P.KEEPALIVE_S:
+            try:
+                self.keepalive()
+            except Unplugged:
+                raise
+            except QA403Error:
+                pass
+
+    def _keepalive_loop(self) -> None:
+        period = max(0.2, float(self.keepalive_s or P.KEEPALIVE_S))
+        while not self._ka_stop.wait(min(0.25, period / 4)):
+            if not self.connected:
+                return
+            if time.monotonic() - self._last_keepalive < period:
+                continue
+            try:
+                self.keepalive()
+            except Unplugged as e:
+                self.link_error = str(e)
+                if self.on_lost is not None:
+                    try:
+                        self.on_lost(e)
+                    except Exception:
+                        pass
+                return
+            except QA403Error as e:
+                self.link_error = str(e)
+
+    def _stop_keepalive(self) -> None:
+        t, self._ka_thread = self._ka_thread, None
+        self._ka_stop.set()
+        if t is not None and t is not threading.current_thread():
+            t.join(timeout=2.0)
+
+    # -- the clock after a sample-rate change ---------------------------------------------------------------------------
+    def clock_settling(self) -> float:
+        """Seconds left until the converters' clock has settled after the last sample-rate change (relock_s after it).
+        Until then THD+N reads up to 15 dB high: the QA403 re-locks its clock in small phase steps (measured
+        10 Nov 2026, captures/2026-11-10_settling_checks; tonebench saw the same)."""
+        if self.rate_changed_at is None or self.relock_s <= 0:
+            return 0.0
+        return max(0.0, self.rate_changed_at + self.relock_s - time.monotonic())
+
+    def wait_for_clock(self, progress: Optional[Callable[[float], None]] = None,
+                       cancelled: Optional[Callable[[], bool]] = None) -> None:
+        """Wait out clock_settling(), telling `progress` the seconds left every half second; `cancelled` ends it early."""
+        while True:
+            left = self.clock_settling()
+            if left <= 0 or (cancelled is not None and cancelled()):
+                return
+            if progress is not None:
+                progress(left)
+            time.sleep(min(0.5, left))
 
     def close(self) -> None:
         """Back to rest and let go of the analyzer. Safe to call twice, and after an unplug."""
         self.ceiling_dbv = None
+        self._stop_keepalive()
         if self._live is not None:
             self._live.stop()
         if not self.connected:
@@ -285,6 +429,8 @@ class QA403:
         wait = self.settle_s - (time.monotonic() - self._input_changed_at)
         if wait > 0:
             time.sleep(wait)
+        self.wait_for_clock()
+        self.keepalive_if_due()
         cal = self.calibration
         dac_r_db, dac_l_db = cal.dac_db[self.output_range]          # slot 0 (OUT R) takes the 'left' factor
         data_out = P.interleave_out(P.volts_to_dac(out_l, self.output_range, dac_l_db),
@@ -337,6 +483,7 @@ class QA403:
         """For the app: mark the connection lost after an Unplugged error."""
         self.connected = False
         self.ceiling_dbv = None
+        self._stop_keepalive()
         try:
             self.transport.close()
         except Exception:
