@@ -150,3 +150,26 @@ def test_runs_overlays_sessions_and_waiting(ctl):
     ctl.open_session(first)
     assert [r["id"] for r in ctl.runs()] == [a] and ctl.results("noise")["runId"] == a
     assert len(ctl.sessions()) == 2
+
+
+def test_a_live_analysis_change_reaches_the_window_at_once(tmp_path):
+    """A setting the live view can apply without restarting (the window) is analysed again at once, under a new
+    sequence number, so the window shows it without waiting for the next block."""
+    import time as _t
+    from app.controller import Controller
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "d"), demo=True, fake_realtime=True)
+    try:
+        ctl.connect()
+        ctl.confirm_hookup([True] * 5, by="test")
+        ctl.patch_settings({"thd": {"fft": 8192}})
+        ctl.live_start("thd")
+        end = _t.monotonic() + 10
+        while ctl.live_latest(0) is None and _t.monotonic() < end:
+            _t.sleep(0.02)
+        seq0 = ctl.live.seq
+        ctl.patch_settings({"thd": {"win": "Flat top"}})
+        got = ctl.live_latest(seq0)
+        assert got is not None and got["window"] == "Flat top" and got["live"]["seq"] > seq0
+    finally:
+        ctl.shutdown()

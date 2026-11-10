@@ -1,0 +1,327 @@
+'use strict';
+// The window's loop: follow the app's state over the API (a long poll), fetch what the page on show needs, render,
+// and turn clicks and edits into API calls. Nothing here holds state that matters: the app does.
+(() => {
+  const QA = window.QA;
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let rev = -1;
+  QA.S.log = [];
+  QA.S.cal = null;
+  QA.S.ui.filmAll = false;
+  QA.S.ui.del = null;
+  QA.S.ui.dismissed = null;
+
+  // -- following the state -----------------------------------------------------------------------------------------------------
+  async function follow() {
+    for (;;) {
+      try {
+        const st = await QA.get('/api/v1/state', { after: rev, timeout: 20 });
+        QA.S.offline = false;
+        onState(st);
+      } catch (e) {
+        QA.S.offline = true;
+        QA.report('state', e);
+        QA.render();
+        await sleep(e && e.status === 0 ? 1500 : 800);
+      }
+    }
+  }
+
+  function onState(st) {
+    const prev = QA.S.server;
+    QA.S.server = st;
+    rev = st.rev;
+    const page = st.view.page;
+    if (prev && (prev.view.page !== page || prev.session.id !== st.session.id)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
+    if (prev && prev.session.id !== st.session.id) { QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.sessions = null; }
+    syncResults(page);
+    syncOverlays(page);
+    if (st.live && st.live.measurement && st.live.seq > QA.S.liveSeq) fetchLive();
+    if (!st.live && QA.S.live) { QA.S.live = null; QA.S.liveSeq = 0; }
+    if (st.live && QA.S.live && QA.S.live.measurement !== st.live.measurement) { QA.S.live = null; QA.S.liveSeq = 0; }
+    if (page === 'analyzer' && st.analyzer.connected && !QA.S.cal) fetchCal();
+    if (!st.analyzer.connected) QA.S.cal = null;
+    if (page === 'session') { fetchLog(); if (!QA.S.sessions || (prev && prev.session.runs !== st.session.runs)) fetchSessions(); }
+    QA.render();
+  }
+
+  // The run on show for a measurement: fetched again whenever it, or a setting that changes its analysis, changes.
+  const inflight = {};
+  const resultsKey = (st, page) => {
+    const sch = QA.S.schema && QA.S.schema.groups[page];
+    const g = {};
+    Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
+    return JSON.stringify([st.session.id, st.current[page], g, st.settings.limits, st.settings.session.dut]);
+  };
+  async function syncResults(page) {
+    if (!QA.isMeas(page)) return;
+    const key = resultsKey(QA.S.server, page);
+    if (QA.S.resultsKey[page] === key || inflight[page] === key) return;
+    inflight[page] = key;
+    try {
+      const r = await QA.get('/api/v1/results/' + page);
+      QA.S.results[page] = r.results ? r : null;
+      QA.S.resultsKey[page] = key;
+    } catch (e) { QA.report('results', e); }
+    if (inflight[page] === key) delete inflight[page];
+    QA.render();
+  }
+
+  async function syncOverlays(page) {
+    if (!QA.isMeas(page)) return;
+    const st = QA.S.server;
+    const key = resultsKey(st, page);
+    (st.overlays[page] || []).forEach((id) => {
+      const o = QA.S.overlayData[id];
+      if (o && (o.key === key || o.loading === key)) return;
+      QA.S.overlayData[id] = Object.assign({}, o || {}, { loading: key });
+      QA.get('/api/v1/runs/' + id + '/results').then((r) => {
+        QA.S.overlayData[id] = { key, page: r.measurement, id, created: r.created, res: r.results };
+        QA.render();
+      }).catch((e) => { QA.report('overlay', e); });
+    });
+  }
+
+  let liveBusy = false;
+  async function fetchLive() {
+    if (liveBusy) return;
+    liveBusy = true;
+    try {
+      const r = await QA.get('/api/v1/live/latest', { after: QA.S.liveSeq });
+      const L = r.latest, srv = QA.S.server.live;
+      if (L && srv) {
+        QA.S.live = { measurement: srv.measurement, results: L, verdict: L.verdict, seq: L.live ? L.live.seq : 0, live: L.live };
+        QA.S.liveSeq = QA.S.live.seq;
+      }
+    } catch (e) { QA.report('live', e); }
+    liveBusy = false;
+    QA.render();
+    const srv = QA.S.server.live;
+    if (srv && srv.seq > QA.S.liveSeq) setTimeout(fetchLive, 30);
+  }
+
+  async function fetchCal() {
+    try { QA.S.cal = await QA.get('/api/v1/calibration'); } catch (e) { QA.report('calibration', e); }
+    QA.render();
+  }
+  let logBusy = false;
+  async function fetchLog() {
+    if (logBusy) return;
+    logBusy = true;
+    try {
+      const after = QA.S.log.length ? QA.S.log[QA.S.log.length - 1].n : 0;
+      const r = await QA.get('/api/v1/log', { after });
+      if (r.log.length) QA.S.log = QA.S.log.concat(r.log).slice(-200);
+    } catch (e) { QA.report('log', e); }
+    logBusy = false;
+    QA.render();
+  }
+  async function fetchSessions() {
+    try { QA.S.sessions = (await QA.get('/api/v1/sessions')).sessions; } catch (e) { QA.report('sessions', e); }
+    QA.render();
+  }
+
+  // -- rendering ---------------------------------------------------------------------------------------------------------------
+  function show(id, on) { const el = $(id); if (el) el.classList.toggle('hidden', !on); return el; }
+  function renderAll() {
+    const st = QA.S.server;
+    const app = $('app');
+    if (app.className !== QA.S.ui.theme) { app.className = QA.S.ui.theme; QA.graph.invalidate(); }
+    if (!st) return;
+    const page = QA.page(), isMeas = QA.isMeas(page), mode = QA.mode();
+    QA.setHTML($('bar'), QA.pages.bar());
+    QA.setHTML($('nav'), QA.pages.nav());
+    QA.setHTML($('titlebar'), QA.pages.titlebar());
+    QA.setHTML($('banners'), (QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '') + QA.pages.banners());
+    if (show('sequence', mode === 'sequence')) { if (mode === 'sequence') QA.setHTML($('sequence'), QA.pages.sequence()); }
+    QA.setHTML($('panels'), QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
+    QA.setHTML($('pageExtra'), QA.pages.extra(page));
+    if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
+    if (show('graph', isMeas) && isMeas) QA.graph.render(page);
+    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : '';
+    if (show('steps', !!stepsHtml) && stepsHtml) QA.setHTML($('steps'), stepsHtml);
+    if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
+    const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
+    if (show('guide', g) && g) QA.setHTML($('guide'), QA.guide());
+    QA.setHTML($('foot'), QA.pages.foot());
+    if (show('sheet', !!QA.S.ui.sheet) && QA.S.ui.sheet) QA.setHTML($('sheet'), QA.pages.sheet());
+    const t = QA.S.ui.toast;
+    if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
+    document.title = 'QA403 · ' + (QA.titles[page] || '');
+  }
+
+  // -- actions -----------------------------------------------------------------------------------------------------------------
+  const call = async (fn) => { try { return await fn(); } catch (e) { QA.fail(e); return null; } };
+  async function setView(v) {
+    const r = await call(() => QA.put('/api/v1/view', v));
+    if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') { fetchLog(); fetchSessions(); } if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
+  }
+  QA.on('nav', (t) => setView({ page: t.dataset.page }));
+  QA.on('mode', (t) => setView({ mode: t.dataset.mode }));
+
+  const canLive = () => QA.mode() === 'bench' && (QA.page() === 'thd' || QA.page() === 'noise');
+  function start(action) {
+    const page = QA.page(), S = QA.settings();
+    const needs = action === 'sequence' ? QA.MEAS.some((x) => S.sequence[x] && QA.needsTone(x)) : QA.needsTone(page);
+    if (needs && !QA.S.server.hookup.confirmed) {
+      QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false };
+      QA.render();
+      return;
+    }
+    go(action, page);
+  }
+  async function go(action, page) {
+    try {
+      if (action === 'sequence') await QA.post('/api/v1/sequence', {});
+      else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
+      else await QA.post('/api/v1/run', { measurement: page });
+    } catch (e) {
+      if (e.code === 'hookup_not_confirmed') { QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); } else QA.fail(e);
+    }
+  }
+  QA.on('run', () => start(QA.mode() === 'sequence' ? 'sequence' : canLive() ? 'live' : 'run'));
+  QA.on('single', () => start('run'));
+  QA.on('stop', async () => {
+    const st = QA.S.server;
+    if (st.job && st.job.state === 'running') await call(() => QA.post('/api/v1/jobs/' + st.job.id + '/cancel', {}));
+    else if (st.live) await call(() => QA.post('/api/v1/live/stop', {}));
+  });
+  QA.on('keep', async () => { const r = await call(() => QA.post('/api/v1/live/keep', {})); if (r) QA.toast('Kept as ' + r.id + ' in the film strip.'); });
+  QA.on('connect', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: false })); QA.S.ui.connecting = false; QA.render(); });
+  QA.on('connect-demo', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: true })); QA.S.ui.connecting = false; QA.render(); });
+  QA.on('disconnect', () => call(() => QA.post('/api/v1/disconnect', {})));
+  QA.on('revert', async (t) => {
+    const r = await call(() => QA.post('/api/v1/settings/revert', { measurement: QA.page(), kind: t.dataset.kind }));
+    if (r && QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; QA.render(); }
+  });
+  QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
+  QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
+  QA.on('hookup-cancel', () => { QA.S.ui.sheet = null; QA.render(); });
+  QA.on('hookup-confirm', async () => {
+    const sh = QA.S.ui.sheet;
+    if (!sh || !sh.checks.every(Boolean)) return;
+    const r = await call(() => QA.post('/api/v1/hookup/confirm', { checks: sh.checks, by: 'the window' }));
+    if (!r) return;
+    QA.S.server.hookup = r;
+    QA.S.ui.sheet = null;
+    QA.render();
+    go(sh.action, sh.meas);
+  });
+  QA.on('hookup-revoke', () => call(() => QA.post('/api/v1/hookup/revoke', {})));
+  QA.on('report', async (t) => {
+    QA.toast('Making the report…', 20000);
+    const body = { format: t.dataset.fmt || 'both' };
+    if (t.dataset.run) body.runIds = [t.dataset.run];
+    const r = await call(() => QA.post('/api/v1/report', body));
+    if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
+  });
+  QA.on('reveal', (t) => call(() => QA.post('/api/v1/reveal', { path: t.dataset.path })));
+  QA.on('toast-act', (t) => { const a = QA.S.ui.toast && QA.S.ui.toast.actions[+t.dataset.i]; if (a && a.fn) a.fn(); QA.S.ui.toast = null; QA.render(); });
+  QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', {})));
+  QA.on('film-overlay', async (t) => {
+    const page = QA.page(), id = t.dataset.id;
+    const cur = (QA.S.server.overlays[page] || []).slice();
+    const i = cur.indexOf(id);
+    if (i >= 0) cur.splice(i, 1); else { if (cur.length >= 4) cur.shift(); cur.push(id); }
+    await call(() => QA.put('/api/v1/overlays/' + page, { runIds: cur }));
+  });
+  QA.on('overlay-remove', async (t) => {
+    const page = QA.page();
+    await call(() => QA.put('/api/v1/overlays/' + page, { runIds: (QA.S.server.overlays[page] || []).filter((x) => x !== t.dataset.id) }));
+  });
+  let delTimer = null;
+  QA.on('film-delete', async (t) => {
+    const id = t.dataset.id;
+    if (QA.S.ui.del !== id) { QA.S.ui.del = id; QA.render(); clearTimeout(delTimer); delTimer = setTimeout(() => { QA.S.ui.del = null; QA.render(); }, 4000); return; }
+    QA.S.ui.del = null;
+    const r = await call(() => QA.del('/api/v1/runs/' + id));
+    if (r) QA.toast('Deleted ' + id + '.');
+  });
+  QA.on('film-all', () => { QA.S.ui.filmAll = !QA.S.ui.filmAll; QA.render(); });
+  QA.on('marker', (t) => { QA.S.ui.mk = QA.S.ui.mk === t.dataset.id ? null : t.dataset.id; QA.render(); });
+  QA.on('marker-close', () => { QA.S.ui.mk = null; QA.render(); });
+  QA.on('toggle-ch', (t) => { const k = t.dataset.ch === 'L' ? 'showL' : 'showR'; QA.S.ui[k] = !QA.S.ui[k]; QA.render(); });
+  QA.on('explain', () => { QA.S.ui.explain = !QA.S.ui.explain; QA.render(); });
+  QA.on('guide', () => { QA.S.ui.guide = !QA.S.ui.guide; if (!QA.S.ui.guide) { QA.S.ui.topic = null; QA.S.ui.explain = false; } QA.saveUi(); QA.render(); });
+  QA.on('theme', () => { QA.S.ui.theme = QA.S.ui.theme === 'dark' ? 'light' : 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
+  QA.on('topic-close', () => { QA.S.ui.topic = null; QA.render(); });
+  QA.on('dismiss', () => { QA.S.ui.dismissed = QA.S.server.error; QA.render(); });
+  QA.on('session-new', async () => { const r = await call(() => QA.post('/api/v1/sessions', {})); if (r) { QA.toast('New session: ' + r.fields.name + '.'); fetchSessions(); } });
+  QA.on('session-open', async (t) => { const r = await call(() => QA.post('/api/v1/sessions/' + t.dataset.id + '/open', {})); if (r) QA.toast('Opened ' + r.fields.name + '.'); });
+  QA.on('limit-handle', () => {});
+  QA.openTopic = (k) => { QA.S.ui.topic = k; QA.render(); const g = $('guide'); if (g) g.scrollTop = 0; };
+
+  // -- events ------------------------------------------------------------------------------------------------------------------
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-act], [data-topic], button[data-set]');
+    if (!t || t.disabled) return;
+    if (t.dataset.act) {
+      const fn = QA.actions[t.dataset.act];
+      if (fn) { Promise.resolve().then(() => fn(t, e)).catch((err) => QA.fail(err)); }
+      return;
+    }
+    if (t.dataset.topic) { QA.openTopic(t.dataset.topic); return; }
+    if (t.dataset.set && t.dataset.v !== undefined) {
+      const [g, k] = t.dataset.set.split('.');
+      QA.set(g, k, t.dataset.v);
+    }
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!t.dataset || !t.dataset.set) return;
+    const [g, k] = t.dataset.set.split('.');
+    QA.set(g, k, t.type === 'checkbox' ? t.checked : t.value);
+    if (t.tagName === 'SELECT') t.blur();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.target.blur(); return; }
+    if (e.key === 'Escape') {
+      if (QA.S.ui.sheet) QA.S.ui.sheet = null;
+      else if (QA.S.ui.mk) QA.S.ui.mk = null;
+      else if (QA.S.ui.topic) QA.S.ui.topic = null;
+      else if (QA.S.ui.explain) QA.S.ui.explain = false;
+      QA.render();
+    }
+  });
+  const plot = $('plot');
+  plot.addEventListener('mousemove', (e) => { QA.S.ui.cur = QA.graph.pointer(e); QA.render(); });
+  plot.addEventListener('mouseleave', () => { QA.S.ui.cur = null; QA.render(); });
+  document.addEventListener('mousedown', (e) => {
+    const h = e.target.closest('.handle');
+    if (!h) return;
+    e.preventDefault();
+    const page = h.dataset.page;
+    QA.S.ui.drag = { page, value: QA.settings().limits[page] };
+    QA.render();
+  });
+  window.addEventListener('mousemove', (e) => {
+    const d = QA.S.ui.drag;
+    if (!d) return;
+    const v = QA.graph.valueAt(e.clientY);
+    if (v === null) return;
+    d.value = d.page === 'fr' ? Math.max(0.001, Math.round(Math.abs(v) * 1000) / 1000) : Math.min(0, Math.round(v * 2) / 2);
+    QA.render();
+  });
+  window.addEventListener('mouseup', () => {
+    const d = QA.S.ui.drag;
+    if (!d) return;
+    QA.S.ui.drag = null;
+    QA.set('limits', d.page, d.value);
+  });
+  window.addEventListener('resize', () => { QA.graph.invalidate(); QA.render(); });
+
+  // -- start ---------------------------------------------------------------------------------------------------------------------
+  async function boot() {
+    $('app').className = QA.S.ui.theme;
+    QA.renderers.push(renderAll);
+    try {
+      const [help, schema] = await Promise.all([fetch('/ui/help.json').then((r) => r.json()), QA.get('/api/v1/schema')]);
+      QA.S.help = help;
+      QA.S.schema = schema;
+    } catch (e) { QA.report('boot', e); }
+    QA.ready = true;
+    follow();
+  }
+  boot();
+})();

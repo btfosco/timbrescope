@@ -1,0 +1,554 @@
+'use strict';
+// The graph: a canvas for the grid and traces; HTML on top of it for the markers, the limit handle, the cursor readout
+// and the marker cards. Everything is drawn from the results the API returns, in the units the settings choose.
+(() => {
+  const QA = window.QA, esc = QA.esc, m = QA.m, sg = QA.sg;
+  const PAD = { l: 62, r: 18, t: 14, b: 30 };
+  const OVC = ['--ov1', '--ov2', '--ov3', '--ov4'];
+  const NAMES = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth', 10: 'tenth' };
+  let appEl = null;
+  const css = (name) => getComputedStyle(appEl || (appEl = document.getElementById('app'))).getPropertyValue(name).trim();
+  const ok = (v) => v !== null && v !== undefined && isFinite(v);
+
+  // -- axes ----------------------------------------------------------------------------------------------------------------
+  const niceStep = (span, n) => {
+    const raw = Math.max(span, 1e-12) / (n || 6);
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= raw * (1 - 1e-9)) return k * p;
+    return 10 * p;
+  };
+  const dpOf = (step) => { let dp = 0; while (dp < 6 && Math.abs(Math.round(step * Math.pow(10, dp)) - step * Math.pow(10, dp)) > 1e-6) dp++; return dp; };
+  const linAxis = (lo, hi, step, fmt) => {
+    const ticks = [], dp = dpOf(step);
+    for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + step * 1e-6; k++) {
+      const v = k * step;
+      ticks.push({ v, major: true, label: fmt ? fmt(v, dp) : m(Math.abs(v) < step * 1e-6 ? 0 : v, dp) });
+    }
+    return { lo, hi, log: false, step, dp, ticks, map: (v) => (v - lo) / (hi - lo), inv: (t) => lo + t * (hi - lo) };
+  };
+  const fitAxis = (vals, minSpan, opts) => {
+    opts = opts || {};
+    let lo = Infinity, hi = -Infinity;
+    for (const v of vals) if (ok(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    (opts.include || []).forEach((v) => { if (ok(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+    if (!isFinite(lo)) { lo = -minSpan / 2; hi = minSpan / 2; }
+    const mid = (lo + hi) / 2, span = Math.max(hi - lo, minSpan) * 1.15;
+    const step = niceStep(span, opts.n || 6);
+    return linAxis(Math.floor((mid - span / 2) / step + 1e-9) * step, Math.ceil((mid + span / 2) / step - 1e-9) * step, step, opts.fmt);
+  };
+  const logAxis = (lo, hi) => {
+    const L0 = Math.log(lo), L1 = Math.log(hi), ticks = [];
+    for (let d = Math.pow(10, Math.floor(Math.log10(lo))); d <= hi * 1.001; d *= 10) {
+      for (let k = 1; k <= 9; k++) {
+        const f = Math.round(k * d * 1000) / 1000;
+        if (f < lo * 0.999 || f > hi * 1.001) continue;
+        const major = k === 1 || k === 2 || k === 5;
+        ticks.push({ v: f, major, label: major ? (f >= 1000 ? f / 1000 + 'k' : String(f)) : '' });
+      }
+    }
+    return { lo, hi, log: true, ticks, map: (v) => (Math.log(v) - L0) / (L1 - L0), inv: (t) => Math.exp(L0 + t * (L1 - L0)) };
+  };
+  const sgFmt = (v, dp) => (Math.abs(v) < 1e-9 ? m(0, dp) : sg(v, dp));
+  const degFmt = (v, dp) => sgFmt(v, dp) + '°';
+
+  // Interpolate a series at x (log x for frequency axes).
+  const interp = (xs, ys, x, log) => {
+    const n = xs.length;
+    if (!n || x < xs[0] || x > xs[n - 1]) return null;
+    let a = 0, b = n - 1;
+    while (b - a > 1) { const c = (a + b) >> 1; if (xs[c] <= x) a = c; else b = c; }
+    if (xs[b] === xs[a]) return ys[a];
+    const t = log ? (Math.log(x) - Math.log(xs[a])) / (Math.log(xs[b]) - Math.log(xs[a])) : (x - xs[a]) / (xs[b] - xs[a]);
+    return ok(ys[a]) && ok(ys[b]) ? ys[a] + t * (ys[b] - ys[a]) : null;
+  };
+  const nearest = (rows, key, x, log) => {
+    let best = null, bd = Infinity;
+    rows.forEach((r) => { const d = log ? Math.abs(Math.log(r[key]) - Math.log(x)) : Math.abs(r[key] - x); if (d < bd) { bd = d; best = r; } });
+    return best;
+  };
+  const chOn = (c) => (c === 'L' ? QA.S.ui.showL : c === 'R' ? QA.S.ui.showR : true);
+  const chColor = (c) => (c === 'L' ? '--trace-l' : '--trace-r');
+  const playedOf = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
+  const limitsShown = () => { const s = QA.S.server; return !!s && (s.settings.limits.on || s.view.mode === 'sequence'); };
+  const limitValue = (page) => (QA.S.ui.drag && QA.S.ui.drag.page === page && ok(QA.S.ui.drag.value) ? QA.S.ui.drag.value : QA.settings().limits[page]);
+  const ovLabel = (o) => o.id + ' · ' + (o.created || '').slice(11, 16);
+
+  // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
+  function spectrumModel(page, res, S, ovs) {
+    const sp = res.graph.spectrum;
+    const off = S.units === 'V' ? 0 : QA.unitOff(S, res, page);
+    const unit = S.units === 'V' ? 'dBV' : S.units;
+    const fAt = (i, g) => g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols);
+    let peak = -Infinity;
+    const mins = [];
+    ['L', 'R'].forEach((c) => sp[c + 'mx'].forEach((v, i) => { if (fAt(i, sp) >= 20 && v / 10 > peak) peak = v / 10; }));
+    sp.Lmn.forEach((v, i) => { if (fAt(i, sp) >= 20) mins.push(v / 10); });
+    mins.sort((a, b) => a - b);
+    const floor = mins.length ? mins[Math.floor(mins.length * 0.05)] : peak - 100;
+    const step = page === 'thd' ? 20 : 10;
+    const top = Math.ceil((peak + off + 4) / step) * step;
+    let bot = Math.floor((floor + off - 6) / step) * step;
+    const minSpan = page === 'thd' ? 120 : 60, maxSpan = page === 'thd' ? 220 : 140;
+    if (top - bot < minSpan) bot = top - minSpan;
+    if (top - bot > maxSpan) bot = top - maxSpan;
+    const M = { kind: 'spectrum', x: logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit, series: [], markers: [], off };
+    ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) M.series.push({ type: 'cols', g, c: 'L', maxOnly: true, color: OVC[k % 4], width: 1, off }); });
+    ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
+    const C = res.channels;
+    if (page === 'thd' && S.markers === 'On' && res.fundamentalHz) {
+      const f0 = res.fundamentalHz;
+      const fund = Math.max(ok(C.L.fundamental) ? C.L.fundamental : -999, ok(C.R.fundamental) ? C.R.fundamental : -999);
+      M.markers.push({ id: 'tone', x: f0, y: fund + off, name: res.tone ? 'Tone ' + QA.hzShort(f0) : 'Fundamental', prio: 2 });
+      const topH = QA.harmTop(S, res);
+      (C.L.harmonics || []).forEach((h, i) => {
+        const hr = (C.R.harmonics || [])[i];
+        if (!(h.hz < sp.fmax)) return;
+        const v = Math.max(ok(h.dbv) ? h.dbv : -999, hr && ok(hr.dbv) ? hr.dbv : -999);
+        if (v < -900) return;
+        M.markers.push({ id: 'H' + h.n, x: h.hz, y: v + off, name: 'H' + h.n, dim: h.n > topH, prio: h.n <= 5 ? 1 : 0 });
+      });
+    }
+    if (page === 'noise') {
+      const lines = {};
+      ['L', 'R'].forEach((c) => (C[c].lines || []).forEach((l) => { if (ok(l.above) && l.above >= 3 && ok(l.dbv)) lines[l.hz] = Math.max(ok(lines[l.hz]) ? lines[l.hz] : -999, l.dbv); }));
+      Object.keys(lines).forEach((k) => M.markers.push({ id: 'hum' + k, x: +k, y: lines[k] + off, name: QA.hzShort(+k), prio: 1 }));
+    }
+    M.cursor = (t) => {
+      const i = Math.min(sp.cols - 1, Math.max(0, Math.floor(t * sp.cols)));
+      const f = fAt(i, sp);
+      const parts = [{ t: QA.hz(f), head: true }];
+      ['L', 'R'].forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + m(sp[c + 'mx'][i] / 10 + off, 1) + ' ' + unit, color: chColor(c) }); });
+      ovs.forEach((o, k) => {
+        const g = o.res.graph && o.res.graph.spectrum;
+        if (!g) return;
+        const j = Math.floor(Math.log(f / g.fmin) / Math.log(g.fmax / g.fmin) * g.cols);
+        if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m(g.Lmx[j] / 10 + off, 1), color: OVC[k % 4] });
+      });
+      return { x: f, parts };
+    };
+    const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
+    M.title = 'Spectrum';
+    M.hint = unit + ' per bin · log frequency · ' + S.win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + res.averaging.toLowerCase() : '');
+    M.chip = page === 'thd' ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
+      : 'Hum lines at ' + S.mains + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them';
+    return M;
+  }
+
+  function waveModel(page, res) {
+    const w = res.graph.waveform;
+    let maxAbs = 0;
+    ['L', 'R'].forEach((c) => w[c].forEach((v) => { if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v); }));
+    const sc = maxAbs >= 0.5 ? [1, 'V'] : maxAbs >= 5e-4 ? [1e3, 'mV'] : [1e6, 'µV'];
+    const A = Math.max(maxAbs * sc[0], 1e-9);
+    const step = niceStep(2 * A * 1.1, 4);
+    const top = Math.max(step, Math.ceil(A * 1.04 / step) * step);
+    const M = { kind: 'wave', x: linAxis(0, w.ms, 1), y: linAxis(-top, top, step, sgFmt), xUnit: 'ms', yUnit: sc[1], series: [], markers: [] };
+    ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: w[c].map((v, i) => [i * w.dt * 1000, v * sc[0]]), color: chColor(c), width: 1.4 }); });
+    M.cursor = (t) => {
+      const n = w.L.length, i = Math.round(Math.min(1, Math.max(0, t)) * (n - 1));
+      const parts = [{ t: m(i * w.dt * 1000, 3) + ' ms', head: true }];
+      ['L', 'R'].forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(w[c][i] * sc[0], 3) + ' ' + sc[1], color: chColor(c) }); });
+      return { x: i * w.dt * 1000, parts };
+    };
+    M.title = 'Waveform';
+    M.hint = sc[1] + ' against time · the first ' + w.ms + ' ms of the first block' + (page === 'noise' ? ' · DC removed' : '');
+    M.chip = page === 'thd' ? 'Peak ' + m(maxAbs, 3) + ' V on the larger channel (' + m(maxAbs / Math.SQRT2, 3) + ' V RMS for a sine)' : 'The noise itself, ' + m(maxAbs * 1e6, 1) + ' µV at its largest here';
+    return M;
+  }
+
+  function frModel(res, S, ovs, page) {
+    const g = res.graph;
+    const rel = S.ref === 'Right input' && !!g.rel;
+    const key = { Gain: 'gain', Phase: 'phase', 'Group delay': 'gd' }[S.view];
+    const played = playedOf(res);
+    const lines = rel ? [{ c: 'L', d: g.rel, label: 'L/R' }] : ['L', 'R'].filter((c) => played.indexOf(c) >= 0 && g[c] && g[c].f.length).map((c) => ({ c, d: g[c], label: c }));
+    let flo = Infinity, fhi = 0;
+    lines.forEach((l) => { flo = Math.min(flo, l.d.f[0]); fhi = Math.max(fhi, l.d.f[l.d.f.length - 1]); });
+    if (!isFinite(flo)) { flo = 10; fhi = 24000; }
+    if (fhi <= flo) { flo /= 2; fhi *= 2; }
+    const vals = [];
+    lines.forEach((l) => l.d.f.forEach((f, i) => { if (f >= 20 && f <= 20000) vals.push(l.d[key][i]); }));
+    if (!vals.length) lines.forEach((l) => l.d[key].forEach((v) => vals.push(v)));
+    const lim = limitValue('fr');
+    const showLim = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() && ok(lim);
+    let y;
+    if (S.view === 'Phase' && S.delay === 'Included' && !rel) y = linAxis(-180, 180, 45, degFmt);
+    else if (S.view === 'Phase') y = fitAxis(vals, rel ? 0.1 : 1, { fmt: degFmt });
+    else if (S.view === 'Group delay') y = fitAxis(vals, 20, {});
+    else y = fitAxis(vals, rel ? 0.02 : 0.1, { fmt: sgFmt, include: showLim ? [lim * 1.1, -lim * 1.1] : [] });
+    const M = { kind: 'fr', x: logAxis(flo, fhi), y, xUnit: 'Hz', yUnit: S.view === 'Phase' ? 'degrees' : S.view === 'Group delay' ? 'µs' : 'dB', series: [], markers: [] };
+    const stepped = res.method === 'Stepped';
+    ovs.forEach((o, k) => {
+      const og = o.res.graph;
+      const d = rel ? og && og.rel : og && og.L;
+      if (d && d[key]) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2 });
+    });
+    lines.slice().reverse().forEach((l) => { if (chOn(l.c) || rel) M.series.push({ type: 'line', pts: l.d.f.map((f, i) => [f, l.d[key][i]]), color: chColor(l.c), width: 1.8, dots: stepped }); });
+    if (showLim) {
+      M.series.push({ type: 'line', pts: [[Math.max(20, flo), lim], [Math.min(20000, fhi), lim]], color: '--danger', width: 1.2, dash: [6, 4] });
+      M.series.push({ type: 'line', pts: [[Math.max(20, flo), -lim], [Math.min(20000, fhi), -lim]], color: '--danger', width: 1.2, dash: [6, 4] });
+      M.limit = { page: 'fr', x: Math.min(20000, fhi), y: lim, sym: true, text: '±' + m(lim, 2) + ' dB' };
+    }
+    const fmtV = (v) => (S.view === 'Phase' ? sg(v, 2) + '°' : S.view === 'Group delay' ? m(v, 1) + ' µs' : sg(v, 3) + ' dB');
+    M.cursor = (t) => {
+      const f = M.x.inv(t);
+      const parts = [{ t: QA.hz(f), head: true }];
+      lines.forEach((l) => { const v = interp(l.d.f, l.d[key], f, true); if (v !== null && (chOn(l.c) || rel)) parts.push({ t: l.label + ' ' + fmtV(v), color: chColor(l.c) }); });
+      ovs.forEach((o, k) => { const d = rel ? o.res.graph.rel : o.res.graph.L; if (d) { const v = interp(d.f, d[key], f, true); if (v !== null) parts.push({ t: o.id + ' ' + fmtV(v), color: OVC[k % 4] }); } });
+      return parts.length > 1 ? { x: f, parts } : null;
+    };
+    M.title = S.view;
+    M.hint = S.view === 'Phase' ? 'degrees, analyzer delay ' + (S.delay === 'Included' && !rel ? 'included' : 'removed') + ' · log frequency'
+      : S.view === 'Group delay' ? 'microseconds, from the phase slope' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
+        : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to 1 kHz' : 'dB against the generator') + ' · log frequency';
+    M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
+      + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '');
+    return M;
+  }
+
+  const STEP_SHOW = {
+    'THD+N': { key: (r, c) => r[c].thdn, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD+N and THD', hint: 'dB relative to the tone', chip: 'Solid: THD+N · dashed: THD' },
+    Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
+    'Output level': { key: (r, c) => r[c].level, unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'dBV at the inputs against dBV at the device', chip: 'Dashed: slope 1 through the first step. A device that compresses bends below it near the top; one that clips flattens.' },
+    Gain: { key: (r, c) => r[c].gain, unit: 'dB', min: 0.05, title: 'Gain', hint: 'dB against the generator', fmt: sgFmt },
+    Phase: { key: (r, c) => r[c].phase, unit: 'degrees', min: 1, title: 'Phase', hint: 'degrees against the generator, the analyzer’s delay removed', fmt: degFmt },
+    SNR: { key: (r, c) => r[c].snr, unit: 'dB', min: 10, title: 'SNR', hint: 'dB, the tone against the noise in the band, harmonics left out' },
+    Harmonics: { key: (r, c) => (r[c].h && r[c].h.length > 0 ? r[c].h[0] : null), dash: (r, c) => (r[c].h && r[c].h.length > 1 ? r[c].h[1] : null), unit: 'dBc', min: 20, title: 'Harmonics', hint: 'dB against the tone', chip: 'Solid: H2 · dashed: H3 · point at a step for H2 to H5' },
+  };
+
+  function steppedModel(page, res, S, ovs) {
+    const tvf = page === 'tvf';
+    const rows = res.steps || [];
+    const played = playedOf(res);
+    const sh = STEP_SHOW[S.show] || STEP_SHOW['THD+N'];
+    const xkey = tvf ? 'f' : 'dbv';
+    const xs = rows.map((r) => r[xkey]);
+    let x;
+    if (tvf) {
+      let lo = Math.min.apply(null, xs.concat([Infinity])), hi = Math.max.apply(null, xs.concat([0]));
+      if (!isFinite(lo)) { lo = 20; hi = 20000; }
+      x = logAxis(lo / 1.15, hi * 1.15);
+    } else {
+      let lo = Math.min.apply(null, xs.concat([Infinity])), hi = Math.max.apply(null, xs.concat([-Infinity]));
+      if (!isFinite(lo)) { lo = -40; hi = 0; }
+      const span = Math.max(hi - lo, 4);
+      const st = niceStep(span, 8);
+      x = linAxis(Math.floor((lo - span * 0.04) / st) * st, Math.ceil((hi + span * 0.04) / st) * st, st, sgFmt);
+    }
+    const chans = ['L', 'R'].filter((c) => played.indexOf(c) >= 0);
+    const vals = [];
+    chans.forEach((c) => rows.forEach((r) => { if (r[c]) { vals.push(sh.key(r, c)); if (sh.dash) vals.push(sh.dash(r, c)); } }));
+    const lim = limitValue(page);
+    const showLim = S.show === 'THD+N' && limitsShown() && ok(lim);
+    const M = { kind: page, x, y: fitAxis(vals, sh.min, { fmt: sh.fmt, include: showLim ? [lim] : [] }), xUnit: tvf ? 'Hz' : 'dBV at the device', yUnit: sh.unit, series: [], markers: [] };
+    ovs.forEach((o, k) => {
+      const orows = o.res.steps || [];
+      M.series.push({ type: 'line', pts: orows.filter((r) => r.L).map((r) => [r[xkey], sh.key(r, 'L')]), color: OVC[k % 4], width: 1.2, dots: true });
+    });
+    if (S.show === 'Output level' && rows.length) {
+      const c0 = chans[0], r0 = rows.find((r) => r[c0]);
+      if (r0) { const g0 = r0[c0].level - r0.dbv; M.series.push({ type: 'line', pts: [[x.lo, x.lo + g0], [x.hi, x.hi + g0]], color: '--text-3', width: 1, dash: [5, 4] }); }
+    }
+    chans.slice().reverse().forEach((c) => {
+      if (!chOn(c)) return;
+      if (sh.dash) M.series.push({ type: 'line', pts: rows.filter((r) => r[c]).map((r) => [r[xkey], sh.dash(r, c)]), color: chColor(c), width: 1.3, dash: [5, 4] });
+      M.series.push({ type: 'line', pts: rows.filter((r) => r[c]).map((r) => [r[xkey], sh.key(r, c)]), color: chColor(c), width: 1.9, dots: true });
+    });
+    if (showLim) {
+      const x1 = tvf ? x.lo : Math.max(-20, x.lo), x2 = tvf ? x.hi : Math.min(0, x.hi);
+      if (x2 > x1) {
+        M.series.push({ type: 'line', pts: [[x1, lim], [x2, lim]], color: '--danger', width: 1.2, dash: [6, 4] });
+        M.limit = { page, x: x2, y: lim, sym: false, text: 'THD+N ≤ ' + m(lim, 1) + ' dB' };
+      }
+    }
+    const one = (r, c) => {
+      const o = r[c];
+      if (!o) return c + ' not playing';
+      if (S.show === 'THD+N') return c + ' THD+N ' + m(o.thdn, 1) + ', ' + (ok(o.thd) ? 'THD ' + m(o.thd, 1) : 'no harmonic in the band');
+      if (S.show === 'Level' || S.show === 'Output level') return c + ' ' + sg(o.level, 4) + ' dBV';
+      if (S.show === 'Gain') return c + ' ' + sg(o.gain, 4) + ' dB';
+      if (S.show === 'Phase') return c + ' ' + sg(o.phase, 3) + '°';
+      if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
+      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + m(v, 1)).join(', ') : 'no harmonic in the band');
+    };
+    M.cursor = (t) => {
+      if (!rows.length) return null;
+      const r = nearest(rows, xkey, x.inv(t), tvf);
+      const head = tvf ? QA.hz(r.f) : sg(r.dbv, 1) + ' dBV · ' + QA.volts(r.dbv);
+      const parts = [{ t: head + (r.inputRange !== undefined && r.inputRange !== null ? ' · in ' + (r.inputRange ? '+' + r.inputRange : '0') + ' dBV' : ''), head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: one(r, c), color: chColor(c) }); });
+      if (r.tries > 1 || r.settled === false) parts.push({ t: r.tries + ' readings' + (r.settled === false ? ', never settled' : ''), color: '--warn' });
+      return { x: r[xkey], parts };
+    };
+    M.title = sh.title + ' against ' + (tvf ? 'frequency' : 'level');
+    M.hint = sh.hint + (tvf ? ' · log frequency · ' + m(res.level, 1) + ' dBV' : ' · ' + QA.hzShort(res.freq));
+    M.chip = (sh.chip ? sh.chip + ' · ' : '') + rows.length + ' steps' + (res.stopped ? ' · stopped: ' + res.stopped : '');
+    return M;
+  }
+
+  function model(page) {
+    const settings = QA.settings();
+    if (!settings || !QA.isMeas(page)) return null;
+    const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
+    const r = live ? live : QA.S.results[page];
+    const res = r ? r.results : null;
+    if (!res) return null;
+    const S = settings[page];
+    const ovIds = (QA.S.server.overlays[page] || []);
+    const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
+    if ((page === 'thd' || page === 'noise') && S.view === 'Waveform') return waveModel(page, res);
+    if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
+    if (page === 'fr') return frModel(res, S, ovs, page);
+    return steppedModel(page, res, S, ovs);
+  }
+
+  // -- drawing ------------------------------------------------------------------------------------------------------------------
+  let lastKey = null, M = null, box = { w: 0, h: 0 };
+  function draw(cv, M) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    box = { w, h };
+    if (!M) return;
+    const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+    const X = (v) => PAD.l + M.x.map(v) * pw;
+    const Y = (v) => PAD.t + (M.y.hi - v) / (M.y.hi - M.y.lo) * ph;
+    ctx.lineWidth = 1;
+    ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
+    // grid
+    M.x.ticks.forEach((t) => {
+      const xx = Math.round(X(t.v)) + 0.5;
+      ctx.strokeStyle = css(t.major ? '--grid-major' : '--grid');
+      ctx.beginPath(); ctx.moveTo(xx, PAD.t); ctx.lineTo(xx, PAD.t + ph); ctx.stroke();
+      if (t.label) { ctx.fillStyle = css('--text-3'); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(t.label, xx, PAD.t + ph + 7); }
+    });
+    M.y.ticks.forEach((t, i) => {
+      const yy = Math.round(Y(t.v)) + 0.5;
+      ctx.strokeStyle = css(Math.abs(t.v) < 1e-12 ? '--grid-major' : '--grid');
+      ctx.beginPath(); ctx.moveTo(PAD.l, yy); ctx.lineTo(PAD.l + pw, yy); ctx.stroke();
+      ctx.fillStyle = css('--text-3'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(t.label, PAD.l - 8, yy);
+    });
+    ctx.strokeStyle = css('--line-strong');
+    ctx.strokeRect(PAD.l + 0.5, PAD.t + 0.5, pw - 1, ph - 1);
+    ctx.fillStyle = css('--text-3');
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(M.yUnit, 6, 2);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText(M.xUnit, w - 4, PAD.t + ph + 7 + 13 > h ? PAD.t + ph + 7 : PAD.t + ph + 7);
+    // traces
+    ctx.save();
+    ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
+    M.series.forEach((s) => {
+      ctx.strokeStyle = css(s.color);
+      ctx.lineWidth = s.width || 1;
+      ctx.setLineDash(s.dash || []);
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      if (s.type === 'cols') {
+        const g = s.g, mx = g[s.c + 'mx'], mn = g[s.c + 'mn'], off = s.off || 0;
+        for (let i = 0; i < g.cols; i++) {
+          const f = g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols);
+          if (f < M.x.lo || f > M.x.hi) continue;
+          const xx = X(f);
+          if (i === 0) ctx.moveTo(xx, Y(mx[i] / 10 + off)); else ctx.lineTo(xx, Y(mx[i] / 10 + off));
+          if (!s.maxOnly) ctx.lineTo(xx, Y(mn[i] / 10 + off));
+        }
+        ctx.stroke();
+      } else {
+        let pen = false;
+        s.pts.forEach((p) => {
+          if (!ok(p[1]) || (M.x.log && !(p[0] > 0))) { pen = false; return; }
+          const xx = X(p[0]), yy = Y(p[1]);
+          if (pen) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy);
+          pen = true;
+        });
+        ctx.stroke();
+        if (s.dots) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = css(s.color);
+          s.pts.forEach((p) => { if (ok(p[1]) && (!M.x.log || p[0] > 0)) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 2.6, 0, 2 * Math.PI); ctx.fill(); } });
+        }
+      }
+    });
+    ctx.restore();
+    ctx.setLineDash([]);
+  }
+
+  // -- the HTML layer: markers, limit handle, cursor, marker card -------------------------------------------------------------
+  function markerCard(page, mk, res, S, px) {
+    const C = res.channels;
+    const rowsHtml = (rows) => rows.map((r) => `<div class="r"><span class="ch ${r.c === 'L' ? 'l' : 'r'}">${r.c}</span><span class="num">${esc(r.t)}</span></div>`).join('');
+    let title = '', sub = '', rows = [], note = '';
+    if (page === 'thd') {
+      const lvl = (dbv) => { const t = QA.fmtLevel(dbv, S, res, 'thd'); return t[0] + ' ' + t[1]; };
+      const ratio = (db) => { const t = QA.fmtRatio(db, S.thdUnit); return t[0] + (t[1] ? ' ' + t[1] : ''); };
+      if (mk.id === 'tone') {
+        title = res.tone ? 'The fundamental' : 'The strongest line';
+        sub = QA.hz(res.fundamentalHz);
+        rows = ['L', 'R'].map((c) => ({ c, t: lvl(C[c].fundamental) + ' · THD ' + ratio(C[c].thd) + ' · THD+N ' + ratio(C[c].thdn) }));
+        note = res.tone ? 'The tone the generator plays' + (QA.settings().thd.round === 'On' ? ', rounded to the FFT so it fills a single bin' : '') + '. THD, THD+N and every harmonic are measured against it.'
+          : 'Listen only: the largest line in the band is taken as the fundamental.';
+      } else {
+        const n = parseInt(mk.id.slice(1), 10);
+        const topH = QA.harmTop(S, res);
+        title = 'H' + n + ', the ' + (NAMES[n] || n + 'th') + ' harmonic';
+        rows = ['L', 'R'].map((c) => {
+          const hs = C[c].harmonics || [];
+          const h = hs.find((x) => x.n === n);
+          if (!h || !ok(h.dbc)) return { c, t: 'not measured' };
+          let tot = 0;
+          hs.forEach((x) => { if (x.n <= topH && ok(x.dbc)) tot += Math.pow(10, x.dbc / 10); });
+          const share = n <= topH && tot > 0 ? Math.round(100 * Math.pow(10, h.dbc / 10) / tot) : null;
+          sub = QA.hz(h.hz);
+          return { c, t: m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc) + ' · ' + lvl(h.dbv) + (share !== null ? ' · ' + share + ' % of THD' : '') };
+        });
+        note = (n % 2 === 0 ? 'An even harmonic: it comes from asymmetry, the two halves of the wave treated differently, as in a single-ended triode stage. Usually the mildest to the ear.'
+          : 'An odd harmonic: it comes from symmetric bending, both halves alike, as in push-pull stages, transformer cores and clipping on both sides. Higher odd orders sound harsher.')
+          + (n <= topH ? '' : ' Not counted in THD with the band and Harmonics setting in use.');
+      }
+    } else if (page === 'noise') {
+      const f = parseFloat(mk.id.slice(3)), k = Math.round(f / res.mains);
+      title = 'Hum at ' + QA.hzShort(f);
+      sub = k === 1 ? 'the mains frequency' : k + ' × the mains';
+      rows = ['L', 'R'].map((c) => {
+        const l = (C[c].lines || []).find((x) => Math.abs(x.hz - f) < 0.5);
+        return { c, t: l && ok(l.dbv) ? m(l.dbv, 1) + ' dBV · ' + sg(l.above, 1) + ' dB over the noise around it' : 'no line here' };
+      });
+      note = k === 2 ? 'Twice the mains frequency: usually ripple from a full-wave rectifier getting through the power supply.'
+        : k === 1 ? 'The mains frequency itself: usually magnetic pickup from a transformer nearby, or a ground loop.'
+          : 'Three times the mains frequency: often magnetic pickup from a transformer, whose field is rich in odd harmonics, or a ground loop.';
+    }
+    const left = Math.min(Math.max(px.x - 150, 4), Math.max(4, box.w - 304));
+    const top = px.y < box.h * 0.5 ? px.y + 12 : Math.max(4, px.y - 168);
+    return `<div class="mcard" style="left: ${left}px; top: ${top}px" role="dialog" aria-label="${esc(title)}"><div style="display: flex; align-items: baseline; gap: 8px"><span class="t">${esc(title)}</span><span class="muted num" style="font-size: 11.5px">${esc(sub)}</span><span class="grow"></span><button type="button" class="info" data-act="marker-close" aria-label="Close">✕</button></div>${rowsHtml(rows)}<div class="n">${esc(note)}</div></div>`;
+  }
+
+  function overlayHtml(page, M) {
+    if (!M) return '';
+    const pw = box.w - PAD.l - PAD.r, ph = box.h - PAD.t - PAD.b;
+    if (pw <= 0) return '';
+    const X = (v) => PAD.l + M.x.map(v) * pw;
+    const Y = (v) => PAD.t + (M.y.hi - v) / (M.y.hi - M.y.lo) * ph;
+    const parts = [];
+    const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
+    const r = live || QA.S.results[page];
+    const res = r ? r.results : null;
+    const S = QA.settings()[page];
+    // markers, the most important first; a marker that would overlap one already placed is left out
+    const placed = [];
+    M.markers.slice().sort((a, b) => b.prio - a.prio || a.x - b.x).forEach((mk) => {
+      if (!(mk.x >= M.x.lo && mk.x <= M.x.hi)) return;
+      const x = X(mk.x), y = Math.max(PAD.t + 2, Math.min(PAD.t + ph - 18, Y(mk.y) - 22));
+      if (placed.some((p) => Math.abs(p.x - x) < 30 && Math.abs(p.y - y) < 16)) return;
+      placed.push({ x, y, mk });
+    });
+    placed.forEach((p) => {
+      const on = QA.S.ui.mk === p.mk.id;
+      parts.push(`<button type="button" class="marker${on ? ' on' : ''}" data-act="marker" data-id="${esc(p.mk.id)}" style="left: ${p.x.toFixed(1)}px; top: ${p.y.toFixed(1)}px; transform: translateX(-50%);${p.mk.dim ? ' opacity: .6;' : ''}" title="Details of ${esc(p.mk.name)}">${esc(p.mk.name)}</button>`);
+    });
+    if (QA.S.ui.mk && res) {
+      const p = placed.find((q) => q.mk.id === QA.S.ui.mk);
+      if (p) parts.push(markerCard(page, p.mk, res, S, { x: p.x, y: p.y }));
+    }
+    // the limit handle
+    if (M.limit) {
+      const x = X(M.limit.x), y = Y(M.limit.y);
+      const v = r && r.verdict;
+      parts.push(`<button type="button" class="handle${v && v.pass === false ? ' fail' : ''}" data-act="limit-handle" data-page="${esc(M.limit.page)}" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px" title="Drag to move the limit" aria-label="Limit ${esc(M.limit.text)}: drag to move it"></button><div class="handle-label" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px">${esc(M.limit.text)}</div>`);
+    }
+    // the cursor
+    const cur = QA.S.ui.cur;
+    if (cur !== null && cur !== undefined && !QA.S.ui.drag && M.cursor) {
+      const c = M.cursor(cur);
+      if (c) {
+        const x = X(c.x);
+        parts.push(`<div style="position: absolute; left: ${x.toFixed(1)}px; top: ${PAD.t}px; height: ${ph}px; border-left: 1px dashed var(--text-3); pointer-events: none"></div>`);
+        const tipLeft = Math.min(Math.max(x, 130), box.w - 130);
+        parts.push(`<div class="cursor-tip num" style="left: ${tipLeft.toFixed(1)}px">${c.parts.map((p) => `<span style="color: ${p.head ? 'var(--text)' : 'var(' + p.color + ')'}; font-weight: ${p.head ? 600 : 400}">${esc(p.t)}</span>`).join('')}</div>`);
+      }
+    }
+    return parts.join('');
+  }
+
+  // -- the head: title, legend, view switch, verdict ---------------------------------------------------------------------------
+  function headHtml(page, M) {
+    const S = QA.settings()[page];
+    const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
+    const r = live || QA.S.results[page];
+    const res = r ? r.results : null;
+    const played = playedOf(res);
+    const legend = [];
+    const rel = page === 'fr' && S.ref === 'Right input';
+    if (rel) legend.push(`<span class="legend on"><span class="swatch" style="border-color: var(--trace-l)"></span>IN L over IN R</span>`);
+    else ['L', 'R'].forEach((c) => {
+      const on = chOn(c);
+      const note = res && page !== 'noise' && played.indexOf(c) < 0 ? ' (not playing)' : '';
+      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${chColor(c)})${on ? '' : '; opacity: .35'}"></span>IN ${c}${note}</button>`);
+    });
+    (QA.S.server.overlays[page] || []).forEach((id, k) => {
+      const run = (QA.S.server.runs || []).find((x) => x.id === id) || { id };
+      const loaded = QA.S.overlayData[id] && QA.S.overlayData[id].res;
+      legend.push(`<button type="button" class="legend on" data-act="overlay-remove" data-id="${esc(id)}" title="Remove this overlay"><span class="swatch" style="border-color: var(${OVC[k % 4]})"></span>${esc(ovLabel(run))}${loaded ? '' : ' …'} ✕</button>`);
+    });
+    let views = '';
+    const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
+    if (page === 'thd' || page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay']);
+    else {
+      const opts = page === 'tvf' ? ['THD+N', 'Level', 'Gain', 'Phase', 'SNR', 'Harmonics'] : ['THD+N', 'Output level', 'Gain'];
+      views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(o === 'THD+N' ? 'THD+N and THD' : o)}</option>`).join('')}</select>`;
+    }
+    const v = r && r.verdict;
+    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? 'pass' : 'fail'}" title="${esc(v.metric)} at most ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'} · ${esc(v.metric)} ≤ ${esc(m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1))}</span>` : '';
+    const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? 'plot_' + (M.kind === 'spectrum' ? 'spectrum' : M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${verdict}${views}</div>`
+      + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>`;
+  }
+
+  // -- the public part -------------------------------------------------------------------------------------------------------------
+  QA.graph = {
+    PAD,
+    model: () => M,
+    render(page) {
+      const cv = document.getElementById('plot');
+      const settings = QA.settings();
+      const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
+      const key = JSON.stringify([page, live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.server.view.mode,
+        QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
+        QA.S.ui.theme, QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight]);
+      if (key !== lastKey) {
+        lastKey = key;
+        try { M = model(page); } catch (e) { M = null; QA.report('graph', e); }
+        draw(cv, M);
+      }
+      QA.setHTML(document.getElementById('graphHead'), headHtml(page, M));
+      QA.setHTML(document.getElementById('plotOverlay'), overlayHtml(page, M));
+      const empty = document.getElementById('plotEmpty');
+      const job = QA.S.server.job;
+      const running = job && job.state === 'running' && job.measurements.indexOf(page) >= 0;
+      QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : running ? 'Measuring…' : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
+    },
+    invalidate() { lastKey = null; },
+    // The pointer: x in the plot as 0..1, or null outside.
+    pointer(ev) {
+      const cv = document.getElementById('plot');
+      const rc = cv.getBoundingClientRect();
+      const t = (ev.clientX - rc.left - PAD.l) / (rc.width - PAD.l - PAD.r);
+      const inside = t >= 0 && t <= 1 && ev.clientY - rc.top >= PAD.t && ev.clientY - rc.top <= rc.height - PAD.b;
+      return inside ? t : null;
+    },
+    // The value at a y position, for the limit handle.
+    valueAt(clientY) {
+      if (!M) return null;
+      const cv = document.getElementById('plot');
+      const rc = cv.getBoundingClientRect();
+      const ph = rc.height - PAD.t - PAD.b;
+      const t = (clientY - rc.top - PAD.t) / ph;
+      return M.y.hi - t * (M.y.hi - M.y.lo);
+    },
+  };
+})();

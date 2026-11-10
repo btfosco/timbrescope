@@ -1,0 +1,271 @@
+'use strict';
+// The window's own end-to-end self-test, run when the page is opened with ?selftest=demo (or =hw). It clicks through
+// the window as a person would, through the real server, and posts what it found to /api/v1/selftest.
+//   demo: every page, connect (demo), the hookup sheet, a run of each measurement, markers, Applied and Next run with
+//         Undo, the waveform, live with Keep, overlays, the sequence and its report, Explain and the guide, a delete.
+//   hw:   every page, then Level & distortion listening only and Noise & hum on the real QA403: no tone plays.
+(() => {
+  const QA = window.QA;
+  const mode = new URLSearchParams(location.search).get('selftest');
+  if (!mode) return;
+  const steps = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const frame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(f); setTimeout(f, 90); });
+  const progress = () => QA.post('/api/v1/selftest', { mode, done: false, ok: null, steps, errors: QA.errors.slice(0, 50), visibility: document.visibilityState }).catch(() => null);
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.prototype.slice.call(document.querySelectorAll(sel));
+  async function until(what, fn, ms) {
+    const end = Date.now() + (ms || 15000);
+    for (;;) {
+      let v = null;
+      try { v = fn(); } catch (e) { v = null; }
+      if (v) return v;
+      if (Date.now() > end) throw new Error('timed out waiting for ' + what);
+      await sleep(80);
+    }
+  }
+  async function step(name, fn) {
+    const t0 = Date.now();
+    const before = QA.errors.length;
+    try {
+      const detail = await fn();
+      await frame();
+      if (QA.errors.length > before) throw new Error('window errors: ' + QA.errors.slice(before).join('; '));
+      steps.push({ name, ok: true, ms: Date.now() - t0, detail: detail || '' });
+      progress();
+    } catch (e) {
+      steps.push({ name, ok: false, ms: Date.now() - t0, error: String(e && e.message ? e.message : e) });
+      progress();
+      throw e;
+    }
+  }
+  const click = async (sel) => { const el = await until(sel, () => { const x = $(sel); return x && !x.disabled ? x : null; }); el.click(); await frame(); return el; };
+  const choose = async (sel, value) => { const el = await until(sel, () => $(sel)); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); await frame(); };
+  const type = async (sel, value) => { const el = await until(sel, () => $(sel)); el.focus(); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); await frame(); };
+  const settled = (key) => until('the setting ' + key, () => { const [g, k] = key.split('.'); return QA.settings()[g][k]; }, 5000);
+  const nav = async (page) => { await click(`[data-act="nav"][data-page="${page}"]`); await until('page ' + page, () => QA.page() === page && $('#panels .panel')); };
+  const jobDone = async (ms) => {
+    await until('the job to start', () => QA.S.server.job, 5000);
+    const j = await until('the job to finish', () => { const x = QA.S.server.job; return x && x.state !== 'running' ? x : null; }, ms || 60000);
+    if (j.state !== 'done') throw new Error('job ' + j.id + ' ' + j.state + ': ' + (j.error || ''));
+    return j;
+  };
+  const resultsFor = (page, runId) => until(page + ' results', () => { const r = QA.S.results[page]; return r && r.results && (!runId || r.runId === runId) ? r : null; }, 15000);
+  const tileValues = () => $$('#tiles .tval').map((e) => e.textContent);
+  const confirmSheet = async () => {
+    await until('the hookup sheet', () => $('#sheet .dialog'));
+    $$('#sheet [data-act="hookup-check"]').forEach((c) => { if (!c.checked) c.click(); });
+    await frame();
+    await click('#sheet [data-act="hookup-confirm"]');
+  };
+  const runOnce = async (page, ms) => {
+    const runs0 = QA.S.server.session.runs;
+    const btn = $('[data-act="single"]') || $('[data-act="run"]');
+    btn.click();
+    await frame();
+    if ($('#sheet .dialog')) await confirmSheet();
+    const j = await jobDone(ms);
+    await until('the new run', () => QA.S.server.session.runs > runs0);
+    const r = await resultsFor(page, j.runIds[j.runIds.length - 1]);
+    await frame();
+    return r;
+  };
+
+  async function pages() {
+    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl']) {
+      await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
+    }
+  }
+
+  async function demo() {
+    await step('connect (demo)', async () => {
+      if (!QA.S.server.analyzer.connected || !QA.S.server.analyzer.demo) {
+        await nav('analyzer');
+        const b = $('[data-act="connect-demo"]');
+        if (b) b.click(); else await QA.post('/api/v1/connect', { demo: true });
+      }
+      await until('connected', () => QA.S.server.analyzer.connected, 20000);
+      return QA.S.server.analyzer.demo ? 'demo' : 'real';
+    });
+    await pages();
+    await step('Level & distortion, once, through the hookup sheet', async () => {
+      await nav('thd');
+      if (QA.S.server.hookup.confirmed) await QA.post('/api/v1/hookup/revoke', {});
+      await until('hookup withdrawn', () => !QA.S.server.hookup.confirmed);
+      await choose('select[data-set="thd.fft"]', 32768);
+      await settled('thd.fft');
+      const r = await runOnce('thd');
+      const vals = tileValues();
+      if (vals.filter((v) => v !== '—').length < 6) throw new Error('tiles: ' + vals.join(' | '));
+      const M = QA.graph.model();
+      if (!M || M.kind !== 'spectrum') throw new Error('no spectrum');
+      return r.results.summary;
+    });
+    await step('a harmonic marker and its card', async () => {
+      const mk = await until('markers', () => $('.marker[data-id="H2"]') || $('.marker[data-id="H3"]'));
+      mk.click();
+      await until('the card', () => $('.mcard'));
+      const text = $('.mcard').textContent;
+      await click('[data-act="marker-close"]');
+      return text.slice(0, 60);
+    });
+    await step('Applied (blue) and Undo', async () => {
+      await choose('#tiles select[data-set="thd.weight"]', 'A');
+      await until('the blue note', () => $('.note.blue'));
+      await until('the A-weighted reading', () => QA.S.results.thd && QA.S.results.thd.results.weighting === 'A');
+      await click('.note.blue [data-act="revert"]');
+      await until('the blue note gone', () => !$('.note.blue'));
+      return 'ok';
+    });
+    await step('Next run (amber) and Undo', async () => {
+      await click('[data-set="thd.range"][data-v="12"]');
+      await until('the amber note', () => $('.note.amber'));
+      await click('.note.amber [data-act="revert"]');
+      await until('the amber note gone', () => !$('.note.amber'));
+      return 'ok';
+    });
+    await step('waveform view', async () => {
+      await click('[data-set="thd.view"][data-v="Waveform"]');
+      await until('the waveform', () => QA.graph.model() && QA.graph.model().kind === 'wave');
+      await click('[data-set="thd.view"][data-v="Spectrum"]');
+      await until('the spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
+      return 'ok';
+    });
+    await step('live, Keep, Stop', async () => {
+      const runs0 = QA.S.server.session.runs;
+      await click('[data-act="run"]');
+      if ($('#sheet .dialog')) await confirmSheet();
+      await until('live results', () => QA.S.live && QA.S.live.results, 20000);
+      await until('a second live block', () => QA.S.live.seq >= 2, 20000);
+      await click('[data-act="keep"]');
+      await until('the kept run', () => QA.S.server.session.runs > runs0);
+      await click('[data-act="stop"]');
+      await until('live stopped', () => !QA.S.server.live && !QA.S.server.analyzer.outputOn, 10000);
+      return 'kept';
+    });
+    await step('Noise & hum, once', async () => {
+      await nav('noise');
+      const r = await runOnce('noise');
+      return r.results.summary;
+    });
+    await step('Frequency response, log sweep, all three views', async () => {
+      await nav('fr');
+      const r = await runOnce('fr');
+      for (const v of ['Phase', 'Group delay', 'Gain']) {
+        await click(`[data-set="fr.view"][data-v="${v}"]`);
+        await until(v, () => QA.graph.model() && QA.graph.model().title === v);
+      }
+      return r.results.summary;
+    });
+    await step('Frequency response, stepped', async () => {
+      await click('[data-set="fr.method"][data-v="Stepped"]');
+      await choose('select[data-set="fr.ppo"]', '1');
+      await settled('fr.ppo');
+      const r = await runOnce('fr', 90000);
+      await click('[data-set="fr.method"][data-v="Chirp"]');
+      return r.results.method + ' · ' + r.results.graph.L.f.length + ' tones';
+    });
+    await step('stepped frequency sweep', async () => {
+      await nav('tvf');
+      await choose('select[data-set="tvf.pts"]', '1');
+      await choose('select[data-set="tvf.fft"]', 8192);
+      await choose('select[data-set="tvf.settle"]', 'null');
+      await until('settings', () => QA.settings().tvf.fft === 8192 && QA.settings().tvf.settle === null && QA.settings().tvf.pts === '1');
+      const r = await runOnce('tvf', 120000);
+      await until('the steps table', () => $$('#steps .table-row').length === r.results.steps.length);
+      for (const v of ['Phase', 'Harmonics', 'THD+N']) { await choose('select[data-set="tvf.show"]', v); await until(v, () => QA.settings().tvf.show === v); }
+      return r.results.summary;
+    });
+    await step('stepped level sweep', async () => {
+      await nav('tvl');
+      await type('input[data-set="tvl.from"]', '-20');
+      await type('input[data-set="tvl.step"]', '5');
+      await choose('select[data-set="tvl.fft"]', 8192);
+      await until('settings', () => QA.settings().tvl.from === -20 && QA.settings().tvl.step === 5 && QA.settings().tvl.fft === 8192);
+      const r = await runOnce('tvl', 120000);
+      for (const v of ['Output level', 'Gain', 'THD+N']) { await choose('select[data-set="tvl.show"]', v); await until(v, () => QA.settings().tvl.show === v); }
+      return r.results.summary;
+    });
+    await step('an overlay on the spectrum', async () => {
+      await nav('thd');
+      await runOnce('thd');
+      const b = await until('an overlay button', () => $('[data-act="film-overlay"]:not([disabled])'));
+      b.click();
+      await until('the overlay drawn', () => { const M = QA.graph.model(); return M && M.series.some((s) => /--ov/.test(s.color)); });
+      await click('[data-act="overlay-remove"]');
+      await until('the overlay gone', () => !(QA.S.server.overlays.thd || []).length);
+      return 'ok';
+    });
+    await step('the sequence and its report', async () => {
+      await click('[data-act="mode"][data-mode="sequence"]');
+      await until('sequence mode', () => QA.mode() === 'sequence' && $('#sequence .table-head'));
+      for (const x of ['fr', 'tvf', 'tvl']) { const c = $(`input[data-set="sequence.${x}"]`); if (c.checked) { c.click(); await until('untick ' + x, () => QA.settings().sequence[x] === false); } }
+      await click('[data-act="run"]');
+      if ($('#sheet .dialog')) await confirmSheet();
+      const j = await jobDone(90000);
+      await until('statuses', () => $$('#sequence .status-cell').every((e) => /Pass|Fail|Done/.test(e.textContent)));
+      await click('[data-act="report"][data-fmt="pdf"]');
+      await until('the report', () => QA.S.ui.toast && /^Saved/.test(QA.S.ui.toast.text), 60000);
+      for (const x of ['fr', 'tvf', 'tvl']) await QA.set('sequence', x, true);
+      await click('[data-act="mode"][data-mode="bench"]');
+      return j.runIds.join(', ');
+    });
+    await step('Explain, the guide and a topic', async () => {
+      await click('[data-act="explain"]');
+      await until('badges', () => $$('.badge').length >= 5);
+      await click('#tiles .info');
+      await until('a topic', () => $('#guide .topic'));
+      await click('[data-act="explain"]');
+      await click('[data-act="topic-close"]');
+      return $$('#guide .gsec').length + ' guide sections';
+    });
+    await step('theme', async () => {
+      await click('[data-act="theme"]');
+      await click('[data-act="theme"]');
+      return QA.S.ui.theme;
+    });
+    await step('delete a run', async () => {
+      const n = QA.S.server.session.runs;
+      await click('[data-act="film-delete"]');
+      await click('[data-act="film-delete"]');
+      await until('one run fewer', () => QA.S.server.session.runs === n - 1);
+      return (n - 1) + ' runs left';
+    });
+  }
+
+  async function hw() {
+    await step('connect (QA403)', async () => {
+      if (!QA.S.server.analyzer.connected) await QA.post('/api/v1/connect', { demo: false });
+      await until('connected', () => QA.S.server.analyzer.connected && !QA.S.server.analyzer.demo, 20000);
+      return 'serial ' + QA.S.server.analyzer.serial;
+    });
+    await pages();
+    await step('Level & distortion, listening only (outputs off)', async () => {
+      await nav('thd');
+      await choose('select[data-set="thd.wave"]', 'Off: listen only');
+      await choose('select[data-set="thd.fft"]', 32768);
+      await until('listen only', () => QA.settings().thd.wave !== 'Sine' && QA.settings().thd.fft === 32768);
+      const r = await runOnce('thd');
+      if (QA.S.server.analyzer.outputOn) throw new Error('an output played');
+      await choose('select[data-set="thd.wave"]', 'Sine');
+      return r.results.summary;
+    });
+    await step('Noise & hum (outputs off)', async () => {
+      await nav('noise');
+      const r = await runOnce('noise');
+      return r.results.summary;
+    });
+  }
+
+  async function main() {
+    await until('the window', () => QA.ready && QA.S.server && QA.S.schema, 20000);
+    let ok = true;
+    try { if (mode === 'hw') await hw(); else await demo(); } catch (e) { ok = false; }
+    ok = ok && steps.every((s) => s.ok) && QA.errors.length === 0;
+    const report = { mode, done: true, ok, steps, errors: QA.errors.slice(0, 50), visibility: document.visibilityState, userAgent: navigator.userAgent };
+    try { await QA.post('/api/v1/selftest', report); } catch (e) { console.error(e); }
+    window.QA_SELFTEST = report;
+  }
+  progress();
+  if (document.readyState === 'complete') main(); else window.addEventListener('load', () => { main(); });
+})();

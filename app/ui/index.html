@@ -5,116 +5,44 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--QA403-TOKEN-->
 <title>QA403</title>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="/ui/app.css">
 </head>
 <body>
 <div id="app" class="dark">
-<header class="bar">
-  <div class="brand">
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" class="logo-bg"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="logo-line"></path></svg>
-    <div class="brand-text"><b>QA403</b><small>Audio analyzer</small></div>
+  <header class="bar" id="bar"></header>
+  <div class="body">
+    <nav class="nav" id="nav" aria-label="Navigator"></nav>
+    <main id="main">
+      <div class="titlebar" id="titlebar"></div>
+      <div id="banners"></div>
+      <section id="sequence" class="card hidden" aria-label="Sequence"></section>
+      <section id="panels" class="panels" aria-label="Settings"></section>
+      <section id="pageExtra"></section>
+      <section id="tiles" class="tiles" aria-label="Readings"></section>
+      <section id="graph" class="card graph hidden" aria-label="Graph">
+        <div class="graph-head" id="graphHead"></div>
+        <div class="plot" id="plotBox">
+          <canvas id="plot"></canvas>
+          <div id="plotOverlay" class="plot-overlay"></div>
+          <div id="plotEmpty" class="plot-empty"></div>
+        </div>
+      </section>
+      <section id="steps" class="card hidden" aria-label="Steps"></section>
+      <section id="film" class="film" aria-label="Runs"></section>
+    </main>
+    <aside class="guide hidden" id="guide" aria-label="Guide"></aside>
   </div>
-  <button type="button" id="conn" class="chip num" title="The analyzer this window uses"><span id="connDot" class="dot"></span><span id="connText">Connecting…</span><span id="connSub" class="muted"></span></button>
-  <div class="seg" role="group" aria-label="Mode">
-    <button type="button" class="on" aria-pressed="true" title="Live: the readings update continuously">Bench</button>
-    <button type="button" disabled title="Sequence mode comes in a later step">Sequence</button>
-  </div>
-  <span class="grow"></span>
-  <button type="button" id="theme" class="icon" title="Light or dark"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"></path></svg></button>
-  <span id="outPill" class="pill num" title="Whether the analyzer's outputs are playing"><span id="outDot" class="dot"></span><span id="outText">Output off</span></span>
-  <button type="button" id="run" class="run">Run</button>
-</header>
-
-<div class="body">
-  <nav class="nav" aria-label="Navigator">
-    <div class="nav-group">
-      <div class="nav-head">Session</div>
-      <div class="nav-item static"><b>Bench check</b><small>Loopback check · no device</small></div>
-    </div>
-    <div class="nav-group">
-      <div class="nav-head">Hardware</div>
-      <div class="nav-item static"><b>Analyzer</b><small id="navAnalyzer">—</small></div>
-      <div class="nav-item static"><b>Signal path</b><small id="navPath">—</small></div>
-    </div>
-    <div class="nav-group">
-      <div class="nav-head">Measurements</div>
-      <div class="nav-item current"><b>Level &amp; distortion</b><small>Live · both channels</small></div>
-      <div class="nav-item later"><b>Frequency response</b><small>Next</small></div>
-      <div class="nav-item later"><b>Noise &amp; hum</b><small>Next</small></div>
-      <div class="nav-head sub">Stepped sweeps</div>
-      <div class="nav-item later"><b>Frequency sweep</b><small>Next</small></div>
-      <div class="nav-item later"><b>Level sweep</b><small>Next</small></div>
-    </div>
-  </nav>
-
-  <main>
-    <div class="titlebar">
-      <div><h1>Level &amp; distortion</h1><div id="subtitle" class="muted num">—</div></div>
-      <div id="banner" class="banner hidden" role="status"><span id="bannerText"></span><button type="button" id="bannerAction" class="hidden"></button></div>
-    </div>
-
-    <section class="panels" aria-label="Settings">
-      <div class="panel">
-        <div class="panel-head">Generator</div>
-        <label class="row-label">Output</label>
-        <div class="seg seg-fill" id="toneSeg"><button type="button" data-v="on">Tone</button><button type="button" data-v="off">Off: listen only</button></div>
-        <label class="row-label" for="freq">Frequency</label>
-        <div class="field"><input id="freq" class="num" value="1000" inputmode="decimal"><span>Hz</span></div>
-        <label class="row-label" for="level">Level at the device</label>
-        <div class="field" id="levelField"><input id="level" class="num" value="0.0" inputmode="decimal"><span>dBV</span></div>
-        <div class="hint" id="levelHint"></div>
-        <label class="row-label">Channels that play</label>
-        <div class="seg seg-fill" id="chanSeg"><button type="button" data-v="L">Left</button><button type="button" data-v="R">Right</button><button type="button" data-v="LR">Both</button></div>
-      </div>
-      <div class="panel">
-        <div class="panel-head">Wiring</div>
-        <label class="row-label">Both ends</label>
-        <div class="seg seg-fill" id="wireSeg"><button type="button" data-v="unbalanced">Unbalanced</button><button type="button" data-v="balanced">Balanced</button></div>
-        <div class="hint" id="wireHint"></div>
-      </div>
-      <div class="panel">
-        <div class="panel-head">Input</div>
-        <label class="row-label">Range, dBV: the largest sine before clipping</label>
-        <div class="seg seg-fill seg-tight" id="rangeSeg"></div>
-        <div class="hint" id="rangeHint"></div>
-      </div>
-      <div class="panel">
-        <div class="panel-head">Analysis</div>
-        <label class="row-label" for="fft">FFT size</label>
-        <select id="fft"><option value="8192">8k · 0.17 s · 5.9 Hz bins</option><option value="16384">16k · 0.34 s · 2.9 Hz bins</option><option value="32768">32k · 0.68 s · 1.5 Hz bins</option><option value="65536">64k · 1.4 s · 0.73 Hz bins</option><option value="131072">128k · 2.7 s · 0.37 Hz bins</option></select>
-        <label class="row-label" for="win">Window</label>
-        <select id="win"><option>Rectangle</option><option>Bartlett</option><option>Hamming</option><option>Hann</option><option>Blackman-Harris</option><option>Flat top</option></select>
-        <div class="hint">Window changes apply from the next block; FFT size restarts the stream.</div>
-      </div>
-    </section>
-
-    <section class="tiles" id="tiles" aria-label="Readings"></section>
-
-    <section class="graph" aria-label="Spectrum">
-      <div class="graph-head">
-        <b>Spectrum</b><span class="muted" id="graphHint">dBV per bin · log frequency</span>
-        <span class="grow"></span>
-        <span id="blockInfo" class="muted num"></span>
-        <button type="button" class="legend on" data-ch="L"><i class="swatch l"></i>IN L</button>
-        <button type="button" class="legend on" data-ch="R"><i class="swatch r"></i>IN R</button>
-      </div>
-      <div class="plot" id="plotBox"><canvas id="plot"></canvas><div id="cursor" class="cursor hidden num"></div><div id="empty" class="empty">Press Run to start</div></div>
-    </section>
-  </main>
+  <footer class="foot num" id="foot"></footer>
+  <div id="sheet" class="overlay hidden"></div>
+  <div id="toast" class="toast hidden" role="status"></div>
 </div>
-
-<footer class="foot num"><span id="fStatus"><i id="fDot" class="dot ok"></i>Ready</span><span id="fStats"></span><span id="fRate"></span><span class="grow"></span><span id="fVersion" class="muted"></span></footer>
-
-<div id="sheet" class="overlay hidden">
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <h2 id="sheetTitle">Before the output turns on</h2>
-    <p id="sheetLead" class="muted"></p>
-    <div id="sheetChecks"></div>
-    <div class="muted small">The output stops when you press Stop, close the window, or anything goes wrong.</div>
-    <div class="dialog-buttons"><button type="button" id="sheetCancel" class="plain">Cancel</button><button type="button" id="sheetOk" class="primary" disabled>Confirm and run</button></div>
-  </div>
-</div>
-</div>
-<script src="app.js"></script>
+<script src="/ui/js/core.js"></script>
+<script src="/ui/js/panels.js"></script>
+<script src="/ui/js/tiles.js"></script>
+<script src="/ui/js/graph.js"></script>
+<script src="/ui/js/pages.js"></script>
+<script src="/ui/js/help.js"></script>
+<script src="/ui/js/main.js"></script>
+<script src="/ui/js/selftest.js"></script>
 </body>
 </html>

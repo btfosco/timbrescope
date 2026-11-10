@@ -173,9 +173,12 @@ class LiveBench:
         self.settings = copy.deepcopy(new)
         if self.blocks:
             try:
-                self.latest = dict(self.analyse(new), live=(self.latest or {}).get("live"))
+                res = self.analyse(new)
             except Exception:
-                pass
+                return None
+            self.seq += 1                              # the window fetches the new analysis at once
+            res["live"] = dict((self.latest or {}).get("live") or {}, seq=self.seq)
+            self.latest = res
         return None
 
     def stop_session(self) -> None:
@@ -725,6 +728,23 @@ class Controller:
                 return self.session.run_record(rid)
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this session.")
+
+    def run_results(self, rid: str) -> dict:
+        """One run analysed with the current analysis settings: what an overlay of it shows."""
+        with self.lock:
+            rec = self.run_record(rid)
+            m = rec["meas"]
+            settings = self._analysis_settings(m, rid)
+            limits = copy.deepcopy(self.settings["limits"])
+            try:
+                raw = self.session.raw(rid)
+            except Exception as e:
+                raise ApiError(500, "analysis_failed", f"Couldn't read {rid}'s recordings: {e}")
+        try:
+            res = E.ANALYSE[m](raw, settings)
+        except Exception as e:
+            raise ApiError(500, "analysis_failed", f"Couldn't analyse {rid}: {e}")
+        return {"runId": rid, "measurement": m, "created": rec["created"], "results": res, "verdict": E.verdict(m, res, limits)}
 
     def open_run(self, rid: str) -> dict:
         with self.lock:

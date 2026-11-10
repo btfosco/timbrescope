@@ -135,3 +135,52 @@ def test_the_command_line(app, capsys, monkeypatch):
     assert code == 0 and out["state"] == "done"
     code, out = cli("plot", "thd", "--out", str(tmp / "p.png"))
     assert code == 0 and (tmp / "p.png").read_bytes()[:4] == b"\x89PNG"
+
+
+def test_a_body_nobody_reads_doesnt_spoil_the_connection(app):
+    """Endpoints that ignore their body must still consume it: on a kept-alive connection it would otherwise be read
+    as the start of the next request (the window's 'Unsupported method {}GET' of 10 Nov)."""
+    import http.client
+    c, ctl, srv, tmp = app
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=10)
+    hdr = {"Authorization": "Bearer " + c.token, "Content-Type": "application/json"}
+    for _ in range(3):
+        conn.request("POST", "/api/v1/disconnect", body=b"{}", headers=hdr)
+        r = conn.getresponse()
+        assert r.status == 200
+        r.read()
+        conn.request("GET", "/api/v1/status", headers=hdr)
+        r = conn.getresponse()
+        assert r.status == 200 and json.loads(r.read())["connected"] is False
+    conn.close()
+
+
+def test_readings_overlays_selftest_and_quit(app):
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+    c.confirm_hookup(by="test")
+    j1 = c.run("thd", wait=True)
+    j2 = c.run("thd", wait=True)
+    first = j1["runIds"][0]
+    lean = c.results("thd", graph=False)
+    assert "graph" not in lean["results"] and "graph" in c.results("thd")["results"]
+    rows = c.readings("thd")
+    assert rows["runId"] == j2["runIds"][0] and [r[0] for r in rows["rows"]][:2] == ["Level", "Fundamental"]
+    assert rows["rows"][0][1].endswith("dBV") and rows["verdict"]["metric"] == "THD+N"
+    c.set(thd={"win": "Flat top"})
+    again = c.run_results(first)
+    assert again["runId"] == first and again["results"]["window"] == "Flat top"
+    assert c.run_record(first)["results"]["window"] == "Hann"            # the record keeps what it was taken with
+    assert "graph" not in c.run_results(first, graph=False)["results"]
+    assert c.overlays("thd", [first])["overlays"] == [first]
+    assert c.selftest()["selftest"] is None
+    c.request("POST", "/api/v1/selftest", {"mode": "demo", "done": True, "ok": True, "steps": []})
+    c.request("POST", "/api/v1/selftest", {"mode": "demo", "done": False, "ok": None, "steps": []})   # late progress
+    assert c.selftest()["selftest"]["ok"] is True and srv.selftest_event.is_set()
+    with pytest.raises(ClientError) as e:
+        c.reveal("/etc/hosts")
+    assert e.value.code == "no_such_file"
+    called = []
+    srv.on_quit = lambda: called.append(True)
+    assert c.quit() == {"quitting": True}
+    assert srv.quit_event.wait(3) and called == [True]

@@ -1,0 +1,320 @@
+'use strict';
+// The window's chrome: header, navigator, title bar (with the amber and blue change notes), banners, the sequence
+// table, the steps table, the film strip, page extras, the footer and the hookup sheet.
+(() => {
+  const QA = window.QA, esc = QA.esc, m = QA.m, sg = QA.sg;
+  const ICON = {
+    session: 'M6 3.5h8.5l4 4v13H6zM14.5 3.5v4h4M9 12h6.5M9 15.5h4.5',
+    analyzer: 'M3.5 6.5h17v11h-17zM7 10.5h4M7 13.5h2.5M15.5 12a1.6 1.6 0 1 0 .01 0',
+    signal: 'M3 12h4l2-5 3 10 2.5-7 1.5 2H21',
+    play: 'M7 4.8v14.4L19 12z',
+    stop: 'M6 6h12v12H6z',
+  };
+  const svg = (d, size, fill) => `<svg width="${size || 17}" height="${size || 17}" viewBox="0 0 24 24" class="ico" aria-hidden="true"${fill ? ' style="fill: currentColor; stroke: none"' : ''}><path d="${d}"></path></svg>`;
+  const badge = (n, pos) => (QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
+  const chText = (w) => (w.outs.length === 2 ? 'both channels' : w.outs[0] === 'L' ? 'left channel' : 'right channel');
+  const rangeText = (r) => (r === 'Auto' ? 'input automatic' : 'input ' + (r ? '+' + r : '0') + ' dBV');
+  const time = (iso) => (iso ? iso.slice(11, 16) : '');
+  const day = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso.slice(0, 10) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+
+  // -- what a measurement will play, in words (the hookup sheet, the navigator, the title bar) ------------------------------
+  QA.playText = (meas) => {
+    const S = QA.settings(), w = QA.wiring(S.path), where = 'on ' + (w.outs.length === 2 ? 'both channels' : 'the ' + chText(w));
+    const at = (lv) => m(lv, 1) + ' dBV at the device';
+    if (meas === 'noise') return 'nothing: the outputs stay off';
+    if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + at(S.fr.level) + ' ' + where;
+    if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop) + ' at ' + at(S.tvf.level) + ' ' + where;
+    if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + m(S.tvl.from, 1) + ' to ' + at(S.tvl.to) + ', ' + where;
+    if (S.thd.wave !== 'Sine') return 'nothing: listen only';
+    const v = Math.pow(10, S.thd.level / 20);
+    const vt = (x) => (x >= 1 ? x.toFixed(2) + ' V' : (x * 1000).toFixed(0) + ' mV');
+    return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays');
+  };
+  QA.needsTone = (meas) => { const S = QA.settings(); return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true; };
+  QA.estimate = (meas) => {
+    const S = QA.settings(), rate = QA.rate();
+    if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0);
+    if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'On' ? 2 * 32768 / rate + 2 * S.analyzer.settle : 0);
+    if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.len / rate + 0.5;
+    const n = QA.stepPoints(S[meas], meas).length;
+    return QA.stepTime(n, S[meas].fft, S[meas].dwell, S[meas].settle);
+  };
+
+  // -- the header ---------------------------------------------------------------------------------------------------------
+  function bar() {
+    const st = QA.S.server, a = st.analyzer, page = QA.page(), mode = QA.mode();
+    const job = st.job && st.job.state === 'running' ? st.job : null;
+    const live = st.live;
+    const conn = a.connected ? (a.demo ? ['warn', 'Demo', 'simulated QA403 · ' + (a.rate / 1000) + ' kHz'] : ['ok', 'QA403', (a.serial ? 'serial ' + a.serial + ' · ' : '') + (a.rate / 1000) + ' kHz']) : ['bad', 'Not connected', a.error ? 'see the Analyzer page' : 'click to connect'];
+    const out = a.outputOn;
+    const isMeas = QA.isMeas(page);
+    const canLive = mode === 'bench' && (page === 'thd' || page === 'noise');
+    let runBtn;
+    if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="Cancel: the outputs go silent at once">${svg(ICON.stop, 14, true)}Stop</button>`;
+    else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
+    else if (mode === 'sequence') {
+      const n = QA.MEAS.filter((x) => st.settings.sequence[x]).length;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !n ? 'disabled' : ''} title="${!a.connected ? 'Connect the analyzer first' : n ? 'Run the ticked measurements in order' : 'Tick at least one measurement'}">${svg(ICON.play, 14, true)}Run sequence</button>`;
+    } else {
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas ? 'disabled' : ''} title="${!a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it' : canLive ? 'Run continuously: readings update several times a second' : 'Run this measurement once'}">${svg(ICON.play, 14, true)}Run</button>`;
+    }
+    const extra = [];
+    if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s on show (its average) as a run in the film strip">Keep</button>`);
+    if (canLive && !live && !job) extra.push(`<button type="button" class="tool" data-act="single" ${!a.connected ? 'disabled' : ''} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
+    return `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>QA403</b><small>Audio analyzer</small></div></div>`
+      + `<button type="button" class="chip num" data-act="nav" data-page="analyzer" title="The analyzer this window uses: open its page"><span class="dot ${conn[0]}"></span><b style="font-weight: 500">${esc(conn[1])}</b><span class="muted">${esc(conn[2])}</span></button>`
+      + `<div class="seg" role="group" aria-label="Mode">${badge(2, 'top: -10px; left: -10px')}${['bench', 'sequence'].map((md) => `<button type="button" data-act="mode" data-mode="${md}" class="${mode === md ? 'on' : ''}" aria-pressed="${mode === md}" title="${md === 'bench' ? 'One measurement, live where it can be' : 'The ticked measurements in order, with limits and a report'}">${md === 'bench' ? 'Bench' : 'Sequence'}</button>`).join('')}</div>`
+      + QA.infoBtn('mode', 'About Bench and Sequence')
+      + `<span class="grow"></span>`
+      + `<button type="button" class="tool${QA.S.ui.explain ? ' on' : ''}" data-act="explain" aria-pressed="${QA.S.ui.explain}" title="Number the parts of this window and explain them">Explain</button>`
+      + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide">Guide</button>`
+      + `<button type="button" class="tool" data-act="theme" title="${QA.S.ui.theme === 'dark' ? 'Light appearance' : 'Dark appearance'}" aria-label="Switch appearance">${QA.S.ui.theme === 'dark' ? '☀' : '☾'}</button>`
+      + `<div style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}<span class="pill num${out ? ' on' : ''}" title="Whether the analyzer’s outputs are playing">${out ? '<span class="dot"></span>Output on · ' + esc(out) : '<span class="dot"></span>Output off'}</span>${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
+  }
+
+  // -- the navigator ------------------------------------------------------------------------------------------------------
+  function nav() {
+    const st = QA.S.server, S = st.settings, page = QA.page(), mode = QA.mode(), w = QA.wiring(S.path);
+    const job = st.job;
+    const item = (id, title, sub, icon, tip) => `<button type="button" class="nav-item${page === id ? ' current' : ''}" data-act="nav" data-page="${id}" aria-current="${page === id}" title="${esc(tip || title)}">${icon ? `<span style="color: ${page === id ? 'var(--accent)' : 'var(--text-3)'}; margin-top: 1px">${svg(icon)}</span>` : ''}<span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span></button>`;
+    const status = (id) => {
+      const last = (st.runs || []).filter((r) => r.meas === id).pop();
+      if (mode === 'sequence' && S.sequence[id]) {
+        if (job && job.kind === 'sequence' && job.measurements.indexOf(id) >= 0) {
+          const done = job.results.find((r) => r.measurement === id);
+          if (done) return done.verdict ? (done.verdict.pass ? ['Pass', 'ok'] : ['Fail', 'bad']) : ['Done', 'plain'];
+          if (job.state === 'running') return job.progress.measurement === id ? ['Running', 'live'] : ['Waiting', 'plain'];
+        }
+        return ['Ready', 'plain'];
+      }
+      if (job && job.state === 'running' && job.progress.measurement === id) return ['Running', 'live'];
+      if (st.live && st.live.measurement === id) return ['Live', 'live'];
+      if (last && last.verdict !== null && last.verdict !== undefined && S.limits.on) return last.verdict ? ['Pass', 'ok'] : ['Fail', 'bad'];
+      return null;
+    };
+    const tagCss = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' };
+    const meas = (id, title, sub) => {
+      const s = status(id);
+      return `<div class="nav-meas${page === id ? ' current' : ''}"><input type="checkbox" data-set="sequence.${id}" ${S.sequence[id] ? 'checked' : ''} aria-label="Include ${esc(title)} in the sequence" title="Include in the sequence">`
+        + `<button type="button" class="nav-item" data-act="nav" data-page="${id}" aria-current="${page === id}"><span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span>${s ? `<span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${s[0]}</span>` : ''}</button></div>`;
+    };
+    const later = (topic, title, sub) => `<div class="nav-meas"><input type="checkbox" disabled aria-label="${esc(title)}, later"><button type="button" class="nav-item" data-topic="${topic}" title="Planned: what it will do"><span class="grow"><b style="color: var(--text-3)">${esc(title)}<span class="later-tag">Later</span></b><small>${esc(sub)}</small></span></button></div>`;
+    const sess = S.session;
+    const a = st.analyzer;
+    const thdSub = S.thd.wave === 'Sine' ? QA.hzShort(S.thd.freq) + ' · ' + m(S.thd.level, 1) + ' dBV · ' + chText(w) : 'Listen only · ' + rangeText(S.thd.range);
+    const frSub = S.fr.method === 'Stepped' ? 'Stepped · ' + QA.stepPoints(S.fr, 'fr').length + ' tones' : 'Log sweep · ' + QA.hzShort(S.fr.start) + ' – ' + QA.hzShort(S.fr.stop);
+    const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
+    const ticked = QA.MEAS.filter((x) => S.sequence[x]);
+    return badge(1, 'top: 6px; right: 8px')
+      + `<div><div class="nav-head">Session</div>${item('session', sess.name || 'Session', sess.dut === 'none' ? 'Loopback check, no device' : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'What this session is: its name, what is connected, who is measuring')}</div>`
+      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
+      + `<div><div class="nav-head"><span class="grow">Measurements</span><span style="text-transform: none; letter-spacing: 0; font-weight: 400">${mode === 'sequence' ? ticked.length + ' in the sequence' : 'tick for the sequence'}</span></div>`
+      + meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range))
+      + `<div class="nav-head sub">Stepped sweeps${QA.infoBtn('stepped', 'About stepped sweeps')}</div>`
+      + meas('tvf', 'Frequency sweep', nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
+      + later('later_xt', 'Crosstalk sweep', 'One channel driven, the other read')
+      + `<div class="nav-head sub">Other tests</div>` + later('later_imd', 'Intermodulation', 'SMPTE, ITU-R (CCIF) and DIN') + later('later_more', 'More tests', 'Impedance, power, RLC …')
+      + `</div>`;
+  }
+
+  // -- the title bar: what's on show, and how the settings differ from it -----------------------------------------------------
+  function runLine(page) {
+    const st = QA.S.server;
+    if (st.live && st.live.measurement === page) {
+      const lv = st.live;
+      return 'Live · ' + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
+    }
+    const r = QA.S.results[page];
+    const res = r && r.results;
+    if (!res) return 'Not run yet · will play ' + QA.playText(page);
+    const run = (st.runs || []).find((x) => x.id === r.runId) || {};
+    const parts = ['Run ' + r.runId + ' · ' + day(run.created) + ' ' + time(run.created)];
+    parts.push(run.dut === 'device' ? (run.device || 'device') : 'loopback check');
+    if (run.wiring) parts.push(run.wiring);
+    if (page === 'thd') parts.push(res.tone ? QA.hzShort(res.tone.hz) + ' at ' + m(res.tone.dbv, 1) + ' dBV' : 'listen only');
+    if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : 'log sweep') + ' at ' + m(res.level, 1) + ' dBV');
+    if (page === 'tvf') parts.push(res.steps.length + ' tones at ' + m(res.level, 1) + ' dBV');
+    if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq));
+    if (res.inputRange !== undefined && res.inputRange !== null) parts.push('input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV');
+    if (res.averages > 1) parts.push(res.averages + ' averages');
+    if (run.live) parts.push('kept from live');
+    if (run.sequence) parts.push('sequence ' + run.sequence);
+    return parts.join(' · ');
+  }
+  function titlebar() {
+    const st = QA.S.server, page = QA.page();
+    const titles = { session: 'Session', analyzer: 'Analyzer', signal: 'Signal path' };
+    let title = QA.titles[page] || titles[page];
+    let sub = '';
+    const notes = [];
+    if (QA.isMeas(page)) {
+      sub = runLine(page);
+      const ch = st.changes[page] || { run: [], applied: [] };
+      const uniq = (list) => list.map((c) => c.label).filter((v, i, a) => a.indexOf(v) === i);
+      if (ch.run.length) notes.push(`<span class="note amber" title="These settings changed since the run on show: they apply to the next run">Next run: ${esc(uniq(ch.run).join(', '))}<button type="button" class="undo" data-act="revert" data-kind="run" title="Put them back as the run on show had them">Undo</button>${QA.infoBtn('changed', 'About changed settings')}</span>`);
+      if (ch.applied.length) notes.push(`<span class="note blue" title="These settings changed since the run on show; the readings already use them">Applied: ${esc(uniq(ch.applied).join(', '))}<button type="button" class="undo" data-act="revert" data-kind="applied" title="Put them back as the run on show had them">Undo</button>${QA.infoBtn('changed', 'About changed settings')}</span>`);
+      const hk = st.hookup;
+      if (hk.confirmed && QA.needsTone(page)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Withdraw it: the next tone asks again">Withdraw</button></span>`);
+      notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
+    } else if (page === 'session') {
+      const s = st.settings.session;
+      sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.session.runs + ' runs';
+    } else if (page === 'analyzer') {
+      const a = st.analyzer;
+      sub = a.connected ? (a.demo ? 'A simulated QA403, wired as a balanced stereo loopback' : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
+    } else sub = 'How the analyzer and the device connect, both channels';
+    return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${esc(sub)}</div></div><div class="chips">${notes.join('')}</div>`;
+  }
+
+  // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------
+  function banners() {
+    const st = QA.S.server, page = QA.page(), out = [];
+    const a = st.analyzer;
+    if (!a.connected) {
+      out.push(`<div class="banner warn"><span class="grow">${esc(a.error || 'The analyzer isn’t connected.')}</span>${QA.S.ui.connecting ? '<span>Connecting…</span>' : `<button type="button" data-act="connect">Connect</button><button type="button" data-act="connect-demo">Use demo mode</button>`}</div>`);
+    }
+    if (st.error && st.error !== QA.S.ui.dismissed && a.connected) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
+    const job = st.job;
+    if (job && job.state === 'running') {
+      const p = job.progress;
+      const frac = p.of ? (p.index + (p.n ? Math.min(p.k, p.n) / p.n : 0)) / p.of : 0;
+      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(job.kind === 'sequence' ? 'Sequence ' + (p.index + 1) + ' of ' + p.of + ': ' : '')}${esc(QA.titles[p.measurement] || 'Starting')}</b><span class="muted num">${esc(p.message || '')}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
+    }
+    if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Live stopped: ${esc(st.live.error)}</span></div>`);
+    if (QA.isMeas(page)) {
+      const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
+      const r = live || QA.S.results[page];
+      const checks = r && r.results ? r.results.checks || [] : [];
+      checks.forEach((c) => out.push(`<div class="banner ${c.level === 'ok' ? 'ok' : c.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(c.text)}</span>${QA.infoBtn('session_check', 'About the after-run check')}</div>`));
+    }
+    return out.join('');
+  }
+
+  // -- the sequence table -----------------------------------------------------------------------------------------------------
+  function sequence() {
+    const st = QA.S.server, S = st.settings;
+    const ms = QA.MEAS.filter((x) => S.sequence[x]);
+    const job = st.job && st.job.kind === 'sequence' ? st.job : null;
+    const unit = { thd: 'dB', fr: 'dB', noise: 'dBV', tvf: 'dB', tvl: 'dB' };
+    const limLabel = { thd: 'THD+N ≤', fr: 'Within ±', noise: 'Noise ≤', tvf: 'Worst ≤', tvl: '−20 to 0 dBV ≤' };
+    const grid = 'grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.8fr) minmax(0, 1.5fr) 70px';
+    const total = ms.reduce((a, x) => a + QA.estimate(x), 0);
+    let pass = 0, fail = 0;
+    const rows = ms.map((x) => {
+      let status = ['Ready', 'plain'], result = '—', color = 'var(--text-2)', t = '≈ ' + QA.secs(QA.estimate(x));
+      if (job) {
+        const done = job.results.find((r) => r.measurement === x);
+        if (done) {
+          result = done.summary || 'Done';
+          if (done.verdict) { status = done.verdict.pass ? ['Pass', 'ok'] : ['Fail', 'bad']; if (done.verdict.pass) pass++; else { fail++; color = 'var(--danger)'; } } else status = ['Done', 'plain'];
+          const run = (st.runs || []).find((r) => r.id === done.runId);
+          t = run ? time(run.created) : '';
+        } else if (job.state === 'running') status = job.progress.measurement === x ? ['Running', 'live'] : ['Waiting', 'plain'];
+        else if (job.state === 'cancelled' || job.state === 'failed') status = ['Not run', 'plain'];
+      }
+      const css = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' }[status[1]];
+      return `<div class="table-row num" style="${grid}; align-items: center"><span><span class="status-cell${status[1] === 'live' ? ' pulse' : ''}" style="${css}">${status[0]}</span></span><span><button type="button" class="linkish" style="color: var(--text)" data-act="nav" data-page="${x}">${esc(QA.titles[x])}</button></span><span style="color: ${color}">${esc(result)}</span><span style="display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px">${esc(limLabel[x])}<input class="limit-input num" data-set="limits.${x}" value="${esc(m(S.limits[x], x === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[x])} limit">${unit[x]}</span><span class="muted">${esc(t)}</span></div>`;
+    });
+    const doneAll = job && job.state !== 'running';
+    const verdict = doneAll && (pass || fail) ? `<span class="verdict ${fail ? 'fail' : 'pass'}">${fail ? fail + ' of ' + (pass + fail) + ' fail' : 'All ' + pass + ' pass'}</span>` : '';
+    return `<div class="card-head"><b>Sequence</b>${QA.infoBtn('seq', 'About the sequence')}<span class="muted num" style="font-size: 12px">${ms.length} measurement${ms.length === 1 ? '' : 's'} · about ${QA.secs(total)}${job ? ' · ' + job.id + ' ' + job.state : ''}</span><span class="grow"></span>${verdict}<button type="button" class="small-btn" data-act="report" data-fmt="pdf" ${st.runs.length ? '' : 'disabled'}>Report (PDF)</button><button type="button" class="small-btn" data-act="report" data-fmt="csv" ${st.runs.length ? '' : 'disabled'}>Data (CSV)</button></div>`
+      + `<div class="table-head num" style="${grid}"><span>Status</span><span>Measurement</span><span>Result, L / R</span><span>Limit</span><span>Time</span></div>`
+      + (rows.length ? rows.join('') : '<div class="table-row muted">Tick measurements in the navigator to put them in the sequence.</div>');
+  }
+
+  // -- the steps table (stepped sweeps) ------------------------------------------------------------------------------------------
+  function steps(page) {
+    const r = QA.S.results[page];
+    const res = r && r.results;
+    if (!res || !res.steps) return '';
+    const rows = res.steps;
+    const tvf = page === 'tvf';
+    const grid = 'grid-template-columns: 34px minmax(0, 1.1fr) minmax(0, 0.8fr) repeat(6, minmax(0, 1fr)) 52px';
+    const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r)';
+    const head = tvf ? ['#', 'Frequency', 'Input', ['L gain', cl], ['L phase', cl], ['L THD+N', cl], ['R gain', cr], ['R phase', cr], ['R THD+N', cr], 'Reads']
+      : ['#', 'Set, dBV', 'Input', ['L level', cl], ['L gain', cl], ['L THD+N', cl], ['R level', cr], ['R gain', cr], ['R THD+N', cr], 'Reads'];
+    const cell = (x) => (Array.isArray(x) ? `<span style="${x[1]}">${esc(x[0])}</span>` : `<span>${esc(x)}</span>`);
+    const v = (o, k, dp, signed, suf) => (o ? (signed ? sg(o[k], dp) : m(o[k], dp)) + (suf || '') : '—');
+    const body = rows.map((s, i) => {
+      const prev = i ? rows[i - 1].inputRange : s.inputRange;
+      const inp = `<span style="color: ${s.inputRange !== prev ? 'var(--accent)' : 'var(--text-2)'}">${s.inputRange ? '+' + s.inputRange : '0'} dBV${s.overloaded ? ' ⚠' : ''}</span>`;
+      const reads = `<span style="color: ${s.settled === false ? 'var(--warn)' : 'var(--text-3)'}" title="${s.settled === false ? 'Never settled' : 'Readings taken'}">${s.tries}${s.settled === false ? ' ✕' : ''}</span>`;
+      const cells = tvf ? [String(i + 1), QA.hz(s.f)] : [String(i + 1), sg(s.dbv, 1)];
+      const rest = tvf ? [v(s.L, 'gain', 4, true), v(s.L, 'phase', 3, true, '°'), v(s.L, 'thdn', 1), v(s.R, 'gain', 4, true), v(s.R, 'phase', 3, true, '°'), v(s.R, 'thdn', 1)]
+        : [v(s.L, 'level', 3), v(s.L, 'gain', 4, true), v(s.L, 'thdn', 1), v(s.R, 'level', 3), v(s.R, 'gain', 4, true), v(s.R, 'thdn', 1)];
+      return `<div class="table-row num" style="${grid}">${cells.map(cell).join('')}${inp}${rest.map(cell).join('')}${reads}</div>`;
+    }).join('');
+    return `<div class="card-head"><b>Every step</b>${QA.infoBtn('steps_table', 'About the steps table')}<span class="muted num" style="font-size: 12px">${rows.length} steps, both channels${res.stopped ? ' · stopped: ' + esc(res.stopped) : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>`
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${head.map(cell).join('')}</div>${body}</div>`;
+  }
+
+  // -- the film strip ----------------------------------------------------------------------------------------------------------
+  function film(page) {
+    const st = QA.S.server;
+    const all = QA.S.ui.filmAll;
+    const runs = (st.runs || []).filter((r) => all || r.meas === page).slice().reverse();
+    const shown = st.current;
+    const ovs = st.overlays[page] || [];
+    const canOverlay = (r) => r.meas === page && shown[page] !== r.id && !(QA.S.live && QA.S.live.measurement === page) && !((page === 'thd' || page === 'noise') && st.settings[page].view === 'Waveform');
+    const cards = runs.map((r) => {
+      const on = shown[r.meas] === r.id;
+      const ovOn = ovs.indexOf(r.id) >= 0;
+      const k = ovs.indexOf(r.id);
+      const del = QA.S.ui.del === r.id;
+      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}${r.live ? ' · live' : ''}${r.sequence ? ' · sequence' : ''}</small><small class="num">${esc(r.dut === 'device' ? (r.device || 'device') : 'loopback')} · ${esc(r.wiring || '')}</small><small class="num" style="color: var(--text-2)">${esc(r.summary || '')}</small></button>`
+        + `<div class="fbtns">${r.verdict === true ? '<span class="fv pass">PASS</span>' : r.verdict === false ? '<span class="fv fail">FAIL</span>' : ''}<span class="grow"></span>`
+        + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
+        + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="${del ? 'Click again to delete it for good' : 'Delete this run'}" style="${del ? 'color: var(--danger); border-color: var(--danger)' : ''}">${del ? 'Delete?' : '✕'}</button></div></div>`;
+    });
+    return badge(7, 'top: -8px; left: -8px')
+      + `<div class="film-head"><b style="font-weight: 600">Film strip</b>${QA.infoBtn('film', 'About the film strip')}<span class="muted num" style="font-size: 12px">${runs.length} run${runs.length === 1 ? '' : 's'}${all ? ' in this session' : ' of ' + esc(QA.titles[page])}</span><span class="grow"></span><button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
+      + `<div class="film-row">${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the session.</span>'}</div>`;
+  }
+
+  // -- page extras: calibration and the API on Analyzer; the event log on Session ---------------------------------------------------
+  function extra(page) {
+    const st = QA.S.server;
+    if (page === 'analyzer') {
+      const parts = [];
+      const cal = QA.S.cal;
+      if (st.analyzer.connected && cal) {
+        const rows = cal.inputs.map((r) => ['In ' + (r.rangeDbv ? '+' + r.rangeDbv : '0') + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)])
+          .concat(cal.outputs.map((r) => ['Out ' + sg(r.rangeDbv, 0) + ' dBV', sg(r.L, 3) + ' / ' + sg(r.R, 3)]));
+        parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div></section>`);
+      }
+      const ap = QA.S.apiInfo || {};
+      parts.push(`<section class="card"><div class="card-head"><b>Scripting and Claude Code</b>${QA.infoBtn('api', 'About the API')}<span class="muted" style="font-size: 12px">Everything this window does goes through a local HTTP API</span></div><div class="kv num"><div><span class="muted2">Address</span><span>${esc(location.origin)}/api/v1</span></div><div><span class="muted2">Token and address</span><span>~/.mac-qa403/api.json</span></div><div><span class="muted2">Reference</span><span>docs/api.md</span></div><div><span class="muted2">From a shell</span><span>python -m app.client state</span></div><div><span class="muted2">Data folder</span><span>${esc(st.app.dataDir)}</span></div><div><span class="muted2">Version</span><span>${esc(st.app.version)}${ap.pid ? ' · pid ' + ap.pid : ''}</span></div></div></section>`);
+      return parts.join('');
+    }
+    if (page === 'session') {
+      const log = (QA.S.log || []).slice(-40).reverse();
+      return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The session’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${esc(e.text)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
+    }
+    return '';
+  }
+
+  // -- the footer -----------------------------------------------------------------------------------------------------------------
+  function foot() {
+    const st = QA.S.server, a = st.analyzer;
+    const r = (v) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + v);
+    return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz · in ' + r(a.inputRange) + ' dBV · out ' + r(a.outputRange) + ' dBV' + (a.armed ? ' · armed' : '') : 'Not connected'}</span>`
+      + `<span>Session: ${esc(st.settings.session.name)} · ${st.session.runs} run${st.session.runs === 1 ? '' : 's'}</span><span class="grow"></span><span class="muted">API ${esc(location.origin)} · v${esc(st.app.version)}</span>`;
+  }
+
+  // -- the hookup sheet -------------------------------------------------------------------------------------------------------------
+  function sheet() {
+    const sh = QA.S.ui.sheet;
+    if (!sh) return '';
+    const hk = QA.S.server.hookup;
+    const what = sh.action === 'sequence' ? 'The sequence plays ' + QA.MEAS.filter((x) => QA.settings().sequence[x] && QA.needsTone(x)).map((x) => QA.titles[x].toLowerCase()).join(', ') + '.' : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
+    const all = sh.checks.every(Boolean);
+    const T = QA.S.help.topics.hookup;
+    return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup</h2><p>${esc(what)} ${esc(hk.lead)}</p>`
+      + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')
+      + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`
+      + (sh.why && T ? `<div class="why">${T.paras.map((p) => `<p style="margin: 0 0 6px">${esc(p)}</p>`).join('')}</div>` : '')
+      + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${all ? '' : 'disabled'}>${sh.action === 'sequence' ? 'Confirm and run the sequence' : sh.action === 'live' ? 'Confirm and go live' : 'Confirm and run'}</button></div></div>`;
+  }
+
+  QA.pages = { bar, nav, titlebar, banners, sequence, steps, film, extra, foot, sheet, runLine };
+})();

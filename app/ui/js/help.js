@@ -1,0 +1,41 @@
+'use strict';
+// The guide down the right: the topic asked for with an (i), the Explain list, and the page's own guide with the hookup.
+(() => {
+  const QA = window.QA, esc = QA.esc;
+
+  function hookupBoxes(page) {
+    const S = QA.settings(), w = QA.wiring(S.path), s = S.session;
+    const none = s.dut === 'none';
+    const dev = none ? 'Cables only' : [s.device || 'The device', s.tubes].filter(Boolean).join(' · ');
+    const outName = (w.outs.length === 2 ? 'OUT L, OUT R' : 'OUT ' + w.outs[0]) + (w.bal ? ' ±' : ' +');
+    const inName = 'IN L, IN R' + (w.balIn ? ' ±' : ' +');
+    const boxes = page === 'noise'
+      ? [['Device inputs', 'Terminated'], [none ? 'Nothing in between' : 'Device under test', none ? 'Outputs silent' : dev + ', powered'], ['QA403', inName]]
+      : [['QA403', outName], [none ? 'Nothing in between' : 'Device under test', dev + (w.bal || w.balIn ? ', balanced' : '')], ['QA403', inName]];
+    const note = page === 'noise' ? 'Terminate the device’s inputs with their usual source impedance, or short them. Terminate any analyzer input pair with nothing on it.'
+      : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
+        + (w.balIn ? 'Each input pair takes the device’s balanced output across IN+ and IN−, no terminators. ' : 'Each input takes the device’s output on IN+, with a 50 Ω terminator on IN−. ')
+        + 'Both inputs are measured; terminate a pair with nothing on it.' + (none ? ' This session is a loopback: ' + (w.bal && w.balIn ? 'each output leg to the input leg of the same name.' : 'OUT L+ to IN L+ and OUT R+ to IN R+.') : '');
+    return `<div class="boxes">${boxes.map((b, i) => `<div class="box"><small>${esc(b[0])}</small><b>${esc(b[1])}</b></div>${i < 2 ? '<span style="align-self: center; color: var(--text-3)">→</span>' : ''}`).join('')}</div><p>${esc(note)}</p>`;
+  }
+
+  QA.guide = () => {
+    const H = QA.S.help, page = QA.page(), parts = [];
+    const T = QA.S.ui.topic ? H.topics[QA.S.ui.topic] : null;
+    if (T) {
+      parts.push(`<div class="topic"><div style="display: flex; align-items: flex-start; gap: 8px"><span class="tt grow">${esc(T.title)}</span><button type="button" class="info" data-act="topic-close" aria-label="Close" title="Close">✕</button></div>${T.paras.map((p) => `<p>${esc(p)}</p>`).join('')}</div>`);
+    }
+    if (QA.S.ui.explain) {
+      parts.push(`<div class="explain"><div class="ghead">The parts of this window</div>${H.explain.map((e, i) => `<button type="button" data-topic="${esc(e[1])}"><span class="n">${i + 1}</span><span>${esc(e[0])}</span></button>`).join('')}</div>`);
+    }
+    const G = H.guides[QA.isMeas(page) ? page : page === 'analyzer' || page === 'session' ? page : 'signal'];
+    if (G) {
+      parts.push(`<div class="gsec"><div class="ghead">${esc(QA.titles[page] || 'Guide')}</div><p>${esc(G.what)}</p></div>`);
+      parts.push(`<div class="gsec"><div class="ghead">Hookup</div>${hookupBoxes(page)}</div>`);
+      parts.push(`<div class="gsec"><div class="ghead">Steps</div><ol class="steps-list">${G.steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></div>`);
+      parts.push(`<div class="gsec"><div class="ghead">Reading it</div>${G.reading.map((s) => `<p>${esc(s)}</p>`).join('')}</div>`);
+    }
+    parts.push(`<div class="hv"><span>⚠</span><span>Over ±50 V only through the HVIF jig. The outputs never play above 0.0 dBV at the device, and only after the hookup check.</span></div>`);
+    return parts.join('');
+  };
+})();

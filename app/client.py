@@ -146,8 +146,12 @@ class Client:
     def live_keep(self):
         return self.request("POST", "/api/v1/live/keep", {})
 
-    def results(self, measurement: str):
-        return self.get(f"/api/v1/results/{measurement}")
+    def results(self, measurement: str, graph: bool = True):
+        return self.get("/api/v1/results/" + measurement, **({} if graph else {"graph": 0}))
+
+    def readings(self, measurement: str):
+        """The run on show's readings as rows of [reading, L, R], with its summary, verdict and checks."""
+        return self.get("/api/v1/results/" + measurement + "/readings")
 
     def plot(self, measurement: Optional[str] = None, run: Optional[str] = None, view: Optional[str] = None,
              width: int = 1200, height: int = 520, theme: str = "light", out: Optional[str] = None) -> bytes:
@@ -163,6 +167,19 @@ class Client:
 
     def run_record(self, rid: str):
         return self.get(f"/api/v1/runs/{rid}")
+
+    def run_results(self, rid: str, graph: bool = True):
+        """A run analysed again with the current analysis settings."""
+        return self.get("/api/v1/runs/" + rid + "/results", **({} if graph else {"graph": 0}))
+
+    def reveal(self, path: str):
+        return self.request("POST", "/api/v1/reveal", {"path": path})
+
+    def selftest(self):
+        return self.get("/api/v1/selftest")
+
+    def quit(self):
+        return self.request("POST", "/api/v1/quit", {})
 
     def open_run(self, rid: str):
         return self.request("POST", f"/api/v1/runs/{rid}/open", {})
@@ -243,8 +260,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("live", help="live start thd|noise, live stop, live latest, live keep")
     p.add_argument("action", choices=["start", "stop", "latest", "keep"])
     p.add_argument("measurement", nargs="?")
-    p = sub.add_parser("results")
+    p = sub.add_parser("results", help="the run on show, readings only unless --graph")
     p.add_argument("measurement")
+    p.add_argument("--graph", action="store_true", help="include the graph arrays")
+    p = sub.add_parser("readings", help="the run on show as a table: reading, L, R")
+    p.add_argument("measurement")
+    p = sub.add_parser("run-results", help="a run analysed with the current settings")
+    p.add_argument("run")
+    sub.add_parser("selftest", help="the window's last self-test")
+    sub.add_parser("quit", help="quit the app (the analyzer is left at rest)")
     p = sub.add_parser("plot", help="save a PNG of the run on show (or --run)")
     p.add_argument("measurement", nargs="?")
     p.add_argument("--run")
@@ -286,7 +310,21 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = {"start": lambda: c.live_start(a.measurement), "stop": c.live_stop, "latest": c.live_latest,
                    "keep": c.live_keep}[a.action]()
         elif a.cmd == "results":
-            out = c.results(a.measurement)
+            out = c.results(a.measurement, graph=a.graph)
+        elif a.cmd == "readings":
+            r = c.readings(a.measurement)
+            width = max([len(x[0]) for x in r["rows"]] + [8])
+            print(f"{r['measurement']} {r['runId']}: {r['summary']}")
+            for row in r["rows"]:
+                print(f"  {row[0]:<{width}}  {row[1]:>16}  {row[2]:>16}")
+            if r["verdict"]:
+                v = r["verdict"]
+                print(f"  {'PASS' if v['pass'] else 'FAIL'}: {v['metric']} limit {v['limit']}")
+            for chk in r["checks"]:
+                print(f"  [{chk['level']}] {chk['text']}")
+            return 0
+        elif a.cmd == "run-results":
+            out = c.run_results(a.run, graph=False)
         elif a.cmd == "plot":
             c.plot(a.measurement, run=a.run, view=a.view, out=a.out, theme=a.theme)
             out = {"saved": a.out}
@@ -303,7 +341,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             out = getattr(c, {"state": "state", "status": "status", "disconnect": "disconnect", "schema": "schema",
                               "settings": "settings", "hookup": "hookup", "revoke": "revoke_hookup", "runs": "runs",
-                              "sessions": "sessions"}[a.cmd])()
+                              "sessions": "sessions", "selftest": "selftest", "quit": "quit"}[a.cmd])()
     except ClientError as e:
         print(json.dumps({"error": {"status": e.status, "code": e.code, "message": e.message}}, indent=1))
         return 1

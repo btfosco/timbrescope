@@ -1,0 +1,172 @@
+'use strict';
+// The readings tiles: per channel, from the results the API returns, in the units the Display panel chooses.
+(() => {
+  const QA = window.QA, esc = QA.esc, m = QA.m, sg = QA.sg;
+  const DASH = '—';
+
+  // -- units: the engine returns dBV at the inputs; the window shows dBV, dBu, V or dBr, less any external gain --------------
+  QA.unitOff = (S, res, meas) => {
+    const eg = isFinite(S.extGain) ? S.extGain : 0;
+    if (S.units === 'dBu') return 2.2185 - eg;
+    if (S.units === 'dBr') {
+      const ref = S.dbrRef === 'Typed' || meas === 'noise' ? S.dbrVal : res && res.channels && res.channels.L ? res.channels.L.level : 0;
+      return -(isFinite(ref) ? ref : 0) - eg;
+    }
+    return -eg;
+  };
+  QA.fmtLevel = (dbv, S, res, meas) => {
+    if (dbv === null || dbv === undefined || !isFinite(dbv)) return [DASH, S.units === 'V' ? 'V' : S.units, ''];
+    const off = QA.unitOff(S, res, meas);
+    if (S.units === 'V') {
+      const v = Math.pow(10, (dbv + off) / 20);
+      return v >= 1 ? [v.toFixed(4), 'V', m(dbv, 3) + ' dBV'] : v >= 0.001 ? [(v * 1000).toFixed(3), 'mV', m(dbv, 3) + ' dBV'] : [(v * 1e6).toFixed(3), 'µV', m(dbv, 1) + ' dBV'];
+    }
+    const sub = S.units === 'dBV' ? QA.volts(dbv + off) : m(dbv, 3) + ' dBV';
+    return [m(dbv + off, meas === 'noise' ? 1 : 3), S.units, sub];
+  };
+  QA.fmtRatio = (db, unit) => {
+    if (db === null || db === undefined || !isFinite(db)) return [DASH, '', 'nothing to count in the band'];
+    return unit === '%' ? [QA.pct(db).replace(' %', ''), '%', m(db, 1) + ' dB'] : [m(db, 1), 'dB', QA.pct(db)];
+  };
+  // How many harmonics THD counts, from the band and the Harmonics setting.
+  QA.harmTop = (S, res) => {
+    if (!res || !res.fundamentalHz) return 0;
+    const hi = res.band ? res.band[1] : 20000;
+    const cap = { H5: 5, H10: 10 }[S.harm] || 99;
+    return Math.min(cap, Math.floor(hi / res.fundamentalHz + 1e-9));
+  };
+
+  const ch = (c) => `<span class="ch ${c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>`;
+  const row = (c, value, unit, sub, fail, dim) => `<div class="trow">${ch(c)}<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${esc(value)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}</div>`;
+  const tile = (label, topic, rows, foot, opts) => {
+    opts = opts || {};
+    const v = opts.verdict;
+    const failed = v && v.pass === false;
+    return `<div class="tile${failed ? ' fail' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
+  };
+  const menus = (meas, S) => {
+    const c = (k) => QA.changeOf(meas, k, meas);
+    const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
+    const bands = [['20-20k', '20 Hz – 20 kHz'], ['22-22k', '22 Hz – 22 kHz'], ['10-24k', '10 Hz – 24 kHz'], ['Custom', 'Custom band']];
+    const ws = [['None', 'Unweighted'], ['A', 'A-weighted'], ['C', 'C-weighted']];
+    const sel = (k, list, cur, cls, lbl) => `<select data-set="${meas}.${k}" class="${cls || ''}" aria-label="${lbl}">${list.map((o) => `<option value="${o[0]}"${o[0] === cur ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`;
+    return `<div class="tmenus">${sel('band', bands, S.band, cb, 'Band')}${sel('weight', ws, S.weight, cw, 'Weighting')}</div>`;
+  };
+  const played = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
+  const failOf = (v, c) => !!(v && v.perChannel && v.perChannel[c] === false);
+  const bandText = (b) => (b ? QA.hzShort(b[0]) + ' – ' + QA.hzShort(b[1]) : '');
+  const wtText = (w) => (w && w !== 'None' ? ' · ' + w + '-weighted' : '');
+
+  const T = {
+    thd(res, S, v) {
+      const C = res ? res.channels : null;
+      const tone = res && res.tone;
+      const top = QA.harmTop(S, res);
+      const lr3 = (fn, verdict) => ['L', 'R'].map((c) => { const t = C ? fn(c) : [DASH, '', '']; return row(c, t[0], t[1], t[2], failOf(verdict, c)); });
+      const lr = (fn, unit, subFn) => ['L', 'R'].map((c) => row(c, C ? fn(c) : DASH, unit, C && subFn ? subFn(c) : ''));
+      const eg = S.extGain ? ' · input-referred' : '';
+      const tiles = [
+        tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : 'Listen only: the strongest line, ' + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
+        tile('THD', 'thd', lr3((c) => QA.fmtRatio(C[c].thd, S.thdUnit)), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + wtText(res.weighting) : ''),
+        tile('THD+N', 'thdn', lr3((c) => QA.fmtRatio(C[c].thdn, S.thdUnit), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
+        tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
+      ];
+      if (!res || tone) {
+        tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
+          const x = C ? C[c] : null;
+          const on = res && tone.channels.indexOf(c) >= 0;
+          return row(c, x && on ? sg(x.gain, 3) : DASH, 'dB', x && on && x.phase !== null ? sg(x.phase, 2) + '°' : x && !on ? 'not playing' : '');
+        }), res ? 'Against the generator, the analyzer’s delay removed' : ''));
+        tiles.push(tile('Channel match', 'match', [row('R−L', res ? sg(res.match.db, 3) : DASH, 'dB', res && res.match.deg !== null ? sg(res.match.deg, 3) + '°' : '')], res ? 'At ' + QA.hzShort(res.fundamentalHz) : ''));
+        const x = res && res.crosstalk;
+        tiles.push(tile('Crosstalk', 'xtalk', [row('L→R', x ? m(x.LR, 1) : DASH, 'dB', x ? 'at ' + QA.hzShort(res.fundamentalHz) : ''), row('R→L', x ? m(x.RL, 1) : DASH, 'dB', '')],
+          x ? 'Each output alone; the other input listens' : res ? (S.xtalk === 'Off' ? 'Off under Analysis' : 'Needs both channels playing') : ''));
+      }
+      return tiles;
+    },
+    noise(res, S, v) {
+      const C = res ? res.channels : null;
+      const lr3 = (fn, verdict) => ['L', 'R'].map((c) => { const t = C ? fn(c) : [DASH, '', '']; return row(c, t[0], t[1], t[2], failOf(verdict, c)); });
+      const lr = (fn, unit, subFn) => ['L', 'R'].map((c) => row(c, C ? fn(c) : DASH, unit, C && subFn ? subFn(c) : ''));
+      const ref = isFinite(S.snrRef) ? S.snrRef : 0;
+      const fl = res && res.floors;
+      return [
+        tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : ''), 'noise', lr3((c) => QA.fmtLevel(C[c].rms, S, res, 'noise'), v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
+        tile('All three weightings', 'weight', lr((c) => m(C[c].unweighted, 1), 'dBV', (c) => 'A ' + m(C[c].a, 1) + ' · C ' + m(C[c].c, 1)), res ? 'Unweighted, then A and C, same band' : ''),
+        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? QA.hzShort(C[c].biggestLine.hz) + ', ' + sg(C[c].biggestLine.above, 1) + ' dB' : 'none')), res ? res.mains + ' Hz and its harmonics' : ''),
+        tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), 'Reference set under Display'),
+        tile('DC offset', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'Removed before analysis' : ''),
+        tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', '')), fl ? 'Higher ranges, more noise' : 'Turn on Floors under Analysis'),
+      ];
+    },
+    fr(res, S, v) {
+      const C = res ? res.channels : null;
+      const pl = played(res);
+      const lr = (fn, unit, subFn, verdict) => ['L', 'R'].map((c) => {
+        const on = C && pl.indexOf(c) >= 0;
+        return row(c, on ? fn(c) : DASH, unit, on && subFn ? subFn(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
+      });
+      const rel = S.ref === 'Right input';
+      const mt = res && res.match;
+      const tiles = [];
+      if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], 'Right input as reference'));
+      else tiles.push(tile('Gain at 1 kHz', 'gain', lr((c) => sg(C[c].gain1k, 3), 'dB'), res ? 'Against the generator at ' + m(res.level, 1) + ' dBV' : 'Run to measure'));
+      tiles.push(tile('Flatness, 20 Hz – 20 kHz', 'flat', lr((c) => m(C[c].flatMin, 3) + ' / ' + sg(C[c].flatMax, 3), 'dB', null, v), 'Lowest / highest, against 1 kHz', { verdict: v }));
+      tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), 'Against the generator, delay removed'));
+      tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 3), 'ms'), 'From the phase slope'));
+      tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], mt ? 'At 1 kHz, and across the band' : res ? 'Needs both channels' : ''));
+      const stepped = res && res.method === 'Stepped';
+      tiles.push(tile('Delay', 'delay', [row('L R', C && C.L.delayMs !== null ? m(C.L.delayMs, 3) : DASH, 'ms', C && C.L.delayFrames !== null ? m(C.L.delayFrames, 2) + ' samples' : '')],
+        stepped ? 'The analyzer’s own, assumed by the stepped method' : res ? 'Measured from the sweep' : ''));
+      return tiles;
+    },
+    tvf(res, S, v, settings) {
+      const steps = res ? res.steps : [];
+      const C = res ? res.channels : null;
+      const pl = played(res);
+      const lr = (fn, unit, subFn, verdict) => ['L', 'R'].map((c) => {
+        const on = C && C[c] && pl.indexOf(c) >= 0;
+        return row(c, on ? fn(c) : DASH, unit, on && subFn ? subFn(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
+      });
+      const plan = QA.stepPoints(settings.tvf, 'tvf');
+      const first = steps.length ? steps[0] : null;
+      return [
+        tile('Worst THD+N', 'worst', lr((c) => m(C[c].worstThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].worstAt), v), res ? bandText(res.band) + wtText(res.weighting) : 'Run to measure', { verdict: v, menus: menus('tvf', S) }),
+        tile('Best THD+N', 'best', lr((c) => m(C[c].bestThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].bestAt))),
+        tile('Phase, first / last step', 'phband', lr((c) => sg(C[c].phaseFirst, 2) + ' / ' + sg(C[c].phaseLast, 2), '°'), first ? QA.hzShort(first.f) + ' / ' + QA.hzShort(steps[steps.length - 1].f) + ', delay removed' : ''),
+        tile('Gain, lowest / highest', 'gainspread', lr((c) => sg(C[c].gainMin, 3) + ' / ' + sg(C[c].gainMax, 3), 'dB'), 'Against the generator'),
+        tile('THD at the first step', 'thd20', lr((c) => m(C[c].thdFirst, 1), 'dB', (c) => QA.pct(C[c].thdFirst)), first ? 'At ' + QA.hzShort(first.f) : ''),
+        tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
+          res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
+      ];
+    },
+    tvl(res, S, v, settings) {
+      const C = res ? res.channels : null;
+      const pl = played(res);
+      const at = (lv) => ['L', 'R'].map((c) => {
+        const x = C && C[c] && pl.indexOf(c) >= 0 ? C[c].thdnAt[String(lv)] : null;
+        return row(c, x ? m(x.thdn, 1) : DASH, 'dB', x ? (Math.abs(x.dbv - lv) > 0.01 ? 'at ' + m(x.dbv, 1) + ' dBV' : QA.pct(x.thdn)) : C && pl.indexOf(c) < 0 ? 'not playing' : '');
+      });
+      const plan = QA.stepPoints(settings.tvl, 'tvl');
+      const steps = res ? res.steps : [];
+      return [
+        tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + QA.hzShort(res.freq) + wtText(res.weighting) : 'Run to measure', { menus: menus('tvl', S) }),
+        tile('At −10 dBV (316 mV)', 'at10', at(-10)),
+        tile('At −20 dBV (100 mV)', 'at20', at(-20), 'The limit applies from −20 to 0 dBV', { verdict: v }),
+        tile('At −40 dBV (10 mV)', 'at40', at(-40)),
+        tile('Gain, largest departure', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Across all ' + steps.length + ' levels' : ''),
+        tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
+          (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
+      ];
+    },
+  };
+
+  QA.tiles = (page) => {
+    const settings = QA.settings();
+    if (!settings || !T[page]) return '';
+    const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
+    const r = live ? { results: live.results, verdict: live.verdict } : QA.S.results[page];
+    const res = r ? r.results : null;
+    return T[page](res, settings[page], r ? r.verdict : null, settings).join('');
+  };
+})();

@@ -1,0 +1,134 @@
+'use strict';
+// The window's core: the API, formatting, the client-side store and the action registry. Every change the window
+// makes goes through the app's HTTP API (docs/api.md); the window holds no state of its own that matters.
+window.QA = (() => {
+  const QA = {};
+  const meta = document.querySelector('meta[name="qa403-token"]');
+  QA.token = meta ? meta.getAttribute('content') : '';
+
+  // -- the API ----------------------------------------------------------------------------------------------------------
+  QA.api = async (method, path, body) => {
+    const opts = { method, headers: { Authorization: 'Bearer ' + QA.token } };
+    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    let r;
+    try { r = await fetch(path, opts); } catch (e) { throw { status: 0, code: 'unreachable', message: 'The app stopped answering: ' + e }; }
+    const ctype = r.headers.get('Content-Type') || '';
+    const data = ctype.indexOf('json') >= 0 ? await r.json() : null;
+    if (!r.ok) {
+      const err = (data && data.error) || {};
+      throw { status: r.status, code: err.code || 'http_' + r.status, message: err.message || r.statusText, detail: err };
+    }
+    return data;
+  };
+  QA.get = (p, q) => QA.api('GET', p + (q ? '?' + new URLSearchParams(q).toString() : ''));
+  QA.post = (p, b) => QA.api('POST', p, b || {});
+  QA.patch = (p, b) => QA.api('PATCH', p, b);
+  QA.put = (p, b) => QA.api('PUT', p, b);
+  QA.del = (p) => QA.api('DELETE', p);
+
+  // -- formatting ---------------------------------------------------------------------------------------------------------
+  QA.m = (v, dp) => { if (v === null || v === undefined || !isFinite(v)) return '—'; const t = Number(v).toFixed(dp); return t.charAt(0) === '-' ? '−' + t.slice(1) : t; };
+  QA.sg = (v, dp) => (v === null || v === undefined || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + QA.m(v, dp));
+  QA.pct = (db) => { if (db === null || db === undefined || !isFinite(db)) return '—'; const p = 100 * Math.pow(10, db / 20); return (p < 0.001 ? p.toPrecision(2) : p < 0.01 ? p.toFixed(5) : p < 1 ? p.toFixed(4) : p.toFixed(2)) + ' %'; };
+  QA.hz = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 10000 ? (f / 1000).toFixed(2) + ' kHz' : f >= 1000 ? (f / 1000).toFixed(3) + ' kHz' : f.toFixed(1) + ' Hz');
+  QA.hzShort = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 1000 ? (Math.round(f / 10) / 100) + ' kHz' : (Math.round(f * 10) / 10) + ' Hz');
+  QA.volts = (dbv) => { if (dbv === null || dbv === undefined || !isFinite(dbv)) return '—'; const v = Math.pow(10, dbv / 20); return v >= 1 ? v.toFixed(3) + ' V' : v >= 0.001 ? (v * 1000).toFixed(1) + ' mV' : (v * 1e6).toFixed(2) + ' µV'; };
+  QA.secs = (t) => (t < 1 ? Math.round(t * 1000) + ' ms' : t < 10 ? t.toFixed(2) + ' s' : t < 120 ? t.toFixed(1) + ' s' : (t / 60).toFixed(1) + ' min');
+  QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
+  QA.num = (s) => parseFloat(String(s).replace('−', '-'));
+  QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep',
+    session: 'Session', analyzer: 'Analyzer', signal: 'Signal path' };
+  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl'];
+  QA.INFO = '<svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>';
+  QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
+  QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" title="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}">${QA.INFO}</button>`;
+
+  // -- the store ------------------------------------------------------------------------------------------------------------
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('qa403-ui') || '{}'); } catch (e) { saved = {}; }
+  QA.S = {
+    server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
+    results: {}, resultsKey: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
+    ui: { theme: saved.theme || 'dark', guide: !!saved.guide, explain: false, topic: null, showL: true, showR: true,
+          cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
+  };
+  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ theme: QA.S.ui.theme, guide: QA.S.ui.guide })); } catch (e) { /* private mode */ } };
+  QA.settings = () => (QA.S.server ? QA.S.server.settings : null);
+  QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
+  QA.mode = () => (QA.S.server ? QA.S.server.view.mode : 'bench');
+  QA.isMeas = (p) => QA.MEAS.indexOf(p) >= 0;
+  QA.rate = () => { const s = QA.S.server; return (s && s.analyzer.rate) || (s && s.settings.analyzer.rate) || 48000; };
+  QA.wiring = (path) => {
+    const mixed = path.mode === 'Mixed';
+    const out = (mixed ? path.out : path.mode).toLowerCase(), inn = (mixed ? path.in : path.mode).toLowerCase();
+    return { out, in: inn, bal: out === 'balanced', balIn: inn === 'balanced', mixed, channels: { Left: 'L', Right: 'R', Both: 'LR' }[path.chan],
+      outs: path.chan === 'Both' ? ['L', 'R'] : [path.chan === 'Right' ? 'R' : 'L'] };
+  };
+  // How a setting has changed since the run on show: 'run' (amber), 'applied' (blue) or null.
+  QA.changeOf = (group, key, meas) => {
+    const s = QA.S.server;
+    if (!s || !meas || !s.changes[meas]) return null;
+    const hit = (list) => list.some((c) => c.group === group && c.key === key);
+    return hit(s.changes[meas].run) ? 'run' : hit(s.changes[meas].applied) ? 'applied' : null;
+  };
+
+  // -- render scheduling and actions ------------------------------------------------------------------------------------------
+  let pending = false;
+  QA.renderers = [];
+  // On the next frame, or after 80 ms when frames don't come (a hidden or occluded window gets none).
+  QA.render = () => {
+    if (pending) return;
+    pending = true;
+    let raf = 0, tm = 0;
+    const run = () => {
+      if (!pending) return;
+      pending = false;
+      cancelAnimationFrame(raf);
+      clearTimeout(tm);
+      for (const fn of QA.renderers) {
+        try { fn(); } catch (e) { console.error(e); QA.report('render', e); }
+      }
+    };
+    raf = requestAnimationFrame(run);
+    tm = setTimeout(run, 80);
+  };
+  QA.actions = {};
+  QA.on = (name, fn) => { QA.actions[name] = fn; };
+  QA.errors = [];
+  QA.report = (where, e) => { QA.errors.push(where + ': ' + (e && e.message ? e.message : e && e.code ? e.code + ' ' + e.message : e)); };
+  window.addEventListener('error', (e) => QA.report('error', (e.message || 'script error') + ' at ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+  window.addEventListener('unhandledrejection', (e) => QA.report('promise', e.reason));
+
+  // Replace a region's HTML only when it changed, and never while the user is typing in it.
+  const last = {};
+  QA.setHTML = (el, html) => {
+    if (!el) return;
+    if (last[el.id] === html) return;
+    const active = document.activeElement;
+    if (active && el.contains(active) && (active.tagName === 'INPUT' && active.type !== 'checkbox' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+    last[el.id] = html;
+    el.innerHTML = html;
+  };
+
+  QA.toast = (text, ms, actions) => {
+    QA.S.ui.toast = { text, actions: actions || [] };
+    QA.render();
+    clearTimeout(QA._toastT);
+    QA._toastT = setTimeout(() => { QA.S.ui.toast = null; QA.render(); }, ms || 5000);
+  };
+  QA.fail = (e) => { QA.toast((e && e.message) || String(e), 7000); };
+
+  // Change a setting: PATCH it, then show the new settings and changes at once (the state stream follows).
+  QA.set = async (group, key, value) => {
+    const body = {}; body[group] = {}; body[group][key] = value;
+    try {
+      const r = await QA.patch('/api/v1/settings', body);
+      if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; }
+      if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
+      QA.render();
+      return r;
+    } catch (e) { QA.fail(e); QA.render(); return null; }
+  };
+  return QA;
+})();

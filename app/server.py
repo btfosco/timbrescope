@@ -10,6 +10,8 @@ import mimetypes
 import os
 import re
 import secrets
+import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -70,14 +72,24 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, status: int, code: str, message: str, **extra) -> None:
         self._json(status, {"error": dict({"code": code, "message": message}, **extra)})
 
-    def _body(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
+    def _read_body(self) -> None:
+        """Read the whole body before anything else, so a handler that ignores it can't leave it on a kept-alive
+        connection (where it would be taken for the start of the next request)."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
         if n > 2_000_000:
+            self.close_connection = True
             raise ApiError(413, "too_large", "Request body too large.")
-        if n == 0:
+        self._raw_body = self.rfile.read(n) if n > 0 else b""
+
+    def _body(self) -> dict:
+        raw = getattr(self, "_raw_body", b"")
+        if not raw:
             return {}
         try:
-            data = json.loads(self.rfile.read(n).decode("utf-8"))
+            data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise ApiError(400, "bad_json", "The request body isn't valid JSON.")
         if not isinstance(data, dict):
@@ -101,6 +113,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str) -> None:
         try:
+            self._raw_body = b""
+            self._read_body()
             if not self._host_ok():
                 return self._error(403, "bad_host", "This server answers only http://127.0.0.1 and http://localhost.")
             url = urllib.parse.urlsplit(self.path)
@@ -164,6 +178,16 @@ class Handler(BaseHTTPRequestHandler):
         if ctype.startswith("text/") or ctype in ("application/json", "text/javascript"):
             ctype += "; charset=utf-8"
         return self._send(200, p.read_bytes(), ctype)
+
+    def _strip(self, obj):
+        """?graph=0 leaves out the graph arrays (spectrum columns, waveforms, response curves): the readings only."""
+        if self.query.get("graph", "1") not in ("0", "false", "no"):
+            return obj
+        def strip(r):
+            return {k: v for k, v in r.items() if k != "graph"} if isinstance(r, dict) else r
+        if isinstance(obj, dict) and "results" in obj:
+            return dict(obj, results=strip(obj["results"]))
+        return obj
 
     def _int(self, name: str, default: int) -> int:
         try:
@@ -278,9 +302,17 @@ class Handler(BaseHTTPRequestHandler):
     def post_live_keep(self):
         self._json(200, self.ctl.live_keep())
 
-    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)", "The run on show for a measurement, analysed with the current settings.")
+    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)", "The run on show for a measurement, analysed with the current settings (?graph=0: readings only).")
     def get_results(self, m):
-        self._json(200, self.ctl.results(m))
+        self._json(200, self._strip(self.ctl.results(m)))
+
+    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them.")
+    def get_results_readings(self, m):
+        from .report import readings_rows
+        res = self.ctl.results(m)
+        rows = readings_rows(m, res["results"]) if res["results"] else []
+        self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
+                         "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
     @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)/plot\.png", "A PNG of the run on show: ?view=&width=&height=&theme=.")
     def get_results_plot(self, m):
@@ -295,12 +327,16 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)", "One run: the settings it was taken with, its results, its verdict.")
     def get_run(self, rid):
-        self._json(200, self.ctl.run_record(rid))
+        self._json(200, self._strip(self.ctl.run_record(rid)))
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/plot\.png", "A PNG of one run as it was taken: ?view=&width=&height=&theme=.")
     def get_run_plot(self, rid):
         rec = self.ctl.run_record(rid)
         self._png(rec["meas"], rec["results"])
+
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/results", "One run analysed with the current analysis settings (as an overlay shows it).")
+    def get_run_results(self, rid):
+        self._json(200, self._strip(self.ctl.run_results(rid)))
 
     @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window).")
     def post_run_open(self, rid):
@@ -359,6 +395,31 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
         self._send(200, p.read_bytes(), ctype, {"Content-Disposition": f'attachment; filename="{p.name}"'})
 
+    @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the data directory).")
+    def post_reveal(self):
+        p = Path(str(self._body().get("path", ""))).resolve()
+        root = self.ctl.store.root.resolve()
+        if root not in p.parents or not p.exists():
+            raise ApiError(404, "no_such_file", "No such file in the data directory.")
+        if sys.platform != "darwin":
+            raise ApiError(501, "not_supported", "Showing files works on macOS only.")
+        subprocess.Popen(["open", "-R", str(p)])
+        self._json(200, {"revealed": str(p)})
+
+    @route("POST", r"/api/v1/selftest", "The window posts its self-test result here (python -m app --smoke).")
+    def post_selftest(self):
+        self.app.selftest_done(self._body())
+        self._json(200, {"received": True})
+
+    @route("GET", r"/api/v1/selftest", "The window's last self-test result, or null.")
+    def get_selftest(self):
+        self._json(200, {"selftest": self.app.selftest})
+
+    @route("POST", r"/api/v1/quit", "Quit the app: the analyzer is left at rest, the window closes.")
+    def post_quit(self):
+        self._json(200, {"quitting": True})
+        self.app.request_quit()
+
     @route("GET", r"/api/v1/help", "Every help topic: {key: {title, paras}}, as the window shows them.")
     def get_help(self):
         p = UI_DIR / "help.json"
@@ -387,6 +448,28 @@ class AppServer:
         self.port = self.httpd.server_address[1]
         self.api_file = api_file
         self.thread: Optional[threading.Thread] = None
+        self.selftest: Optional[dict] = None
+        self.selftest_event = threading.Event()
+        self.quit_event = threading.Event()
+        self.on_quit: Optional[Callable[[], None]] = None
+
+    def selftest_done(self, report: dict) -> None:
+        final = report.get("done", True)
+        if not final and self.selftest is not None and self.selftest.get("done", True):
+            return                                  # a progress report that arrived after the final one
+        self.selftest = report
+        if final:
+            self.selftest_event.set()
+
+    def request_quit(self) -> None:
+        """Quit soon, after the reply to the request that asked has gone out."""
+        def later():
+            self.quit_event.set()
+            if self.on_quit is not None:
+                self.on_quit()
+        t = threading.Timer(0.2, later)
+        t.daemon = True
+        t.start()
 
     @property
     def url(self) -> str:
