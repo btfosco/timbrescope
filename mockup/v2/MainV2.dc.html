@@ -140,6 +140,7 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
     </div>
     <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
       <sc-if value="{{pending}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0 4px 0 10px; border-radius: 12px; background: var(--warn-weak); border: 1px solid var(--warn); color: var(--warn); font-size: 11.5px; font-weight: 500">{{pendingText}}<button type="button" onClick="{{pendingInfo}}" aria-label="About settings for the next run" title="About settings for the next run" style="flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--warn); display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button><button type="button" onClick="{{revert}}" title="Put these settings back as they were for the run on show" style="height: 18px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--warn); background: transparent; color: var(--warn); font-size: 11px; font-weight: 600">Undo</button></span></sc-if>
+      <sc-if value="{{hasApplied}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 0 4px 0 10px; border-radius: 12px; background: var(--accent-weak); border: 1px solid var(--accent); color: var(--accent); font-size: 11.5px; font-weight: 500">{{appliedText}}<button type="button" onClick="{{pendingInfo}}" aria-label="About changed settings" title="About changed settings" style="flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--accent); display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button><button type="button" onClick="{{revertApplied}}" title="Put these settings back as they were for the run on show" style="height: 18px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: 11px; font-weight: 600">Undo</button></span></sc-if>
       <sc-if value="{{hasRealChip}}" hint-placeholder-val="{{ true }}"><span class="num" style="display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--text-2); font-size: 11.5px; font-weight: 500"><span style="width: 6px; height: 6px; border-radius: 3px; background: var(--ok)"></span>{{realChip}}</span></sc-if>
       <sc-if value="{{showLimitToggle}}" hint-placeholder-val="{{ true }}"><button type="button" aria-pressed="{{limitsOn}}" onClick="{{toggleLimits}}" title="Show the pass/fail limit on the graph" style="height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line); background: {{limitsBg}}; color: {{limitsFg}}; font-size: 12px; font-weight: 500">Limits</button></sc-if>
     </div>
@@ -188,7 +189,7 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
               <div style="display: flex; align-items: center; gap: 4px; min-height: 18px">
                 <span style="font-size: 11.5px; color: {{rw.labelColor}}; font-weight: {{rw.labelWeight}}">{{rw.label}}</span>
                 <sc-if value="{{rw.hasTopic}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{rw.info}}" aria-label="{{rw.infoLabel}}" title="{{rw.infoLabel}}" style="flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button></sc-if>
-                <sc-if value="{{rw.changed}}" hint-placeholder-val="{{ false }}"><span title="Changed since the run on show: it applies to the next run" style="margin-left: auto; font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 7px; background: var(--warn-weak); color: var(--warn); white-space: nowrap">Next run</span></sc-if>
+                <sc-if value="{{rw.changed}}" hint-placeholder-val="{{ false }}"><span title="{{rw.tagTip}}" style="margin-left: auto; font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 7px; background: {{rw.tagBg}}; color: {{rw.tagFg}}; white-space: nowrap">{{rw.tagText}}</span></sc-if>
               </div>
               <sc-if value="{{rw.isSelect}}" hint-placeholder-val="{{ false }}">
                 <select value="{{rw.value}}" onChange="{{rw.onChange}}" aria-label="{{rw.label}}" style="height: 30px; padding: 0 8px; border: 1px solid {{rw.border}}; border-radius: 8px; background: var(--panel-2); color: {{rw.valueColor}}; font-size: 13px">
@@ -244,10 +245,10 @@ a{color:#4C9AFF}a:hover{color:#8FC0FF}
           </sc-for>
           <sc-if value="{{t.hasFilter}}" hint-placeholder-val="{{ false }}">
             <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px">
-              <select value="{{t.filter}}" onChange="{{t.onFilter}}" aria-label="{{t.filterLabel}}" title="{{t.filterLabel}}" style="height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text-2); font-size: 11.5px">
+              <select value="{{t.filter}}" onChange="{{t.onFilter}}" aria-label="{{t.filterLabel}}" title="{{t.filterLabel}}" style="height: 22px; padding: 0 4px; border: 1px solid {{t.filterBorder}}; border-radius: 6px; background: var(--panel-2); color: {{t.filterColor}}; font-size: 11.5px">
                 <sc-for list="{{t.filterOptions}}" as="fo" hint-placeholder-count="4"><option value="{{fo.v}}">{{fo.label}}</option></sc-for>
               </select>
-              <sc-if value="{{t.hasWeight}}" hint-placeholder-val="{{ false }}"><select value="{{t.weight}}" onChange="{{t.onWeight}}" aria-label="{{t.weightLabel}}" title="{{t.weightLabel}}" style="height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text-2); font-size: 11.5px"><sc-for list="{{t.weightOptions}}" as="wo" hint-placeholder-count="4"><option value="{{wo.v}}">{{wo.label}}</option></sc-for></select></sc-if>
+              <sc-if value="{{t.hasWeight}}" hint-placeholder-val="{{ false }}"><select value="{{t.weight}}" onChange="{{t.onWeight}}" aria-label="{{t.weightLabel}}" title="{{t.weightLabel}}" style="height: 22px; padding: 0 4px; border: 1px solid {{t.weightBorder}}; border-radius: 6px; background: var(--panel-2); color: {{t.weightColor}}; font-size: 11.5px"><sc-for list="{{t.weightOptions}}" as="wo" hint-placeholder-count="4"><option value="{{wo.v}}">{{wo.label}}</option></sc-for></select></sc-if>
             </div>
           </sc-if>
           <sc-if value="{{t.hasSub}}" hint-placeholder-val="{{ false }}"><div class="num" style="font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.sub}}</div></sc-if>
@@ -750,7 +751,7 @@ class Component extends DCLogic {
       const S = s.set[sel], D = this.defaults[sel];
       const keys = {
         thd: { wave: 'signal', freq: 'frequency', round: 'rounding', imd: 'tones', mtppo: 'tones per octave', level: 'level', range: 'range', fft: 'FFT size', avg: 'averages', avgType: 'averaging' },
-        fr: { start: 'from', stop: 'to', level: 'level', len: 'length', fade: 'fade', ppo: 'points', dwell: 'dwell', range: 'range' },
+        fr: { method: 'method', start: 'from', stop: 'to', level: 'level', len: 'length', fade: 'fade', ppo: 'points', dwell: 'dwell', range: 'range' },
         tvf: { start: 'from', stop: 'to', pts: 'points', spacing: 'spacing', level: 'level', range: 'range', dwell: 'dwell', settle: 'settling', fft: 'FFT size', win: 'window', band: 'band', lo: 'band', hi: 'band', weight: 'weighting' },
         tvl: { freq: 'frequency', from: 'from', to: 'to', step: 'step', stopAt: 'stop limit', range: 'range', dwell: 'dwell', settle: 'settling', fft: 'FFT size', win: 'window', band: 'band', lo: 'band', hi: 'band' },
         noise: { range: 'range', fft: 'FFT size', avg: 'averages' }
@@ -777,15 +778,48 @@ class Component extends DCLogic {
       if (outs && P.chan !== P0.chan) add('path', 'chan', 'channels that play');
     }
     if ((isMeas || sel === 'analyzer') && s.set.analyzer.rate !== this.defaults.analyzer.rate) add('analyzer', 'rate', sel === 'analyzer' ? 'sample rate' : 'sample rate (Analyzer page)');
+    if (sel === 'analyzer') {
+      if (s.set.analyzer.settle !== this.defaults.analyzer.settle) add('analyzer', 'settle', 'wait after a range change');
+      if (s.set.analyzer.demo !== this.defaults.analyzer.demo) add('analyzer', 'demo', 'demo mode');
+    }
     return out;
   }
 
-  // Undo on the amber note: puts the changed settings back as they were for the run on show.
-  revertChanges(sel) {
+  // Settings changed since the run on show that its readings already follow, because they are worked out again from
+  // its recordings: band, weighting, window, harmonics, units and the like. The panels colour these rows blue.
+  // Views (Spectrum or Waveform, which reading a graph shows) and markers aren't counted: they don't change a reading.
+  appliedChanges(sel, s) {
+    const out = [];
+    const S = s.set[sel], D = this.defaults[sel];
+    if (!S || !D) return out;
+    const keys = {
+      thd: { band: 'band', lo: 'band', hi: 'band', weight: 'weighting', win: 'window', fund: 'fundamental', fundHz: 'fundamental', harm: 'harmonics', thdUnit: 'THD units', units: 'units', dbrRef: 'dBr reference', dbrVal: 'dBr reference', extGain: 'external gain' },
+      fr: { ref: 'reference', smooth: 'smoothing', norm: 'gain shown', delay: 'delay shown' },
+      tvl: { weight: 'weighting' },
+      noise: { band: 'band', lo: 'band', hi: 'band', weight: 'weighting', win: 'window', mains: 'mains', units: 'units', extGain: 'external gain', snrRef: 'SNR reference' },
+      analyzer: { idle: 'generator between runs' }
+    }[sel] || {};
+    const live = (k) => {
+      if (k === 'lo' || k === 'hi') return S.band === 'Custom';
+      if (k === 'fundHz') return S.fund === 'Typed';
+      if (k === 'dbrRef') return S.units === 'dBr';
+      if (k === 'dbrVal') return S.units === 'dBr' && S.dbrRef === 'Typed';
+      if (k === 'weight') return sel === 'tvl' ? S.weight === 'A' : S.weight !== 'User curve';
+      if (k === 'smooth') return S.smooth !== 'None' && S.smooth !== '48';
+      if (k === 'norm') return S.view === 'Gain';
+      if (k === 'delay') return S.view !== 'Gain';
+      return true;
+    };
+    Object.keys(keys).forEach((k) => { if (live(k) && S[k] !== D[k]) out.push({ id: sel + '.' + k, meas: sel, key: k, label: keys[k] }); });
+    return out;
+  }
+
+  // Undo on either note: puts that note's settings back as they were for the run on show.
+  revertChanges(sel, applied) {
     const s = this.state;
     const set = Object.assign({}, s.set);
     let path = false;
-    this.runChanges(sel, s).forEach((c) => {
+    (applied ? this.appliedChanges(sel, s) : this.runChanges(sel, s)).forEach((c) => {
       set[c.meas] = Object.assign({}, set[c.meas]);
       set[c.meas][c.key] = this.defaults[c.meas][c.key];
       if (c.meas === 'path') path = true;
@@ -1243,7 +1277,7 @@ class Component extends DCLogic {
       conn: ['Connection', ['The analyzer this window is using: green when the QA403 answers on USB, amber in demo mode. Click it for the Analyzer page, with the sample rate and the calibration.']],
       mode: ['Bench and Sequence', ['Bench runs the selected measurement over and over, so a change you make at the bench (a trim pot, a tube, a cable) shows up within seconds. Settings act at once.', 'Sequence runs the ticked measurements once each, in order, checks every reading against its limit on both channels, and makes a report. Use it for a repeatable check of a finished device, or to compare one tube against another.']],
       run: ['Run and the output light', ['Run starts the selected measurement in Bench, or the ticked ones in Sequence. The first time in a session, and whenever the wiring or what’s connected changes, the hookup check comes up first.', 'The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once.']],
-      settings: ['Settings', ['The selected measurement’s settings, in panels: generator, input, band and weighting, analysis, display. Every setting has its own (i) for the details, and a line under it saying what the current choice does.', 'Some settings are worked out again from the recording on show the moment you change them: band, weighting, window, harmonics, units and views. Others need a new acquisition (FFT size, averages, levels, ranges, wiring); the amber note at the top names them until you run again.']],
+      settings: ['Settings', ['The selected measurement’s settings, in panels: generator, input, band and weighting, analysis, display. Every setting has its own (i) for the details, and a line under it saying what the current choice does.', 'Some settings are worked out again from the recording on show the moment you change them: band, weighting, window, harmonics, units and views. Others need a new acquisition (FFT size, averages, levels, ranges, wiring). A changed setting is marked blue (Applied) or amber (Next run), and the notes at the top list them, each with an Undo.']],
       readings: ['Readings', ['A tile per reading, a row per channel: L in blue, R in amber. The (i) on each explains it. A reading past its limit turns red, and so does its tile’s border.', 'The menus under THD+N and Noise pick the band and the weighting, the same choices as the Band & weighting panel.']],
       graph: ['The graph', ['Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. Spectrum and Waveform switch views on the level and noise measurements; Gain, Phase and Group delay on the response.']],
       film: ['The film strip', ['Every run is kept with its time, wiring and session. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one tube against another.']],
@@ -1338,7 +1372,10 @@ class Component extends DCLogic {
       stepped: ['Stepped sweeps', ['A stepped sweep plays one steady tone after another and measures each like a single reading: level, gain, phase, THD, THD+N, SNR and harmonics, per channel. A frequency sweep steps the frequency at one level; a level sweep steps the level at one frequency. They are the Audio Precision’s stepped frequency and level sweeps, in their own group in the navigator; Frequency response can be measured stepped too (Method).',
         'Slower than a log sweep, but nothing is inferred: every point is a real measurement. Each step can dwell before it is measured, settle until two readings agree, and pick its own input range; a level sweep can stop before the device clips. The table under the graph lists every step.']],
       settling: ['Settling', ['Measures each step again until two readings in a row agree within the tolerance you pick, up to five tries, and keeps the last. It’s for devices that drift: a tube stage after a big level change, coupling capacitors charging after a frequency change, a transformer at low frequencies, anything still warming up. The Audio Precision calls this settling.', 'None takes one reading per step, the fastest. 0.1 dB suits most tube gear; 0.01 dB is for a device that should be rock steady. A step that never settles is flagged, so a drifting reading can’t pass unnoticed.']],
-      changed: ['Settings for the next run', ['A setting drawn in amber, with Next run beside it, has changed since the run on show and needs a new acquisition: the graph and readings can’t show it yet. The amber note at the top lists them; Undo puts them back. Settings that only change the analysis (band, weighting, window, units) aren’t amber: the readings follow them at once.']],
+      changed: ['Changed settings', ['Every setting you change from the run on show is marked, in one of two colours.',
+        'Amber, with Next run: the change needs a new acquisition (a range, an FFT size, a level, the wiring, the sample rate), so the graph and readings can’t show it until you run again.',
+        'Blue, with Applied: the change is worked out from the recording on show (band, weighting, window, harmonics, units, external gain), so the readings already follow it. Weighting on Level & distortion is one: switch it to A and THD+N changes at once. On a stepped frequency sweep the same setting is amber, because that run kept only its unweighted readings.',
+        'The notes at the top list both kinds, and each Undo puts back only its own. Views (Spectrum or Waveform, which reading a graph shows) and markers aren’t marked: they change what you look at, not the measurement.']],
       st_show: ['Graph shows', ['Which reading the graph draws across the steps. THD+N with THD dashed; level; gain against the generator; and, from now on, phase, SNR and harmonics. The table under the graph has every reading for every step.']],
       st_stop: ['Stop when THD+N exceeds', ['Ends a level sweep at the first step whose THD+N passes the limit, so the device isn’t driven on into hard clipping. Rated power is often quoted at 1 % THD, maximum power at 10 %. Off: the sweep runs to the end.']],
       st_step: ['Step', ['How far apart the levels are, in dB. 2 dB gives a smooth curve; 0.5 dB near the top shows the knee into clipping precisely.']],
@@ -1452,8 +1489,15 @@ class Component extends DCLogic {
     const lr3 = (fn, verdict) => ['L', 'R'].map((c) => { const t = d ? fn(c) : [dash, '', '']; return row(c, c === 'L' ? CL : CR, t[0], t[1], t[2], verdict && !verdict['pass' + c]); });
     const bandOpts = [{ v: '20-20k', label: '20 Hz – 20 kHz' }, { v: '22-22k', label: '22 Hz – 22 kHz' }, { v: '10-24k', label: '10 Hz – 24 kHz' }, { v: 'Custom', label: 'Custom band' }];
     const wOpts = [{ v: 'None', label: 'Unweighted' }, { v: 'A', label: 'A-weighted' }, { v: 'C', label: 'C-weighted' }, { v: 'User curve', label: 'User curve' }];
-    const menus = (meas) => ({ hasFilter: true, filter: s.set[meas].band, filterOptions: bandOpts, onFilter: (e) => this.setVal(meas, 'band', e.target.value), filterLabel: 'Band',
-      hasWeight: true, weight: s.set[meas].weight, weightOptions: wOpts, onWeight: (e) => this.setVal(meas, 'weight', e.target.value), weightLabel: 'Weighting' });
+    const chgIds = new Set(this.runChanges(sel, s).map((c) => c.id)), appIds = new Set(this.appliedChanges(sel, s).map((c) => c.id));
+    const colOf = (id) => (chgIds.has(id) ? 'var(--warn)' : appIds.has(id) ? 'var(--accent)' : null);
+    const menus = (meas) => {
+      const cb = colOf(meas + '.band') || colOf(meas + '.lo') || colOf(meas + '.hi'), cw = colOf(meas + '.weight');
+      return { hasFilter: true, filter: s.set[meas].band, filterOptions: bandOpts, onFilter: (e) => this.setVal(meas, 'band', e.target.value), filterLabel: 'Band',
+        filterBorder: cb || 'var(--line)', filterColor: cb || 'var(--text-2)',
+        hasWeight: true, weight: s.set[meas].weight, weightOptions: wOpts, onWeight: (e) => this.setVal(meas, 'weight', e.target.value), weightLabel: 'Weighting',
+        weightBorder: cw || 'var(--line)', weightColor: cw || 'var(--text-2)' };
+    };
     if (sel === 'thd') {
       const S = s.set.thd;
       const g = {};
@@ -1535,14 +1579,20 @@ class Component extends DCLogic {
     const rate = this.rate();
     const info = (k) => () => this.setState({ topic: k, guide: true });
     // A setting that won't show until the next run (see runChanges) is drawn in the amber of the note above.
+    // Changed rows are drawn in the colour of their note: amber waits for the next run, blue is already in the readings.
     const chg = new Set(this.runChanges(sel, s).map((c) => c.id));
+    const app = new Set(this.appliedChanges(sel, s).map((c) => c.id));
     const isChg = (meas, k) => !!meas && chg.has(meas + '.' + k);
+    const stateOf = (meas, k) => (!meas ? null : chg.has(meas + '.' + k) ? 'run' : app.has(meas + '.' + k) ? 'applied' : null);
     const mk = (base, topic, hint, hc, meas, k) => {
-      const changed = isChg(meas, k);
+      const st = stateOf(meas, k);
+      const col = st === 'run' ? 'var(--warn)' : st === 'applied' ? 'var(--accent)' : null;
       return Object.assign(base, { hasTopic: !!topic, info: topic ? info(topic) : () => {},
         infoLabel: 'About ' + base.label.charAt(0).toLowerCase() + base.label.slice(1), hasHint: !!hint, hint: hint || '', hintColor: hc || 'var(--text-3)',
-        changed: changed, labelColor: changed ? 'var(--warn)' : 'var(--text-2)', labelWeight: changed ? 600 : 400, valueColor: changed ? 'var(--warn)' : 'var(--text)',
-        border: base.bad ? 'var(--danger)' : changed ? 'var(--warn)' : 'var(--line)' });
+        changed: !!st, tagText: st === 'run' ? 'Next run' : 'Applied', tagBg: st === 'run' ? 'var(--warn-weak)' : 'var(--accent-weak)', tagFg: col || 'var(--text-3)',
+        tagTip: st === 'run' ? 'Changed since the run on show: it applies to the next run' : 'Changed since the run on show: the readings already use it',
+        labelColor: col || 'var(--text-2)', labelWeight: st ? 600 : 400, valueColor: col || 'var(--text)',
+        border: base.bad ? 'var(--danger)' : col || 'var(--line)' });
     };
     const opt = (o) => (typeof o === 'string' ? { v: o, label: o, disabled: false } : Object.assign({ disabled: false }, o));
     const row = {
@@ -1931,6 +1981,8 @@ class Component extends DCLogic {
     const thumbs = d ? this.thumbs(d) : null;
     const changes = this.runChanges(sel, s);
     const changeLabels = changes.map((c) => c.label).filter((v, i, a) => a.indexOf(v) === i);
+    const applied = this.appliedChanges(sel, s);
+    const appliedLabels = applied.map((c) => c.label).filter((v, i, a) => a.indexOf(v) === i);
     const verdictOf = (id) => (R ? R[id] : null);
     const status = (m) => {
       if (!isSeq || !s.checked[m.id] || m.later) return null;
@@ -2068,7 +2120,9 @@ class Component extends DCLogic {
       subtitle: subtitles[sel],
       pending: changes.length > 0,
       pendingText: 'Settings changed: ' + changeLabels.join(', ') + (changeLabels.length > 1 || /^(points|averages|tones|tones per octave|channels that play)$/.test(changeLabels[0] || '') ? ' apply' : ' applies') + ' to the next run',
-      revert: () => this.revertChanges(sel), pendingInfo: openTopic('changed'),
+      revert: () => this.revertChanges(sel, false), pendingInfo: openTopic('changed'),
+      hasApplied: applied.length > 0, appliedText: 'Changed, and already in the readings: ' + appliedLabels.join(', '),
+      revertApplied: () => this.revertChanges(sel, true),
       hasRealChip: isMeas && !!d, realChip: isMeas ? 'Real data from your QA403 · 9 Nov ' + (realTimes[sel] || '') : '',
       showLimitToggle: isMeas && !isSeq && (sel === 'fr' || sel === 'tvf' || sel === 'tvl'),
       limitsOn: s.limitsOn, toggleLimits: () => this.setState({ limitsOn: !s.limitsOn }),
@@ -2099,7 +2153,8 @@ class Component extends DCLogic {
         border: t.verdict && (s.limitsOn || isSeq) && !t.verdict.pass ? 'var(--danger)' : 'var(--line)',
         info: openTopic(t.key), infoLabel: 'About ' + t.label,
         hasFilter: !!t.hasFilter, filter: t.filter || '', filterOptions: t.filterOptions || [], onFilter: t.onFilter || (() => {}), filterLabel: t.filterLabel || '',
-        hasWeight: !!t.hasWeight, weight: t.weight || '', weightOptions: t.weightOptions || [], onWeight: t.onWeight || (() => {}), weightLabel: t.weightLabel || '' })),
+        hasWeight: !!t.hasWeight, weight: t.weight || '', weightOptions: t.weightOptions || [], onWeight: t.onWeight || (() => {}), weightLabel: t.weightLabel || '',
+        filterBorder: t.filterBorder || 'var(--line)', filterColor: t.filterColor || 'var(--text-2)', weightBorder: t.weightBorder || 'var(--line)', weightColor: t.weightColor || 'var(--text-2)' })),
       showGraph: isMeas, p: p,
       hasVerdict: !!showVerdict,
       verdictText: vSel ? (vSel.pass ? 'PASS' : 'FAIL') + ' · ' + meta.label + (sel === 'fr' ? s.limits.fr.toFixed(2) : ' ' + this.m(s.limits[sel], 1)) + ' ' + meta.unit + (vSel.pass ? '' : ' · ' + (vSel.passL || vSel.passR ? (vSel.passL ? 'R' : 'L') + ' fails' : 'both fail')) : '',
@@ -2144,7 +2199,7 @@ class Component extends DCLogic {
         ['Navigator: the session (what is connected), the analyzer, the signal path (both channels), the measurements and the stepped sweeps. Tick measurements to put them in the sequence.', 'navigator'],
         ['Bench runs one measurement live; Sequence runs the ticked ones in order, checks limits and makes a report.', 'mode'],
         ['Run, and whether the outputs are playing. It turns red while a signal is on.', 'run'],
-        ['Settings for the selected measurement. Every setting has its own (i), and a line under it saying what the current choice does; amber means it waits for the next run.', 'settings'],
+        ['Settings for the selected measurement. Every setting has its own (i), and a line under it saying what the current choice does. A changed setting turns amber if it waits for the next run, blue if the readings already use it.', 'changed'],
         ['Readings, a row per channel. The (i) explains each one; the menus under THD+N and Noise pick the band and weighting.', 'readings'],
         ['The graph, both channels. Point at it to read values; drag a limit handle. Stepped sweeps add a table of every step.', 'graph'],
         ['Film strip, on the measurement pages: every run, kept. Open one, or overlay an earlier spectrum to compare.', 'film']].map((e, i) => ({ n: String(i + 1), text: e[0], pick: openTopic(e[1]) })),

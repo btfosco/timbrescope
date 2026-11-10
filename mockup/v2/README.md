@@ -1,7 +1,7 @@
 # Mockup v2, 9 Nov 2026: Audio Precision-style layout
 
 The second mockup, published on the same design canvas as v1
-(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794298132-e939), on the page "v2". v1 stays on its own
+(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794298880-6124), on the page "v2". v1 stays on its own
 page, unchanged (`../v1`).
 
 Layout, after the APx500: a navigator on the left (analyzer, signal path, a checklist of measurements); Bench and
@@ -81,3 +81,11 @@ Versions 10 and 11 (owner's review):
   "Next run" tag beside it. The note names them and has Undo, which puts back only those settings. Settings the
   readings follow at once (band, weighting, window, units) stay as they are. The Signal path and Analyzer pages show
   the note too, for wiring and sample-rate changes.
+
+Version 12 (owner's review: changing the weighting wasn't marked): every changed setting is marked, in one of two
+colours. Amber with "Next run" when it needs a new acquisition; blue with "Applied" when it is worked out from the
+recording on show, so the readings already follow it (band, weighting, window, harmonics, units, external gain,
+smoothing, the response's reference). Each colour has its own note at the top with its own Undo, and the band and
+weighting menus on the reading tiles follow the same colours. Weighting is blue on Level & distortion and Noise, amber
+on the stepped frequency sweep (that run kept only unweighted readings). Views and markers aren't marked. The
+response's method (log sweep or stepped) is now a next-run setting.
