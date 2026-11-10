@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QA403 main window</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#0E1014}
+.app{--bg:#0E1014;--chrome:#13161B;--panel:#171A20;--panel-2:#1E222A;--line:#262A33;--line-strong:#363C48;--grid:#1D2129;--grid-major:#2B313C;--text:#E8EAEE;--text-2:#A6ACB8;--text-3:#8B929F;--accent:#4C9AFF;--accent-weak:rgba(76,154,255,0.14);--trace-l:#5AA8FF;--trace-r:#F2A541;--danger:#FF6B5D;--danger-weak:rgba(255,107,93,0.15);--ok:#3EC28F;--warn:#E8B64C;--warn-weak:rgba(232,182,76,0.10);--overlay:rgba(5,7,10,0.62);--shadow:0 12px 40px rgba(0,0,0,0.45);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;color:#E8EAEE}
+.app .light{--bg:#ECEEF2;--chrome:#F7F8FA;--panel:#FFFFFF;--panel-2:#F2F4F7;--line:#DCE0E6;--line-strong:#C3C9D3;--grid:#EDF0F4;--grid-major:#D6DBE3;--text:#12151B;--text-2:#4A5160;--text-3:#5D6574;--accent:#1B64D8;--accent-weak:rgba(27,100,216,0.10);--trace-l:#1B64D8;--trace-r:#C8741C;--danger:#D2392B;--danger-weak:rgba(210,57,43,0.10);--ok:#18935F;--warn:#8F6400;--warn-weak:rgba(143,100,0,0.08);--overlay:rgba(18,21,27,0.38);--shadow:0 12px 40px rgba(18,21,27,0.18)}
+.num{font-variant-numeric:tabular-nums}
+.ico{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ico-fill{fill:currentColor;stroke:none}
+.tr{fill:none;stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.tr-l{stroke:var(--trace-l)}
+.tr-r{stroke:var(--trace-r);opacity:.8}
+.tr-off{display:none}
+.gmin{fill:none;stroke:var(--grid);stroke-width:1;vector-effect:non-scaling-stroke}
+.gmaj{fill:none;stroke:var(--grid-major);stroke-width:1;vector-effect:non-scaling-stroke}
+.cur{fill:none;stroke:var(--text-3);stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+.app button{font:inherit;cursor:pointer}
+.app button:disabled{cursor:not-allowed;opacity:.45}
+.app input,.app select{font:inherit}
+.app button:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@keyframes qa-pulse{0%{opacity:1}50%{opacity:.3}100%{opacity:1}}
+.pulse{animation:qa-pulse 1.2s ease-in-out infinite}
+a{color:#4C9AFF}a:hover{color:#8FC0FF}
+</style>
+</helmet>
+<div class="app" style="min-height: 1080px">
+<div class="{{themeClass}}" style="min-height: 1080px; display: flex; flex-direction: column; background: var(--bg); color: var(--text); position: relative">
+
+<header style="display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--chrome); border-bottom: 1px solid var(--line); flex-wrap: wrap">
+  <div style="display: flex; align-items: center; gap: 10px; margin-right: 6px">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="0" y="0" width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFFFFF; stroke-width: 1.8"></path></svg>
+    <div style="display: flex; flex-direction: column; line-height: 1.15">
+      <span style="font-weight: 600; font-size: 14px; letter-spacing: -0.01em">QA403</span>
+      <span style="font-size: 11px; color: var(--text-3)">Audio analyzer</span>
+    </div>
+  </div>
+  <div style="position: relative">
+    <button type="button" title="The analyzer this window is using" style="display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--panel); color: var(--text)">
+      <span style="width: 8px; height: 8px; border-radius: 4px; background: var(--ok)"></span>
+      <span style="font-size: 12px; font-weight: 500">Connected</span>
+      <span class="num" style="font-size: 12px; color: var(--text-3)">USB · 48 kHz · 1234_ABCD</span>
+    </button>
+    <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">1</span></sc-if>
+  </div>
+  <div style="flex: 1 1 16px"></div>
+  <div role="group" aria-label="Plot view" style="display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line)">
+    <button type="button" aria-pressed="{{viewSpectrum}}" onClick="{{showSpectrum}}" style="height: 26px; padding: 0 12px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: {{segSpectrumBg}}; color: {{segSpectrumFg}}">Spectrum</button>
+    <button type="button" aria-pressed="{{viewWave}}" onClick="{{showWave}}" disabled="{{waveDisabled}}" style="height: 26px; padding: 0 12px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: {{segWaveBg}}; color: {{segWaveFg}}">Waveform</button>
+  </div>
+  <button type="button" aria-pressed="{{explain}}" onClick="{{toggleExplain}}" title="Number the parts of this window and explain them" style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: {{explainBg}}; color: {{explainFg}}; font-size: 12px; font-weight: 500">
+    <svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.4a2.6 2.6 0 0 1 5.1.7c0 1.7-2.6 2.3-2.6 3.9"></path><path d="M12 17.2v.1"></path></svg>Explain
+  </button>
+  <button type="button" aria-pressed="{{guide}}" onClick="{{toggleGuide}}" title="Show or hide the guide for this measurement" style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: {{guideBg}}; color: {{guideFg}}; font-size: 12px; font-weight: 500">
+    <svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 5.5c2.8-1 5.8-1 9 1 3.2-2 6.2-2 9-1v13c-2.8-1-5.8-1-9 1-3.2-2-6.2-2-9-1z"></path><path d="M12 6.5v13"></path></svg>Guide
+  </button>
+  <button type="button" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" title="{{themeLabel}}" style="display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2)">
+    <sc-if value="{{isDark}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"></path></svg></sc-if>
+    <sc-if value="{{isLight}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z"></path></svg></sc-if>
+  </button>
+  <div style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 6px">
+    <span class="num" title="Whether the analyzer's output is playing a tone" style="display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid {{outPillBorder}}; background: {{outPillBg}}; color: {{outPillFg}}; font-size: 12px; font-weight: 500; white-space: nowrap">
+      <span class="{{outDotClass}}" style="width: 8px; height: 8px; border-radius: 4px; background: {{outDotColor}}"></span>{{outPillText}}
+    </span>
+    <button type="button" onClick="{{onRun}}" disabled="{{runDisabled}}" style="display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: {{runBg}}; color: #FFFFFF; font-size: 13px; font-weight: 600">
+      <sc-if value="{{notRunning}}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4L19 12z" class="ico-fill"></path></svg></sc-if>
+      <sc-if value="{{running}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" class="ico-fill"></rect></svg></sc-if>
+      {{runLabel}}
+    </button>
+    <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">2</span></sc-if>
+  </div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; flex: 1 1 auto; align-items: stretch">
+
+<nav aria-label="Measurements" style="flex: 1 1 236px; box-sizing: border-box; background: var(--chrome); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; flex-direction: column; gap: 2px">
+    <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); padding: 0 10px 8px">Measurements</div>
+    <sc-for list="{{measList}}" as="m" hint-placeholder-count="4">
+      <button type="button" onClick="{{m.pick}}" aria-current="{{m.current}}" style="display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: {{m.bg}}; color: var(--text)">
+        <svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="flex: 0 0 18px; margin-top: 1px; color: {{m.iconColor}}"><path d="{{m.icon}}"></path></svg>
+        <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+          <span style="display: flex; align-items: center; gap: 6px; font-weight: 500; color: {{m.fg}}">{{m.title}}<sc-if value="{{m.later}}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--text-3)">Later</span></sc-if></span>
+          <span style="font-size: 12px; color: var(--text-3)">{{m.sub}}</span>
+        </span>
+      </button>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); padding: 0 10px">Analyzer</div>
+    <div style="border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 2px 12px">
+      <sc-for list="{{summary}}" as="r" hint-placeholder-count="5">
+        <div style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid {{r.border}}; font-size: 12px">
+          <span style="color: var(--text-2)">{{r.k}}</span>
+          <span class="num" style="color: {{r.color}}; font-weight: 500">{{r.v}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size: 11.5px; color: var(--text-3); padding: 0 4px">The Atten light on the front panel shows when the attenuator is in.</div>
+  </div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+    <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+      <h1 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.015em">{{title}}</h1>
+      <div class="num" style="font-size: 12px; color: var(--text-2)">{{subtitle}}</div>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap">
+      <sc-if value="{{pending}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--warn-weak); border: 1px solid var(--line); color: var(--warn); font-size: 11.5px; font-weight: 500">Settings changed: they apply to the next run</span></sc-if>
+      <sc-if value="{{hasPlotData}}" hint-placeholder-val="{{ true }}"><span style="display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--text-2); font-size: 11.5px; font-weight: 500"><span style="width: 6px; height: 6px; border-radius: 3px; background: var(--ok)"></span>Real data from your QA403 · 9 Nov 2026</span></sc-if>
+    </div>
+  </div>
+
+  <section aria-label="Readings" style="position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
+    <sc-for list="{{tiles}}" as="t" hint-placeholder-count="5">
+      <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px 13px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0">
+        <div style="display: flex; align-items: center; gap: 6px; min-height: 22px">
+          <span style="font-size: 12px; color: var(--text-2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.label}}</span>
+          <sc-if value="{{t.hasCh}}" hint-placeholder-val="{{ true }}"><span style="font-size: 10px; font-weight: 600; line-height: 14px; padding: 0 5px; border-radius: 4px; color: {{t.chColor}}; border: 1px solid {{t.chColor}}">{{t.ch}}</span></sc-if>
+          <span style="flex: 1 1 auto"></span>
+          <button type="button" onClick="{{t.info}}" aria-label="{{t.infoLabel}}" title="{{t.infoLabel}}" style="flex: 0 0 22px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center">
+            <svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>
+          </button>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 6px">
+          <span class="num" style="font-size: 26px; font-weight: 500; letter-spacing: -0.02em; color: {{t.valueColor}}">{{t.value}}</span>
+          <span style="font-size: 12px; color: var(--text-2)">{{t.unit}}</span>
+        </div>
+        <div class="num" style="font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.sub}}</div>
+      </div>
+    </sc-for>
+    <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">3</span></sc-if>
+  </section>
+
+  <section aria-label="{{plotTitle}}" style="position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 12px">
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+      <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+        <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap"><span style="font-weight: 600">{{plotTitle}}</span><span style="font-size: 12px; color: var(--text-3)">{{plotHint}}</span></div>
+        <div class="num" style="font-size: 12px; color: var(--text-2)">{{plotChip}}</div>
+      </div>
+      <span style="flex: 1 1 auto"></span>
+      <sc-if value="{{showLegend}}" hint-placeholder-val="{{ true }}">
+        <button type="button" aria-pressed="{{showL}}" onClick="{{toggleL}}" title="Show or hide the left input" style="display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line); background: {{legendLBg}}; color: var(--text-2); font-size: 12px"><span style="width: 14px; height: 2px; border-radius: 1px; background: var(--trace-l)"></span>{{legendL}}</button>
+        <button type="button" aria-pressed="{{showR}}" onClick="{{toggleR}}" title="Show or hide the right input" style="display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line); background: {{legendRBg}}; color: var(--text-2); font-size: 12px"><span style="width: 14px; height: 2px; border-radius: 1px; background: var(--trace-r)"></span>{{legendR}}</button>
+      </sc-if>
+      <button type="button" onClick="{{plotInfo}}" aria-label="How to read this plot" title="How to read this plot" style="width: 26px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center">
+        <svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>
+      </button>
+    </div>
+    <div style="position: relative; height: 380px; padding: 12px 8px 26px 48px; box-sizing: border-box">
+      <div onMouseMove="{{onPlotMove}}" onMouseLeave="{{onPlotLeave}}" style="position: relative; width: 100%; height: 100%; cursor: crosshair; border-left: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong)">
+        <svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; overflow: visible">
+          <path d="{{p.gridMinor}}" class="gmin"></path>
+          <path d="{{p.gridMajor}}" class="gmaj"></path>
+          <path d="{{p.dR}}" class="{{clsR}}"></path>
+          <path d="{{p.dL}}" class="{{clsL}}"></path>
+          <path d="{{dCur}}" class="cur"></path>
+        </svg>
+        <sc-for list="{{p.yLabels}}" as="l" hint-placeholder-count="6"><div class="num" style="position: absolute; right: calc(100% + 8px); top: {{l.top}}; transform: translateY(-50%); font-size: 11px; color: var(--text-3); white-space: nowrap">{{l.text}}</div></sc-for>
+        <sc-for list="{{p.xLabels}}" as="l" hint-placeholder-count="8"><div class="num" style="position: absolute; top: calc(100% + 7px); left: {{l.left}}; transform: translateX(-50%); font-size: 11px; color: var(--text-3); white-space: nowrap">{{l.text}}</div></sc-for>
+        <div style="position: absolute; right: calc(100% + 8px); bottom: calc(100% + 2px); font-size: 10.5px; color: var(--text-3)">{{yUnit}}</div>
+        <div style="position: absolute; right: 0; top: calc(100% + 7px); font-size: 10.5px; color: var(--text-3); background: var(--panel); padding-left: 4px">{{xUnit}}</div>
+        <sc-for list="{{markers}}" as="mk" hint-placeholder-count="0"><div style="position: absolute; left: {{mk.left}}; top: {{mk.top}}; transform: {{mk.tf}}; pointer-events: none; font-size: 10.5px; font-weight: 600; color: var(--text-2); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; line-height: 16px; white-space: nowrap">{{mk.name}}</div></sc-for>
+        <sc-if value="{{hasCur}}" hint-placeholder-val="{{ false }}"><div class="num" style="position: absolute; top: 6px; left: {{curLeft}}; transform: translateX(-50%); display: flex; gap: 10px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none"><span style="color: var(--text); font-weight: 500">{{curF}}</span><span style="color: var(--trace-l)">{{curL}}</span><span style="color: var(--trace-r)">{{curR}}</span></div></sc-if>
+        <sc-if value="{{isEmpty}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; padding: 16px">
+            <div style="max-width: 400px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 8px; align-items: center; box-shadow: var(--shadow)">
+              <svg width="28" height="28" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="color: var(--text-3)"><path d="M4 19.5h16"></path><path d="M4 19.5V5"></path><path d="M7 15l3.5-4 3 2.5L19 7"></path></svg>
+              <div style="font-weight: 600">{{emptyTitle}}</div>
+              <div style="font-size: 12.5px; color: var(--text-2)">{{emptyText}}</div>
+              <button type="button" onClick="{{openGuide}}" style="margin-top: 4px; height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500">Show me how</button>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+    <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">4</span></sc-if>
+  </section>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px">
+
+    <section aria-label="Output" style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <span style="font-weight: 600">Output</span>
+        <span style="font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid {{outPillBorder}}; background: {{outPillBg}}; color: {{outPillFg}}">{{outShort}}</span>
+        <span style="flex: 1 1 auto"></span>
+        <button type="button" onClick="{{outputInfo}}" aria-label="About the output" title="About the output" style="width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
+      </div>
+      <sc-if value="{{outputUsed}}" hint-placeholder-val="{{ true }}">
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+          <label style="display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-2)">Frequency
+            <span style="display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2)">
+              <input class="num" type="text" value="{{freq}}" onChange="{{onFreq}}" aria-label="Tone frequency in hertz" style="flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text); font-size: 14px">
+              <span style="color: var(--text-3)">Hz</span>
+            </span>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-2)">Level
+            <span style="display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid {{levelBorder}}; border-radius: 8px; background: var(--panel-2)">
+              <input class="num" type="text" value="{{level}}" onChange="{{onLevel}}" aria-label="Tone level in dBV" style="flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text); font-size: 14px">
+              <span style="color: var(--text-3)">dBV</span>
+            </span>
+          </label>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+          <span style="font-size: 12px; color: var(--text-2)">Plays on</span>
+          <div role="group" aria-label="Output channels" style="display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line)">
+            <sc-for list="{{chans}}" as="c" hint-placeholder-count="3"><button type="button" aria-pressed="{{c.pressed}}" onClick="{{c.pick}}" style="height: 24px; padding: 0 12px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: {{c.bg}}; color: {{c.fg}}">{{c.label}}</button></sc-for>
+          </div>
+          <span style="flex: 1 1 auto"></span>
+          <span class="num" style="font-size: 12px; color: var(--text-3)">{{vrmsText}}</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2)">
+          <svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="color: var(--text-3)"><rect x="5" y="11" width="14" height="9.5" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+          <span class="num">Ceiling 0.0 dBV · {{outRangeText}}</span>
+          <button type="button" onClick="{{ceilingInfo}}" aria-label="About the output ceiling" title="About the output ceiling" style="width: 20px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
+        </div>
+        <sc-if value="{{over}}" hint-placeholder-val="{{ false }}"><div role="alert" style="display: flex; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--danger-weak); color: var(--danger); font-size: 12px"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="flex: 0 0 16px"><path d="M12 3.8l9 15.7H3z"></path><path d="M12 10v4.5"></path><path d="M12 17.4v.1"></path></svg><span>Above the 0 dBV ceiling. Run stays off until the level is lowered or the ceiling is raised on purpose.</span></div></sc-if>
+      </sc-if>
+      <sc-if value="{{outputUnused}}" hint-placeholder-val="{{ false }}"><div style="font-size: 12.5px; color: var(--text-2)">The output stays off for this measurement: it listens to what your device puts out on its own.</div></sc-if>
+    </section>
+
+    <section aria-label="Input" style="position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <span style="font-weight: 600">Input range</span>
+        <span style="font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); background: {{attenBg}}; color: {{attenFg}}">{{attenText}}</span>
+        <span style="flex: 1 1 auto"></span>
+        <button type="button" onClick="{{inputInfo}}" aria-label="About the input range" title="About the input range" style="width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
+      </div>
+      <div role="group" aria-label="Input range in dBV" style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line)">
+        <sc-for list="{{ranges}}" as="r" hint-placeholder-count="8"><button type="button" class="num" aria-pressed="{{r.pressed}}" onClick="{{r.pick}}" title="{{r.title}}" style="height: 26px; padding: 0; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: {{r.bg}}; color: {{r.fg}}">{{r.label}}</button></sc-for>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <button type="button" onClick="{{autoRange}}" style="height: 26px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500">Auto</button>
+        <span style="font-size: 12px; color: {{headroomColor}}">{{headroomText}}</span>
+      </div>
+      <div style="font-size: 12px; color: var(--text-3)">dBV, the largest sine the input takes before clipping. +24 and up switch in the attenuator.</div>
+      <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">5</span></sc-if>
+    </section>
+
+    <section aria-label="Analysis" style="background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <span style="font-weight: 600">Analysis</span>
+        <span style="flex: 1 1 auto"></span>
+        <button type="button" onClick="{{analysisInfo}}" aria-label="About the analysis settings" title="About the analysis settings" style="width: 22px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg></button>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+        <label style="display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-2)">FFT size
+          <select value="{{fft}}" onChange="{{onFft}}" style="height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 13px">
+            <option value="16384">16k</option>
+            <option value="32768">32k</option>
+            <option value="65536">64k</option>
+            <option value="131072">128k</option>
+          </select>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-2)">Window
+          <select value="{{win}}" onChange="{{onWin}}" style="height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 13px">
+            <option value="Hann">Hann</option>
+            <option value="Flat top">Flat top</option>
+            <option value="Rectangle">Rectangle</option>
+          </select>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-2)">Averages
+          <select value="{{avg}}" onChange="{{onAvg}}" style="height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 13px">
+            <option value="1">None</option>
+            <option value="4">4</option>
+            <option value="16">16</option>
+          </select>
+        </label>
+      </div>
+      <div class="num" style="font-size: 12px; color: var(--text-3)">{{binText}}</div>
+      <button type="button" aria-expanded="{{advanced}}" onClick="{{toggleAdvanced}}" style="align-self: flex-start; display: flex; align-items: center; gap: 4px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 500">
+        <svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="transform: {{chevron}}"><path d="M9 6l6 6-6 6"></path></svg>Advanced
+      </button>
+      <sc-if value="{{advanced}}" hint-placeholder-val="{{ false }}">
+        <div class="num" style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-2); padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line)">
+          <div style="display: flex; justify-content: space-between"><span>Measurement band</span><span style="color: var(--text)">20 Hz – 20 kHz</span></div>
+          <div style="display: flex; justify-content: space-between"><span>Tone placed on a bin centre</span><span style="color: var(--text)">On</span></div>
+          <div style="display: flex; justify-content: space-between"><span>Sample rate</span><span style="color: var(--text)">48 kHz (96, 192 available)</span></div>
+        </div>
+      </sc-if>
+    </section>
+  </div>
+</main>
+
+<sc-if value="{{guide}}" hint-placeholder-val="{{ true }}">
+<aside aria-label="Guide" style="flex: 1 1 320px; box-sizing: border-box; background: var(--chrome); border-left: 1px solid var(--line); padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 16px">
+  <div style="display: flex; align-items: center; gap: 8px">
+    <svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="color: var(--accent)"><path d="M3 5.5c2.8-1 5.8-1 9 1 3.2-2 6.2-2 9-1v13c-2.8-1-5.8-1-9 1-3.2-2-6.2-2-9-1z"></path><path d="M12 6.5v13"></path></svg>
+    <span style="font-weight: 600; font-size: 14px">Guide</span>
+    <span style="font-size: 12px; color: var(--text-3)">{{guideFor}}</span>
+    <span style="flex: 1 1 auto"></span>
+    <button type="button" onClick="{{toggleGuide}}" aria-label="Close the guide" title="Close the guide" style="width: 26px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+  </div>
+
+  <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--accent-weak); border: 1px solid var(--line)">
+      <div style="font-weight: 600; font-size: 12.5px">What you're looking at</div>
+      <sc-for list="{{explainItems}}" as="e" hint-placeholder-count="6">
+        <div style="display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--text-2)"><span style="flex: 0 0 18px; height: 18px; border-radius: 9px; background: var(--accent); color: #FFFFFF; font-size: 10.5px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{e.n}}</span><span>{{e.text}}</span></div>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasTopic}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line)">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">About this</div>
+      <div style="font-weight: 600; font-size: 15px">{{topicTitle}}</div>
+      <sc-for list="{{topicParas}}" as="tp" hint-placeholder-count="2"><p style="margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55">{{tp.t}}</p></sc-for>
+      <button type="button" onClick="{{backToGuide}}" style="align-self: flex-start; height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500">Back to the guide</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{noTopic}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">What it measures</div>
+      <p style="margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55">{{guideWhat}}</p>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Hookup</div>
+      <div style="display: flex; align-items: stretch; gap: 4px">
+        <sc-for list="{{hookBoxes}}" as="b" hint-placeholder-count="3">
+          <div style="flex: 1 1 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; text-align: center">
+            <span style="font-size: 9.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em">{{b.kicker}}</span>
+            <span style="font-size: 12px; font-weight: 600; color: {{b.color}}">{{b.name}}</span>
+          </div>
+          <sc-if value="{{b.arrow}}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="display: flex; align-items: center; color: var(--text-3)"><svg width="14" height="14" viewBox="0 0 24 24" class="ico"><path d="M4 12h15M14 7l5 5-5 5"></path></svg></div></sc-if>
+        </sc-for>
+      </div>
+      <div style="font-size: 12px; color: var(--text-3); line-height: 1.5">{{hookNote}}</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Steps</div>
+      <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{steps}}" as="st" hint-placeholder-count="4">
+          <li style="display: flex; gap: 10px; align-items: flex-start">
+            <span style="flex: 0 0 20px; height: 20px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; background: {{st.dotBg}}; color: {{st.dotFg}}; border: 1px solid {{st.dotBorder}}">
+              <sc-if value="{{st.done}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="stroke-width: 2.6"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if>
+              <sc-if value="{{st.notDone}}" hint-placeholder-val="{{ true }}">{{st.num}}</sc-if>
+            </span>
+            <span style="font-size: 12.5px; color: {{st.fg}}; line-height: 1.5">{{st.text}}</span>
+          </li>
+        </sc-for>
+      </ol>
+    </div>
+    <sc-if value="{{hasReading}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3)">Reading the result</div>
+        <ul style="margin: 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 5px">
+          <sc-for list="{{reading}}" as="rd" hint-placeholder-count="3"><li style="font-size: 12.5px; color: var(--text-2); line-height: 1.5">{{rd.t}}</li></sc-for>
+        </ul>
+      </div>
+    </sc-if>
+  </sc-if>
+
+  <div role="note" style="display: flex; gap: 10px; padding: 12px; border-radius: 10px; background: var(--warn-weak); border: 1px solid var(--line)">
+    <svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true" style="flex: 0 0 18px; color: var(--warn)"><path d="M12 3.8l9 15.7H3z"></path><path d="M12 10v4.5"></path><path d="M12 17.4v.1"></path></svg>
+    <div style="font-size: 12px; color: var(--text-2); line-height: 1.5"><span style="font-weight: 600; color: var(--text)">High voltage.</span> Never connect the analyzer to a point above ±50 V. For tube circuits, go through the HVIF jig and do its connect-dead check every time.</div>
+  </div>
+</aside>
+</sc-if>
+
+</div>
+
+<footer style="position: relative; display: flex; align-items: center; gap: 18px; padding: 7px 16px; background: var(--chrome); border-top: 1px solid var(--line); font-size: 12px; color: var(--text-2); flex-wrap: wrap">
+  <span style="display: flex; align-items: center; gap: 6px; color: var(--text)"><span class="{{statusDotClass}}" style="width: 7px; height: 7px; border-radius: 4px; background: {{statusDot}}"></span>{{statusText}}</span>
+  <span class="num">{{lastText}}</span>
+  <span class="num">{{inputText}}</span>
+  <span class="num">{{outputRangeStatus}}</span>
+  <span class="num">48 kHz · 32-bit</span>
+  <span style="flex: 1 1 auto"></span>
+  <span class="num" style="color: var(--text-3)">QA403 1234_ABCD · calibration loaded</span>
+  <sc-if value="{{explain}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; top: -9px; left: 8px; width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg); z-index: 6">6</span></sc-if>
+</footer>
+
+<sc-if value="{{sheet}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--overlay); display: flex; align-items: flex-start; justify-content: center; padding: 96px 16px; z-index: 20">
+  <div role="dialog" aria-modal="true" aria-labelledby="hookup-title" style="width: 100%; max-width: 540px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow); padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; gap: 12px; align-items: flex-start">
+      <span style="flex: 0 0 36px; width: 36px; height: 36px; border-radius: 18px; background: var(--accent-weak); color: var(--accent); display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 2.5v5M15 2.5v5"></path><path d="M6.5 7.5h11v3.5a5.5 5.5 0 0 1-11 0z"></path><path d="M12 16.5v5"></path></svg></span>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h2 id="hookup-title" style="margin: 0; font-size: 16px; font-weight: 600">Before the output turns on</h2>
+        <div class="num" style="font-size: 12.5px; color: var(--text-2); line-height: 1.5">{{sheetLead}}</div>
+      </div>
+    </div>
+    <div style="display: flex; align-items: stretch; gap: 4px">
+      <sc-for list="{{hookBoxes}}" as="b" hint-placeholder-count="3">
+        <div style="flex: 1 1 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; text-align: center">
+          <span style="font-size: 9.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em">{{b.kicker}}</span>
+          <span style="font-size: 12px; font-weight: 600; color: {{b.color}}">{{b.name}}</span>
+        </div>
+        <sc-if value="{{b.arrow}}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="display: flex; align-items: center; color: var(--text-3)"><svg width="14" height="14" viewBox="0 0 24 24" class="ico"><path d="M4 12h15M14 7l5 5-5 5"></path></svg></div></sc-if>
+      </sc-for>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <sc-for list="{{sheetChecks}}" as="c" hint-placeholder-count="4">
+        <div style="display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2)">
+          <input type="checkbox" id="{{c.id}}" checked="{{c.checked}}" onChange="{{c.toggle}}" style="margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent)">
+          <label for="{{c.id}}" style="font-size: 12.5px; color: var(--text); line-height: 1.45; cursor: pointer">{{c.text}}</label>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size: 12px; color: var(--text-3)">The output stops when you press Stop, close the window, or anything goes wrong.</div>
+    <div style="display: flex; justify-content: flex-end; gap: 8px">
+      <button type="button" onClick="{{cancelSheet}}" style="height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 13px; font-weight: 500">Cancel</button>
+      <button type="button" onClick="{{confirmRun}}" disabled="{{confirmDisabled}}" style="height: 32px; padding: 0 16px; border-radius: 8px; border: 0; background: var(--accent); color: #FFFFFF; font-size: 13px; font-weight: 600">Confirm and run</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      meas: 'thd', view: 'spectrum', running: false, confirmed: false, sheet: false,
+      checks: [false, false, false, false], guide: true, topic: null, explain: false, theme: null,
+      showL: true, showR: true, cur: null, freq: '1000', level: '0.0', chan: 'L', range: 6,
+      fft: '131072', win: 'Hann', avg: '1', advanced: false, data: null, dataError: false
+    };
+    this.cache = {};
+  }
+
+  componentDidMount() {
+    fetch('/_blob/7e71c5dbfe938f241f5b29a82efd5844')
+      .then((r) => r.json())
+      .then((d) => { this.cache = {}; this.setState({ data: d }); })
+      .catch(() => this.setState({ dataError: true }));
+  }
+
+  minus(v) { return String(v).replace(/^-/, '−'); }
+
+  fmtHz(f) {
+    if (f >= 10000) return (f / 1000).toFixed(2) + ' kHz';
+    if (f >= 1000) return (f / 1000).toFixed(3) + ' kHz';
+    if (f >= 100) return f.toFixed(1) + ' Hz';
+    return f.toFixed(2) + ' Hz';
+  }
+
+  rangeLabel(r) { return r === 0 ? '0 dBV' : '+' + r + ' dBV'; }
+
+  xFrac(f) { return Math.log(f / 10) / Math.log(24000 / 10); }
+
+  cfg(meas) { return meas === 'noise' ? { top: -100, bot: -180, step: 10 } : { top: 10, bot: -180, step: 20 }; }
+
+  yPct(v, c) { return (c.top - v) / (c.top - c.bot) * 100; }
+
+  specPath(mx, mn, c) {
+    const W = 1000, H = 400, n = mx.length, k = H / (c.top - c.bot);
+    const y = (v) => Math.min(H, Math.max(0, (c.top - v / 10) * k)).toFixed(1);
+    let s = '';
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) * W / n).toFixed(1);
+      s += (i ? 'L' : 'M') + x + ' ' + y(mx[i]) + 'L' + x + ' ' + y(mn[i]);
+    }
+    return s;
+  }
+
+  wavePath(a) {
+    const n = a.length;
+    let s = '';
+    for (let i = 0; i < n; i++) {
+      s += (i ? 'L' : 'M') + (i * 1000 / (n - 1)).toFixed(1) + ' ' + (200 - a[i] / 10).toFixed(1);
+    }
+    return s;
+  }
+
+  plot(meas, view) {
+    const key = meas + '|' + view;
+    if (this.cache[key]) return this.cache[key];
+    const d = this.state.data;
+    let out;
+    if (view === 'waveform') {
+      let gridMinor = '', gridMajor = '';
+      for (let ms = 0; ms <= 10; ms++) {
+        const seg = 'M' + (ms * 100) + ' 0V400';
+        if (ms % 2 === 0) gridMajor += seg; else gridMinor += seg;
+      }
+      [2000, 1000, 0, -1000, -2000].forEach((v) => {
+        const seg = 'M0 ' + (200 - v / 10) + 'H1000';
+        if (v === 0) gridMajor += seg; else gridMinor += seg;
+      });
+      out = {
+        gridMinor: gridMinor, gridMajor: gridMajor,
+        dL: d ? this.wavePath(d.wave.L) : '', dR: d ? this.wavePath(d.wave.R) : '',
+        yLabels: [{ top: '0%', text: '+2' }, { top: '25%', text: '+1' }, { top: '50%', text: '0' }, { top: '75%', text: '−1' }, { top: '100%', text: '−2' }],
+        xLabels: [0, 2, 4, 6, 8, 10].map((ms) => ({ left: (ms * 10) + '%', text: String(ms) })),
+        markers: []
+      };
+    } else {
+      const c = this.cfg(meas);
+      let gridMinor = '', gridMajor = '';
+      const majors = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+      for (let dec = 10; dec <= 10000; dec *= 10) {
+        for (let k = 1; k <= 9; k++) {
+          const f = k * dec;
+          if (f > 24000) continue;
+          const seg = 'M' + (this.xFrac(f) * 1000).toFixed(1) + ' 0V400';
+          if (majors.indexOf(f) >= 0) gridMajor += seg; else gridMinor += seg;
+        }
+      }
+      const yLabels = [];
+      for (let v = Math.floor(c.top / c.step) * c.step; v >= c.bot; v -= c.step) {
+        const pct = this.yPct(v, c);
+        gridMinor += 'M0 ' + (pct * 4).toFixed(1) + 'H1000';
+        yLabels.push({ top: pct.toFixed(2) + '%', text: v === 0 ? '0' : this.minus(v) });
+      }
+      const xLabels = majors.map((f) => ({ left: (this.xFrac(f) * 100).toFixed(2) + '%', text: f >= 1000 ? (f / 1000) + 'k' : String(f) }));
+      const src = d && (meas === 'thd' || meas === 'noise') ? d[meas] : null;
+      const mark = (f, v, name) => ({
+        left: (this.xFrac(f) * 100).toFixed(2) + '%',
+        top: 'calc(' + this.yPct(v, c).toFixed(2) + '% - 22px)',
+        tf: 'translateX(-50%)', name: name
+      });
+      let markers = [];
+      if (src && meas === 'thd') {
+        markers = [
+          { left: 'calc(' + (this.xFrac(1000.122) * 100).toFixed(2) + '% + 8px)', top: 'calc(' + this.yPct(0, c).toFixed(2) + '% - 2px)', tf: 'none', name: 'Tone 1.000 kHz' },
+          mark(2000.244, -137.6, 'H2'), mark(3000.366, -124.3, 'H3'), mark(4000.488, -147.7, 'H4'), mark(5000.610, -133.6, 'H5')
+        ];
+      }
+      if (src && meas === 'noise') {
+        markers = [mark(60, -143.9, '60 Hz'), mark(180, -144.0, '180 Hz'), mark(16341.8, -132.5, '16.3 kHz')];
+      }
+      out = {
+        gridMinor: gridMinor, gridMajor: gridMajor,
+        dL: src ? this.specPath(src.Lmx, src.Lmn, c) : '',
+        dR: src ? this.specPath(src.Rmx, src.Rmn, c) : '',
+        yLabels: yLabels, xLabels: xLabels, markers: markers
+      };
+    }
+    if (d) this.cache[key] = out;
+    return out;
+  }
+
+  cursor(meas, view) {
+    const s = this.state, d = s.data;
+    if (!d || s.cur === null) return null;
+    const frac = Math.min(0.9999, Math.max(0, s.cur));
+    if (view === 'waveform') {
+      const n = d.wave.L.length, i = Math.round(frac * (n - 1));
+      return { x: i * 1000 / (n - 1), f: (i / 48).toFixed(2) + ' ms', L: 'L ' + this.minus((d.wave.L[i] / 1000).toFixed(3)) + ' V', R: 'R ' + this.minus((d.wave.R[i] / 1000).toFixed(3)) + ' V' };
+    }
+    if (meas !== 'thd' && meas !== 'noise') return null;
+    const src = d[meas], n = d.cols, i = Math.floor(frac * n);
+    const f = d.fmin * Math.pow(d.fmax / d.fmin, (i + 0.5) / n);
+    return { x: (i + 0.5) * 1000 / n, f: this.fmtHz(f), L: 'L ' + this.minus((src.Lmx[i] / 10).toFixed(1)) + ' dBV', R: 'R ' + this.minus((src.Rmx[i] / 10).toFixed(1)) + ' dBV' };
+  }
+
+  topics(meas) {
+    return {
+      level: ['Level', [
+        'How big the signal at the input is, as an RMS voltage in dBV. 0 dBV is 1 volt RMS, and every 20 dB is a factor of ten: −20 dBV is 0.1 V, +20 dBV is 10 V.',
+        'It is measured from 20 Hz to 20 kHz, so DC and anything outside the audio band are left out.',
+        'Here the 1 V tone came back through the cable as 999.1 mV: the output and input calibrations agree to about 0.01 dB.']],
+      freq: ['Frequency', [
+        'The frequency of the strongest component in the spectrum, normally the test tone.',
+        'The tone is nudged onto the centre of an FFT bin so that its level reads exactly, which is why it shows 1000.12 Hz rather than 1000.00 Hz.']],
+      thd: ['THD, total harmonic distortion', [
+        'A device that isn’t perfectly linear adds copies of the tone at 2, 3, 4 … times its frequency: harmonics. THD adds up the harmonics up to 20 kHz and compares them with the tone.',
+        'More negative is cleaner. In percent: −40 dB is 1 %, −60 dB is 0.1 %, −80 dB is 0.01 %, −100 dB is 0.001 %.',
+        'This reading is the analyzer measuring itself through a cable, about the cleanest it can show. A device under test will read higher.']],
+      thdn: ['THD+N, distortion plus noise', [
+        'Everything at the input that isn’t the tone — harmonics, hum and hiss — from 20 Hz to 20 kHz, compared with the tone. It is the figure most specifications quote.',
+        'THD+N can’t be lower than THD. When the two are far apart, as here (15 dB), noise dominates, not distortion.']],
+      snr: ['SNR, signal-to-noise ratio', [
+        'How far the tone stands above the noise, with the harmonics left out. Higher is better.',
+        'Measured from 20 Hz to 20 kHz without weighting. For a device under test, quote it at the device’s normal output level.']],
+      noise: ['Noise', [
+        'The RMS of everything at the input with no signal applied, from 20 Hz to 20 kHz.',
+        'On the 0 dBV range with a terminator on the input, this is the analyzer’s own floor: −116.7 dBV, about 1.5 microvolts. A device’s noise needs to be well above this to be measured accurately.']],
+      noisea: ['A-weighted noise', [
+        'The same noise, weighted the way the ear’s sensitivity falls away at low and high frequencies at quiet levels.',
+        'It usually reads a few dB lower than the unweighted figure and tracks how audible the hiss is. Specifications quote either; say which.']],
+      hum: ['Hum', [
+        'Lines at the mains frequency, 60 Hz, and its multiples. In tube equipment a 60 Hz line usually points to magnetic pickup, a ground loop or the heater wiring; a 120 Hz line to ripple from the power supply.',
+        'Here the left input, with the output cable still attached, shows 60 and 180 Hz about 10 dB above its noise. The terminated right input shows nothing that stands out.']],
+      noisel: ['Noise on the left input', [
+        'The left input still has the cable from the output attached. The idle output stage adds its own noise, about 5 dB above the terminated right input, along with the hum lines and a small spur at 16.3 kHz.',
+        'For noise measurements, terminate the input or connect the device under test, not a cable from the output.']],
+      dc: ['DC offset', [
+        'The average voltage at the input. It is removed before analysis, so it doesn’t affect the readings.',
+        'This analyzer’s right input sits at about +9 mV with a terminator. After the input range changes, the offset takes a couple of seconds to settle.']],
+      plot: meas === 'noise' ? ['Reading the noise spectrum', [
+        'Across: frequency on a log scale, so each octave gets the same width. Up: the level in each FFT bin, in dBV.',
+        'With no signal, the spectrum is all noise. Lines standing above the grass are hum or interference, and their frequency says where they come from.',
+        'The amber trace is the terminated right input: the analyzer’s own floor. The blue trace is the left input with the output cable attached.',
+        'Point at the plot to read any frequency.']] : ['Reading the spectrum', [
+        'Across: frequency on a log scale, so each octave gets the same width. Up: the level in each FFT bin, in dBV.',
+        'The tall line is the tone. The small lines at 2, 3, 4 and 5 kHz are its harmonics. The grass along the bottom is noise.',
+        'Each bin is 0.37 Hz wide at 128k points, so the noise in any one bin is tiny: the grass sits around −155 dBV even though the total noise is about −113 dBV.',
+        'Point at the plot to read any frequency.']],
+      wave: ['Reading the waveform', [
+        'The input voltage over 10 milliseconds: ten cycles of the 1 kHz tone, peaking at ±1.41 V, which is 1 V RMS.',
+        'Distortion this low can’t be seen in a waveform. The spectrum shows it.']],
+      output: ['Output', [
+        'The test tone: its frequency, its level in dBV (0 dBV is 1 V RMS) and which outputs play it.',
+        'The output turns on only after you confirm the hookup, and turns off when you press Stop, close the window, or anything goes wrong.',
+        'The analyzer picks its output range for you: the smallest one that fits the level.']],
+      ceiling: ['Output ceiling', [
+        'A limit the level can’t go past until you raise it on purpose: 0 dBV, which is 1 V RMS, unless changed.',
+        'It guards against a slip like typing 20 instead of −20 dBV: 10 V instead of 0.1 V.']],
+      input: ['Input range', [
+        'The largest signal the input takes before it clips, as the RMS of a full-scale sine in dBV. Pick about 6 dB above your signal; lower ranges have a lower noise floor.',
+        'Ranges of +24 dBV and up switch in an attenuator: you’ll hear a click and the Atten light comes on.',
+        'Auto picks the range for you from a quick test measurement.']],
+      analysis: ['Analysis settings', [
+        'FFT size sets the frequency resolution and how long one measurement takes: 128k points at 48 kHz is 2.7 s with 0.37 Hz bins; 32k is 0.7 s with 1.5 Hz bins.',
+        'The window shapes the recording so that a tone doesn’t smear across the spectrum. Hann suits most work; Flat top reads tone levels most accurately.',
+        'Averaging smooths the noise grass but multiplies the time.']],
+      gain: ['Gain at 1 kHz', ['Output level divided by input level at 1 kHz, in dB. A unity-gain stage reads close to 0 dB.']],
+      lowf: ['Low −3 dB point', ['The low frequency where the response has fallen 3 dB below its 1 kHz level: the bottom edge of the device’s bandwidth.']],
+      highf: ['High −3 dB point', ['The high frequency where the response has fallen 3 dB below its 1 kHz level: the top edge of the device’s bandwidth.']],
+      flat: ['Flatness', ['The largest step away from the 1 kHz level anywhere between 20 Hz and 20 kHz.']],
+      match: ['Channel match', ['The difference in gain between the left and right channels at 1 kHz.']],
+      later: ['Distortion vs level', ['Raises the level step by step and plots THD at each step, to show where the device starts to strain and where it clips. Planned for a later version.']]
+    };
+  }
+
+  guides() {
+    const through = [
+      { kicker: 'QA403', name: 'OUT L+', color: 'var(--text)', arrow: true },
+      { kicker: 'Device under test', name: 'In → Out', color: 'var(--text)', arrow: true },
+      { kicker: 'QA403', name: 'IN L+', color: 'var(--trace-l)', arrow: false }];
+    const note = '50 Ω terminators on IN L−, IN R+ and IN R−. To check the analyzer itself, run a cable straight from OUT L+ to IN L+.';
+    return {
+      thd: { what: 'Plays a pure tone through your device and measures what the device adds to it: harmonics (THD) and harmonics plus noise (THD+N).',
+        boxes: through, note: note,
+        steps: ['The analyzer is connected over USB', 'Wire the hookup above', 'Press Run and confirm the hookup', 'Read THD and THD+N; point at the spectrum to read any frequency'],
+        reading: ['More negative THD is cleaner: −60 dB is 0.1 %, −80 dB is 0.01 %.', 'If THD+N is far above THD, noise dominates: try Noise & hum.', 'A loopback cable reads about −120 dB THD, the analyzer’s own limit.'] },
+      noise: { what: 'Measures what your device puts out with no signal: hiss and hum. The output stays off.',
+        boxes: [
+          { kicker: 'Device input', name: 'Terminated', color: 'var(--text)', arrow: true },
+          { kicker: 'Device under test', name: 'Powered', color: 'var(--text)', arrow: true },
+          { kicker: 'QA403', name: 'IN L+', color: 'var(--trace-l)', arrow: false }],
+        note: 'Terminate the device’s input with its usual source impedance, or short it. 50 Ω terminators on the analyzer’s unused inputs.',
+        steps: ['The analyzer is connected over USB', 'Terminate the device input; device output to IN L+', 'Choose the most sensitive input range that doesn’t overload', 'Press Run and read the noise'],
+        reading: ['The difference between the noise and the device’s normal output level is its signal-to-noise ratio.', '60 and 180 Hz lines usually mean pickup or a ground loop; 120 Hz, power-supply ripple.', 'The analyzer’s own floor is about −117 dBV on the 0 dBV range.'] },
+      fr: { what: 'Sweeps a tone through the audio band and plots the device’s gain against frequency.',
+        boxes: through, note: note,
+        steps: ['The analyzer is connected over USB', 'Wire the hookup above', 'Press Run and confirm the hookup', 'Read the −3 dB points and the flatness'],
+        reading: ['The −3 dB points mark the edges of the device’s bandwidth.', 'Flatness is the largest step away from the 1 kHz level between 20 Hz and 20 kHz.'] },
+      sweep: { what: 'Raises the level step by step and plots THD at each step, to show where the device starts to strain and where it clips.',
+        boxes: through, note: note, steps: ['Planned for a later version'], reading: [] }
+    };
+  }
+
+  tilesFor(meas) {
+    if (meas === 'thd') return [
+      { key: 'level', label: 'Level', ch: 'L', value: '−0.008', unit: 'dBV', sub: '999.1 mV RMS' },
+      { key: 'freq', label: 'Frequency', ch: 'L', value: '1000.12', unit: 'Hz', sub: 'Strongest component' },
+      { key: 'thd', label: 'THD', ch: 'L', value: '−122.6', unit: 'dB', sub: '0.000074 %' },
+      { key: 'thdn', label: 'THD+N', ch: 'L', value: '−107.5', unit: 'dB', sub: '0.00042 %' },
+      { key: 'snr', label: 'SNR', ch: 'L', value: '107.7', unit: 'dB', sub: '20 Hz – 20 kHz' }];
+    if (meas === 'noise') return [
+      { key: 'noise', label: 'Noise', ch: 'R', value: '−116.7', unit: 'dBV', sub: '1.5 µV · 20 Hz – 20 kHz' },
+      { key: 'noisea', label: 'Noise, A-weighted', ch: 'R', value: '−118.8', unit: 'dBV', sub: 'Weighted like the ear' },
+      { key: 'hum', label: 'Hum at 60 Hz', ch: 'L', value: '−143.9', unit: 'dBV', sub: '10 dB above the noise' },
+      { key: 'noisel', label: 'Noise', ch: 'L', value: '−111.5', unit: 'dBV', sub: 'Output cable attached' },
+      { key: 'dc', label: 'DC offset', ch: 'R', value: '+9.17', unit: 'mV', sub: 'Removed before analysis' }];
+    if (meas === 'fr') return [
+      { key: 'gain', label: 'Gain at 1 kHz', ch: '', value: '—', unit: 'dB', sub: 'Run to measure' },
+      { key: 'lowf', label: 'Low −3 dB', ch: '', value: '—', unit: 'Hz', sub: 'Run to measure' },
+      { key: 'highf', label: 'High −3 dB', ch: '', value: '—', unit: 'kHz', sub: 'Run to measure' },
+      { key: 'flat', label: 'Flatness', ch: '', value: '—', unit: 'dB', sub: '20 Hz – 20 kHz' },
+      { key: 'match', label: 'Channel match', ch: '', value: '—', unit: 'dB', sub: 'Left vs right' }];
+    return [
+      { key: 'later', label: 'Level at 1 % THD', ch: '', value: '—', unit: 'dBV', sub: 'Coming later' },
+      { key: 'later', label: 'THD at 1 V RMS', ch: '', value: '—', unit: 'dB', sub: 'Coming later' },
+      { key: 'later', label: 'Clipping level', ch: '', value: '—', unit: 'dBV', sub: 'Coming later' }];
+  }
+
+  pickMeas(id) {
+    const ranges = { thd: 6, noise: 0, fr: 6, sweep: 6 };
+    this.setState({ meas: id, topic: null, cur: null, running: false, confirmed: false, view: 'spectrum', range: ranges[id], fft: id === 'noise' ? '32768' : '131072' });
+  }
+
+  onRun() {
+    const s = this.state;
+    if (s.running) { this.setState({ running: false }); return; }
+    if (s.meas === 'noise') { this.setState({ running: true }); return; }
+    if (!s.confirmed) { this.setState({ sheet: true, checks: [false, false, false, false] }); return; }
+    this.setState({ running: true });
+  }
+
+  renderVals() {
+    const s = this.state;
+    const theme = s.theme || this.props.theme || 'dark';
+    const meas = s.meas;
+    const hasPlotData = meas === 'thd' || meas === 'noise';
+    const view = meas === 'thd' && s.view === 'waveform' ? 'waveform' : 'spectrum';
+    const p = this.plot(meas, view);
+    const cur = this.cursor(meas, view);
+    const lvl = parseFloat(s.level);
+    const lvlOk = isFinite(lvl);
+    const over = meas !== 'noise' && lvlOk && lvl > 0;
+    const outputUsed = meas !== 'noise';
+    const outOn = s.running && outputUsed;
+    const fq = parseFloat(s.freq);
+    const freqText = isFinite(fq) && fq > 0 ? this.fmtHz(fq) : '—';
+    const levelText = lvlOk ? this.minus(lvl.toFixed(1)) + ' dBV' : '—';
+    const vrms = lvlOk ? Math.pow(10, lvl / 20) : NaN;
+    const outRange = !lvlOk ? 8 : lvl <= -12 ? -12 : lvl <= -2 ? -2 : lvl <= 8 ? 8 : 18;
+    const outRangeLabel = (outRange > 0 ? '+' : '') + this.minus(outRange) + ' dBV range';
+    const chanOut = s.chan === 'L' ? 'OUT L+' : s.chan === 'R' ? 'OUT R+' : 'OUT L+ and OUT R+';
+    const fftN = parseInt(s.fft, 10);
+    const measured = meas === 'noise' ? { fft: '32768', range: 0 } : { fft: '131072', range: 6 };
+    const pending = hasPlotData && (s.fft !== measured.fft || s.win !== 'Hann' || s.avg !== '1' || s.range !== measured.range ||
+      (meas === 'thd' && (s.freq !== '1000' || !lvlOk || lvl !== 0 || s.chan !== 'L')));
+    const T = this.topics(meas);
+    const G = this.guides()[meas];
+    const info = (key) => () => this.setState({ topic: key, guide: true });
+    const sel = (on) => on ? 'var(--accent-weak)' : 'transparent';
+    const segBg = (on) => on ? 'var(--panel)' : 'transparent';
+    const segFg = (on) => on ? 'var(--text)' : 'var(--text-3)';
+    const atten = s.range >= 24;
+    const head = s.range - (lvlOk ? lvl : 0);
+    let headroomText, headroomColor = 'var(--text-2)';
+    if (meas === 'noise') headroomText = 'No signal applied: the most sensitive range gives the lowest floor.';
+    else if (head < 3) { headroomText = 'Too close to full scale: pick a higher range.'; headroomColor = 'var(--danger)'; }
+    else if (head > 18) headroomText = 'Lots of headroom: a lower range would lower the noise floor.';
+    else headroomText = 'Good: ' + head.toFixed(1) + ' dB of headroom above the tone.';
+    const titles = { thd: 'Level & distortion', noise: 'Noise & hum', fr: 'Frequency response', sweep: 'Distortion vs level' };
+    const subtitles = {
+      thd: '1 kHz tone at 0.0 dBV · loopback OUT L+ → IN L+ · input +6 dBV · Hann · 128k FFT, 0.37 Hz bins',
+      noise: 'No signal · input 0 dBV · IN R+ terminated, IN L+ on the idle output cable · Hann · 32k FFT, 1.46 Hz bins',
+      fr: 'Not measured yet', sweep: 'Planned for a later version' };
+    const plotTitle = view === 'waveform' ? 'Waveform' : meas === 'fr' ? 'Response' : meas === 'sweep' ? 'THD vs level' : 'Spectrum';
+    const plotHint = view === 'waveform' ? 'Volts against time, 10 ms' : 'dBV per bin · log frequency';
+    const plotChip = view === 'waveform' ? 'Ten cycles of the 1 kHz tone, ±1.41 V peak' :
+      meas === 'thd' ? 'Harmonics, dBc: H2 −137.6 · H3 −124.3 · H4 −147.7 · H5 −133.6' :
+      meas === 'noise' ? 'Lines on L, dBV: 60 Hz −143.9 · 180 Hz −144.0 · 16.3 kHz −132.5' : '';
+    const isEmpty = !hasPlotData || (hasPlotData && s.dataError);
+    let emptyTitle = 'No measurement yet', emptyText = 'Connect your device: OUT L+ to its input, its output to IN L+. Then press Run.';
+    if (meas === 'sweep') { emptyTitle = 'Coming later'; emptyText = 'Distortion against level will plot here once the sweep is built.'; }
+    if (meas === 'fr' && s.running) { emptyTitle = 'Sweeping'; emptyText = 'This mockup has no response data yet. In the app, the curve draws here as the sweep runs.'; }
+    if (hasPlotData && s.dataError) { emptyTitle = 'Plot data didn’t load'; emptyText = 'The readings above are still the measured values.'; }
+    const topic = s.topic && T[s.topic] ? T[s.topic] : null;
+    const doneSteps = [true, s.confirmed || meas === 'noise', s.confirmed || (meas === 'noise' && s.running), s.running];
+    const explainItems = [
+      'Analyzer connection: which QA403, how it’s connected, the sample rate.',
+      'Run, and whether the output is playing. It turns red while a tone is on.',
+      'Readings for this measurement. The (i) on each one explains it.',
+      'The plot. Point at it to read a frequency; L and R show or hide each input.',
+      'Input range. Pick about 6 dB above your signal.',
+      'Status: what the analyzer is doing now.'].map((t, i) => ({ n: String(i + 1), text: t }));
+    const checkTexts = [
+      chanOut + ' goes to your device’s input, or straight to IN L+ to check the analyzer itself.',
+      'Your device’s output goes to IN L+.',
+      'Unused inputs have 50 Ω terminators.',
+      'Nothing connected to the analyzer is above ±50 V.'];
+    return {
+      themeClass: theme === 'light' ? 'theme light' : 'theme',
+      isDark: theme !== 'light', isLight: theme === 'light',
+      themeLabel: theme === 'light' ? 'Switch to the dark theme' : 'Switch to the light theme',
+      toggleTheme: () => this.setState({ theme: theme === 'light' ? 'dark' : 'light' }),
+      explain: s.explain,
+      toggleExplain: () => this.setState({ explain: !s.explain, guide: s.explain ? s.guide : true }),
+      explainBg: s.explain ? 'var(--accent-weak)' : 'var(--panel)', explainFg: s.explain ? 'var(--accent)' : 'var(--text-2)',
+      guide: s.guide, toggleGuide: () => this.setState({ guide: !s.guide }),
+      guideBg: s.guide ? 'var(--accent-weak)' : 'var(--panel)', guideFg: s.guide ? 'var(--accent)' : 'var(--text-2)',
+      viewSpectrum: view === 'spectrum', viewWave: view === 'waveform', waveDisabled: meas !== 'thd',
+      showSpectrum: () => this.setState({ view: 'spectrum', cur: null }),
+      showWave: () => this.setState({ view: 'waveform', cur: null }),
+      segSpectrumBg: segBg(view === 'spectrum'), segSpectrumFg: segFg(view === 'spectrum'),
+      segWaveBg: segBg(view === 'waveform'), segWaveFg: segFg(view === 'waveform'),
+      outPillText: outOn ? 'Output on · ' + freqText + ' · ' + levelText : 'Output off',
+      outShort: outOn ? 'On' : 'Off',
+      outPillBg: outOn ? 'var(--danger-weak)' : 'transparent', outPillFg: outOn ? 'var(--danger)' : 'var(--text-3)',
+      outPillBorder: outOn ? 'var(--danger)' : 'var(--line)',
+      outDotColor: outOn ? 'var(--danger)' : 'var(--text-3)', outDotClass: outOn ? 'pulse' : '',
+      running: s.running, notRunning: !s.running,
+      runLabel: s.running ? 'Stop' : 'Run',
+      runBg: s.running ? 'var(--danger)' : 'var(--accent)',
+      runDisabled: !s.running && (over || meas === 'sweep'),
+      onRun: () => this.onRun(),
+      measList: [
+        { id: 'thd', title: 'Level & distortion', sub: 'THD, THD+N and SNR at one tone', icon: 'M2 12c1.7-5.3 3.3-5.3 5 0s3.3 5.3 5 0 3.3-5.3 5 0 3.3 5.3 5 0', later: false },
+        { id: 'noise', title: 'Noise & hum', sub: 'Hiss and hum with no signal', icon: 'M2 13l1.7-2.5 1.7 4 1.7-6 1.7 5 1.7-3.5 1.7 4.5 1.7-5.5 1.7 4 1.7-2.5 1.7 3 1.7-1.5', later: false },
+        { id: 'fr', title: 'Frequency response', sub: 'Gain from 20 Hz to 20 kHz', icon: 'M2 16.5c2.5-6 4.5-7 7-7h6c2.5 0 4.5 1 7 7', later: false },
+        { id: 'sweep', title: 'Distortion vs level', sub: 'Where the device strains and clips', icon: 'M3 20h18M3 20c6 0 10-1 13-5s3-8 5-11', later: true }
+      ].map((m) => ({ ...m, current: m.id === meas, pick: () => this.pickMeas(m.id), bg: sel(m.id === meas),
+        fg: m.id === meas ? 'var(--text)' : 'var(--text-2)', iconColor: m.id === meas ? 'var(--accent)' : 'var(--text-3)' })),
+      summary: [
+        { k: 'Input range', v: this.rangeLabel(s.range) },
+        { k: 'Attenuator', v: atten ? 'In' : 'Out' },
+        { k: 'Output range', v: outputUsed ? outRangeLabel.replace(' range', '') : 'Not used' },
+        { k: 'Sample rate', v: '48 kHz' },
+        { k: 'Calibration', v: 'Loaded from the analyzer' }
+      ].map((r, i, a) => ({ ...r, color: 'var(--text)', border: i === a.length - 1 ? 'transparent' : 'var(--line)' })),
+      title: titles[meas], subtitle: subtitles[meas], hasPlotData: hasPlotData && !s.dataError, pending: pending,
+      tiles: this.tilesFor(meas).map((t) => ({ ...t, hasCh: !!t.ch, chColor: t.ch === 'L' ? 'var(--trace-l)' : 'var(--trace-r)',
+        valueColor: t.value === '—' ? 'var(--text-3)' : 'var(--text)', info: info(t.key),
+        infoLabel: 'About ' + t.label + (t.ch ? ' (' + t.ch + ')' : '') })),
+      plotTitle: plotTitle, plotHint: plotHint, plotChip: plotChip,
+      showLegend: hasPlotData && !s.dataError,
+      showL: s.showL, showR: s.showR,
+      toggleL: () => this.setState({ showL: !s.showL }), toggleR: () => this.setState({ showR: !s.showR }),
+      legendLBg: s.showL ? 'var(--panel-2)' : 'transparent', legendRBg: s.showR ? 'var(--panel-2)' : 'transparent',
+      legendL: meas === 'noise' ? 'IN L · output cable' : 'IN L · loopback',
+      legendR: 'IN R · terminated',
+      plotInfo: info(view === 'waveform' ? 'wave' : 'plot'),
+      onPlotMove: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.setState({ cur: (e.clientX - r.left) / r.width }); },
+      onPlotLeave: () => this.setState({ cur: null }),
+      p: p,
+      clsL: s.showL ? 'tr tr-l' : 'tr tr-l tr-off', clsR: s.showR ? 'tr tr-r' : 'tr tr-r tr-off',
+      dCur: cur ? 'M' + cur.x.toFixed(1) + ' 0V400' : '',
+      markers: p.markers,
+      hasCur: !!cur,
+      curLeft: cur ? Math.min(90, Math.max(10, cur.x / 10)).toFixed(1) + '%' : '0%',
+      curF: cur ? cur.f : '', curL: cur ? cur.L : '', curR: cur ? cur.R : '',
+      yUnit: view === 'waveform' ? 'V' : 'dBV', xUnit: view === 'waveform' ? 'ms' : 'Hz',
+      isEmpty: isEmpty, emptyTitle: emptyTitle, emptyText: emptyText,
+      openGuide: () => this.setState({ guide: true, topic: null }),
+      outputUsed: outputUsed, outputUnused: !outputUsed,
+      freq: s.freq, onFreq: (e) => this.setState({ freq: e.target.value }),
+      level: s.level,
+      onLevel: (e) => { const v = parseFloat(e.target.value); this.setState({ level: e.target.value, running: s.running && !(isFinite(v) && v > 0) }); },
+      levelBorder: over ? 'var(--danger)' : 'var(--line)',
+      vrmsText: lvlOk ? '= ' + (vrms >= 1 ? vrms.toFixed(3) + ' V' : (vrms * 1000).toFixed(1) + ' mV') + ' RMS' : 'Enter a level in dBV',
+      chans: ['L', 'R', 'Both'].map((c) => ({ label: c, pressed: s.chan === c, pick: () => this.setState({ chan: c }), bg: segBg(s.chan === c), fg: segFg(s.chan === c) })),
+      outRangeText: outRangeLabel + ', picked automatically',
+      over: over,
+      outputInfo: info('output'), ceilingInfo: info('ceiling'), inputInfo: info('input'), analysisInfo: info('analysis'),
+      attenText: atten ? 'Attenuator in' : 'Attenuator out',
+      attenBg: atten ? 'var(--warn-weak)' : 'transparent', attenFg: atten ? 'var(--warn)' : 'var(--text-3)',
+      ranges: [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ label: r === 0 ? '0' : '+' + r, pressed: s.range === r,
+        title: this.rangeLabel(r) + (r >= 24 ? ', attenuator in' : ''), pick: () => this.setState({ range: r }),
+        bg: s.range === r ? 'var(--accent)' : 'transparent', fg: s.range === r ? '#FFFFFF' : 'var(--text-2)' })),
+      autoRange: () => this.setState({ range: meas === 'noise' ? 0 : 6 }),
+      headroomText: headroomText, headroomColor: headroomColor,
+      fft: s.fft, onFft: (e) => this.setState({ fft: e.target.value }),
+      win: s.win, onWin: (e) => this.setState({ win: e.target.value }),
+      avg: s.avg, onAvg: (e) => this.setState({ avg: e.target.value }),
+      binText: (48000 / fftN).toFixed(2) + ' Hz bins · ' + (fftN / 48000 * parseInt(s.avg, 10)).toFixed(1) + ' s per measurement',
+      advanced: s.advanced, toggleAdvanced: () => this.setState({ advanced: !s.advanced }),
+      chevron: s.advanced ? 'rotate(90deg)' : 'none',
+      guideFor: titles[meas],
+      hasTopic: !!topic, noTopic: !topic,
+      topicTitle: topic ? topic[0] : '', topicParas: topic ? topic[1].map((t) => ({ t: t })) : [],
+      backToGuide: () => this.setState({ topic: null }),
+      guideWhat: G.what, hookBoxes: G.boxes, hookNote: G.note,
+      steps: G.steps.map((t, i) => {
+        const done = meas !== 'sweep' && !!doneSteps[i];
+        return { text: t, done: done, notDone: !done, num: String(i + 1),
+          dotBg: done ? 'var(--ok)' : 'transparent', dotFg: done ? '#FFFFFF' : 'var(--text-3)',
+          dotBorder: done ? 'var(--ok)' : 'var(--line-strong)', fg: done ? 'var(--text-2)' : 'var(--text)' };
+      }),
+      hasReading: G.reading.length > 0, reading: G.reading.map((t) => ({ t: t })),
+      explainItems: explainItems,
+      statusText: s.running ? (meas === 'noise' ? 'Measuring noise · output off' : 'Measuring · continuous') : 'Ready',
+      statusDot: s.running ? 'var(--accent)' : 'var(--ok)', statusDotClass: s.running ? 'pulse' : '',
+      lastText: meas === 'thd' ? 'Last measurement 2.82 s (128k)' : meas === 'noise' ? 'Last measurement 0.78 s (32k)' : 'No measurement yet',
+      inputText: 'Input ' + this.rangeLabel(s.range) + ' · attenuator ' + (atten ? 'in' : 'out'),
+      outputRangeStatus: outputUsed ? 'Output ' + outRangeLabel : 'Output not used',
+      sheet: s.sheet,
+      sheetLead: 'The analyzer will play ' + freqText + ' at ' + levelText + (lvlOk ? ' (' + (vrms >= 1 ? vrms.toFixed(2) + ' V' : (vrms * 1000).toFixed(0) + ' mV') + ' RMS)' : '') + ' on ' + chanOut + '. Check the hookup first:',
+      sheetChecks: checkTexts.map((t, i) => ({ id: 'hook-check-' + i, text: t, checked: s.checks[i],
+        toggle: () => { const c = s.checks.slice(); c[i] = !c[i]; this.setState({ checks: c }); } })),
+      cancelSheet: () => this.setState({ sheet: false }),
+      confirmRun: () => this.setState({ sheet: false, confirmed: true, running: true }),
+      confirmDisabled: s.checks.indexOf(false) >= 0
+    };
+  }
+}
+</script>
+</body>
+</html>

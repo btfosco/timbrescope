@@ -1,0 +1,22 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-11-10T04:27:39Z"},
+  "title": "Mac QA403 Main Window",
+  "launch": {"view": "focused", "file": "Main.dc.html"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1080, "title": "Main window", "expand": "fill", "is_interactive": true}
+  },
+  "order": ["Main.dc.html"],
+  "notes": {
+    "try": {
+      "x": 1520,
+      "y": 0,
+      "w": 420,
+      "size": "m",
+      "fill": "blue",
+      "text": "A working mockup. Things to try:\n• Run: the hookup check comes first; the output stays off until every box is ticked.\n• The (i) on any reading explains it in the Guide.\n• Explain (top right) numbers each part of the window.\n• Point at the spectrum to read any frequency.\n• Measurements on the left; Spectrum / Waveform at the top; sun / moon for light or dark.\n\nThe spectrum, waveform, readings and noise are real data from your QA403 over USB (9 Nov 2026)."
+    }
+  },
+  "designSystems": []
+}
