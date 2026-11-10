@@ -58,6 +58,7 @@ def main() -> int:
     ap.add_argument("--mode", default="bench", choices=["bench", "sequence"])
     ap.add_argument("--amp", action="store_true", help="a simulated 20 dB amplifier into 8 ohms, levels set in watts out")
     ap.add_argument("--hidden", action="store_true", help="keep the window off screen")
+    ap.add_argument("--topic", default="", help="open this help topic in the guide (for example hb_trouble)")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -105,7 +106,9 @@ def main() -> int:
         try:
             ctl.set_view({"mode": a.mode})
             for theme in a.themes.split(","):
-                window.evaluate_js(f"QA.S.ui.theme = '{theme}'; QA.S.ui.guide = false; QA.saveUi(); QA.graph.invalidate(); QA.render();")
+                guide = "true" if a.topic else "false"
+                window.evaluate_js(f"QA.S.ui.theme = '{theme}'; QA.S.ui.guide = {guide}; QA.S.ui.topic = {repr(a.topic) if a.topic else 'null'}; "
+                                   "QA.saveUi(); QA.graph.invalidate(); QA.render();")
                 for page in a.pages.split(","):
                     if page == "welcome":
                         ctl.close_project()

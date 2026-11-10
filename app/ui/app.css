@@ -227,3 +227,10 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 .welcome .wrow .nav-item small { overflow-wrap: anywhere; }
 .welcome .wfoot { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); margin-top: 16px; padding: 12px 18px 14px; font-size: 12px; }
 .small-btn.danger { color: var(--danger); border-color: var(--danger); }
+/* the handbook: links in the guide, and a topic's table */
+.hb-links { display: flex; flex-direction: column; gap: 4px; }
+.hb-links button { text-align: left; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: var(--accent); font-size: 12.5px; }
+.hb-links button:hover { background: var(--accent-weak); }
+.hb-table { display: flex; flex-direction: column; margin-top: 8px; border-top: 1px solid var(--line); }
+.hb-row { display: grid; grid-template-columns: 1.1fr 1fr 1.1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.35; }
+.hb-row.head { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }

@@ -23,7 +23,10 @@
     const H = QA.S.help, page = QA.page(), parts = [];
     const T = QA.S.ui.topic ? H.topics[QA.S.ui.topic] : null;
     if (T) {
-      parts.push(`<div class="topic"><div style="display: flex; align-items: flex-start; gap: 8px"><span class="tt grow">${esc(T.title)}</span><button type="button" class="info" data-act="topic-close" aria-label="Close" title="Close">✕</button></div>${T.paras.map((p) => `<p>${esc(p)}</p>`).join('')}</div>`);
+      const body = (T.paras || []).map((p) => `<p>${esc(p)}</p>`).join('')
+        + (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
+        + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
+      parts.push(`<div class="topic"><div style="display: flex; align-items: flex-start; gap: 8px"><span class="tt grow">${esc(T.title)}</span><button type="button" class="info" data-act="topic-close" aria-label="Close" title="Close">✕</button></div>${body}</div>`);
     }
     if (QA.S.ui.explain) {
       parts.push(`<div class="explain"><div class="ghead">The parts of this window</div>${H.explain.map((e, i) => `<button type="button" data-topic="${esc(e[1])}"><span class="n">${i + 1}</span><span>${esc(e[0])}</span></button>`).join('')}</div>`);
@@ -35,6 +38,7 @@
       parts.push(`<div class="gsec"><div class="ghead">Steps</div><ol class="steps-list">${G.steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></div>`);
       parts.push(`<div class="gsec"><div class="ghead">Reading it</div>${G.reading.map((s) => `<p>${esc(s)}</p>`).join('')}</div>`);
     }
+    parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['hb_safety', 'Safety with valve gear'], ['hb_amp', 'Testing a valve power amplifier'], ['hb_line', 'Testing a line stage'], ['hb_trouble', 'Troubleshooting from the readings']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);
     parts.push(`<div class="hv"><span>⚠</span><span>Over ±50 V only through the HVIF jig. The outputs never play above 0.0 dBV at the device, and only after the hookup check.</span></div>`);
     return parts.join('');
   };
