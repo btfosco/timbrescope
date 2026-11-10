@@ -126,15 +126,15 @@ def test_a_report_names_the_analyzer_that_made_each_run():
 
 def test_a_session_from_a_newer_app_is_refused_not_misread(tmp_path):
     store = Store(tmp_path)
-    s = store.new_session({"name": "x"}, ST.defaults())
-    data = json.loads((s.path / "session.json").read_text())
+    s = store.new_project("x", ST.defaults())
+    data = json.loads((s.path / "project.json").read_text())
     data["version"] = 99
-    (s.path / "session.json").write_text(json.dumps(data))
+    (s.path / "project.json").write_text(json.dumps(data))
     with pytest.raises(SessionUnreadable):
-        store.open_session(s.path.name)
+        store.open_project(s.path)
     (tmp_path / "broken").mkdir()
     (tmp_path / "broken" / "session.json").write_text("{not json")
-    listed = {x["id"]: x for x in store.list_sessions()}
+    listed = {x["id"]: x for x in store.list_projects()}
     assert "newer" in listed[s.path.name]["error"] and "unreadable" in listed["broken"]["error"]
 
 

@@ -112,6 +112,20 @@ class Handler(BaseHTTPRequestHandler):
         return origin is None or origin == "null" or origin in (f"http://127.0.0.1:{self.app.port}", f"http://localhost:{self.app.port}")
 
     def _dispatch(self, method: str) -> None:
+        trace = self.app.request_trace
+        if trace is None:
+            return self._dispatch1(method)
+        key = (threading.get_ident(), time.monotonic())
+        trace["inflight"][key] = (time.strftime("%H:%M:%S"), method, self.path.split("?")[0])
+        try:
+            return self._dispatch1(method)
+        finally:
+            started = trace["inflight"].pop(key, None)
+            if started:
+                trace["done"].append(started + (round(time.monotonic() - key[1], 2),))
+                del trace["done"][:-40]
+
+    def _dispatch1(self, method: str) -> None:
         try:
             self._raw_body = b""
             self._read_body()
@@ -321,7 +335,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(404, "nothing_on_show", f"No {ST.TITLES[m]} run on show yet.")
         self._png(m, res["results"])
 
-    @route("GET", r"/api/v1/runs", "The session's runs (the film strip).")
+    @route("GET", r"/api/v1/runs", "The open project's runs (the film strip).")
     def get_runs(self):
         self._json(200, {"runs": self.ctl.runs()})
 
@@ -355,28 +369,65 @@ class Handler(BaseHTTPRequestHandler):
         with self.ctl.lock:
             self._json(200, dict(self.ctl.view))
 
-    @route("PUT", r"/api/v1/view", "Show a page in the window: {page?: thd|fr|noise|tvf|tvl|session|analyzer|signal, mode?: bench|sequence}.")
+    @route("PUT", r"/api/v1/view", "Show a page in the window: {page?: thd|fr|noise|tvf|tvl|project|analyzer|signal, mode?: bench|sequence}.")
     def put_view(self):
         self._json(200, self.ctl.set_view(self._body()))
 
-    @route("GET", r"/api/v1/session", "The session in use.")
-    def get_session(self):
+    @route("GET", r"/api/v1/project", "The open project ({id, name, path, created, fields, runs}), or null on the welcome screen.")
+    def get_project(self):
         with self.ctl.lock:
-            self._json(200, self.ctl.session_info())
+            self._json(200, {"project": self.ctl.project_info()})
 
-    @route("GET", r"/api/v1/sessions", "Every saved session.")
-    def get_sessions(self):
-        self._json(200, {"sessions": self.ctl.sessions()})
+    @route("PATCH", r"/api/v1/project", "Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}.")
+    def patch_project(self):
+        self.ctl._need_project("edit it")
+        self.ctl.patch_settings({"session": self._body()})
+        with self.ctl.lock:
+            self._json(200, {"project": self.ctl.project_info()})
 
-    @route("POST", r"/api/v1/sessions", "Start a new session: {fields?: {name, dut, device, ...}}.")
-    def post_sessions(self):
-        self._json(200, self.ctl.new_session(self._body().get("fields")))
+    @route("GET", r"/api/v1/projects", "The projects folder's projects, the recent list and the preferences.")
+    def get_projects(self):
+        self._json(200, self.ctl.projects())
 
-    @route("POST", r"/api/v1/sessions/([A-Za-z0-9_.\-]+)/open", "Open a saved session.")
-    def post_session_open(self, sid):
-        self._json(200, self.ctl.open_session(sid))
+    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in}.")
+    def post_projects(self):
+        b = self._body()
+        self._json(200, {"project": self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"),
+                                                         b.get("folder"))})
 
-    @route("GET", r"/api/v1/log", "The session's event log: ?after=N.")
+    @route("POST", r"/api/v1/projects/open", "Open a project: {path}.")
+    def post_project_open(self):
+        self._json(200, {"project": self.ctl.open_project(str(self._body().get("path", "")))})
+
+    @route("POST", r"/api/v1/project/save-as", "Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}.")
+    def post_project_save_as(self):
+        b = self._body()
+        self._json(200, {"project": self.ctl.save_project_as(b.get("name", ""), b.get("location"),
+                                                               bool(b.get("includeRuns", True)), b.get("folder"))})
+
+    @route("POST", r"/api/v1/project/close", "Close the open project (back to the welcome screen).")
+    def post_project_close(self):
+        self._json(200, self.ctl.close_project())
+
+    @route("DELETE", r"/api/v1/project", "Delete the open project's folder and everything in it: {confirm: its name}.")
+    def delete_project(self):
+        self._json(200, self.ctl.delete_project(str(self._body().get("confirm", ""))))
+
+    @route("DELETE", r"/api/v1/projects/recent", "Take a project off the recent list (nothing on disk is touched): {path}.")
+    def delete_recent(self):
+        self._json(200, self.ctl.forget_recent(str(self._body().get("path", ""))))
+
+    @route("PATCH", r"/api/v1/prefs", "App preferences: {openLastAtStart?: bool}.")
+    def patch_prefs(self):
+        self._json(200, self.ctl.set_prefs(self._body()))
+
+    @route("POST", r"/api/v1/dialog", "Ask the person at the window to choose a folder: {start?} -> {path} (null if cancelled). Window only.")
+    def post_dialog(self):
+        if self.app.dialog is None:
+            raise ApiError(409, "no_window", "There is no window to show a dialog in (the app is headless): give the path.")
+        self._json(200, {"path": self.app.dialog(str(self._body().get("start") or ""))})
+
+    @route("GET", r"/api/v1/log", "The open project's event log (the app's own on the welcome screen): ?after=N.")
     def get_log(self):
         self._json(200, {"log": self.ctl.log(self._int("after", 0))})
 
@@ -389,18 +440,25 @@ class Handler(BaseHTTPRequestHandler):
     @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the data directory).")
     def get_file(self):
         p = Path(self.query.get("path", "")).resolve()
-        root = self.ctl.store.root.resolve()
-        if root not in p.parents or not p.is_file():
-            raise ApiError(404, "no_such_file", "No such file in the data directory.")
+        if not self._allowed(p) or not p.is_file():
+            raise ApiError(404, "no_such_file", "No such file in the projects folder or the open project.")
         ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
         self._send(200, p.read_bytes(), ctype, {"Content-Disposition": f'attachment; filename="{p.name}"'})
+
+    def _allowed(self, p: Path) -> bool:
+        """A path the API may hand out or show: inside the projects folder, or the open project's own folder."""
+        if not p.exists():
+            return False
+        roots = [self.ctl.store.root.resolve()]
+        if self.ctl.session is not None:
+            roots.append(self.ctl.session.path.resolve())
+        return any(r == p or r in p.parents for r in roots)
 
     @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the data directory).")
     def post_reveal(self):
         p = Path(str(self._body().get("path", ""))).resolve()
-        root = self.ctl.store.root.resolve()
-        if root not in p.parents or not p.exists():
-            raise ApiError(404, "no_such_file", "No such file in the data directory.")
+        if not self._allowed(p):
+            raise ApiError(404, "no_such_file", "No such file in the projects folder or the open project.")
         if sys.platform != "darwin":
             raise ApiError(501, "not_supported", "Showing files works on macOS only.")
         subprocess.Popen(["open", "-R", str(p)])
@@ -452,11 +510,17 @@ class AppServer:
         self.selftest_event = threading.Event()
         self.quit_event = threading.Event()
         self.on_quit: Optional[Callable[[], None]] = None
+        self.dialog: Optional[Callable[[str], Optional[str]]] = None      # a folder chooser, when there is a window
+        self.selftest_trace: Optional[list] = None   # in a self-test: (time, beat, step, steps done) per progress post
+        self.request_trace: Optional[dict] = None    # in a self-test: requests in flight and the last ones done
 
     def selftest_done(self, report: dict) -> None:
         final = report.get("done", True)
         if not final and self.selftest is not None and self.selftest.get("done", True):
             return                                  # a progress report that arrived after the final one
+        if self.selftest_trace is not None and not final:
+            self.selftest_trace.append((time.strftime("%H:%M:%S"), report.get("beat"), report.get("current"),
+                                        len(report.get("steps") or []), report.get("peek")))
         self.selftest = report
         if final:
             self.selftest_event.set()

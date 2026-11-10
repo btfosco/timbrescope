@@ -33,8 +33,12 @@
     QA.S.server = st;
     rev = st.rev;
     const page = st.view.page;
-    if (prev && (prev.view.page !== page || prev.session.id !== st.session.id)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
-    if (prev && prev.session.id !== st.session.id) { QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.sessions = null; }
+    const pid = (x) => (x && x.project ? x.project.path : null);
+    const switched = prev && pid(prev) !== pid(st);
+    if (prev && (prev.view.page !== page || switched)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
+    if (switched) { QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; }
+    if (!prev || switched || !QA.S.projects || JSON.stringify(prev.recent) !== JSON.stringify(st.recent)) fetchProjects();
+    if (!st.project) { QA.render(); return; }                     // the welcome screen: nothing else to fetch
     syncResults(page);
     syncOverlays(page);
     if (st.live && st.live.measurement && st.live.seq > QA.S.liveSeq) fetchLive();
@@ -42,7 +46,7 @@
     if (st.live && QA.S.live && QA.S.live.measurement !== st.live.measurement) { QA.S.live = null; QA.S.liveSeq = 0; }
     if (page === 'analyzer' && st.analyzer.connected && !QA.S.cal) fetchCal();
     if (!st.analyzer.connected) QA.S.cal = null;
-    if (page === 'session') { fetchLog(); if (!QA.S.sessions || (prev && prev.session.runs !== st.session.runs)) fetchSessions(); }
+    if (page === 'session') fetchLog();
     QA.render();
   }
 
@@ -52,7 +56,7 @@
     const sch = QA.S.schema && QA.S.schema.groups[page];
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
-    return JSON.stringify([st.session.id, st.current[page], g, st.settings.limits, st.settings.session.dut]);
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.session.dut]);
   };
   async function syncResults(page) {
     if (!QA.isMeas(page)) return;
@@ -117,8 +121,8 @@
     logBusy = false;
     QA.render();
   }
-  async function fetchSessions() {
-    try { QA.S.sessions = (await QA.get('/api/v1/sessions')).sessions; } catch (e) { QA.report('sessions', e); }
+  async function fetchProjects() {
+    try { QA.S.projects = await QA.get('/api/v1/projects'); } catch (e) { QA.report('projects', e); }
     QA.render();
   }
 
@@ -129,8 +133,21 @@
     const app = $('app');
     if (app.className !== QA.S.ui.theme) { app.className = QA.S.ui.theme; QA.graph.invalidate(); }
     if (!st) return;
+    QA.S.renders = (QA.S.renders || 0) + 1;
     const page = QA.page(), isMeas = QA.isMeas(page), mode = QA.mode();
     QA.setHTML($('bar'), QA.pages.bar());
+    const welcome = !st.project;
+    show('welcome', welcome);
+    ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
+    if (welcome) {                                                 // no project open: the welcome screen and the footer
+      QA.setHTML($('welcome'), QA.pages.welcome());
+      ['sequence', 'tiles', 'graph', 'steps', 'film', 'guide', 'sheet'].forEach((id) => show(id, false));
+      QA.setHTML($('foot'), QA.pages.foot());
+      const tw = QA.S.ui.toast;
+      if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
+      document.title = 'QA403 · Projects';
+      return;
+    }
     QA.setHTML($('nav'), QA.pages.nav());
     QA.setHTML($('titlebar'), QA.pages.titlebar());
     QA.setHTML($('banners'), (QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '') + QA.pages.banners());
@@ -148,14 +165,14 @@
     if (show('sheet', !!QA.S.ui.sheet) && QA.S.ui.sheet) QA.setHTML($('sheet'), QA.pages.sheet());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
-    document.title = 'QA403 · ' + (QA.titles[page] || '');
+    document.title = 'QA403 · ' + st.project.name + ' · ' + (QA.titles[page] || '');
   }
 
   // -- actions -----------------------------------------------------------------------------------------------------------------
   const call = async (fn) => { try { return await fn(); } catch (e) { QA.fail(e); return null; } };
   async function setView(v) {
     const r = await call(() => QA.put('/api/v1/view', v));
-    if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') { fetchLog(); fetchSessions(); } if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
+    if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
   QA.on('mode', (t) => setView({ mode: t.dataset.mode }));
@@ -247,8 +264,51 @@
   QA.on('theme', () => { QA.S.ui.theme = QA.S.ui.theme === 'dark' ? 'light' : 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
   QA.on('topic-close', () => { QA.S.ui.topic = null; QA.render(); });
   QA.on('dismiss', () => { QA.S.ui.dismissed = QA.S.server.error; QA.render(); });
-  QA.on('session-new', async () => { const r = await call(() => QA.post('/api/v1/sessions', {})); if (r) { QA.toast('New session: ' + r.fields.name + '.'); fetchSessions(); } });
-  QA.on('session-open', async (t) => { const r = await call(() => QA.post('/api/v1/sessions/' + t.dataset.id + '/open', {})); if (r) QA.toast('Opened ' + r.fields.name + '.'); });
+  // -- projects
+  QA.on('project-new', async () => {
+    const name = (QA.S.ui.wName || '').trim();
+    if (!name) { QA.toast('Give the project a name first.'); if ($('wName')) $('wName').focus(); return; }
+    const body = { name };
+    if (QA.S.ui.wFolder) body.folder = QA.S.ui.wFolder;
+    const r = await call(() => QA.post('/api/v1/projects', body));
+    if (r) { QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.toast('Made ' + r.project.name + '.'); }
+  });
+  QA.on('project-open', async (t) => { const r = await call(() => QA.post('/api/v1/projects/open', { path: t.dataset.path })); if (r) QA.toast('Opened ' + r.project.name + '.'); });
+  QA.on('project-open-other', async () => {
+    const d = await call(() => QA.post('/api/v1/dialog', { start: QA.S.server.app.dataDir }));
+    if (!d || !d.path) return;
+    const r = await call(() => QA.post('/api/v1/projects/open', { path: d.path }));
+    if (r) QA.toast('Opened ' + r.project.name + '.');
+  });
+  QA.on('project-browse', async (t) => {
+    const key = t.dataset.key;
+    const d = await call(() => QA.post('/api/v1/dialog', { start: QA.S.ui[key] || QA.S.server.app.dataDir }));
+    if (d && d.path) { QA.S.ui[key] = d.path; QA.render(); }
+  });
+  QA.on('recent-forget', async (t) => { await call(() => QA.del('/api/v1/projects/recent', { path: t.dataset.path })); fetchProjects(); });
+  QA.on('project-saveas', async () => {
+    const st = QA.S.server, ui = QA.S.ui;
+    const name = (ui.sName !== undefined ? ui.sName : st.project.name + ' copy').trim();
+    const body = { name, includeRuns: ui.sRuns !== false };
+    if (ui.sFolder) body.folder = ui.sFolder;
+    const r = await call(() => QA.post('/api/v1/project/save-as', body));
+    if (r) { ui.sName = undefined; QA.toast('Now in the copy: ' + r.project.name + '.'); }
+  });
+  QA.on('project-close', async () => { await call(() => QA.post('/api/v1/project/close', {})); });
+  QA.on('project-delete', async () => {
+    const p = QA.S.server.project;
+    if (!p) return;
+    if (QA.S.ui.delArm !== p.path) {
+      QA.S.ui.delArm = p.path;
+      QA.render();
+      setTimeout(() => { if (QA.S.ui.delArm === p.path) { QA.S.ui.delArm = null; QA.render(); } }, 6000);
+      return;
+    }
+    QA.S.ui.delArm = null;
+    const r = await call(() => QA.del('/api/v1/project', { confirm: p.name }));
+    if (r) QA.toast('Deleted ' + p.name + '.');
+  });
+  QA.on('pref-open-last', async (t) => { await call(() => QA.patch('/api/v1/prefs', { openLastAtStart: t.dataset.v === 'true' })); fetchProjects(); });
   QA.on('limit-handle', () => {});
   QA.openTopic = (k) => { QA.S.ui.topic = k; QA.render(); const g = $('guide'); if (g) g.scrollTop = 0; };
 
@@ -267,8 +327,13 @@
       QA.set(g, k, t.dataset.v);
     }
   });
+  document.addEventListener('input', (e) => {             // fields that belong to the window, not to the settings
+    const t = e.target;
+    if (t.dataset && t.dataset.ui) { QA.S.ui[t.dataset.ui] = t.value; QA.render(); }
+  });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;
     const [g, k] = t.dataset.set.split('.');
     QA.set(g, k, t.type === 'checkbox' ? t.checked : t.value);

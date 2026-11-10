@@ -6,7 +6,7 @@ each measurement to someone who is new to it.
 
 **Status:** the app works end to end on the QA403: every measurement of the design mockup (Level & distortion,
 Frequency response as a log sweep or stepped, Noise & hum, stepped frequency and level sweeps), Bench live mode,
-Sequence with limits and a PDF/CSV report, sessions on disk, and a documented local HTTP API that drives all of it
+Sequence with limits and a PDF/CSV report, projects on disk, and a documented local HTTP API that drives all of it
 ([docs/api.md](docs/api.md)). On a balanced stereo loopback (10 Nov 2026, `captures/2026-11-10_app_api_hw`) it reads
 THD+N −107.5 / −107.4 dB at 1 kHz 0 dBV, level within 0.011 dB, flatness −0.004 / +0.015 dB from 20 Hz to 20 kHz, the
 analyzer's own noise −112.1 / −112.3 dBV: the same as the driver's scripts of 9 Nov, which agreed with QuantAsylum's
@@ -17,7 +17,7 @@ application (level within 0.011 dB, THD+N within 0.1 dB). The plan and progress 
 | Part | What it is |
 |---|---|
 | `qa403/` | Python package: the USB driver (registers, calibration, single and continuous streaming, live sessions for Bench mode), the safety layer (output ceiling, hookup confirmation, resting state) and the measurement engine (RMS, THD, THD+N, SNR, frequency response, stepped frequency and level sweeps; all of QuantAsylum's windows, A and C weighting, power and synchronous averaging), checked against QuantAsylum's application |
-| `app/` | the Mac app: one controller (settings, sessions, runs, jobs, live mode, the hookup check) behind a token-protected local HTTP API; the window (pywebview, `app/ui/`) is a client of that API like any script; matplotlib PNGs and PDF reports |
+| `app/` | the Mac app: one controller (settings, projects, runs, jobs, live mode, the hookup check) behind a token-protected local HTTP API; the window (pywebview, `app/ui/`) is a client of that API like any script; matplotlib PNGs and PDF reports |
 | `docs/api.md` | how to drive the app from a script or Claude Code; `docs/api-reference.md` lists every endpoint and setting (generated) |
 | `scripts/` | `app_api_check.py` (every measurement through the API on a loopback, with a summary), `app_snapshots.py` (pictures of the window), `gen_api_reference.py`, and the hardware checks of the driver |
 | `mockup/` | clickable design mockup of the main window |
@@ -58,9 +58,25 @@ Then:
     .venv/bin/python -m app               # the window, on the QA403 (outputs off until Run and the hookup check)
     .venv/bin/python -m app --demo        # on a simulated QA403: no hardware
     .venv/bin/python -m app --headless    # no window: the API only, for scripts and Claude Code
+    .venv/bin/python scripts/make_app.py  # QA403.app in ~/Applications: double-click to open the window
 
-Sessions are kept in `~/Documents/QA403` (one folder each, with every run's settings, results and raw recordings, so
-any analysis setting can be applied again later); reports go in the session's `reports/` folder.
+**QA403.app** is a small launcher for this checkout: it runs `python -m app` with the `.venv`, so it always has the
+latest code and needs no rebuild after a change, but moving the folder breaks it until `make_app.py` is run again.
+With no Terminal, what the app prints goes to `~/.mac-qa403/app.log`, and a failed start shows an alert. It isn't
+signed, which is fine on the Mac it was built on; another Mac would need a notarized build.
+
+**Projects.** The window opens on a welcome screen: the projects opened lately, the ones in the projects folder, and a
+new one (it can open the last project instead: the "At start" choice). A project is a folder, `Name.qa403`, by
+default in `~/Documents/QA403`, holding everything about one device: its settings and limits, what's connected, every
+run's settings, results and raw recordings (so any analysis setting can be applied again later), its reports and its
+log. Everything is written as it happens; "Save a copy" makes another project, with or without the runs (a template).
+The analyzer connects without a project, but measuring needs one.
+
+**On a Mac.** The QA403 is a USB device that this app drives directly through libusb, not an audio device: nothing goes
+through Core Audio, so the things a sound-card analyzer has to watch for on macOS (Core Audio resampling a card that
+isn't set to the measuring rate; the microphone permission, whose silent denial hands an app digital silence) don't
+apply here. No driver, kext or entitlement is needed: macOS leaves the QA403 to whoever opens it (one program at a
+time, so not while QuantAsylum's application or a Parallels VM has it).
 
 **Driving it from a script or Claude Code.** Each start writes the address and a fresh token to
 `~/.mac-qa403/api.json`. `python -m app.client` is a command line for every endpoint (`status`, `set thd.level=-6`,
@@ -69,7 +85,7 @@ A tone plays only after the hookup is confirmed, and a script confirms it only a
 how it is wired. See [docs/api.md](docs/api.md).
 
 **Self-tests.** `python -m pytest -q` (no hardware). `python -m app --smoke` opens the window hidden in demo mode and
-lets it click through every page and measurement by itself (about four minutes; exits 0 when all pass);
+lets it click through every page and measurement by itself (about a minute and a half; exits 0 when all pass);
 `--smoke-hw` does the same on the QA403 with the outputs off. `scripts/app_api_check.py --by "who confirmed the
 hookup" --out captures/...` runs everything through the API on a loopback and writes a summary to compare.
 

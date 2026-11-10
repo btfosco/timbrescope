@@ -9,7 +9,16 @@
   const mode = new URLSearchParams(location.search).get('selftest');
   if (!mode) return;
   const steps = [];
+  let current = 'starting', beats = 0;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A heartbeat, so a stall can be told apart: beats that stop mean the page stopped running; beats that go on mean a
+  // step is waiting on something.
+  setInterval(() => {
+    beats += 1;
+    const peek = { page: QA.page(), panels: document.querySelectorAll('#panels .panel').length, renders: QA.S.renders || 0,
+                   welcome: !!(QA.S.server && !QA.S.server.project), errors: QA.errors.slice(-3) };
+    QA.post('/api/v1/selftest', { mode, done: false, ok: null, steps, beat: beats, current, peek, visibility: document.visibilityState }).catch(() => null);
+  }, 1000);
   const frame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(f); setTimeout(f, 90); });
   const progress = () => QA.post('/api/v1/selftest', { mode, done: false, ok: null, steps, errors: QA.errors.slice(0, 50), visibility: document.visibilityState }).catch(() => null);
   const $ = (sel) => document.querySelector(sel);
@@ -25,6 +34,7 @@
     }
   }
   async function step(name, fn) {
+    current = name;
     const t0 = Date.now();
     const before = QA.errors.length;
     try {
@@ -71,13 +81,46 @@
     return r;
   };
 
+  // The app starts on the welcome screen: make a project there, as a person would.
+  async function makeProject(name) {
+    await step('a new project from the welcome screen', async () => {
+      await until('the welcome screen', () => $('#welcome .welcome') && !QA.S.server.project);
+      await type('#wName', name);
+      QA.S.ui.wName = name;
+      await click('[data-act="project-new"]');
+      await until('the project', () => QA.S.server.project && QA.S.server.project.name === name);
+      await until('the navigator', () => $('#nav .nav-item'));
+      return QA.S.server.project.path.split('/').pop();
+    });
+  }
+
   async function pages() {
     for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl']) {
       await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
     }
   }
 
+  async function projectRoundTrip() {
+    await step('save a copy, close, open again from the recent list', async () => {
+      const first = QA.S.server.project;
+      await nav('session');
+      await type('#sName', first.name + ' template');
+      QA.S.ui.sName = first.name + ' template';
+      const box = $('[data-ui-check="sRuns"]');
+      if (box && box.checked) { box.click(); await frame(); }
+      await click('[data-act="project-saveas"]');
+      await until('the copy', () => QA.S.server.project && QA.S.server.project.name === first.name + ' template');
+      if (QA.S.server.project.runs !== 0) throw new Error('the template kept runs');
+      await click('[data-act="project-close"]');
+      await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
+      await click(`#welcome [data-act="project-open"][data-path="${CSS.escape(first.path)}"]`);
+      await until('the first project again', () => QA.S.server.project && QA.S.server.project.path === first.path);
+      return first.runs + ' runs back';
+    });
+  }
+
   async function demo() {
+    await makeProject('Self-test');
     await step('connect (demo)', async () => {
       if (!QA.S.server.analyzer.connected || !QA.S.server.analyzer.demo) {
         await nav('analyzer');
@@ -234,6 +277,7 @@
       await click('[data-act="theme"]');
       return QA.S.ui.theme;
     });
+    await projectRoundTrip();
     await step('delete a run', async () => {
       const n = QA.S.server.session.runs;
       await click('[data-act="film-delete"]');
@@ -244,6 +288,7 @@
   }
 
   async function hw() {
+    await makeProject('Self-test (QA403)');
     await step('connect (QA403)', async () => {
       if (!QA.S.server.analyzer.connected) await QA.post('/api/v1/connect', { demo: false });
       await until('connected', () => QA.S.server.analyzer.connected && !QA.S.server.analyzer.demo, 20000);

@@ -21,7 +21,7 @@ from app.controller import Controller  # noqa: E402
 from app.server import AppServer  # noqa: E402
 from app.store import Store  # noqa: E402
 
-PAGES = ["session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl"]
+PAGES = ["welcome", "session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl"]   # welcome: no project open
 
 
 def snapshot(window, path: Path, height: int) -> None:
@@ -60,15 +60,18 @@ def main() -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="qa403-shots-")
-    ctl = Controller(Store(Path(tmp)), demo=True, fake_realtime=False)
+    ctl = Controller(Store(Path(tmp), config_dir=Path(tmp) / "cfg"), demo=True, fake_realtime=False)
     srv = AppServer(ctl, port=0, api_file=None).start()
+    ctl.new_project("EL84 amp, rev A", {"dut": "device", "device": "EL84 push-pull amp"})
+    ctl.close_project()
+    proj = ctl.new_project("PX4 line stage, unit 1", {"dut": "device", "device": "PX4 line stage", "tubes": "2 x 6SN7"})
     ctl.connect()
     ctl.patch_settings({"thd": {"fft": 32768}, "tvf": {"pts": "ISO3", "fft": 8192, "settle": None}, "tvl": {"fft": 8192}})
     ctl.confirm_hookup([True] * 5, by="snapshots")
     for m in ("thd", "noise", "fr", "tvf", "tvl"):
         job = ctl.run(m)
         ctl.wait_job(job["id"], 300)
-    ctl.patch_settings({"session": {"name": "Snapshot session", "operator": "Claude"}})
+    ctl.patch_settings({"session": {"operator": "Claude"}})
     window = webview.create_window("QA403", srv.url + "/", width=a.width, height=a.height)
     shots = []
 
@@ -79,6 +82,15 @@ def main() -> int:
             for theme in a.themes.split(","):
                 window.evaluate_js(f"QA.S.ui.theme = '{theme}'; QA.S.ui.guide = false; QA.saveUi(); QA.graph.invalidate(); QA.render();")
                 for page in a.pages.split(","):
+                    if page == "welcome":
+                        ctl.close_project()
+                        time.sleep(1.5)
+                        p = out / f"{theme}_welcome.png"
+                        snapshot(window, p, a.height)
+                        shots.append(p)
+                        ctl.open_project(proj["path"])
+                        time.sleep(1.0)
+                        continue
                     ctl.set_view({"page": page})
                     time.sleep(1.5)
                     for part in ("top", "bottom"):

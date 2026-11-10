@@ -2,7 +2,7 @@
 
 Everything the app's window does goes through a local HTTP API, so a script or Claude Code can do anything the window
 can: connect, change any setting, confirm the hookup (after the person at the bench has), run measurements and
-sequences, go live, read results, graphs and readings, overlay runs, make reports, open sessions. The window follows
+sequences, go live, read results, graphs and readings, overlay runs, make reports, open and make projects. The window follows
 along: a run started from a script shows in the window as it happens, and a setting changed in the window is in the
 next `GET /api/v1/state`.
 
@@ -23,7 +23,7 @@ This page says how to use them.
 - [Results](#results)
 - [Live mode](#live-mode)
 - [Runs on file, overlays, plots and reports](#runs-on-file-overlays-plots-and-reports)
-- [Sessions and the log](#sessions-and-the-log)
+- [Projects and the log](#projects-and-the-log)
 - [The window: pages, self-test, quitting](#the-window-pages-self-test-quitting)
 - [Errors](#errors)
 - [Workflows for Claude Code](#workflows-for-claude-code)
@@ -38,7 +38,8 @@ This page says how to use them.
 ```
 
 Options: `--port N` (default 8403; a free port is used if 8403 is taken), `--data-dir PATH` (default
-`~/Documents/QA403`), `--session ID` (reopen a saved session), `--rate 48000|96000|192000`, `--no-connect`.
+`~/Documents/QA403`, also `--projects-dir`), `--project PATH` (open that project), `--rate 48000|96000|192000`,
+`--no-connect`.
 
 Self-tests: `--smoke` opens the window hidden, in demo mode with a throwaway data folder, lets the window click through
 every page and measurement by itself (`app/ui/js/selftest.js`), prints each step and exits 0 if all passed (about 4
@@ -99,8 +100,9 @@ The app enforces these; a script must also respect them in what it asks for.
 - Channels are always both: `L` and `R`. `channelsPlayed` (or `tone.channels`) says which outputs played; the other
   input then reads crosstalk.
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
-  frequency sweep), `tvl` (Stepped level sweep). Pages are those plus `session`, `analyzer`, `signal`.
-- Runs are `r0001`, `r0002` … within a session; jobs are `j0001` … within an app start.
+  frequency sweep), `tvl` (Stepped level sweep). Pages are those plus `session` (the Project page; `project` is
+  accepted too), `analyzer`, `signal`.
+- Runs are `r0001`, `r0002` … within a project; jobs are `j0001` … within an app start.
 
 ## Following the app: state and revisions
 
@@ -111,7 +113,8 @@ The app enforces these; a script must also respect them in what it asks for.
 | `rev` | A number that goes up at every change |
 | `app` | `{version, dataDir}` |
 | `analyzer` | As `GET /status`: `connected, demo, serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, outputOn, error` |
-| `session` | `{id, path, created, fields, runs}` |
+| `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
+| `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
 | `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...]}`, each `{group, key, label}` |
 | `current` | Per measurement, the run on show (`null` before the first) |
@@ -120,7 +123,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null` |
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
-| `runs` | The session's last 60 runs (the film strip) |
+| `runs` | The project's last 60 runs (the film strip) |
 | `error` | The last error worth showing, or `null` |
 
 To follow changes without polling, pass the last `rev` you saw: `GET /api/v1/state?after=REV&timeout=20` returns as
@@ -165,12 +168,12 @@ a few seconds.
 | `run` | Needs a new acquisition (range, FFT size, level, wiring …) | amber, "Next run" |
 | `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | blue, "Applied" |
 | `view` | What is shown or checked (graph view, limits, sequence ticks) | not marked |
-| `label` | Describes the session | not marked |
+| `label` | Describes the project | not marked |
 
 So a script can measure once and then try every window, band and weighting on the same data: set the analysis
 setting, then read `GET /results/{m}` again. The run's own record keeps the settings it was taken with.
 
-The groups: `session` (name, what's connected, device details), `path` (wiring and channels), `analyzer` (rate, demo,
+The groups: `session` (the project's fields: name, what's connected, device details), `path` (wiring and channels), `analyzer` (rate, demo,
 idle generator, settling after a range change), one group per measurement, `limits` (the pass/fail limits and whether
 they show) and `sequence` (which measurements a sequence runs). The full table is in
 [api-reference.md](api-reference.md#settings).
@@ -211,7 +214,7 @@ A job:
 
 `state` is `running`, `done`, `cancelled` or `failed` (then `error` says why). One job runs at a time: starting
 another, connecting, or changing the rate while one runs gives `409 busy`. Each finished measurement becomes a run, is
-saved with the session (settings, results, verdict and the raw recordings) and goes on show.
+saved with the project (settings, results, verdict and the raw recordings) and goes on show.
 
 Typical times at 48 kHz: Level & distortion at 128k with crosstalk 9 s; Noise & hum with floors 3 s; a log sweep 3 s;
 the stepped response at ISO third-octaves 26 s; the stepped frequency sweep with settling 52 s; the level sweep, 21
@@ -303,7 +306,7 @@ live (`liveStopped` in the PATCH reply says why). State's `live` has `blocks`, `
 
 ## Runs on file, overlays, plots and reports
 
-- `GET /api/v1/runs`: the session's runs: `[{id, meas, created, summary, verdict (true/false/null), wiring, dut,
+- `GET /api/v1/runs`: the project's runs: `[{id, meas, created, summary, verdict (true/false/null), wiring, dut,
   device, live?, sequence?}]`.
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
@@ -316,20 +319,41 @@ live (`liveStopped` in the PATCH reply says why). State's `live` has `blocks`, `
   noise: `spectrum`, `waveform`; fr: `gain`, `phase`, `gd`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
   `harmonics`; tvl: `thdn`, `output`, `gain`), `&width=&height=` in pixels, `&theme=light|dark`.
 - `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds?: [...]}` (default: the runs on show) →
-  `{dir, files}`: a PDF with a page per run (graph, readings, checks, settings) and a CSV per run, in the session's
+  `{dir, files}`: a PDF with a page per run (graph, readings, checks, settings) and a CSV per run, in the project's
   `reports/` folder. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
 
-## Sessions and the log
+## Projects and the log
 
-A session is a folder in the data directory holding `session.json` (fields, settings, run list, log) and `runs/`
-(per run a JSON record and an `.npz` of the raw recordings).
+A project is everything about one device or investigation: its fields (name, what's connected, device details), its
+settings and limits, its runs and their raw recordings, its reports and its event log. It is a folder named
+`<Name>.qa403`, by default in the projects folder (`~/Documents/QA403`), or wherever the `location` says:
+`project.json`, `runs/` (per run a JSON record and an `.npz` of the raw recordings) and `reports/`. Everything is
+written as it happens: there is no Save, only Save As. Folders from before projects (a `session.json`) still open.
 
-- `GET /api/v1/session`, `GET /api/v1/sessions` (a folder whose `session.json` can't be read, or was written by a newer
-  version of the app, is listed with an `error` instead of being left out; opening it gives 409 `session_unreadable`).
-- `POST /api/v1/sessions` `{fields?: {name, dut: "none"|"device", device, model, serial, tubes, operator, notes}}`:
-  start a new one (the hookup must be confirmed again). `POST /api/v1/sessions/{id}/open`.
-- `GET /api/v1/log?after=N`: the session's events (connections, hookup confirmations with who and how, runs, live,
-  reports, errors with a short trace), each `{n, at, kind, text, ...}`.
+The app starts on the **welcome screen**, with no project open, unless `--project PATH` is given or the preference
+`openLastAtStart` is on (off by default). The analyzer connects without a project, and settings can be changed, but
+measuring, live mode, reports and runs need one: they answer 409 `no_project` until a project is open.
+
+- `GET /api/v1/project` → `{project}`: the open project `{id, name, path, created, fields, runs}`, or `null`.
+- `GET /api/v1/projects` → `{folder, projects, recent, prefs}`: the projects in the projects folder (`[{id, path, name,
+  created, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
+  opened most recently (`[{path, name, opened, exists}]`) and the preferences.
+- `POST /api/v1/projects` `{name, fields?: {dut: "none"|"device", device, model, serial, tubes, operator, notes},
+  location? | folder?}` → `{project}`: make one and open it. `location` is the project's own folder (`.qa403` is
+  added); `folder` is the folder to put it in, named after the project; with neither, the projects folder. A place already taken gives 409 `project_exists`. The current settings carry
+  over; the hookup must be confirmed again.
+- `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`).
+- `PATCH /api/v1/project` `{name?, dut?, device?, ...}` → `{project}`: edit its fields (the folder keeps its name).
+- `POST /api/v1/project/save-as` `{name?, location? | folder?, includeRuns?: true}` → `{project}`: copy it and continue in the
+  copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design.
+- `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
+  and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
+- `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched.
+- `PATCH /api/v1/prefs` `{openLastAtStart?: bool}`.
+- `POST /api/v1/dialog` `{start?}` → `{path}` (`null` if cancelled): ask the person at the window to choose a folder,
+  for a location. Only with a window (409 `no_window` when headless): from a script, give paths.
+- `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
+  live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own.
 
 ## The window: pages, self-test, quitting
 
@@ -351,13 +375,17 @@ shown to a person.
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_mode`, `bad_measurement`, `wrong_measurement`, `not_live`, `empty_sequence` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |
 | 403 | `bad_host`, `bad_origin` | not a local request |
-| 404 | `not_found`, `no_such_run`, `no_such_job`, `no_such_session`, `no_such_file`, `nothing_on_show` | |
+| 404 | `not_found`, `no_such_run`, `no_such_job`, `no_such_project`, `no_such_file`, `nothing_on_show` | |
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
 | 409 | `busy` | a job is running |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
-| 409 | `session_unreadable` | the session's file can't be read, or is from a newer version |
+| 409 | `session_unreadable` | the project's file can't be read, or is from a newer version |
+| 409 | `no_project` | measuring, live, runs and reports need an open project |
+| 409 | `project_exists` | a new project or a copy would go where something already is |
+| 409 | `no_window` | a dialog was asked for with no window (headless) |
+| 400 | `confirm_name`, `bad_location` | deleting needs the project's name; a location that can't be written |
 | 413 | `too_large` | a body over 2 MB |
 | 500 | `internal`, `analysis_failed` | a bug: the message says what failed |
 | 501 | `not_supported` | (reveal off macOS) |
@@ -370,6 +398,16 @@ shown to a person.
 ```sh
 .venv/bin/python -m app.client status       # exits 1 with {"error": {"code": "no_app"...}} if it isn't running
 .venv/bin/python -m app --headless &        # start it without a window (or ask the person to open it)
+```
+
+### A project to measure in
+
+The app starts with no project open. Open the one the person is working on, or make one:
+
+```sh
+.venv/bin/python -m app.client projects                  # the projects folder, the recent list
+.venv/bin/python -m app.client open-project "$HOME/Documents/QA403/PX4 line stage.qa403"
+.venv/bin/python -m app.client new-project "PX4 line stage, unit 2"    # or a fresh one, in the projects folder
 ```
 
 ### A measurement, from settings to readings
@@ -415,7 +453,7 @@ Stop live mode, let jobs finish or cancel them, withdraw the hookup confirmation
 `app/client.py` has a `Client` with a method per endpoint (`status`, `connect`, `set`, `revert`, `hookup`,
 `confirm_hookup`, `run`, `sequence`, `wait`, `cancel`, `live_start`, `live_latest`, `live_keep`, `live_stop`,
 `results`, `readings`, `run_results`, `plot`, `runs`, `run_record`, `open_run`, `delete_run`, `overlays`, `view`,
-`sessions`, `new_session`, `open_session`, `log`, `report`, `reveal`, `selftest`, `quit`), raising `ClientError`
+`projects`, `project`, `new_project`, `open_project`, `save_project_as`, `close_project`, `edit_project`, `log`, `report`, `reveal`, `selftest`, `quit`), raising `ClientError`
 (`status`, `code`, `message`, `body`) on errors. It finds the app through `~/.mac-qa403/api.json`.
 
 From the shell, `python -m app.client --help`:
@@ -428,7 +466,7 @@ hookup | confirm --by "who, how" | revoke
 run thd|fr|noise|tvf|tvl [--wait] | sequence [m ...] [--wait] | job ID | wait ID | cancel ID
 live start thd|noise | live latest | live keep | live stop
 results M [--graph] | readings M | run-results RUN | plot [M] [--run RUN] [--view V] --out FILE [--theme T]
-runs | open RUN | view [--page P] [--mode M] | report [pdf|csv|both] | log [--after N] | sessions | selftest | quit
+runs | open RUN | view [--page P] [--mode M] | report [pdf|csv|both] | log [--after N] | projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
 ```
 
 Each prints JSON (readings prints a table) and exits 1 on an error.

@@ -16,6 +16,7 @@ QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 16384, "level": -6.0, "rang
 @pytest.fixture
 def ctl(tmp_path):
     c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    c.new_project("Test")
     c.patch_settings(QUICK)
     c.connect()
     yield c
@@ -144,12 +145,13 @@ def test_runs_overlays_sessions_and_waiting(ctl):
     assert ctl.wait(rev, 0.2) == rev and time.monotonic() - t0 >= 0.19   # nothing changed: waits out the timeout
     ctl.set_view({"page": "fr"})
     assert ctl.wait(rev, 5) > rev
-    first = ctl.session.id
-    info = ctl.new_session({"name": "Second"})
-    assert info["fields"]["name"] == "Second" and ctl.runs() == [] and not ctl.hookup_info()["confirmed"]
-    ctl.open_session(first)
+    first = str(ctl.session.path)
+    info = ctl.new_project("Second", {"dut": "device", "device": "Line stage"})
+    assert info["name"] == "Second" and info["fields"]["device"] == "Line stage" and ctl.runs() == []
+    assert not ctl.hookup_info()["confirmed"]
+    ctl.open_project(first)
     assert [r["id"] for r in ctl.runs()] == [a] and ctl.results("noise")["runId"] == a
-    assert len(ctl.sessions()) == 2
+    assert len(ctl.projects()["projects"]) == 2 and ctl.projects()["recent"][0]["path"] == first
 
 
 def test_a_live_analysis_change_reaches_the_window_at_once(tmp_path):
@@ -159,6 +161,7 @@ def test_a_live_analysis_change_reaches_the_window_at_once(tmp_path):
     from app.controller import Controller
     from app.store import Store
     ctl = Controller(Store(tmp_path / "d"), demo=True, fake_realtime=True)
+    ctl.new_project("Live")
     try:
         ctl.connect()
         ctl.confirm_hookup([True] * 5, by="test")
@@ -188,6 +191,7 @@ def test_an_unplugged_analyzer_is_marked_gone_and_can_be_connected_again(tmp_pat
         fakes.append(f)
         return f
     ctl = Controller(Store(tmp_path / "d"), demo=True, fake_realtime=False, fake_factory=factory)
+    ctl.new_project("Unplug")
     try:
         ctl.connect()
         ctl.patch_settings({"thd": {"fft": 16384, "xtalk": "Off", "range": 6}})
@@ -206,21 +210,41 @@ def test_an_unplugged_analyzer_is_marked_gone_and_can_be_connected_again(tmp_pat
         ctl.shutdown()
 
 
-def test_a_start_reuses_the_newest_session_only_while_it_is_empty(tmp_path):
-    from app.controller import Controller
+def test_projects_from_the_welcome_screen_to_delete(tmp_path):
+    from app.controller import ApiError, Controller
     from app.store import Store
-    store = Store(tmp_path / "d")
+    store = Store(tmp_path / "d", config_dir=tmp_path / "cfg")
     a = Controller(store, demo=True, fake_realtime=False)
-    sid = a.session.id
+    assert a.session is None and a.state()["project"] is None and a.state()["runs"] == []   # the welcome screen
+    a.connect()                                                         # the analyzer needs no project
+    with pytest.raises(ApiError) as e:
+        a.run("noise")
+    assert e.value.code == "no_project"
+    a.new_project("Amp rev A", {"dut": "device", "device": "EL84 amp"})
+    a.patch_settings({"noise": {"fft": 8192}})
+    assert a.wait_job(a.run("noise")["id"], 30)["state"] == "done"
+    path = str(a.session.path)
+    assert path.endswith("Amp rev A.qa403")
+    with pytest.raises(ApiError) as e:
+        a.new_project("Amp rev A")                                      # a name already taken is refused
+    assert e.value.code == "project_exists"
+    tpl = a.save_project_as("Amp rev B", include_runs=False)            # a template: settings and fields, no runs
+    assert tpl["name"] == "Amp rev B" and tpl["runs"] == 0 and tpl["fields"]["device"] == "EL84 amp"
+    assert a.settings["noise"]["fft"] == 8192
+    a.close_project()
+    assert a.session is None
+    a.open_project(path)
+    assert a.project_info()["runs"] == 1
+    with pytest.raises(ApiError):
+        a.delete_project("wrong name")
+    a.delete_project("Amp rev A")
+    assert a.session is None and not (tmp_path / "d" / "Amp rev A.qa403").exists()
     a.shutdown()
-    b = Controller(store, demo=True, fake_realtime=False)
-    assert b.session.id == sid and len(store.list_sessions()) == 1          # nothing measured: carry on in it
-    b.connect()
-    b.patch_settings({"thd": {"wave": "Off: listen only", "fft": 8192}})
-    assert b.wait_job(b.run("thd")["id"], 30)["state"] == "done"
-    b.shutdown()
-    c = Controller(store, demo=False, fake_realtime=False)
-    assert c.session.id != sid and len(store.list_sessions()) == 2          # it has a run now: a new session
-    assert c.settings["analyzer"]["demo"] is False
-    d = Controller(store, demo=True, fake_realtime=False, session_id=sid)
-    assert d.settings["analyzer"]["demo"] is True                           # --demo wins over what the session saved
+    b = Controller(store, demo=False, fake_realtime=False)
+    assert b.session is None                                            # never reopens the last project by default
+    assert [e["name"] for e in b.projects()["recent"]][0] == "Amp rev B"
+    b.set_prefs({"openLastAtStart": True})
+    c = Controller(store, demo=True, fake_realtime=False)
+    assert c.session is not None and c.session.name == "Amp rev B" and c.settings["analyzer"]["demo"] is True
+    d = Controller(store, demo=True, fake_realtime=False, project=str(tmp_path / "d" / "Amp rev B.qa403"))
+    assert d.session.name == "Amp rev B"

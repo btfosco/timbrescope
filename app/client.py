@@ -195,17 +195,34 @@ class Client:
             return self.get("/api/v1/view")
         return self.request("PUT", "/api/v1/view", {k: v for k, v in {"page": page, "mode": mode}.items() if v})
 
-    def session(self):
-        return self.get("/api/v1/session")
+    def project(self):
+        """The open project, or None on the welcome screen."""
+        return self.get("/api/v1/project")["project"]
 
-    def sessions(self):
-        return self.get("/api/v1/sessions")["sessions"]
+    def projects(self):
+        """{folder, projects, recent, prefs}."""
+        return self.get("/api/v1/projects")
 
-    def new_session(self, **fields):
-        return self.request("POST", "/api/v1/sessions", {"fields": fields})
+    def new_project(self, name: str, location: Optional[str] = None, **fields):
+        body = {"name": name, "fields": fields}
+        if location:
+            body["location"] = location
+        return self.request("POST", "/api/v1/projects", body)["project"]
 
-    def open_session(self, sid: str):
-        return self.request("POST", f"/api/v1/sessions/{sid}/open", {})
+    def open_project(self, path: str):
+        return self.request("POST", "/api/v1/projects/open", {"path": str(path)})["project"]
+
+    def save_project_as(self, name: str = "", location: Optional[str] = None, include_runs: bool = True):
+        body = {"name": name, "includeRuns": include_runs}
+        if location:
+            body["location"] = location
+        return self.request("POST", "/api/v1/project/save-as", body)["project"]
+
+    def close_project(self):
+        return self.request("POST", "/api/v1/project/close", {})
+
+    def edit_project(self, **fields):
+        return self.request("PATCH", "/api/v1/project", fields)["project"]
 
     def log(self, after: int = 0):
         return self.get("/api/v1/log", after=after)["log"]
@@ -285,7 +302,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("format", nargs="?", default="both", choices=["pdf", "csv", "both"])
     p = sub.add_parser("log")
     p.add_argument("--after", type=int, default=0)
-    sub.add_parser("sessions")
+    sub.add_parser("projects", help="the projects folder, the recent list, the preferences")
+    sub.add_parser("project", help="the open project")
+    p = sub.add_parser("new-project", help="make a project and open it")
+    p.add_argument("name")
+    p.add_argument("--location")
+    p = sub.add_parser("open-project", help="open a project folder")
+    p.add_argument("path")
+    sub.add_parser("close-project")
     a = ap.parse_args(argv)
     try:
         c = Client()
@@ -338,10 +362,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = c.report(a.format)
         elif a.cmd == "log":
             out = c.log(a.after)
+        elif a.cmd == "new-project":
+            out = c.new_project(a.name, a.location)
+        elif a.cmd == "open-project":
+            out = c.open_project(a.path)
         else:
             out = getattr(c, {"state": "state", "status": "status", "disconnect": "disconnect", "schema": "schema",
                               "settings": "settings", "hookup": "hookup", "revoke": "revoke_hookup", "runs": "runs",
-                              "sessions": "sessions", "selftest": "selftest", "quit": "quit"}[a.cmd])()
+                              "projects": "projects", "project": "project", "close-project": "close_project",
+                              "selftest": "selftest", "quit": "quit"}[a.cmd])()
     except ClientError as e:
         print(json.dumps({"error": {"status": e.status, "code": e.code, "message": e.message}}, indent=1))
         return 1

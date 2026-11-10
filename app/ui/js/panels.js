@@ -216,23 +216,35 @@
     tvf(c) { return stepped('tvf', c); },
     tvl(c) { return stepped('tvl', c); },
     session(c) {
-      const s = S.session, info = QA.S.server.session;
+      const s = S.session, info = QA.S.server.project, ui = QA.S.ui, P = QA.S.projects || {};
       const none = s.dut === 'none';
       const cables = c.w.bal && c.w.balIn ? 'four cables, each output leg to the input leg of the same name' : 'two cables, OUT L+ to IN L+ and OUT R+ to IN R+, terminators on IN−';
-      const list = QA.S.sessions || [];
+      if (!info) return [];
+      const recent = (QA.S.server.recent || []).filter((x) => x.path !== info.path && x.exists).slice(0, 6);
+      const copyName = ui.sName !== undefined ? ui.sName : info.name + ' copy';
+      const copyFolder = ui.sFolder || QA.S.server.app.dataDir;
+      const armed = ui.delArm === info.path;
       return [
-        panel('Session', 'session', [R.inp('session', 'name', 'Name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
-          R.txt('Started', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)'),
-          R.txt('Saved', 'Automatically, in ' + info.path, 'var(--text-3)', 'session_saved')]),
+        panel('Project', 'project', [R.inp('session', 'name', 'Name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
+          R.txt('Made', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)'),
+          R.txt('Kept in', info.path, 'var(--text-3)', 'session_saved'),
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Show in Finder', 'reveal', `data-path="${esc(info.path)}"`)}${R.button('Close', 'project-close', 'title="Back to the welcome screen"')}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete…', 'project-delete', 'title="Delete the project folder, runs and all (asks again)"')}</div></div>`]),
         panel('What’s connected', 'session_dut', [R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Nothing: loopback' }, { v: 'device', label: 'A device' }], 'session_dut',
           none ? 'Cables only: ' + cables + '. The readings are the analyzer’s own.' : 'Its details go on every run and into the report.')]
           .concat(none ? [R.txt('Wired as', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring')]
             : [R.inp('session', 'device', 'Device', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial', '', 'session_serial'), R.inp('session', 'tubes', 'Tubes fitted', '', 'session_tubes')]),
           [none ? 'Loopback' : 'Device', 'var(--accent-weak)', 'var(--accent)']),
+        panel('Save a copy', 'project_copy', [
+          `<div class="row"><label class="rl" for="sName">Name</label><div class="field"><input type="text" id="sName" data-ui="sName" value="${esc(copyName)}" autocomplete="off" spellcheck="false"></div></div>`,
+          R.txt('Goes in', copyFolder + '/' + (copyName.trim() || 'Name') + '.qa403', 'var(--text-3)'),
+          `<div class="row"><label class="rl"><input type="checkbox" data-ui-check="sRuns" ${ui.sRuns === false ? '' : 'checked'}> With its runs</label><span class="hint">${ui.sRuns === false ? 'Settings and details only: a template for the next unit of the same design.' : 'Everything, runs and reports included.'}</span></div>`,
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Another folder…', 'project-browse', 'data-key="sFolder"')}${R.button('Save as a copy', 'project-saveas', 'title="Copy it and carry on in the copy; this one stays as it is"')}</div></div>`]),
+        panel('Other projects', 'project', [R.txt('At start', '', 'var(--text-2)'),
+          `<div class="row"><div class="seg" role="group" aria-label="At start">${[[false, 'Welcome screen'], [true, 'Last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!(P.prefs && P.prefs.openLastAtStart) === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`]
+          .concat(recent.map((x) => `<div class="row"><button type="button" class="nav-item" data-act="project-open" data-path="${esc(x.path)}" title="${esc(x.path)}"><span class="grow"><b>${esc(x.name)}</b><small>opened ${esc((x.opened || '').replace('T', ' ').slice(0, 16))}</small></span></button></div>`))
+          .concat([`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Open another…', 'project-open-other')}${R.button('New project…', 'project-close', 'title="Back to the welcome screen, where a new project is made"')}</div></div>`])),
         panel('How the app knows', 'session_check', [R.txt('Before a tone', 'It can’t see the cables. The labels come from this page and Signal path, and the hookup check asks you to confirm them.', 'var(--text-2)', 'hookup'),
           R.txt('After each run', 'Each result says whether it looks like what is connected: a loopback reads 0 dB and the analyzer’s own delay; a device should not.', 'var(--text-2)', 'session_check')]),
-        panel('Sessions', 'session_saved', [`<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('New session', 'session-new')}${R.button('Show the folder', 'reveal', `data-path="${esc(info.path)}"`)}</div></div>`]
-          .concat(list.filter((x) => x.id !== info.id).slice(0, 8).map((x) => `<div class="row"><button type="button" class="nav-item" data-act="session-open" data-id="${esc(x.id)}"><span class="grow"><b>${esc(x.name)}</b><small>${esc((x.created || '').replace('T', ' '))} · ${x.runs} run${x.runs === 1 ? '' : 's'}</small></span></button></div>`))),
       ];
     },
     analyzer(c) {

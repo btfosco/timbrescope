@@ -17,6 +17,7 @@ import math
 import threading
 import time
 import traceback
+from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional
 
 import numpy as np
@@ -29,7 +30,7 @@ from qa403.sweep import LOOPBACK_DELAY_FRAMES
 from . import APP_VERSION
 from . import engine as E
 from . import settings as ST
-from .store import Session, SessionUnreadable, Store
+from .store import ProjectExists, Session, SessionUnreadable, Store, project_folder_name
 
 
 class ApiError(Exception):
@@ -205,7 +206,7 @@ class LiveBench:
 
 
 class Controller:
-    def __init__(self, store: Store, demo: bool = False, fake_realtime: bool = True, session_id: Optional[str] = None,
+    def __init__(self, store: Store, demo: bool = False, fake_realtime: bool = True, project: Optional[str] = None,
                  fake_factory=None):
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
@@ -215,16 +216,19 @@ class Controller:
         self.fake_factory = fake_factory
         self.settings = ST.defaults()
         self.settings["analyzer"]["demo"] = bool(demo)
-        if session_id is None:                          # carry on in the newest session if nothing was measured in it
-            newest = next((x for x in store.list_sessions() if not x.get("error")), None)
-            if newest is not None and newest["runs"] == 0:
-                session_id = newest["id"]
-        if session_id:
-            self.session = store.open_session(session_id)
+        self.session: Optional[Session] = None          # the open project; None: the welcome screen
+        self.app_log: List[dict] = []                   # what happens while no project is open
+        if project is None and store.prefs().get("openLastAtStart"):
+            last = next((e for e in store.recent() if e["exists"]), None)
+            project = last["path"] if last else None
+        if project:
+            try:
+                self.session = store.open_project(project)
+            except (KeyError, SessionUnreadable) as e:
+                self._log("project", f"Couldn't open {project}: {e}")
+        if self.session is not None:
             self.settings = self._merge_defaults(self.session.data.get("settings") or {})
             self.settings["analyzer"]["demo"] = bool(demo)
-        else:
-            self.session = store.new_session(self.settings["session"], self.settings)
         self.qa: Optional[QA403] = None
         self.current: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
         self._results: Dict[str, Optional[dict]] = {m: None for m in ST.MEASUREMENTS}
@@ -237,7 +241,7 @@ class Controller:
         self.live: Optional[LiveBench] = None
         self.idle = None
         self.error: Optional[str] = None
-        for r in self.session.runs:                     # a reopened session shows its last run of each measurement
+        for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
 
     @staticmethod
@@ -304,7 +308,7 @@ class Controller:
                 raise ApiError(502, "analyzer_error", str(e))
             self.qa = qa
             self.error = None
-            self.session.log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
+            self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
             self._save_settings()
             self._bump()
             return self.status()
@@ -314,7 +318,7 @@ class Controller:
             self._need_idle_analyzer("disconnect")
             self._stop_live_and_idle()
             self._close_qa()
-            self.session.log("analyzer", "Disconnected")
+            self._log("analyzer", "Disconnected")
             self._bump()
             return self.status()
 
@@ -345,7 +349,7 @@ class Controller:
         except Exception:
             pass
         self.error = "The QA403 stopped answering: is it unplugged? Plug it in and connect again."
-        self.session.log("analyzer", "Lost the analyzer")
+        self._log("analyzer", "Lost the analyzer")
 
     def _close_qa(self) -> None:
         if self.qa is not None:
@@ -437,12 +441,28 @@ class Controller:
         return any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]
 
     def _save_settings(self) -> None:
-        self.session.data["settings"] = self.settings
-        self.session.save()
+        if self.session is not None:
+            self.session.data["settings"] = self.settings
+            self.session.save()
+
+    def _log(self, kind: str, text: str, **extra) -> dict:
+        """An event in the open project's log, or the app's own while no project is open."""
+        if self.session is not None:
+            return self.session.log(kind, text, **extra)
+        entry = dict({"n": len(self.app_log) + 1, "at": _now(), "kind": kind, "text": text}, **extra)
+        self.app_log.append(entry)
+        del self.app_log[:-200]
+        return entry
+
+    def _need_project(self, what: str) -> Session:
+        if self.session is None:
+            raise ApiError(409, "no_project", f"Open or create a project before you {what}: POST /api/v1/projects "
+                                              "{name} makes one, POST /api/v1/projects/open {path} opens one.")
+        return self.session
 
     def _snapshot(self, m: str) -> Optional[dict]:
         rid = self.current[m]
-        if not rid:
+        if not rid or self.session is None:
             return None
         try:
             return self.session.run_record(rid)["settings"]
@@ -511,7 +531,7 @@ class Controller:
             sess = self.settings["session"]
             what = "nothing between (loopback)" if sess["dut"] == "none" else (sess["device"].strip() or "a device")
             chans = {"LR": "both channels", "L": "left channel", "R": "right channel"}[w["channels"]]
-            self.session.log("hookup", f"Hookup confirmed by {self.hookup['by']}: {w['out']} outputs, {w['in']} inputs, {chans}, {what}",
+            self._log("hookup", f"Hookup confirmed by {self.hookup['by']}: {w['out']} outputs, {w['in']} inputs, {chans}, {what}",
                              by=self.hookup["by"], key=info["key"], checks=info["checks"])
             self._bump()
             return self.hookup_info()
@@ -520,7 +540,7 @@ class Controller:
         with self.lock:
             self.hookup = None
             self._stop_live_and_idle()
-            self.session.log("hookup", "Hookup confirmation withdrawn")
+            self._log("hookup", "Hookup confirmation withdrawn")
             self._bump()
             return self.hookup_info()
 
@@ -547,6 +567,7 @@ class Controller:
             for m in ms:
                 if m not in ST.MEASUREMENTS:
                     raise ApiError(400, "bad_measurement", f"No measurement {m!r}: thd, fr, noise, tvf or tvl.")
+            self._need_project("measure")
             self._need_qa()
             self._need_idle_analyzer("start another")
             for m in ms:
@@ -556,7 +577,7 @@ class Controller:
             job = Job(f"j{self.job_count:04d}", kind, ms)
             self.job, self.jobs[job.id] = job, job
             self.error = None
-            self.session.log("job", f"{'Sequence' if kind == 'sequence' else 'Run'} started: " + ", ".join(ST.TITLES[m] for m in ms), job=job.id)
+            self._log("job", f"{'Sequence' if kind == 'sequence' else 'Run'} started: " + ", ".join(ST.TITLES[m] for m in ms), job=job.id)
             job.thread = threading.Thread(target=self._job_main, args=(job,), name="qa403-app-job", daemon=True)
             job.thread.start()
             self._bump()
@@ -605,7 +626,7 @@ class Controller:
                     job.run_ids.append(info["id"])
                     job.results.append({"measurement": m, "runId": info["id"], "summary": results.get("summary"),
                                         "verdict": verdict, "checks": results.get("checks", [])})
-                    self.session.log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
+                    self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                      verdict=None if verdict is None else verdict["pass"])
                     self._bump()
             with self.lock:
@@ -613,14 +634,14 @@ class Controller:
         except E.Cancelled:
             with self.lock:
                 job.state = "cancelled"
-                self.session.log("job", "Cancelled", job=job.id)
+                self._log("job", "Cancelled", job=job.id)
         except Exception as e:                           # anything: the outputs are already silent and disarmed
             with self.lock:
                 job.state, job.error = "failed", str(e) or type(e).__name__
                 self.error = f"{ST.TITLES.get(job.step.get('measurement') or '', 'The measurement')} failed: {job.error}"
                 if isinstance(e, Unplugged):
                     self._lost(qa)
-                self.session.log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
+                self._log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
             try:
                 qa.disarm()
             except Exception:
@@ -664,6 +685,7 @@ class Controller:
         with self.lock:
             if meas not in ("thd", "noise"):
                 raise ApiError(400, "not_live", "Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run.")
+            self._need_project("go live")
             self._need_qa()
             self._need_idle_analyzer("go live")
             self._need_tone_ok(meas)
@@ -676,7 +698,7 @@ class Controller:
                     self.qa.disarm()
                 raise ApiError(502, "live_failed", str(e))
             self.error = None
-            self.session.log("live", f"Live: {ST.TITLES[meas]}")
+            self._log("live", f"Live: {ST.TITLES[meas]}")
             self._bump()
             return self.live.public()
 
@@ -685,7 +707,7 @@ class Controller:
             was = self.live is not None
             self._stop_live_and_idle()
             if was:
-                self.session.log("live", "Live stopped")
+                self._log("live", "Live stopped")
             self._bump()
             return {"stopped": was}
 
@@ -701,6 +723,7 @@ class Controller:
     def live_keep(self) -> dict:
         """Keep the live view (its current average) as a run, in the film strip and on show."""
         with self.lock:
+            self._need_project("keep a run")
             lv = self.live
             if lv is None or not lv.blocks:
                 raise ApiError(409, "nothing_live", "Nothing live to keep.")
@@ -712,7 +735,7 @@ class Controller:
             info = self.session.add_run(lv.meas, snap, raw, results, verdict, {"live": True, "analyzer": raw.meta["analyzer"]})
             self.current[lv.meas] = info["id"]
             self._results[lv.meas] = results
-            self.session.log("run", f"Kept from live: {ST.TITLES[lv.meas]}: {results.get('summary', '')}", run=info["id"])
+            self._log("run", f"Kept from live: {ST.TITLES[lv.meas]}: {results.get('summary', '')}", run=info["id"])
             self._bump()
             return info
 
@@ -783,14 +806,15 @@ class Controller:
 
     def runs(self) -> List[dict]:
         with self.lock:
-            return list(self.session.runs)
+            return list(self.session.runs) if self.session else []
 
     def run_record(self, rid: str) -> dict:
         with self.lock:
+            sess = self._need_project("look at runs")
             try:
-                return self.session.run_record(rid)
+                return sess.run_record(rid)
             except KeyError:
-                raise ApiError(404, "no_such_run", f"No run {rid} in this session.")
+                raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
 
     def run_results(self, rid: str) -> dict:
         """One run analysed with the current analysis settings: what an overlay of it shows."""
@@ -822,11 +846,12 @@ class Controller:
 
     def delete_run(self, rid: str) -> dict:
         with self.lock:
+            sess = self._need_project("delete a run")
             try:
-                rec = self.session.run_record(rid)
-                self.session.delete_run(rid)
+                rec = sess.run_record(rid)
+                sess.delete_run(rid)
             except KeyError:
-                raise ApiError(404, "no_such_run", f"No run {rid} in this session.")
+                raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
             m = rec["meas"]
             if self.current[m] == rid:
                 left = [r["id"] for r in self.session.runs if r["meas"] == m]
@@ -852,8 +877,10 @@ class Controller:
         with self.lock:
             page = view.get("page", self.view["page"])
             mode = view.get("mode", self.view["mode"])
+            if page == "project":
+                page = "session"                            # the Project page (its old name stays in the API)
             if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal"):
-                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, session, analyzer or signal")
+                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, project (or session), analyzer or signal")
             if mode not in ("bench", "sequence"):
                 raise ApiError(400, "bad_mode", "mode is bench or sequence")
             if mode != self.view["mode"] and self.live is not None:
@@ -862,67 +889,143 @@ class Controller:
             self._bump()
             return dict(self.view)
 
-    # -- sessions -----------------------------------------------------------------------------------------------------------
-    def sessions(self) -> List[dict]:
-        return self.store.list_sessions()
+    # -- projects -----------------------------------------------------------------------------------------------------------
+    def _switch(self, sess: Optional[Session], keep_settings: bool = False) -> None:
+        """Make `sess` the open project (None: close it), with its settings, its runs on show and a fresh hookup check."""
+        self._need_idle_analyzer("change projects")
+        self._stop_live_and_idle()
+        self.session = sess
+        if sess is not None and not keep_settings:
+            demo = self.settings["analyzer"]["demo"]
+            self.settings = self._merge_defaults(sess.data.get("settings") or {})
+            self.settings["analyzer"]["demo"] = demo
+        self.current = {m: None for m in ST.MEASUREMENTS}
+        for r in sess.runs if sess else []:
+            self.current[r["meas"]] = r["id"]
+        self._results = {m: None for m in ST.MEASUREMENTS}
+        self.overlays = {m: [] for m in ST.MEASUREMENTS}
+        self.hookup = None
+        self._bump()
 
-    def new_session(self, fields: Optional[dict] = None) -> dict:
+    def projects(self) -> dict:
+        return {"folder": str(self.store.root), "projects": self.store.list_projects(), "recent": self.store.recent(),
+                "prefs": self.store.prefs()}
+
+    def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
+                    folder: Optional[str] = None) -> dict:
         with self.lock:
-            self._need_idle_analyzer("start a new session")
-            self._stop_live_and_idle()
-            patch = {"session": dict(ST.defaults()["session"], **(fields or {}))}
+            name = (name or "").strip()
+            if not name:
+                raise ApiError(400, "bad_request", "A new project needs a name.")
+            if folder and not location:
+                location = str(Path(folder).expanduser() / project_folder_name(name))
+            self._need_idle_analyzer("start a new project")
+            patch = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name)}
             try:
-                self.settings = ST.validate_patch(self.settings, patch)
+                settings = ST.validate_patch(self.settings, patch)
             except ST.SettingsError as e:
                 raise ApiError(400, "invalid_setting", str(e))
-            self.session = self.store.new_session(self.settings["session"], self.settings)
-            self.current = {m: None for m in ST.MEASUREMENTS}
-            self._results = {m: None for m in ST.MEASUREMENTS}
-            self.overlays = {m: [] for m in ST.MEASUREMENTS}
-            self.hookup = None
-            self._bump()
-            return self.session_info()
-
-    def open_session(self, sid: str) -> dict:
-        with self.lock:
-            self._need_idle_analyzer("open another session")
-            self._stop_live_and_idle()
             try:
-                sess = self.store.open_session(sid)
+                sess = self.store.new_project(name, settings, location)
+            except ProjectExists as e:
+                raise ApiError(409, "project_exists", str(e))
+            except OSError as e:
+                raise ApiError(400, "bad_location", f"Couldn't make the project there: {e}")
+            self.settings = settings
+            self._switch(sess, keep_settings=True)
+            return self.project_info()
+
+    def open_project(self, path: str) -> dict:
+        with self.lock:
+            self._need_idle_analyzer("open another project")
+            try:
+                sess = self.store.open_project(path)
             except KeyError:
-                raise ApiError(404, "no_such_session", f"No session {sid}.")
+                raise ApiError(404, "no_such_project", f"No project at {path}.")
             except SessionUnreadable as e:
                 raise ApiError(409, "session_unreadable", str(e))
-            self.session = sess
-            a = self.settings["analyzer"]
-            self.settings = self._merge_defaults(sess.data.get("settings") or {})
-            self.settings["analyzer"]["demo"] = a["demo"]
-            self.current = {m: None for m in ST.MEASUREMENTS}
-            for r in sess.runs:
-                self.current[r["meas"]] = r["id"]
-            self._results = {m: None for m in ST.MEASUREMENTS}
-            self.overlays = {m: [] for m in ST.MEASUREMENTS}
-            self.hookup = None
-            self._bump()
-            return self.session_info()
+            self._switch(sess)
+            self._log("project", "Opened")
+            return self.project_info()
 
-    def session_info(self) -> dict:
-        return {"id": self.session.id, "path": str(self.session.path), "created": self.session.data.get("created"),
-                "fields": dict(self.settings["session"]), "runs": len(self.session.runs)}
+    def save_project_as(self, name: str, location: Optional[str] = None, include_runs: bool = True,
+                        folder: Optional[str] = None) -> dict:
+        with self.lock:
+            sess = self._need_project("save it under another name")
+            name = (name or "").strip() or sess.name
+            if folder and not location:
+                location = str(Path(folder).expanduser() / project_folder_name(name))
+            self._save_settings()
+            try:
+                new = self.store.save_as(sess, location, name, include_runs)
+            except ProjectExists as e:
+                raise ApiError(409, "project_exists", str(e))
+            except OSError as e:
+                raise ApiError(400, "bad_location", f"Couldn't copy the project there: {e}")
+            self._switch(new)
+            return self.project_info()
+
+    def close_project(self) -> dict:
+        with self.lock:
+            if self.session is not None:
+                self._log("project", "Closed")
+                self._save_settings()
+            self._switch(None)
+            return {"closed": True}
+
+    def delete_project(self, confirm: str) -> dict:
+        with self.lock:
+            sess = self._need_project("delete it")
+            if confirm != sess.name:
+                raise ApiError(400, "confirm_name", f"To delete the project and everything in it, send its name as "
+                                                    f"confirm: {sess.name!r}.")
+            self._switch(None)
+            path = str(sess.path)
+            self.store.delete_project(sess)
+            self._log("project", f"Deleted {path}")
+            return {"deleted": path}
+
+    def forget_recent(self, path: str) -> dict:
+        with self.lock:
+            self.store.forget(path)
+            self._bump()
+            return {"recent": self.store.recent()}
+
+    def set_prefs(self, patch: dict) -> dict:
+        with self.lock:
+            try:
+                p = self.store.set_prefs(patch or {})
+            except ValueError as e:
+                raise ApiError(400, "bad_request", str(e))
+            self._bump()
+            return p
+
+    def project_info(self) -> Optional[dict]:
+        sess = self.session
+        if sess is None:
+            return None
+        return {"id": sess.id, "name": sess.name, "path": str(sess.path), "created": sess.data.get("created"),
+                "fields": dict(self.settings["session"]), "runs": len(sess.runs)}
+
+    session_info = project_info
 
     def log(self, after: int = 0) -> List[dict]:
         with self.lock:
-            return [e for e in self.session.data["log"] if e["n"] > after]
+            src = self.session.data["log"] if self.session else self.app_log
+            return [e for e in src if e["n"] > after]
 
     # -- the whole state ------------------------------------------------------------------------------------------------------
     def state(self) -> dict:
         with self.lock:
-            return {"rev": self.rev, "app": {"version": APP_VERSION, "dataDir": str(self.store.root)},
-                    "analyzer": self.status(), "session": self.session_info(), "settings": copy.deepcopy(self.settings),
+            info = self.project_info()
+            return {"rev": self.rev, "app": {"version": APP_VERSION, "dataDir": str(self.store.root),
+                                             "projectsFolder": str(self.store.root)},
+                    "analyzer": self.status(), "project": info, "session": info, "settings": copy.deepcopy(self.settings),
                     "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),
                     "view": dict(self.view), "job": self.job.public() if self.job else None,
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
-                    "runs": list(self.session.runs[-60:]), "error": self.error}
+                    "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
+                    "error": self.error}
 
     def shutdown(self) -> None:
         with self.lock:

@@ -42,6 +42,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None) -> 
     if fmt not in ("pdf", "csv", "both"):
         raise ApiError(400, "bad_format", "format is pdf, csv or both")
     with ctl.lock:
+        ctl._need_project("make a report")
         ids = run_ids or [ctl.current[m] for m in ST.MEASUREMENTS if ctl.current[m]]
         if not ids:
             raise ApiError(409, "nothing_to_report", "No runs to report: run a measurement first.")

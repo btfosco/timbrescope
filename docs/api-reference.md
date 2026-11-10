@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 46 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 53 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -34,7 +34,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/results/{measurement}` | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
 | GET | `/api/v1/results/{measurement}/readings` | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
 | GET | `/api/v1/results/{measurement}/plot.png` | A PNG of the run on show: ?view=&width=&height=&theme=. |
-| GET | `/api/v1/runs` | The session's runs (the film strip). |
+| GET | `/api/v1/runs` | The open project's runs (the film strip). |
 | GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |
 | GET | `/api/v1/runs/{runId}/plot.png` | A PNG of one run as it was taken: ?view=&width=&height=&theme=. |
 | GET | `/api/v1/runs/{runId}/results` | One run analysed with the current analysis settings (as an overlay shows it). |
@@ -42,12 +42,19 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/runs/{runId}` | Delete a run and its recordings. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` | What the window shows: {page, mode}. |
-| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/session/analyzer/signal, mode?: bench/sequence}. |
-| GET | `/api/v1/session` | The session in use. |
-| GET | `/api/v1/sessions` | Every saved session. |
-| POST | `/api/v1/sessions` | Start a new session: {fields?: {name, dut, device, ...}}. |
-| POST | `/api/v1/sessions/{sessionId}/open` | Open a saved session. |
-| GET | `/api/v1/log` | The session's event log: ?after=N. |
+| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/project/analyzer/signal, mode?: bench/sequence}. |
+| GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
+| PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
+| GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |
+| POST | `/api/v1/projects` | Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in}. |
+| POST | `/api/v1/projects/open` | Open a project: {path}. |
+| POST | `/api/v1/project/save-as` | Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}. |
+| POST | `/api/v1/project/close` | Close the open project (back to the welcome screen). |
+| DELETE | `/api/v1/project` | Delete the open project's folder and everything in it: {confirm: its name}. |
+| DELETE | `/api/v1/projects/recent` | Take a project off the recent list (nothing on disk is touched): {path}. |
+| PATCH | `/api/v1/prefs` | App preferences: {openLastAtStart?: bool}. |
+| POST | `/api/v1/dialog` | Ask the person at the window to choose a folder: {start?} -> {path} (null if cancelled). Window only. |
+| GET | `/api/v1/log` | The open project's event log (the app's own on the welcome screen): ?after=N. |
 | POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds?: [...]} (default: the runs on show). |
 | GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the data directory). |
 | POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the data directory). |

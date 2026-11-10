@@ -3,7 +3,7 @@
   "navigator": {
    "title": "The navigator",
    "paras": [
-    "Down the left: the session (what you’re measuring and why), the hardware (the analyzer and how it’s wired to the device), the measurements, and the stepped sweeps. Click any of them to open its page.",
+    "Down the left: the project (what you’re measuring and why), the hardware (the analyzer and how it’s wired to the device), the measurements, and the stepped sweeps. Click any of them to open its page.",
     "Tick a measurement to put it in the sequence; the greyed ones marked Later are planned: click one to read what it will do."
    ]
   },
@@ -23,7 +23,7 @@
   "run": {
    "title": "Run and the output light",
    "paras": [
-    "Run starts the selected measurement in Bench, or the ticked ones in Sequence. The first time in a session, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
+    "Run starts the selected measurement in Bench, or the ticked ones in Sequence. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
     "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once."
    ]
   },
@@ -50,7 +50,7 @@
   "film": {
    "title": "The film strip",
    "paras": [
-    "Every run is kept with its time, wiring and session. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one tube against another."
+    "Every run is kept with its time, wiring and project. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one tube against another."
    ]
   },
   "limits": {
@@ -69,7 +69,7 @@
    "title": "Why the hookup check",
    "paras": [
     "The analyzer can’t see what its connectors are wired to. A tone into the wrong place (a device’s output, a powered circuit, the high-voltage side of a tube stage) can damage the device or the analyzer. So the outputs stay off until you’ve ticked every line.",
-    "The list follows Signal path and Session: change the wiring or what’s connected and the check comes up again before the next tone."
+    "The list follows Signal path and the Project page: change the wiring or what’s connected and the check comes up again before the next tone."
    ]
   },
   "steps_table": {
@@ -79,23 +79,22 @@
    ]
   },
   "session": {
-   "title": "Session",
+   "title": "The project",
    "paras": [
-    "A session is one sitting at the bench: a name, what’s connected, who’s measuring and notes. Every run is filed under it with its settings and wiring, so a report or a comparison weeks later says exactly what was measured.",
-    "The app can’t see what its connectors are wired to. “Loopback” or a device’s name comes from what you enter on this page; the cables from Signal path; and the hookup check asks you to confirm both before any tone plays.",
-    "After a run, the app compares the result with what you said. A loopback should read the analyzer’s own 0 dB gain and 0.965 ms delay; if it reads like a device, or like nothing at all, it says so."
+    "This page describes the open project: its name, who is measuring and notes, and what’s connected between the analyzer’s outputs and inputs, which goes on every run and into the report. It also saves a copy, closes the project, deletes it, and opens another.",
+    "A project is a folder (Name.qa403) holding everything about one device: settings, runs with their raw recordings, reports and the log. Everything is saved as it happens."
    ]
   },
   "session_name": {
-   "title": "Session name",
+   "title": "Project name",
    "paras": [
-    "Names the session in the navigator, the film strip and the report. It starts as the date; something like “Preamp rev B, left channel after recap” is easier to find later."
+    "Names the project in the navigator, the film strip and the report. It starts as the date; something like “Preamp rev B, left channel after recap” is easier to find later."
    ]
   },
   "session_dut": {
    "title": "What’s connected",
    "paras": [
-    "Nothing (loopback): the outputs go straight back to the inputs through cables, as on your bench now. The readings are the analyzer’s own: the THD, noise and flatness no later measurement can beat. Worth a run at the start of a session; the film strip keeps it to compare against.",
+    "Nothing (loopback): the outputs go straight back to the inputs through cables, as on your bench now. The readings are the analyzer’s own: the THD, noise and flatness no later measurement can beat. Worth a run at the start of a project; the film strip keeps it to compare against.",
     "A device: something sits between the outputs and the inputs. Its name, model, serial and tubes go on every run and into the report."
    ]
   },
@@ -136,17 +135,16 @@
    ]
   },
   "session_saved": {
-   "title": "Saving",
+   "title": "Where it’s kept",
    "paras": [
-    "The session saves itself as you work, in a folder of its own under Documents › QA403: every run with the settings it was taken with and its raw recordings, every setting, the event log, and the reports you make.",
-    "Open an earlier session to look again, compare runs, or measure another device the same way. Runs keep their recordings, so changing the window, band or weighting later works them out again from the real data."
+    "The project’s folder: project.json (its settings, details, run list and log), runs/ (each run’s record and raw recordings) and reports/. Everything is written as it happens, so nothing is lost if the app quits. Show in Finder opens it."
    ]
   },
   "session_check": {
    "title": "The loopback check",
    "paras": [
-    "After each run the app compares what it measured with what the Session says is connected. A straight loopback reads 0 dB gain within ±0.1 dB and, for a frequency response, the analyzer’s own delay: 46.3 frames, 0.965 ms at 48 kHz.",
-    "If a device is named but the result reads like a loopback, or a loopback reads like a device, the app says so, so you can check the session or the cables before you rely on the numbers."
+    "After each run the app compares what it measured with what the Project says is connected. A straight loopback reads 0 dB gain within ±0.1 dB and, for a frequency response, the analyzer’s own delay: 46.3 frames, 0.965 ms at 48 kHz.",
+    "If a device is named but the result reads like a loopback, or a loopback reads like a device, the app says so, so you can check the project or the cables before you rely on the numbers."
    ]
   },
   "generator": {
@@ -558,7 +556,7 @@
   "dut": {
    "title": "Device under test",
    "paras": [
-    "What sits between the outputs and the inputs, from the Session page. The high-voltage rule stays: nothing above ±50 V reaches the analyzer except through the HVIF jig, with its connect-dead check every time."
+    "What sits between the outputs and the inputs, from the Project page. The high-voltage rule stays: nothing above ±50 V reaches the analyzer except through the HVIF jig, with its connect-dead check every time."
    ]
   },
   "level": {
@@ -793,7 +791,7 @@
    "title": "Live",
    "paras": [
     "In Bench mode, Level & distortion and Noise & hum run live: the analyzer streams without a break, the generator plays continuously, and every block is analysed as it arrives, several times a second. Changes act at once: a new level ramps, a new frequency fades out and back in, a range change pauses for a moment.",
-    "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the film strip and the session."
+    "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the film strip and the project."
    ]
   },
   "job": {
@@ -820,6 +818,20 @@
    "paras": [
     "Read from the analyzer’s status registers, which QuantAsylum’s application polls about once a second. They aren’t published by QuantAsylum: their meaning comes from qa40x-rs’s recordings of that traffic, and the app only reads them, never writes.",
     "A QA403 draws about 0.9 A from USB at 4.85 V. Its board runs around 25–40 °C; above about 45 °C its own noise floor starts to move."
+   ]
+  },
+  "project": {
+   "title": "Projects",
+   "paras": [
+    "A project keeps everything about one device or one investigation: what’s connected and its details, the settings and limits, every run with its raw recordings, the reports and a log of what happened. It is a folder named “Name.qa403”, by default in Documents/QA403, which you can copy, back up or keep beside the schematic.",
+    "Everything is saved as it happens, so there is no Save: Save a copy makes another project from this one and carries on in it, with or without its runs. Without them it is a template for the next unit of the same design.",
+    "The app starts on the welcome screen: the projects opened lately, the ones in the projects folder, and a new one. It can open the last project instead (At start). The analyzer connects without a project, but measuring needs one."
+   ]
+  },
+  "project_copy": {
+   "title": "Save a copy",
+   "paras": [
+    "Copies this project to a new one and carries on in the copy; this one is left exactly as it is. With its runs, everything goes. Without them, only the settings, limits and device details: a template for the next unit, or a variant of the setup to try."
    ]
   }
  },
@@ -907,11 +919,12 @@
    ]
   },
   "session": {
-   "what": "What this session is: its name, what is connected between the outputs and the inputs, who is measuring, and notes. Every run is filed under it.",
+   "what": "The open project: its name, what is connected between the outputs and the inputs, who is measuring, and notes. Every run is kept in it.",
    "steps": [
-    "Name the session",
+    "Name the project",
     "Say what is connected: nothing (a loopback check) or a device, with its tubes",
-    "Wire it as Signal path lists, then run"
+    "Wire it as Signal path lists, then run",
+    "Save a copy for the next unit of the same design (without its runs, it’s a template)"
    ],
    "reading": [
     "The app can’t see the cables: the labels come from here and from Signal path, and the hookup check confirms both.",
@@ -921,7 +934,7 @@
  },
  "explain": [
   [
-   "Navigator: the session (what is connected), the analyzer and the signal path, the measurements, and the stepped sweeps. Tick measurements to put them in the sequence.",
+   "Navigator: the project (what is connected), the analyzer and the signal path, the measurements, and the stepped sweeps. Tick measurements to put them in the sequence.",
    "navigator"
   ],
   [

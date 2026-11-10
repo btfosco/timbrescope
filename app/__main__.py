@@ -7,8 +7,10 @@
                               and measurement by itself (app/ui/js/selftest.js); exits 0 if everything passed
   python -m app --smoke-hw    the same on the QA403 with the outputs off: no tone plays, so no hookup is needed
 
-Options: --port N (default 8403, or a free one if it's taken), --data-dir PATH (default ~/Documents/QA403),
---session ID (reopen a saved session), --rate 48000|96000|192000, --no-connect (don't connect at start).
+The window opens on the welcome screen (recent projects, New, Open) unless a project is given or the preference to
+reopen the last one is on. Options: --port N (default 8403, or a free one if it's taken), --project PATH (open that
+project), --projects-dir PATH (the projects folder, default ~/Documents/QA403), --rate 48000|96000|192000,
+--no-connect (don't connect at start).
 Each start writes the address and a fresh token to ~/.mac-qa403/api.json (readable by you only)."""
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ from . import APP_VERSION
 from . import settings as ST
 from .controller import ApiError, Controller
 from .server import API_FILE, DEFAULT_PORT, AppServer
-from .store import Store
+from .store import CONFIG_DIR, Store
 
 
 def _args(argv):
@@ -33,8 +35,8 @@ def _args(argv):
     ap.add_argument("--demo", action="store_true", help="use a simulated QA403 (no hardware)")
     ap.add_argument("--headless", action="store_true", help="no window: serve the API only")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"API port (default {DEFAULT_PORT})")
-    ap.add_argument("--data-dir", help="where sessions are kept (default ~/Documents/QA403)")
-    ap.add_argument("--session", help="reopen a saved session by its id")
+    ap.add_argument("--projects-dir", "--data-dir", dest="data_dir", help="the projects folder (default ~/Documents/QA403)")
+    ap.add_argument("--project", help="open this project (its folder) at start")
     ap.add_argument("--rate", type=int, choices=(48000, 96000, 192000), help="sample rate at start")
     ap.add_argument("--no-connect", action="store_true", help="don't connect to the analyzer at start")
     ap.add_argument("--smoke", action="store_true", help="hidden self-test in demo mode, then exit")
@@ -57,8 +59,65 @@ def _print_selftest(report) -> None:
     print("Self-test", "passed" if report.get("ok") else "FAILED", f"({report.get('mode')})")
 
 
+def _dress_as_qa403() -> None:
+    """The menu bar and the Dock say QA403, with its icon, rather than Python (the app runs on the venv's Python)."""
+    try:
+        from AppKit import NSApplication, NSImage
+        from Foundation import NSBundle
+        info = NSBundle.mainBundle().infoDictionary()
+        if info is not None:
+            info["CFBundleName"] = "QA403"
+        icon = Path(__file__).parent / "ui" / "icon.png"
+        if icon.exists():
+            NSApplication.sharedApplication().setApplicationIconImage_(NSImage.alloc().initWithContentsOfFile_(str(icon)))
+    except Exception:
+        pass
+
+
+def _keep_running_hidden(window) -> None:
+    """A self-test runs in a hidden window. WebKit throttles a hidden page's timers to about a second, and now and then
+    stops them altogether: the heartbeat went 1 s, 2 s, then quiet, and the test timed out (10 Nov 2026, about one run in
+    four, then every hw run; sampled, the web content process sat idle: its timers had stopped, nothing was looping).
+    So the self-test window turns off WebKit's hidden-page timer throttling, its growing throttling and its process
+    suppression (WKPreferences SPI, guarded), and the public inactiveSchedulingPolicy = none, once the page has loaded.
+    Only the hidden self-test window: a window someone looks at keeps WebKit's defaults."""
+    def apply():
+        try:
+            from webview.platforms.cocoa import BrowserView
+            views = [i.webview for i in BrowserView.instances.values()]
+            for wv in views:
+                prefs = wv.configuration().preferences()       # the configuration is a copy; its preferences aren't
+                done = []
+                if prefs.respondsToSelector_("setInactiveSchedulingPolicy:"):
+                    prefs.setInactiveSchedulingPolicy_(2)      # WKInactiveSchedulingPolicyNone
+                    done.append("inactive scheduling none")
+                # WebKit's own switches for a hidden page's timers (SPI, used only for this hidden self-test window)
+                for sel, label in (("_setHiddenPageDOMTimerThrottlingEnabled:", "no hidden-page timer throttling"),
+                                   ("_setHiddenPageDOMTimerThrottlingAutoIncreases:", "no growing throttling"),
+                                   ("_setPageVisibilityBasedProcessSuppressionEnabled:", "no process suppression")):
+                    if prefs.respondsToSelector_(sel):
+                        getattr(prefs, sel.replace(":", "_"))(False)
+                        done.append(label)
+                print("Self-test window:", ", ".join(done) or "no WebKit switches available", flush=True)
+            if not views:
+                print("Self-test window: no web view to keep running", flush=True)
+        except Exception as e:
+            print("Self-test window: couldn't keep it running:", e, flush=True)
+
+    def loaded():
+        try:
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(apply)
+        except Exception:
+            pass
+
+    window.events.loaded += loaded
+
+
 def _window(srv: AppServer, smoke, timeout: float) -> int:
     import webview
+
+    _dress_as_qa403()
 
     url = srv.url + (f"/?selftest={smoke}" if smoke else "/")
     window = webview.create_window("QA403", url, width=1440, height=980, min_size=(1024, 700), hidden=bool(smoke),
@@ -72,6 +131,16 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
 
     srv.on_quit = close
     if smoke:
+        _keep_running_hidden(window)
+
+    def choose_folder(start: str):
+        import webview as wv
+        kind = wv.FileDialog.FOLDER if hasattr(wv, "FileDialog") else wv.FOLDER_DIALOG
+        r = window.create_file_dialog(kind, directory=start or str(Path.home() / "Documents"))
+        return (r[0] if isinstance(r, (list, tuple)) else r) if r else None
+
+    srv.dialog = choose_folder
+    if smoke:
         def watch():
             srv.selftest_event.wait(timeout)
             close()
@@ -82,6 +151,15 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
     webview.start(private_mode=bool(smoke), storage_path=None if smoke else str(storage))
     if smoke:
         _print_selftest(srv.selftest)
+        if srv.selftest and not srv.selftest.get("done", True) and srv.selftest_trace:
+            print("Last progress posts (time, heartbeat, step, steps done):")
+            for row in srv.selftest_trace[-6:]:
+                print("  ", *row)
+            rt = srv.request_trace or {}
+            print("Requests still in flight (started, method, path):", list(rt.get("inflight", {}).values()) or "none")
+            print("Last requests done (started, method, path, seconds):")
+            for row in (rt.get("done") or [])[-12:]:
+                print("  ", *row)
         return 0 if srv.selftest and srv.selftest.get("ok") else 1
     return 0
 
@@ -101,15 +179,19 @@ def main(argv=None) -> int:
     args = _args(argv)
     smoke = "hw" if args.smoke_hw else "demo" if args.smoke else None
     tmp = tempfile.mkdtemp(prefix="qa403-smoke-") if smoke else None
-    store = Store(Path(tmp) if tmp else Path(args.data_dir).expanduser() if args.data_dir else None)
-    try:
-        ctl = Controller(store, demo=bool(args.demo or smoke == "demo"), session_id=args.session)
-    except KeyError:
-        print(f"No session {args.session} in {store.root}.", file=sys.stderr)
+    # A self-test keeps everything, its recent list included, in a throwaway folder.
+    store = Store(Path(tmp) if tmp else Path(args.data_dir).expanduser() if args.data_dir else None,
+                  config_dir=Path(tmp) / "config" if tmp else CONFIG_DIR)
+    ctl = Controller(store, demo=bool(args.demo or smoke == "demo"), project=args.project)
+    if args.project and ctl.session is None:
+        print(f"Couldn't open the project {args.project}.", file=sys.stderr)
         return 2
     if args.rate:
         ctl.settings = ST.validate_patch(ctl.settings, {"analyzer": {"rate": args.rate}})
     srv = AppServer(ctl, port=0 if smoke else args.port, api_file=None if smoke else API_FILE).start()
+    if smoke:
+        srv.selftest_trace = []
+        srv.request_trace = {"inflight": {}, "done": []}
     print(f"QA403 app {APP_VERSION} · API {srv.url}/api/v1 · data {store.root}" + ("" if smoke else f" · token in {API_FILE}"), flush=True)
     if not args.no_connect:
         try:

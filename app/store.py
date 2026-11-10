@@ -1,14 +1,18 @@
-"""Sessions on disk. A session is a folder under the data directory (default ~/Documents/QA403):
+"""Projects on disk. A project is a folder named "<Name>.qa403", wherever its owner puts it (by default in the projects
+folder, ~/Documents/QA403):
 
-    <data>/<session-id>/session.json      the session's fields, settings, limits, run index and event log
-    <data>/<session-id>/runs/r0001.json   one run: the settings it was taken with, its results, its verdict
-    <data>/<session-id>/runs/r0001.npz    the run's raw recordings, for analysing it again later
-    <data>/<session-id>/reports/          PDF and CSV reports
+    <Name>.qa403/project.json        the project's fields, settings, limits, run index and event log
+    <Name>.qa403/runs/r0001.json     one run: the settings it was taken with, its results, its verdict, its analyzer
+    <Name>.qa403/runs/r0001.npz      the run's raw recordings, for analysing it again later
+    <Name>.qa403/reports/            PDF and CSV reports
 
-Everything is written as it happens, so nothing is lost if the app quits."""
+Everything is written as it happens, so nothing is lost if the app quits: there is no Save, only Save As (a copy, with
+or without its runs, to continue in). The app's own memory, apart from any project, is in ~/.mac-qa403: the recent
+projects and the preferences. Folders from before projects (a session.json, no .qa403) still open."""
 from __future__ import annotations
 
 import collections
+import copy
 import datetime as _dt
 import json
 import os
@@ -21,12 +25,28 @@ import numpy as np
 
 from .engine import Raw
 
-DEFAULT_ROOT = Path.home() / "Documents" / "QA403"
-SESSION_VERSION = 1             # session.json format; a newer one is refused rather than misread
+DEFAULT_ROOT = Path.home() / "Documents" / "QA403"     # the projects folder
+CONFIG_DIR = Path.home() / ".mac-qa403"                 # recent projects, preferences
+SESSION_VERSION = 1             # project.json format; a newer one is refused rather than misread
+PROJECT_EXT = ".qa403"
+PROJECT_FILE = "project.json"
+LEGACY_FILE = "session.json"    # before projects
+RECENT_MAX = 10
+DEFAULT_PREFS = {"openLastAtStart": False}
 
 
 class SessionUnreadable(Exception):
-    """A session folder whose session.json can't be read, or was written by a newer version of the app."""
+    """A project folder whose project.json can't be read, or was written by a newer version of the app."""
+
+
+class ProjectExists(Exception):
+    """Something is already at the place a new project would go."""
+
+
+def project_folder_name(name: str) -> str:
+    """The project's name as a folder name: what a file system can't take replaced, and .qa403 after it."""
+    clean = re.sub(r"\s*[/:\\\x00-\x1f]+\s*", " - ", (name or "").strip()).strip(" .-")[:80]
+    return (clean or "Untitled") + PROJECT_EXT
 
 
 def _now() -> str:
@@ -61,10 +81,17 @@ def _json_default(o):
 
 
 class Session:
-    def __init__(self, path: Path, data: dict):
+    """An open project (named Session before projects; the class keeps the name)."""
+
+    def __init__(self, path: Path, data: dict, file: str = PROJECT_FILE):
         self.path = path
         self.data = data
+        self.file = file
         self._raw_cache: "collections.OrderedDict[str, Raw]" = collections.OrderedDict()
+
+    @property
+    def name(self) -> str:
+        return (self.data.get("settings") or {}).get("session", {}).get("name") or self.path.stem
 
     @property
     def id(self) -> str:
@@ -75,7 +102,7 @@ class Session:
         return self.data["runs"]
 
     def save(self) -> None:
-        _dump(self.path / "session.json", self.data)
+        _dump(self.path / self.file, self.data)
 
     def log(self, kind: str, text: str, **extra) -> dict:
         entry = dict({"n": self.data.get("logCount", 0) + 1, "at": _now(), "kind": kind, "text": text}, **extra)
@@ -165,62 +192,147 @@ def _wiring_text(settings: dict) -> str:
 
 
 class Store:
-    def __init__(self, root: Optional[Path] = None):
+    def __init__(self, root: Optional[Path] = None, config_dir: Optional[Path] = None):
         self.root = Path(root) if root else DEFAULT_ROOT
         self.root.mkdir(parents=True, exist_ok=True)
+        self.config_dir = Path(config_dir) if config_dir else None     # None: recent list and preferences in memory
+        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS)}
 
-    def new_session(self, fields: dict, settings: dict) -> Session:
-        stamp = _dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        path = self.root / f"{stamp}_{_slug(fields.get('name', 'session'))}"
-        k = 1
-        while path.exists():
-            k += 1
-            path = self.root / f"{stamp}-{k}_{_slug(fields.get('name', 'session'))}"
+    # -- projects -----------------------------------------------------------------------------------------------------
+    def default_location(self, name: str) -> Path:
+        return self.root / project_folder_name(name)
+
+    @staticmethod
+    def _place(location, name: str, root: Path) -> Path:
+        path = Path(location).expanduser() if location else root / project_folder_name(name)
+        if path.suffix != PROJECT_EXT:
+            path = path.with_name(path.name + PROJECT_EXT)
+        if path.exists():
+            raise ProjectExists(f"There is already something at {path}: choose another name or place.")
+        return path
+
+    def new_project(self, name: str, settings: dict, location=None) -> Session:
+        path = self._place(location, name, self.root)
         (path / "runs").mkdir(parents=True)
+        settings = copy.deepcopy(settings)
+        settings["session"]["name"] = name
         data = {"version": SESSION_VERSION, "created": _now(), "createdUtc": _now_utc(), "settings": settings, "runs": [],
                 "runCount": 0, "log": [], "logCount": 0}
         s = Session(path, data)
-        s.log("session", "Session started")
-        s.save()
+        s.log("project", "Project created")
+        self.remember(s)
         return s
 
-    def list_sessions(self) -> List[dict]:
-        out = []
-        for p in sorted(self.root.iterdir(), reverse=True):
-            f = p / "session.json"
-            if not f.exists():
-                continue
-            try:
-                with open(f, encoding="utf-8") as fh:
-                    d = json.load(fh)
-            except (OSError, json.JSONDecodeError) as e:      # listed, not hidden: the folder is still there
-                out.append({"id": p.name, "name": p.name, "created": None, "runs": 0, "error": f"unreadable: {e}"})
-                continue
-            entry = {"id": p.name, "name": d.get("settings", {}).get("session", {}).get("name", p.name),
-                     "created": d.get("created"), "runs": len(d.get("runs", []))}
-            if int(d.get("version", 1)) > SESSION_VERSION:
-                entry["error"] = f"written by a newer version of the app (format {d.get('version')})"
-            out.append(entry)
-        return out
-
-    def open_session(self, sid: str) -> Session:
-        p = self.root / sid
-        if "/" in sid or ".." in sid or not (p / "session.json").exists():
-            raise KeyError(sid)
+    def open_project(self, path) -> Session:
+        p = Path(path).expanduser()
+        if not p.is_dir():
+            raise KeyError(str(p))
+        f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
+        if not f.exists():
+            raise SessionUnreadable(f"{p} isn't a project: there is no {PROJECT_FILE} in it.")
         try:
-            with open(p / "session.json", encoding="utf-8") as f:
-                data = json.load(f)
+            with open(f, encoding="utf-8") as fh:
+                data = json.load(fh)
         except (OSError, json.JSONDecodeError) as e:
-            raise SessionUnreadable(f"Session {sid} can't be read: {e}") from None
+            raise SessionUnreadable(f"The project at {p} can't be read: {e}") from None
         if int(data.get("version", 1)) > SESSION_VERSION:
-            raise SessionUnreadable(f"Session {sid} was written by a newer version of the app (format "
+            raise SessionUnreadable(f"The project at {p} was written by a newer version of the app (format "
                                     f"{data.get('version')}); this one reads format {SESSION_VERSION}.")
         data.setdefault("runs", [])
         data.setdefault("log", [])
-        return Session(p, data)
+        s = Session(p, data, f.name)
+        self.remember(s)
+        return s
 
-    def delete_session(self, sid: str) -> None:
-        p = self.root / sid
-        if "/" in sid or ".." in sid or not (p / "session.json").exists():
-            raise KeyError(sid)
-        shutil.rmtree(p)
+    def save_as(self, sess: Session, location, name: str, include_runs: bool = True) -> Session:
+        """A copy of the project, to continue in: with its runs and reports, or (include_runs False) its settings and
+        fields alone, a template for the next unit of the same design. The original is left as it was."""
+        dest = self._place(location, name, self.root)
+        data = copy.deepcopy(sess.data)
+        data["settings"]["session"]["name"] = name
+        data.update(created=_now(), createdUtc=_now_utc())
+        if include_runs:
+            shutil.copytree(sess.path, dest)
+            for old in (dest / LEGACY_FILE, dest / PROJECT_FILE):
+                if old.exists():
+                    old.unlink()
+        else:
+            (dest / "runs").mkdir(parents=True)
+            data.update(runs=[], runCount=0, log=[], logCount=0)
+        new = Session(dest, data)
+        new.log("project", f"Saved as a copy of {sess.name} ({sess.path})" + ("" if include_runs else ", without its runs"))
+        self.remember(new)
+        return new
+
+    def delete_project(self, sess: Session) -> None:
+        shutil.rmtree(sess.path)
+        self.forget(str(sess.path))
+
+    def describe(self, p: Path) -> Optional[dict]:
+        """What the welcome screen shows of a project folder, or None for a folder that isn't one."""
+        f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
+        if not f.exists():
+            return None
+        try:
+            with open(f, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except (OSError, json.JSONDecodeError) as e:      # listed, not hidden: the folder is still there
+            return {"id": p.name, "path": str(p), "name": p.stem, "created": None, "runs": 0, "error": f"unreadable: {e}"}
+        entry = {"id": p.name, "path": str(p), "name": d.get("settings", {}).get("session", {}).get("name", p.stem),
+                 "created": d.get("created"), "runs": len(d.get("runs", []))}
+        if int(d.get("version", 1)) > SESSION_VERSION:
+            entry["error"] = f"written by a newer version of the app (format {d.get('version')})"
+        return entry
+
+    def list_projects(self) -> List[dict]:
+        """The projects in the projects folder, newest first."""
+        out = [self.describe(p) for p in self.root.iterdir() if p.is_dir()]
+        return sorted((e for e in out if e), key=lambda e: e.get("created") or "", reverse=True)
+
+    # -- recent projects and preferences -------------------------------------------------------------------------------
+    def _read(self, key: str):
+        if self.config_dir is None:
+            return copy.deepcopy(self._mem[key])
+        f = self.config_dir / f"{key}.json"
+        try:
+            with open(f, encoding="utf-8") as fh:
+                return json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            return copy.deepcopy(self._mem[key])
+
+    def _write(self, key: str, value) -> None:
+        if self.config_dir is None:
+            self._mem[key] = copy.deepcopy(value)
+            return
+        self.config_dir.mkdir(parents=True, exist_ok=True)
+        _dump(self.config_dir / f"{key}.json", value)
+
+    def recent(self) -> List[dict]:
+        """The projects opened most recently, up to ten, each saying whether it is still where it was."""
+        out = []
+        for e in self._read("recent") or []:
+            p = Path(e.get("path", ""))
+            out.append(dict(e, exists=(p / PROJECT_FILE).exists() or (p / LEGACY_FILE).exists()))
+        return out
+
+    def remember(self, sess: Session) -> None:
+        lst = [e for e in (self._read("recent") or []) if e.get("path") != str(sess.path)]
+        lst.insert(0, {"path": str(sess.path), "name": sess.name, "opened": _now()})
+        self._write("recent", lst[:RECENT_MAX])
+
+    def forget(self, path: str) -> None:
+        """Take a project off the recent list; nothing on disk is touched."""
+        self._write("recent", [e for e in (self._read("recent") or []) if e.get("path") != str(path)])
+
+    def prefs(self) -> dict:
+        return dict(DEFAULT_PREFS, **(self._read("prefs") or {}))
+
+    def set_prefs(self, patch: dict) -> dict:
+        p = self.prefs()
+        for k, v in patch.items():
+            if k not in DEFAULT_PREFS or not isinstance(v, type(DEFAULT_PREFS[k])):
+                raise ValueError(f"preference {k!r}: expected one of {sorted(DEFAULT_PREFS)} with a "
+                                 f"{type(DEFAULT_PREFS.get(k, '')).__name__} value")
+            p[k] = v
+        self._write("prefs", p)
+        return p

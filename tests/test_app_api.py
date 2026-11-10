@@ -22,6 +22,8 @@ def app(tmp_path):
     ctl = Controller(Store(tmp_path / "data"), demo=True, fake_realtime=False)
     srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
     c = Client(api_file=tmp_path / "api.json")
+    assert c.project() is None
+    c.new_project("API test", dut="none")
     c.set(analyzer={"settle": 0.1}, thd={"fft": 16384, "level": -6.0}, fr={"len": 65536, "level": -6.0},
           noise={"fft": 8192}, tvf={"pts": "1", "fft": 8192, "settle": None}, tvl={"from": -30, "to": -10, "step": 10, "fft": 8192})
     yield c, ctl, srv, tmp_path

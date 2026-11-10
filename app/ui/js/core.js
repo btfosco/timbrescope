@@ -24,7 +24,7 @@ window.QA = (() => {
   QA.post = (p, b) => QA.api('POST', p, b || {});
   QA.patch = (p, b) => QA.api('PATCH', p, b);
   QA.put = (p, b) => QA.api('PUT', p, b);
-  QA.del = (p) => QA.api('DELETE', p);
+  QA.del = (p, b) => QA.api('DELETE', p, b);
 
   // -- formatting ---------------------------------------------------------------------------------------------------------
   QA.m = (v, dp) => { if (v === null || v === undefined || !isFinite(v)) return '—'; let t = Number(v).toFixed(dp); if (/^-0(\.0*)?$/.test(t)) t = t.slice(1); return t.charAt(0) === '-' ? '−' + t.slice(1) : t; };
@@ -38,7 +38,7 @@ window.QA = (() => {
   QA.num = (s) => parseFloat(String(s).replace('−', '-'));
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep',
-    session: 'Session', analyzer: 'Analyzer', signal: 'Signal path' };
+    session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
   QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl'];
   QA.INFO = '<svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>';
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');

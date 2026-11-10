@@ -46,6 +46,7 @@
     const job = st.job && st.job.state === 'running' ? st.job : null;
     const live = st.live;
     const conn = a.connected ? (a.demo ? ['warn', 'Demo', 'simulated QA403 · ' + (a.rate / 1000) + ' kHz'] : ['ok', 'QA403', (a.serial ? 'serial ' + a.serial + ' · ' : '') + (a.rate / 1000) + ' kHz']) : ['bad', 'Not connected', a.error ? 'see the Analyzer page' : 'click to connect'];
+    const proj = st.project;
     const out = a.outputOn;
     const isMeas = QA.isMeas(page);
     const canLive = mode === 'bench' && (page === 'thd' || page === 'noise');
@@ -54,21 +55,26 @@
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
     else if (mode === 'sequence') {
       const n = QA.MEAS.filter((x) => st.settings.sequence[x]).length;
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !n ? 'disabled' : ''} title="${!a.connected ? 'Connect the analyzer first' : n ? 'Run the ticked measurements in order' : 'Tick at least one measurement'}">${svg(ICON.play, 14, true)}Run sequence</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !n || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : n ? 'Run the ticked measurements in order' : 'Tick at least one measurement'}">${svg(ICON.play, 14, true)}Run sequence</button>`;
     } else {
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas ? 'disabled' : ''} title="${!a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it' : canLive ? 'Run continuously: readings update several times a second' : 'Run this measurement once'}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it' : canLive ? 'Run continuously: readings update several times a second' : 'Run this measurement once'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
     if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s on show (its average) as a run in the film strip">Keep</button>`);
-    if (canLive && !live && !job) extra.push(`<button type="button" class="tool" data-act="single" ${!a.connected ? 'disabled' : ''} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
-    return `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>QA403</b><small>Audio analyzer</small></div></div>`
-      + `<button type="button" class="chip num" data-act="nav" data-page="analyzer" title="The analyzer this window uses: open its page"><span class="dot ${conn[0]}"></span><b style="font-weight: 500">${esc(conn[1])}</b><span class="muted">${esc(conn[2])}</span></button>`
+    if (canLive && !live && !job && proj) extra.push(`<button type="button" class="tool" data-act="single" ${!a.connected ? 'disabled' : ''} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
+    const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>QA403</b><small>Audio analyzer</small></div></div>`;
+    const projChip = proj ? `<button type="button" class="chip" data-act="nav" data-page="session" title="The open project: ${esc(proj.path)}">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
+      : `<span class="chip"><span class="muted">No project open</span></span>`;
+    const anaChip = `<button type="button" class="chip num" data-act="nav" data-page="analyzer" title="The analyzer this window uses: open its page"><span class="dot ${conn[0]}"></span><b style="font-weight: 500">${esc(conn[1])}</b><span class="muted">${esc(conn[2])}</span></button>`;
+    const themeBtn = `<button type="button" class="tool" data-act="theme" title="${QA.S.ui.theme === 'dark' ? 'Light appearance' : 'Dark appearance'}" aria-label="Switch appearance">${QA.S.ui.theme === 'dark' ? '☀' : '☾'}</button>`;
+    if (!proj) return brand + projChip + anaChip + '<span class="grow"></span>' + themeBtn;    // the welcome screen
+    return brand + projChip + anaChip
       + `<div class="seg" role="group" aria-label="Mode">${badge(2, 'top: -10px; left: -10px')}${['bench', 'sequence'].map((md) => `<button type="button" data-act="mode" data-mode="${md}" class="${mode === md ? 'on' : ''}" aria-pressed="${mode === md}" title="${md === 'bench' ? 'One measurement, live where it can be' : 'The ticked measurements in order, with limits and a report'}">${md === 'bench' ? 'Bench' : 'Sequence'}</button>`).join('')}</div>`
       + QA.infoBtn('mode', 'About Bench and Sequence')
       + `<span class="grow"></span>`
       + `<button type="button" class="tool${QA.S.ui.explain ? ' on' : ''}" data-act="explain" aria-pressed="${QA.S.ui.explain}" title="Number the parts of this window and explain them">Explain</button>`
       + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide">Guide</button>`
-      + `<button type="button" class="tool" data-act="theme" title="${QA.S.ui.theme === 'dark' ? 'Light appearance' : 'Dark appearance'}" aria-label="Switch appearance">${QA.S.ui.theme === 'dark' ? '☀' : '☾'}</button>`
+      + themeBtn
       + `<div style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}<span class="pill num${out ? ' on' : ''}" title="Whether the analyzer’s outputs are playing">${out ? '<span class="dot"></span>Output on · ' + esc(out) : '<span class="dot"></span>Output off'}</span>${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
   }
 
@@ -106,7 +112,7 @@
     const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
     const ticked = QA.MEAS.filter((x) => S.sequence[x]);
     return badge(1, 'top: 6px; right: 8px')
-      + `<div><div class="nav-head">Session</div>${item('session', sess.name || 'Session', sess.dut === 'none' ? 'Loopback check, no device' : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'What this session is: its name, what is connected, who is measuring')}</div>`
+      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}</div>`
       + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
       + `<div><div class="nav-head"><span class="grow">Measurements</span><span style="text-transform: none; letter-spacing: 0; font-weight: 400">${mode === 'sequence' ? ticked.length + ' in the sequence' : 'tick for the sequence'}</span></div>`
       + meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range))
@@ -158,7 +164,7 @@
       notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
     } else if (page === 'session') {
       const s = st.settings.session;
-      sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.session.runs + ' runs';
+      sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' runs';
     } else if (page === 'analyzer') {
       const a = st.analyzer;
       sub = a.connected ? (a.demo ? 'A simulated QA403, wired as a balanced stereo loopback' : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
@@ -267,8 +273,8 @@
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="${del ? 'Click again to delete it for good' : 'Delete this run'}" style="${del ? 'color: var(--danger); border-color: var(--danger)' : ''}">${del ? 'Delete?' : '✕'}</button></div></div>`;
     });
     return badge(7, 'top: -8px; left: -8px')
-      + `<div class="film-head"><b style="font-weight: 600">Film strip</b>${QA.infoBtn('film', 'About the film strip')}<span class="muted num" style="font-size: 12px">${runs.length} run${runs.length === 1 ? '' : 's'}${all ? ' in this session' : ' of ' + esc(QA.titles[page])}</span><span class="grow"></span><button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
-      + `<div class="film-row">${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the session.</span>'}</div>`;
+      + `<div class="film-head"><b style="font-weight: 600">Film strip</b>${QA.infoBtn('film', 'About the film strip')}<span class="muted num" style="font-size: 12px">${runs.length} run${runs.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}</span><span class="grow"></span><button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
+      + `<div class="film-row">${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the project.</span>'}</div>`;
   }
 
   // -- page extras: calibration and the API on Analyzer; the event log on Session ---------------------------------------------------
@@ -283,12 +289,12 @@
         parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div></section>`);
       }
       const ap = QA.S.apiInfo || {};
-      parts.push(`<section class="card"><div class="card-head"><b>Scripting and Claude Code</b>${QA.infoBtn('api', 'About the API')}<span class="muted" style="font-size: 12px">Everything this window does goes through a local HTTP API</span></div><div class="kv num"><div><span class="muted2">Address</span><span>${esc(location.origin)}/api/v1</span></div><div><span class="muted2">Token and address</span><span>~/.mac-qa403/api.json</span></div><div><span class="muted2">Reference</span><span>docs/api.md</span></div><div><span class="muted2">From a shell</span><span>python -m app.client state</span></div><div><span class="muted2">Data folder</span><span>${esc(st.app.dataDir)}</span></div><div><span class="muted2">Version</span><span>${esc(st.app.version)}${ap.pid ? ' · pid ' + ap.pid : ''}</span></div></div></section>`);
+      parts.push(`<section class="card"><div class="card-head"><b>Scripting and Claude Code</b>${QA.infoBtn('api', 'About the API')}<span class="muted" style="font-size: 12px">Everything this window does goes through a local HTTP API</span></div><div class="kv num"><div><span class="muted2">Address</span><span>${esc(location.origin)}/api/v1</span></div><div><span class="muted2">Token and address</span><span>~/.mac-qa403/api.json</span></div><div><span class="muted2">Reference</span><span>docs/api.md</span></div><div><span class="muted2">From a shell</span><span>python -m app.client state</span></div><div><span class="muted2">Projects folder</span><span>${esc(st.app.dataDir)}</span></div><div><span class="muted2">Version</span><span>${esc(st.app.version)}${ap.pid ? ' · pid ' + ap.pid : ''}</span></div></div></section>`);
       return parts.join('');
     }
     if (page === 'session') {
       const log = (QA.S.log || []).slice(-40).reverse();
-      return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The session’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${esc(e.text)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
+      return `<section class="card"><div class="card-head"><b>What happened</b><span class="muted" style="font-size: 12px">The project’s log: connections, hookup confirmations, runs, errors</span></div><div class="table-scroll">${log.length ? log.map((e) => `<div class="table-row num" style="grid-template-columns: 70px 90px minmax(0, 1fr)"><span class="muted">${esc(time(e.at))}</span><span class="muted2">${esc(e.kind)}</span><span style="color: ${e.kind === 'error' ? 'var(--danger)' : 'var(--text)'}">${esc(e.text)}</span></div>`).join('') : '<div class="table-row muted">Nothing yet.</div>'}</div></section>`;
     }
     return '';
   }
@@ -298,7 +304,7 @@
     const st = QA.S.server, a = st.analyzer;
     const r = (v) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + v);
     return `<span class="st"><span class="dot ${a.connected ? (a.demo ? 'warn' : 'ok') : 'bad'}"></span>${a.connected ? (a.demo ? 'Demo' : 'QA403') + ' · ' + a.rate / 1000 + ' kHz · in ' + r(a.inputRange) + ' dBV · out ' + r(a.outputRange) + ' dBV' + (a.armed ? ' · armed' : '') : 'Not connected'}</span>`
-      + `<span>Session: ${esc(st.settings.session.name)} · ${st.session.runs} run${st.session.runs === 1 ? '' : 's'}</span><span class="grow"></span><span class="muted">API ${esc(location.origin)} · v${esc(st.app.version)}</span>`;
+      + (st.project ? `<span>Project: ${esc(st.project.name)} · ${st.project.runs} run${st.project.runs === 1 ? '' : 's'}</span>` : '<span>No project open</span>') + `<span class="grow"></span><span class="muted">API ${esc(location.origin)} · v${esc(st.app.version)}</span>`;
   }
 
   // -- the hookup sheet -------------------------------------------------------------------------------------------------------------
@@ -316,5 +322,31 @@
       + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${all ? '' : 'disabled'}>${sh.action === 'sequence' ? 'Confirm and run the sequence' : sh.action === 'live' ? 'Confirm and go live' : 'Confirm and run'}</button></div></div>`;
   }
 
-  QA.pages = { bar, nav, titlebar, banners, sequence, steps, film, extra, foot, sheet, runLine };
+  // -- the welcome screen: no project open ------------------------------------------------------------------------------------------
+  function welcome() {
+    const st = QA.S.server, ui = QA.S.ui, P = QA.S.projects || {};
+    const recent = st.recent || [];
+    const folder = st.app.dataDir;
+    const others = (P.projects || []).filter((p) => !recent.some((r) => r.path === p.path)).slice(0, 12);
+    const when = (s) => (s || '').replace('T', ' ').slice(0, 16);
+    const row = (x, missing) => `<div class="wrow${missing ? ' missing' : ''}">${missing
+      ? `<span class="grow"><b>${esc(x.name)}</b><small class="num">${esc(x.path)} · not found</small></span>`
+      : `<button type="button" class="nav-item grow" data-act="project-open" data-path="${esc(x.path)}" title="${esc(x.path)}"><span class="grow"><b>${esc(x.name)}</b><small class="num">${x.opened ? 'opened ' + esc(when(x.opened)) : esc(when(x.created)) + ' · ' + x.runs + ' run' + (x.runs === 1 ? '' : 's')}${x.error ? ' · ' + esc(x.error) : ''}</small></span></button>`}`
+      + (x.opened ? `<button type="button" class="tool" data-act="recent-forget" data-path="${esc(x.path)}" title="Take it off this list (nothing on disk is touched)" aria-label="Take ${esc(x.name)} off the list">✕</button>` : '') + '</div>';
+    const where = ui.wFolder || folder;
+    return `<section class="card welcome">`
+      + `<div class="card-head"><b>Projects</b>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">A project keeps everything about one device: its settings, runs, reports and log</span></div>`
+      + `<div class="welcome-grid"><div class="wcol"><h3>New project</h3>`
+      + `<label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" value="${esc(ui.wName || '')}" placeholder="for example, PX4 line stage, unit 1" autocomplete="off" spellcheck="false"></div></label>`
+      + `<div class="wfield"><span>Goes in</span><span class="num wpath">${esc(where)}/${esc((ui.wName || 'Name').trim() || 'Name')}.qa403</span></div>`
+      + `<div class="wbuttons"><button type="button" class="tool" data-act="project-browse" data-key="wFolder" title="Choose another folder for it">Another folder…</button><button type="button" class="run" data-act="project-new">Make the project</button></div>`
+      + `<p class="muted wnote">What’s connected and the device’s details go on its Project page afterwards; the settings in use now carry over.</p></div>`
+      + `<div class="wcol"><h3>Recent</h3>${recent.length ? recent.map((x) => row(x, !x.exists)).join('') : '<p class="muted">None yet.</p>'}`
+      + (others.length ? `<h3>In ${esc(folder)}</h3>${others.map((x) => row(x, false)).join('')}` : '')
+      + `<div class="wbuttons"><button type="button" class="tool" data-act="project-open-other" title="Choose a project folder (Name.qa403) anywhere">Open another…</button></div></div></div>`
+      + `<div class="wfoot"><span class="muted">At start</span><div class="seg" role="group" aria-label="At start">${[[false, 'This screen'], [true, 'The last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!(P.prefs && P.prefs.openLastAtStart) === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`
+      + `</section>`;
+  }
+
+  QA.pages = { bar, nav, titlebar, banners, sequence, steps, film, extra, foot, sheet, runLine, welcome };
 })();

@@ -6,7 +6,7 @@ above 0 dBV at the device, so it runs only with --by saying who confirmed the ho
 
     python scripts/app_api_check.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-10_app_api_hw
 
-What it does, in a new session (a loopback check, no device): Level & distortion three times plus at -20 dBV on the
+What it does, in a new project (a loopback check, no device): Level & distortion three times plus at -20 dBV on the
 automatic range, the window choice applied to the run on show, Noise & hum with the floors, the frequency response as a
 log sweep and stepped, the stepped frequency and level sweeps, live mode (blocks, a level change, keep), a sequence with
 its PDF and CSV report, a PNG of every view, and with --rates the response and distortion at 96 and 192 kHz. Writes
@@ -70,7 +70,7 @@ def main() -> int:
     if not st["connected"]:
         st = c.connect(demo=False)
     say(f"QA403 app API check · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403 ' + st.get('serial', '')} · {st['rate'] // 1000} kHz")
-    c.new_session(name=f"API check {time.strftime('%d %b %H:%M')}", dut="none", notes="scripts/app_api_check.py: " + a.by)
+    c.new_project(f"API check {time.strftime('%d %b %H.%M')}", dut="none", notes="scripts/app_api_check.py: " + a.by)
     c.set(path={"mode": a.wiring, "chan": "Both"}, analyzer={"rate": 48000, "idle": "Off"},
           thd={"wave": "Sine", "freq": 1000, "level": 0, "range": 6, "fft": 131072, "avg": 1, "xtalk": "On", "win": "Hann", "band": "20-20k", "weight": "None"},
           noise={"range": 0, "fft": 32768, "avg": 1, "floors": "On", "weight": "None", "band": "20-20k"},
