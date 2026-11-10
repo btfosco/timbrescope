@@ -29,7 +29,7 @@
       "size": "m",
       "fill": "blue",
       "page": "v2",
-      "text": "v2, laid out like the APx500. Press Play, then try:\n• Navigator: pick a measurement; tick the ones for Sequence.\n• Bench / Sequence (top). In Sequence, Run sequence plays through the ticked measurements with PASS / FAIL, then Report (PDF) and Data (CSV).\n• Frequency response, THD+N vs frequency, THD+N vs level: drag the limit handle on the graph and watch the verdict change.\n• The menu under THD+N switches the filter: 20 Hz–20 kHz, 22 Hz–22 kHz or A-weighted.\n• Film strip: Overlay the 19:57 trial run on the 21:01 spectrum.\n• Analyzer: calibration read from the QA403, sample rate, demo mode.\n• Explain and Guide as in v1.\n\nEvery graph and reading is real data from your QA403, 9 Nov 2026."
+      "text": "v2, laid out like the APx500. Press Play, then try:\n• Navigator: pick a measurement; tick the ones for Sequence.\n• Bench / Sequence (top). In Sequence, Run sequence plays through the ticked measurements with PASS / FAIL, then Report (PDF) and Data (CSV).\n• Spectrum / Waveform, at the top right of the graph, for Level & distortion and Noise & hum.\n• Frequency response, THD+N vs frequency, THD+N vs level: drag the limit handle on the graph and watch the verdict change.\n• The menu under THD+N switches the filter: 20 Hz–20 kHz, 22 Hz–22 kHz or A-weighted.\n• Film strip: Overlay the 19:57 trial run on the 21:01 spectrum.\n• Analyzer: calibration read from the QA403, sample rate, demo mode.\n• Explain and Guide as in v1.\n\nEvery graph and reading is real data from your QA403, 9 Nov 2026."
     }
   },
   "designSystems": []

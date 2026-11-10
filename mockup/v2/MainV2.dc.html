@@ -417,11 +417,11 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     const set = {
-      thd: { wave: 'Sine', freq: '1000', level: '0.0', chan: 'L', range: '6', filter: '20 Hz-20 kHz', fft: '131072', win: 'Hann', avg: '1' },
+      thd: { wave: 'Sine', freq: '1000', level: '0.0', chan: 'L', range: '6', filter: '20 Hz-20 kHz', fft: '131072', win: 'Hann', avg: '1', view: 'Spectrum' },
       fr: { start: '10', stop: '23000', level: '0.0', range: '6', len: '131072', smooth: '24', view: 'Gain' },
       tvf: { start: '20', stop: '10000', steps: '15', level: '0.0', range: '6', filter: '20 Hz-20 kHz', fft: '32768', settle: 'none' },
       tvl: { freq: '1000', from: '-40', to: '0', step: '2', filter: '20 Hz-20 kHz', fft: '32768' },
-      noise: { range: '0', weight: 'Unweighted', fft: '32768' },
+      noise: { range: '0', weight: 'Unweighted', fft: '32768', view: 'Spectrum' },
       analyzer: { rate: '48000', demo: 'off' }
     };
     this.defaults = JSON.parse(JSON.stringify(set));
@@ -440,7 +440,7 @@ class Component extends DCLogic {
   }
 
   componentDidMount() {
-    fetch('/_blob/0d8031cb70b90baca14af78783ece6a1')
+    fetch('/_blob/d29ede61c74e773f4e94800c1eccf2fd')
       .then((r) => r.json())
       .then((d) => { this.cache = {}; this.setState({ data: d }); })
       .catch(() => this.setState({ dataError: true }));
@@ -584,12 +584,46 @@ class Component extends DCLogic {
     const empty = { title: '', hint: '', chip: '', gridMinor: '', gridMajor: '', d1: '', d2: '', d3: '', d4: '', c1: 'tr', c2: 'tr', c3: 'tr', c4: 'tr',
       dLim: '', yLabels: [], xLabels: [], yUnit: '', xUnit: '', dots: [], markers: [], legend: [], hasViewSeg: false, viewSegs: [], kind: 'none', top: 0, bot: -1 };
     if (!d) return empty;
-    const key = [sel, s.set.fr.view, s.set.thd.filter, s.set.tvl.filter, s.overlays.trial ? 1 : 0, s.showL ? 1 : 0, s.showR ? 1 : 0].join('|');
+    const key = [sel, s.set.fr.view, s.set.thd.view, s.set.noise.view, s.set.thd.filter, s.set.tvl.filter, s.overlays.trial ? 1 : 0, s.showL ? 1 : 0, s.showR ? 1 : 0].join('|');
     let p = this.cache[key];
     if (!p) {
       p = Object.assign({}, empty);
       const dbl = (v) => (v === 0 ? '0' : this.m(v, 0));
-      if (sel === 'thd' || sel === 'noise') {
+      const viewSeg = (m) => ['Spectrum', 'Waveform'].map((v) => ({ label: v, on: s.set[m].view === v, pick: () => this.setVal(m, 'view', v),
+        bg: s.set[m].view === v ? 'var(--panel)' : 'transparent', fg: s.set[m].view === v ? 'var(--text)' : 'var(--text-3)' }));
+      if ((sel === 'thd' || sel === 'noise') && s.set[sel].view === 'Waveform') {
+        // Display units: millivolts for the tone (full height +/-2 V), hundredths of a microvolt for noise (+/-20 uV).
+        const tone = sel === 'thd';
+        const w = tone ? d.wave : d.wave_noise;
+        let gridMinor = '', gridMajor = '';
+        for (let ms = 0; ms <= 10; ms++) {
+          const seg = 'M' + (ms * 100) + ' 0V400';
+          if (ms % 2 === 0) gridMajor += seg; else gridMinor += seg;
+        }
+        [1, 0.5, 0, -0.5, -1].forEach((k) => {
+          const seg = 'M0 ' + (200 - k * 200) + 'H1000';
+          if (k === 0) gridMajor += seg; else gridMinor += seg;
+        });
+        const path = (arr) => arr.map((v, i) => (i ? 'L' : 'M') + (i * 1000 / (arr.length - 1)).toFixed(1) + ' ' + Math.min(400, Math.max(0, 200 - v / 2000 * 200)).toFixed(1)).join('');
+        Object.assign(p, { kind: 'wave', top: tone ? 2 : 20, bot: tone ? -2 : -20, gridMinor: gridMinor, gridMajor: gridMajor,
+          yLabels: (tone ? ['+2', '+1', '0', '−1', '−2'] : ['+20', '+10', '0', '−10', '−20']).map((t, i) => ({ top: (i * 25) + '%', text: t })),
+          xLabels: [0, 2, 4, 6, 8, 10].map((v) => ({ left: (v * 10) + '%', text: String(v) })),
+          yUnit: tone ? 'V' : 'µV', xUnit: 'ms' });
+        p.d1 = path(w.L);
+        p.d2 = path(w.R);
+        p.c1 = s.showL ? 'tr tr-l' : 'tr tr-l tr-off';
+        p.c2 = s.showR ? 'tr tr-r' : 'tr tr-r tr-off';
+        p.title = 'Waveform';
+        p.hint = tone ? 'volts against time · 10 ms' : 'microvolts against time · 10 ms · DC removed';
+        p.chip = tone ? 'Ten cycles of the 1 kHz tone, ±1.41 V peak (1 V RMS) · IN R, terminated, sits flat at its +5 mV offset'
+          : 'No signal: the analyzer’s own noise, a few microvolts · IN L on the idle output cable, IN R terminated';
+        p.legend = [
+          { label: tone ? 'IN L · 21:01' : 'IN L · output cable', color: 'var(--trace-l)', style: 'solid', on: s.showL, toggle: () => this.setState({ showL: !s.showL }), tip: 'Show or hide the left input' },
+          { label: 'IN R · terminated', color: 'var(--trace-r)', style: 'solid', on: s.showR, toggle: () => this.setState({ showR: !s.showR }), tip: 'Show or hide the right input' }
+        ].map((l) => Object.assign({}, l, { bg: l.on ? 'var(--panel-2)' : 'transparent' }));
+        p.hasViewSeg = true;
+        p.viewSegs = viewSeg(sel);
+      } else if (sel === 'thd' || sel === 'noise') {
         const top = sel === 'noise' ? -100 : 10, bot = -180, step = sel === 'noise' ? 10 : 20;
         Object.assign(p, this.logGrid(top, bot, step, dbl), { kind: 'spectrum', top: top, bot: bot, yUnit: 'dBV', xUnit: 'Hz' });
         const src = sel === 'noise' ? d.spec.noise : d.spec.driver;
@@ -618,6 +652,8 @@ class Component extends DCLogic {
             { label: 'IN R · terminated', color: 'var(--trace-r)', style: 'solid', on: s.showR, toggle: () => this.setState({ showR: !s.showR }), tip: 'Show or hide the right input' }];
         }
         p.legend = p.legend.map((l) => Object.assign({}, l, { bg: l.on ? 'var(--panel-2)' : 'transparent' }));
+        p.hasViewSeg = true;
+        p.viewSegs = viewSeg(sel);
       } else if (sel === 'fr') {
         const phase = s.set.fr.view === 'Phase';
         const top = phase ? 5 : 0.25, bot = phase ? -5 : -0.25, step = phase ? 1 : 0.05;
@@ -703,6 +739,13 @@ class Component extends DCLogic {
     const d = s.data;
     if (!d || s.cur === null || s.drag) return null;
     const frac = Math.min(0.9999, Math.max(0, s.cur));
+    if (p.kind === 'wave') {
+      const tone = sel === 'thd';
+      const w = tone ? d.wave : d.wave_noise, n = w.L.length, i = Math.round(frac * (n - 1));
+      const fmt = (v) => (tone ? this.m(v / 1000, 3) + ' V' : this.m(v / 100, 2) + ' µV');
+      return { x: i * 1000 / (n - 1), parts: [{ text: (i / 48).toFixed(2) + ' ms', color: 'var(--text)', weight: 600 },
+        { text: 'L ' + fmt(w.L[i]), color: 'var(--trace-l)', weight: 400 }, { text: 'R ' + fmt(w.R[i]), color: 'var(--trace-r)', weight: 400 }] };
+    }
     if (p.kind === 'spectrum') {
       const src = sel === 'noise' ? d.spec.noise : d.spec.driver, n = d.cols, i = Math.floor(frac * n);
       const f = d.fmin * Math.pow(d.fmax / d.fmin, (i + 0.5) / n);
@@ -800,6 +843,8 @@ class Component extends DCLogic {
       analyzer: ['Analyzer', ['The QA403 on USB, its sample rate and the calibration it carries. Demo mode swaps in a simulated QA403, for trying the app without hardware.']],
       signal: ['Signal path', ['Where the signal goes: from the analyzer’s output, through the device under test, back into its input.']],
       plot_spectrum: ['Reading the spectrum', ['Across: frequency on a log scale. Up: the level in each FFT bin, in dBV. The tall line is the tone; the small lines at 2, 3, 4, 5 kHz are harmonics; the grass along the bottom is noise.', 'Point at the graph to read any frequency. Overlay a run from the film strip to compare.']],
+      plot_wave: ['Reading the waveform', ['The input voltage over 10 milliseconds, like an oscilloscope: ten cycles of the 1 kHz tone, peaking at ±1.41 V, which is 1 V RMS.', 'Distortion this low can’t be seen in a waveform; the spectrum shows it. A waveform shows clipping, ringing, a DC shift or a missing half-cycle at a glance.', 'Point at the graph to read the voltage at any instant.']],
+      plot_wave_noise: ['Reading the noise waveform', ['The input with no signal, over 10 milliseconds, with the DC offset removed: the analyzer’s own noise, a few microvolts either way.', 'Hum would show as a slow wave under the hiss: 60 Hz takes 16.7 ms per cycle, so this window holds just over half of one.']],
       plot_fr: ['Reading the response', ['Gain relative to 1 kHz across the band. The dashed lines are the limit: drag the handle to change it, and the verdict updates.']],
       plot_tvf: ['Reading THD+N against frequency', ['Each dot is one tone. The solid line is THD+N, the dashed line THD (harmonics only). The dashed horizontal line is the limit; drag its handle.']],
       plot_tvl: ['Reading THD+N against level', ['The straight part on the left is the noise floor: THD+N falls 2 dB for every 2 dB of extra signal. A device shows its distortion where the curve lifts off that line at the top, and clipping as a sharp rise.']],
@@ -1214,7 +1259,7 @@ class Component extends DCLogic {
       verdictBg: vSel && vSel.pass ? 'var(--ok-weak)' : 'var(--danger-weak)', verdictFg: vSel && vSel.pass ? 'var(--ok)' : 'var(--danger)',
       verdictTip: vSel ? 'Result: ' + vSel.text : '',
       limClass: lim ? (vSel && !vSel.pass ? 'lim lim-fail' : 'lim') : 'lim',
-      plotInfo: () => this.setState({ topic: 'plot_' + (sel === 'noise' ? 'spectrum' : sel === 'thd' ? 'spectrum' : sel), guide: true }),
+      plotInfo: () => this.setState({ topic: (sel === 'thd' || sel === 'noise') && s.set[sel].view === 'Waveform' ? (sel === 'thd' ? 'plot_wave' : 'plot_wave_noise') : 'plot_' + (sel === 'noise' || sel === 'thd' ? 'spectrum' : sel), guide: true }),
       onPlotMove: (e) => {
         const r = e.currentTarget.getBoundingClientRect();
         if (this.state.drag) {
@@ -1251,7 +1296,7 @@ class Component extends DCLogic {
         'Run, and whether the output is playing. It turns red while a signal is on.',
         'Settings for the selected measurement: generator, input, filters, analysis.',
         'Readings. The (i) explains each one; the menu under THD+N picks the filter.',
-        'The graph. Point at it to read values; drag the limit handle to change the limit.',
+        'The graph. Spectrum or Waveform for the level and noise measurements; point at it to read values; drag a limit handle to change the limit.',
         'Film strip: every run, kept. Open one, or overlay it to compare.'].map((t, i) => ({ n: String(i + 1), text: t })),
       statusText: seqRunning ? 'Sequence · ' + (s.seq.step + 1) + ' of ' + items.length + ' · ' + currentSeq.title : seqDone && isSeq ? 'Sequence finished · ' + passCount + ' of ' + items.length + ' passed' : s.running ? 'Measuring · live' : 'Ready',
       statusDot: seqRunning || s.running ? 'var(--accent)' : 'var(--ok)', statusDotClass: seqRunning || s.running ? 'pulse' : '',
