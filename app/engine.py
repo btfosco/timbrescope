@@ -18,7 +18,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
 
-from .settings import CEILING_DBV, WINDOW_KEYS, wiring
+from .settings import CEILING_DBV, DRIVEN, WINDOW_KEYS, wiring
 
 COLS = 960                         # spectrum display columns, log-spaced from FMIN to fs/2
 FMIN = 10.0
@@ -28,6 +28,7 @@ ISO3 = (20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 63
         3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000)
 LOOPBACK_GAIN_DB = 0.1             # a straight loopback reads within this of 0 dB
 SWEEP_MARGIN = 2048                          # silent frames each side of a log sweep (signals.log_sweep)
+MAX_STEPS = 400                    # a level sweep's steps
 SMOOTH_PER_OCTAVE = {"None": 96, "48": 48, "24": 24, "12": 12, "6": 6, "3": 3}
 
 
@@ -152,9 +153,14 @@ def step_points(g: dict, kind: str) -> List[float]:
     if kind == "tvl":
         a, b, st = g["from"], g["to"], abs(g["step"])
         n = int(math.floor(abs(b - a) / st + 1e-9)) + 1
-        pts = [a + math.copysign(st * i, b - a) for i in range(min(n, 400))]
+        if n > MAX_STEPS:
+            raise MeasureError(f"{n} steps: at most {MAX_STEPS}. Make the step larger or the span smaller.")
+        pts = [a + math.copysign(st * i, b - a) for i in range(n)]
         if abs(pts[-1] - b) > 1e-9:
-            pts.append(b)
+            if len(pts) > 1 and abs(pts[-1] - b) < st / 4:
+                pts[-1] = b                      # the end, rather than a step a hair short of it
+            else:
+                pts.append(b)
         return [round(p, 6) for p in pts]
     lo, hi = g["start"], g["stop"]
     pts = g["ppo"] if kind == "fr" else g["pts"]
@@ -190,6 +196,7 @@ def _tone_waves(fs: int, n: int, f: float, dbv: float, chans: str, exact: bool):
 
 
 def _record_tone(ctx: Ctx, n: int, f: float, dbv: float, chans: str, exact: bool):
+    ctx.check()
     qa = ctx.qa
     if exact:
         left, right, f, _ = _tone_waves(qa.sample_rate, n, f, dbv, chans, True)
@@ -225,6 +232,197 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
     return [{"level": "ok", "text": f"The device's gain: {gain_db:+.2f} dB."}]
 
 
+# -- the level set at the device's output ------------------------------------------------------------------------------------
+# "Set the level by" Output volts or Output watts: the target is at the device's output (the analyzer's inputs), so a
+# quiet probe tone measures the device's gain first and the generator is set from it. The probe plays PROBE_BELOW_DB
+# under the target, less any gain, so for a device with up to that much gain it never puts more on its output than the
+# target; the generator is never set above the ceiling, and no target may put more than INPUT_PEAK_LIMIT_V on the inputs.
+INPUT_PEAK_LIMIT_V = 40.0          # peak, at the inputs: under the +/-50 V they take, with room for overshoot
+INPUT_LIMIT_DBV = 20 * math.log10(INPUT_PEAK_LIMIT_V / math.sqrt(2))     # the same as a sine's RMS, +29.0 dBV
+PROBE_BELOW_DB = 40.0              # the final probe; it climbs there from PROBE_RUNGS_DB under the target (see probe_gain)
+PROBE_RUNGS_DB = (80.0, 60.0, 40.0)
+PROBE_MAX_DBV, PROBE_MIN_DBV = -20.0, -100.0
+PROBE_SEEN_DB = -20.0              # a rung "sees" the device when every playing channel's THD+N reads under this
+PROBE_HZ = 1000.0                  # where the response and frequency sweeps probe; Level & distortion and level sweeps
+PROBE_FFT = 32768                  # probe at their own frequency
+PROBE_NOISY_DB = -30.0             # a probe whose THD+N reads above this is mostly noise: no gain to go on
+TRIM_FFT = 8192                    # one short reading at the level set, to correct for a gain that changed with level:
+TRIM_TOL_DB = 0.02                 # done when within this; one correction, at most TRIM_UP_DB up (a device compressing)
+TRIM_UP_DB, TRIM_DOWN_DB = 1.0, 3.0  # and TRIM_DOWN_DB down, never above the ceiling
+
+
+def load_ohms(s: dict) -> float:
+    """The load on the device's output named on the Project page, ohms; 0 when none is named or nothing is connected."""
+    sess = s["session"]
+    return float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0
+
+
+def _out_dbv(x: float, by: str, load: float) -> float:
+    return 20 * math.log10(x) if by == "Output volts" else 10 * math.log10(x * load)
+
+
+def out_text(x: float, by: str, load: float) -> str:
+    return f"{x:.4g} V RMS" if by == "Output volts" else f"{x:.4g} W into {load:g} Ω"
+
+
+def drive_key(meas: str, s: dict) -> str:
+    """Everything a drive depends on: a run's generator level holds while this is unchanged."""
+    g = s[meas]
+    by = g.get("drive", "Generator")
+    unit = "V" if by == "Output volts" else "W"
+    w = wiring(s["path"])
+    vals = [by, load_ohms(s), w["channels"], w["out"], w["in"], s["session"]["dut"], s["session"]["device"].strip(),
+            s["analyzer"]["rate"]]
+    vals += [g.get("from" + unit), g.get("to" + unit)] if meas == "tvl" else [g.get("out" + unit)]
+    if meas in ("thd", "tvl"):
+        vals.append(g["freq"])
+    return "|".join(str(v) for v in vals)
+
+
+def drive_of(meas: str, s: dict) -> Optional[dict]:
+    """The target at the device's output, or None when the generator level is set directly. Raises MeasureError, before
+    anything plays, for watts with no load named, or a target above the inputs' limit."""
+    g = s.get(meas) or {}
+    by = g.get("drive", "Generator")
+    if meas not in DRIVEN or by == "Generator" or (meas == "thd" and g["wave"] != "Sine"):
+        return None
+    load = load_ohms(s)
+    if by == "Output watts" and load <= 0:
+        raise MeasureError("Setting the level in watts needs the load on the device's output: name the device and its "
+                           "load on the Project page.")
+    unit = "V" if by == "Output volts" else "W"
+    lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if meas == "tvl" else (float(g["out" + unit]),) * 2
+    top = _out_dbv(hi, by, load)
+    peak = math.sqrt(2) * 10 ** (top / 20)
+    if peak > INPUT_PEAK_LIMIT_V + 1e-9:
+        raise MeasureError(f"{out_text(hi, by, load)} is {peak:.1f} V peak at the analyzer's inputs, above the "
+                           f"{INPUT_PEAK_LIMIT_V:g} V this app drives to (the inputs take ±50 V at most). Nothing was played.")
+    return {"by": by, "unit": unit, "loadOhms": load or None, "target": hi, "from": lo if meas == "tvl" else None,
+            "targetDbv": round(top, 4), "fromDbv": round(_out_dbv(lo, by, load), 4),
+            "probeHz": float(g["freq"]) if meas in ("thd", "tvl") else PROBE_HZ,
+            "text": out_text(hi, by, load), "key": drive_key(meas, s)}
+
+
+def drive_problem(meas: str, s: dict) -> Optional[str]:
+    """Why a drive can't be met, found before anything plays; None if it can (or the level is the generator's)."""
+    try:
+        drive_of(meas, s)
+    except MeasureError as e:
+        return str(e)
+    return None
+
+
+def probe_level(target_dbv: float, below: float = PROBE_BELOW_DB) -> float:
+    return max(PROBE_MIN_DBV, min(PROBE_MAX_DBV, target_dbv - below))
+
+
+def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = False) -> dict:
+    """Read the device's gain on each playing channel, from quiet tones. The gain is unknown, so the probe climbs: short
+    readings on +42 dBV at 80, 60 and 40 dB under the target, stopping at the first that sees the device (or whose next
+    rung would bring the output within 20 dB of the target), so even a device with 60 dB of gain never gets near the
+    target. Then one longer reading at that level, on the most sensitive range with 3 dB to spare."""
+    qa = ctx.qa
+    _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
+    p, seen = None, None
+    for i, below in enumerate(PROBE_RUNGS_DB):
+        p = probe_level(target_dbv, below)
+        ctx.progress(0, 2, f"Probing the gain: {p:+.1f} dBV at the device")
+        rec = _record_tone(ctx, TRIM_FFT, f, p, chans, exact)
+        if rec.overloaded:
+            raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: more "
+                               "than 125 V. Nothing louder was played. Check the device and the wiring.")
+        ts = [M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz) for c in chans]
+        seen = max(t.fundamental_dbv for t in ts)
+        if all(math.isfinite(t.thdn_db) and t.thdn_db <= PROBE_SEEN_DB for t in ts):
+            break
+        if i + 1 < len(PROBE_RUNGS_DB):
+            nxt = probe_level(target_dbv, PROBE_RUNGS_DB[i + 1])
+            if math.isfinite(seen) and seen + (nxt - p) > target_dbv - 20.0:
+                break                          # the next rung could already be near the target
+    _set_range(ctx, SW.auto_range(seen if math.isfinite(seen) else -100.0))
+    ctx.progress(1, 2, f"Probing the gain: {p:+.1f} dBV at the device, input {qa.input_range:+d} dBV")
+    rec = _record_tone(ctx, PROBE_FFT, f, p, chans, exact)
+    while rec.overloaded and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]:
+        _set_range(ctx, SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
+        rec = _record_tone(ctx, PROBE_FFT, f, p, chans, exact)
+    ctx.check()
+    gains, outs = {}, {}
+    for c in chans:
+        t = M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
+        if rec.overloaded or not math.isfinite(t.fundamental_dbv) or not t.thdn_db <= PROBE_NOISY_DB:
+            side = "left" if c == "L" else "right"
+            if rec.overloaded:
+                why = ", clipped"
+            elif (t.thd_db is not None and math.isfinite(t.thd_db) and t.thd_db > PROBE_NOISY_DB
+                  and math.isfinite(t.snr_db) and t.snr_db > -PROBE_SEEN_DB):     # a clear tone, but distorted
+                why = f", distorted (THD {t.thd_db:+.0f} dB): the device may be clipping or oscillating"
+            else:
+                why = f", mostly noise (THD+N {t.thdn_db:+.0f} dB)"
+            raise MeasureError(f"The probe, {p:+.1f} dBV at the device, reads {t.fundamental_dbv:+.1f} dBV at the {side} "
+                               f"input{why}: no gain to set the level from. Is the device on, and its output connected? "
+                               f"Nothing louder than {p:+.1f} dBV was played.")
+        gains[c] = round(float(t.fundamental_dbv - p), 4)
+        outs[c] = round(float(t.fundamental_dbv), 4)
+    return {"probeDbv": round(p, 4), "probeHz": float(rec.tone_hz), "probeRange": qa.input_range, "gainDb": gains,
+            "probeOutDbv": outs}
+
+
+def drive_generator(d: dict, probe: dict, out_dbv: Optional[float] = None) -> float:
+    """The generator level that puts out_dbv (default: the target) on the device's output, from the probe's gain: the
+    channel with more gain reaches it, the other a little under. MeasureError above the ceiling."""
+    gain = max(probe["gainDb"].values())
+    want = d["targetDbv"] if out_dbv is None else out_dbv
+    gen = want - gain
+    if gen > CEILING_DBV + 1e-9:
+        raise MeasureError(f"{d['text']} ({want:+.2f} dBV) takes {gen:+.1f} dBV at the device, as the gain reads "
+                           f"{gain:+.2f} dB: above the {CEILING_DBV:+.1f} dBV ceiling. Only the probe played, at "
+                           f"{probe['probeDbv']:+.1f} dBV.")
+    return round(float(gen), 4)
+
+
+def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool = False) -> Tuple[float, float]:
+    """One short reading at `gen`, and one correction towards the target (a gain that falls as the level rises, a
+    device starting to compress, reads low otherwise). Returns (generator level, correction in dB)."""
+    _set_range(ctx, SW.auto_range(d["targetDbv"]))
+    ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
+    rec = _record_tone(ctx, TRIM_FFT, f, gen, chans, exact)
+    ctx.check()
+    if rec.overloaded:
+        raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
+                           f"3 dB above {d['text']}, so the device's gain rises with level. Stopped there.")
+    out = max(M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz).fundamental_dbv
+              for c in chans)
+    err = d["targetDbv"] - out
+    if not math.isfinite(err) or abs(err) <= TRIM_TOL_DB:
+        return gen, 0.0
+    step = max(-TRIM_DOWN_DB, min(TRIM_UP_DB, err))
+    if gen + step > CEILING_DBV + 1e-9:
+        raise MeasureError(f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
+                           f"at the device, above the {CEILING_DBV:+.1f} dBV ceiling. Nothing louder was played.")
+    return round(float(gen + step), 4), round(float(step), 4)
+
+
+def _drive_and_level(ctx: Ctx, meas: str, f: float, chans: str, exact: bool = False):
+    """For a measurement set at the device's output: probe, set the level, and return (drive record, generator level,
+    gain guess for auto-ranging)."""
+    d = drive_of(meas, ctx.settings)
+    if d is None:
+        return None, float(ctx.settings[meas]["level"]), 0.0
+    pr = probe_gain(ctx, d["targetDbv"], f, chans, exact)
+    gen = drive_generator(d, pr)
+    gen, trim = trim_level(ctx, d, gen, f, chans, exact)
+    d.update(pr, generatorDbv=gen, trimDb=trim)
+    return d, gen, round(d["targetDbv"] - gen, 4)
+
+
+def output_power(level_dbv: Optional[float], load: float) -> Tuple[Optional[float], Optional[float]]:
+    """(volts RMS, watts into the load or None) for a level at the inputs."""
+    if level_dbv is None or not math.isfinite(level_dbv):
+        return None, None
+    v = 10 ** (level_dbv / 20)
+    return num(v, 6), (num(v * v / load, 6) if load > 0 else None)
+
+
 # -- Level & distortion ----------------------------------------------------------------------------------------------------
 def acquire_thd(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
@@ -237,13 +435,17 @@ def acquire_thd(ctx: Ctx) -> Raw:
     chans = w["channels"]
     exact = g["round"] == "Off"
     f = float(g["freq"]) if exact else signals.bin_centred(float(g["freq"]), fs, fft)
-    dbv = float(g["level"])
+    drive, dbv, gain = _drive_and_level(ctx, "thd", f, chans, exact) if tone else (None, float(g["level"]), 0.0)
     meta = {"tone": tone, "f": f if tone else None, "dbv": dbv if tone else None, "channels": chans if tone else None,
-            "fft": fft, "avg": n_avg, "out_wiring": w["out"], "in_wiring": w["in"], "exact": exact}
+            "fft": fft, "avg": n_avg, "out_wiring": w["out"], "in_wiring": w["in"], "exact": exact, "drive": drive,
+            "load_ohms": load_ohms(s)}
     steps = 1 + (1 if g["range"] == "Auto" and tone else 0) + (2 if tone and g["xtalk"] == "On" and chans == "LR" else 0)
     ctx.progress(0, steps, "Setting the input range")
     if g["range"] == "Auto":
-        rng = _auto_measure_range(ctx, f, dbv, chans, exact) if tone else 0
+        if drive:                                   # the probe found the gain: the output will be the target
+            rng = SW.auto_range(dbv + gain)
+        else:
+            rng = _auto_measure_range(ctx, f, dbv, chans, exact) if tone else 0
     else:
         rng = int(g["range"])
     _set_range(ctx, rng)
@@ -311,9 +513,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
             ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], loop_delay(raw),
                                          meta.get("phase0", 0.0))
+        volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
         chans[c] = {"level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
                     "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
-                    "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None}
+                    "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
+                    "volts": volts, "watts": watts}
     xl, xr = dft_at(raw.arrays["L"][0].astype(float), f0, fs), dft_at(raw.arrays["R"][0].astype(float), f0, fs)
     match = {"db": num(20 * math.log10(abs(xr) / abs(xl)) if abs(xl) > 0 and abs(xr) > 0 else None, 4),
              "deg": num(math.degrees(np.angle(xr / xl)) if abs(xl) > 0 else None, 4)}
@@ -333,6 +537,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "averaging": "Synchronous" if sync else "Power",
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
+            "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channels": chans, "match": match, "crosstalk": xtalk,
             "graph": {"spectrum": spectrum_graph(sps, fs), "waveform": waveform_graph(first, fs)},
             "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
@@ -449,23 +654,25 @@ def acquire_fr(ctx: Ctx) -> Raw:
     g, w = s["fr"], wiring(s["path"])
     fs = qa.sample_rate
     chans = w["channels"]
-    dbv = float(g["level"])
+    drive, dbv, gain = _drive_and_level(ctx, "fr", PROBE_HZ, chans)
+    extra = {"drive": drive, "load_ohms": load_ohms(s)}
     if g["method"] == "Stepped":
         pts = distinct_bins(step_points(g, "fr"), fs, 32768)
         rng = g["range"]
         if rng != "Auto":
             _set_range(ctx, int(rng))
         res = SW.frequency_sweep(qa, pts, dbv, n=32768, channels=chans, input_range="auto" if rng == "Auto" else int(rng),
-                                 dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
+                                 gain_guess_db=gain, dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
+                                 stop_level_dbv=INPUT_LIMIT_DBV,
                                  progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
         if res.stopped and res.stopped.startswith("cancelled"):
             raise Cancelled(res.stopped)
-        return _stepped_raw("fr", fs, res, {"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
-                                            "in_wiring": w["in"]})
+        return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
+                                                 "in_wiring": w["in"]}, **extra))
     n = int(g["len"])
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=float(g["fade"]) / 1000.0)
-    rng = _range_for(qa, g["range"], dbv)
+    rng = _range_for(qa, g["range"], dbv + gain)
     while True:
         ctx.progress(0, 1, "Sweeping")
         _set_range(ctx, rng)
@@ -475,8 +682,9 @@ def acquire_fr(ctx: Ctx) -> Raw:
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
         ctx.check()
     return Raw("fr", fs, {"stim": block.astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)},
-               {"method": "Chirp", "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
-                "output_range": qa.output_range, "overloaded": rec.overloaded, "out_wiring": w["out"], "in_wiring": w["in"]})
+               dict({"method": "Chirp", "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
+                     "output_range": qa.output_range, "overloaded": rec.overloaded, "out_wiring": w["out"],
+                     "in_wiring": w["in"]}, **extra))
 
 
 def _interp(f, y, at, reach: float = 1.05):
@@ -583,6 +791,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
             "match": match, "graph": graph, "smoothing": g["smooth"] if not stepped else None,
+            "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "summary": "Flat within ±" + (f"{max(devs):.3f}" if devs else "—") + " dB, 20 Hz – 20 kHz",
             "checks": checks}
 
@@ -611,30 +820,66 @@ def acquire_tvf(ctx: Ctx) -> Raw:
     if not pts:
         raise MeasureError("no frequencies between From and To")
     rng = g["range"]
-    res = SW.frequency_sweep(qa, pts, float(g["level"]), n=int(g["fft"]), channels=w["channels"],
-                             input_range="auto" if rng == "Auto" else int(rng), dwell_s=float(g["dwell"]),
-                             settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop,
+    drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"])
+    res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"],
+                             input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
+                             settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=INPUT_LIMIT_DBV,
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
     if res.stopped and res.stopped.startswith("cancelled"):
         raise Cancelled(res.stopped)
-    return _stepped_raw("tvf", qa.sample_rate, res, {"dbv": float(g["level"]), "channels": w["channels"],
-                                                     "out_wiring": w["out"], "in_wiring": w["in"]})
+    return _stepped_raw("tvf", qa.sample_rate, res, {"dbv": dbv, "channels": w["channels"], "out_wiring": w["out"],
+                                                     "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s)})
 
 
 def acquire_tvl(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["tvl"], wiring(s["path"])
-    levels = step_points(g, "tvl")
+    chans = w["channels"]
+    f = float(g["freq"])
+    drive = drive_of("tvl", s)
+    gain, targets, note = 0.0, None, None
+    if drive is None:
+        levels = step_points(g, "tvl")
+        label = lambda k, n, v: ctx.progress(k, n, f"{v:+g} dBV")              # noqa: E731
+    else:
+        # The steps are output levels; each plays the generator level the probe's gain says reaches it, and the plan
+        # ends at the ceiling.
+        targets = step_points({"from": drive["fromDbv"], "to": drive["targetDbv"], "step": g["step"]}, "tvl")
+        pr = probe_gain(ctx, drive["targetDbv"], f, chans)
+        gain = max(pr["gainDb"].values())
+        levels = [round(t - gain, 4) for t in targets]
+        keep = [lv for lv in levels if lv <= CEILING_DBV + 1e-9]
+        if not keep:
+            drive_generator(drive, pr, targets[0])              # raises: even the first step is above the ceiling
+        if len(keep) < len(levels):
+            top = targets[len(keep) - 1]
+            note = (f"The sweep's last step aims at {_out_value(top, drive)}: the gain reads {gain:+.2f} dB, so a step "
+                    f"further takes more than the {CEILING_DBV:+.1f} dBV ceiling at the device.")
+        levels, targets = keep, targets[:len(keep)]
+        drive.update(pr, generatorDbv=levels[-1], generatorFrom=levels[0], endsAtCeiling=note is not None)
+        label = lambda k, n, v: ctx.progress(k, n, _out_value(v + gain, drive))  # noqa: E731
     stop = None if g["stopAt"] == "Off" else 20 * math.log10(float(g["stopAt"]) / 100)
     rng = g["range"]
-    res = SW.level_sweep(qa, levels, float(g["freq"]), n=int(g["fft"]), channels=w["channels"],
-                         input_range="auto" if rng == "Auto" else int(rng), dwell_s=float(g["dwell"]), settle_db=g["settle"],
-                         stop_thdn_db=stop, keep_raw=True, should_stop=ctx.should_stop,
-                         progress=lambda k, n, v: ctx.progress(k, n, f"{v:+g} dBV"))
+    res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans,
+                         input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
+                         settle_db=g["settle"], stop_thdn_db=stop, stop_level_dbv=INPUT_LIMIT_DBV, keep_raw=True,
+                         should_stop=ctx.should_stop, progress=label)
     if res.stopped and res.stopped.startswith("cancelled"):
         raise Cancelled(res.stopped)
-    return _stepped_raw("tvl", qa.sample_rate, res, {"f": float(g["freq"]), "channels": w["channels"],
-                                                     "out_wiring": w["out"], "in_wiring": w["in"]})
+    raw = _stepped_raw("tvl", qa.sample_rate, res, {"f": f, "channels": chans, "out_wiring": w["out"],
+                                                     "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s),
+                                                     "stop_reason": res.stop_reason, "note": note})
+    if targets is not None:
+        for st, t in zip(raw.meta["steps"], targets):
+            st["target"] = t
+    return raw
+
+
+def _out_value(dbv: float, d: dict) -> str:
+    """An output level in the drive's own unit: '2.83 V' or '1.00 W'."""
+    if d["unit"] == "V":
+        return f"{10 ** (dbv / 20):.3g} V"
+    return f"{10 ** (dbv / 10) / d['loadOhms']:.3g} W"
 
 
 def loop_delay(raw: Raw) -> Optional[float]:
@@ -650,10 +895,12 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
     wt = weighting_of(g)
     delay = loop_delay(raw)
     played = raw.meta.get("channels") or "LR"
+    load = float(raw.meta.get("load_ohms") or 0.0)
     out = []
     for i, st in enumerate(raw.meta["steps"]):
         row = {"set": st["set"], "f": num(st["f"], 4), "dbv": st["dbv"], "inputRange": st["input_range"],
-               "outputRange": st["output_range"], "tries": st["tries"], "settled": st["settled"], "overloaded": st["overloaded"]}
+               "outputRange": st["output_range"], "tries": st["tries"], "settled": st["settled"], "overloaded": st["overloaded"],
+               "target": st.get("target")}
         for c in "LR":
             if c not in played:
                 row[c] = None
@@ -661,9 +908,10 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
             x = raw.arrays[c][i].astype(float)
             r = M.analyse_tone(x, fs, st["f"], lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
             ph = phase_against_generator(x, st["f"], fs, st["block_start"], delay)
+            volts, watts = output_power(r.level_dbv, load)
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - st["dbv"], 5),
                       "phase": num(ph, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
-                      "h": [num(v, 2) for _, v in r.harmonics_dbc[:4]]}
+                      "h": [num(v, 2) for _, v in r.harmonics_dbc[:4]], "volts": volts, "watts": watts}
         out.append(row)
     return out
 
@@ -686,32 +934,91 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c)]
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,
+            "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
             "summary": f"{len(steps)} steps · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
             "checks": _sweep_checks(steps, played)}
+
+
+THDN_MARKS = (1, 3, 10)           # percent: where a level sweep set at the output reports the output it reached
+
+
+def _out_of(row: dict, c: str, unit: str) -> Optional[float]:
+    return row[c]["watts"] if unit == "W" else row[c]["volts"]
+
+
+def _crossing(rows: List[dict], c: str, thr_db: float) -> Optional[float]:
+    """The output level, dBV, where THD+N first rises through thr_db after a step under it (log-linear between the two
+    steps); None if it never does."""
+    below = False
+    for a, b in zip(rows, rows[1:]):
+        below = below or a[c]["thdn"] <= thr_db
+        ya, yb = a[c]["thdn"], b[c]["thdn"]
+        if below and ya <= thr_db < yb:
+            xa, xb = a[c]["level"], b[c]["level"]
+            return xa + (thr_db - ya) * (xb - xa) / (yb - ya)
+    return None
+
+
+def _at_output(rows: List[dict], c: str, x_dbv: float) -> Optional[float]:
+    """THD+N where the output is x_dbv, between the two steps either side of it; None outside the sweep."""
+    for a, b in zip(rows, rows[1:]):
+        xa, xb = a[c]["level"], b[c]["level"]
+        if min(xa, xb) <= x_dbv <= max(xa, xb) and xb != xa:
+            return num(a[c]["thdn"] + (x_dbv - xa) * (b[c]["thdn"] - a[c]["thdn"]) / (xb - xa), 3)
+    return None
 
 
 def analyse_tvl(raw: Raw, s: dict) -> dict:
     g = s["tvl"]
     steps = analyse_steps(raw, g, "tvl")
     played = raw.meta.get("channels") or "LR"
+    drive = raw.meta.get("drive")
+    load = float(raw.meta.get("load_ohms") or 0.0)
     chans = {}
     for c in "LR":
-        rows = [st for st in steps if st[c] is not None]
+        rows = [st for st in steps if st[c] is not None and st[c]["thdn"] is not None and st[c]["level"] is not None
+                and st[c]["gain"] is not None]
         if not rows:
             chans[c] = None
+            continue
+        g0 = rows[0][c]["gain"]                      # compression or expansion: the gain against the first step's
+        dep = max(rows, key=lambda st: abs(st[c]["gain"] - g0))
+        departure = num(dep[c]["gain"] - g0, 5)
+        if drive:
+            # Set at the output: the readings are by output level. The step that tripped the THD+N stop is over the
+            # stop by definition, so the worst THD+N (and the limit) stops short of it.
+            unit = drive["unit"]
+            body = rows[:-1] if raw.meta.get("stop_reason") == "thdn" and len(rows) > 1 else rows
+            one = 0.0 if unit == "V" else 10 * math.log10(load)              # 1 V, or 1 W into the load
+            marks = {}
+            for pct in THDN_MARKS:
+                x = _crossing(rows, c, 20 * math.log10(pct / 100))
+                marks[str(pct)] = None if x is None else output_power(x, load)[0 if unit == "V" else 1]
+            outs = [_out_of(st, c, unit) for st in rows if _out_of(st, c, unit) is not None]
+            chans[c] = {"outAt": marks, "thdnAtOne": _at_output(rows, c, one), "maxOut": max(outs) if outs else None,
+                        "worstTopThdn": max(st[c]["thdn"] for st in body), "gainDeparture": departure, "gainFirst": g0}
             continue
         def near(level):
             return min(rows, key=lambda st: abs(st["dbv"] - level))
         top = [st for st in rows if st["dbv"] >= -20] or rows
-        dep = max(rows, key=lambda st: abs(st[c]["gain"]))
         chans[c] = {"thdnAt": {str(lv): {"dbv": near(lv)["dbv"], "thdn": near(lv)[c]["thdn"]} for lv in (0, -10, -20, -40)},
-                    "worstTopThdn": max(st[c]["thdn"] for st in top), "gainDeparture": dep[c]["gain"]}
+                    "worstTopThdn": max(st[c]["thdn"] for st in top), "gainDeparture": departure, "gainFirst": g0}
     worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c)]
+    if drive:
+        unit = drive["unit"]
+        at1 = [chans[c]["outAt"]["1"] for c in played if chans.get(c)]
+        fmt = (lambda v: f"{v:.3g}") if unit == "W" else (lambda v: f"{v:.3g}")
+        summary = f"{len(steps)} levels · " + ("1 % THD+N at " + " / ".join("—" if v is None else fmt(v) for v in at1) + f" {unit}"
+                                               if any(v is not None for v in at1) else
+                                               "largest output " + " / ".join("—" if chans[c]["maxOut"] is None else fmt(chans[c]["maxOut"]) for c in played if chans.get(c)) + f" {unit}")
+    else:
+        summary = f"{len(steps)} levels · worst THD+N from −20 dBV " + (f"{max(worst):.1f}" if worst else "—") + " dB"
+    checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     return {"meas": "tvl", "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
-            "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
-            "summary": f"{len(steps)} levels · worst THD+N from −20 dBV " + (f"{max(worst):.1f}" if worst else "—") + " dB",
-            "checks": ([{"level": "warn", "text": raw.meta["stopped"]}] if raw.meta.get("stopped") else [])}
+            "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
+            "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
+            "summary": summary, "checks": checks}
 
 
 # -- the table the app uses --------------------------------------------------------------------------------------------------
@@ -728,12 +1035,16 @@ def needs_tone(meas: str, settings: dict) -> bool:
 
 
 def peak_level(meas: str, settings: dict) -> float:
-    """The largest level the measurement plays at the device, for the ceiling check before anything plays."""
+    """The largest level the measurement plays at the device, for the ceiling check before anything plays. Set at the
+    device's output, that is the probe's until the probe has run (the engine checks the level it sets from it)."""
+    g = settings[meas]
+    if meas in DRIVEN and g.get("drive", "Generator") != "Generator":
+        return PROBE_MAX_DBV
     if meas == "thd":
-        return settings["thd"]["level"]
+        return g["level"]
     if meas == "tvl":
-        return max(settings["tvl"]["from"], settings["tvl"]["to"])
-    return settings[meas]["level"]
+        return max(g["from"], g["to"])
+    return g["level"]
 
 
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
@@ -762,6 +1073,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             vals[c] = v
     if not vals:
         return None
-    metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from 1 kHz", "tvf": "Worst THD+N", "tvl": "Worst THD+N, −20 to 0 dBV"}[meas]
+    metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from 1 kHz", "tvf": "Worst THD+N",
+              "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
     passes = {c: v <= lim for c, v in vals.items()}
     return {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}

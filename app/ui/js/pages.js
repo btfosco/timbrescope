@@ -21,11 +21,15 @@
   QA.playText = (meas) => {
     const S = QA.settings(), w = QA.wiring(S.path), where = 'on ' + (w.outs.length === 2 ? 'both channels' : 'the ' + chText(w));
     const at = (lv) => m(lv, 1) + ' dBV at the device';
+    const dr = QA.drive(meas);
+    const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above 0 dBV at the device)');
+    const atLv = (lv) => (dr ? out(dr) : at(lv));
     if (meas === 'noise') return 'nothing: the outputs stay off';
-    if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + at(S.fr.level) + ' ' + where;
-    if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop) + ' at ' + at(S.tvf.level) + ' ' + where;
-    if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + m(S.tvl.from, 1) + ' to ' + at(S.tvl.to) + ', ' + where;
+    if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
+    if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop) + ' at ' + atLv(S.tvf.level) + ' ' + where;
+    if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + (dr ? (dr.err ? '—' : QA.outText(dr.lo, dr)) + ' up to ' + out(dr) : m(S.tvl.from, 1) + ' to ' + at(S.tvl.to)) + ', ' + where;
     if (S.thd.wave !== 'Sine') return 'nothing: listen only';
+    if (dr) return QA.hz(S.thd.freq) + ' at ' + out(dr) + ' ' + where;
     const v = Math.pow(10, S.thd.level / 20);
     const vt = (x) => (x >= 1 ? x.toFixed(2) + ' V' : (x * 1000).toFixed(0) + ' mV');
     return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays');
@@ -107,7 +111,8 @@
     const later = (topic, title, sub) => `<div class="nav-meas"><input type="checkbox" disabled aria-label="${esc(title)}, later"><button type="button" class="nav-item" data-topic="${topic}" title="Planned: what it will do"><span class="grow"><b style="color: var(--text-3)">${esc(title)}<span class="later-tag">Later</span></b><small>${esc(sub)}</small></span></button></div>`;
     const sess = S.session;
     const a = st.analyzer;
-    const thdSub = S.thd.wave === 'Sine' ? QA.hzShort(S.thd.freq) + ' · ' + m(S.thd.level, 1) + ' dBV · ' + chText(w) : 'Listen only · ' + rangeText(S.thd.range);
+    const dThd = QA.drive('thd');
+    const thdSub = S.thd.wave === 'Sine' ? QA.hzShort(S.thd.freq) + ' · ' + (dThd ? (dThd.err ? 'level unset' : QA.outText(dThd.hi, dThd).replace(' RMS', '') + ' out') : m(S.thd.level, 1) + ' dBV') + ' · ' + chText(w) : 'Listen only · ' + rangeText(S.thd.range);
     const frSub = S.fr.method === 'Stepped' ? 'Stepped · ' + QA.stepPoints(S.fr, 'fr').length + ' tones' : 'Log sweep · ' + QA.hzShort(S.fr.start) + ' – ' + QA.hzShort(S.fr.stop);
     const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
     const ticked = QA.MEAS.filter((x) => S.sequence[x]);
@@ -128,7 +133,8 @@
     const st = QA.S.server;
     if (st.live && st.live.measurement === page) {
       const lv = st.live;
-      return 'Live · ' + (lv.clockSettling > 0 ? 'waiting ' + Math.ceil(lv.clockSettling) + ' s for the clock to settle after the rate change · ' : '') + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
+      if (lv.probing) return 'Live · ' + lv.probing + ' · then ' + QA.playText(page);
+      return 'Live · ' + (lv.drive ? 'generator ' + sg(lv.drive.generatorDbv, 2) + ' dBV for ' + lv.drive.text + ' · ' : '') + (lv.clockSettling > 0 ? 'waiting ' + Math.ceil(lv.clockSettling) + ' s for the clock to settle after the rate change · ' : '') + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
     }
     const r = QA.S.results[page];
     const res = r && r.results;
@@ -137,10 +143,12 @@
     const parts = ['Run ' + r.runId + ' · ' + day(run.created) + ' ' + time(run.created)];
     parts.push(run.dut === 'device' ? (run.device || 'device') : 'loopback check');
     if (run.wiring) parts.push(run.wiring);
-    if (page === 'thd') parts.push(res.tone ? QA.hzShort(res.tone.hz) + ' at ' + m(res.tone.dbv, 1) + ' dBV' : 'listen only');
-    if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : 'log sweep') + ' at ' + m(res.level, 1) + ' dBV');
-    if (page === 'tvf') parts.push(res.steps.length + ' tones at ' + m(res.level, 1) + ' dBV');
-    if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq));
+    const rd = res.drive;
+    const lvText = (dbv) => (rd ? rd.text + ' out (' + m(dbv, 2) + ' dBV in)' : m(dbv, 1) + ' dBV');
+    if (page === 'thd') parts.push(res.tone ? QA.hzShort(res.tone.hz) + ' at ' + lvText(res.tone.dbv) : 'listen only');
+    if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : 'log sweep') + ' at ' + lvText(res.level));
+    if (page === 'tvf') parts.push(res.steps.length + ' tones at ' + lvText(res.level));
+    if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
     if (res.inputRange !== undefined && res.inputRange !== null) parts.push('input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV');
     if (res.averages > 1) parts.push(res.averages + ' averages');
     if (run.live) parts.push('kept from live');
@@ -235,10 +243,13 @@
     if (!res || !res.steps) return '';
     const rows = res.steps;
     const tvf = page === 'tvf';
+    // A level sweep set at the output: the generator level each step played, and what each channel put out in watts or volts.
+    const d = !tvf && res.drive, U = d ? d.unit : '', ok = d ? (U === 'W' ? 'watts' : 'volts') : '';
     const grid = 'grid-template-columns: 34px minmax(0, 1.1fr) minmax(0, 0.8fr) repeat(6, minmax(0, 1fr)) 52px';
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r)';
     const head = tvf ? ['#', 'Frequency', 'Input', ['L gain', cl], ['L phase', cl], ['L THD+N', cl], ['R gain', cr], ['R phase', cr], ['R THD+N', cr], 'Reads']
-      : ['#', 'Set, dBV', 'Input', ['L level', cl], ['L gain', cl], ['L THD+N', cl], ['R level', cr], ['R gain', cr], ['R THD+N', cr], 'Reads'];
+      : ['#', d ? 'Generator, dBV' : 'Set, dBV', 'Input', [d ? 'L out, ' + U : 'L level', cl], ['L gain', cl], ['L THD+N', cl], [d ? 'R out, ' + U : 'R level', cr], ['R gain', cr], ['R THD+N', cr], 'Reads'];
+    const outOf = (o) => (o && o[ok] !== null && o[ok] !== undefined ? +o[ok].toPrecision(4) + '' : '—');
     const cell = (x) => (Array.isArray(x) ? `<span style="${x[1]}">${esc(x[0])}</span>` : `<span>${esc(x)}</span>`);
     const v = (o, k, dp, signed, suf) => (o ? (signed ? sg(o[k], dp) : m(o[k], dp)) + (suf || '') : '—');
     const body = rows.map((s, i) => {
@@ -247,7 +258,7 @@
       const reads = `<span style="color: ${s.settled === false ? 'var(--warn)' : 'var(--text-3)'}" title="${s.settled === false ? 'Never settled' : 'Readings taken'}">${s.tries}${s.settled === false ? ' ✕' : ''}</span>`;
       const cells = tvf ? [String(i + 1), QA.hz(s.f)] : [String(i + 1), sg(s.dbv, 1)];
       const rest = tvf ? [v(s.L, 'gain', 4, true), v(s.L, 'phase', 3, true, '°'), v(s.L, 'thdn', 1), v(s.R, 'gain', 4, true), v(s.R, 'phase', 3, true, '°'), v(s.R, 'thdn', 1)]
-        : [v(s.L, 'level', 3), v(s.L, 'gain', 4, true), v(s.L, 'thdn', 1), v(s.R, 'level', 3), v(s.R, 'gain', 4, true), v(s.R, 'thdn', 1)];
+        : [d ? outOf(s.L) : v(s.L, 'level', 3), v(s.L, 'gain', 4, true), v(s.L, 'thdn', 1), d ? outOf(s.R) : v(s.R, 'level', 3), v(s.R, 'gain', 4, true), v(s.R, 'thdn', 1)];
       return `<div class="table-row num" style="${grid}">${cells.map(cell).join('')}${inp}${rest.map(cell).join('')}${reads}</div>`;
     }).join('');
     return `<div class="card-head"><b>Every step</b>${QA.infoBtn('steps_table', 'About the steps table')}<span class="muted num" style="font-size: 12px">${rows.length} steps, both channels${res.stopped ? ' · stopped: ' + esc(res.stopped) : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>`

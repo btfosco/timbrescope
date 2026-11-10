@@ -65,6 +65,27 @@ window.QA = (() => {
     return { out, in: inn, bal: out === 'balanced', balIn: inn === 'balanced', mixed, channels: { Left: 'L', Right: 'R', Both: 'LR' }[path.chan],
       outs: path.chan === 'Both' ? ['L', 'R'] : [path.chan === 'Right' ? 'R' : 'L'] };
   };
+  // -- the level set at the device's output (the same rules as app/engine.py drive_of) -----------------------------------
+  QA.PROBE = { below: 40, max: -20, min: -100, peakV: 40 };
+  QA.loadOhms = () => { const s = QA.settings(); return s && s.session.dut === 'device' ? (+s.session.load || 0) : 0; };
+  QA.wParts = (w) => (!isFinite(w) || w === null ? ['—', 'W'] : w >= 100 ? [w.toFixed(1), 'W'] : w >= 1 ? [w.toFixed(3), 'W'] : w >= 0.001 ? [(w * 1000).toPrecision(4), 'mW'] : [(w * 1e6).toPrecision(3), 'µW']);
+  QA.vParts = (v) => (!isFinite(v) || v === null ? ['—', 'V'] : v >= 1 ? [v.toFixed(3), 'V'] : v >= 0.001 ? [(v * 1000).toPrecision(4), 'mV'] : [(v * 1e6).toPrecision(3), 'µV']);
+  QA.outText = (x, d) => (d.unit === 'V' ? QA.vParts(x).join(' ') + ' RMS' : QA.wParts(x).join(' ') + ' into ' + d.R + ' Ω');
+  QA.probeLevel = (targetDbv, below) => Math.max(QA.PROBE.min, Math.min(QA.PROBE.max, targetDbv - (below || QA.PROBE.below)));
+  QA.drive = (meas, settings) => {
+    const s = settings || QA.settings();
+    const g = s && s[meas];
+    if (!g || !g.drive || g.drive === 'Generator' || (meas === 'thd' && g.wave !== 'Sine')) return null;
+    const R = s.session.dut === 'device' ? (+s.session.load || 0) : 0, V = g.drive === 'Output volts', unit = V ? 'V' : 'W';
+    const lo = meas === 'tvl' ? g['from' + unit] : g['out' + unit], hi = meas === 'tvl' ? g['to' + unit] : g['out' + unit];
+    const d = { by: g.drive, unit, R, lo, hi, err: null, fromDbv: NaN, targetDbv: NaN };
+    if (!V && !(R > 0)) { d.err = 'Watts need the load: name the device and its load on the Project page.'; return d; }
+    const dbv = (x) => (V ? 20 * Math.log10(x) : 10 * Math.log10(x * R));
+    d.fromDbv = dbv(lo); d.targetDbv = dbv(hi); d.text = QA.outText(hi, d);
+    const peak = Math.SQRT2 * Math.pow(10, d.targetDbv / 20);
+    if (peak > QA.PROBE.peakV) d.err = d.text + ' is ' + peak.toFixed(1) + ' V peak at the analyzer’s inputs, above the ' + QA.PROBE.peakV + ' V the app drives to.';
+    return d;
+  };
   // How a setting has changed since the run on show: 'run' (amber), 'applied' (blue) or null.
   QA.changeOf = (group, key, meas) => {
     const s = QA.S.server;

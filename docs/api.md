@@ -81,7 +81,9 @@ The app enforces these; a script must also respect them in what it asks for.
    and it records who said so and how in `by` (for example `"Brian, in chat 10 Nov: balanced stereo loopback"`).
    If the wiring or what's connected changes, the confirmation lapses by itself and must be given again.
 2. **The ceiling.** Nothing plays above 0.0 dBV at the device (1.00 V RMS; on balanced outputs, half on each leg).
-   Settings above it are refused (`invalid_setting`), and so is a run that would exceed it (`above_ceiling`).
+   Settings above it are refused (`invalid_setting`), and so is a run that would exceed it (`above_ceiling`). A level
+   set at the device's output ([below](#the-level-at-the-devices-output)) plays a quiet probe first and is refused,
+   after the probe, if reaching it would take the generator above the ceiling.
 3. **High voltage.** Nothing above ±50 V is connected to the analyzer, except through the HVIF jig. The app can't see
    this: it is the fifth hookup check, and a script must not confirm it for a person.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
@@ -173,7 +175,39 @@ a few seconds.
 So a script can measure once and then try every window, band and weighting on the same data: set the analysis
 setting, then read `GET /results/{m}` again. The run's own record keeps the settings it was taken with.
 
-The groups: `session` (the project's fields: name, what's connected, device details), `path` (wiring and channels), `analyzer` (rate, demo,
+### The level at the device's output
+
+`thd`, `fr` and `tvf` have `drive` (`"Generator"`, `"Output volts"` or `"Output watts"`) with `outV` (V RMS) and
+`outW` (W); `tvl` has `drive` with `fromV`/`toV` or `fromW`/`toW`, its `step` still in dB. With `"Generator"` the level
+is `level` (`from`/`to`), dBV at the device's input, as always. Otherwise the target is at the device's output, the
+analyzer's inputs:
+
+1. **Before anything plays**, the target is checked: watts need `session.load` (ohms, with `session.dut = "device"`),
+   and no target may put more than 40 V peak on the inputs (+29.0 dBV for a sine; they take ±50 V). A failure is
+   `400 drive_unmet`.
+2. **The probe** climbs, because the gain is unknown: short readings on +42 dBV at 80, then 60, then 40 dB under the
+   target (each between −100 and −20 dBV at the device), at the measurement's frequency (`fr` and `tvf`: 1 kHz),
+   stopping at the first that sees the device (THD+N under −20 dB) or whose next rung could bring the output within
+   20 dB of the target. So a device with 60 dB of gain is probed 80 dB under its target. Then one longer reading at
+   that level on the most sensitive range. Its gain, per playing channel, sets the generator: target minus the larger
+   gain. A probe that reads mostly noise or distortion (THD+N above −30 dB) stops the run, nothing louder played.
+3. **The trim** (`thd`, `fr`, `tvf`): one 8k-frame reading at that level, and one correction toward the target (at
+   most +1 dB, −3 dB) for a gain that sags as the level rises. A trim reading that overloads its range (more than 3 dB
+   over the target) stops the run. The generator is never set above the ceiling: a target
+   that would need more fails the run, after the probe, with the gain in the message.
+4. **A level sweep** steps through output levels from `from…` to `to…`, `step` dB apart, each at target minus the
+   probe's gain. The steps that would need more than the ceiling are dropped (a check says where the sweep ends).
+   Every level sweep, set either way, also stops before a step expected to put more than +29.0 dBV on the inputs, and
+   stepped frequency sweeps stop after one that did (a device with more gain away from 1 kHz). A log sweep can't stop
+   part way: keep its target well under the limit for a device whose gain rises somewhere in the band.
+
+The run records it all as `results.drive`: `{by, unit ("V"|"W"), loadOhms, target, from, targetDbv, fromDbv, text
+("1 W into 8 Ω"), key, probeDbv, probeHz, probeRange, gainDb {L, R}, probeOutDbv {L, R}, generatorDbv, trimDb}` (a level
+sweep: `generatorFrom`, `generatorDbv` for its last step, `endsAtCeiling`, and no trim). `results.loadOhms` is the load
+named when the run was taken, and per channel `volts` (RMS) and `watts` (null without a load) go with every Level &
+distortion reading and every step.
+
+The groups: `session` (the project's fields: name, what's connected, device details and `load`), `path` (wiring and channels), `analyzer` (rate, demo,
 idle generator, settling after a range change), one group per measurement, `limits` (the pass/fail limits and whether
 they show) and `sequence` (which measurements a sequence runs). The full table is in
 [api-reference.md](api-reference.md#settings).
@@ -183,11 +217,11 @@ they show) and `sequence` (which measurements a sequence runs). The full table i
 - `GET /api/v1/hookup`: `{key, confirmed, checks: [text, ...], ceilingDbv, confirmedAt, confirmedBy, lead}`. The
   checks are written for the current `path` and `session` settings: what must be connected where.
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, true, true, true], by: "who confirmed it, and how"}`: every
-  check, in order. Only after the person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)).
+  check, in order (six with a load named: the load across each measured output). Only after the person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)).
 - `POST /api/v1/hookup/revoke`: withdraw it (stops live mode and the idle tone).
 
-The confirmation belongs to a `key` (`out|in|channels|dut|device`). Changing the wiring, the channels that play, or
-what's connected makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
+The confirmation belongs to a `key` (`out|in|channels|dut|device|load`). Changing the wiring, the channels that play,
+what's connected or its load makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
 Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need no confirmation.
 
 ## Runs and jobs
@@ -277,15 +311,19 @@ chirp was long enough for its harmonic echoes to be gated out of the response: 1
 (normalisation, delay) applied. Band frequencies are the mean of the FFT bins each band averages.
 
 **Stepped sweeps (`tvf`, `tvl`)**: `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled,
-overloaded, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc]}`; `stopped`
-(why a sweep ended early, or `null`); `band`, `weighting`, `window`; and per channel summaries: for `tvf`
-`worstThdn, worstAt, bestThdn, bestAt, gainMin, gainMax, phaseFirst, phaseLast, thdFirst`; for `tvl` `thdnAt {"0",
-"-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV), `gainDeparture`. `tvf` has `level`; `tvl` has
-`freq`.
+overloaded, target, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], volts,
+watts}` (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
+early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `band`, `weighting`,
+`window`; and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, gainMin, gainMax, phaseFirst,
+phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV),
+`gainDeparture` (the largest change from the first step's gain: compression reads below 0) and `gainFirst`. A `tvl`
+set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
+percentage, read between the steps either side; null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
+and `worstTopThdn` over every step but the one that tripped a THD+N stop. `tvf` has `level`; `tvl` has `freq`.
 
 **Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
-0 dBV (`tvl`). Verdicts are always worked out; the window shows them when `limits.on` is true or in Sequence mode.
+0 dBV (`tvl`; set at the output, short of the step that stopped it). Verdicts are always worked out; the window shows them when `limits.on` is true or in Sequence mode.
 
 ## Live mode
 
@@ -301,8 +339,12 @@ continuously, and every block is analysed as a run would be, averaged over the l
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
 pauses the stream for a moment, an analysis setting is applied to the next result (or at once, under a new `seq`).
-The average restarts whenever the tone or the range changes. A change of wiring, channels or what's connected stops
-live (`liveStopped` in the PATCH reply says why). State's `live` has `blocks`, `dropped` and `underruns`.
+The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
+stops live (`liveStopped` in the PATCH reply says why). State's `live` has `blocks`, `dropped` and `underruns`.
+
+Set at the output, live probes first (single acquisitions, a second or two) and then streams at the level it found:
+state's `live.probing` says what it is doing until then, and `live.drive` is the probe's record once streaming. A new
+target, frequency or `drive` probes again; a failed probe stops live with `live.error` and the outputs silent.
 
 ## Runs on file, overlays, plots and reports
 
@@ -371,6 +413,7 @@ shown to a person.
 |---|---|---|
 | 400 | `invalid_setting` | a setting's value is out of range, of the wrong type, or inconsistent (`group`, `key` say which) |
 | 400 | `above_ceiling` | the measurement would play above 0 dBV at the device |
+| 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_mode`, `bad_measurement`, `wrong_measurement`, `not_live`, `empty_sequence` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |

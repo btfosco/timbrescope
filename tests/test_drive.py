@@ -1,0 +1,251 @@
+"""The level set at the device's output (volts or watts into a load): the probe, the generator it sets, the refusals,
+the level sweep in watts, and live mode, against a simulated amplifier (gain, soft clipping)."""
+import csv
+import math
+import time
+
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from app.controller import ApiError, Controller
+from app.readings import drive_line, readings_rows, write_csv
+from app.store import Store
+from qa403 import QA403
+from qa403 import sweep as SW
+from qa403.fake import FakeAnalyzer
+
+
+def amp(gain_db=20.0, clip_v=12.0, **kw):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=gain_db, dut_clip_v=clip_v, **kw)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa, fake
+
+
+def spy(qa):
+    """Every generator level the analyzer is asked to play, dBV at the device."""
+    played = []
+    rec, wave = qa.record, qa.record_waveform
+
+    def record(n, **kw):
+        if kw.get("tone_dbv") is not None:
+            played.append(kw["tone_dbv"])
+        return rec(n, **kw)
+    qa.record = record
+    return played
+
+
+def amp_settings(**thd):
+    s = ST.defaults()
+    s["session"].update(dut="device", device="Test amp", load=8.0)
+    s["thd"].update(dict(drive="Output watts", outW=1.0, range="Auto", fft=32768, xtalk="Off"), **thd)
+    return s
+
+
+def test_targets_and_static_refusals():
+    s = amp_settings()
+    d = E.drive_of("thd", s)
+    assert d["targetDbv"] == pytest.approx(10 * math.log10(8.0), abs=1e-4) and d["text"] == "1 W into 8 Ω"
+    s["thd"].update(drive="Output volts", outV=2.0)
+    assert E.drive_of("thd", s)["targetDbv"] == pytest.approx(6.0206, abs=1e-4)
+    s["thd"]["drive"] = "Generator"
+    assert E.drive_of("thd", s) is None and E.peak_level("thd", s) == s["thd"]["level"]
+    s["thd"].update(drive="Output watts", outW=300.0)                      # 69 V peak: past the inputs' limit
+    assert "40 V" in E.drive_problem("thd", s)
+    assert E.peak_level("thd", s) == E.PROBE_MAX_DBV                       # what plays first is only the probe
+    s["thd"]["outW"] = 1.0
+    s["session"]["load"] = 0
+    assert "load" in E.drive_problem("thd", s)
+    s["session"].update(load=8.0, dut="none")                              # a loopback has no load to name
+    assert "load" in E.drive_problem("thd", s)
+    assert E.probe_level(9.03) == pytest.approx(-30.97) and E.probe_level(40) == -20 and E.probe_level(-70) == -100 and E.probe_level(9.03, 80) == pytest.approx(-70.97)
+
+
+def test_one_watt_through_a_20_db_amplifier():
+    qa, fake = amp()
+    played = spy(qa)
+    s = amp_settings()
+    raw = E.acquire_thd(E.Ctx(qa, s))
+    r = E.analyse_thd(raw, s)
+    d = r["drive"]
+    assert d["gainDb"]["L"] == pytest.approx(20.0, abs=0.05)
+    assert d["probeDbv"] == pytest.approx(9.031 - 80, abs=0.01)           # 20 dB of gain shows on the first rung
+    assert d["trimDb"] > 0.05                                              # the soft clip sags the gain at 1 W
+    for c in "LR":
+        assert r["channels"][c]["watts"] == pytest.approx(1.0, rel=0.01)
+        assert r["channels"][c]["volts"] == pytest.approx(math.sqrt(8.0), rel=0.005)
+    assert r["tone"]["dbv"] == pytest.approx(d["generatorDbv"]) and r["loadOhms"] == 8.0
+    assert max(played) == pytest.approx(d["generatorDbv"]) and min(played) == pytest.approx(d["probeDbv"])
+    assert "1 W into 8 Ω" in drive_line(r) and any(row[0].startswith("Output power") for row in readings_rows("thd", r))
+
+
+def test_a_target_above_the_ceiling_plays_only_the_probe():
+    qa, fake = amp(gain_db=20.0, clip_v=None)
+    played = spy(qa)
+    s = amp_settings(outW=50.0)                                            # 20 V out takes +6 dBV in
+    with pytest.raises(E.MeasureError) as e:
+        E.acquire_thd(E.Ctx(qa, s))
+    assert "ceiling" in str(e.value) and "+6.0 dBV" in str(e.value)
+    assert played and max(played) <= 26.03 - 80                  # only the first rung ever played
+
+
+def test_a_60_db_device_never_nears_its_target_while_probing():
+    qa, fake = amp(gain_db=60.0, clip_v=None)
+    played = spy(qa)
+    s = amp_settings(drive="Output volts", outV=10.0)                     # +20 dBV: the first rung, -60 dBV, reads 0 dBV
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)
+    d = r["drive"]
+    assert d["gainDb"]["L"] == pytest.approx(60.0, abs=0.05) and d["probeDbv"] == pytest.approx(-60.0, abs=0.01)
+    probes = [p for p in played if p < d["generatorDbv"] - 1]
+    assert max(probes) + 60 < 20.0 - 19                                   # the probe's output stayed 20 dB under
+    assert r["channels"]["L"]["volts"] == pytest.approx(10.0, rel=0.01)
+
+
+def test_more_than_400_steps_is_refused_not_cut_short():
+    with pytest.raises(E.MeasureError):
+        E.step_points({"from": -100, "to": 0, "step": 0.2}, "tvl")
+    pts = E.step_points({"from": 0, "to": 10.1, "step": 1}, "tvl")
+    assert pts[-1] == 10.1 and pts[-2] == 9                               # the end, not 10 and 10.1
+
+
+def test_a_dead_device_is_refused_at_the_probe():
+    fake = FakeAnalyzer(wiring={"IN L": None, "IN R": None})               # nothing comes back
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    played = spy(qa)
+    with pytest.raises(E.MeasureError) as e:
+        E.acquire_thd(E.Ctx(qa, amp_settings()))
+    assert "noise" in str(e.value) and max(played) <= E.PROBE_MAX_DBV
+
+
+def test_the_level_sweep_in_watts_finds_clipping(tmp_path):
+    qa, fake = amp(gain_db=20.0, clip_v=12.0)
+    s = amp_settings()
+    s["tvl"].update(drive="Output watts", fromW=0.1, toW=8.0, step=1.0, fft=8192, stopAt=10)
+    raw = E.acquire_tvl(E.Ctx(qa, s))
+    r = E.analyse_tvl(raw, s)
+    d, L = r["drive"], r["channels"]["L"]
+    assert d["unit"] == "W" and d["gainDb"]["L"] == pytest.approx(20.0, abs=0.05)
+    assert all(st["target"] is not None and st["L"]["watts"] > 0 for st in r["steps"])
+    assert r["steps"][0]["L"]["watts"] == pytest.approx(0.1, rel=0.02)
+    # tanh clipping at 12 V: THD+N passes 1 % near 1 W and 3 % near 3 W
+    assert 0.8 < L["outAt"]["1"] < 1.3 and 2.5 < L["outAt"]["3"] < 3.5 and L["outAt"]["1"] < L["outAt"]["3"]
+    assert L["thdnAtOne"] == pytest.approx(-40.4, abs=1.0) and L["gainDeparture"] < -0.5
+    assert r["summary"].startswith(f"{len(r['steps'])} levels · 1 % THD+N at ")
+    v = E.verdict("tvl", r, {"tvl": -20.0})
+    assert v["metric"] == "Worst THD+N, short of the stop"
+    rec = {"id": "r0001", "created": "now", "results": r, "settings": s}
+    write_csv(tmp_path / "x.csv", "tvl", rec)
+    rows = list(csv.reader(open(tmp_path / "x.csv", encoding="utf-8")))
+    head = next(row for row in rows if row and row[0] == "step")
+    assert "L watts" in head and "target at output dBV" in head
+
+
+def test_the_sweep_ends_at_the_ceiling_and_says_so():
+    qa, fake = amp(gain_db=20.0, clip_v=None)
+    s = amp_settings()
+    s["tvl"].update(drive="Output watts", fromW=1.0, toW=50.0, step=3.0, fft=8192)
+    played = spy(qa)
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+    assert r["drive"]["endsAtCeiling"] and "ceiling" in r["checks"][0]["text"]
+    assert max(played) <= ST.CEILING_DBV and r["steps"][-1]["dbv"] <= 0.0
+
+
+def test_a_level_sweep_stops_before_the_inputs_limit():
+    qa, fake = amp(gain_db=40.0, clip_v=None)
+    res = SW.level_sweep(qa, [-20, -16, -12, -8, -4], 1000.0, n=8192, channels="LR", stop_level_dbv=E.INPUT_LIMIT_DBV)
+    assert res.stop_reason == "level" and len(res.steps) == 3                # -8 dBV in would be +32 dBV out
+    assert max(st.readings["L"].level_dbv for st in res.steps) < E.INPUT_LIMIT_DBV
+
+
+def test_settings_for_the_drive():
+    s = ST.defaults()
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(s, {"tvl": {"drive": "Output watts", "fromW": 5, "toW": 1}})
+    ok = ST.validate_patch(s, {"tvl": {"drive": "Output watts", "fromW": 0.1, "toW": 5}})
+    assert ok["tvl"]["toW"] == 5
+    old = {k: v for k, v in s["thd"].items() if k not in ("drive", "outV", "outW")}      # a run from before the drive
+    assert ST.changes("thd", s, dict(s, thd=old)) == {"run": [], "applied": []}
+
+
+@pytest.fixture
+def ctl(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0,
+                                                     dut_clip_v=12.0, realtime=False))
+    c.new_project("Drive")
+    c.patch_settings({"session": {"dut": "device", "device": "Test amp"},
+                      "thd": {"fft": 8192, "range": "Auto", "xtalk": "Off", "drive": "Output watts", "outW": 1.0}})
+    c.connect()
+    yield c
+    c.shutdown()
+
+
+def confirm(c):
+    return c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+
+
+def test_the_controller_asks_for_the_load_and_confirms_it(ctl):
+    confirm(ctl)
+    with pytest.raises(ApiError) as e:
+        ctl.run("thd")
+    assert e.value.code == "drive_unmet" and "load" in e.value.message
+    n0 = len(ctl.hookup_info()["checks"])
+    ctl.patch_settings({"session": {"load": 8}})
+    info = ctl.hookup_info()
+    assert not info["confirmed"] and len(info["checks"]) == n0 + 1 and "8 ohm load" in info["checks"][3]
+    confirm(ctl)
+    job = ctl.wait_job(ctl.run("thd")["id"], 60)
+    assert job["state"] == "done", job
+    r = ctl.results("thd")["results"]
+    assert r["channels"]["L"]["watts"] == pytest.approx(1.0, rel=0.01)
+
+
+def test_a_change_while_live_probes_restarts_cleanly(ctl):
+    import threading
+    ctl.patch_settings({"session": {"load": 8}})
+    confirm(ctl)
+    ctl.live_start("thd")
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 5 and not (ctl.live and ctl.live.probing and "input" in ctl.live.probing):
+        time.sleep(0.005)
+    t1 = time.monotonic()
+    ctl.patch_settings({"thd": {"outW": 0.25}})                           # while the first probe is still running
+    assert time.monotonic() - t1 < 1.5
+    deadline, got = time.monotonic() + 20, None
+    while time.monotonic() < deadline:
+        got = ctl.live_latest(0)
+        if got and got["drive"]["target"] == 0.25:
+            break
+        time.sleep(0.02)
+    assert got and got["channels"]["L"]["watts"] == pytest.approx(0.25, rel=0.02)
+    time.sleep(0.5)
+    assert len([t for t in threading.enumerate() if t.name == "qa403-app-live" and t.is_alive()]) == 1
+    assert ctl.live.error is None
+    ctl.live_stop()
+    assert not ctl.status()["armed"]
+
+
+def test_live_probes_then_plays_the_level_it_found(ctl):
+    ctl.patch_settings({"session": {"load": 8}})
+    confirm(ctl)
+    ctl.live_start("thd")
+    deadline, got = time.monotonic() + 20, None
+    while time.monotonic() < deadline and got is None:
+        got = ctl.live_latest(0)
+        time.sleep(0.02)
+    assert got and got["drive"]["generatorDbv"] == pytest.approx(got["tone"]["dbv"])
+    assert got["channels"]["L"]["watts"] == pytest.approx(1.0, rel=0.02)
+    ctl.patch_settings({"thd": {"outW": 0.25}})                           # a new target: probe again
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        got = ctl.live_latest(got["live"]["seq"]) or got
+        if got.get("drive") and got["drive"]["target"] == 0.25:
+            break
+        time.sleep(0.02)
+    assert got["channels"]["L"]["watts"] == pytest.approx(0.25, rel=0.02)
+    ctl.patch_settings({"session": {"load": 4}})                          # another load: live stops
+    assert ctl.live is None and "load" in ctl.error

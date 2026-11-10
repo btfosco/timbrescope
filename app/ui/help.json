@@ -697,9 +697,9 @@
    ]
   },
   "gainlvl": {
-   "title": "Gain across the levels",
+   "title": "Gain change across the levels",
    "paras": [
-    "Output minus the generator level at every step, per channel: the largest departure. A device that compresses loses gain near the top; the analyzer on its own loopback holds its gain within 0.002 dB across 40 dB of level."
+    "Each step’s gain against the first step’s, per channel: the largest change. A device that compresses loses gain near the top and reads below 0; the analyzer on its own loopback holds its gain within 0.002 dB across 40 dB of level."
    ]
   },
   "noise": {
@@ -832,6 +832,42 @@
    "title": "Save a copy",
    "paras": [
     "Copies this project to a new one and carries on in the copy; this one is left exactly as it is. With its runs, everything goes. Without them, only the settings, limits and device details: a template for the next unit, or a variant of the setup to try."
+   ]
+  },
+  "drive": {
+   "title": "Setting the level at the device’s output",
+   "paras": [
+    "Generator sets what the analyzer plays, in dBV at the device’s input. Volts out and Watts out set what the device puts out instead: “1 W into 8 Ω” for an amplifier, “2 V” for a line stage. Watts need the load named on the Project page.",
+    "The app can’t know the device’s gain, so it measures it first, with quiet probe tones that climb from 80 dB under the target toward 40 dB under it (never above −20 dBV at the device), stopping as soon as the device’s output shows: a device with 60 dB of gain is probed 80 dB under. The gain it reads sets the generator. One short reading at that level then trims it, by at most +1 dB, for a device whose gain sags as the level rises. Frequency response and frequency sweeps probe at 1 kHz.",
+    "The generator is never set above the 0 dBV ceiling: a target that would need more is refused after the probe, with the gain it read. A target more than 40 V peak at the analyzer’s inputs is refused before anything plays: the inputs take ±50 V at most.",
+    "A level sweep set at the output steps through output levels, dB apart, and plots THD+N against watts or volts out. Where the gain would take the generator over the ceiling, the sweep ends early and says so. A stop at 3 % or 10 % THD+N keeps an amplifier out of hard clipping."
+   ]
+  },
+  "load_ohms": {
+   "title": "Load on the device’s output",
+   "paras": [
+    "The resistor across each output the analyzer measures: an 8 Ω power resistor for a loudspeaker amplifier, a few kΩ to 100 kΩ for a line stage. 0 means none: the analyzer’s own input, 100 kΩ unbalanced or 200 kΩ balanced, is the only load.",
+    "Output power is the RMS voltage across the load squared over its resistance. It goes on every run, and the hookup check asks you to confirm it before anything plays.",
+    "Never run a valve amplifier with an output transformer unloaded: with signal on it and no load the transformer can flash over. Rate the load for the power the tests reach, with room to spare."
+   ]
+  },
+  "outat": {
+   "title": "Output at 1, 3 and 10 % THD+N",
+   "paras": [
+    "Where THD+N first rises through 1 %, 3 % and 10 % as the level climbs, read between the two steps either side. 1 % is the usual “rated power” of a valve amplifier, 10 % roughly where it clips hard.",
+    "“Not reached” means the sweep ended first: at its last step, at the ceiling, or at its own stop. Smaller steps near the top read it closer."
+   ]
+  },
+  "thdnone": {
+   "title": "THD+N at 1 W or 1 V",
+   "paras": [
+    "THD+N where the output is 1 W into the load (watts) or 1 V RMS (volts), read between the steps either side: the level datasheets quote. Outside the sweep it has no reading."
+   ]
+  },
+  "maxout": {
+   "title": "Largest output",
+   "paras": [
+    "The most the device put out across the sweep, per channel, and the gain the probe read before it began. A sweep that stopped at the ceiling or at its THD+N stop shows how far it got."
    ]
   }
  },

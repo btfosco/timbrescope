@@ -1,6 +1,6 @@
 """A simulated QA403 for tests: registers, a calibration page, and the outputs looped back to the inputs through the
-same scaling as the real analyzer, with its 46-frame latency, an input noise floor per range, optional distortion,
-and the burst the real one gives about a second after a change from an attenuated range straight to 0 dBV.
+same scaling as the real analyzer, with its 46-frame latency, an input noise floor per range, optional distortion, an
+optional device with gain that clips softly (an amplifier into its load), and the burst the real one gives about a second after a change from an attenuated range straight to 0 dBV.
 It also logs every register write, and can be absent, busy or unplugged. Continuous streams (open_stream) carry the
 latency across chunks, so a continuous tone comes back continuous; they can log what they played (keep_stream_out)."""
 from __future__ import annotations
@@ -23,13 +23,18 @@ class FakeAnalyzer(Transport):
     def __init__(self, *, adc_db: float = 9.6, dac_db: float = -1.2, latency: int = 46,  # wiring: {"IN L": "OUT L"}
                                                                                       # unbalanced, "OUT L±" balanced
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
-                 noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False):
+                 noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False,
+                 dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
         self.latency = latency
         self.wiring = wiring if wiring is not None else {"IN L": "OUT L", "IN R": None}
         self.a2, self.a3 = distortion       # y = x + a2*x^2 + a3*x^3, in volts, on the way into the inputs
+        # A device between the outputs and the inputs: a gain, and an output that clips softly at dut_clip_v
+        # (v -> clip * tanh(v / clip)), as an amplifier into its load does; None: no clipping.
+        self.dut_gain = 10 ** (dut_gain_db / 20)
+        self.dut_clip_v = dut_clip_v
         self.noise = noise
         self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
         self.rng = np.random.default_rng(seed)
@@ -147,6 +152,9 @@ class FakeAnalyzer(Transport):
                 v = 2 * outputs[src[:-1]]
             else:
                 v = outputs[src].copy()
+            v = v * self.dut_gain
+            if self.dut_clip_v:
+                v = self.dut_clip_v * np.tanh(v / self.dut_clip_v)
             v = v + self.a2 * v ** 2 + self.a3 * v ** 3
             full = np.concatenate([delay.get(name, np.zeros(self.latency)), v])
             delay[name] = full[len(full) - self.latency:] if self.latency else np.zeros(0)

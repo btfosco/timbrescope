@@ -239,6 +239,30 @@
       for (const v of ['Output level', 'Gain', 'THD+N']) { await choose('select[data-set="tvl.show"]', v); await until(v, () => QA.settings().tvl.show === v); }
       return r.results.summary;
     });
+    await step('the level set at the output: volts, a level sweep in volts, watts refused without a load', async () => {
+      // The demo is a loopback, so the probe reads 0 dB of gain and 0.5 V out takes -6.02 dBV from the generator.
+      await click('[data-set="tvl.drive"][data-v="Output volts"]');
+      await type('input[data-set="tvl.fromV"]', '0.05');
+      await type('input[data-set="tvl.toV"]', '0.5');
+      await until('settings', () => QA.settings().tvl.drive === 'Output volts' && QA.settings().tvl.fromV === 0.05 && QA.settings().tvl.toV === 0.5);
+      const r = await runOnce('tvl', 120000);
+      if (!r.results.drive || Math.abs(r.results.drive.generatorDbv + 6.02) > 0.1) throw new Error('drive: ' + JSON.stringify(r.results.drive));
+      const M = await until('the graph in volts', () => { const x = QA.graph.model(); return x && x.x.log && /V RMS out/.test(x.xUnit) ? x : null; });
+      await click('[data-set="tvl.drive"][data-v="Generator"]');
+      await nav('thd');
+      await click('[data-set="thd.drive"][data-v="Output watts"]');
+      await until('the load warning', () => $('.hint.bad') && /load/.test($('.hint.bad').textContent));
+      await click('[data-set="thd.drive"][data-v="Output volts"]');
+      await type('input[data-set="thd.outV"]', '0.5');
+      await until('0.5 V', () => QA.settings().thd.outV === 0.5 && QA.settings().thd.drive === 'Output volts');
+      const t = await runOnce('thd');
+      const d = t.results.drive;
+      if (!d || Math.abs(d.generatorDbv + 6.02) > 0.1) throw new Error('thd drive: ' + JSON.stringify(d));
+      await until('the output tile', () => $('[data-tile="drive"]'));
+      await click('[data-set="thd.drive"][data-v="Generator"]');
+      await until('back to the generator', () => QA.settings().thd.drive === 'Generator');
+      return r.results.summary + ' · ' + M.xUnit + ' · generator ' + d.generatorDbv.toFixed(2) + ' dBV for ' + d.text;
+    });
     await step('an overlay on the spectrum', async () => {
       await nav('thd');
       await runOnce('thd');

@@ -134,11 +134,14 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)"}[view]
     else:  # tvl
         steps = results["steps"]
+        d = results.get("drive")
+        by_out = bool(d) and view != "output"           # set at the output: THD+N and gain against watts or volts out
+        key = ("watts" if d["unit"] == "W" else "volts") if d else None
         for c in "RL":
             rows = [st for st in steps if st[c] is not None]
             if not rows:
                 continue
-            x = [st["dbv"] for st in rows]
+            x = [st[c][key] for st in rows] if by_out else [st["dbv"] for st in rows]
             if view == "thdn":
                 ax.plot(x, [st[c]["thdn"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
                 ax.plot(x, [np.nan if st[c]["thd"] is None else st[c]["thd"] for st in rows], color=t[c], linestyle="dashed", linewidth=1)
@@ -149,9 +152,16 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         xs = [st["dbv"] for st in steps]
         if view == "output":
             ax.plot([min(xs), max(xs)], [min(xs), max(xs)], color=t["limit"], linestyle="dashed", linewidth=1)
-        if view == "thdn" and show_lim:
+        if by_out:
+            ax.set_xscale("log")
+            xo = [st[c][key] for st in steps for c in "LR" if st[c] is not None and st[c][key]]
+            if view == "thdn" and show_lim and xo:
+                ax.hlines(lim["tvl"], min(xo), max(xo), colors=t["limit"], linestyles="dashed", linewidth=1)
+            ax.set_xlabel(f"watts into {d['loadOhms']:g} Ω" if d["unit"] == "W" else "volts RMS at the output")
+        elif view == "thdn" and show_lim:
             ax.hlines(lim["tvl"], -20, max(xs), colors=t["limit"], linestyles="dashed", linewidth=1)
-        ax.set_xlabel("dBV at the device")
+        if not by_out:
+            ax.set_xlabel("dBV at the device")
         ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB"}[view])
         title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain"}[view]
     leg = ax.legend(loc="upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)

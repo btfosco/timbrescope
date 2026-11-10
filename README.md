@@ -6,7 +6,9 @@ each measurement to someone who is new to it.
 
 **Status:** the app works end to end on the QA403: every measurement of the design mockup (Level & distortion,
 Frequency response as a log sweep or stepped, Noise & hum, stepped frequency and level sweeps), Bench live mode,
-Sequence with limits and a PDF/CSV report, projects on disk, and a documented local HTTP API that drives all of it
+Sequence with limits and a PDF/CSV report, projects on disk, levels set at the device's output (volts, or watts into
+the load: a quiet probe reads the gain first, so "THD at 1 W into 8 Ω" and THD+N against watts work on an amplifier),
+and a documented local HTTP API that drives all of it
 ([docs/api.md](docs/api.md)). On a balanced stereo loopback (10 Nov 2026, `captures/2026-11-10_app_api_hw`) it reads
 THD+N −107.5 / −107.4 dB at 1 kHz 0 dBV, level within 0.011 dB, flatness −0.004 / +0.015 dB from 20 Hz to 20 kHz, the
 analyzer's own noise −112.1 / −112.3 dBV: the same as the driver's scripts of 9 Nov, which agreed with QuantAsylum's
@@ -38,6 +40,9 @@ package for its measurement scripts.
   balanced.
 - The driver writes only registers QuantAsylum has published. (The analyzer has a firmware-update mode under another
   USB identity; nothing here should ever get near it.)
+- A level set at the device's output (volts or watts) is found with a probe that climbs from 80 dB under the target
+  (never above −20 dBV), and is refused if reaching the target would take the generator above the ceiling, or put
+  more than 40 V peak on the inputs. Level sweeps stop before a step would put more than that on the inputs.
 - Nothing here checks for high voltage. The ±50 V rule and the HVIF jig procedures in tube-bench stay manual.
 
 ## Requirements
@@ -87,7 +92,8 @@ how it is wired. See [docs/api.md](docs/api.md).
 **Self-tests.** `python -m pytest -q` (no hardware). `python -m app --smoke` opens the window hidden in demo mode and
 lets it click through every page and measurement by itself (about a minute and a half; exits 0 when all pass);
 `--smoke-hw` does the same on the QA403 with the outputs off. `scripts/app_api_check.py --by "who confirmed the
-hookup" --out captures/...` runs everything through the API on a loopback and writes a summary to compare.
+hookup" --out captures/...` runs everything through the API on a loopback and writes a summary to compare;
+`scripts/drive_check.py` does the same for levels set at the output.
 
 ## Credits
 

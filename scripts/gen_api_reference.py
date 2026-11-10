@@ -31,6 +31,8 @@ def when(fn) -> str:
     """The condition under which a setting matters, from its `relevant` lambda, in plain terms."""
     if fn is None:
         return "always"
+    if getattr(fn, "when", None):
+        return fn.when
     try:
         src = inspect.getsource(fn)
     except (OSError, TypeError):

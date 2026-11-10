@@ -20,14 +20,38 @@ def _fmt(v, dp=2, unit=""):
     return str(v)
 
 
+def drive_line(r: dict) -> str:
+    """How the level was set, in words: '' for the generator's own level."""
+    d = r.get("drive")
+    if not d:
+        return ""
+    gains = " / ".join(f"{c} {v:+.2f} dB" for c, v in (d.get("gainDb") or {}).items())
+    if r.get("meas") == "tvl":
+        what = f"from {d['from']:.4g} to {d['text']}"
+        gen = f"generator {d.get('generatorFrom', 0):+.2f} to {d.get('generatorDbv', 0):+.2f} dBV"
+    else:
+        what = d["text"]
+        gen = f"generator {d.get('generatorDbv', 0):+.2f} dBV" + (f" (trimmed {d['trimDb']:+.2f} dB)" if d.get("trimDb") else "")
+    return (f"Set at the device's output: {what}; gain {gains} at the {d['probeDbv']:+.1f} dBV probe, "
+            f"{d['probeHz']:.0f} Hz; {gen}")
+
+
 def readings_rows(m: str, r: dict) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]."""
     ch = r.get("channels") or {}
     rows = []
     def both(label, key, dp=3, unit=""):
         rows.append([label] + [_fmt((ch.get(c) or {}).get(key), dp, unit) for c in "LR"])
+    d = r.get("drive")
+    if d:
+        rows.append(["Gain at the probe"] + [_fmt((d.get("gainDb") or {}).get(c), 3, "dB") for c in "LR"])
     if m == "thd":
-        both("Level", "level", 3, "dBV"); both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")
+        both("Level", "level", 3, "dBV")
+        if r.get("loadOhms"):
+            both(f"Output power into {r['loadOhms']:g} Ω", "watts", 4, "W")
+        if d or r.get("loadOhms"):
+            both("Output, volts RMS", "volts", 4, "V")
+        both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")
         both("THD", "thd", 1, "dB"); both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB"); both("Phase", "phase", 3, "°")
         if r.get("match"):
             rows.append(["Channel match, R−L", _fmt(r["match"]["db"], 4, "dB"), _fmt(r["match"]["deg"], 3, "°")])
@@ -46,8 +70,14 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
         both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
+    elif m == "tvl" and d:
+        u = d["unit"]
+        for pct in ("1", "3", "10"):
+            rows.append([f"Output at {pct} % THD+N"] + [_fmt(((ch.get(c) or {}).get("outAt") or {}).get(pct), 4, u) for c in "LR"])
+        both("Largest output", "maxOut", 4, u); both(f"THD+N at 1 {u}", "thdnAtOne", 1, "dB")
+        both("Worst THD+N, short of the stop", "worstTopThdn", 1, "dB"); both("Gain, largest change from the first step", "gainDeparture", 4, "dB")
     elif m == "tvl":
-        both("Worst THD+N, −20 to 0 dBV", "worstTopThdn", 1, "dB"); both("Gain, largest departure", "gainDeparture", 4, "dB")
+        both("Worst THD+N, −20 to 0 dBV", "worstTopThdn", 1, "dB"); both("Gain, largest change from the first step", "gainDeparture", 4, "dB")
         for lv in ("0", "-10", "-20", "-40"):
             rows.append([f"THD+N at {lv} dBV"] + [_fmt(((ch.get(c) or {}).get("thdnAt") or {}).get(lv, {}).get("thdn"), 1, "dB") for c in "LR"])
     return rows
@@ -64,7 +94,8 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),
                            ("FFT size", g.get("fft") or g.get("len")), ("window", g.get("win")),
-                           ("band", g.get("band")), ("weighting", g.get("weight"))):
+                           ("band", g.get("band")), ("weighting", g.get("weight")),
+                           ("load ohms", r.get("loadOhms")), ("level", drive_line(r))):
             if value not in (None, ""):
                 w.writerow([key, value])
         w.writerow([])
@@ -72,13 +103,15 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
         w.writerows(readings_rows(m, r))
         w.writerow([])
         if m in ("tvf", "tvl"):
-            w.writerow(["step", "set", "frequency Hz", "level at device dBV", "input range"] +
-                       [f"{c} {k}" for c in "LR" for k in ("level dBV", "gain dB", "phase deg", "THD dB", "THD+N dB", "SNR dB")])
+            w.writerow(["step", "set", "frequency Hz", "level at device dBV", "target at output dBV", "input range"] +
+                       [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "gain dB", "phase deg", "THD dB",
+                                                           "THD+N dB", "SNR dB")])
             for i, st in enumerate(r["steps"], 1):
-                row = [i, st["set"], st["f"], st["dbv"], st["inputRange"]]
+                row = [i, st["set"], st["f"], st["dbv"], st.get("target"), st["inputRange"]]
                 for c in "LR":
-                    d = st[c] or {}
-                    row += [d.get("level"), d.get("gain"), d.get("phase"), d.get("thd"), d.get("thdn"), d.get("snr")]
+                    x = st[c] or {}
+                    row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),
+                            x.get("thdn"), x.get("snr")]
                 w.writerow(row)
         elif m == "fr":
             g = r["graph"]

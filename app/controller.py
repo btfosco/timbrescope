@@ -82,6 +82,9 @@ class LiveBench:
         self.error: Optional[str] = None
         self.reader: Optional[threading.Thread] = None
         self.started = time.monotonic()
+        self.drive: Optional[dict] = None             # set at the device's output: the probe's findings, once it has run
+        self.probing: Optional[str] = None            # what the probe is doing, while it runs
+        self._cancel = threading.Event()              # this start's own: a restart gives the next probe a fresh one
         self._start()
 
     def _tone(self, s: dict):
@@ -98,15 +101,87 @@ class LiveBench:
         rng = g["range"]
         self.qa.set_input_range(0 if rng == "Auto" else int(rng)) if not self.session else None
         tone = self._tone(s)
+        drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
         kw = {}
         if tone:
             self.qa.arm(ST.CEILING_DBV, output=ST.wiring(s["path"])["out"])
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2])
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
         self.blocks = collections.deque(maxlen=int(g["avg"]))
+        self._cancel = threading.Event()
+        if drive:
+            # Set at the output: probe the gain first (single acquisitions, on the reader thread so the window carries
+            # on), then stream at the level the probe says.
+            self.drive, self.probing = None, "Probing the gain"
+            self.reader = threading.Thread(target=self._probe_then_read, args=(drive, fft, kw, self._cancel),
+                                           name="qa403-app-live", daemon=True)
+            self.reader.start()
+            return
+        self.drive, self.probing = None, None
         self.session = self.qa.live(block=fft, queue_blocks=4, **kw)
         self.reader = threading.Thread(target=self._read, args=(self.session,), name="qa403-app-live", daemon=True)
         self.reader.start()
+
+    def _locked(self, cancel: threading.Event) -> bool:
+        """Take the controller's lock unless this start is cancelled first: a restart or stop holds the lock while it
+        waits for this thread, so blocking on it here would stall them both."""
+        while not self.ctl.lock.acquire(timeout=0.05):
+            if cancel.is_set():
+                return False
+        if cancel.is_set():
+            self.ctl.lock.release()
+            return False
+        return True
+
+    def _probe_then_read(self, drive: dict, fft: int, kw: dict, cancel: threading.Event) -> None:
+        def note(k, n, msg):
+            if self._locked(cancel):
+                try:
+                    self.probing = msg
+                    self.ctl._bump()
+                finally:
+                    self.ctl.lock.release()
+
+        ctx = E.Ctx(self.qa, self.settings, should_stop=cancel.is_set, progress=note)
+        try:
+            pr = E.probe_gain(ctx, drive["targetDbv"], kw["tone_hz"], kw["channels"])
+            gen = E.drive_generator(drive, pr)
+            gen, trim = E.trim_level(ctx, drive, gen, kw["tone_hz"], kw["channels"])
+        except E.Cancelled:
+            return
+        except Exception as e:
+            if cancel.is_set() or not self._locked(cancel):
+                return                                 # stopped meanwhile: whoever stopped it owns the outputs now
+            try:
+                self.error, self.probing = str(e), None
+                if isinstance(e, Unplugged):
+                    self.ctl._lost(self.qa)
+                try:
+                    self.qa.disarm()
+                except Exception:
+                    pass
+                self.ctl._bump()
+            finally:
+                self.ctl.lock.release()
+            return
+        if not self._locked(cancel):
+            return
+        try:
+            drive.update(pr, generatorDbv=gen, trimDb=trim)
+            rng = self.settings[self.meas]["range"]           # the latest: a range change may have come meanwhile
+            try:
+                self.qa.set_input_range(E.SW.auto_range(drive["targetDbv"]) if rng == "Auto" else int(rng))
+                session = self.qa.live(block=fft, queue_blocks=4, **dict(kw, tone_dbv=gen))
+            except Exception as e:
+                self.error, self.probing = str(e), None
+                self.qa.disarm()
+                self.ctl._bump()
+                return
+            self.drive, self.probing, self.session = drive, None, session
+            self.ctl._bump()
+        finally:
+            self.ctl.lock.release()
+        self._read(session)
 
     def _read(self, session) -> None:
         while True:
@@ -133,7 +208,8 @@ class LiveBench:
                 self.meta = {"tone": blk.tone_hz is not None, "f": blk.tone_hz, "dbv": blk.tone_dbv, "channels": blk.channels,
                              "input_range": blk.input_range, "output_range": blk.output_range, "overloaded": blk.overloaded,
                              "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
-                             "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring}
+                             "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring,
+                             "drive": self.drive, "load_ohms": E.load_ohms(self.settings)}
                 try:
                     res = self.analyse(self.ctl.settings)
                 except Exception as e:
@@ -162,18 +238,26 @@ class LiveBench:
         g0, g1 = old[self.meas], new[self.meas]
         if ST.wiring(old["path"]) != ST.wiring(new["path"]) or old["session"]["dut"] != new["session"]["dut"]:
             return "the wiring, channels or device changed: confirm the hookup and start again"
+        if E.load_ohms(old) != E.load_ohms(new):
+            return "the load changed: confirm the hookup and start again"
+        driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
         restart = any(g0[k] != g1[k] for k in ("fft", "wave") if k in g0) or old["analyzer"] != new["analyzer"]
+        if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
+            restart = True                         # a new target at the output: probe again
         if restart:
             self.stop_session()
             self.settings = copy.deepcopy(new)
-            self._start()
+            try:
+                self._start()
+            except E.MeasureError as e:
+                return str(e)
             return None
         if g0["avg"] != g1["avg"]:
             self.blocks = collections.deque(list(self.blocks)[-int(g1["avg"]):], maxlen=int(g1["avg"]))
         tone0, tone1 = self._tone(old), self._tone(new)
-        if tone1 and tone1 != tone0:
+        if tone1 and tone1 != tone0 and not driven(new) and self.session is not None:
             self.session.set_tone(*tone1)
-        if g0["range"] != g1["range"] and g1["range"] != "Auto":
+        if g0["range"] != g1["range"] and g1["range"] != "Auto" and self.session is not None:
             self.session.set_input_range(int(g1["range"]))
         self.settings = copy.deepcopy(new)
         if self.blocks:
@@ -187,6 +271,7 @@ class LiveBench:
         return None
 
     def stop_session(self) -> None:
+        self._cancel.set()
         s, self.session = self.session, None
         if s is not None:
             s.stop()
@@ -202,7 +287,8 @@ class LiveBench:
         return {"measurement": self.meas, "running": self.session is not None and self.session.running and self.error is None,
                 "seq": self.seq, "error": self.error, "averaged": len(self.blocks), "of": self.blocks.maxlen,
                 "blocks": st.blocks if st else 0, "dropped": st.dropped if st else 0, "underruns": st.underruns if st else 0,
-                "toneOn": bool(self._tone(self.settings)), "clockSettling": round(self.qa.clock_settling(), 1)}
+                "toneOn": bool(self._tone(self.settings)), "clockSettling": round(self.qa.clock_settling(), 1),
+                "probing": self.probing, "drive": self.drive, "starting": self.probing is not None and self.error is None}
 
 
 class Controller:
@@ -381,8 +467,13 @@ class Controller:
         return out
 
     def _output_on(self) -> Optional[str]:
-        if self.live is not None and self.live.session is not None and self.live._tone(self.live.settings):
-            f, dbv, ch = self.live._tone(self.live.settings)
+        lv = self.live
+        if lv is not None and lv.probing and self.qa is not None and self.qa.armed:
+            return f"live · {lv.probing}"
+        if lv is not None and lv.session is not None and lv._tone(lv.settings):
+            f, dbv, ch = lv._tone(lv.settings)
+            if lv.drive:
+                dbv = lv.drive["generatorDbv"]
             return f"live · {f:g} Hz · {dbv:+.1f} dBV · {ch}"
         if self.idle is not None:
             return "idle tone"
@@ -487,14 +578,14 @@ class Controller:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
             patch: Dict[str, dict] = {}
             for c in ST.changes(meas, self.settings, snap)[kind]:
-                patch.setdefault(c["group"], {})[c["key"]] = snap[c["group"]][c["key"]]
+                patch.setdefault(c["group"], {})[c["key"]] = snap.get(c["group"], {}).get(c["key"], ST.SCHEMA[c["group"]][c["key"]].default)
         return self.patch_settings(patch) if patch else {"settings": self.get_settings(), "changes": self.all_changes()}
 
     # -- the hookup -----------------------------------------------------------------------------------------------------
     def _hookup_key(self) -> str:
         w = ST.wiring(self.settings["path"])
         s = self.settings["session"]
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}"
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}"
 
     def hookup_info(self) -> dict:
         with self.lock:
@@ -515,6 +606,10 @@ class Controller:
                 "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
                 "Nothing connected to the analyzer is above +/-50 V.",
             ]
+            load = E.load_ohms(s)
+            if load > 0:
+                checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, rated for the "
+                                 "power these tests reach, and the analyzer's inputs are across the load.")
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": ST.CEILING_DBV,
                     "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
@@ -530,6 +625,8 @@ class Controller:
             w = ST.wiring(self.settings["path"])
             sess = self.settings["session"]
             what = "nothing between (loopback)" if sess["dut"] == "none" else (sess["device"].strip() or "a device")
+            if E.load_ohms(self.settings) > 0:
+                what += f", {E.load_ohms(self.settings):g} ohm load"
             chans = {"LR": "both channels", "L": "left channel", "R": "right channel"}[w["channels"]]
             self._log("hookup", f"Hookup confirmed by {self.hookup['by']}: {w['out']} outputs, {w['in']} inputs, {chans}, {what}",
                              by=self.hookup["by"], key=info["key"], checks=info["checks"])
@@ -550,6 +647,9 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
             if E.peak_level(meas, self.settings) > ST.CEILING_DBV:
                 raise ApiError(400, "above_ceiling", f"Above the {ST.CEILING_DBV:+.1f} dBV ceiling at the device.")
+            problem = E.drive_problem(meas, self.settings)
+            if problem:
+                raise ApiError(400, "drive_unmet", problem)
 
     # -- runs and jobs ----------------------------------------------------------------------------------------------------
     def run(self, meas: str) -> dict:
@@ -761,9 +861,16 @@ class Controller:
             return
         g = self.settings["thd"]
         w = ST.wiring(self.settings["path"])
+        level = float(g["level"])
+        if g.get("drive", "Generator") != "Generator":
+            # Set at the output: carry on at the level the run on show found, if it was for this same target.
+            d = (self._results.get("thd") or {}).get("drive") or {}
+            if d.get("key") != E.drive_key("thd", self.settings) or d.get("generatorDbv") is None:
+                return
+            level = float(d["generatorDbv"])
         try:
             self.qa.arm(ST.CEILING_DBV, output=w["out"])
-            self.idle = self.qa.live(block=8192, tone_hz=float(g["freq"]), tone_dbv=float(g["level"]), channels=w["channels"], queue_blocks=1)
+            self.idle = self.qa.live(block=8192, tone_hz=float(g["freq"]), tone_dbv=level, channels=w["channels"], queue_blocks=1)
         except (QA403Error, ValueError):
             self.idle = None
             self.qa.disarm()

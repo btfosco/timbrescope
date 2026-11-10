@@ -56,23 +56,37 @@ def main() -> int:
     ap.add_argument("--width", type=int, default=1440)
     ap.add_argument("--height", type=int, default=2000)
     ap.add_argument("--mode", default="bench", choices=["bench", "sequence"])
+    ap.add_argument("--amp", action="store_true", help="a simulated 20 dB amplifier into 8 ohms, levels set in watts out")
+    ap.add_argument("--hidden", action="store_true", help="keep the window off screen")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="qa403-shots-")
-    ctl = Controller(Store(Path(tmp), config_dir=Path(tmp) / "cfg"), demo=True, fake_realtime=False)
+    factory = None
+    if a.amp:
+        from qa403.fake import FakeAnalyzer
+        factory = lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0,  # noqa: E731
+                                       dut_clip_v=12.0, realtime=False)
+    ctl = Controller(Store(Path(tmp), config_dir=Path(tmp) / "cfg"), demo=True, fake_realtime=False, fake_factory=factory)
     srv = AppServer(ctl, port=0, api_file=None).start()
     ctl.new_project("EL84 amp, rev A", {"dut": "device", "device": "EL84 push-pull amp"})
     ctl.close_project()
     proj = ctl.new_project("PX4 line stage, unit 1", {"dut": "device", "device": "PX4 line stage", "tubes": "2 x 6SN7"})
     ctl.connect()
     ctl.patch_settings({"thd": {"fft": 32768}, "tvf": {"pts": "ISO3", "fft": 8192, "settle": None}, "tvl": {"fft": 8192}})
-    ctl.confirm_hookup([True] * 5, by="snapshots")
+    if a.amp:
+        ctl.patch_settings({"session": {"load": 8}, "thd": {"drive": "Output watts", "outW": 1.0, "range": "Auto"},
+                            "tvl": {"drive": "Output watts", "fromW": 0.05, "toW": 10.0, "step": 1.0, "stopAt": 10},
+                            "fr": {"drive": "Output volts", "outV": 2.83, "range": "Auto"}})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
     for m in ("thd", "noise", "fr", "tvf", "tvl"):
         job = ctl.run(m)
         ctl.wait_job(job["id"], 300)
     ctl.patch_settings({"session": {"operator": "Claude"}})
-    window = webview.create_window("QA403", srv.url + "/", width=a.width, height=a.height)
+    window = webview.create_window("QA403", srv.url + "/", width=a.width, height=a.height, hidden=a.hidden)
+    if a.hidden:
+        from app.__main__ import _keep_running_hidden
+        _keep_running_hidden(window)
     shots = []
 
     def drive():

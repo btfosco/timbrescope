@@ -27,6 +27,8 @@ BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
 WEIGHTS = ("None", "A", "C")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl")
+DRIVES = ("Generator", "Output volts", "Output watts")
+DRIVEN = ("thd", "fr", "tvf", "tvl")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep"}
 
@@ -81,6 +83,29 @@ def B(kind, default, label, topic=""):
 
 custom = lambda g: g["band"] == "Custom"          # noqa: E731
 
+
+def cond(text: str, fn: Callable[[dict], bool]) -> Callable[[dict], bool]:
+    """A `relevant` test with its condition in words, for the API reference."""
+    fn.when = text
+    return fn
+
+
+by_gen = cond('drive == "Generator"', lambda g: g.get("drive", "Generator") == "Generator")
+by_v = cond('drive == "Output volts"', lambda g: g.get("drive") == "Output volts")
+by_w = cond('drive == "Output watts"', lambda g: g.get("drive") == "Output watts")
+sine = cond('wave == "Sine"', lambda g: g["wave"] == "Sine")
+
+
+def drive_fields(volts=1.0, watts=1.0, when=None) -> Dict[str, Field]:
+    """Set the level by: the generator (dBV at the device's input), or a target at the device's output in volts RMS
+    or watts into the load named on the Project page. A probe at a low level measures the gain first."""
+    pre = (when.when + " and ") if when else ""
+    ok = when or (lambda g: True)
+    return {"drive": E("run", "Generator", "Set the level by", DRIVES, "drive", relevant=when),
+            "outV": N("run", volts, "Output level", 1e-4, 100.0, "V", "drive", relevant=cond(pre + by_v.when, lambda g: ok(g) and by_v(g))),
+            "outW": N("run", watts, "Output power", 1e-5, 1000.0, "W", "drive", relevant=cond(pre + by_w.when, lambda g: ok(g) and by_w(g)))}
+
+
 SCHEMA: Dict[str, Dict[str, Field]] = {
     "session": {
         "name": T("Bench session", "Name", "session_name"),
@@ -89,6 +114,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "model": T("", "Model or build", "session_model"),
         "serial": T("", "Serial", "session_serial"),
         "tubes": T("", "Tubes fitted", "session_tubes"),
+        "load": N("label", 0.0, "Load on its output", 0.0, 1e6, "Ω", "load_ohms", relevant=lambda g: g["dut"] == "device"),
         "operator": T("", "Operator", "session_operator"),
         "notes": T("", "Notes", "session_notes"),
     },
@@ -109,7 +135,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "wave": E("run", "Sine", "Signal", ("Sine", "Off: listen only"), "gen_signal"),
         "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "gen_freq", relevant=lambda g: g["wave"] == "Sine"),
         "round": E("run", "On", "Round to the FFT", ("On", "Off"), "gen_round", relevant=lambda g: g["wave"] == "Sine"),
-        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=lambda g: g["wave"] != "Off: listen only"),
+        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('wave == "Sine" and drive == "Generator"', lambda g: sine(g) and by_gen(g))),
+        **drive_fields(when=sine),
         "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 131072, "FFT size", FFT_ALL, "fft"),
         "avg": E("run", 1, "Averages", AVERAGES, "avg"),
@@ -135,7 +162,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "method": E("run", "Chirp", "Method", ("Chirp", "Stepped"), "fr_method"),
         "start": N("run", 10.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 23000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
-        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
+        **drive_fields(),
         "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "len": E("run", 131072, "Length", FR_LEN, "fr_len", relevant=lambda g: g["method"] == "Chirp"),
         "fade": E("run", 5, "Fade at the ends", (0, 1, 5, 10), "fr_fade", "ms", relevant=lambda g: g["method"] == "Chirp"),
@@ -168,7 +196,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
         "pts": E("run", "ISO3", "Points", ("ISO3", "ISO", "1", "3", "6", "12", "10", "31"), "points"),
         "spacing": E("run", "Log", "Spacing", ("Log", "Linear"), "spacing", relevant=lambda g: g["pts"] not in ("ISO", "ISO3")),
-        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
+        **drive_fields(),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "settle": E("run", 0.05, "Settling", (None, 0.1, 0.05, 0.01), "settling", "dB"),
@@ -182,8 +211,13 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     },
     "tvl": {
         "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "st_freq"),
-        "from": N("run", -40.0, "From, at the device", -120.0, CEILING_DBV, "dBV", "gen_level"),
-        "to": N("run", 0.0, "To, at the device", -120.0, CEILING_DBV, "dBV", "gen_level"),
+        "from": N("run", -40.0, "From, at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
+        "to": N("run", 0.0, "To, at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
+        "drive": E("run", "Generator", "Set the levels by", DRIVES, "drive"),
+        "fromV": N("run", 0.01, "From, at its output", 1e-4, 100.0, "V", "drive", relevant=by_v),
+        "toV": N("run", 1.0, "To, at its output", 1e-4, 100.0, "V", "drive", relevant=by_v),
+        "fromW": N("run", 0.01, "From, at its output", 1e-5, 1000.0, "W", "drive", relevant=by_w),
+        "toW": N("run", 10.0, "To, at its output", 1e-5, 1000.0, "W", "drive", relevant=by_w),
         "step": N("run", 2.0, "Step", 0.1, 20.0, "dB", "st_step"),
         "stopAt": E("run", "Off", "Stop when THD+N exceeds", ("Off", 1, 3, 10), "st_stop", "%"),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
@@ -210,10 +244,10 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
 
 # What a measurement's run depends on besides its own group.
 SHARED_RUN_KEYS = {
-    "thd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
-    "fr": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
-    "tvf": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
-    "tvl": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
+    "thd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
+    "fr": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
+    "tvf": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
+    "tvl": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "noise": [("path", "mode"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle")],
 }
 
@@ -302,8 +336,13 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
             raise SettingsError(g, "stop", "'To' must be above 'From'")
         if s[g]["stop"] >= nyq * 0.98:
             raise SettingsError(g, "stop", f"below {nyq * 0.98:g} Hz at this sample rate")
-    if not s["tvl"]["from"] < s["tvl"]["to"]:
+    t = s["tvl"]
+    if by_gen(t) and not t["from"] < t["to"]:
         raise SettingsError("tvl", "to", "'To' must be above 'From'")
+    if by_v(t) and not t["fromV"] < t["toV"]:
+        raise SettingsError("tvl", "toV", "'To' must be above 'From'")
+    if by_w(t) and not t["fromW"] < t["toW"]:
+        raise SettingsError("tvl", "toW", "'To' must be above 'From'")
     if s["tvl"]["freq"] >= nyq * 0.95:
         raise SettingsError("tvl", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
 
@@ -330,7 +369,7 @@ def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
             continue
         if f.relevant is not None and not f.relevant(g):
             continue
-        if g.get(key) != g0.get(key):
+        if g.get(key) != g0.get(key, f.default):          # a run from before a setting existed had its default
             out["run" if f.kind == "run" else "applied"].append({"group": meas, "key": key, "label": f.label})
     for group, key in SHARED_RUN_KEYS[meas]:
         f = SCHEMA[group][key]

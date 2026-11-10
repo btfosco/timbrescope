@@ -16,7 +16,7 @@ from . import APP_VERSION                                                  # noq
 from . import plots                                                        # noqa: E402
 from . import settings as ST                                               # noqa: E402
 from .controller import ApiError                                           # noqa: E402
-from .readings import analyzer_line as _analyzer_line, readings_rows, write_csv   # noqa: E402,F401
+from .readings import analyzer_line as _analyzer_line, drive_line, readings_rows, write_csv   # noqa: E402,F401
 
 
 
@@ -85,6 +85,8 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None) -> 
                 if v is not None:
                     sub += "  ·  " + ("PASS" if v["pass"] else "FAIL") + f" ({v['metric']} ≤ {v['limit']:g})"
                 fig.text(0.08, 0.925, sub, fontsize=9)
+                if drive_line(r):
+                    fig.text(0.08, 0.905, drive_line(r)[:150], fontsize=8)
                 ax = fig.add_axes([0.1, 0.55, 0.85, 0.33])
                 plots.draw(ax, m, r, s, None, "light")
                 y = 0.49

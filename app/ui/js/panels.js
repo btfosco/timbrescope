@@ -8,11 +8,20 @@
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
   QA.stepPoints = (g, kind) => {
     if (kind === 'tvl') {
-      const a = g.from, b = g.to, st = Math.abs(g.step);
+      let a = g.from, b = g.to;
+      const st = Math.abs(g.step);
+      if (g.drive && g.drive !== 'Generator') {      // set at the output: the steps are output levels, dB apart
+        const d = QA.drive('tvl');
+        if (!d || !isFinite(d.targetDbv)) return [];
+        a = d.fromDbv; b = d.targetDbv;
+      }
       if (!(st > 0) || !isFinite(a) || !isFinite(b)) return [];
       const n = Math.floor(Math.abs(b - a) / st + 1e-9) + 1, out = [];
-      for (let i = 0; i < n && i < 400; i++) out.push(a + Math.sign(b - a) * st * i);
-      if (Math.abs(out[out.length - 1] - b) > 1e-9) out.push(b);
+      if (n > 400) return [];                         // the engine refuses more than 400 steps
+      for (let i = 0; i < n; i++) out.push(a + Math.sign(b - a) * st * i);
+      if (Math.abs(out[out.length - 1] - b) > 1e-9) {
+        if (out.length > 1 && Math.abs(out[out.length - 1] - b) < st / 4) out[out.length - 1] = b; else out.push(b);
+      }
       return out;
     }
     const lo = g.start, hi = g.stop, pts = kind === 'fr' ? g.ppo : g.pts;
@@ -74,7 +83,7 @@
     const w = QA.wiring(S.path);
     const rate = QA.rate();
     const inText = 'IN L and IN R, always both · ' + (w.balIn ? 'across IN+ and IN−, no terminators' : 'IN+ against ground, terminators on IN−');
-    const legText = (lv) => (!isFinite(lv) ? '—' : w.bal ? vt(lv - 6.0206) + ' on each leg (' + m(lv - 6.02, 1) + ' dBV), ' + vt(lv) + ' across ' + (w.outs.length === 2 ? 'each pair' : 'the pair') : vt(lv) + ' on ' + (w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open');
+    const legText = (lv) => (!isFinite(lv) ? 'Set from the probe’s gain: never above 0 dBV at the device' : w.bal ? vt(lv - 6.0206) + ' on each leg (' + m(lv - 6.02, 1) + ' dBV), ' + vt(lv) + ' across ' + (w.outs.length === 2 ? 'each pair' : 'the pair') : vt(lv) + ' on ' + (w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open');
     const levelHint = (lv) => (!isFinite(lv) ? ['Type a level in dBV.', 'bad'] : lv > 0 ? ['Above the 0 dBV ceiling at the device: the app won’t play it.', 'bad'] : [m(lv, 1) + ' dBV is ' + vt(lv) + ' RMS at the device' + (w.bal ? ', half of it on each leg.' : '.'), '']);
     const modeOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'OUT+ to the device, its output back to IN+, terminators on IN−' },
       { v: 'Balanced', label: 'Balanced', tip: 'OUT+ and OUT− to the device, its + and − back to IN+ and IN−' },
@@ -86,7 +95,7 @@
     const rangeOpts = (auto) => (auto ? [{ v: 'Auto', label: 'Auto', tip: 'Measure first, then pick the range' }] : []).concat(RANGES.map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r, tip: (r === 0 ? '0' : '+' + r) + ' dBV' + (r >= 24 ? ', attenuator in' : '') })));
     const rangeHint = (meas, sig) => {
       const rv = S[meas].range;
-      if (rv === 'Auto') return [meas === 'noise' ? 'Starts on 0 dBV and moves up only if the input clips.' : meas === 'tvf' || meas === 'tvl' || meas === 'fr' ? 'Picks each step’s range from the step before, with 3 dB to spare; a step that clips is measured again one range up.' : 'Measures once on +42 dBV, then picks the most sensitive range with 3 dB to spare.', ''];
+      if (rv === 'Auto') return [meas === 'noise' ? 'Starts on 0 dBV and moves up only if the input clips.' : meas === 'tvf' || meas === 'tvl' || meas === 'fr' ? 'Picks each step’s range from the step before, with 3 dB to spare; a step that clips is measured again one range up.' : QA.drive(meas) ? 'From the target at the output, once the probe has read the gain: the most sensitive range with 3 dB to spare.' : 'Measures once on +42 dBV, then picks the most sensitive range with 3 dB to spare.', ''];
       const r = rv;
       let t = (r === 0 ? '0' : '+' + r) + ' dBV takes up to ' + vt(r) + ' RMS' + (r >= 24 ? ', attenuator in' : '') + '.';
       let c = '';
@@ -127,7 +136,27 @@
     const dwellRow = (meas) => R.sel(meas, 'dwell', 'Dwell at each tone', dwellOpts, 'dwell', S[meas].dwell ? 'Plays each tone ' + S[meas].dwell + ' s before measuring it.' : 'Measures as soon as the tone starts, 43 ms in.');
     const settleRow = (meas) => R.sel(meas, 'settle', 'Settling', [{ v: null, label: 'None: one reading per step' }, { v: 0.1, label: 'Until two readings agree within 0.1 dB' }, { v: 0.05, label: 'Until two readings agree within 0.05 dB' }, { v: 0.01, label: 'Until two readings agree within 0.01 dB' }], 'settling',
       S[meas].settle ? 'Measures each step again until two readings in a row agree within ' + S[meas].settle + ' dB, up to five tries: at least twice as long.' : 'One reading per step: the fastest.');
-    return { w, rate, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts };
+    // Set the level by the generator, or at the device's output in volts or watts (a probe measures the gain first).
+    const driveOpts = [{ v: 'Generator', label: 'Generator', tip: 'dBV at the device’s input: what the analyzer plays' },
+      { v: 'Output volts', label: 'Volts out', tip: 'Volts RMS at the device’s output' }, { v: 'Output watts', label: 'Watts out', tip: 'Watts into the load named on the Project page' }];
+    const driveRows = (meas) => {
+      const d = QA.drive(meas), tvl = meas === 'tvl';
+      const rows = [R.seg(meas, 'drive', tvl ? 'Set the levels by' : 'Set the level by', driveOpts, 'drive',
+        !d ? 'The level the analyzer plays, at the device’s input.' : 'At the device’s output: a quiet probe measures the gain first, and the generator is set from it, never above 0 dBV.')];
+      if (!d) return rows;
+      const U = d.unit, at = (dbv) => (U === 'W' ? QA.volts(dbv) + ' RMS across ' + d.R + ' Ω' : m(dbv, 2) + ' dBV');
+      const p0 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 80) : NaN, p1 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 40) : NaN;
+      const ph = d.err ? [d.err, 'bad'] : [(tvl ? 'Up to ' : '') + at(d.targetDbv) + '. The probe starts at ' + m(p0, 1) + ' dBV and climbs no higher than ' + m(p1, 1) + ' dBV' + (meas === 'fr' || meas === 'tvf' ? ', at 1 kHz.' : '.'), ''];
+      if (tvl) {
+        rows.push(R.inp('tvl', 'from' + U, 'From, at its output', U, 'drive', isFinite(d.fromDbv) ? at(d.fromDbv) + '.' : '', '', false));
+        rows.push(R.inp('tvl', 'to' + U, 'To, at its output', U, 'drive', ph[0], ph[1], !!d.err));
+      } else {
+        rows.push(R.inp(meas, 'out' + U, U === 'W' ? 'Output power' : 'Output level, RMS', U, 'drive', ph[0], ph[1], !!d.err));
+      }
+      return rows;
+    };
+    const driveSig = (meas, lv) => { const d = QA.drive(meas); return d ? d.targetDbv : lv; };
+    return { w, rate, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig };
   }
 
   // -- the pages ------------------------------------------------------------------------------------------------------------
@@ -143,8 +172,10 @@
       if (!listen) {
         gen.push(R.inp('thd', 'freq', 'Frequency', 'Hz', 'gen_freq', (T.round === 'On' ? 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz, rounded to the ' + QA.kpts(nfft) + ' FFT.' : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + (hTop >= 2 ? 'H2 to H' + hTop : 'nothing: H2 is above 20 kHz') + '.', hTop < 2 ? 'warn' : ''),
           R.seg('thd', 'round', 'Round to the FFT', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: no leakage, whatever the window.' : 'Exactly as typed: the window has to hide the leakage, and Rectangle can’t.'),
-          R.inp('thd', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
+          ...c.driveRows('thd'));
+        if (!QA.drive('thd')) gen.push(R.inp('thd', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
       }
+      const dThd = QA.drive('thd');
       const fund = T.fund;
       const res = results;
       const f0 = res && res.tone ? res.tone.hz : null;
@@ -157,8 +188,8 @@
       const unitsHint = { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS; dBu = dBV + 2.2.', V: 'Volts RMS; the graph stays in dBV.', dBr: '0 dBr = ' + (T.dbrRef === 'Typed' ? m(T.dbrVal, 1) + ' dBV, typed.' : 'the left level' + (lvL !== null ? ', ' + m(lvL, 3) + ' dBV.' : '.')) }[T.units];
       const xt = c.w.outs.length === 2 && !listen;
       return [
-        panel('Generator', 'generator', gen.concat(listen ? [] : c.outRows(lv))),
-        c.inputPanel('thd', listen ? null : lv),
+        panel('Generator', 'generator', gen.concat(listen ? [] : c.outRows(dThd ? NaN : lv))),
+        c.inputPanel('thd', listen ? null : c.driveSig('thd', lv)),
         c.bandPanel('thd'),
         panel('Analysis', 'analysis', [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(T.fft)),
           R.sel('thd', 'win', 'Window', c.winOpts, 'win', c.winHint(T.win)),
@@ -183,14 +214,15 @@
       const rel = F.ref === 'Right input';
       const gen = [R.seg('fr', 'method', 'Method', [{ v: 'Chirp', label: 'Log sweep' }, { v: 'Stepped', label: 'Stepped' }], 'fr_method',
         stepped ? np + ' steady tones, about ' + QA.secs(QA.stepTime(np, 32768, F.dwell)) + ': each also reads THD and THD+N, and slow devices get time to settle.' : 'One sweep through the band in ' + QA.secs(F.len / c.rate) + ': gain and phase at every frequency.'),
-        R.inp('fr', 'start', 'From', 'Hz', 'fr_range'), R.inp('fr', 'stop', 'To', 'Hz', 'fr_range'),
-        R.inp('fr', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1))];
+        R.inp('fr', 'start', 'From', 'Hz', 'fr_range'), R.inp('fr', 'stop', 'To', 'Hz', 'fr_range'), ...c.driveRows('fr')];
+      const dFr = QA.drive('fr');
+      if (!dFr) gen.push(R.inp('fr', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
       if (stepped) gen.push(R.sel('fr', 'ppo', 'Points', ptsOpts, 'points', np + ' tones from ' + QA.hzShort(F.start) + ' to ' + QA.hzShort(F.stop) + '.'), c.dwellRow('fr'));
       else gen.push(R.sel('fr', 'len', 'Length', lenOpts, 'fr_len', 'Longer: less noise and finer bass detail.'),
         R.sel('fr', 'fade', 'Fade at the ends', [{ v: 0, label: 'None' }, { v: 1, label: '1 ms' }, { v: 5, label: '5 ms' }, { v: 10, label: '10 ms' }], 'fr_fade', F.fade ? 'Fades in and out over ' + F.fade + ' ms.' : 'Starts and stops abruptly: some energy splashes across the band.'));
       return [
-        panel('Generator', 'generator', gen.concat(c.outRows(lv))),
-        c.inputPanel('fr', lv),
+        panel('Generator', 'generator', gen.concat(c.outRows(dFr ? NaN : lv))),
+        c.inputPanel('fr', c.driveSig('fr', lv)),
         panel('Analysis', 'analysis', [R.seg('fr', 'ref', 'Reference', ['Generator', 'Right input'], 'fr_ref', rel ? 'L over R: whatever feeds the device cancels.' : 'Each input against the generator, the analyzer’s own delay removed.'),
           R.sel('fr', 'smooth', 'Smoothing', [{ v: 'None', label: 'None' }, { v: '48', label: '1/48 octave' }, { v: '24', label: '1/24 octave' }, { v: '12', label: '1/12 octave' }, { v: '6', label: '1/6 octave' }, { v: '3', label: '1/3 octave' }], 'smooth',
             stepped ? 'The stepped method measures single tones: no smoothing.' : { None: 'Every frequency the sweep resolved.', '48': 'Very fine: narrow notches show.', '24': 'Keeps detail like a crossover notch.', '12': 'A little smoother.', '6': 'Smooth.', '3': 'The usual for speakers and rooms.' }[F.smooth])]),
@@ -232,7 +264,8 @@
         panel('What’s connected', 'session_dut', [R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Nothing: loopback' }, { v: 'device', label: 'A device' }], 'session_dut',
           none ? 'Cables only: ' + cables + '. The readings are the analyzer’s own.' : 'Its details go on every run and into the report.')]
           .concat(none ? [R.txt('Wired as', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring')]
-            : [R.inp('session', 'device', 'Device', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial', '', 'session_serial'), R.inp('session', 'tubes', 'Tubes fitted', '', 'session_tubes')]),
+            : [R.inp('session', 'device', 'Device', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial', '', 'session_serial'), R.inp('session', 'tubes', 'Tubes fitted', '', 'session_tubes'),
+              R.inp('session', 'load', 'Load on its output', 'Ω', 'load_ohms', s.load > 0 ? 'Output power is worked out across it (V² ÷ ' + s.load + ' Ω), and the hookup check asks for it.' : 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.', '', false, (v) => (v > 0 ? String(v) : '0'))]),
           [none ? 'Loopback' : 'Device', 'var(--accent-weak)', 'var(--accent)']),
         panel('Save a copy', 'project_copy', [
           `<div class="row"><label class="rl" for="sName">Name</label><div class="field"><input type="text" id="sName" data-ui="sName" value="${esc(copyName)}" autocomplete="off" spellcheck="false"></div></div>`,
@@ -304,26 +337,28 @@
   function stepped(kind, c) {
     const F = S[kind], tvf = kind === 'tvf';
     const plan = QA.stepPoints(F, kind), n = plan.length;
-    const top = n ? Math.max.apply(null, tvf ? [F.level] : plan) : NaN;
+    const dr = QA.drive(kind);
+    const top = dr ? NaN : n ? Math.max.apply(null, tvf ? [F.level] : plan) : NaN;
+    const sig = dr ? dr.targetDbv : top;
     const time = '≈ ' + QA.secs(QA.stepTime(n, F.fft, F.dwell, F.settle));
     const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }, { v: '10', label: '10 points' }, { v: '31', label: '31 points' }];
     const lh = c.levelHint(top);
     const sweepRows = tvf ? [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range'),
       R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + ' …' : 'Check From and To.', n ? '' : 'bad'),
       R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'),
-      R.inp('tvf', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))]
-      : [R.inp('tvl', 'freq', 'Frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'),
+      ...c.driveRows('tvf')].concat(dr ? [] : [R.inp('tvf', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
+      : [R.inp('tvl', 'freq', 'Frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'), ...c.driveRows('tvl')].concat(dr ? [] : [
         R.inp('tvl', 'from', 'From, at the device', 'dBV', 'gen_level', '', '', false, (v) => m(v, 1)),
-        R.inp('tvl', 'to', 'To, at the device', 'dBV', 'gen_level', top > 0 ? 'Above the 0 dBV ceiling: the app won’t play it.' : isFinite(top) ? 'Up to ' + vt(top) + ' RMS at the device.' : '', top > 0 ? 'bad' : '', top > 0, (v) => m(v, 1)),
-        R.inp('tvl', 'step', 'Step', 'dB', 'st_step', n ? n + ' levels.' : 'Check the step.', n ? '' : 'bad'),
+        R.inp('tvl', 'to', 'To, at the device', 'dBV', 'gen_level', top > 0 ? 'Above the 0 dBV ceiling: the app won’t play it.' : isFinite(top) ? 'Up to ' + vt(top) + ' RMS at the device.' : '', top > 0 ? 'bad' : '', top > 0, (v) => m(v, 1))], [
+        R.inp('tvl', 'step', 'Step', 'dB', 'st_step', n ? n + ' levels' + (dr ? ', fewer if the gain puts the top ones above the 0 dBV ceiling.' : '.') : 'Check the step.', n ? '' : 'bad'),
         R.seg('tvl', 'stopAt', 'Stop when THD+N exceeds', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop',
-          F.stopAt === 'Off' ? 'Runs to the end whatever the distortion.' : 'Stops at the first step above ' + F.stopAt + ' % (' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB), before the device clips hard.')];
+          F.stopAt === 'Off' ? (dr ? 'Runs to the end whatever the distortion: for an amplifier, a stop at 3 % or 10 % spares it hard clipping.' : 'Runs to the end whatever the distortion.') : 'Stops at the first step above ' + F.stopAt + ' % (' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB), before the device clips hard.', dr && F.stopAt === 'Off' ? 'warn' : '')]);
     const showOpts = tvf ? ['THD+N', 'Level', 'Gain', 'Phase', 'SNR', 'Harmonics'].map((v) => ({ v, label: v === 'THD+N' ? 'THD+N and THD' : v }))
       : [{ v: 'THD+N', label: 'THD+N and THD' }, { v: 'Output level', label: 'Output level' }, { v: 'Gain', label: 'Gain' }];
     const showHint = { 'THD+N': 'Solid THD+N, dashed THD, per channel.', Level: 'The level at each input, per step.', Gain: 'Each step’s level against the generator, in dB.', 'Output level': 'Output against input: a straight line until the device compresses.', Phase: 'How far each frequency is shifted, the analyzer’s own delay removed.', SNR: 'The tone against the noise in the band, harmonics left out.', Harmonics: 'H2 solid and H3 dashed, in dBc; H4 and H5 under the cursor.' }[F.show];
     return [
       panel('Sweep', 'stepped', sweepRows.concat(c.outRows(top)), [time]),
-      panel('Each step', 'stepped', [c.rangeRow(kind, top), c.dwellRow(kind), c.settleRow(kind),
+      panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.dwellRow(kind), c.settleRow(kind),
         R.sel(kind, 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
         R.sel(kind, 'win', 'Window', c.winOpts, 'win', c.winHint(F.win)), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
       c.bandPanel(kind),

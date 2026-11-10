@@ -85,6 +85,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
 | `tubes` | Tubes fitted | text, up to 500 characters | `""` |  | label | always |
+| `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
 | `notes` | Notes | text, up to 500 characters | `""` |  | label | always |
 
@@ -114,7 +115,10 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `wave` | Signal | "Sine", "Off: listen only" | `"Sine"` |  | run | always |
 | `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | wave == "Sine" |
 | `round` | Round to the FFT | "On", "Off" | `"On"` |  | run | wave == "Sine" |
-| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | wave != "Off: listen only" |
+| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | wave == "Sine" and drive == "Generator" |
+| `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | wave == "Sine" |
+| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | wave == "Sine" and drive == "Output volts" |
+| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | wave == "Sine" and drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
@@ -143,7 +147,10 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `method` | Method | "Chirp", "Stepped" | `"Chirp"` |  | run | always |
 | `start` | From | 1 … 96000 | `10.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `23000.0` | Hz | run | always |
-| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | always |
+| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
+| `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
+| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
+| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `len` | Length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Chirp" |
 | `fade` | Fade at the ends | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
@@ -182,7 +189,10 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
 | `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31" | `"ISO3"` |  | run | always |
 | `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | pts not in ("ISO", "ISO3") |
-| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | always |
+| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
+| `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
+| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
+| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `settle` | Settling | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | always |
@@ -199,8 +209,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
 | `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | always |
-| `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | always |
-| `to` | To, at the device | -120 … 0 | `0.0` | dBV | run | always |
+| `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | drive == "Generator" |
+| `to` | To, at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
+| `drive` | Set the levels by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
+| `fromV` | From, at its output | 0.0001 … 100 | `0.01` | V | run | drive == "Output volts" |
+| `toV` | To, at its output | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
+| `fromW` | From, at its output | 1e-05 … 1000 | `0.01` | W | run | drive == "Output watts" |
+| `toW` | To, at its output | 1e-05 … 1000 | `10.0` | W | run | drive == "Output watts" |
 | `step` | Step | 0.1 … 20 | `2.0` | dB | run | always |
 | `stopAt` | Stop when THD+N exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | always |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |

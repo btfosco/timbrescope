@@ -71,6 +71,15 @@
         tile('THD+N', 'thdn', lr3((c) => QA.fmtRatio(C[c].thdn, S.thdUnit), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
       ];
+      if (res && tone && (res.drive || res.loadOhms)) {
+        // The output in watts (with a load named) or volts, and how the level was set when it was set at the output.
+        const W = !!res.loadOhms, d = res.drive;
+        tiles.splice(1, 0, tile(W ? 'Output power' : 'Output level', 'drive', ['L', 'R'].map((c) => {
+          const x = C[c], on = tone.channels.indexOf(c) >= 0;
+          const p = x && on ? (W ? QA.wParts(x.watts) : QA.vParts(x.volts)) : [DASH, ''];
+          return row(c, p[0], p[1], x && on ? (W ? QA.vParts(x.volts).join(' ') + ' RMS' : '') : 'not playing');
+        }), d ? 'Target ' + d.text + ' · generator ' + sg(d.generatorDbv, 2) + ' dBV' : 'Into ' + res.loadOhms + ' Ω'));
+      }
       if (!res || tone) {
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
           const x = C ? C[c] : null;
@@ -144,6 +153,8 @@
     tvl(res, S, v, settings) {
       const C = res ? res.channels : null;
       const pl = played(res);
+      const d = res ? res.drive : QA.drive('tvl', settings);
+      if (d) return tvlByOutput(res, S, v, settings, d);
       const at = (lv) => ['L', 'R'].map((c) => {
         const x = C && C[c] && pl.indexOf(c) >= 0 ? C[c].thdnAt[String(lv)] : null;
         return row(c, x ? m(x.thdn, 1) : DASH, 'dB', x ? (Math.abs(x.dbv - lv) > 0.01 ? 'at ' + m(x.dbv, 1) + ' dBV' : QA.pct(x.thdn)) : C && pl.indexOf(c) < 0 ? 'not playing' : '');
@@ -155,12 +166,38 @@
         tile('At −10 dBV (316 mV)', 'at10', at(-10)),
         tile('At −20 dBV (100 mV)', 'at20', at(-20), 'The limit applies from −20 to 0 dBV', { verdict: v }),
         tile('At −40 dBV (10 mV)', 'at40', at(-40)),
-        tile('Gain, largest departure', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Across all ' + steps.length + ' levels' : ''),
+        tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'From the first step, across all ' + steps.length + ' levels' : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
           (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
       ];
     },
   };
+
+  // A level sweep set at the device's output: where THD+N rises through 1, 3 and 10 %, in watts or volts out.
+  function tvlByOutput(res, S, v, settings, d) {
+    const C = res ? res.channels : null, pl = played(res), U = d.unit;
+    const parts = (x) => (U === 'W' ? QA.wParts(x) : QA.vParts(x));
+    const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {
+      const on = C && C[c] && pl.indexOf(c) >= 0;
+      const p = on ? fn(c) : [DASH, ''];
+      return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
+    });
+    const mark = (c, pct) => { const x = C[c].outAt[pct]; return x === null || x === undefined ? ['not reached', ''] : parts(x); };
+    const steps = res ? res.steps : [];
+    const plan = QA.stepPoints(settings.tvl, 'tvl');
+    const one = U === 'W' ? '1 W' : '1 V';
+    return [
+      tile('Output at 1 % THD+N', 'outat', lr((c) => mark(c, '1')), res ? 'Where THD+N first rises through 1 % · ' + QA.hzShort(res.freq) : 'Run to measure', { menus: menus('tvl', S) }),
+      tile('At 3 % and 10 %', 'outat', lr((c) => { const t = (x) => (x === null || x === undefined ? '—' : parts(x).join(' ')); return [t(C[c].outAt['3']) + ' / ' + t(C[c].outAt['10']), '']; },
+        null), res ? 'Where THD+N rises through 3 % / 10 %; — not reached' : ''),
+      tile('THD+N at ' + one, 'thdnone', lr((c) => [m(C[c].thdnAtOne, 1), C[c].thdnAtOne === null ? '' : 'dB'], (c) => (C[c].thdnAtOne === null ? 'outside the sweep' : QA.pct(C[c].thdnAtOne))), U === 'W' ? 'Into ' + (d.loadOhms || d.R) + ' Ω' : 'At the output'),
+      tile('Worst THD+N', 'worst', lr((c) => [m(C[c].worstTopThdn, 1), 'dB'], (c) => QA.pct(C[c].worstTopThdn), v), res && res.stopReason === 'thdn' ? 'Short of the step that stopped the sweep' : 'Every step', { verdict: v }),
+      tile('Largest output', 'maxout', lr((c) => parts(C[c].maxOut)), res && d.gainDb ? 'Gain at the probe ' + Object.keys(d.gainDb).map((c) => sg(d.gainDb[c], 2)).join(' / ') + ' dB' : ''),
+      tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 3) : DASH, 'dB', '')), res ? 'From the first step: compression shows below 0' : ''),
+      tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)) + ' at most')],
+        (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
+    ];
+  }
 
   QA.tiles = (page) => {
     const settings = QA.settings();
