@@ -170,6 +170,8 @@
     await step('waveform view', async () => {
       await click('[data-set="thd.view"][data-v="Waveform"]');
       await until('the waveform', () => QA.graph.model() && QA.graph.model().kind === 'wave');
+      await click('[data-set="thd.view"][data-v="Residual"]');
+      await until('the residual', () => QA.graph.model() && QA.graph.model().kind === 'residual');
       await click('[data-set="thd.view"][data-v="Spectrum"]');
       await until('the spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
       return 'ok';

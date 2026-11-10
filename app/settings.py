@@ -159,7 +159,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dbrVal": N("analysis", 0.0, "Reference", -200.0, 60.0, "dBV", "dbr", relevant=lambda g: g["units"] == "dBr" and g["dbrRef"] == "Typed"),
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "markers": E("view", "On", "Harmonic markers", ("On", "Off"), "markers"),
-        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform"), "graph"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform", "Residual"), "graph"),
     },
     "fr": {
         "method": E("run", "Chirp", "Method", ("Chirp", "Stepped"), "fr_method"),

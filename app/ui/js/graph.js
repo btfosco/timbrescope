@@ -136,8 +136,10 @@
     return M;
   }
 
-  function waveModel(page, res) {
-    const w = res.graph.waveform;
+  function waveModel(page, res, residual) {
+    const w0 = res.graph.waveform;
+    // The residual view: the same frames, each channel less its own fitted fundamental
+    const w = residual && w0.rL ? { ms: w0.ms, dt: w0.dt, L: w0.rL, R: w0.rR } : w0;
     let maxAbs = 0;
     ['L', 'R'].forEach((c) => w[c].forEach((v) => { if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v); }));
     const sc = maxAbs >= 0.5 ? [1, 'V'] : maxAbs >= 5e-4 ? [1e3, 'mV'] : [1e6, 'µV'];
@@ -152,9 +154,13 @@
       ['L', 'R'].forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(w[c][i] * sc[0], 3) + ' ' + sc[1], color: chColor(c) }); });
       return { x: i * w.dt * 1000, parts };
     };
-    M.title = 'Waveform';
-    M.hint = sc[1] + ' against time · the first ' + w.ms + ' ms of the first block' + (page === 'noise' ? ' · DC removed' : '');
-    M.chip = page === 'thd' ? 'Peak ' + m(maxAbs, 3) + ' V on the larger channel (' + m(maxAbs / Math.SQRT2, 3) + ' V RMS for a sine)' : 'The noise itself, ' + m(maxAbs * 1e6, 1) + ' µV at its largest here';
+    M.title = residual && w0.rL ? 'Residual' : 'Waveform';
+    if (residual && w0.rL) M.kind = 'residual';
+    M.hint = sc[1] + ' against time · ' + (w0.trigger ? m(w.ms, 1) + ' ms from the fundamental’s rising zero crossing' : 'the first ' + w.ms + ' ms of the first block') + (page === 'noise' ? ' · DC removed' : '');
+    if (residual && w0.rL) {
+      const rr = w0.residualRms || {};
+      M.chip = 'The signal less its fitted fundamental: harmonics, crossover spikes and noise · RMS ' + ['L', 'R'].map((c) => (rr[c] !== null && rr[c] !== undefined ? QA.vParts(rr[c]).join(' ') : '—')).join(' / ');
+    } else M.chip = page === 'thd' ? 'Peak ' + m(maxAbs, 3) + ' V on the larger channel (' + m(maxAbs / Math.SQRT2, 3) + ' V RMS for a sine)' + (w0.trigger ? ' · triggered on ' + QA.hzShort(res.fundamentalHz) : '') : 'The noise itself, ' + m(maxAbs * 1e6, 1) + ' µV at its largest here';
     return M;
   }
 
@@ -410,7 +416,7 @@
     const S = settings[page];
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
-    if ((page === 'thd' || page === 'noise') && S.view === 'Waveform') return waveModel(page, res);
+    if ((page === 'thd' || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, page === 'thd' && S.view === 'Residual');
     if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
     if (page === 'fr') return frModel(res, S, ovs, page);
     if (page === 'zout') return zoutModel(res, S);
@@ -627,7 +633,8 @@
     });
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
-    if (page === 'thd' || page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
+    if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
+    else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay']);
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);

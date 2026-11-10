@@ -16,7 +16,7 @@ THEMES = {
     "light": {"bg": "#FFFFFF", "grid": "#E3E6EB", "major": "#C9CFD8", "text": "#12151B", "muted": "#5D6574", "L": "#1B64D8", "R": "#C8741C", "limit": "#4A5160", "fail": "#D2392B"},
     "dark": {"bg": "#171A20", "grid": "#23272F", "major": "#343A46", "text": "#E8EAEE", "muted": "#8B929F", "L": "#5AA8FF", "R": "#F2A541", "limit": "#A6ACB8", "fail": "#FF6B5D"},
 }
-VIEWS = {"thd": ("spectrum", "waveform"), "noise": ("spectrum", "waveform"), "fr": ("gain", "phase", "gd"),
+VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": ("gain", "phase", "gd"),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall")}
 
@@ -84,13 +84,23 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                     ax.annotate(f"H{h['n']}", (h["hz"], h["dbv"]), textcoords="offset points", xytext=(0, 6), ha="center",
                                 fontsize=7, color=t["muted"])
         title += " · spectrum"
+    elif view == "residual" and g["waveform"].get("rL") is not None:
+        w = g["waveform"]
+        peak = max(max(abs(v) for v in w["r" + c]) for c in "LR") or 1e-9
+        scale, unit = (1e3, "mV") if peak >= 1e-3 else (1e6, "µV")
+        for c in "RL":
+            y = np.array(w["r" + c]) * scale
+            ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=0.8, label="IN " + c)
+        ax.set_xlabel("ms, from the fundamental's rising zero crossing")
+        ax.set_ylabel(unit)
+        title += " · residual: the signal less its fundamental"
     elif m in ("thd", "noise"):
         w = g["waveform"]
         scale = 1.0 if m == "thd" else 1e6
         for c in "RL":
             y = np.array(w[c]) * scale
             ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=0.8, label="IN " + c)
-        ax.set_xlabel("ms")
+        ax.set_xlabel("ms" + (", from the fundamental's rising zero crossing" if w.get("trigger") else ""))
         ax.set_ylabel("V" if m == "thd" else "µV")
         title += " · waveform"
     elif m == "fr":

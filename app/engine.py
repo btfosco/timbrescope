@@ -121,6 +121,51 @@ def waveform_graph(xs: Dict[str, np.ndarray], fs: int, dc_removed: bool = False)
     return out
 
 
+FIT_FRAMES = 1 << 18               # the fundamental is fitted over at most this much of the block
+
+
+def fit_fundamental(x: np.ndarray, f: float, fs: int) -> Tuple[float, float, float]:
+    """(a, b, dc) of the least-squares fit x ~ a sin(2 pi f t) + b cos(2 pi f t) + dc over the block: exact for a tone
+    whatever bin it falls on."""
+    x = np.asarray(x[:FIT_FRAMES], dtype=float)
+    t = np.arange(len(x)) / fs
+    w = 2 * np.pi * f * t
+    A = np.stack([np.sin(w), np.cos(w), np.ones_like(w)], axis=1)
+    (a, b, dc), *_ = np.linalg.lstsq(A, x, rcond=None)
+    return float(a), float(b), float(dc)
+
+
+def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: str = "L") -> dict:
+    """A triggered view of a tone: from the fundamental's first rising zero crossing on `ref` (both channels from the
+    same frame, so their timing compares), at least two periods; and each channel's residual, the signal less its own
+    fitted fundamental and DC: harmonics, crossover spikes and noise, in time. Without a tone, the plain waveform."""
+    if not f0:
+        return waveform_graph(xs, fs)
+    fits = {c: fit_fundamental(x, f0, fs) for c, x in xs.items()}
+    if ref not in fits or math.hypot(*fits[ref][:2]) == 0:
+        ref = max(fits, key=lambda c: math.hypot(*fits[c][:2]))
+    a, b, _ = fits[ref]
+    phi = math.atan2(b, a)                            # a sin + b cos = A sin(w t + phi)
+    t0 = ((-phi) % (2 * math.pi)) / (2 * math.pi * f0)
+    ms = max(WAVE_MS, 2000.0 / f0)
+    i0 = int(round(t0 * fs))
+    n = int(ms / 1000 * fs)
+    step = max(1, n // 600)
+    out = {"ms": round(ms, 4), "dt": step / fs, "trigger": True, "residualRms": {}}
+    for c, x in xs.items():
+        x = np.asarray(x, dtype=float)
+        k = np.arange(i0, min(len(x), i0 + n))
+        a, b, dc = fits[c]
+        w = 2 * np.pi * f0 * k / fs
+        res = x[k] - (a * np.sin(w) + b * np.cos(w) + dc)
+        out[c] = [round(float(v), 9) for v in x[k][::step]]
+        out["r" + c] = [round(float(v), 10) for v in res[::step]]
+        allk = np.arange(min(len(x), FIT_FRAMES))
+        wa = 2 * np.pi * f0 * allk / fs
+        out["residualRms"][c] = num(float(np.sqrt(np.mean((x[allk] - (a * np.sin(wa) + b * np.cos(wa) + dc)) ** 2))), 10)
+    return out
+
+
 def dft_at(x: np.ndarray, f: float, fs: int) -> complex:
     w = M.window("hann", len(x))
     k = np.arange(len(x))
@@ -538,14 +583,15 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     checks = loopback_check(s, float(np.mean(gains)) if gains else None)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
-    first = {c: raw.arrays[c][0].astype(float) for c in "LR"}
+    first = {c: (raw.arrays[c].astype(float).mean(axis=0) if sync else raw.arrays[c][0].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "averaging": "Synchronous" if sync else "Power",
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channels": chans, "match": match, "crosstalk": xtalk,
-            "graph": {"spectrum": spectrum_graph(sps, fs), "waveform": waveform_graph(first, fs)},
+            "graph": {"spectrum": spectrum_graph(sps, fs),
+                      "waveform": scope_graph(first, fs, f0 if tone else None, (meta.get("channels") or "L")[0])},
             "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
             "checks": checks}
 

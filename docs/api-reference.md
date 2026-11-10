@@ -139,7 +139,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `dbrVal` | Reference | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
-| `view` | Graph | "Spectrum", "Waveform" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Waveform", "Residual" | `"Spectrum"` |  | view | always |
 
 ### `fr`
 

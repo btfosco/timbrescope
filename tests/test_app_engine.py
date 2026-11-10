@@ -140,3 +140,26 @@ def test_step_points():
     assert E.step_points(dict(s["tvf"], pts="ISO"), "tvf")[:3] == [20, 31.5, 50]
     assert E.step_points(s["tvl"], "tvl") == [float(v) for v in range(-40, 1, 2)]
     assert len(E.step_points(dict(s["tvf"], pts="10", spacing="Linear"), "tvf")) == 10
+
+
+def test_the_waveform_is_triggered_and_the_residual_is_the_distortion():
+    import math
+    from app import engine as E
+    from app import settings as ST
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.0, 0.2))   # H3 -40 dB at -10 dBV
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["thd"].update(level=-10.0, fft=32768, range=0, xtalk="Off")
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)
+    w = r["graph"]["waveform"]
+    assert w["trigger"] and w["ms"] >= 10
+    peak = math.sqrt(2) * 10 ** (-10 / 20)
+    assert abs(w["L"][0]) < 0.02 * peak and w["L"][1] > w["L"][0]          # starts on a rising zero crossing
+    thdn = 10 ** (r["channels"]["L"]["thdn"] / 20)
+    fund = 10 ** (r["channels"]["L"]["fundamental"] / 20)
+    assert w["residualRms"]["L"] == pytest.approx(thdn * fund, rel=0.05)    # the residual is the THD+N, in volts
+    assert max(abs(v) for v in w["rL"]) < 0.05 * peak

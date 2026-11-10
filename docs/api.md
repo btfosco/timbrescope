@@ -299,7 +299,11 @@ How these are worked out:
 
 plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL}` dB (when both channels play and
 `thd.xtalk` is On), and `graph.spectrum {fmin, fmax, cols, Lmx, Lmn, Rmx, Rmn}` (per log-spaced column the largest and
-smallest bin, in tenths of a dB) and `graph.waveform {ms, dt, L, R}` (volts).
+smallest bin, in tenths of a dB) and `graph.waveform {ms, dt, L, R}` (volts). With a tone the waveform is triggered:
+it starts at the fundamental's first rising zero crossing (both channels from the same frame), runs at least two
+periods (`ms` ≥ 10), and adds `trigger: true`, `rL`, `rR` (each channel less its own least-squares fitted fundamental
+and DC: the residual THD+N sums, in volts) and `residualRms {L, R}` (over the block). `thd.view` `"Residual"` shows it;
+with synchronous averaging the waveform is the blocks' average.
 
 **Noise & hum (`noise`)**: `band`, `weighting`, `window`, `averages`, `inputRange`, `overloaded`, `mains`, `floors
 {"6": {L, R}, "42": {L, R}}` (or `null`), and per channel `rms` (band and weighting chosen), `unweighted`, `a`, `c`

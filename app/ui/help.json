@@ -44,7 +44,8 @@
   "graph": {
    "title": "The graph",
    "paras": [
-    "Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. Spectrum and Waveform switch views on the level and noise measurements; Gain, Phase and Group delay on the response."
+    "Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. Spectrum and Waveform switch views on the level and noise measurements; Gain, Phase and Group delay on the response.",
+    "Waveform is triggered on the tone: it starts where the fundamental rises through zero, so it stands still from run to run and live block to live block, and both channels start on the same frame. Residual shows each channel less its own fitted fundamental: the harmonics, crossover spikes, hum and noise that THD+N sums, in time."
    ]
   },
   "film": {
@@ -1028,6 +1029,13 @@
     "Where the response falls 3 dB below the passband, at each end, and the band it stays within ±1 dB. Read outward from 1 kHz, between the two points either side: the first time the gain crosses, not the last.",
     "Against the passband’s median gain (100 Hz to 10 kHz) by default: an amplifier’s output transformer often peaks above the band, and a corner against that peak would read too narrow. Choose 1 kHz to read them against the gain there instead.",
     "A corner written < or > lies beyond the sweep: widen From and To to find it. The −3 dB corners are drawn dashed on the gain graph."
+   ]
+  },
+  "plot_residual": {
+   "title": "The residual",
+   "paras": [
+    "The signal less a sine fitted to its fundamental (and its DC), over the same triggered window as Waveform. What is left is exactly what THD+N measures, shown in time: its RMS, under the graph, is THD+N times the level.",
+    "Its shape tells the kind of distortion: a smooth curve twice per period is mostly H2 (single-ended valve stages), three times per period H3 (push-pull, transformers), sharp spikes at the zero crossings crossover distortion (a class AB stage biased too cold), and a waveform that keeps moving between runs hum or noise. Synchronous averaging steadies it."
    ]
   }
  },
