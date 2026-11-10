@@ -214,9 +214,14 @@ class Controller:
         self.fake_factory = fake_factory
         self.settings = ST.defaults()
         self.settings["analyzer"]["demo"] = bool(demo)
+        if session_id is None:                          # carry on in the newest session if nothing was measured in it
+            newest = next(iter(store.list_sessions()), None)
+            if newest is not None and newest["runs"] == 0:
+                session_id = newest["id"]
         if session_id:
             self.session = store.open_session(session_id)
             self.settings = self._merge_defaults(self.session.data.get("settings") or {})
+            self.settings["analyzer"]["demo"] = bool(demo)
         else:
             self.session = store.new_session(self.settings["session"], self.settings)
         self.qa: Optional[QA403] = None

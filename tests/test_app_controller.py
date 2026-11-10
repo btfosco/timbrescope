@@ -204,3 +204,23 @@ def test_an_unplugged_analyzer_is_marked_gone_and_can_be_connected_again(tmp_pat
         assert ctl.wait_job(ctl.run("thd")["id"], 30)["state"] == "done"
     finally:
         ctl.shutdown()
+
+
+def test_a_start_reuses_the_newest_session_only_while_it_is_empty(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    store = Store(tmp_path / "d")
+    a = Controller(store, demo=True, fake_realtime=False)
+    sid = a.session.id
+    a.shutdown()
+    b = Controller(store, demo=True, fake_realtime=False)
+    assert b.session.id == sid and len(store.list_sessions()) == 1          # nothing measured: carry on in it
+    b.connect()
+    b.patch_settings({"thd": {"wave": "Off: listen only", "fft": 8192}})
+    assert b.wait_job(b.run("thd")["id"], 30)["state"] == "done"
+    b.shutdown()
+    c = Controller(store, demo=False, fake_realtime=False)
+    assert c.session.id != sid and len(store.list_sessions()) == 2          # it has a run now: a new session
+    assert c.settings["analyzer"]["demo"] is False
+    d = Controller(store, demo=True, fake_realtime=False, session_id=sid)
+    assert d.settings["analyzer"]["demo"] is True                           # --demo wins over what the session saved
