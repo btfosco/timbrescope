@@ -1,7 +1,7 @@
 # Mockup v2, 9 Nov 2026: Audio Precision-style layout
 
 The second mockup, published on the same design canvas as v1
-(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794290609-5dbf), on the page "v2". v1 stays on its own
+(https://claude.ai/artifact/6kVtgujySpESdefobDXME2, version 1794291022-818f), on the page "v2". v1 stays on its own
 page, unchanged (`../v1`).
 
 Layout, after the APx500: a navigator on the left (analyzer, signal path, a checklist of measurements); Bench and
