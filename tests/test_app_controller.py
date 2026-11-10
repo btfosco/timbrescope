@@ -1,0 +1,152 @@
+import time
+
+import pytest
+
+from app import settings as ST
+from app.controller import ApiError, Controller
+from app.store import Store
+from qa403 import sweep as SW
+
+QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 16384, "level": -6.0, "range": 6},
+         "fr": {"len": 65536, "level": -6.0, "range": 6}, "noise": {"fft": 8192, "range": 0},
+         "tvf": {"pts": "1", "fft": 8192, "level": -10.0, "settle": None},
+         "tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192}}
+
+
+@pytest.fixture
+def ctl(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    c.patch_settings(QUICK)
+    c.connect()
+    yield c
+    c.shutdown()
+
+
+def confirm(c):
+    n = len(c.hookup_info()["checks"])
+    return c.confirm_hookup([True] * n, by="test")
+
+
+def finish(c, job):
+    j = c.wait_job(job["id"], 60)
+    assert j["state"] == "done", j
+    return j
+
+
+def test_connect_and_calibration(ctl):
+    st = ctl.status()
+    assert st["connected"] and st["demo"] and st["rate"] == 48000 and not st["armed"]
+    cal = ctl.calibration()
+    assert len(cal["inputs"]) == 8 and len(cal["outputs"]) == 4
+
+
+def test_no_tone_without_the_hookup_and_the_confirmation_follows_the_wiring(ctl):
+    with pytest.raises(ApiError) as e:
+        ctl.run("thd")
+    assert e.value.code == "hookup_not_confirmed"
+    with pytest.raises(ApiError) as e:
+        ctl.confirm_hookup([True, True], by="test")
+    assert e.value.code == "hookup_incomplete"
+    assert confirm(ctl)["confirmed"]
+    ctl.patch_settings({"path": {"chan": "Left"}})
+    assert not ctl.hookup_info()["confirmed"]                          # another hookup: ask again
+    with pytest.raises(ApiError):
+        ctl.run("thd")
+    ctl.patch_settings({"path": {"chan": "Both"}})
+    assert ctl.hookup_info()["confirmed"]                              # the confirmed hookup again
+    finish(ctl, ctl.run("noise"))                                      # no tone: no hookup needed either way
+
+
+def test_a_run_its_results_and_both_kinds_of_change(ctl):
+    confirm(ctl)
+    j = finish(ctl, ctl.run("thd"))
+    rid = j["runIds"][0]
+    r = ctl.results("thd")
+    assert r["runId"] == rid and r["results"]["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
+    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": []}
+    assert not ctl.status()["armed"]                                    # disarmed after the run
+    out = ctl.patch_settings({"thd": {"win": "Flat top", "fft": 8192}})
+    ch = out["changes"]["thd"]
+    assert [c["key"] for c in ch["applied"]] == ["win"] and [c["key"] for c in ch["run"]] == ["fft"]
+    assert ctl.results("thd")["results"]["window"] == "Flat top"        # worked out again from the recording
+    ctl.revert("thd", "applied")
+    assert ctl.settings["thd"]["win"] == "Hann" and ctl.results("thd")["results"]["window"] == "Hann"
+    ctl.revert("thd", "run")
+    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": []}
+    with pytest.raises(ApiError) as e:
+        ctl.patch_settings({"thd": {"level": 3}})
+    assert e.value.code == "invalid_setting"
+
+
+def test_a_sequence_with_verdicts(ctl):
+    confirm(ctl)
+    j = finish(ctl, ctl.run_sequence(["thd", "noise", "fr"]))
+    assert [r["measurement"] for r in j["results"]] == ["thd", "noise", "fr"]
+    assert all(r["verdict"] is not None for r in j["results"]) and len(ctl.runs()) == 3
+    ctl.patch_settings({"limits": {"thd": -200}})
+    assert ctl.results("thd")["verdict"]["pass"] is False
+
+
+def test_cancelling_a_sweep(ctl, monkeypatch):
+    confirm(ctl)
+    ctl.patch_settings({"tvf": {"pts": "12", "fft": 32768}})
+    job = ctl.run("tvf")
+    time.sleep(0.05)
+    ctl.cancel_job(job["id"])
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "cancelled" and not ctl.status()["armed"]
+
+
+def test_live_mode(ctl):
+    with pytest.raises(ApiError):
+        ctl.live_start("thd")                                           # the hookup first
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192}})
+    ctl.live_start("thd")
+    deadline = time.monotonic() + 10
+    got = None
+    while time.monotonic() < deadline and got is None:
+        got = ctl.live_latest(0)
+        time.sleep(0.02)
+    assert got and got["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.05)
+    assert ctl.status()["armed"] and ctl.state()["analyzer"]["outputOn"].startswith("live")
+    ctl.patch_settings({"thd": {"level": -12.0}})                       # a live change: the generator follows
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        got = ctl.live_latest(got["live"]["seq"]) or got
+        if got["tone"]["dbv"] == -12.0:
+            break
+        time.sleep(0.02)
+    assert got["channels"]["L"]["fundamental"] == pytest.approx(-12.0, abs=0.05)
+    assert ctl.all_changes()["thd"] == {"run": [], "applied": []}       # live applies every change at once
+    kept = ctl.live_keep()
+    assert kept["id"].startswith("r") and ctl.results("thd")["runId"] == kept["id"]
+    ctl.patch_settings({"path": {"chan": "Left"}})                      # a new hookup: live stops
+    assert ctl.live is None and not ctl.status()["armed"] and "Live stopped" in ctl.error
+    ctl.live_start("noise")                                             # no tone: no hookup needed
+    ctl.live_stop()
+
+
+def test_runs_overlays_sessions_and_waiting(ctl):
+    confirm(ctl)
+    a = finish(ctl, ctl.run("noise"))["runIds"][0]
+    b = finish(ctl, ctl.run("noise"))["runIds"][0]
+    assert ctl.results("noise")["runId"] == b
+    ctl.open_run(a)
+    assert ctl.results("noise")["runId"] == a and ctl.view["page"] == "noise"
+    assert ctl.set_overlays("noise", [b])["overlays"] == [b]
+    with pytest.raises(ApiError):
+        ctl.set_overlays("thd", [b])
+    ctl.delete_run(b)
+    assert ctl.overlays["noise"] == [] and [r["id"] for r in ctl.runs()] == [a]
+    rev = ctl.rev
+    t0 = time.monotonic()
+    assert ctl.wait(rev, 0.2) == rev and time.monotonic() - t0 >= 0.19   # nothing changed: waits out the timeout
+    ctl.set_view({"page": "fr"})
+    assert ctl.wait(rev, 5) > rev
+    first = ctl.session.id
+    info = ctl.new_session({"name": "Second"})
+    assert info["fields"]["name"] == "Second" and ctl.runs() == [] and not ctl.hookup_info()["confirmed"]
+    ctl.open_session(first)
+    assert [r["id"] for r in ctl.runs()] == [a] and ctl.results("noise")["runId"] == a
+    assert len(ctl.sessions()) == 2

@@ -1,0 +1,410 @@
+"""The app's HTTP API (and the server for its window). See docs/api.md for the reference.
+
+Local only: it listens on 127.0.0.1, answers only requests whose Host is this machine, refuses API calls carrying
+another site's Origin, and every /api call needs the token (Authorization: Bearer <token>, or X-QA403-Token). The
+token, port and URL are written to ~/.mac-qa403/api.json (readable by this user only) each time the app starts."""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Tuple
+
+from . import APP_VERSION
+from . import settings as ST
+from .controller import ApiError, Controller
+
+UI_DIR = Path(__file__).resolve().parent / "ui"
+API_FILE = Path.home() / ".mac-qa403" / "api.json"
+DEFAULT_PORT = 8403
+
+ROUTES: List[Tuple[str, str, str, str]] = []      # (method, pattern, handler name, one-line description)
+
+
+def route(method: str, pattern: str, doc: str):
+    def deco(fn):
+        ROUTES.append((method, pattern, fn.__name__, doc))
+        return fn
+    return deco
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = f"mac-qa403/{APP_VERSION}"
+    protocol_version = "HTTP/1.1"
+
+    # -- plumbing ------------------------------------------------------------------------------------------------------
+    @property
+    def app(self) -> "AppServer":
+        return self.server.app                              # type: ignore[attr-defined]
+
+    @property
+    def ctl(self) -> Controller:
+        return self.app.ctl
+
+    def log_message(self, fmt, *args):                    # quiet: the session log records what matters
+        if os.environ.get("QA403_HTTP_LOG"):
+            super().log_message(fmt, *args)
+
+    def _send(self, status: int, body: bytes, ctype: str, extra: Optional[Dict[str, str]] = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, status: int, obj) -> None:
+        self._send(status, json.dumps(obj, default=str, allow_nan=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _error(self, status: int, code: str, message: str, **extra) -> None:
+        self._json(status, {"error": dict({"code": code, "message": message}, **extra)})
+
+    def _body(self) -> dict:
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 2_000_000:
+            raise ApiError(413, "too_large", "Request body too large.")
+        if n == 0:
+            return {}
+        try:
+            data = json.loads(self.rfile.read(n).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ApiError(400, "bad_json", "The request body isn't valid JSON.")
+        if not isinstance(data, dict):
+            raise ApiError(400, "bad_json", "The request body must be a JSON object.")
+        return data
+
+    def _host_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").split(":")[0]
+        return host in ("127.0.0.1", "localhost")
+
+    def _authorised(self) -> bool:
+        tok = self.headers.get("X-QA403-Token") or ""
+        auth = self.headers.get("Authorization") or ""
+        if auth.startswith("Bearer "):
+            tok = auth[7:].strip()
+        return secrets.compare_digest(tok, self.app.token)
+
+    def _origin_ok(self) -> bool:
+        origin = self.headers.get("Origin")
+        return origin is None or origin == "null" or origin in (f"http://127.0.0.1:{self.app.port}", f"http://localhost:{self.app.port}")
+
+    def _dispatch(self, method: str) -> None:
+        try:
+            if not self._host_ok():
+                return self._error(403, "bad_host", "This server answers only http://127.0.0.1 and http://localhost.")
+            url = urllib.parse.urlsplit(self.path)
+            path = url.path
+            self.query = {k: v[-1] for k, v in urllib.parse.parse_qs(url.query).items()}
+            if not path.startswith("/api/"):
+                if method in ("GET", "HEAD"):
+                    return self._static(path)
+                return self._error(405, "method_not_allowed", f"{method} {path}")
+            if not self._origin_ok():
+                return self._error(403, "bad_origin", "Cross-origin API calls are refused.")
+            if not self._authorised():
+                return self._error(401, "unauthorised", "Send the token from ~/.mac-qa403/api.json as 'Authorization: Bearer <token>'.")
+            for m, pattern, name, _ in ROUTES:
+                mt = re.fullmatch(pattern, path)
+                if mt and m == method:
+                    return getattr(self, name)(*mt.groups())
+            if any(re.fullmatch(p, path) for _, p, _, _ in ROUTES):
+                return self._error(405, "method_not_allowed", f"{method} isn't allowed on {path}.")
+            return self._error(404, "not_found", f"No API endpoint {path}. GET /api/v1 lists them.")
+        except ApiError as e:
+            return self._json(e.status, {"error": e.public()})
+        except (BrokenPipeError, ConnectionResetError):
+            return None
+        except Exception as e:                               # a bug: say so rather than drop the connection
+            return self._error(500, "internal", f"{type(e).__name__}: {e}")
+
+    def do_GET(self):
+        self._dispatch("GET")
+
+    def do_HEAD(self):
+        self._dispatch("HEAD")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def do_PATCH(self):
+        self._dispatch("PATCH")
+
+    def do_PUT(self):
+        self._dispatch("PUT")
+
+    def do_DELETE(self):
+        self._dispatch("DELETE")
+
+    def _static(self, path: str) -> None:
+        if path in ("/", "/index.html"):
+            html = (UI_DIR / "index.html").read_text(encoding="utf-8")
+            meta = f'<meta name="qa403-token" content="{self.app.token}">'
+            html = html.replace("<!--QA403-TOKEN-->", meta)
+            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        rel = path.lstrip("/")
+        if rel.startswith("ui/"):
+            rel = rel[3:]
+        p = (UI_DIR / rel).resolve()
+        if UI_DIR not in p.parents or not p.is_file():
+            return self._error(404, "not_found", f"No file {path}.")
+        ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+        if p.suffix == ".js":
+            ctype = "text/javascript"
+        if ctype.startswith("text/") or ctype in ("application/json", "text/javascript"):
+            ctype += "; charset=utf-8"
+        return self._send(200, p.read_bytes(), ctype)
+
+    def _int(self, name: str, default: int) -> int:
+        try:
+            return int(self.query.get(name, default))
+        except ValueError:
+            raise ApiError(400, "bad_query", f"{name} must be a whole number.")
+
+    def _float(self, name: str, default: float) -> float:
+        try:
+            return float(self.query.get(name, default))
+        except ValueError:
+            raise ApiError(400, "bad_query", f"{name} must be a number.")
+
+    # -- the API -------------------------------------------------------------------------------------------------------
+    @route("GET", r"/api/v1/?", "This list: the API's version and every endpoint.")
+    def api_index(self):
+        self._json(200, {"version": APP_VERSION, "api": "v1", "docs": "docs/api.md",
+                         "endpoints": [{"method": m, "path": p, "doc": d} for m, p, _, d in ROUTES]})
+
+    @route("GET", r"/api/v1/state", "The whole app state; ?after=REV&timeout=S waits until it changes.")
+    def get_state(self):
+        after = self._int("after", -1)
+        if after >= 0:
+            self.ctl.wait(after, self._float("timeout", 25.0))
+        self._json(200, self.ctl.state())
+
+    @route("GET", r"/api/v1/status", "The analyzer: connected, demo, serial, rate, ranges, armed, output on.")
+    def get_status(self):
+        with self.ctl.lock:
+            self._json(200, self.ctl.status())
+
+    @route("POST", r"/api/v1/connect", "Connect: {demo?: bool, rate?: 48000|96000|192000}.")
+    def post_connect(self):
+        b = self._body()
+        self._json(200, self.ctl.connect(b.get("demo"), b.get("rate")))
+
+    @route("POST", r"/api/v1/disconnect", "Leave the analyzer at rest and let go of it.")
+    def post_disconnect(self):
+        self._json(200, self.ctl.disconnect())
+
+    @route("GET", r"/api/v1/calibration", "The calibration read from the analyzer, dB per range and channel.")
+    def get_calibration(self):
+        self._json(200, self.ctl.calibration())
+
+    @route("GET", r"/api/v1/schema", "Every setting: type, values, default, unit, label, help topic, kind.")
+    def get_schema(self):
+        self._json(200, {"kinds": {"run": "needs a new acquisition (Next run, amber)",
+                                   "analysis": "worked out again from the run on show (Applied, blue)",
+                                   "view": "what is shown; not marked", "label": "describes the session; not marked"},
+                         "ceilingDbv": ST.CEILING_DBV, "measurements": {m: ST.TITLES[m] for m in ST.MEASUREMENTS},
+                         "groups": ST.schema_public()})
+
+    @route("GET", r"/api/v1/settings", "All settings, by group.")
+    def get_settings(self):
+        self._json(200, self.ctl.get_settings())
+
+    @route("PATCH", r"/api/v1/settings", "Change settings: {group: {key: value}}. Returns settings and changes.")
+    def patch_settings(self):
+        self._json(200, self.ctl.patch_settings(self._body()))
+
+    @route("POST", r"/api/v1/settings/revert", "Undo: {measurement, kind: 'run'|'applied'} back to the run on show.")
+    def post_revert(self):
+        b = self._body()
+        self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", "")))
+
+    @route("GET", r"/api/v1/hookup", "The hookup checks for the current wiring, and whether they're confirmed.")
+    def get_hookup(self):
+        self._json(200, self.ctl.hookup_info())
+
+    @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}.")
+    def post_hookup_confirm(self):
+        b = self._body()
+        self._json(200, self.ctl.confirm_hookup(b.get("checks"), str(b.get("by", ""))))
+
+    @route("POST", r"/api/v1/hookup/revoke", "Withdraw the hookup confirmation (stops live and the idle tone).")
+    def post_hookup_revoke(self):
+        self._json(200, self.ctl.revoke_hookup())
+
+    @route("POST", r"/api/v1/run", "Run one measurement: {measurement: thd|fr|noise|tvf|tvl}. Returns the job.")
+    def post_run(self):
+        self._json(202, self.ctl.run(self._body().get("measurement", "")))
+
+    @route("POST", r"/api/v1/sequence", "Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job.")
+    def post_sequence(self):
+        self._json(202, self.ctl.run_sequence(self._body().get("measurements")))
+
+    @route("GET", r"/api/v1/jobs/([A-Za-z0-9]+)", "A job: state, progress, run ids, results, error.")
+    def get_job(self, jid):
+        self._json(200, self.ctl.job_info(jid))
+
+    @route("GET", r"/api/v1/jobs/([A-Za-z0-9]+)/wait", "Wait for a job to finish: ?timeout=S (default 120, at most 600).")
+    def get_job_wait(self, jid):
+        self._json(200, self.ctl.wait_job(jid, self._float("timeout", 120.0)))
+
+    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/cancel", "Cancel a job (it stops at the next step, outputs silent).")
+    def post_job_cancel(self, jid):
+        self._json(200, self.ctl.cancel_job(jid))
+
+    @route("POST", r"/api/v1/live/start", "Bench live mode: {measurement: thd|noise}.")
+    def post_live_start(self):
+        self._json(200, self.ctl.live_start(self._body().get("measurement", "")))
+
+    @route("POST", r"/api/v1/live/stop", "Stop live mode (the outputs go silent).")
+    def post_live_stop(self):
+        self._json(200, self.ctl.live_stop())
+
+    @route("GET", r"/api/v1/live/latest", "The newest live result: ?after=SEQ (null when nothing newer).")
+    def get_live_latest(self):
+        self._json(200, {"latest": self.ctl.live_latest(self._int("after", 0))})
+
+    @route("POST", r"/api/v1/live/keep", "Keep the live view (its average) as a run.")
+    def post_live_keep(self):
+        self._json(200, self.ctl.live_keep())
+
+    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)", "The run on show for a measurement, analysed with the current settings.")
+    def get_results(self, m):
+        self._json(200, self.ctl.results(m))
+
+    @route("GET", r"/api/v1/results/(thd|fr|noise|tvf|tvl)/plot\.png", "A PNG of the run on show: ?view=&width=&height=&theme=.")
+    def get_results_plot(self, m):
+        res = self.ctl.results(m)
+        if res["results"] is None:
+            raise ApiError(404, "nothing_on_show", f"No {ST.TITLES[m]} run on show yet.")
+        self._png(m, res["results"])
+
+    @route("GET", r"/api/v1/runs", "The session's runs (the film strip).")
+    def get_runs(self):
+        self._json(200, {"runs": self.ctl.runs()})
+
+    @route("GET", r"/api/v1/runs/(r[0-9]+)", "One run: the settings it was taken with, its results, its verdict.")
+    def get_run(self, rid):
+        self._json(200, self.ctl.run_record(rid))
+
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/plot\.png", "A PNG of one run as it was taken: ?view=&width=&height=&theme=.")
+    def get_run_plot(self, rid):
+        rec = self.ctl.run_record(rid)
+        self._png(rec["meas"], rec["results"])
+
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window).")
+    def post_run_open(self, rid):
+        self._json(200, self.ctl.open_run(rid))
+
+    @route("DELETE", r"/api/v1/runs/(r[0-9]+)", "Delete a run and its recordings.")
+    def delete_run(self, rid):
+        self._json(200, self.ctl.delete_run(rid))
+
+    @route("PUT", r"/api/v1/overlays/(thd|fr|noise|tvf|tvl)", "Overlay earlier runs on a graph: {runIds: [...]} (at most 4).")
+    def put_overlays(self, m):
+        self._json(200, self.ctl.set_overlays(m, self._body().get("runIds") or []))
+
+    @route("GET", r"/api/v1/view", "What the window shows: {page, mode}.")
+    def get_view(self):
+        with self.ctl.lock:
+            self._json(200, dict(self.ctl.view))
+
+    @route("PUT", r"/api/v1/view", "Show a page in the window: {page?: thd|fr|noise|tvf|tvl|session|analyzer|signal, mode?: bench|sequence}.")
+    def put_view(self):
+        self._json(200, self.ctl.set_view(self._body()))
+
+    @route("GET", r"/api/v1/session", "The session in use.")
+    def get_session(self):
+        with self.ctl.lock:
+            self._json(200, self.ctl.session_info())
+
+    @route("GET", r"/api/v1/sessions", "Every saved session.")
+    def get_sessions(self):
+        self._json(200, {"sessions": self.ctl.sessions()})
+
+    @route("POST", r"/api/v1/sessions", "Start a new session: {fields?: {name, dut, device, ...}}.")
+    def post_sessions(self):
+        self._json(200, self.ctl.new_session(self._body().get("fields")))
+
+    @route("POST", r"/api/v1/sessions/([A-Za-z0-9_.\-]+)/open", "Open a saved session.")
+    def post_session_open(self, sid):
+        self._json(200, self.ctl.open_session(sid))
+
+    @route("GET", r"/api/v1/log", "The session's event log: ?after=N.")
+    def get_log(self):
+        self._json(200, {"log": self.ctl.log(self._int("after", 0))})
+
+    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds?: [...]} (default: the runs on show).")
+    def post_report(self):
+        from .report import make_report
+        b = self._body()
+        self._json(200, make_report(self.ctl, b.get("format", "both"), b.get("runIds")))
+
+    @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the data directory).")
+    def get_file(self):
+        p = Path(self.query.get("path", "")).resolve()
+        root = self.ctl.store.root.resolve()
+        if root not in p.parents or not p.is_file():
+            raise ApiError(404, "no_such_file", "No such file in the data directory.")
+        ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+        self._send(200, p.read_bytes(), ctype, {"Content-Disposition": f'attachment; filename="{p.name}"'})
+
+    @route("GET", r"/api/v1/help", "Every help topic: {key: {title, paras}}, as the window shows them.")
+    def get_help(self):
+        p = UI_DIR / "help.json"
+        self._send(200, p.read_bytes() if p.exists() else b"{}", "application/json; charset=utf-8")
+
+    def _png(self, m: str, results: dict) -> None:
+        from .plots import render_png
+        with self.ctl.lock:
+            settings = self.ctl.get_settings()
+        view = self.query.get("view") or None
+        png = render_png(m, results, settings, view=view, width=self._int("width", 1200), height=self._int("height", 520),
+                         theme=self.query.get("theme", "light"))
+        self._send(200, png, "image/png")
+
+
+class AppServer:
+    def __init__(self, ctl: Controller, port: int = DEFAULT_PORT, token: Optional[str] = None, api_file: Optional[Path] = API_FILE):
+        self.ctl = ctl
+        self.token = token or secrets.token_hex(16)
+        try:
+            self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        except OSError:
+            self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.daemon_threads = True
+        self.httpd.app = self                                   # type: ignore[attr-defined]
+        self.port = self.httpd.server_address[1]
+        self.api_file = api_file
+        self.thread: Optional[threading.Thread] = None
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    def start(self) -> "AppServer":
+        self.thread = threading.Thread(target=self.httpd.serve_forever, name="qa403-app-http", daemon=True)
+        self.thread.start()
+        if self.api_file is not None:
+            self.api_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.api_file.with_suffix(".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"url": self.url, "token": self.token, "pid": os.getpid(), "version": APP_VERSION,
+                           "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "dataDir": str(self.ctl.store.root)}, f, indent=1)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, self.api_file)
+        return self
+
+    def stop(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()

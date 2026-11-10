@@ -281,7 +281,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         harm = [{"n": h, "hz": num(h * f0, 3), "dbc": num(v, 2), "dbv": num(rh.fundamental_dbv + v, 2)} for h, v in rh.harmonics_dbc]
         ph = None
         if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
-            ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], LOOPBACK_DELAY_FRAMES.get(fs))
+            ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], LOOPBACK_DELAY_FRAMES.get(fs),
+                                         meta.get("phase0", 0.0))
         chans[c] = {"level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
                     "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None}

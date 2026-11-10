@@ -1,0 +1,315 @@
+"""A client for the app's HTTP API, for scripts and for Claude Code (see docs/api.md).
+
+    from app.client import Client
+    c = Client()                         # finds the running app through ~/.mac-qa403/api.json
+    c.connect(demo=False)
+    c.set(thd={"freq": 1000, "level": -6})
+    c.confirm_hookup(by="Brian, in chat: balanced stereo loopback")
+    job = c.run("thd", wait=True)
+    print(c.results("thd")["results"]["channels"]["L"]["thdn"])
+
+And from the shell: python -m app.client --help"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+API_FILE = Path.home() / ".mac-qa403" / "api.json"
+
+
+class ClientError(Exception):
+    def __init__(self, status: int, code: str, message: str, body: Optional[dict] = None):
+        super().__init__(f"{status} {code}: {message}")
+        self.status, self.code, self.message, self.body = status, code, message, body or {}
+
+
+class Client:
+    def __init__(self, url: Optional[str] = None, token: Optional[str] = None, api_file: Path = API_FILE, timeout: float = 30.0):
+        if url is None or token is None:
+            try:
+                info = json.loads(Path(api_file).read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                raise ClientError(0, "no_app", f"The app isn't running, or {api_file} is missing: start it with python -m app")
+            url, token = url or info["url"], token or info["token"]
+        self.url, self.token, self.timeout = url.rstrip("/"), token, timeout
+
+    # -- transport ------------------------------------------------------------------------------------------------------
+    def request(self, method: str, path: str, body: Optional[dict] = None, query: Optional[dict] = None,
+                timeout: Optional[float] = None, raw: bool = False):
+        url = self.url + path + ("?" + urllib.parse.urlencode(query) if query else "")
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Authorization", "Bearer " + self.token)
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:
+                payload = r.read()
+                return payload if raw else json.loads(payload.decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            try:
+                err = json.loads(e.read().decode("utf-8")).get("error", {})
+            except Exception:
+                err = {}
+            raise ClientError(e.code, err.get("code", "http_error"), err.get("message", str(e)), err) from None
+        except urllib.error.URLError as e:
+            raise ClientError(0, "unreachable", f"Can't reach the app at {self.url}: {e.reason}") from None
+
+    def get(self, path, **query):
+        return self.request("GET", path, query=query or None)
+
+    # -- the API, one method per endpoint ----------------------------------------------------------------------------------
+    def index(self):
+        return self.get("/api/v1")
+
+    def state(self, after: int = -1, timeout: float = 25.0):
+        q = {"after": after, "timeout": timeout} if after >= 0 else None
+        return self.request("GET", "/api/v1/state", query=q, timeout=timeout + 10)
+
+    def status(self):
+        return self.get("/api/v1/status")
+
+    def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None):
+        body = {k: v for k, v in {"demo": demo, "rate": rate}.items() if v is not None}
+        return self.request("POST", "/api/v1/connect", body, timeout=60)
+
+    def disconnect(self):
+        return self.request("POST", "/api/v1/disconnect", {})
+
+    def calibration(self):
+        return self.get("/api/v1/calibration")
+
+    def schema(self):
+        return self.get("/api/v1/schema")
+
+    def settings(self):
+        return self.get("/api/v1/settings")
+
+    def set(self, **groups):
+        """Change settings: set(thd={"freq": 1000}, path={"chan": "Both"})."""
+        return self.request("PATCH", "/api/v1/settings", groups, timeout=60)
+
+    def revert(self, measurement: str, kind: str):
+        return self.request("POST", "/api/v1/settings/revert", {"measurement": measurement, "kind": kind}, timeout=60)
+
+    def hookup(self):
+        return self.get("/api/v1/hookup")
+
+    def confirm_hookup(self, by: str, checks: Optional[List[bool]] = None):
+        """Confirm every check of the current hookup. Only after the person at the bench has confirmed the hookup."""
+        if checks is None:
+            checks = [True] * len(self.hookup()["checks"])
+        return self.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "by": by})
+
+    def revoke_hookup(self):
+        return self.request("POST", "/api/v1/hookup/revoke", {})
+
+    def run(self, measurement: str, wait: bool = False, timeout: float = 600):
+        job = self.request("POST", "/api/v1/run", {"measurement": measurement})
+        return self.wait(job["id"], timeout) if wait else job
+
+    def sequence(self, measurements: Optional[List[str]] = None, wait: bool = False, timeout: float = 1800):
+        job = self.request("POST", "/api/v1/sequence", {"measurements": measurements} if measurements else {})
+        return self.wait(job["id"], timeout) if wait else job
+
+    def job(self, jid: str):
+        return self.get(f"/api/v1/jobs/{jid}")
+
+    def wait(self, jid: str, timeout: float = 600):
+        """Wait for a job, polling in slices so long jobs don't hit HTTP timeouts."""
+        import time
+        end = time.monotonic() + timeout
+        while True:
+            left = end - time.monotonic()
+            j = self.request("GET", f"/api/v1/jobs/{jid}/wait", query={"timeout": max(0.1, min(60.0, left))}, timeout=75)
+            if j["state"] != "running" or left <= 0:
+                return j
+
+    def cancel(self, jid: str):
+        return self.request("POST", f"/api/v1/jobs/{jid}/cancel", {})
+
+    def live_start(self, measurement: str):
+        return self.request("POST", "/api/v1/live/start", {"measurement": measurement}, timeout=60)
+
+    def live_stop(self):
+        return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
+
+    def live_latest(self, after: int = 0):
+        return self.get("/api/v1/live/latest", after=after)["latest"]
+
+    def live_keep(self):
+        return self.request("POST", "/api/v1/live/keep", {})
+
+    def results(self, measurement: str):
+        return self.get(f"/api/v1/results/{measurement}")
+
+    def plot(self, measurement: Optional[str] = None, run: Optional[str] = None, view: Optional[str] = None,
+             width: int = 1200, height: int = 520, theme: str = "light", out: Optional[str] = None) -> bytes:
+        path = f"/api/v1/runs/{run}/plot.png" if run else f"/api/v1/results/{measurement}/plot.png"
+        q = {k: v for k, v in {"view": view, "width": width, "height": height, "theme": theme}.items() if v is not None}
+        png = self.request("GET", path, query=q, raw=True, timeout=60)
+        if out:
+            Path(out).write_bytes(png)
+        return png
+
+    def runs(self):
+        return self.get("/api/v1/runs")["runs"]
+
+    def run_record(self, rid: str):
+        return self.get(f"/api/v1/runs/{rid}")
+
+    def open_run(self, rid: str):
+        return self.request("POST", f"/api/v1/runs/{rid}/open", {})
+
+    def delete_run(self, rid: str):
+        return self.request("DELETE", f"/api/v1/runs/{rid}")
+
+    def overlays(self, measurement: str, run_ids: List[str]):
+        return self.request("PUT", f"/api/v1/overlays/{measurement}", {"runIds": run_ids})
+
+    def view(self, page: Optional[str] = None, mode: Optional[str] = None):
+        if page is None and mode is None:
+            return self.get("/api/v1/view")
+        return self.request("PUT", "/api/v1/view", {k: v for k, v in {"page": page, "mode": mode}.items() if v})
+
+    def session(self):
+        return self.get("/api/v1/session")
+
+    def sessions(self):
+        return self.get("/api/v1/sessions")["sessions"]
+
+    def new_session(self, **fields):
+        return self.request("POST", "/api/v1/sessions", {"fields": fields})
+
+    def open_session(self, sid: str):
+        return self.request("POST", f"/api/v1/sessions/{sid}/open", {})
+
+    def log(self, after: int = 0):
+        return self.get("/api/v1/log", after=after)["log"]
+
+    def report(self, fmt: str = "both", run_ids: Optional[List[str]] = None):
+        return self.request("POST", "/api/v1/report", {"format": fmt, "runIds": run_ids} if run_ids else {"format": fmt}, timeout=180)
+
+    def help(self):
+        return self.get("/api/v1/help")
+
+
+# -- the command line ----------------------------------------------------------------------------------------------------------
+def _parse_value(v: str):
+    try:
+        return json.loads(v)
+    except json.JSONDecodeError:
+        return v
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m app.client", description="Drive the running QA403 app (docs/api.md).")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("state", help="the whole app state")
+    sub.add_parser("status", help="the analyzer")
+    p = sub.add_parser("connect", help="connect to the analyzer")
+    p.add_argument("--demo", action="store_true")
+    p.add_argument("--rate", type=int)
+    sub.add_parser("disconnect")
+    sub.add_parser("schema")
+    sub.add_parser("settings")
+    p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both")
+    p.add_argument("pairs", nargs="+")
+    p = sub.add_parser("revert", help="undo: revert thd run|applied")
+    p.add_argument("measurement")
+    p.add_argument("kind", choices=["run", "applied"])
+    sub.add_parser("hookup", help="the hookup checks")
+    p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has)")
+    p.add_argument("--by", required=True, help="who confirmed it, and how")
+    sub.add_parser("revoke")
+    p = sub.add_parser("run", help="run a measurement")
+    p.add_argument("measurement", choices=["thd", "fr", "noise", "tvf", "tvl"])
+    p.add_argument("--wait", action="store_true")
+    p = sub.add_parser("sequence", help="run a sequence")
+    p.add_argument("measurements", nargs="*")
+    p.add_argument("--wait", action="store_true")
+    p = sub.add_parser("job")
+    p.add_argument("id")
+    p = sub.add_parser("wait")
+    p.add_argument("id")
+    p = sub.add_parser("cancel")
+    p.add_argument("id")
+    p = sub.add_parser("live", help="live start thd|noise, live stop, live latest, live keep")
+    p.add_argument("action", choices=["start", "stop", "latest", "keep"])
+    p.add_argument("measurement", nargs="?")
+    p = sub.add_parser("results")
+    p.add_argument("measurement")
+    p = sub.add_parser("plot", help="save a PNG of the run on show (or --run)")
+    p.add_argument("measurement", nargs="?")
+    p.add_argument("--run")
+    p.add_argument("--view")
+    p.add_argument("--out", required=True)
+    p.add_argument("--theme", default="light")
+    sub.add_parser("runs")
+    p = sub.add_parser("open")
+    p.add_argument("run")
+    p = sub.add_parser("view")
+    p.add_argument("--page")
+    p.add_argument("--mode")
+    p = sub.add_parser("report")
+    p.add_argument("format", nargs="?", default="both", choices=["pdf", "csv", "both"])
+    p = sub.add_parser("log")
+    p.add_argument("--after", type=int, default=0)
+    sub.add_parser("sessions")
+    a = ap.parse_args(argv)
+    c = Client()
+    try:
+        if a.cmd == "set":
+            groups: Dict[str, Dict[str, Any]] = {}
+            for pair in a.pairs:
+                k, _, v = pair.partition("=")
+                g, _, key = k.partition(".")
+                groups.setdefault(g, {})[key] = _parse_value(v)
+            out = c.set(**groups)
+        elif a.cmd == "connect":
+            out = c.connect(demo=True if a.demo else None, rate=a.rate)
+        elif a.cmd == "confirm":
+            out = c.confirm_hookup(a.by)
+        elif a.cmd == "run":
+            out = c.run(a.measurement, wait=a.wait)
+        elif a.cmd == "sequence":
+            out = c.sequence(a.measurements or None, wait=a.wait)
+        elif a.cmd in ("job", "wait", "cancel"):
+            out = {"job": c.job, "wait": c.wait, "cancel": c.cancel}[a.cmd](a.id)
+        elif a.cmd == "live":
+            out = {"start": lambda: c.live_start(a.measurement), "stop": c.live_stop, "latest": c.live_latest,
+                   "keep": c.live_keep}[a.action]()
+        elif a.cmd == "results":
+            out = c.results(a.measurement)
+        elif a.cmd == "plot":
+            c.plot(a.measurement, run=a.run, view=a.view, out=a.out, theme=a.theme)
+            out = {"saved": a.out}
+        elif a.cmd == "open":
+            out = c.open_run(a.run)
+        elif a.cmd == "view":
+            out = c.view(a.page, a.mode)
+        elif a.cmd == "revert":
+            out = c.revert(a.measurement, a.kind)
+        elif a.cmd == "report":
+            out = c.report(a.format)
+        elif a.cmd == "log":
+            out = c.log(a.after)
+        else:
+            out = getattr(c, {"state": "state", "status": "status", "disconnect": "disconnect", "schema": "schema",
+                              "settings": "settings", "hookup": "hookup", "revoke": "revoke_hookup", "runs": "runs",
+                              "sessions": "sessions"}[a.cmd])()
+    except ClientError as e:
+        print(json.dumps({"error": {"status": e.status, "code": e.code, "message": e.message}}, indent=1))
+        return 1
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

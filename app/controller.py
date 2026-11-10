@@ -1,0 +1,850 @@
+"""The app's one controller: it owns the analyzer, the settings, the session and its runs, the run on show for each
+measurement, the job running (a measurement or a sequence), Bench live mode, and the hookup confirmation.
+
+The window and the HTTP API both drive the app through these methods, so anything one can do the other can. Every
+method returns JSON-able data or raises ApiError (an HTTP status, a stable code, a message to show). State changes bump
+a revision number; state(after=rev, timeout) waits for the next change, so a client can follow along cheaply.
+
+Safety, on top of the engine's (qa403.analyzer, qa403.live): nothing plays unless the hookup has been confirmed for the
+current wiring, channels and device; nothing plays above CEILING_DBV at the device; the output is disarmed after
+every job and whenever live mode stops; any error leaves the outputs silent."""
+from __future__ import annotations
+
+import collections
+import copy
+import datetime as _dt
+import math
+import threading
+import time
+import traceback
+from typing import Any, Deque, Dict, List, Optional
+
+import numpy as np
+
+from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error
+from qa403 import protocol as P
+from qa403.fake import FakeAnalyzer
+
+from . import APP_VERSION
+from . import engine as E
+from . import settings as ST
+from .store import Session, Store
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str, **extra):
+        super().__init__(message)
+        self.status, self.code, self.message, self.extra = status, code, message, extra
+
+    def public(self) -> dict:
+        return dict({"code": self.code, "message": self.message}, **self.extra)
+
+
+def _now() -> str:
+    return _dt.datetime.now().isoformat(timespec="seconds")
+
+
+class Job:
+    def __init__(self, jid: str, kind: str, measurements: List[str]):
+        self.id, self.kind, self.measurements = jid, kind, measurements
+        self.state = "running"
+        self.created = _now()
+        self.finished: Optional[str] = None
+        self.cancel = threading.Event()
+        self.done = threading.Event()
+        self.step = {"measurement": None, "index": 0, "of": len(measurements), "k": 0, "n": 1, "message": "Starting"}
+        self.run_ids: List[str] = []
+        self.results: List[dict] = []
+        self.error: Optional[str] = None
+        self.thread: Optional[threading.Thread] = None
+
+    def public(self) -> dict:
+        return {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state,
+                "created": self.created, "finished": self.finished, "progress": dict(self.step),
+                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error}
+
+
+class LiveBench:
+    """Bench mode for Level & distortion or Noise: the analyzer streams, and every block (averaged over the last N, as
+    the settings say) is analysed exactly as a single run would be."""
+
+    def __init__(self, ctl: "Controller", meas: str):
+        self.ctl, self.meas = ctl, meas
+        self.qa = ctl.qa
+        self.settings = copy.deepcopy(ctl.settings)
+        self.session = None
+        self.blocks: Deque = collections.deque()
+        self.meta: dict = {}
+        self.seq = 0
+        self.latest: Optional[dict] = None
+        self.error: Optional[str] = None
+        self.reader: Optional[threading.Thread] = None
+        self.started = time.monotonic()
+        self._start()
+
+    def _tone(self, s: dict):
+        g = s["thd"]
+        if self.meas != "thd" or g["wave"] != "Sine":
+            return None
+        w = ST.wiring(s["path"])
+        return float(g["freq"]), float(g["level"]), w["channels"]
+
+    def _start(self) -> None:
+        s = self.settings
+        g = s[self.meas]
+        fft = int(g["fft"])
+        rng = g["range"]
+        self.qa.set_input_range(0 if rng == "Auto" else int(rng)) if not self.session else None
+        tone = self._tone(s)
+        kw = {}
+        if tone:
+            self.qa.arm(ST.CEILING_DBV, output=ST.wiring(s["path"])["out"])
+            kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2])
+        self.qa.input_wiring = ST.wiring(s["path"])["in"]
+        self.blocks = collections.deque(maxlen=int(g["avg"]))
+        self.session = self.qa.live(block=fft, queue_blocks=4, **kw)
+        self.reader = threading.Thread(target=self._read, args=(self.session,), name="qa403-app-live", daemon=True)
+        self.reader.start()
+
+    def _read(self, session) -> None:
+        while True:
+            try:
+                blk = session.next_block(timeout=5.0)
+            except Exception as e:                    # the session has already silenced and disarmed
+                with self.ctl.lock:
+                    self.error = str(e)
+                    self.ctl._bump()
+                return
+            if blk is None:
+                return
+            if not blk.settled:
+                continue
+            with self.ctl.lock:
+                if self.session is not session:
+                    return
+                if self.blocks and (self.meta.get("f") != blk.tone_hz or self.meta.get("input_range") != blk.input_range):
+                    self.blocks.clear()               # the signal or the range changed: start the average again
+                self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase))
+                self.meta = {"tone": blk.tone_hz is not None, "f": blk.tone_hz, "dbv": blk.tone_dbv, "channels": blk.channels,
+                             "input_range": blk.input_range, "output_range": blk.output_range, "overloaded": blk.overloaded,
+                             "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
+                             "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring}
+                try:
+                    res = self.analyse(self.ctl.settings)
+                except Exception as e:
+                    self.error = f"analysis failed: {e}"
+                    self.ctl._bump()
+                    continue
+                self.seq += 1
+                res["live"] = {"seq": self.seq, "index": blk.index, "averaged": len(self.blocks), "of": self.blocks.maxlen,
+                               "segment": blk.segment}
+                self.latest = res
+                self.ctl._bump()
+
+    def raw(self) -> E.Raw:
+        L = np.stack([b[0] for b in self.blocks])
+        R = np.stack([b[1] for b in self.blocks])
+        return E.Raw(self.meas, self.qa.sample_rate, {"L": L, "R": R}, dict(self.meta))
+
+    def analyse(self, settings: dict) -> dict:
+        raw = self.raw()
+        if self.meas == "thd":
+            return E.analyse_thd(raw, settings)
+        return E.analyse_noise(raw, settings)
+
+    def apply(self, old: dict, new: dict) -> Optional[str]:
+        """Apply a settings change while live. Returns why live had to stop, if it did."""
+        g0, g1 = old[self.meas], new[self.meas]
+        if ST.wiring(old["path"]) != ST.wiring(new["path"]) or old["session"]["dut"] != new["session"]["dut"]:
+            return "the wiring, channels or device changed: confirm the hookup and start again"
+        restart = any(g0[k] != g1[k] for k in ("fft", "wave") if k in g0) or old["analyzer"] != new["analyzer"]
+        if restart:
+            self.stop_session()
+            self.settings = copy.deepcopy(new)
+            self._start()
+            return None
+        if g0["avg"] != g1["avg"]:
+            self.blocks = collections.deque(list(self.blocks)[-int(g1["avg"]):], maxlen=int(g1["avg"]))
+        tone0, tone1 = self._tone(old), self._tone(new)
+        if tone1 and tone1 != tone0:
+            self.session.set_tone(*tone1)
+        if g0["range"] != g1["range"] and g1["range"] != "Auto":
+            self.session.set_input_range(int(g1["range"]))
+        self.settings = copy.deepcopy(new)
+        if self.blocks:
+            try:
+                self.latest = dict(self.analyse(new), live=(self.latest or {}).get("live"))
+            except Exception:
+                pass
+        return None
+
+    def stop_session(self) -> None:
+        s, self.session = self.session, None
+        if s is not None:
+            s.stop()
+        if self.reader is not None and self.reader is not threading.current_thread():
+            self.reader.join(timeout=3)
+
+    def stop(self) -> None:
+        self.stop_session()
+        self.qa.disarm()
+
+    def public(self) -> dict:
+        st = self.session.stats if self.session is not None else None
+        return {"measurement": self.meas, "running": self.session is not None and self.session.running and self.error is None,
+                "seq": self.seq, "error": self.error, "averaged": len(self.blocks), "of": self.blocks.maxlen,
+                "blocks": st.blocks if st else 0, "dropped": st.dropped if st else 0, "underruns": st.underruns if st else 0,
+                "toneOn": bool(self._tone(self.settings))}
+
+
+class Controller:
+    def __init__(self, store: Store, demo: bool = False, fake_realtime: bool = True, session_id: Optional[str] = None,
+                 fake_factory=None):
+        self.lock = threading.RLock()
+        self.cond = threading.Condition(self.lock)
+        self.rev = 0
+        self.store = store
+        self.fake_realtime = fake_realtime
+        self.fake_factory = fake_factory
+        self.settings = ST.defaults()
+        self.settings["analyzer"]["demo"] = bool(demo)
+        if session_id:
+            self.session = store.open_session(session_id)
+            self.settings = self._merge_defaults(self.session.data.get("settings") or {})
+        else:
+            self.session = store.new_session(self.settings["session"], self.settings)
+        self.qa: Optional[QA403] = None
+        self.current: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
+        self._results: Dict[str, Optional[dict]] = {m: None for m in ST.MEASUREMENTS}
+        self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
+        self.view = {"page": "thd", "mode": "bench"}
+        self.hookup: Optional[dict] = None
+        self.job: Optional[Job] = None
+        self.jobs: Dict[str, Job] = {}
+        self.job_count = 0
+        self.live: Optional[LiveBench] = None
+        self.idle = None
+        self.error: Optional[str] = None
+        for r in self.session.runs:                     # a reopened session shows its last run of each measurement
+            self.current[r["meas"]] = r["id"]
+
+    @staticmethod
+    def _merge_defaults(saved: dict) -> dict:
+        s = ST.defaults()
+        for g, kv in saved.items():
+            if g in s and isinstance(kv, dict):
+                for k, v in kv.items():
+                    if k in s[g]:
+                        s[g][k] = v
+        return s
+
+    # -- revisions ------------------------------------------------------------------------------------------------------
+    def _bump(self) -> None:
+        self.rev += 1
+        self.cond.notify_all()
+
+    def wait(self, after: int, timeout: float) -> int:
+        with self.cond:
+            end = time.monotonic() + max(0.0, min(timeout, 60.0))
+            while self.rev <= after:
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                self.cond.wait(left)
+            return self.rev
+
+    # -- the analyzer ---------------------------------------------------------------------------------------------------
+    def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None) -> dict:
+        with self.lock:
+            self._need_idle_analyzer("connect")
+            self._stop_live_and_idle()
+            self._close_qa()
+            patch = {}
+            if demo is not None:
+                patch["demo"] = bool(demo)
+            if rate is not None:
+                patch["rate"] = rate
+            if patch:
+                self.settings = ST.validate_patch(self.settings, {"analyzer": patch})
+            a = self.settings["analyzer"]
+            try:
+                if a["demo"]:
+                    fake = self.fake_factory() if self.fake_factory else FakeAnalyzer(
+                        wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=self.fake_realtime)
+                    qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=float(a["settle"]))
+                else:
+                    qa = QA403(sample_rate=int(a["rate"]), settle_s=float(a["settle"]))
+                qa.connect()
+            except AnalyzerNotFound as e:
+                self.error = str(e)
+                self._bump()
+                raise ApiError(409, "analyzer_not_found", str(e), demoAvailable=True)
+            except AnalyzerBusy as e:
+                self.error = str(e)
+                self._bump()
+                raise ApiError(409, "analyzer_busy", str(e), demoAvailable=True)
+            except QA403Error as e:
+                self.error = str(e)
+                self._bump()
+                raise ApiError(502, "analyzer_error", str(e))
+            self.qa = qa
+            self.error = None
+            self.session.log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
+            self._save_settings()
+            self._bump()
+            return self.status()
+
+    def disconnect(self) -> dict:
+        with self.lock:
+            self._need_idle_analyzer("disconnect")
+            self._stop_live_and_idle()
+            self._close_qa()
+            self.session.log("analyzer", "Disconnected")
+            self._bump()
+            return self.status()
+
+    def _close_qa(self) -> None:
+        if self.qa is not None:
+            try:
+                self.qa.close()
+            except Exception:
+                pass
+            self.qa = None
+
+    def _need_qa(self) -> QA403:
+        if self.qa is None or not self.qa.connected:
+            raise ApiError(409, "not_connected", "Not connected to an analyzer: connect first (POST /api/v1/connect).")
+        return self.qa
+
+    def _need_idle_analyzer(self, what: str) -> None:
+        if self.job is not None and self.job.state == "running":
+            raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
+
+    def status(self) -> dict:
+        qa = self.qa
+        connected = bool(qa and qa.connected)
+        out = {"connected": connected, "demo": bool(self.settings["analyzer"]["demo"]), "error": self.error}
+        if connected:
+            out.update(serial=qa.info.serial if qa.info else "", rate=qa.sample_rate, inputRange=qa.input_range,
+                       outputRange=qa.output_range, armed=qa.armed, outputWiring=qa.output_wiring if qa.armed else None)
+        out["outputOn"] = self._output_on()
+        return out
+
+    def _output_on(self) -> Optional[str]:
+        if self.live is not None and self.live.session is not None and self.live._tone(self.live.settings):
+            f, dbv, ch = self.live._tone(self.live.settings)
+            return f"live · {f:g} Hz · {dbv:+.1f} dBV · {ch}"
+        if self.idle is not None:
+            return "idle tone"
+        if self.job is not None and self.job.state == "running" and self.qa is not None and self.qa.armed:
+            return f"measuring · {ST.TITLES.get(self.job.step.get('measurement') or '', '')}"
+        return None
+
+    def calibration(self) -> dict:
+        with self.lock:
+            qa = self._need_qa()
+            cal = qa.calibration
+            return {"inputs": [{"rangeDbv": r, "L": round(cal.adc_db[r][0], 4), "R": round(cal.adc_db[r][1], 4)} for r in P.INPUT_RANGES_DBV],
+                    "outputs": [{"rangeDbv": r, "L": round(cal.dac_db[r][0], 4), "R": round(cal.dac_db[r][1], 4)} for r in P.OUTPUT_RANGES_DBV]}
+
+    # -- settings -------------------------------------------------------------------------------------------------------
+    def get_settings(self) -> dict:
+        with self.lock:
+            return copy.deepcopy(self.settings)
+
+    def patch_settings(self, patch: dict) -> dict:
+        with self.lock:
+            rate = self.qa.sample_rate if self.qa is not None else None
+            try:
+                new = ST.validate_patch(self.settings, patch, rate=None)
+            except ST.SettingsError as e:
+                raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
+            old = self.settings
+            a0, a1 = old["analyzer"], new["analyzer"]
+            reconnect = self.qa is not None and (a0["rate"] != a1["rate"] or a0["demo"] != a1["demo"])
+            if reconnect or (self.qa is None and a0["demo"] != a1["demo"]):
+                self._need_idle_analyzer("change the analyzer")
+            stop_reason = None
+            if self.live is not None:
+                try:
+                    stop_reason = self.live.apply(old, new)
+                except (QA403Error, ValueError) as e:
+                    stop_reason = str(e)
+                if stop_reason:
+                    self._stop_live_and_idle()
+                    self.error = "Live stopped: " + stop_reason
+            self.settings = new
+            if self.qa is not None and a0["settle"] != a1["settle"]:
+                self.qa.settle_s = float(a1["settle"])
+            if reconnect:
+                self.connect()
+            for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
+                if self.current[m] and self._analysis_changed(m, old, new):
+                    self._reanalyse(m)
+            self._save_settings()
+            self._bump()
+            return {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason}
+
+    def _analysis_changed(self, m: str, old: dict, new: dict) -> bool:
+        return any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]
+
+    def _save_settings(self) -> None:
+        self.session.data["settings"] = self.settings
+        self.session.save()
+
+    def _snapshot(self, m: str) -> Optional[dict]:
+        rid = self.current[m]
+        if not rid:
+            return None
+        try:
+            return self.session.run_record(rid)["settings"]
+        except KeyError:
+            return None
+
+    def all_changes(self) -> dict:
+        out = {}
+        for m in ST.MEASUREMENTS:
+            if self.live is not None and self.live.meas == m:
+                out[m] = {"run": [], "applied": []}     # live applies every change at once
+            else:
+                out[m] = ST.changes(m, self.settings, self._snapshot(m))
+        return out
+
+    def revert(self, meas: str, kind: str) -> dict:
+        with self.lock:
+            if meas not in ST.MEASUREMENTS or kind not in ("run", "applied"):
+                raise ApiError(400, "bad_request", "measurement is one of thd, fr, noise, tvf, tvl; kind is run or applied")
+            snap = self._snapshot(meas)
+            if not snap:
+                raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
+            patch: Dict[str, dict] = {}
+            for c in ST.changes(meas, self.settings, snap)[kind]:
+                patch.setdefault(c["group"], {})[c["key"]] = snap[c["group"]][c["key"]]
+        return self.patch_settings(patch) if patch else {"settings": self.get_settings(), "changes": self.all_changes()}
+
+    # -- the hookup -----------------------------------------------------------------------------------------------------
+    def _hookup_key(self) -> str:
+        w = ST.wiring(self.settings["path"])
+        s = self.settings["session"]
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}"
+
+    def hookup_info(self) -> dict:
+        with self.lock:
+            s = self.settings
+            w = ST.wiring(s["path"])
+            outs = list(w["channels"])
+            bal_out, bal_in = w["out"] == "balanced", w["in"] == "balanced"
+            dut = s["session"]["dut"]
+            dev = s["session"]["device"].strip() or "The device"
+            checks = [
+                "Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device."
+                if dut == "none" else f"{dev} is the only thing between the outputs and the inputs, and it is powered and warmed up.",
+                ("; ".join(f"OUT {c}+ and OUT {c}-" for c in outs) + " go to the device's balanced input" + ("s, left and right" if len(outs) == 2 else "")
+                 + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else
+                ("; ".join(f"OUT {c}+" for c in outs) + (" go to the device's inputs, left and right" if len(outs) == 2 else " goes to the device's input") + "; OUT- stays open."),
+                "The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators." if bal_in
+                else "The device's outputs go to IN L+ and IN R+, with 50 ohm terminators on IN L- and IN R-.",
+                "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
+                "Nothing connected to the analyzer is above +/-50 V.",
+            ]
+            ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
+            return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": ST.CEILING_DBV,
+                    "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
+                    "lead": f"Tones play only after every check is confirmed, and never above {ST.CEILING_DBV:+.1f} dBV at the device"
+                            + (" (half of it on each output leg)." if bal_out else ".")}
+
+    def confirm_hookup(self, checks: List[bool], by: str = "") -> dict:
+        with self.lock:
+            info = self.hookup_info()
+            if not isinstance(checks, list) or len(checks) != len(info["checks"]) or not all(c is True for c in checks):
+                raise ApiError(400, "hookup_incomplete", f"Confirm all {len(info['checks'])} checks (a list of true values, in order).")
+            self.hookup = {"key": info["key"], "at": _now(), "by": (by or "the window")[:200]}
+            self.session.log("hookup", "Hookup confirmed: " + info["key"], by=self.hookup["by"], checks=info["checks"])
+            self._bump()
+            return self.hookup_info()
+
+    def revoke_hookup(self) -> dict:
+        with self.lock:
+            self.hookup = None
+            self._stop_live_and_idle()
+            self.session.log("hookup", "Hookup confirmation withdrawn")
+            self._bump()
+            return self.hookup_info()
+
+    def _need_tone_ok(self, meas: str) -> None:
+        if E.needs_tone(meas, self.settings):
+            if self.hookup is None or self.hookup["key"] != self._hookup_key():
+                raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
+            if E.peak_level(meas, self.settings) > ST.CEILING_DBV:
+                raise ApiError(400, "above_ceiling", f"Above the {ST.CEILING_DBV:+.1f} dBV ceiling at the device.")
+
+    # -- runs and jobs ----------------------------------------------------------------------------------------------------
+    def run(self, meas: str) -> dict:
+        return self._start_job("run", [meas])
+
+    def run_sequence(self, measurements: Optional[List[str]] = None) -> dict:
+        with self.lock:
+            ms = measurements or [m for m in ST.MEASUREMENTS if self.settings["sequence"][m]]
+        if not ms:
+            raise ApiError(400, "empty_sequence", "No measurements ticked for the sequence.")
+        return self._start_job("sequence", ms)
+
+    def _start_job(self, kind: str, ms: List[str]) -> dict:
+        with self.lock:
+            for m in ms:
+                if m not in ST.MEASUREMENTS:
+                    raise ApiError(400, "bad_measurement", f"No measurement {m!r}: thd, fr, noise, tvf or tvl.")
+            self._need_qa()
+            self._need_idle_analyzer("start another")
+            for m in ms:
+                self._need_tone_ok(m)
+            self._stop_live_and_idle()
+            self.job_count += 1
+            job = Job(f"j{self.job_count:04d}", kind, ms)
+            self.job, self.jobs[job.id] = job, job
+            self.error = None
+            self.session.log("job", f"{'Sequence' if kind == 'sequence' else 'Run'} started: " + ", ".join(ST.TITLES[m] for m in ms), job=job.id)
+            job.thread = threading.Thread(target=self._job_main, args=(job,), name="qa403-app-job", daemon=True)
+            job.thread.start()
+            self._bump()
+            return job.public()
+
+    def _job_main(self, job: Job) -> None:
+        qa = self.qa
+        try:
+            for i, m in enumerate(job.measurements):
+                if job.cancel.is_set():
+                    raise E.Cancelled("cancelled")
+                with self.lock:
+                    snap = copy.deepcopy(self.settings)
+                    job.step = {"measurement": m, "index": i, "of": len(job.measurements), "k": 0, "n": 1, "message": "Starting"}
+                    self._bump()
+
+                def progress(k, n, msg, m=m, i=i):
+                    with self.lock:
+                        job.step = {"measurement": m, "index": i, "of": len(job.measurements), "k": int(k), "n": int(n), "message": msg}
+                        self._bump()
+
+                w = ST.wiring(snap["path"])
+                qa.input_wiring = w["in"]
+                if E.needs_tone(m, snap):
+                    qa.arm(ST.CEILING_DBV, output=w["out"])
+                try:
+                    raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress))
+                finally:
+                    qa.disarm()
+                results = E.ANALYSE[m](raw, snap)
+                verdict = E.verdict(m, results, snap["limits"])
+                with self.lock:
+                    info = self.session.add_run(m, snap, raw, results, verdict, {"sequence": job.id} if job.kind == "sequence" else None)
+                    self.current[m] = info["id"]
+                    self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
+                    job.run_ids.append(info["id"])
+                    job.results.append({"measurement": m, "runId": info["id"], "summary": results.get("summary"),
+                                        "verdict": verdict, "checks": results.get("checks", [])})
+                    self.session.log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
+                                     verdict=None if verdict is None else verdict["pass"])
+                    self._bump()
+            with self.lock:
+                job.state = "done"
+        except E.Cancelled:
+            with self.lock:
+                job.state = "cancelled"
+                self.session.log("job", "Cancelled", job=job.id)
+        except Exception as e:                           # anything: the outputs are already silent and disarmed
+            with self.lock:
+                job.state, job.error = "failed", str(e) or type(e).__name__
+                self.error = f"{ST.TITLES.get(job.step.get('measurement') or '', 'The measurement')} failed: {job.error}"
+                self.session.log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
+            try:
+                qa.disarm()
+            except Exception:
+                pass
+        finally:
+            with self.lock:
+                job.finished = _now()
+                job.done.set()
+                if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing":
+                    self._start_idle()
+                self._bump()
+
+    def _analysis_differs(self, m: str, snap: dict) -> bool:
+        return self._analysis_changed(m, snap, self.settings)
+
+    def job_info(self, jid: str) -> dict:
+        with self.lock:
+            job = self.jobs.get(jid)
+            if job is None:
+                raise ApiError(404, "no_such_job", f"No job {jid}.")
+            return job.public()
+
+    def wait_job(self, jid: str, timeout: float) -> dict:
+        with self.lock:
+            job = self.jobs.get(jid)
+            if job is None:
+                raise ApiError(404, "no_such_job", f"No job {jid}.")
+        job.done.wait(max(0.0, min(timeout, 600.0)))
+        return self.job_info(jid)
+
+    def cancel_job(self, jid: str) -> dict:
+        with self.lock:
+            job = self.jobs.get(jid)
+            if job is None:
+                raise ApiError(404, "no_such_job", f"No job {jid}.")
+            job.cancel.set()
+            return job.public()
+
+    # -- Bench live mode ----------------------------------------------------------------------------------------------------
+    def live_start(self, meas: str) -> dict:
+        with self.lock:
+            if meas not in ("thd", "noise"):
+                raise ApiError(400, "not_live", "Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run.")
+            self._need_qa()
+            self._need_idle_analyzer("go live")
+            self._need_tone_ok(meas)
+            self._stop_live_and_idle()
+            try:
+                self.live = LiveBench(self, meas)
+            except (QA403Error, ValueError) as e:
+                self.live = None
+                if self.qa is not None:
+                    self.qa.disarm()
+                raise ApiError(502, "live_failed", str(e))
+            self.error = None
+            self.session.log("live", f"Live: {ST.TITLES[meas]}")
+            self._bump()
+            return self.live.public()
+
+    def live_stop(self) -> dict:
+        with self.lock:
+            was = self.live is not None
+            self._stop_live_and_idle()
+            if was:
+                self.session.log("live", "Live stopped")
+            self._bump()
+            return {"stopped": was}
+
+    def live_latest(self, after: int = 0) -> Optional[dict]:
+        with self.lock:
+            lv = self.live
+            if lv is None or lv.latest is None or lv.seq <= after:
+                return None
+            res = dict(lv.latest)
+            res["verdict"] = E.verdict(lv.meas, res, self.settings["limits"])
+            return res
+
+    def live_keep(self) -> dict:
+        """Keep the live view (its current average) as a run, in the film strip and on show."""
+        with self.lock:
+            lv = self.live
+            if lv is None or not lv.blocks:
+                raise ApiError(409, "nothing_live", "Nothing live to keep.")
+            raw = lv.raw()
+            snap = copy.deepcopy(self.settings)
+            results = lv.analyse(snap)
+            verdict = E.verdict(lv.meas, results, snap["limits"])
+            info = self.session.add_run(lv.meas, snap, raw, results, verdict, {"live": True})
+            self.current[lv.meas] = info["id"]
+            self._results[lv.meas] = results
+            self.session.log("run", f"Kept from live: {ST.TITLES[lv.meas]}: {results.get('summary', '')}", run=info["id"])
+            self._bump()
+            return info
+
+    def _stop_live_and_idle(self) -> None:
+        if self.live is not None:
+            lv, self.live = self.live, None
+            try:
+                lv.stop()
+            except Exception:
+                pass
+        if self.idle is not None:
+            s, self.idle = self.idle, None
+            try:
+                s.stop()
+            except Exception:
+                pass
+            if self.qa is not None:
+                self.qa.disarm()
+
+    def _start_idle(self) -> None:
+        """Generator between runs, Keep playing: the Level & distortion tone carries on."""
+        if self.qa is None or self.settings["thd"]["wave"] != "Sine" or self.hookup is None or self.hookup["key"] != self._hookup_key():
+            return
+        g = self.settings["thd"]
+        w = ST.wiring(self.settings["path"])
+        try:
+            self.qa.arm(ST.CEILING_DBV, output=w["out"])
+            self.idle = self.qa.live(block=8192, tone_hz=float(g["freq"]), tone_dbv=float(g["level"]), channels=w["channels"], queue_blocks=1)
+        except (QA403Error, ValueError):
+            self.idle = None
+            self.qa.disarm()
+
+    # -- results, runs, overlays, the view --------------------------------------------------------------------------------
+    def _reanalyse(self, m: str) -> None:
+        rid = self.current[m]
+        if not rid:
+            self._results[m] = None
+            return
+        try:
+            raw = self.session.raw(rid)
+            self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, rid))
+        except Exception as e:
+            self._results[m] = None
+            self.error = f"Couldn't analyse {rid} again: {e}"
+
+    def _analysis_settings(self, m: str, rid: str) -> dict:
+        """The run's own acquisition settings with the current analysis and display settings applied."""
+        snap = copy.deepcopy(self.session.run_record(rid)["settings"])
+        for k, f in ST.SCHEMA[m].items():
+            if f.kind in ("analysis", "view"):
+                snap[m][k] = self.settings[m][k]
+        snap["limits"] = copy.deepcopy(self.settings["limits"])
+        snap["session"] = copy.deepcopy(self.settings["session"])
+        return snap
+
+    def results(self, m: str) -> dict:
+        with self.lock:
+            if m not in ST.MEASUREMENTS:
+                raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
+            rid = self.current[m]
+            if rid and self._results[m] is None:
+                self._reanalyse(m)
+            res = self._results[m]
+            if res is None:
+                return {"measurement": m, "runId": None, "results": None, "verdict": None}
+            return {"measurement": m, "runId": rid, "results": res, "verdict": E.verdict(m, res, self.settings["limits"]),
+                    "changes": self.all_changes()[m]}
+
+    def runs(self) -> List[dict]:
+        with self.lock:
+            return list(self.session.runs)
+
+    def run_record(self, rid: str) -> dict:
+        with self.lock:
+            try:
+                return self.session.run_record(rid)
+            except KeyError:
+                raise ApiError(404, "no_such_run", f"No run {rid} in this session.")
+
+    def open_run(self, rid: str) -> dict:
+        with self.lock:
+            rec = self.run_record(rid)
+            m = rec["meas"]
+            self.current[m] = rid
+            self._results[m] = None
+            self._reanalyse(m)
+            self.view["page"] = m
+            self._bump()
+            return self.results(m)
+
+    def delete_run(self, rid: str) -> dict:
+        with self.lock:
+            try:
+                rec = self.session.run_record(rid)
+                self.session.delete_run(rid)
+            except KeyError:
+                raise ApiError(404, "no_such_run", f"No run {rid} in this session.")
+            m = rec["meas"]
+            if self.current[m] == rid:
+                left = [r["id"] for r in self.session.runs if r["meas"] == m]
+                self.current[m] = left[-1] if left else None
+                self._results[m] = None
+            for k in self.overlays:
+                self.overlays[k] = [x for x in self.overlays[k] if x != rid]
+            self._bump()
+            return {"deleted": rid}
+
+    def set_overlays(self, m: str, run_ids: List[str]) -> dict:
+        with self.lock:
+            if m not in ST.MEASUREMENTS:
+                raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
+            for rid in run_ids:
+                if self.run_record(rid)["meas"] != m:
+                    raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
+            self.overlays[m] = list(dict.fromkeys(run_ids))[:4]
+            self._bump()
+            return {"measurement": m, "overlays": self.overlays[m]}
+
+    def set_view(self, view: dict) -> dict:
+        with self.lock:
+            page = view.get("page", self.view["page"])
+            mode = view.get("mode", self.view["mode"])
+            if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal"):
+                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, session, analyzer or signal")
+            if mode not in ("bench", "sequence"):
+                raise ApiError(400, "bad_mode", "mode is bench or sequence")
+            if mode != self.view["mode"] and self.live is not None:
+                self._stop_live_and_idle()
+            self.view = {"page": page, "mode": mode}
+            self._bump()
+            return dict(self.view)
+
+    # -- sessions -----------------------------------------------------------------------------------------------------------
+    def sessions(self) -> List[dict]:
+        return self.store.list_sessions()
+
+    def new_session(self, fields: Optional[dict] = None) -> dict:
+        with self.lock:
+            self._need_idle_analyzer("start a new session")
+            self._stop_live_and_idle()
+            patch = {"session": dict(ST.defaults()["session"], **(fields or {}))}
+            try:
+                self.settings = ST.validate_patch(self.settings, patch)
+            except ST.SettingsError as e:
+                raise ApiError(400, "invalid_setting", str(e))
+            self.session = self.store.new_session(self.settings["session"], self.settings)
+            self.current = {m: None for m in ST.MEASUREMENTS}
+            self._results = {m: None for m in ST.MEASUREMENTS}
+            self.overlays = {m: [] for m in ST.MEASUREMENTS}
+            self.hookup = None
+            self._bump()
+            return self.session_info()
+
+    def open_session(self, sid: str) -> dict:
+        with self.lock:
+            self._need_idle_analyzer("open another session")
+            self._stop_live_and_idle()
+            try:
+                sess = self.store.open_session(sid)
+            except KeyError:
+                raise ApiError(404, "no_such_session", f"No session {sid}.")
+            self.session = sess
+            a = self.settings["analyzer"]
+            self.settings = self._merge_defaults(sess.data.get("settings") or {})
+            self.settings["analyzer"]["demo"] = a["demo"]
+            self.current = {m: None for m in ST.MEASUREMENTS}
+            for r in sess.runs:
+                self.current[r["meas"]] = r["id"]
+            self._results = {m: None for m in ST.MEASUREMENTS}
+            self.overlays = {m: [] for m in ST.MEASUREMENTS}
+            self.hookup = None
+            self._bump()
+            return self.session_info()
+
+    def session_info(self) -> dict:
+        return {"id": self.session.id, "path": str(self.session.path), "created": self.session.data.get("created"),
+                "fields": dict(self.settings["session"]), "runs": len(self.session.runs)}
+
+    def log(self, after: int = 0) -> List[dict]:
+        with self.lock:
+            return [e for e in self.session.data["log"] if e["n"] > after]
+
+    # -- the whole state ------------------------------------------------------------------------------------------------------
+    def state(self) -> dict:
+        with self.lock:
+            return {"rev": self.rev, "app": {"version": APP_VERSION, "dataDir": str(self.store.root)},
+                    "analyzer": self.status(), "session": self.session_info(), "settings": copy.deepcopy(self.settings),
+                    "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),
+                    "view": dict(self.view), "job": self.job.public() if self.job else None,
+                    "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
+                    "runs": list(self.session.runs[-60:]), "error": self.error}
+
+    def shutdown(self) -> None:
+        with self.lock:
+            if self.job is not None and self.job.state == "running":
+                self.job.cancel.set()
+        if self.job is not None and self.job.thread is not None:
+            self.job.thread.join(timeout=10)
+        with self.lock:
+            self._stop_live_and_idle()
+            self._close_qa()

@@ -1,0 +1,137 @@
+import json
+import time
+import urllib.request
+
+import pytest
+
+from app import settings as ST
+from app.client import Client, ClientError
+from app.controller import Controller
+from app.server import AppServer
+from app.store import Store
+
+
+@pytest.fixture
+def app(tmp_path):
+    ctl = Controller(Store(tmp_path / "data"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    c.set(analyzer={"settle": 0.1}, thd={"fft": 16384, "level": -6.0}, fr={"len": 65536, "level": -6.0},
+          noise={"fft": 8192}, tvf={"pts": "1", "fft": 8192, "settle": None}, tvl={"from": -30, "to": -10, "step": 10, "fft": 8192})
+    yield c, ctl, srv, tmp_path
+    ctl.shutdown()
+    srv.stop()
+
+
+def raw_get(url, headers):
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def test_auth_host_and_origin_are_checked(app):
+    c, ctl, srv, tmp = app
+    info = json.loads((tmp / "api.json").read_text())
+    assert info["url"] == srv.url and (tmp / "api.json").stat().st_mode & 0o077 == 0
+    st, body = raw_get(srv.url + "/api/v1/status", {})
+    assert st == 401 and json.loads(body)["error"]["code"] == "unauthorised"
+    st, _ = raw_get(srv.url + "/api/v1/status", {"Authorization": "Bearer " + c.token, "Origin": "http://evil.example"})
+    assert st == 403
+    st, _ = raw_get(srv.url + "/api/v1/status", {"Authorization": "Bearer " + c.token, "Host": "evil.example"})
+    assert st == 403
+    st, html = raw_get(srv.url + "/", {})
+    assert st == 200 and c.token.encode() in html                       # the window's page carries the token
+    with pytest.raises(ClientError) as e:
+        c.request("GET", "/api/v1/nope")
+    assert e.value.status == 404
+    idx = c.index()
+    assert idx["api"] == "v1" and len(idx["endpoints"]) >= 40
+
+
+def test_the_whole_workflow_through_the_api(app):
+    c, ctl, srv, tmp = app
+    st = c.connect(demo=True)
+    assert st["connected"] and st["demo"]
+    sch = c.schema()
+    assert sch["groups"]["thd"]["win"]["kind"] == "analysis" and sch["ceilingDbv"] == 0.0
+    with pytest.raises(ClientError) as e:
+        c.run("thd")
+    assert e.value.code == "hookup_not_confirmed" and e.value.status == 409
+    h = c.confirm_hookup(by="test: simulated balanced loopback")
+    assert h["confirmed"] and h["confirmedBy"].startswith("test")
+    j = c.run("thd", wait=True)
+    assert j["state"] == "done" and j["results"][0]["verdict"]["metric"] == "THD+N"
+    r = c.results("thd")
+    assert r["results"]["channels"]["R"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
+    out = c.set(thd={"win": "Blackman-Harris"})
+    assert [x["key"] for x in out["changes"]["thd"]["applied"]] == ["win"]
+    assert c.results("thd")["results"]["window"] == "Blackman-Harris"
+    png = c.plot("thd", out=str(tmp / "spectrum.png"))
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and (tmp / "spectrum.png").stat().st_size > 10000
+    assert c.plot(run=j["runIds"][0], view="waveform", theme="dark")[:4] == b"\x89PNG"
+    with pytest.raises(ClientError):
+        c.plot("thd", view="phase")                                      # not a view of this measurement
+    seq = c.sequence(["noise", "fr", "tvf", "tvl"], wait=True)
+    assert seq["state"] == "done" and len(seq["runIds"]) == 4
+    for m, view in (("fr", "phase"), ("tvf", "phase"), ("tvl", "output"), ("noise", "spectrum")):
+        assert c.plot(m, view=view)[:4] == b"\x89PNG"
+    rep = c.report("both")
+    names = sorted(p.split("/")[-1] for p in rep["files"])
+    assert "report.pdf" in names and len(names) == 6
+    pdf = c.request("GET", "/api/v1/files", query={"path": [p for p in rep["files"] if p.endswith(".pdf")][0]}, raw=True)
+    assert pdf[:4] == b"%PDF"
+    with pytest.raises(ClientError):
+        c.request("GET", "/api/v1/files", query={"path": "/etc/passwd"}, raw=True)
+    assert [e["kind"] for e in c.log()][-1] == "report"
+
+
+def test_live_and_state_following(app):
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+    c.confirm_hookup(by="test")
+    s0 = c.state()
+    c.live_start("thd")
+    s1 = c.state(after=s0["rev"], timeout=10)
+    assert s1["rev"] > s0["rev"] and s1["live"]["measurement"] == "thd"
+    got = None
+    for _ in range(200):
+        got = c.live_latest(0)
+        if got:
+            break
+        time.sleep(0.02)
+    assert got and got["live"]["seq"] >= 1 and got["verdict"] is not None
+    assert c.live_keep()["id"].startswith("r")
+    c.live_stop()
+    assert c.status()["armed"] is False
+    c.view(page="noise", mode="sequence")
+    assert c.view() == {"page": "noise", "mode": "sequence"}
+    with pytest.raises(ClientError) as e:
+        c.set(thd={"level": 5})
+    assert e.value.code == "invalid_setting" and e.value.body.get("key") == "level"
+
+
+def test_the_command_line(app, capsys, monkeypatch):
+    c, ctl, srv, tmp = app
+    from app import client as C
+    monkeypatch.setattr(C.Client.__init__, "__defaults__", (None, None, tmp / "api.json", 30.0))
+
+    def cli(*args):
+        capsys.readouterr()
+        code = C.main(list(args))
+        return code, json.loads(capsys.readouterr().out)
+
+    code, out = cli("connect", "--demo")
+    assert code == 0 and out["connected"]
+    code, out = cli("set", "thd.freq=2000", 'thd.win="Flat top"')
+    assert code == 0 and out["settings"]["thd"]["freq"] == 2000 and out["settings"]["thd"]["win"] == "Flat top"
+    code, out = cli("run", "thd")
+    assert code == 1 and out["error"]["code"] == "hookup_not_confirmed"
+    code, out = cli("confirm", "--by", "test")
+    assert code == 0 and out["confirmed"]
+    code, out = cli("run", "thd", "--wait")
+    assert code == 0 and out["state"] == "done"
+    code, out = cli("plot", "thd", "--out", str(tmp / "p.png"))
+    assert code == 0 and (tmp / "p.png").read_bytes()[:4] == b"\x89PNG"
