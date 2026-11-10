@@ -104,3 +104,45 @@ def test_frequency_response_removes_a_fractional_delay():
     fr = M.frequency_response(block, response, FS)
     assert fr.delay_frames == pytest.approx(46.3, abs=0.01)
     assert np.allclose(fr.phase_deg[fr.f < 18000], 0.0, atol=0.5)
+
+
+@pytest.mark.parametrize("win", ["rect", "bartlett", "hamming", "hann", "blackmanharris", "flattop"])
+def test_every_window_reads_a_bin_centred_tone_and_its_harmonics(win):
+    n = 65536
+    f = centred(1000, n)
+    x = sine(f, -3.0, n) + sine(2 * f, -83, n, 1.1)
+    r = M.analyse_tone(x, FS, f, window_name=win)
+    assert r.level_dbv == pytest.approx(-3.0, abs=0.01)
+    assert dict(r.harmonics_dbc)[2] == pytest.approx(-80, abs=0.1)
+
+
+def test_c_weighting_reference_values():
+    g = 10 * np.log10(M.c_weighting(np.array([31.5, 100.0, 1000.0, 10000.0])))
+    assert g[0] == pytest.approx(-3.0, abs=0.1)
+    assert g[1] == pytest.approx(-0.3, abs=0.1)
+    assert g[2] == pytest.approx(0.0, abs=0.05)
+    assert g[3] == pytest.approx(-4.4, abs=0.1)
+
+
+def test_harmonics_can_stop_at_a_given_order():
+    n = 65536
+    f = centred(1000, n)
+    x = sine(f, 0.0, n) + sine(3 * f, -80, n, 0.4) + sine(7 * f, -80, n, 0.9)
+    assert M.analyse_tone(x, FS, f).thd_db == pytest.approx(-80 + 10 * np.log10(2), abs=0.05)
+    assert M.analyse_tone(x, FS, f, max_harmonic=5).thd_db == pytest.approx(-80, abs=0.05)
+
+
+def test_synchronous_averaging_lowers_the_noise_and_power_averaging_does_not():
+    n, k = 16384, 16
+    f = centred(1000, n)
+    rng = np.random.default_rng(3)
+    tone = sine(f, -20.0, n * k)                              # bin-centred: every block holds whole cycles
+    x = tone + rng.normal(0, 10 ** (-90 / 20), n * k)
+    blocks = x.reshape(k, n)
+    one = M.analyse_tone_spectrum(M.spectrum(blocks[0], FS), f)
+    pw = M.analyse_tone_spectrum(M.average_spectra(blocks, FS, mode="power"), f)
+    sy = M.analyse_tone_spectrum(M.average_spectra(blocks, FS, mode="sync"), f)
+    assert pw.level_dbv == pytest.approx(one.level_dbv, abs=0.05)
+    assert pw.snr_db == pytest.approx(one.snr_db, abs=0.5)
+    assert sy.snr_db == pytest.approx(one.snr_db + 10 * np.log10(k), abs=0.6)
+    assert sy.level_dbv == pytest.approx(-20.0, abs=0.05)

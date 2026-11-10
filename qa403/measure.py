@@ -6,12 +6,13 @@ application's THD to 0.1 dB (tube-bench captures/2026-11-09_qa403_usb_trial/summ
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 
 # Half-width, in bins, of a bin-centred tone's main lobe per window; harmonics and the fundamental are summed over it.
-_LOBE = {"hann": 2, "flattop": 5, "rect": 1}
+_LOBE = {"rect": 1, "bartlett": 2, "hamming": 2, "hann": 2, "blackmanharris": 4, "flattop": 5}
+WINDOWS = tuple(_LOBE)                       # the first five are QuantAsylum's list; Blackman-Harris is ours
 
 
 def window(name: str, n: int) -> np.ndarray:
@@ -24,7 +25,13 @@ def window(name: str, n: int) -> np.ndarray:
         return a[0] - a[1] * np.cos(k) + a[2] * np.cos(2 * k) - a[3] * np.cos(3 * k) + a[4] * np.cos(4 * k)
     if name == "rect":
         return np.ones(n)
-    raise ValueError(f"window {name!r}: choose hann, flattop or rect")
+    if name == "bartlett":
+        return 1 - np.abs(2 * np.arange(n) / n - 1)
+    if name == "hamming":
+        return 0.54 - 0.46 * np.cos(k)
+    if name == "blackmanharris":
+        return 0.35875 - 0.48829 * np.cos(k) + 0.14128 * np.cos(2 * k) - 0.01168 * np.cos(3 * k)
+    raise ValueError(f"window {name!r}: choose one of {WINDOWS}")
 
 
 @dataclass
@@ -61,6 +68,43 @@ def band_power(s: Spectrum, lo: float = 20.0, hi: float = 20000.0) -> float:
     return float(s.pwr[m].sum())
 
 
+def c_weighting(f: np.ndarray) -> np.ndarray:
+    """IEC 61672 C-weighting as a power gain (0 dB at 1 kHz): nearly flat from 31.5 Hz to 8 kHz, so unlike A it keeps
+    hum in the reading."""
+    f2 = np.asarray(f, dtype=float) ** 2
+    rc = (12194.0 ** 2 * f2) / ((f2 + 20.6 ** 2) * (f2 + 12194.0 ** 2))
+    return (rc * 10 ** (0.06 / 20)) ** 2
+
+
+def weighting_gain(name: str, f: np.ndarray) -> np.ndarray:
+    if name == "none":
+        return np.ones_like(np.asarray(f, dtype=float))
+    if name == "A":
+        return a_weighting(f)
+    if name == "C":
+        return c_weighting(f)
+    raise ValueError(f"weighting {name!r}: choose none, A or C")
+
+
+def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "power") -> Spectrum:
+    """One spectrum from several equal blocks. "power" averages the bins' power: the noise floor keeps its level but
+    the grass gets steadier, about sqrt(n) less scatter. "sync" averages the blocks in time first: anything repeating
+    with the block (the analyzer's own tone and its harmonics, bin-centred) stays and random noise falls by 10*log10(n)
+    dB, which can lift harmonics out of the noise. Sync needs the stimulus locked to the blocks, as the analyzer's own
+    generator is."""
+    blocks = [np.asarray(b, dtype=float) for b in blocks]
+    if not blocks or any(len(b) != len(blocks[0]) for b in blocks):
+        raise ValueError("average_spectra needs one or more blocks of equal length")
+    if mode == "sync":
+        return spectrum(np.mean(blocks, axis=0), fs, window_name)
+    if mode != "power":
+        raise ValueError(f"mode {mode!r}: choose power or sync")
+    specs = [spectrum(b, fs, window_name) for b in blocks]
+    pwr = np.mean([sp.pwr for sp in specs], axis=0)
+    amp = np.sqrt(np.mean([sp.amp ** 2 for sp in specs], axis=0))
+    return Spectrum(specs[0].f, amp, pwr, fs, window_name)
+
+
 def a_weighting(f: np.ndarray) -> np.ndarray:
     """IEC 61672 A-weighting as a power gain (0 dB at 1 kHz)."""
     f2 = np.asarray(f, dtype=float) ** 2
@@ -89,16 +133,21 @@ class ToneResult:
 
 
 def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float = 20000.0,
-                 window_name: str = "hann", weighting: str = "none") -> ToneResult:
-    """THD: harmonics 2, 3 ... up to `hi`, each summed over its main lobe, against the fundamental. THD+N: everything
-    in the band outside +/-10 Hz (or the main lobe, if wider) of the fundamental. SNR: the same with the harmonics
-    left out. `lo` and `hi` are the band filters (for example 22 Hz and 22 kHz); weighting "A" weights everything,
-    fundamental included, by the A curve before the sums (the usual way to quote an A-weighted THD+N)."""
-    s = spectrum(x, fs, window_name)
-    if weighting == "A":
-        s = Spectrum(s.f, s.amp * np.sqrt(a_weighting(s.f)), s.pwr * a_weighting(s.f), s.fs, s.window)
-    elif weighting != "none":
-        raise ValueError(f"weighting {weighting!r}: choose none or A")
+                 window_name: str = "hann", weighting: str = "none", max_harmonic: Optional[int] = None) -> ToneResult:
+    """THD: harmonics 2, 3 ... up to `hi` (or `max_harmonic`, if lower), each summed over its main lobe, against the
+    fundamental. THD+N: everything in the band outside +/-10 Hz (or the main lobe, if wider) of the fundamental. SNR:
+    the same with the harmonics left out. `lo` and `hi` are the band filters (for example 22 Hz and 22 kHz); weighting
+    "A" or "C" weights everything, fundamental included, before the sums (the usual way to quote a weighted THD+N)."""
+    return analyse_tone_spectrum(spectrum(x, fs, window_name), f0, lo, hi, weighting, max_harmonic)
+
+
+def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 20000.0, weighting: str = "none",
+                          max_harmonic: Optional[int] = None) -> ToneResult:
+    """analyse_tone on a spectrum already taken, for example an averaged one (average_spectra)."""
+    window_name = s.window
+    if weighting != "none":
+        g = weighting_gain(weighting, s.f)
+        s = Spectrum(s.f, s.amp * np.sqrt(g), s.pwr * g, s.fs, s.window)
     lobe = _LOBE[window_name]
     band = (s.f >= lo) & (s.f <= hi)
     total = float(s.pwr[band].sum())
@@ -110,7 +159,8 @@ def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float 
         return float(s.pwr[max(k - lobe, 1):k + lobe + 1].sum())
 
     p1 = lobe_power(k0)
-    orders = range(2, int(hi / (k0 * s.bin_hz)) + 1)
+    top = int(hi / (k0 * s.bin_hz))
+    orders = range(2, (min(top, max_harmonic) if max_harmonic else top) + 1)
     harmonics = [(h, lobe_power(h * k0)) for h in orders]
     ph = sum(p for _, p in harmonics)
     half = max(10.0, (lobe + 1) * s.bin_hz)
