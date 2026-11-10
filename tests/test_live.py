@@ -243,3 +243,18 @@ def test_a_fade_out_is_kept_when_the_channels_go_off_inside_the_same_chunk():
     a = np.sqrt(2) * 10 ** (-6 / 20)
     assert np.max(np.abs(left[:240])) > 0.5 * a and np.max(np.abs(right[:240])) > 0.5 * a
     assert np.all(left[g.ramp_len:] == 0) and g.silent
+
+
+def test_the_simulated_analyzer_can_run_in_real_time_for_demo_mode():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=True)
+    qa = QA403(fake, settle_s=0.0)
+    qa.connect()
+    with qa.live(block=8192) as live:
+        t0 = time.monotonic()
+        a = live.next_block()
+        b = live.next_block()
+        c = live.next_block()
+        took = c.at - a.at
+    assert [a.index, b.index, c.index] == [0, 1, 2]
+    assert took == pytest.approx(2 * 8192 / 48000, rel=0.25)       # two blocks' worth of real time, not instantly
+    assert live.stats.dropped == 0

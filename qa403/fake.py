@@ -22,7 +22,7 @@ class FakeAnalyzer(Transport):
     def __init__(self, *, adc_db: float = 9.6, dac_db: float = -1.2, latency: int = 46,  # wiring: {"IN L": "OUT L"}
                                                                                       # unbalanced, "OUT L±" balanced
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
-                 noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False):
+                 noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -30,6 +30,7 @@ class FakeAnalyzer(Transport):
         self.wiring = wiring if wiring is not None else {"IN L": "OUT L", "IN R": None}
         self.a2, self.a3 = distortion       # y = x + a2*x^2 + a3*x^3, in volts, on the way into the inputs
         self.noise = noise
+        self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
         self.rng = np.random.default_rng(seed)
         self.present, self.busy = present, busy
         self.registers: Dict[int, int] = {}
@@ -101,7 +102,14 @@ class FakeAnalyzer(Transport):
         if self.unplug_after_streams is not None and self.streams > self.unplug_after_streams:
             self.is_open = False
             raise Unplugged("The analyzer was unplugged during an acquisition (simulated).")
-        return self._process(out, {}, time.monotonic(), 0)
+        started = time.monotonic()
+        data = self._process(out, {}, started, 0)
+        if self.realtime:
+            fs = P.SAMPLE_RATES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+            wait = started + len(out) / P.FRAME_BYTES / fs - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+        return data
 
     def _process(self, out: bytes, delay: Dict[str, np.ndarray], started: float, frames_before: int) -> bytes:
         """Outputs -> inputs for one buffer. `delay` holds the last `latency` volts at each input from the previous
@@ -177,6 +185,12 @@ class _FakeStream(Stream):
             raise Unplugged("The analyzer was unplugged during a live acquisition (simulated).")
         if f.keep_stream_out:
             f.stream_out.append(chunk)
+        if f.realtime and self.frames >= self.depth * P.CHUNK_FRAMES:
+            # Real time: the queue holds `depth` chunks; each further one waits for a chunk's worth of playing.
+            fs = P.SAMPLE_RATES[f.registers.get(P.REG_SAMPLE_RATE, 0)]
+            wait = self.started + (self.frames - self.depth * P.CHUNK_FRAMES) / fs - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
         self.inputs.append(f._process(chunk, self.delay, self.started, self.frames))
         self.frames += P.CHUNK_FRAMES
         self.stats.chunks += 1
