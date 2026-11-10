@@ -385,6 +385,34 @@
     return M;
   }
 
+  // Crosstalk against frequency: L→R and R→L, and the floor under each, dotted
+  function xtalkModel(res) {
+    const D = res.directions;
+    const lines = [['LR', '--trace-l', 'L→R'], ['RL', '--trace-r', 'R→L']];
+    let flo = Infinity, fhi = 0;
+    const vals = [];
+    lines.forEach(([d]) => { const f = D[d].f; if (f.length) { flo = Math.min(flo, f[0]); fhi = Math.max(fhi, f[f.length - 1]); } D[d].db.concat(D[d].floor).forEach((v) => { if (ok(v)) vals.push(v); }); });
+    if (!isFinite(flo)) { flo = 20; fhi = 20000; }
+    const M = { kind: 'xtalk', x: logAxis(flo / 1.15, fhi * 1.15), y: fitAxis(vals, 20), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
+    lines.forEach(([d, color]) => {
+      M.series.push({ type: 'line', pts: D[d].f.map((f, i) => [f, D[d].floor[i]]), color, width: 1, dash: [2, 3] });
+      M.series.push({ type: 'line', pts: D[d].f.map((f, i) => [f, D[d].db[i]]), color, width: 1.9, dots: true });
+    });
+    M.cursor = (t) => {
+      const fx = M.x.inv(t), f = D.LR.f;
+      if (!f.length) return null;
+      let i = 0;
+      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
+      const parts = [{ t: QA.hz(f[i]), head: true }];
+      lines.forEach(([d, color, lbl]) => parts.push({ t: lbl + ' ' + (ok(D[d].db[i]) ? m(D[d].db[i], 1) + ' dB' : 'under ' + m(D[d].floor[i], 0)), color }));
+      return { x: f[i], parts };
+    };
+    M.title = 'Crosstalk against frequency';
+    M.hint = 'dB, the listening channel against the driven one · log frequency';
+    M.chip = 'Solid: crosstalk (blue L→R, orange R→L) · dotted: the floor under it';
+    return M;
+  }
+
   // IMD against level: the IMD (solid) and d2, d3 (dashed, dotted) per channel, against the level or the output.
   function imdSweepModel(res) {
     const rows = res.steps || [], d = res.drive, okey = d ? (d.unit === 'W' ? 'watts' : 'volts') : null;
@@ -468,6 +496,7 @@
     if (page === 'fr') return frModel(res, S, ovs, page);
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
+    if (page === 'xtalk') return xtalkModel(res);
     if (page === 'imd') return res.mode === 'Sweep' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return steppedModel(page, res, S, ovs);
   }
@@ -686,7 +715,7 @@
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay']);
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
-    else if (page === 'imd') views = '';
+    else if (page === 'imd' || page === 'xtalk') views = '';
     else {
       const opts = page === 'tvf' ? ['THD+N', 'Level', 'Gain', 'Phase', 'SNR', 'Harmonics'] : ['THD+N', 'Output level', 'Gain'];
       views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(o === 'THD+N' ? 'THD+N and THD' : o)}</option>`).join('')}</select>`;

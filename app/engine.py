@@ -1121,8 +1121,10 @@ ANALYSE = {"thd": analyse_thd, "noise": analyse_noise, "fr": analyse_fr, "tvf": 
 from . import zout as _zout  # noqa: E402  (they build on the helpers above)
 from . import wave as _wave  # noqa: E402
 from . import imd as _imd  # noqa: E402
+from . import xtalk as _xtalk  # noqa: E402
 ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
 ACQUIRE["imd"], ANALYSE["imd"] = _imd.acquire, _imd.analyse
+ACQUIRE["xtalk"], ANALYSE["xtalk"] = _xtalk.acquire, _xtalk.analyse
 ACQUIRE["wave"], ANALYSE["wave"] = _wave.acquire, _wave.analyse
 
 
@@ -1175,6 +1177,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v = r.get("overshootPct") if results.get("shape") == "Square" else None
         elif meas == "imd":
             v = r.get("imd") if results.get("mode") == "Single" else r.get("worst")
+        elif meas == "xtalk":
+            v = r.get("worst")
         else:
             v = r.get("worstTopThdn")
         if v is not None:
@@ -1182,7 +1186,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     if not vals:
         return None
     metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from 1 kHz", "tvf": "Worst THD+N", "wave": "Overshoot",
-              "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD",
+              "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk",
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
     passes = {c: v <= lim for c, v in vals.items()}
     return {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}

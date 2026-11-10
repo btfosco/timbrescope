@@ -95,7 +95,7 @@
   }
 
   async function pages() {
-    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'zout', 'wave', 'imd']) {
+    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'wave', 'imd']) {
       await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
     }
   }
@@ -264,6 +264,15 @@
       await click('[data-set="thd.drive"][data-v="Generator"]');
       await until('back to the generator', () => QA.settings().thd.drive === 'Generator');
       return r.results.summary + ' · ' + M.xUnit + ' · generator ' + d.generatorDbv.toFixed(2) + ' dBV for ' + d.text;
+    });
+    await step('crosstalk sweep: each channel alone', async () => {
+      await nav('xtalk');
+      await choose('select[data-set="xtalk.pts"]', '1');
+      await choose('select[data-set="xtalk.fft"]', 8192);
+      await until('settings', () => QA.settings().xtalk.pts === '1' && QA.settings().xtalk.fft === 8192);
+      const r = await runOnce('xtalk', 90000);
+      await until('the crosstalk graph', () => QA.graph.model() && QA.graph.model().kind === 'xtalk');
+      return r.results.summary;
     });
     await step('intermodulation: SMPTE at one level, CCIF against level', async () => {
       await nav('imd');

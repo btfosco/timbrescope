@@ -158,6 +158,21 @@
           res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
       ];
     },
+    xtalk(res, S, v) {
+      const D = res ? res.directions : null;
+      const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? ['under', '', x.floor !== null && x.floor !== undefined ? m(x.floor, 0) + ' dB' : ''] : [m(x.db, 1), 'dB', '']);
+      const rowsAt = (key) => [['L→R', 'LR'], ['R→L', 'RL']].map(([lbl, d]) => { const p = D ? val(D[d][key]) : [DASH, '', '']; return row(lbl, p[0], p[1], p[2]); });
+      const worstRows = [['L→R', 'LR', 'L'], ['R→L', 'RL', 'R']].map(([lbl, d, c]) => {
+        const w = D && D[d].worst;
+        return row(lbl, D ? (w ? m(w.db, 1) : 'under') : DASH, D && w ? 'dB' : '', D ? (w ? 'at ' + QA.hzShort(w.hz) : 'floor ' + m(D[d].floorBest, 0) + ' dB') : '', failOf(v, c));
+      });
+      return [
+        tile('Worst', 'xtalk', worstRows, res ? 'The most of one channel in the other' : 'Run to measure', { verdict: v }),
+        tile('At 1 kHz', 'xtalk', rowsAt('at1k')),
+        tile('At 10 kHz', 'xtalk', rowsAt('at10k')),
+        tile('At 20 kHz', 'xtalk', rowsAt('at20k'), res ? 'Capacitance between the channels makes it rise 6 dB an octave' : ''),
+      ];
+    },
     imd(res, S, v) {
       const C = res ? res.channels : null, pl = played(res), sweep = res ? res.mode === 'Sweep' : S.mode === 'Sweep';
       const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {

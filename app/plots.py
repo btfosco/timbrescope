@@ -18,7 +18,7 @@ THEMES = {
 }
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": ("gain", "phase", "gd"),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
-         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",)}
+         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",)}
 
 
 def default_view(m: str, settings: dict) -> str:
@@ -28,8 +28,8 @@ def default_view(m: str, settings: dict) -> str:
         return {"Gain": "gain", "Phase": "phase", "Group delay": "gd"}[settings["fr"]["view"]]
     if m == "tvf":
         return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics"}[settings["tvf"]["show"]]
-    if m == "imd":
-        return "imd"
+    if m in ("imd", "xtalk"):
+        return m
     if m == "wave":
         return {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"}[settings["wave"]["view"]]
     if m == "zout":
@@ -149,6 +149,16 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)"}[view]
+    elif m == "xtalk":
+        D = results["directions"]
+        for d, c, lbl in (("LR", "L", "L→R"), ("RL", "R", "R→L")):
+            f = D[d]["f"]
+            ax.plot(f, [np.nan if v is None else v for v in D[d]["db"]], color=t[c], marker="o", markersize=3, linewidth=1.3, label=lbl)
+            ax.plot(f, [np.nan if v is None else v for v in D[d]["floor"]], color=t[c], linestyle="dotted", linewidth=0.8)
+        f = D["LR"]["f"] or [20, 20000]
+        _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
+        ax.set_ylabel("dB")
+        title = "Crosstalk against frequency (dotted: the floor)"
     elif m == "imd" and results.get("mode") == "Single" and (results.get("graph") or {}).get("spectrum"):
         sp = results["graph"]["spectrum"]
         n = sp["cols"]

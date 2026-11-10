@@ -360,6 +360,13 @@ period at 4096 points and each edge at full resolution, the stimulus there scale
 is a twentieth of the rate (a square needs its 9th harmonic). The levels are peak to peak: 2.83 V at most (the 0 dBV
 ceiling is a peak). On the loopback the analyzer's own 0.31 Hz corner tilts a 50 Hz square by 1.9 %.
 
+**Crosstalk sweep (`xtalk`)**: stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
+first on the left output alone, then on the right. `directions {LR, RL}`, each `{f, db, floor, driven, at1k, at10k,
+at20k, worst, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
+less the local noise), `null` within 6 dB of its floor (the `floor`, in dB against the driven tone); `at…` are read
+between the tones either side (log frequency) as `{hz, db, floor}`; `worst {hz, db}`. Per channel `worst` (L: L→R, R:
+R→L) for the verdict against `limits.xtalk`.
+
 **Intermodulation (`imd`)**: `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 one tone). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:

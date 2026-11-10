@@ -268,7 +268,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--by", required=True, help="who confirmed it, and how")
     sub.add_parser("revoke")
     p = sub.add_parser("run", help="run a measurement")
-    p.add_argument("measurement", choices=["thd", "fr", "noise", "tvf", "tvl", "zout", "wave", "imd"])
+    p.add_argument("measurement", choices=["thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd"])
     p.add_argument("--wait", action="store_true")
     p = sub.add_parser("sequence", help="run a sequence")
     p.add_argument("measurements", nargs="*")

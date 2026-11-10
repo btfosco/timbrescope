@@ -26,14 +26,14 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
 WEIGHTS = ("None", "A", "C")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "zout", "wave", "imd")
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "wave", "imd")   # zout pauses for a load swap: it runs on its own
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd")
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd")   # zout pauses for a load swap: on its own
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
-DRIVEN = ("thd", "fr", "tvf", "tvl", "zout", "imd")      # the measurements whose level can be set at the device's output
+DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
-          "wave": "Square & triangle", "imd": "Intermodulation"}
+          "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep"}
 
 
 class SettingsError(ValueError):
@@ -235,6 +235,16 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain"), "st_show"),
     },
+    "xtalk": {
+        "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
+        "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
+        "pts": E("run", "ISO", "Points", ("ISO3", "ISO", "1", "3", "6"), "points"),
+        "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
+        **drive_fields(),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
+        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
+    },
     "zout": {
         "load2": N("run", 4.0, "Second load", 0.0, 1e6, "Ω", "zout_loads"),
         "openOk": B("run", False, "Allow a pass with no load", "zout_open"),
@@ -294,8 +304,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "tvl": N("view", -85.0, "THD+N at most, -20 to 0 dBV", -200.0, 0.0, "dB", "limits"),
         "wave": N("view", 10.0, "Square overshoot at most", 0.0, 100.0, "%", "limits"),
         "imd": N("view", -50.0, "IMD at most", -200.0, 0.0, "dB", "limits"),
+        "xtalk": N("view", -60.0, "Worst crosstalk at most", -200.0, 0.0, "dB", "limits"),
     },
-    "sequence": {m: B("view", m not in ("wave", "imd"), "Include " + TITLES[m], "seq") for m in SEQUENCED},
+    "sequence": {m: B("view", m not in ("wave", "imd", "xtalk"), "Include " + TITLES[m], "seq") for m in SEQUENCED},
 }
 
 # What a measurement's run depends on besides its own group.
@@ -308,6 +319,7 @@ SHARED_RUN_KEYS = {
     "zout": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "wave": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
     "imd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
+    "xtalk": [("path", "mode"), ("path", "out"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
 }
 
 
@@ -390,7 +402,7 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
             raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
         raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
-    for g in ("fr", "tvf", "zout"):
+    for g in ("fr", "tvf", "zout", "xtalk"):
         if not s[g]["start"] < s[g]["stop"]:
             raise SettingsError(g, "stop", "'To' must be above 'From'")
         if s[g]["stop"] >= nyq * 0.98:

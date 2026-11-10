@@ -78,6 +78,18 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
         both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
+    elif m == "xtalk":
+        D = r.get("directions") or {}
+
+        def x(d, key):
+            v = (D.get(d) or {}).get(key) or {}
+            if not v:
+                return "—"
+            return _fmt(v.get("db"), 1, "dB") if v.get("db") is not None else "under " + _fmt(v.get("floor"), 0, "dB")
+        for key, label in (("worst", "Worst"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
+            rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
+        rows.append(["  worst at", _fmt(((D.get("LR") or {}).get("worst") or {}).get("hz"), 0, "Hz"),
+                     _fmt(((D.get("RL") or {}).get("worst") or {}).get("hz"), 0, "Hz")])
     elif m == "imd":
         if r.get("mode") == "Sweep":
             both("Worst IMD", "worst", 1, "dB"); both("Best IMD", "best", 1, "dB")
@@ -152,6 +164,12 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),
                             x.get("thdn"), x.get("snr")]
                 w.writerow(row)
+        elif m == "xtalk":
+            D = r["directions"]
+            w.writerow(["frequency Hz", "L→R dB", "L→R floor dB", "R→L dB", "R→L floor dB"])
+            for i, fq in enumerate(D["LR"]["f"]):
+                w.writerow([fq, D["LR"]["db"][i], D["LR"]["floor"][i], D["RL"]["db"][i] if i < len(D["RL"]["db"]) else "",
+                            D["RL"]["floor"][i] if i < len(D["RL"]["floor"]) else ""])
         elif m == "imd":
             w.writerow(["step", "level at device dBV", "target at output dBV"] + [f"{c} {k}" for c in "LR" for k in
                        ("level dBV", "volts", "watts", "IMD dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV")])

@@ -24,7 +24,8 @@ class FakeAnalyzer(Transport):
                                                                                       # unbalanced, "OUT L±" balanced
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False,
-                 dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None):
+                 dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
+                 crosstalk_db_1k: Optional[float] = None):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -36,6 +37,9 @@ class FakeAnalyzer(Transport):
         self.dut_gain = 10 ** (dut_gain_db / 20)
         self.dut_clip_v = dut_clip_v
         self.dut_out = dut_out              # qa403.dut.OutputStage: its output impedance into a load (None: ideal)
+        # Capacitive crosstalk between the channels: each input also gets the other's signal, differentiated (rising
+        # 6 dB an octave), crosstalk_db_1k below it at 1 kHz. None: none.
+        self.crosstalk = None if crosstalk_db_1k is None else 10 ** (crosstalk_db_1k / 20)
         self.noise = noise
         self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
         self.rng = np.random.default_rng(seed)
@@ -145,14 +149,19 @@ class FakeAnalyzer(Transport):
         n = len(frac_l)
         adc_l, adc_r = self.cal.adc_db[in_range]
         result = []
-        for name, adc_db in (("IN L", adc_l), ("IN R", adc_r)):
+        def driven(name):
             src = self.wiring.get(name)
             if src is None:
-                v = np.zeros(n)
-            elif src.endswith("±"):               # "OUT L±": both legs into IN+ and IN-, which read twice one leg
-                v = 2 * outputs[src[:-1]]
-            else:
-                v = outputs[src].copy()
+                return np.zeros(n)
+            if src.endswith("±"):                 # "OUT L±": both legs into IN+ and IN-, which read twice one leg
+                return 2 * outputs[src[:-1]]
+            return outputs[src].copy()
+        for name, adc_db in (("IN L", adc_l), ("IN R", adc_r)):
+            src = self.wiring.get(name)
+            v = driven(name)
+            if self.crosstalk:
+                other = driven("IN R" if name == "IN L" else "IN L")
+                v = v + self.crosstalk * np.gradient(other) * fs / (2 * np.pi * 1000.0)
             v = v * self.dut_gain
             if self.dut_clip_v:
                 v = self.dut_clip_v * np.tanh(v / self.dut_clip_v)

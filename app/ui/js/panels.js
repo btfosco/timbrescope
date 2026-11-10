@@ -278,6 +278,22 @@
             { Impedance: '|Z| in ohms, log scale.', 'Damping factor': 'The nominal load over |Z|, log scale.', Phase: 'Z’s phase: positive is inductive, the output transformer’s leakage.', 'R and X': 'Resistance solid, reactance dashed.' }[Z.show])]),
       ];
     },
+    xtalk(c) {
+      const X = S.xtalk, d = QA.drive('xtalk');
+      const np = QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length;
+      const lv = X.level, lh = c.levelHint(lv), sig = d ? d.targetDbv : lv;
+      const rows = [R.inp('xtalk', 'start', 'From', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'To', 'Hz', 'fr_range'),
+        R.sel('xtalk', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones each way: the left output alone, then the right.'),
+        ...c.driveRows('xtalk')];
+      if (!d) rows.push(R.inp('xtalk', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
+      return [
+        panel('Sweep', 'xtalk', rows.concat([c.wiringRows()[0], R.txt('Channels', 'Each output alone, the other input listening', 'var(--text-2)', 'xtalk')]), ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
+        panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk'),
+          R.sel('xtalk', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft) + ' Larger reads further down: the floor falls 3 dB each doubling.')]),
+        panel('The channel listening', 'xtalk', [R.txt('Its input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk'),
+          R.txt('Both outputs', 'Loaded as in use', 'var(--text-2)', 'xtalk')]),
+      ];
+    },
     imd(c) {
       const I = S.imd, d = QA.drive('imd'), sweep = I.mode === 'Sweep';
       const plan = sweep ? QA.stepPoints(I, 'tvl', 'imd') : [];

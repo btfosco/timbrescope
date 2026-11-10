@@ -594,10 +594,12 @@
    ]
   },
   "xtalk": {
-   "title": "Crosstalk",
+   "title": "Crosstalk against frequency",
    "paras": [
-    "How much of one channel’s tone appears on the other while the other output is silent. With Crosstalk On and both channels playing, a run adds two short acquisitions, each output playing alone.",
-    "The QA403’s own is about −124 to −134 dB; tube gear, with shared power supplies and long layouts, shows far more. Live mode can’t measure it: both outputs play."
+    "How much of one channel leaks into the other. Each output plays alone, stepped through the band, while the other channel’s input listens; then the other way round. In dB: −60 dB is a thousandth of the voltage.",
+    "Capacitance between the channels’ wiring makes crosstalk rise 6 dB an octave, so a valve amplifier that reads −70 dB at 1 kHz may read −50 dB at 10 kHz. A flat line is coupling through a shared ground or power supply: it often shows at low frequencies.",
+    "The listening channel’s input on the device should be shorted or terminated, as it would be with a quiet source, and both outputs loaded as in use. A reading within 6 dB of its floor shows as “under” the floor: the analyzer itself separates its channels by about 130 dB.",
+    "Level & distortion also reads crosstalk at its one frequency, with both channels playing in turn."
    ]
   },
   "gain": {
@@ -1187,6 +1189,12 @@
    "paras": [
     "IMD solid, d2 dashed and d3 dotted, per channel, at each step. At low levels the noise floor dominates and the curves fall with level; where they turn up is the device’s own nonlinearity, and a steep rise is clipping."
    ]
+  },
+  "plot_xtalk": {
+   "title": "The crosstalk graph",
+   "paras": [
+    "L→R (blue) and R→L (orange) against frequency, with the floor under each dotted: a point that reaches its floor is the analyzer’s limit, not the device’s. A larger FFT per step lowers the floor."
+   ]
   }
  },
  "guides": {
@@ -1322,6 +1330,18 @@
    "reading": [
     "−40 dB is 1 %. A clean loopback reads under the floor: about −120 dB.",
     "d2 rising faster than d3: an asymmetric (single-ended) stage. d3 rising sharply near the top: clipping."
+   ]
+  },
+  "xtalk": {
+   "what": "Plays each output alone through the band and measures how much reaches the other channel: crosstalk against frequency, both ways.",
+   "steps": [
+    "Short or terminate the device’s inputs on the channel that listens (both, really: each listens in turn)",
+    "Load both outputs as in use",
+    "Press Run and confirm the hookup"
+   ],
+   "reading": [
+    "A line rising 6 dB an octave: capacitance between the channels. A flat line: a shared ground or supply.",
+    "The dotted floor is the analyzer’s limit at this level and FFT size."
    ]
   }
  },
