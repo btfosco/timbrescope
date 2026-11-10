@@ -205,7 +205,8 @@ class LiveSession:
             self._tone = self._checked(tone_hz, tone_dbv, channels)
             self._out_range = qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * qa.leg_scale)
         else:
-            self._out_range = None
+            from .analyzer import REST_OUTPUT_DBV
+            self._out_range = REST_OUTPUT_DBV          # silent: the quietest range (see QA403._play)
 
     # -- control, from any thread --------------------------------------------------------------------------------
     def _checked(self, tone_hz: float, tone_dbv: Optional[float], channels: str) -> Tuple[float, float, str]:

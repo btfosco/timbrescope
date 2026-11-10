@@ -20,9 +20,10 @@ from .measure import analyse_tone, window
 # The analyzer's own output-to-input delay, frames, by sample rate, removed from phase readings so a straight loopback
 # reads 0 degrees. 48 kHz: 46.3035 (L) and 46.3037 (R) frames from the log sweeps of 9 Nov 2026
 # (captures/2026-11-09_balanced_stereo); the stepped sweep of 10 Nov agrees with it to 0.02 degrees up to 20 kHz, where
-# the rounded 46.30 left 0.5 degrees. Other rates aren't measured yet: phase reads None there unless the caller passes
-# delay_frames.
-LOOPBACK_DELAY_FRAMES = {48000: 46.3036}
+# the rounded 46.30 left 0.5 degrees. 96 and 192 kHz: log sweeps through the app on the same balanced loopback, 10 Nov
+# 2026 (captures/2026-11-10_app_api_hw), 46.4911 / 46.4915 and 46.8361 / 46.8370 frames, L / R; the same sweep read
+# 46.3035 / 46.3037 at 48 kHz. Another rate reads phase None unless the caller passes delay_frames.
+LOOPBACK_DELAY_FRAMES = {48000: 46.3036, 96000: 46.4913, 192000: 46.8366}
 RANGE_HEADROOM_DB = 3.0          # auto-ranging keeps the expected level this far below the input range
 
 

@@ -277,6 +277,11 @@ class QA403:
             self._check_ceiling(np.concatenate([out_l, out_r]))
             out_l, out_r = out_l * self.leg_scale, out_r * self.leg_scale       # volts on each leg
             self._set_output_range(self.output_range_for(float(max(np.abs(out_l).max(), np.abs(out_r).max()))))
+        else:
+            # Silent: the quietest output range. The outputs' own noise follows their range (on a loopback, -112 dBV
+            # on -12 dBV, -111.3 on -2, -106.7 on +8, -98.3 on +18; 10 Nov 2026), so a noise reading mustn't depend
+            # on what the last tone needed.
+            self._set_output_range(REST_OUTPUT_DBV)
         wait = self.settle_s - (time.monotonic() - self._input_changed_at)
         if wait > 0:
             time.sleep(wait)

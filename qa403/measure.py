@@ -162,6 +162,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     p1 = lobe_power(k0)
     top = int(hi / (k0 * s.bin_hz))
     orders = range(2, (min(top, max_harmonic) if max_harmonic else top) + 1)
+    if k0 <= 2 * lobe:
+        # The fundamental is so few bins up that H2's lobe overlaps its own: no harmonic can be told apart from the
+        # fundamental (a 17.6 Hz tone in an 8k FFT read THD -7.8 dB before this). THD reads nothing; THD+N stands.
+        orders = range(0)
     harmonics = [(h, lobe_power(h * k0)) for h in orders]
     ph = sum(p for _, p in harmonics)
     half = max(10.0, (lobe + 1) * s.bin_hz)

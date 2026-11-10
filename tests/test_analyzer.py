@@ -233,3 +233,28 @@ def test_unbalanced_is_the_default_and_wiring_names_are_checked():
     with pytest.raises(ValueError):
         QA403(FakeAnalyzer(), input_wiring="both")
     assert qa.record(32768).output_wiring is None
+
+
+def test_a_silent_recording_puts_the_outputs_on_their_quietest_range():
+    """The silent outputs' own noise follows their range (on the 10 Nov loopback, -112 dBV on -12 dBV up to -98 dBV
+    on +18), so a noise reading after a loud tone mustn't inherit the tone's range."""
+    qa, fake = connected()
+    qa.arm(0.0)
+    qa.record(16384, tone_hz=1000, tone_dbv=0.0)
+    assert qa.output_range == 8
+    qa.disarm()
+    qa.record(16384)
+    assert qa.output_range == -12 and fake.writes[-1] == (6, 0)
+    n = len(fake.writes)
+    qa.record(16384)
+    assert len(fake.writes) == n                                # already there: nothing rewritten
+
+
+def test_a_silent_live_session_uses_the_quietest_output_range():
+    qa, fake = connected(FakeAnalyzer(realtime=False))
+    qa.arm(0.0)
+    qa.record(16384, tone_hz=1000, tone_dbv=0.0)
+    qa.disarm()
+    with qa.live(block=8192) as s:
+        assert s.next_block(timeout=5) is not None
+    assert qa.output_range == -12

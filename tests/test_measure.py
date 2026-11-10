@@ -165,3 +165,20 @@ def test_a_tone_a_few_bins_from_dc_with_a_wide_window(win):
     f = centred(20.5, n)
     r = M.analyse_tone(sine(f, -10.0, n), FS, f, lo=10, window_name=win)
     assert r.fundamental_dbv == pytest.approx(-10.0, abs=0.1)   # flat top's lobe meets the tone's mirror below DC: -0.06 dB
+
+
+def test_harmonics_too_close_to_the_fundamental_are_not_counted():
+    """A tone only a few bins up (17.6 Hz in an 8k FFT, bin 3 with Hann): H2's lobe overlaps the fundamental's, so
+    THD can't be measured and reads nothing (it read -7.8 dB before); THD+N is still right. A tone 7 bins up is fine."""
+    from qa403.measure import analyse_tone
+    fs, n = 48000, 8192
+    k = np.arange(n)
+    for kbin, expect_thd in ((3, False), (7, True)):
+        f = kbin * fs / n
+        x = np.sin(2 * np.pi * f * k / fs) + 1e-4 * np.sin(2 * np.pi * 2 * f * k / fs)
+        r = analyse_tone(x, fs, f, lo=10.0, hi=20000.0, window_name="hann")
+        if expect_thd:
+            assert r.thd_db == pytest.approx(-80.0, abs=0.5)
+        else:
+            assert r.thd_db == float("-inf") and r.harmonics_dbc == []
+        assert r.thdn_db < -75
