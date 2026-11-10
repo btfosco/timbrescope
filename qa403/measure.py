@@ -153,7 +153,8 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     band = (s.f >= lo) & (s.f <= hi)
     ipk = np.flatnonzero(band)[np.argmax(s.amp[band])]
     k0 = int(round(f0 / s.bin_hz))
-    k0 = k0 - (lobe + 1) + int(np.argmax(s.amp[k0 - lobe - 1:k0 + lobe + 2]))
+    a = max(k0 - lobe - 1, 1)                     # near DC a wide window's search would start below bin 1
+    k0 = a + int(np.argmax(s.amp[a:k0 + lobe + 2]))
 
     def lobe_power(k):
         return float(s.pwr[max(k - lobe, 1):k + lobe + 1].sum())

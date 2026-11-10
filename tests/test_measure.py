@@ -157,3 +157,11 @@ def test_a_tone_at_a_band_edge_still_reads_its_full_level(f_set, lo, hi):
     assert r.fundamental_dbv == pytest.approx(-3.0, abs=0.005)
     if 2 * f <= hi:
         assert dict(r.harmonics_dbc)[2] == pytest.approx(-100, abs=0.1)
+
+
+@pytest.mark.parametrize("win", ["flattop", "blackmanharris", "hann"])
+def test_a_tone_a_few_bins_from_dc_with_a_wide_window(win):
+    n = 8192                                       # 5.9 Hz bins: 20.5 Hz is bin 3.5, inside flat top's 5-bin lobe
+    f = centred(20.5, n)
+    r = M.analyse_tone(sine(f, -10.0, n), FS, f, lo=10, window_name=win)
+    assert r.fundamental_dbv == pytest.approx(-10.0, abs=0.1)   # flat top's lobe meets the tone's mirror below DC: -0.06 dB
