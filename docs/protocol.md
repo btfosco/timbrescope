@@ -36,6 +36,9 @@ published says the same for the QA403, and the QA401's register map differs. Unp
 ASIO401's reset writes 8 = 0, then 5, 6 and 9, then waits 50 ms, because otherwise "the hardware 'skips past' the zero
 state" [A].
 
+Registers 5, 6, 8 and 9 read back the value last written (`scripts/hw_check.py`, 9 Nov 2026) [T]. The driver
+therefore writes the sample rate only when it changes, since writing it resets the converters.
+
 ## Calibration page
 
 512 bytes, little-endian. ADC entries for 0 … 42 dBV at offsets 24 + 12·i; DAC entries for −12, −2, +8, +18 dBV at
@@ -61,8 +64,10 @@ correction in dB [P][T]. On this unit the ADC corrections are +9.38 to +9.77 dB 
 
 - **Into 0 dBV from an attenuated range:** switching the input straight from +24 … +42 dBV to 0 dBV gives, about a
   second later, a burst of about −21 dBV on both inputs, with the noise about 10 dB high before it. It is timed from
-  the range change, not from streaming or the sample-rate register. Into 0 dBV from +6, +12 or +18: no burst. Passing
-  through +6 dBV (50 ms is enough) avoids it, and so does waiting 2.5 s [T].
+  the range change, not from streaming or the sample-rate register. Into 0 dBV from +6, +12 or +18 after a second
+  there: no burst. But +42 → +6 → 0 with only a register read (about a millisecond) at +6 bursts too; 50 ms at +6
+  does not, and neither does waiting 2.5 s. The driver keeps at least 100 ms between the attenuator coming out and
+  0 dBV [T].
 - **DC settling:** after an input-range change the DC offset settles with a time constant of about 0.6 s (the right
   input ends near +9 mV). Most of it lies below 20 Hz [T].
 - **Sample-rate changes** reset the converters: QuantAsylum's application gives a click on the outputs and DC settling
