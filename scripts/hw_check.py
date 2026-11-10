@@ -112,8 +112,10 @@ try:
                           f"{rec.seconds:.2f} s; H2-H5 {[round(d, 1) for _, d in r.harmonics_dbc[:4]]} dBc")
                     verdict(f"run {run}: level vs the trial {TRIAL_TONE['level_dbv']}", f"{r.level_dbv:+.4f}",
                             "+/-0.01 dB", abs(r.level_dbv - TRIAL_TONE["level_dbv"]) <= 0.01)
+                    # +/-2 dB: on 9 Nov the same loopback read -105.7 to -107.5 dB from run to run (broadband noise
+                    # above 5 kHz up to 1 dB higher at times, and small spurs coming and going near 6.5-7 kHz)
                     verdict(f"run {run}: THD+N vs the application {APP_TONE['thdn_db']}", f"{r.thdn_db:.1f}",
-                            "+/-1 dB", abs(r.thdn_db - APP_TONE["thdn_db"]) <= 1.0)
+                            "+/-2 dB", abs(r.thdn_db - APP_TONE["thdn_db"]) <= 2.0)
                     verdict(f"run {run}: THD vs the trial {TRIAL_TONE['thd_db']}", f"{r.thd_db:.1f}", "+/-1.5 dB",
                             abs(r.thd_db - TRIAL_TONE["thd_db"]) <= 1.5)
                 qa.disarm()
