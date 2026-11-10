@@ -129,7 +129,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM" | `"None"` |  | analysis | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top" | `"Hann"` |  | analysis | always |
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Generator"` |  | analysis | always |
 | `fundHz` | Fundamental at | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
@@ -176,12 +176,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM" | `"None"` |  | analysis | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top" | `"Hann"` |  | analysis | always |
 | `mains` | Mains | 50, 60 | `60` | Hz | analysis | always |
 | `snrRef` | SNR against | -100 … 60 | `0.0` | dBV | analysis | always |
 | `units` | Units | "dBV", "dBu", "V" | `"dBV"` |  | analysis | always |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
+| `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
 | `view` | Graph | "Spectrum", "Waveform" | `"Spectrum"` |  | view | always |
 
 ### `tvf`
@@ -204,7 +205,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM" | `"None"` |  | analysis | always |
 | `show` | Graph shows | "THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "THD, normalised" | `"THD+N"` |  | view | always |
 
 ### `tvl`
@@ -229,7 +230,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
-| `weight` | Weighting | "None", "A", "C" | `"None"` |  | analysis | always |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM" | `"None"` |  | analysis | always |
 | `show` | Graph shows | "THD+N", "Output level", "Gain", "Harmonics" | `"THD+N"` |  | view | always |
 
 ### `imp`

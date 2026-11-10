@@ -305,9 +305,11 @@ periods (`ms` ≥ 10), and adds `trigger: true`, `rL`, `rR` (each channel less i
 and DC: the residual THD+N sums, in volts) and `residualRms {L, R}` (over the block). `thd.view` `"Residual"` shows it;
 with synchronous averaging the waveform is the blocks' average.
 
-**Noise & hum (`noise`)**: `band`, `weighting`, `window`, `averages`, `inputRange`, `overloaded`, `mains`, `floors
-{"6": {L, R}, "42": {L, R}}` (or `null`), and per channel `rms` (band and weighting chosen), `unweighted`, `a`, `c`
-(dBV), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise
+**Noise & hum (`noise`)**: `band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
+2 kHz; read as RMS), `window`, `averages`, `inputRange`, `overloaded`, `mains`, `densityOffsetDb` (add it to the
+spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`), and per channel `rms` (band and
+weighting chosen), `unweighted`, `a`, `c`, `itu468` (dBV), `density {at, input}` (nV/√Hz at "100", "1000", "10000" Hz:
+the median over a third of an octave, and divided by `extGain` when one is typed: the device's input noise), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise
 around), `biggestLine`, `snr` (against `noise.snrRef`).
 
 **Frequency response (`fr`)**: `method` (`Chirp` or `Stepped`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,

@@ -24,7 +24,7 @@ WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat 
 WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming", "Hann": "hann",
                "Blackman-Harris": "blackmanharris", "Flat top": "flattop"}
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
-WEIGHTS = ("None", "A", "C")
+WEIGHTS = ("None", "A", "C", "468", "ARM")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd", "imp")
 SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd")   # zout pauses for a load swap: on its own
@@ -195,6 +195,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "snrRef": N("analysis", 0.0, "SNR against", -100.0, 60.0, "dBV", "snrref"),
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V"), "units"),
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
+        "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform"), "graph"),
     },
     "tvf": {

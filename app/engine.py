@@ -80,7 +80,7 @@ def band_of(g: dict, fs: int) -> Tuple[float, float]:
 
 
 def weighting_of(g: dict) -> str:
-    return {"None": "none", "A": "A", "C": "C"}.get(g.get("weight", "None"), "none")
+    return {"None": "none", "A": "A", "C": "C", "468": "468", "ARM": "ARM"}.get(g.get("weight", "None"), "none")
 
 
 def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: float = FMIN) -> Tuple[list, list]:
@@ -671,6 +671,25 @@ def _band_rms(sp: M.Spectrum, lo: float, hi: float, wt: str) -> float:
     return M.db_power(float((sp.pwr * g)[band].sum()))
 
 
+DENSITY_AT = (100.0, 1000.0, 10000.0)
+
+
+def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0) -> dict:
+    """The noise's spectral density, nV/sqrt(Hz), at 100 Hz, 1 kHz and 10 kHz: the median bin over a third of an octave
+    around each (so a hum line or a stray tone doesn't lift it), and the same divided by the external gain (a device's
+    gain typed under Display), which refers it to the device's input: its equivalent input noise."""
+    out = {"at": {}, "input": {}}
+    for f in DENSITY_AT:
+        m = (sp.f >= f / 2 ** (1 / 6)) & (sp.f < f * 2 ** (1 / 6))
+        if not m.any() or f >= sp.fs * 0.45:
+            continue
+        d = math.sqrt(float(np.median(sp.pwr[m])) / M._median_factor(sp.averages) / sp.bin_hz) * 1e9   # median -> mean
+        key = str(int(f))
+        out["at"][key] = num(d, 3)
+        out["input"][key] = num(d / 10 ** (ext_gain_db / 20), 3) if ext_gain_db else None
+    return out
+
+
 def analyse_noise(raw: Raw, s: dict) -> dict:
     g = s["noise"]
     fs = raw.fs
@@ -686,8 +705,10 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         lines = hum_lines(sp, float(g["mains"]))
         big = max(lines, key=lambda l: l["dbv"] if l["dbv"] is not None else -999) if lines else None
         chans[c] = {"rms": num(rms, 3), "unweighted": num(_band_rms(sp, lo, hi, "none"), 3), "a": num(_band_rms(sp, lo, hi, "A"), 3),
-                    "c": num(_band_rms(sp, lo, hi, "C"), 3), "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
-                    "biggestLine": big, "snr": num(float(g["snrRef"]) - rms, 3)}
+                    "c": num(_band_rms(sp, lo, hi, "C"), 3), "itu468": num(_band_rms(sp, lo, hi, "468"), 3),
+                    "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
+                    "biggestLine": big, "snr": num(float(g["snrRef"]) - rms, 3),
+                    "density": noise_density(sp, float(g.get("extGain") or 0.0))}
     floors = None
     if "F6L" in raw.arrays:
         floors = {}
@@ -697,6 +718,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     return {"meas": "noise", "fs": fs, "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "channels": chans, "floors": floors, "mains": g["mains"],
+            "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
             "graph": {"spectrum": spectrum_graph(sps, fs), "waveform": waveform_graph(first, fs, dc_removed=True)},
             "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV",
             "checks": [{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else []}

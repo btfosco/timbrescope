@@ -48,7 +48,7 @@
     const c = (k) => QA.changeOf(meas, k, meas);
     const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
     const bands = [['20-20k', '20 Hz – 20 kHz'], ['22-22k', '22 Hz – 22 kHz'], ['10-24k', '10 Hz – 24 kHz'], ['Custom', 'Custom band']];
-    const ws = [['None', 'Unweighted'], ['A', 'A-weighted'], ['C', 'C-weighted']];
+    const ws = [['None', 'Unweighted'], ['A', 'A-weighted'], ['C', 'C-weighted'], ['468', 'ITU-R 468'], ['ARM', 'CCIR-ARM']];
     const sel = (k, list, cur, cls, lbl) => `<select data-set="${meas}.${k}" class="${cls || ''}" aria-label="${lbl}">${list.map((o) => `<option value="${o[0]}"${o[0] === cur ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`;
     return `<div class="tmenus">${sel('band', bands, S.band, cb, 'Band')}${sel('weight', ws, S.weight, cw, 'Weighting')}</div>`;
   };
@@ -105,6 +105,8 @@
         tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? QA.hzShort(C[c].biggestLine.hz) : 'none')),
           res ? res.mains + ' Hz family · over the noise: ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : ''),
         tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), 'Reference set under Display'),
+        tile('Noise density at 1 kHz', 'noise_density', lr((c) => (C[c].density && C[c].density.at['1000'] !== undefined ? m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 2 : 1) : DASH), 'nV/√Hz', (c) => { const d = C[c].density; if (!d) return ''; const inp = d.input && d.input['1000']; return inp !== null && inp !== undefined ? m(inp, 2) + ' at its input' : '100 Hz ' + m(d.at['100'], 1) + ' · 10 kHz ' + m(d.at['10000'], 1); }),
+          res ? (S.extGain ? 'Input-referred: the output’s, less the ' + S.extGain + ' dB external gain' : 'Type the device’s gain under Display for its input noise') : ''),
         tile('DC offset', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'Removed before analysis' : ''),
         tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', '')), fl ? 'Higher ranges, more noise' : 'Turn on Floors under Analysis'),
       ];

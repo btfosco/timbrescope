@@ -264,7 +264,8 @@
     "A curve applied to the noise and distortion before they are added up, so that what counts matches what’s heard. None: every frequency counts the same.",
     "A: the ear at low levels. Deep bass and the top octave count much less; on the analyzer’s own floor A reads about 2 dB below unweighted. The usual for noise specs.",
     "C: nearly flat from 31.5 Hz to 8 kHz, falling at both ends. Unlike A, it keeps hum in the reading.",
-    "User curve: a response from a file, for example inverse RIAA for a phono stage. Planned; QuantAsylum has two user slots."
+    "User curve: a response from a file, for example inverse RIAA for a phono stage. Planned; QuantAsylum has two user slots.",
+    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter; here it is RMS, a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz and read as an average, as here: 5.6 dB below 468."
    ]
   },
   "analysis": {
@@ -1256,6 +1257,14 @@
    "title": "Harmonics against frequency",
    "paras": [
     "THD (H2 to H5, solid), H2 (dashed) and H3 (dotted), with H4 and H5 faint, per channel, in dB against the fundamental, at the frequency the device was driven at. The grey dotted line is the floor: the reading at the bottom is noise, not distortion."
+   ]
+  },
+  "noise_density": {
+   "title": "Noise density",
+   "paras": [
+    "How much noise there is in each hertz of bandwidth, in nanovolts per root hertz: the figure op-amp and valve datasheets give. A whole band’s noise grows with its width; its density doesn’t. At 1 kHz the analyzer’s own input reads about 10 nV/√Hz on its 0 dBV range.",
+    "Read at 100 Hz, 1 kHz and 10 kHz as the median over a third of an octave, so a hum line or a stray tone doesn’t lift it. Type the device’s gain as External gain under Display and it is referred to the device’s input as well: a phono or line stage’s equivalent input noise. A 12AX7 stage runs about 10 to 20 nV/√Hz there, a quiet resistor of 1 kΩ 4 nV/√Hz. One spectrum scatters by about ±10 %: average 8 or more for a steady figure.",
+    "Spectrum per root hertz draws the spectrum in dBV/√Hz: the noise floor then reads the same whatever the FFT size, though tones move."
    ]
   }
  },

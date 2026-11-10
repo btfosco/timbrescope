@@ -234,3 +234,27 @@ def test_normalised_thd_undoes_a_roll_off():
             assert st["L"]["thdNorm"] == pytest.approx(-40.0, abs=0.3)
         else:
             assert st["L"]["thdNorm"] is None                  # H2 above the sweep's top: nothing to correct by
+
+
+def test_noise_density_and_the_468_weighting():
+    import math
+    import numpy as np
+    from app import engine as E
+    from app import settings as ST
+    from qa403 import QA403
+    from qa403 import measure as M
+    from qa403.fake import FakeAnalyzer
+    db = lambda f, at=1000.0: 10 * math.log10(M.itu468_weighting(np.array([f]), at)[0])   # noqa: E731
+    assert db(1000) == pytest.approx(0, abs=0.01) and db(6300) == pytest.approx(12.2, abs=0.1)
+    assert db(31.5) == pytest.approx(-29.9, abs=0.2) and db(2000, 2000.0) == pytest.approx(0, abs=0.01)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    s = ST.defaults()
+    s["noise"].update(fft=65536, range=0, avg=8, extGain=20.0)
+    r = E.analyse_noise(E.acquire_noise(E.Ctx(qa, s)), s)
+    d = r["channels"]["L"]["density"]
+    white = 10 ** (-116.7 / 20) / math.sqrt(19980) * 1e9           # the simulator's floor on 0 dBV, spread flat
+    assert d["at"]["1000"] == pytest.approx(white, rel=0.05)
+    assert d["input"]["1000"] == pytest.approx(d["at"]["1000"] / 10, rel=1e-3)
+    assert r["channels"]["L"]["itu468"] > r["channels"]["L"]["unweighted"]   # white noise: 468 lifts it (+12 dB at 6.3k)

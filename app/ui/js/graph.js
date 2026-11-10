@@ -76,8 +76,9 @@
   // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
   function spectrumModel(page, res, S, ovs) {
     const sp = res.graph.spectrum;
-    const off = S.units === 'V' ? 0 : QA.unitOff(S, res, page);
-    const unit = S.units === 'V' ? 'dBV' : S.units;
+    const dens = page === 'noise' && S.density === 'On' && ok(res.densityOffsetDb);
+    const off = (S.units === 'V' ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
+    const unit = (S.units === 'V' ? 'dBV' : S.units) + (dens ? '/√Hz' : '');
     const fAt = (i, g) => g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols);
     let peak = -Infinity;
     const mins = [];

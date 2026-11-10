@@ -116,10 +116,10 @@
     };
     const bandOpts = [{ v: '20-20k', label: '20 Hz – 20 kHz' }, { v: '22-22k', label: '22 Hz – 22 kHz' }, { v: '10-24k', label: '10 Hz – 24 kHz, all of it' }, { v: 'Custom', label: 'Custom…' }];
     const bandHint = (meas) => ({ '20-20k': 'The audio band (AES17), the usual for specs.', '22-22k': 'IEC’s slightly wider band: reads a little more noise.', '10-24k': 'Everything the 48 kHz rate captures, rumble and the top octave included.', Custom: 'Now ' + QA.hzShort(S[meas].lo) + ' – ' + QA.hzShort(S[meas].hi) + '.' }[S[meas].band]);
-    const weightHint = (meas) => ({ None: 'Every frequency counts the same.', A: 'Like the ear at low levels: deep bass and the top octave count less. The usual for noise specs.', C: 'Flat from 31.5 Hz to 8 kHz: unlike A, it keeps hum in the reading.' }[S[meas].weight]);
+    const weightHint = (meas) => ({ None: 'Every frequency counts the same.', A: 'Like the ear at low levels: deep bass and the top octave count less. The usual for noise specs.', C: 'Flat from 31.5 Hz to 8 kHz: unlike A, it keeps hum in the reading.', 468: 'ITU-R 468: peaks 12 dB at 6.3 kHz, where hiss is most annoying; the broadcast and European spec. Read as RMS here (the standard’s meter is quasi-peak).', ARM: 'CCIR-ARM: the 468 curve set 0 dB at 2 kHz, read as an average: Dolby’s, for tape and preamps.' }[S[meas].weight]);
     const bandPanel = (meas) => panel('Band & weighting', 'band', [R.sel(meas, 'band', 'Band', bandOpts, 'band', bandHint(meas))]
       .concat(S[meas].band === 'Custom' ? [R.inp(meas, 'lo', 'From', 'Hz', 'band'), R.inp(meas, 'hi', 'To', 'Hz', 'band')] : [],
-        [R.seg(meas, 'weight', 'Weighting', [{ v: 'None', label: 'None' }, { v: 'A', label: 'A' }, { v: 'C', label: 'C' }], 'weight', weightHint(meas))]));
+        [R.seg(meas, 'weight', 'Weighting', [{ v: 'None', label: 'None' }, { v: 'A', label: 'A' }, { v: 'C', label: 'C' }, { v: '468', label: '468' }, { v: 'ARM', label: 'ARM' }], 'weight', weightHint(meas), '', 'repeat(5, minmax(0, 1fr))')]));
     const fftOpts = (list) => list.map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / rate) + ' · ' + (rate / n < 1 ? (rate / n).toFixed(3) : (rate / n).toFixed(1)) + ' Hz bins' }));
     const fftHint = (n) => QA.kpts(n) + ' points: ' + QA.secs(n / rate) + ' per reading, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. Doubling halves the bins and doubles the time; THD+N stays the same.';
     const winOpts = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Blackman-Harris', 'Flat top'];
@@ -244,7 +244,8 @@
           R.seg('noise', 'floors', 'Floors on +6 and +42 dBV', ['On', 'Off'], 'floors', N.floors === 'On' ? 'Two short extra acquisitions on the higher ranges.' : 'Only the measurement’s own range.')]),
         panel('Display', 'display', [R.seg('noise', 'units', 'Units', ['dBV', 'dBu', 'V'], 'units', { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS.', V: 'Microvolts for noise this small; the graph stays in dBV.' }[N.units]),
           R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? 'Noise reads ' + N.extGain + ' dB lower: the device’s equivalent input noise.' : 'Noise as the analyzer sees it.'),
-          R.inp('noise', 'snrRef', 'SNR against', 'dBV', 'snrref', 'SNR is ' + m(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1))])];
+          R.inp('noise', 'snrRef', 'SNR against', 'dBV', 'snrref', 'SNR is ' + m(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1)),
+          R.seg('noise', 'density', 'Spectrum per root hertz', ['Off', 'On'], 'noise_density', N.density === 'On' ? 'dBV/√Hz: the noise floor reads the same whatever the FFT size; tones don’t.' : 'dBV per bin, as for tones: the floor falls 3 dB each time the FFT size doubles.')])];
     },
     zout(c) {
       const Z = S.zout, R1 = QA.loadOhms(), R2 = +Z.load2, dut = S.session.dut === 'device';

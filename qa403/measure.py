@@ -81,6 +81,25 @@ def c_weighting(f: np.ndarray) -> np.ndarray:
     return (rc * 10 ** (0.06 / 20)) ** 2
 
 
+def _itu468_db(f) -> np.ndarray:
+    """ITU-R BS.468-4's weighting curve, dB (its closed form, which matches the standard's table within 0.1 dB)."""
+    f = np.asarray(f, dtype=float)
+    h1 = -4.737338981378384e-24 * f ** 6 + 2.043828333606125e-15 * f ** 4 - 1.363894795463638e-7 * f ** 2 + 1
+    h2 = 1.306612257412824e-19 * f ** 5 - 2.118150887518656e-11 * f ** 3 + 5.559488023498642e-4 * f
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = 1.246332637532143e-4 * f / np.sqrt(h1 ** 2 + h2 ** 2)
+        return 20 * np.log10(np.where(f > 0, r, 1e-30))
+
+
+_468_AT = {f: float(_itu468_db(np.array([f]))[0]) for f in (1000.0, 2000.0)}
+
+
+def itu468_weighting(f: np.ndarray, at: float = 1000.0) -> np.ndarray:
+    """ITU-R 468 as a power gain, 0 dB at `at`: 1 kHz for the standard curve, 2 kHz for CCIR-ARM (Dolby's: the same
+    curve 5.6 dB lower, read with an average detector, as these readings are)."""
+    return 10 ** ((_itu468_db(f) - _468_AT[at]) / 10)
+
+
 def weighting_gain(name: str, f: np.ndarray) -> np.ndarray:
     if name == "none":
         return np.ones_like(np.asarray(f, dtype=float))
@@ -88,7 +107,11 @@ def weighting_gain(name: str, f: np.ndarray) -> np.ndarray:
         return a_weighting(f)
     if name == "C":
         return c_weighting(f)
-    raise ValueError(f"weighting {name!r}: choose none, A or C")
+    if name == "468":
+        return itu468_weighting(f)
+    if name == "ARM":
+        return itu468_weighting(f, 2000.0)
+    raise ValueError(f"weighting {name!r}: choose none, A, C, 468 or ARM")
 
 
 def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "power") -> Spectrum:
