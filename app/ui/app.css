@@ -2,7 +2,8 @@
 html, body { margin: 0; min-height: 100%; }
 #app { --bg:#0E1014; --chrome:#13161B; --panel:#171A20; --panel-2:#1E222A; --line:#262A33; --line-strong:#363C48; --grid:#1D2129; --grid-major:#2B313C; --text:#E8EAEE; --text-2:#A6ACB8; --text-3:#8B929F; --accent:#4C9AFF; --accent-weak:rgba(76,154,255,0.14); --trace-l:#5AA8FF; --trace-r:#F2A541; --ov1:#B48CFF; --ov2:#3CC6B6; --ov3:#E86FA6; --ov4:#9BD35A; --danger:#FF6B5D; --danger-weak:rgba(255,107,93,0.15); --ok:#3EC28F; --ok-weak:rgba(62,194,143,0.13); --warn:#E8B64C; --warn-weak:rgba(232,182,76,0.10); --overlay:rgba(5,7,10,0.62); --shadow:0 12px 40px rgba(0,0,0,0.45);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
-  min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+  height: 100vh; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+/* The header and the footer stay put: the navigator, the page and the guide each scroll on their own between them. */
 #app.light { --bg:#ECEEF2; --chrome:#F7F8FA; --panel:#FFFFFF; --panel-2:#F2F4F7; --line:#DCE0E6; --line-strong:#C3C9D3; --grid:#EDF0F4; --grid-major:#D6DBE3; --text:#12151B; --text-2:#4A5160; --text-3:#5D6574; --accent:#1B64D8; --accent-weak:rgba(27,100,216,0.10); --trace-l:#1B64D8; --trace-r:#C8741C; --ov1:#7A4FD6; --ov2:#128C80; --ov3:#B8326F; --ov4:#4E8A1A; --danger:#D2392B; --danger-weak:rgba(210,57,43,0.10); --ok:#18935F; --ok-weak:rgba(24,147,95,0.10); --warn:#8F6400; --warn-weak:rgba(143,100,0,0.08); --overlay:rgba(18,21,27,0.38); --shadow:0 12px 40px rgba(18,21,27,0.18); }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-3); } .muted2 { color: var(--text-2); }
@@ -38,8 +39,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .run.stop { background: var(--danger); }
 
 /* body */
-.body { display: flex; flex: 1 1 auto; min-height: 0; align-items: stretch; }
-.nav { position: relative; flex: 0 0 248px; box-sizing: border-box; background: var(--chrome); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 16px; }
+.body { display: flex; flex: 1 1 auto; min-height: 0; align-items: stretch; overflow: hidden; }
+.bar, .foot { flex: 0 0 auto; }
+.nav { position: relative; flex: 0 0 248px; box-sizing: border-box; background: var(--chrome); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+.nav > * { flex: 0 0 auto; min-width: 0; }
+.nav { overflow-x: hidden; }
 .nav-head { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); padding: 0 8px 6px; }
 .nav-head.sub { padding-top: 12px; }
 .nav-item { display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); }
@@ -55,7 +59,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .status-tag { flex: 0 0 auto; margin-top: 2px; font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 8px; }
 .later-tag { font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--text-3); margin-left: 6px; }
 
-main { position: relative; flex: 999 1 600px; min-width: 0; box-sizing: border-box; padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 14px; }
+main { position: relative; flex: 999 1 600px; min-width: 0; box-sizing: border-box; padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+main > * { flex: 0 0 auto; }
 .titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .sub { font-size: 12px; color: var(--text-2); }
@@ -248,7 +253,7 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 .annot-text:hover .annot-del { visibility: visible; }
 .annot-input { pointer-events: auto; margin-top: 6px; width: 220px; font-size: 12px; }
 .small-btn.on { background: var(--accent-weak); color: var(--accent); border-color: var(--accent); }
-details.menu { position: relative; }
+details.menu { position: relative; display: inline-flex; align-items: center; }
 details.menu > summary { list-style: none; cursor: pointer; }
 details.menu > summary::-webkit-details-marker { display: none; }
 .menu-items { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; display: flex; flex-direction: column; min-width: 150px; }

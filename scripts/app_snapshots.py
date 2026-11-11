@@ -143,7 +143,9 @@ def main() -> int:
                         window.evaluate_js(a.js)
                         time.sleep(1.5)
                     for part in ("top", "bottom"):
-                        window.evaluate_js("window.scrollTo(0, " + ("0" if part == "top" else "document.documentElement.scrollHeight") + ");")
+                        # the page scrolls inside <main>; the header and the footer stay put
+                        window.evaluate_js("(function () { var m = document.getElementById('main'); m.scrollTop = "
+                                           + ("0" if part == "top" else "m.scrollHeight") + "; })();")
                         time.sleep(0.4)
                         p = out / f"{theme}_{page}_{part}.png"
                         snapshot(window, p, a.height)
