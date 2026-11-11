@@ -1419,12 +1419,18 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
         Hn = np.fft.rfft(quiet[: len(idx)] if len(idx) <= len(quiet) else quiet, nfft)
         Hi = np.fft.rfft(ideal[idx] * _tukey(len(idx)), nfft) if ideal is not None and len(ideal) == n else None
         vals = []
+        # What the perfect wire shows in this window, band by band, re a gain of 1. Its spectrum has deep, narrow nulls
+        # that the real thing (the same ringing through the analyzer's own response) doesn't share, so each band takes
+        # the most of its neighbours a third of an octave either way: on the bench one band in a null still read -62 dB.
+        arts = [band_amp(Hi, k * centre) if Hi is not None else None for centre in fa]
+        reach = max(1, per_octave // 3)
+        arts = [max((a for a in arts[max(0, i - reach):i + reach + 1] if a), default=None) for i in range(len(arts))]
         for i, centre in enumerate(fa):
             if centre * k * edge > min(f2 * 0.95, 0.45 * fs):
                 vals.append(None)
                 continue
             amp, nz = band_amp(Hk, k * centre), band_amp(Hn, k * centre)
-            art = band_amp(Hi, k * centre) if Hi is not None else None     # re a gain of 1: scaled by the device's gain at f
+            art = arts[i]
             if art and k == SWEEP_HARMONICS[0]:
                 own[i] = 20 * math.log10(art)
             if not amp or (nz and amp ** 2 < 2 * nz ** 2):
