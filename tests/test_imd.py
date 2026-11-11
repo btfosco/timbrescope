@@ -270,3 +270,19 @@ def test_a_project_saved_before_the_conventions_were_settings_takes_the_new_defa
     chosen = Controller._merge_defaults({"imd": {"std": "CCIF", "ccifRef": "One tone", "sum": "Voltages"}})
     assert chosen["imd"]["ccifRef"] == "One tone"                                         # chosen since: it stays
     assert Controller._merge_defaults({"imd": {"ccifRef": "Both tones"}})["imd"]["ccifRef"] == "Both tones"
+
+
+def test_a_multitone_is_read_once_the_coupling_s_start_up_step_has_gone(monkeypatch):
+    # On the bench (11 Nov 2026) the multitone read TD+N -72 dB through cables alone, the same on both channels: the
+    # tones' onset through the analyzer's AC-coupled inputs (0.4 Hz) leaves a decaying step, and a block read with no
+    # window takes anything that doesn't repeat for distortion. Whole blocks are played first now.
+    from qa403.dut import HighPass
+
+    def tdn(settle_s):
+        monkeypatch.setattr(I, "PERIODIC_SETTLE_S", settle_s)
+        qa = qa_with(dut_hp=HighPass(0.4))
+        r, _ = run(qa, std="Multitone", level=-6.0, mtExtra="Off")
+        return r["channels"]["L"]["imd"]
+    assert tdn(0.0) > -85.0                                  # as it was: the step, not the device
+    assert tdn(2.5) < -98.0                                  # as it is: the simulated analyzer's own noise
+    assert I.PERIODIC_SETTLE_S == 2.5

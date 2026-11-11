@@ -37,6 +37,7 @@ frequency in its own bin: nothing leaks from the signal into the gaps. In a swee
 worst notch."""
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Dict, List, Optional, Tuple
 
@@ -55,6 +56,7 @@ DIM = {"DIM30": 30000.0, "DIM100": 100000.0}     # the square's single-pole roll
 DIM_PRODUCTS = 9                                 # the sine against the square's 1st to 9th harmonic: 0.75 to 13.35 kHz
 DIM_MIN_RATE = 96000
 PERIODIC = ("Multitone", "NPR")      # signals that repeat once per block, read with a rectangular window
+PERIODIC_SETTLE_S = 2.5              # and played this long before the block that is read (see acquire)
 BAND = (20.0, 20000.0)
 MULTI_TONES = 31
 NPR_NOTCHES = (250.0, 1000.0, 4000.0)
@@ -463,13 +465,22 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         if want != rng:
             E._set_range(ctx, want)
             rng = want
+        pre = 0
         if pplan is not None or dim_db is not None:           # one block repeated: its peak where a sine's at lv is
-            x = np.resize(unit * math.sqrt(2) * 10 ** (lv / 20), len(t))
+            # A multitone or noise is read with no window, so everything in the block has to repeat with it. What doesn't
+            # is the start: the tones' onset through the analyzer's AC-coupled inputs (0.4 Hz) leaves a decaying step
+            # that takes seconds to go, and on the bench it stood 38 dB over the noise at 20 to 50 Hz and read as a
+            # TD+N of -72 dB through cables alone. So whole blocks are played first, PERIODIC_SETTLE_S of them, and the
+            # last one is the one read.
+            pre = int(math.ceil(PERIODIC_SETTLE_S * fs / n)) * n if pplan is not None else 0
+            x = np.resize(unit * math.sqrt(2) * 10 ** (lv / 20), len(t) + pre)
         else:
             a1, a2 = amplitudes(lv, ratio)
             x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
         while True:
-            rec = qa.record_waveform(n, left=x if "L" in chans else None, right=x if "R" in chans else None)
+            rec = qa.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None)
+            if pre:
+                rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
             if not (rec.overloaded and g["range"] == "Auto" and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]):
                 break
             rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1]
