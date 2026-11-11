@@ -24,6 +24,7 @@ This page says how to use them.
 - [Live mode](#live-mode)
 - [Runs on file, overlays, plots and reports](#runs-on-file-overlays-plots-and-reports)
 - [Projects and the log](#projects-and-the-log)
+- [The window and the API, page for page](#the-window-and-the-api-page-for-page)
 - [The window: pages, self-test, quitting](#the-window-pages-self-test-quitting)
 - [Errors](#errors)
 - [Workflows for Claude Code](#workflows-for-claude-code)
@@ -803,6 +804,57 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
   app's own log across projects is the file `~/.mac-qa403/app.log` (one line an event, with the project's name; turned
   over at about 1 MB, three old files kept); the diagnostics bundle carries its last 3000 lines.
+
+## The window and the API, page for page
+
+The window has no way into the app but this API, so nothing it shows is out of a script's reach. The table says, for
+each page, how to start what it measures and where its data comes back. `tests/test_api_audit.py` holds the app to
+it: it runs every measurement over HTTP on the simulated analyzer and fetches each item below, checks that every route
+has a method in the Python client, and that every address the window's code calls is a route.
+
+Every measurement is started the same way and gives its data the same way:
+
+| In the window | Through the API |
+| --- | --- |
+| Its settings, panel by panel | `PATCH /api/v1/settings` `{measurement: {...}}`; `GET /api/v1/schema` lists every setting, its choices and limits |
+| Run (Once, on the pages that go live) | `POST /api/v1/run` `{measurement}` → a job; `GET /api/v1/jobs/{id}/wait` |
+| A run that stops to ask (a load swap, a rewiring, a line of your own) | the job is `waiting` with `prompt`; `POST /api/v1/jobs/{id}/continue` |
+| Stop | `POST /api/v1/jobs/{id}/cancel` (a sweep keeps the steps it made) |
+| The tiles and the tables under the graph | `GET /api/v1/results/{m}` (`results.channels`, `steps`, `harmonics`, `at`…); `/readings` for them as rows of text |
+| The graph, every view of it | the arrays in `results.graph`; `GET /api/v1/results/{m}/plot.png?view=`; `POST /api/v1/export/png` (overlays, zoom, title, stamp) |
+| Zooming into a spectrum | `GET /api/v1/results/{m}/spectrum?fmin=&fmax=` |
+| A step's own spectrum and waveform (the sweeps) | `GET /api/v1/runs/{id}/steps/{i}` |
+| The film strip: a run on file | `GET /api/v1/runs`, `GET /api/v1/runs/{id}` (settings, results, verdict, flags), `/results` (analysed again), `/plot.png` |
+| Data (CSV) | `GET /api/v1/runs/{id}/data.csv`, or `POST /api/v1/report` `{format: "csv"}` |
+| WAV | `GET /api/v1/runs/{id}/audio.wav`, `POST /api/v1/runs/{id}/audio` |
+| Overlay, note, name, notes on the graph, delete, restore | `PUT /api/v1/overlays/{m}`, `PUT /api/v1/runs/{id}/note`, `/name`, `/annotations`, `DELETE /api/v1/runs/{id}`, `POST /api/v1/trash/{id}/restore` |
+| Limits and PASS/FAIL | `limits.*` in the settings; `verdict` beside every result |
+| Report… | `POST /api/v1/report` |
+
+What differs from page to page:
+
+| Page | `{m}` | Besides the above |
+| --- | --- | --- |
+| Level & distortion | `thd` | live: `POST /api/v1/live/start`, `GET /api/v1/live/latest`, `/live/keep`, `/live/record`, `/live/peak/reset`, `/live/stop`; a simulated transient beside it: `POST /api/v1/references` |
+| Frequency response | `fr` | calibration and correction: `/api/v1/fr/calibration`, `/fr/curve`, `/fr/correction`; simulations: `/api/v1/references`; repeat: `POST /api/v1/repeat` |
+| Noise & hum | `noise` | live, as Level & distortion |
+| Frequency sweep, Level sweep | `tvf`, `tvl` | nested runs come back as several `runIds` of one job; repeat |
+| Crosstalk sweep | `xtalk` | repeat |
+| Output impedance | `zout` | stops for the load swap: continue the job |
+| Common-mode rejection | `cmrr` | stops for the rewiring: continue the job |
+| Square & triangle | `wave` | repeat |
+| Intermodulation | `imd` | repeat |
+| Maximum output | `maxout` | repeat |
+| Readings over time | `trend` | readings, not a recording: no WAV |
+| Switching transients | `pop` | listens only |
+| Signal generator | `gen` | a file to play is the setting `gen.file`; repeat |
+| Impedance | `imp` | needs `session.dut` `"jig"`; repeat |
+| Ticked measurements | — | `POST /api/v1/sequence`; several loads and lines to ask: `session.loadList`, `prompts.*` |
+| Analyzer, Signal path, Project | — | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle` |
+
+What stays in the window, because it is only how the window looks: the theme and date form, folded panels, which
+tiles show, the order a table is sorted in, the graph's height, cursors and pins (they read the same arrays the API
+returns), and the native file dialogs (`POST /api/v1/dialog` opens one in the window for whoever sits at the Mac).
 
 ## The window: pages, self-test, quitting
 

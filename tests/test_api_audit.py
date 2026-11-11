@@ -1,0 +1,164 @@
+"""The API against the window, measurement for measurement: whatever a page of the window can start and show, a script can
+start and fetch. Every measurement is run through HTTP on the simulated analyzer and its results, readings, every view
+of its graph, its CSV, its record and its recording are fetched; every route has a client method; every address the
+window's own code calls is a route (the window has no other way in)."""
+import re
+import time
+from pathlib import Path
+
+import pytest
+
+from app import engine as E
+from app import plots
+from app import settings as ST
+from app.client import Client, ClientError
+from app.controller import Controller
+from app.server import ROUTES, AppServer
+from app.store import Store
+
+ROOT = Path(__file__).resolve().parents[1]
+
+QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -6.0, "range": 6}, "fr": {"len": 65536, "level": -6.0, "range": 6},
+         "noise": {"fft": 8192, "range": 0}, "tvf": {"pts": "1", "fft": 8192, "level": -10.0, "settle": None},
+         "tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192}, "xtalk": {"pts": "1", "fft": 8192}, "zout": {"load2": 4, "pts": "1", "fft": 8192},
+         "cmrr": {"pts": "1", "fft": 8192}, "wave": {}, "imd": {}, "maxout": {"top": -6.0}, "trend": {"duration": 2.0, "fft": 8192},
+         "pop": {"duration": 2.0, "range": 0}, "gen": {"duration": 1.0, "fft": 8192}, "imp": {"len": 65536}}
+
+
+@pytest.fixture
+def app(tmp_path):
+    ctl = Controller(Store(tmp_path / "data"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    c.new_project("API audit", dut="none")
+    yield c, ctl, tmp_path
+    ctl.shutdown()
+    srv.stop()
+
+
+def test_the_engine_the_settings_and_the_window_list_the_same_measurements():
+    assert set(E.ACQUIRE) == set(E.ANALYSE) == set(ST.MEASUREMENTS) == set(plots.VIEWS) == set(plots.VIEW_MAP)
+    core = (ROOT / "app" / "ui" / "js" / "core.js").read_text()
+    for m in ST.MEASUREMENTS:
+        assert re.search(r"\b" + m + r"\b", core), f"the window's code doesn't know {m}"
+        assert m in ST.SCHEMA and m in ST.TITLES and m in QUICK
+
+
+SAMPLES = ("thd", "r0001", "x0001", "j0001", "0", "a name")       # what goes where an address has a measurement, a run, a name...
+
+
+def addresses(src: str, quotes: str):
+    """Every API address a piece of code can make, from its string literals: each placeholder, and whatever is
+    appended to a literal that ends in a slash, filled with each sample in turn."""
+    import itertools
+    out = set()
+    for lit in set(re.findall("[" + quotes + r"](/api/v1[^\s" + quotes + r"?]*)", src)):
+        parts = re.split(r"\$?\{[^}]*\}", lit)
+        tails = [""] + (list(SAMPLES) if lit.endswith("/") else [])
+        for combo in itertools.product(SAMPLES, repeat=len(parts) - 1):
+            filled = "".join(a + b for a, b in zip(parts, combo + ("",)))
+            out.update(filled + t for t in tails)
+    q = "[" + quotes + "]"                              # 'address/' + something + '/more'
+    for head, tail in re.findall(q + r"(/api/v1[^\s" + quotes + r"?]*/)" + q + r"\s*\+[^+;,]+\+\s*" + q + r"(/[^\s" + quotes + r"?]*)" + q, src):
+        out.update(head + sample + tail for sample in SAMPLES)
+    return out
+
+
+def test_every_route_has_a_client_method():
+    made = addresses((ROOT / "app" / "client.py").read_text(), "\"\'")
+    missing = [(m, pat) for m, pat, _, _ in ROUTES if not any(re.fullmatch(pat, a) for a in made)]
+    assert len(ROUTES) > 95 and missing == []
+
+
+def test_every_address_the_window_calls_is_a_route():
+    js = "".join(p.read_text() for p in sorted((ROOT / "app" / "ui" / "js").glob("*.js")))
+    called = addresses(js, "\'`")
+    assert len(called) > 60
+    literal = set(re.findall(r"[\'`](/api/v1/[a-zA-Z/.-]*)", js))
+    for stem in sorted(literal):
+        made = [a for a in called if a.startswith(stem)]
+        assert any(re.fullmatch(pat, a) for _, pat, _, _ in ROUTES for a in made), f"the window calls {stem}, which is no route"
+
+
+def run_through(c, m):
+    """Start a measurement over HTTP and see it through, answering whatever it stops to ask."""
+    job = c.run(m)
+    for _ in range(6):
+        job = c.wait(job["id"], 120)
+        if job["state"] != "waiting":
+            break
+        assert job["prompt"]["text"]
+        c.continue_job(job["id"], by="the audit")
+    assert job["state"] == "done", (m, job)
+    return job
+
+
+@pytest.mark.parametrize("m", ST.MEASUREMENTS)
+def test_a_measurement_runs_and_gives_all_its_data_over_http(app, m):
+    c, ctl, tmp = app
+    c.connect()
+    c.set(**{g: kv for g, kv in QUICK.items() if kv and g in ("analyzer", m)})
+    if m == "imp":
+        c.set(session={"dut": "jig", "device": "a part", "rs": 1000}, path={"mode": "Unbalanced"})
+    elif m in ("zout", "maxout"):
+        c.set(session={"dut": "device", "device": "an amplifier", "load": 8})
+    c.confirm_hookup(by="the audit")
+    job = run_through(c, m)
+    rid = job["runIds"][-1]
+    # what the page shows: the results (with the graph's arrays), the readings table, every view of the graph
+    res = c.results(m)
+    assert res["runId"] == rid and res["results"]["summary"] and res["results"].get("checks") is not None
+    assert c.results(m, graph=False)["results"]["summary"] == res["results"]["summary"]
+    rows = c.readings(m)["rows"]
+    assert rows and all(len(r) == 3 for r in rows)
+    for view in plots.VIEWS[m]:
+        assert c.plot(m, view=view, width=600, height=300)[:4] == b"\x89PNG", (m, view)
+    assert c.plot(run=rid)[:4] == b"\x89PNG"
+    # the run on file: its record, its data as CSV, analysed again, its picture and its recording
+    rec = c.run_record(rid)
+    assert rec["meas"] == m and rec["settings"][m] == c.settings()[m] and rec["results"]["summary"] == res["results"]["summary"]
+    csv = c.run_csv(rid)
+    assert csv.startswith("run," + rid) and csv.count("\n") > 5
+    assert c.run_results(rid)["results"]["summary"]
+    assert Path(c.export_png(run_id=rid)["path"]).exists()
+    if m == "trend":                                         # readings over time: no recording to give
+        with pytest.raises(ClientError) as e:
+            c.run_audio(rid)
+        assert e.value.status == 409
+    else:
+        wav = c.run_audio(rid)
+        assert wav[:4] == b"RIFF" and len(wav) > 44 + 8 * 1024
+    rep = c.report("both", run_ids=[rid], sections={"contents": True, "harmonics": True})
+    assert c.download(rep["files"][-1])[:4] == b"%PDF" and [r["id"] for r in c.runs()] == [rid]
+    if m in ("tvf", "tvl"):
+        assert c.step_preview(rid, 0)["i"] == 0
+    if m in ("thd", "noise", "gen"):
+        zoom = c.spectrum(m, 900.0, 1100.0)["spectrum"]                    # the spectrum again, every column between two frequencies
+        assert zoom["fmin"] >= 890.0 and zoom["fmax"] <= 1110.0 and len(zoom["Lmx"]) == zoom["cols"]
+
+
+def test_live_listening_repeating_and_a_ticked_run_over_http(app):
+    c, ctl, tmp = app
+    c.connect()
+    c.set(**{g: QUICK[g] for g in ("analyzer", "thd", "noise")})
+    c.confirm_hookup(by="the audit")
+    c.live_start("thd")                                      # live: readings as they come, one kept as a run
+    seen = None
+    for _ in range(100):
+        seen = c.live_latest()
+        if seen:
+            break
+        time.sleep(0.05)
+    assert seen["channels"]["L"]["level"] is not None and seen["live"]["seq"] >= 1
+    kept = c.live_keep()
+    c.live_stop()
+    assert kept["id"] in [r["id"] for r in c.runs()]
+    with pytest.raises(ClientError):
+        c.repeat("noise")                                    # the pages that go live don't repeat
+    c.set(fr=QUICK["fr"])
+    rep = c.repeat("fr")                                     # again and again until stopped; the last pass is kept
+    time.sleep(0.5)
+    c.cancel(rep["id"])
+    assert c.wait(rep["id"], 30)["state"] in ("cancelled", "done")
+    seq = c.sequence(["thd", "noise"], wait=True)            # the ticked run
+    assert seq["state"] == "done" and len(seq["runIds"]) == 2
