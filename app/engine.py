@@ -1481,6 +1481,45 @@ def step_preview(raw: Raw, i: int, win: str = "Hann") -> dict:
             "spectrum": spectrum_graph(sps, raw.fs), "waveform": scope_graph(xs, raw.fs, f0)}
 
 
+def add_floor(ctx: Ctx, raw: Raw, n: int) -> Raw:
+    """After a sweep: the generator off, one block on each input range the sweep used ("fL", "fR", in the order of
+    meta floor_ranges), for the noise-floor trace."""
+    ranges = sorted({int(st["input_range"]) for st in raw.meta.get("steps", []) if st.get("input_range") is not None})
+    if not ranges:
+        return raw
+    fl, fr = [], []
+    for k, r in enumerate(ranges):
+        ctx.check()
+        ctx.progress(k, len(ranges), f"Noise floor: the generator off, input {r:+d} dBV")
+        _set_range(ctx, r)
+        rec = ctx.qa.record(n)
+        fl.append(rec.left.astype(np.float32))
+        fr.append(rec.right.astype(np.float32))
+    raw.arrays["fL"], raw.arrays["fR"] = np.stack(fl), np.stack(fr)
+    raw.meta["floor_ranges"] = ranges
+    return raw
+
+
+def sweep_floors(raw: Raw, lo: float, hi: float, win: str, wt: str) -> Dict[int, Dict[str, float]]:
+    """{input range: {"L": dBV, "R": dBV}}: the noise read with the generator off, in the band and weighting."""
+    out: Dict[int, Dict[str, float]] = {}
+    if "fL" not in raw.arrays:
+        return out
+    for k, r in enumerate(raw.meta.get("floor_ranges") or []):
+        out[int(r)] = {}
+        for c in "LR":
+            x = raw.arrays["f" + c][k].astype(float)
+            out[int(r)][c] = _band_rms(M.spectrum(x - x.mean(), raw.fs, win), lo, hi, wt)
+    return out
+
+
+def floors_of(raw: Raw, g: dict) -> Optional[List[dict]]:
+    """[{range, L, R}]: the generator-off noise, dBV, on each input range the sweep used; None when it wasn't read."""
+    lo, hi = band_of(g, raw.fs)
+    fl = sweep_floors(raw, lo, hi, WINDOW_KEYS[g["win"]], weighting_of(g))
+    return [{"range": r, "L": num(v["L"], 2), "R": num(v["R"], 2)} for r, v in sorted(fl.items())] or None
+
+
 def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
     steps = []
     left, right = [], []
@@ -1511,8 +1550,9 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
     if res.stopped and res.stopped.startswith("cancelled"):
         raise Cancelled(res.stopped)
-    return _stepped_raw("tvf", qa.sample_rate, res, {"dbv": dbv, "channels": w["channels"], "out_wiring": w["out"],
-                                                     "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s)})
+    raw = _stepped_raw("tvf", qa.sample_rate, res, {"dbv": dbv, "channels": w["channels"], "out_wiring": w["out"],
+                                                    "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s)})
+    return add_floor(ctx, raw, int(g["fft"])) if g.get("floor", "On") == "On" else raw
 
 
 def acquire_tvl(ctx: Ctx) -> Raw:
@@ -1556,7 +1596,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     if targets is not None:
         for st, t in zip(raw.meta["steps"], targets):
             st["target"] = t
-    return raw
+    return add_floor(ctx, raw, int(g["fft"])) if g.get("floor", "On") == "On" else raw
 
 
 def _out_value(dbv: float, d: dict) -> str:
@@ -1580,6 +1620,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
     delay = loop_delay(raw)
     played = raw.meta.get("channels") or "LR"
     load = float(raw.meta.get("load_ohms") or 0.0)
+    floors = sweep_floors(raw, lo, hi, win, wt)
     out = []
     for i, st in enumerate(raw.meta["steps"]):
         row = {"set": st["set"], "f": num(st["f"], 4), "dbv": st["dbv"], "inputRange": st["input_range"],
@@ -1604,6 +1645,10 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
                       "even": harmonic_groups(hs)["even"], "odd": harmonic_groups(hs)["odd"]}
+            fl = (floors.get(int(st["input_range"])) or {}).get(c)
+            if fl is not None and math.isfinite(fl) and math.isfinite(r.fundamental_dbv):
+                # the generator-off noise on this step's range, against its tone: the lowest THD+N it could read
+                row[c].update(floor=num(fl - r.fundamental_dbv, 2), floorLevel=num(fl, 2))
         out.append(row)
     return out
 
@@ -1659,6 +1704,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
+            "floors": floors_of(raw, g),
             "summary": f"{len(steps)} steps · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
             "checks": _sweep_checks(steps, played)}
 
@@ -1741,7 +1787,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     return {"meas": "tvl", "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
-            "summary": summary, "checks": checks}
+            "floors": floors_of(raw, g), "summary": summary, "checks": checks}
 
 
 # -- the table the app uses --------------------------------------------------------------------------------------------------

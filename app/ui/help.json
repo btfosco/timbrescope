@@ -1511,6 +1511,13 @@
     "The noise, less the gain measured with the tone, is the equivalent input noise (EIN): what the device’s own noise would be as a signal at its input.",
     "Then the tone plays 60 dB lower and THD+N is read there; the dynamic range is how far the full-level tone stands above that residual (the AES17 method): unlike SNR it keeps a signal present, so noise that only appears with a signal counts. For an amplifier, set the level for 1 W to compare SNR with other amplifiers, or for rated power to quote the larger figure."
    ]
+  },
+  "sweep_floor": {
+   "title": "The noise-floor trace",
+   "paras": [
+    "After a sweep, the generator goes silent and the noise is read once on each input range the sweep used, in the same band and weighting. Drawn against each step’s tone, it is the lowest THD+N that step could have read: the grey dotted line under the curves.",
+    "Where THD+N sits on the line, you are looking at noise, the device’s and the analyzer’s, not distortion; where it lifts away, distortion has taken over. The line steps where the input range changed, since a less sensitive range has a higher floor. Turn it off under Each step to save the second or two it takes."
+   ]
   }
  },
  "guides": {

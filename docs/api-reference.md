@@ -250,6 +250,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | always |
 | `show` | Graph shows | "THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised", "Harmonics, normalised" | `"THD+N"` |  | view | always |
 
 ### `tvl`
@@ -276,6 +277,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | always |
 | `show` | Graph shows | "THD+N", "Output level", "Gain", "Harmonics", "Even and odd" | `"THD+N"` |  | view | always |
 
 ### `imp`

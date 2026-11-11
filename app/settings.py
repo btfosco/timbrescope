@@ -238,6 +238,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
+        "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "sweep_floor"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised",
                                                    "Harmonics, normalised"), "st_show"),
     },
@@ -262,6 +263,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
+        "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "sweep_floor"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain", "Harmonics", "Even and odd"), "st_show"),
     },
     "imp": {

@@ -522,7 +522,8 @@
   }
 
   const STEP_SHOW = {
-    'THD+N': { key: (r, c) => r[c].thdn, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD+N and THD', hint: 'dB relative to the tone', chip: 'Solid: THD+N · dashed: THD' },
+    'THD+N': { key: (r, c) => r[c].thdn, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD+N and THD', hint: 'dB relative to the tone', chip: 'Solid: THD+N · dashed: THD · grey dots: the noise floor, generator off',
+      more: [{ key: (r, c) => (r[c].floor === undefined ? null : r[c].floor), dash: [1, 3], width: 1.2, alpha: 0.8, grey: true }] },
     Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
     'Output level': { key: (r, c) => r[c].level, unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'dBV at the inputs against dBV at the device', chip: 'Dashed: slope 1 through the first step. A device that compresses bends below it near the top; one that clips flattens.' },
     Gain: { key: (r, c) => r[c].gain, unit: 'dB', min: 0.05, title: 'Gain', hint: 'dB against the generator', fmt: sgFmt },

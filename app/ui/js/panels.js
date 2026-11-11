@@ -513,6 +513,7 @@
     return [
       panel('Sweep', 'stepped', sweepRows.concat(c.outRows(top)), [time]),
       panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.dwellRow(kind), c.settleRow(kind),
+        R.seg(kind, 'floor', 'Noise-floor trace', ['On', 'Off'], 'sweep_floor', F.floor === 'On' ? 'After the sweep the generator goes silent and the noise is read on each range used: the grey dots.' : 'Skipped.'),
         R.sel(kind, 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
         R.sel(kind, 'win', 'Window', c.winOpts, 'win', c.winHint(F.win)), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
       c.bandPanel(kind),

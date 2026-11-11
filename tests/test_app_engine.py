@@ -505,3 +505,23 @@ def test_snr_measured_with_the_generator_off_ein_and_dynamic_range():
     s2 = cfg(thd={"fft": 32768, "level": -20.0, "range": "Auto", "xtalk": "Off"})
     _, r2 = run(q, "thd", s2)
     assert "snrMeasured" not in r2["channels"]["L"]
+
+
+def test_the_sweeps_read_the_noise_floor_with_the_generator_off(qa, monkeypatch):
+    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+    s = cfg(tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 100, "stop": 5000},
+            tvl={"from": -40, "to": 0, "step": 10, "fft": 8192})
+    raw, r = run(qa, "tvf", s)
+    assert raw.meta["floor_ranges"] == [0] and raw.arrays["fL"].shape == (1, 8192)
+    assert r["floors"][0]["range"] == 0 and r["floors"][0]["L"] < -95
+    for st in r["steps"]:
+        # the floor sits at or under THD+N at every step, and it is the floor's level less the tone's
+        assert st["L"]["floor"] <= st["L"]["thdn"] + 1.0
+        assert abs(st["L"]["floor"] - (st["L"]["floorLevel"] - st["L"]["fundamental"])) < 0.02
+    raw, r = run(qa, "tvl", s)
+    assert len(raw.meta["floor_ranges"]) == len({st["inputRange"] for st in r["steps"]}) == len(r["floors"])
+    lo, hi = r["steps"][0]["L"], r["steps"][-1]["L"]
+    assert lo["floor"] > hi["floor"] + 25                 # 40 dB more tone: the floor falls against it
+    assert abs(lo["floor"] - lo["thdn"]) < 2.5            # down at -40 dBV the loopback reads its own noise
+    raw, r = run(qa, "tvl", ST.validate_patch(s, {"tvl": {"floor": "Off"}}))
+    assert "fL" not in raw.arrays and r["floors"] is None and "floor" not in r["steps"][0]["L"]

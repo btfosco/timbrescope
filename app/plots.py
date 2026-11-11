@@ -180,11 +180,14 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             if dash:
                 yd = [val(st, dash) for st in rows]
                 ax.plot([st["f"] for st in rows], [np.nan if v is None else v for v in yd], color=t[c], linestyle="dashed", linewidth=1)
+            if view == "thdn" and any(st[c].get("floor") is not None for st in rows):
+                ax.plot([st["f"] for st in rows], [np.nan if st[c].get("floor") is None else st[c]["floor"] for st in rows],
+                        color=t["muted"], linestyle="dotted", linewidth=1)
         _freq_axis(ax, min(f) / 1.2, max(f) * 1.2)
         ax.set_ylabel(unit)
         if view == "thdn" and show_lim:
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
-        title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "level": "level", "gain": "gain",
+        title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid), THD (dashed)" + (", noise floor (dotted)" if results.get("floors") else ""), "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)",
                                                 "thdnorm": "THD normalised to the response (solid), as measured (dashed)",
                                                 "evenodd": "even harmonics (solid) and odd (dashed)",
@@ -294,6 +297,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             if view == "thdn":
                 ax.plot(x, [st[c]["thdn"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
                 ax.plot(x, [np.nan if st[c]["thd"] is None else st[c]["thd"] for st in rows], color=t[c], linestyle="dashed", linewidth=1)
+                if any(st[c].get("floor") is not None for st in rows):
+                    ax.plot(x, [np.nan if st[c].get("floor") is None else st[c]["floor"] for st in rows], color=t["muted"],
+                            linestyle="dotted", linewidth=1)
             elif view == "output":
                 ax.plot(x, [st[c]["level"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
             elif view == "evenodd":
