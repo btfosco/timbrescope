@@ -1375,7 +1375,8 @@ class Controller:
             self.qa.disarm()
 
     def set_annotations(self, rid: str, items) -> list:
-        """A run's notes on its graph: [{view, x, y, text}], x and y in the view's own units, at most 40."""
+        """A run's notes on its graph: [{view, x, y, text}], x and y in the view's own units, at most 40. With x2 and
+        y2 as well, the note is a box from (x, y) to (x2, y2)."""
         if not isinstance(items, list) or len(items) > 40:
             raise ApiError(400, "bad_annotations", "annotations is a list of at most 40 {view, x, y, text}.")
         clean = []
@@ -1386,7 +1387,16 @@ class Controller:
                 raise ApiError(400, "bad_annotations", "Each annotation needs x, y (numbers) and text.")
             if not (math.isfinite(x) and math.isfinite(y)) or not text:
                 raise ApiError(400, "bad_annotations", "x and y must be finite numbers, and the text not empty.")
-            clean.append({"view": str(a.get("view", ""))[:40], "x": x, "y": y, "text": text[:200]})
+            item = {"view": str(a.get("view", ""))[:40], "x": x, "y": y, "text": text[:200]}
+            if a.get("x2") is not None or a.get("y2") is not None:
+                try:
+                    x2, y2 = float(a["x2"]), float(a["y2"])
+                except (KeyError, TypeError, ValueError):
+                    raise ApiError(400, "bad_annotations", "A box needs both x2 and y2 (numbers).")
+                if not (math.isfinite(x2) and math.isfinite(y2)):
+                    raise ApiError(400, "bad_annotations", "x2 and y2 must be finite numbers.")
+                item.update(x2=x2, y2=y2)
+            clean.append(item)
         with self.lock:
             self._need_project("annotate a run")
             try:

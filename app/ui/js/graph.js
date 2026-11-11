@@ -1462,12 +1462,29 @@
     // the run's notes made on this view, and one being written
     const label = QA.viewLabel(page);
     const notes = !live && r && r.annotations ? r.annotations : [];
-    notes.forEach((a, n) => {
-      if (a.view !== label || !(a.x >= M.x.lo && a.x <= M.x.hi && a.y >= M.y.lo && a.y <= M.y.hi)) return;
+    let num = 0;
+    const mv = QA.S.ui.noteDrag;                           // a note being dragged: drawn where the pointer has it
+    notes.forEach((a0, n) => {
+      if (a0.view !== label) return;
+      num += 1;
+      const a = mv && mv.n === n && mv.page === page && mv.to ? Object.assign({}, a0, { x: a0.x + mv.to.dx, y: a0.y + mv.to.dy }, a0.x2 !== undefined ? { x2: a0.x2 + mv.to.dx, y2: a0.y2 + mv.to.dy } : {}) : a0;
+      const boxed = a.x2 !== undefined && a.y2 !== undefined;
+      if (boxed) {
+        const xa = Math.max(M.x.lo, Math.min(a.x, a.x2)), xb = Math.min(M.x.hi, Math.max(a.x, a.x2)), ya = Math.max(M.y.lo, Math.min(a.y, a.y2)), yb = Math.min(M.y.hi, Math.max(a.y, a.y2));
+        if (!(xb > xa && yb > ya)) return;
+        parts.push(`<div class="annot-box" style="left: ${X(xa).toFixed(1)}px; top: ${Y(yb).toFixed(1)}px; width: ${(X(xb) - X(xa)).toFixed(1)}px; height: ${(Y(ya) - Y(yb)).toFixed(1)}px"></div>`);
+        parts.push(`<div class="annot" style="left: ${X(xa).toFixed(1)}px; top: ${Y(yb).toFixed(1)}px"><span class="annot-dot">${num}</span><span class="annot-text${mv && mv.n === n ? ' drag' : ''}" data-note="${n}" title="Drag to move it">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note">✕</button></span></div>`);
+        return;
+      }
+      if (!(a.x >= M.x.lo && a.x <= M.x.hi && a.y >= M.y.lo && a.y <= M.y.hi)) return;
       const x = X(a.x), y = Y(a.y);
-      parts.push(`<div class="annot" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px"><span class="annot-dot"></span><span class="annot-text">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note">✕</button></span></div>`);
+      parts.push(`<div class="annot" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px"><span class="annot-dot">${num}</span><span class="annot-text${mv && mv.n === n ? ' drag' : ''}" data-note="${n}" title="Drag to move it">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note">✕</button></span></div>`);
     });
     const dr = QA.S.ui.annotDraft;
+    if (dr && dr.page === page && dr.x2 !== undefined) {
+      const xa = Math.min(dr.x, dr.x2), xb = Math.max(dr.x, dr.x2), ya = Math.min(dr.y, dr.y2), yb = Math.max(dr.y, dr.y2);
+      parts.push(`<div class="annot-box" style="left: ${X(xa).toFixed(1)}px; top: ${Y(yb).toFixed(1)}px; width: ${(X(xb) - X(xa)).toFixed(1)}px; height: ${(Y(ya) - Y(yb)).toFixed(1)}px"></div>`);
+    }
     if (dr && dr.page === page) {
       parts.push(`<div class="annot" style="left: ${dr.px.toFixed(1)}px; top: ${dr.py.toFixed(1)}px"><span class="annot-dot"></span><input id="annotInput" class="annot-input" type="text" maxlength="200" placeholder="A note here, then Return" aria-label="The note"></div>`);
     }
@@ -1614,6 +1631,11 @@
         if (M2) { t2.innerHTML = '<b>' + QA.esc(M2.title || want) + '</b> · ' + QA.esc(M2.hint || ''); draw(document.getElementById('plot2'), M2, true); }
       }
       QA.setHTML(document.getElementById('graphHead'), headHtml(page, M));
+      // the notes of this view, by number, under the graph
+      const rr = QA.S.results[page], lab = QA.viewLabel(page), nl = document.getElementById('noteList');
+      const mine = (!live && rr && rr.annotations ? rr.annotations : []).filter((a) => a.view === lab);
+      nl.classList.toggle('hidden', !mine.length || !M);
+      QA.setHTML(nl, mine.map((a, i) => `<span><b>${i + 1}</b>${QA.esc(a.text)}${a.x2 !== undefined ? ' <span class="muted">(a box)</span>' : ''}</span>`).join(''));
       QA.setHTML(document.getElementById('plotOverlay'), overlayHtml(page, M));
       const empty = document.getElementById('plotEmpty');
       const job = QA.S.server.job;

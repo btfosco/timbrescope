@@ -495,6 +495,11 @@ the same structure for just that stretch (`thd`, `noise`, `gen`, `imd` at one le
 one on show), so a narrow range comes back bin by bin; `binHz` says how far apart the bins are. The window fetches it
 when a spectrum is zoomed.
 
+**Notes on a graph**: `PUT /api/v1/runs/{runId}/annotations {annotations: [{view, x, y, text}, ...]}` (at most 40; `view`
+is the label of the view the note belongs to, `x` and `y` are in that view's own units). With `x2` and `y2` as well the
+note is a box from (`x`, `y`) to (`x2`, `y2`). The window numbers a view's notes in order, lists them under the graph,
+and lets a note be dragged; pictures and reports draw them with the same numbers.
+
 **Overlays and exported pictures**: `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
 channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's

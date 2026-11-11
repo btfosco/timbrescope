@@ -1784,6 +1784,13 @@
     "Click to pin a reading where the cursor is: a numbered line that stays while you look elsewhere. Up to four; click a pin’s number to remove it. With two or more, the header gives the difference between the first two: how far apart they are (as a ratio and in octaves on a frequency axis) and, on a spectrum or a response, the difference in level.",
     "Drag a box to zoom (a flat drag zooms across only); Back steps out, double-click shows everything. A zoomed spectrum is fetched again at full resolution for just that stretch, so close-in sidebands and the shape of a peak show bin by bin instead of as the coarse columns of the whole view. A saved picture keeps the zoom."
    ]
+  },
+  "notes_graph": {
+   "title": "Notes on the graph",
+   "paras": [
+    "Press Note, then click the graph: a numbered dot goes there with the words you type. Press Note and drag instead, and the note is a box round that stretch of the graph: a passband, a cluster of sidebands, the region where a curve bends.",
+    "Drag a note’s label to move it; the ✕ on it deletes it. The notes of the view on show are listed under the graph by number, so long ones can be read in full. They belong to the run and to the view they were made on, and are drawn in saved pictures and reports."
+   ]
   }
  },
  "guides": {

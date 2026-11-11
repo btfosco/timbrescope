@@ -495,10 +495,20 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             if str(ln.get_color()).upper() == t["R"].upper() and ln.get_linestyle() == "-":
                 ln.set_linestyle((0, (4, 2)))
     label = view_label(m, view)
+    k = 0
     for a in annotations or []:
         if a.get("view", "") != label:
             continue
-        ax.annotate(str(a.get("text", ""))[:200], (float(a["x"]), float(a["y"])), xytext=(10, 12), textcoords="offset points",
+        k += 1                                         # numbered as the window numbers them: by view, in order
+        if a.get("x2") is not None and a.get("y2") is not None:
+            from matplotlib.patches import Rectangle
+            x0, x1 = sorted((float(a["x"]), float(a["x2"])))
+            y0, y1 = sorted((float(a["y"]), float(a["y2"])))
+            ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec=t["muted"], lw=0.8, linestyle=(0, (4, 2)), zorder=4))
+            ax.annotate(f"{k}. " + str(a.get("text", ""))[:200], (x0, y1), xytext=(3, 3), textcoords="offset points", fontsize=7.5, color=t["text"],
+                        bbox={"boxstyle": "round,pad=0.25", "fc": t["bg"], "ec": t["muted"], "lw": 0.5})
+            continue
+        ax.annotate(f"{k}. " + str(a.get("text", ""))[:200], (float(a["x"]), float(a["y"])), xytext=(10, 12), textcoords="offset points",
                     fontsize=7.5, color=t["text"], arrowprops={"arrowstyle": "-", "color": t["muted"], "lw": 0.7},
                     bbox={"boxstyle": "round,pad=0.25", "fc": t["bg"], "ec": t["muted"], "lw": 0.5})
     if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend

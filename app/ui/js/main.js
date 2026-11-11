@@ -500,6 +500,13 @@
     const s = QA.S.ui.sel;
     if (!s) return;
     QA.S.ui.sel = null;
+    if (QA.S.ui.annot && (Math.abs(s.x1 - s.x0) > 8 || Math.abs(s.y1 - s.y0) > 8) && s.a && s.b) {      // a drag while Note is on: a box
+      QA.S.ui.annot = false;
+      QA.S.ui.annotDraft = { page: s.page, x: s.a.x, y: s.a.y, x2: s.b.x, y2: s.b.y, px: Math.min(s.x0, s.x1), py: Math.min(s.y0, s.y1) };
+      QA.render();
+      setTimeout(() => { const el = $('annotInput'); if (el) el.focus(); }, 0);
+      return;
+    }
     if (QA.S.ui.annot && Math.abs(s.x1 - s.x0) <= 8 && s.a) {      // a click while Note is on: write a note there
       QA.S.ui.annot = false;
       QA.S.ui.annotDraft = { page: s.page, x: s.a.x, y: s.a.y, px: s.x0, py: s.y0 };
@@ -577,6 +584,33 @@
     const out = await call(() => QA.api('PUT', '/api/v1/runs/' + r.runId + '/annotations', { annotations: list }));
     if (out) { r.annotations = out.annotations; QA.graph.invalidate(); QA.render(); }
   };
+  // Drag a note's label to move it (a box moves whole): saved when the button comes up
+  document.addEventListener('mousedown', (e) => {
+    const el = e.target.closest && e.target.closest('.annot-text[data-note]');
+    if (!el || e.target.closest('.annot-del') || e.button !== 0) return;
+    const p = QA.graph.at(e) || QA.graph.at({ clientX: e.clientX, clientY: e.clientY });
+    QA.S.ui.noteDrag = { page: QA.page(), n: +el.dataset.note, from: p, to: null, moved: false };
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', (e) => {
+    const d = QA.S.ui.noteDrag;
+    if (!d) return;
+    const p = QA.graph.at(e);
+    if (!p) return;
+    if (!d.from) { d.from = p; return; }
+    d.to = { dx: p.x - d.from.x, dy: p.y - d.from.y };
+    d.moved = d.moved || Math.abs(p.px - d.from.px) > 3 || Math.abs(p.py - d.from.py) > 3;
+    QA.render();
+  });
+  window.addEventListener('mouseup', () => {
+    const d = QA.S.ui.noteDrag;
+    if (!d) return;
+    QA.S.ui.noteDrag = null;
+    const r = QA.S.results[d.page];
+    if (!d.moved || !d.to || !r || !r.annotations || !r.annotations[d.n]) { QA.render(); return; }
+    const list = r.annotations.map((a, i) => (i !== d.n ? a : Object.assign({}, a, { x: a.x + d.to.dx, y: a.y + d.to.dy }, a.x2 !== undefined ? { x2: a.x2 + d.to.dx, y2: a.y2 + d.to.dy } : {})));
+    saveNotes(d.page, list);
+  });
   QA.on('annot-toggle', () => { QA.S.ui.annot = !QA.S.ui.annot; QA.S.ui.annotDraft = null; QA.render(); });
   QA.on('annot-del', (t) => { const page = QA.page(), r = QA.S.results[page]; if (!r) return; const list = (r.annotations || []).slice(); list.splice(+t.dataset.n, 1); saveNotes(page, list); });
   QA.notesKey = (e) => {                                        // Return saves the note being written, Escape drops it
@@ -585,7 +619,7 @@
     if (e.key === 'Enter') {
       const text = e.target.value.trim(), r = QA.S.results[d.page];
       QA.S.ui.annotDraft = null;
-      if (text && r) saveNotes(d.page, (r.annotations || []).concat([{ view: QA.viewLabel(d.page), x: d.x, y: d.y, text }]));
+      if (text && r) saveNotes(d.page, (r.annotations || []).concat([Object.assign({ view: QA.viewLabel(d.page), x: d.x, y: d.y, text }, d.x2 !== undefined ? { x2: d.x2, y2: d.y2 } : {})]));
       else QA.render();
       return true;
     }

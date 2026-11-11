@@ -776,3 +776,22 @@ def test_a_spectrum_at_full_resolution(ctl):
             ctl.spectrum_zoom("thd", *bad)
     with pytest.raises(ApiError):
         ctl.spectrum_zoom("fr", 100.0, 200.0)
+
+
+def test_a_note_can_be_a_box(ctl):
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192}})
+    rid = finish(ctl, ctl.run("thd"))["runIds"][0]
+    out = ctl.set_annotations(rid, [{"view": "Spectrum", "x": 1000.0, "y": -10.0, "text": "the tone"},
+                                    {"view": "Spectrum", "x": 2000.0, "y": -100.0, "x2": 6000.0, "y2": -140.0, "text": "harmonics"}])
+    assert "x2" not in out[0] and out[1]["x2"] == 6000.0 and out[1]["y2"] == -140.0
+    assert ctl.results("thd")["annotations"][1]["text"] == "harmonics"
+    with pytest.raises(ApiError):
+        ctl.set_annotations(rid, [{"view": "Spectrum", "x": 1.0, "y": 1.0, "x2": 5.0, "text": "half a box"}])
+    plots = pytest.importorskip("app.plots")
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    plots.draw(ax, "thd", ctl.results("thd")["results"], ctl.get_settings(), "spectrum", "light", out)
+    assert len(ax.patches) == 1 and [t.get_text() for t in ax.texts if t.get_text()[:2] in ("1.", "2.")] == ["1. the tone", "2. harmonics"]
+    plt.close(fig)
