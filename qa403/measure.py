@@ -466,6 +466,20 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), removed, fitted, gated is not None)
 
 
+def subtract_curve(f, gain_db, phase_deg, cf, cgain, cphase=None) -> Tuple[np.ndarray, np.ndarray]:
+    """(gain, phase) less a correction curve given at frequencies cf (dB, and degrees or None), log-interpolated;
+    beyond the curve's ends its end values hold. The phase comes back wrapped to +/-180 degrees."""
+    f = np.asarray(f, dtype=float)
+    g, p = np.asarray(gain_db, dtype=float), np.asarray(phase_deg, dtype=float)
+    cf = np.asarray(cf, dtype=float)
+    x, cx = np.log(np.maximum(f, 1e-9)), np.log(np.maximum(cf, 1e-9))
+    g = g - np.interp(x, cx, np.asarray(cgain, dtype=float))
+    if cphase is not None:
+        cp = np.degrees(np.unwrap(np.radians(np.asarray(cphase, dtype=float))))
+        p = (p - np.interp(x, cx, cp) + 180.0) % 360.0 - 180.0
+    return g, p
+
+
 def repeat_coherence(stimulus: np.ndarray, responses: np.ndarray, fs: int, f_lo: float = 20.0, f_hi: float = 20000.0,
                      per_octave: int = 24) -> Tuple[np.ndarray, np.ndarray]:
     """(f, coherence) from the same stimulus recorded several times (rows of `responses`): in each

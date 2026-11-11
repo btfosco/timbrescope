@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 79 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 83 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -72,6 +72,10 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | PUT | `/api/v1/references/{refId}` | Show or hide an imported simulation, or rename it: {shown?, name?}. |
 | DELETE | `/api/v1/references/{refId}` | Delete an imported simulation. |
 | PUT | `/api/v1/weighting` | The project's own weighting curve (Weighting: User): {name?, points: [[Hz, dB], ...]}, {path: a two-column text file} or {points: null} to clear it. |
+| GET | `/api/v1/fr/correction` | What the frequency response takes out: the stored loopback calibration and the correction curve, {cal, curve}. |
+| POST | `/api/v1/fr/calibration` | Store a Frequency response run as the loopback calibration: {runId?} (the run on show unless named). |
+| DELETE | `/api/v1/fr/calibration` | Forget the stored loopback calibration. |
+| PUT | `/api/v1/fr/curve` | The project's correction curve: {name?, points: [[Hz, dB] or [Hz, dB, degrees], ...]}, {path: a text file of two or three columns} or {points: null} to clear it. |
 | GET | `/api/v1/setup` | The open project's setup: every setting but the device's name, serial, operator and notes. |
 | POST | `/api/v1/setup` | Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}. |
 | POST | `/api/v1/setup/export` | Write the open project's setup to a file: {path}. |
@@ -200,6 +204,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `ref` | Reference | "Generator", "Right input" | `"Generator"` |  | analysis | always |
 | `loop` | Loop gain | "Off", "On" | `"Off"` |  | analysis | always |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
+| `cal` | Calibration | "Off", "On" | `"Off"` |  | analysis | always |
+| `corr` | Correction curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `gate` | Impulse gate | "Off", "On" | `"Off"` |  | analysis | method == "Chirp" |
 | `gateMs` | Gate length | 0.2 … 1000 | `10.0` | ms | analysis | method == "Chirp" and gate == "On" |
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |

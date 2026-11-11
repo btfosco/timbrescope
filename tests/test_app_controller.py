@@ -664,3 +664,41 @@ def test_a_family_of_sweeps_from_one_run(ctl):
     ctl.patch_settings({"tvf": {"nest": ""}, "tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192, "nest": "100", "floor": "Off"}})
     j = finish(ctl, ctl.run("tvl"))
     assert [ctl.run_results(rid)["results"]["freq"] for rid in j["runIds"]] == pytest.approx([100.0, 1000.0], rel=0.01)
+
+
+def test_a_stored_calibration_and_a_correction_curve(ctl, tmp_path):
+    confirm(ctl)
+    ctl.patch_settings({"fr": {"len": 65536, "level": -10.0}})
+    with pytest.raises(ApiError):
+        ctl.set_fr_calibration()                                            # nothing measured yet
+    j = finish(ctl, ctl.run("fr"))
+    r0 = ctl.results("fr")["results"]
+    assert r0["corrected"] == {"cal": None, "curve": None}
+    info = ctl.set_fr_calibration()
+    assert info["cal"]["runId"] == j["runIds"][0] and info["cal"]["rate"] == 48000 and info["cal"]["channels"] == ["L", "R"]
+    ctl.patch_settings({"fr": {"cal": "On"}})                               # the run against itself: nothing left
+    r = ctl.results("fr")["results"]
+    assert r["corrected"]["cal"]["runId"] == j["runIds"][0]
+    L = r["channels"]["L"]
+    assert abs(L["gain1k"]) < 1e-3 and abs(L["flatMin"]) < 2e-3 and abs(L["flatMax"]) < 2e-3 and abs(L["phase20k"]) < 0.01
+    # a curve: 6 dB down everywhere, 10 degrees of lag
+    c = ctl.set_fr_curve("pad", [[10, -6.0, -10.0], [30000, -6.0, -10.0]])
+    assert c["curve"] == {"name": "pad", "points": 2, "from": 10.0, "to": 30000.0, "phase": True}
+    ctl.patch_settings({"fr": {"corr": "On"}})
+    L = ctl.results("fr")["results"]["channels"]["L"]
+    assert L["gain1k"] == pytest.approx(6.0, abs=1e-3) and L["phase20k"] == pytest.approx(10.0, abs=0.02)
+    (tmp_path / "mic.frd").write_text("* a microphone file\n20 1.5\n1000 0.0\n20000 -2.0\n")
+    assert ctl.set_fr_curve(path=str(tmp_path / "mic.frd"))["curve"] == {"name": "mic", "points": 3, "from": 20.0, "to": 20000.0, "phase": False}
+    r = ctl.results("fr")["results"]
+    assert r["corrected"]["curve"] == "mic" and r["channels"]["L"]["gain1k"] == pytest.approx(0.0, abs=0.01)
+    assert r["channels"]["L"]["flatMax"] == pytest.approx(2.0, abs=0.05)    # 20 kHz, 2 dB taken out, reads 2 dB up
+    path = ctl.session.path
+    assert ctl.setup()["frCorrection"]["curve"]["name"] == "mic"
+    ctl.close_project()
+    ctl.open_project(str(path))
+    assert ctl.fr_correction()["cal"]["runId"] == j["runIds"][0] and ctl.fr_correction()["curve"]["name"] == "mic"
+    assert ctl.clear_fr_calibration()["cal"] is None and ctl.set_fr_curve(points=None)["curve"] is None
+    ctl.patch_settings({"fr": {"cal": "On", "corr": "On"}})
+    assert sum("is on but" in c["text"] for c in ctl.results("fr")["results"]["checks"]) == 2
+    with pytest.raises(ApiError):
+        ctl.set_fr_curve("bad", [[1000, 0]])

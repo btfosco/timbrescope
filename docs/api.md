@@ -338,6 +338,12 @@ for `Noise` `noise` (`Pink`, `White`) and `nfft` (the block) with per channel `c
 coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (Welch: Hann blocks
 overlapping by half, H1 = Gxy / Gxx against the noise played, the analyzer's delay taken out first; the noise's
 peaks reach a sine's at `level`, its RMS about 10 dB lower),
+`corrected` (`{cal, curve}`: what was taken out of the response. With `fr.cal` `On`, the stored loopback calibration,
+gain and phase, `{runId, created, rate, wiring}`: store one with `POST /api/v1/fr/calibration {runId?}` from a run of the
+path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name: set it with
+`PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`.
+`GET /api/v1/fr/correction` says what is stored. Both belong to the project, travel in its setup, and apply to any run
+analysed again),
 `sweeps` (`fr.sweeps`, 1 to 16: the log sweep played that many times and the recordings averaged in time before
 anything is worked out, so noise falls 3 dB a doubling; with two or more, `graph.{L,R}.coh` and `cohMean`, `cohMin`,
 `cohMinAt` say how alike the sweeps read in each band, 1 / `sweeps` at the lowest),

@@ -160,6 +160,29 @@ class Client:
     def delete_reference(self, ref_id: str):
         return self.request("DELETE", f"/api/v1/references/{ref_id}")
 
+    def fr_correction(self):
+        return self.request("GET", "/api/v1/fr/correction")
+
+    def store_fr_calibration(self, run_id: Optional[str] = None):
+        return self.request("POST", "/api/v1/fr/calibration", {"runId": run_id} if run_id else {})
+
+    def clear_fr_calibration(self):
+        return self.request("DELETE", "/api/v1/fr/calibration")
+
+    def set_fr_curve(self, points=None, path: Optional[str] = None, name: Optional[str] = None):
+        """points [[Hz, dB] or [Hz, dB, degrees], ...], or path to a text file; neither clears the curve."""
+        body = {"path": path} if path else {"points": points}
+        if name:
+            body["name"] = name
+        return self.request("PUT", "/api/v1/fr/curve", body)
+
+    def set_weighting(self, points=None, path: Optional[str] = None, name: Optional[str] = None):
+        """The user weighting curve: points [[Hz, dB], ...], or path to a two-column text file; neither clears it."""
+        body = {"path": path} if path else {"points": points}
+        if name:
+            body["name"] = name
+        return self.request("PUT", "/api/v1/weighting", body)
+
     def setup(self):
         return self.request("GET", "/api/v1/setup")
 

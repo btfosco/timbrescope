@@ -504,6 +504,18 @@
     const r = await call(() => QA.api('PUT', '/api/v1/weighting', { path: d.path }));
     if (r && r.userWeighting) QA.toast('Weighting curve ' + r.userWeighting.name + ': ' + r.userWeighting.points.length + ' points. Choose User to apply it.');
   });
+  QA.on('fr-cal-store', async () => {
+    const r = await call(() => QA.post('/api/v1/fr/calibration', {}));
+    if (r && r.cal) QA.toast('Calibration stored from ' + r.cal.runId + '. Turn Calibration on to apply it.');
+  });
+  QA.on('fr-cal-clear', () => call(() => QA.api('DELETE', '/api/v1/fr/calibration')));
+  QA.on('fr-curve-import', async () => {
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Curves (*.txt;*.csv;*.frd;*.cal)'], start: QA.S.server.app.dataDir }));
+    if (!d || !d.path) return;
+    const r = await call(() => QA.api('PUT', '/api/v1/fr/curve', { path: d.path }));
+    if (r && r.curve) QA.toast('Correction curve ' + r.curve.name + ': ' + r.curve.points + ' points. Turn Correction curve on to apply it.');
+  });
+  QA.on('fr-curve-clear', () => call(() => QA.api('PUT', '/api/v1/fr/curve', { points: null })));
   QA.on('weight-clear', () => call(() => QA.api('PUT', '/api/v1/weighting', { points: null })));
   QA.on('lt-import', async () => {
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['LTspice exports (*.txt)'], start: QA.S.server.app.dataDir }));

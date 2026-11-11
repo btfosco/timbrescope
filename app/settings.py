@@ -225,6 +225,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ref": E("analysis", "Generator", "Reference", ("Generator", "Right input"), "fr_ref"),
         "loop": E("analysis", "Off", "Loop gain", ("Off", "On"), "fr_loop"),
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
+        "cal": E("analysis", "Off", "Calibration", ("Off", "On"), "fr_cal"),
+        "corr": E("analysis", "Off", "Correction curve", ("Off", "On"), "fr_curve"),
         "gate": E("analysis", "Off", "Impulse gate", ("Off", "On"), "fr_gate", relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
         "gateMs": N("analysis", 10.0, "Gate length", 0.2, 1000.0, "ms", "fr_gate",
                     relevant=cond('method == "Chirp" and gate == "On"', lambda g: g["method"] == "Chirp" and g.get("gate") == "On")),

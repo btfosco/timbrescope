@@ -514,6 +514,26 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(200, self.ctl.set_user_weighting(str(b.get("name") or ""), b.get("points"), b.get("path")))
 
+    @route("GET", r"/api/v1/fr/correction", "What the frequency response takes out: the stored loopback calibration and the correction curve, {cal, curve}.")
+    def get_fr_correction(self):
+        self._json(200, self.ctl.fr_correction())
+
+    @route("POST", r"/api/v1/fr/calibration", "Store a Frequency response run as the loopback calibration: {runId?} (the run on show unless named).")
+    def post_fr_calibration(self):
+        self._json(200, self.ctl.set_fr_calibration(self._body().get("runId")))
+
+    @route("DELETE", r"/api/v1/fr/calibration", "Forget the stored loopback calibration.")
+    def delete_fr_calibration(self):
+        self._json(200, self.ctl.clear_fr_calibration())
+
+    @route("PUT", r"/api/v1/fr/curve", "The project's correction curve: {name?, points: [[Hz, dB] or [Hz, dB, degrees], ...]}, {path: a text file of two or three columns} or {points: null} to clear it.")
+    def put_fr_curve(self):
+        b = self._body()
+        if "points" in b and b["points"] is None and not b.get("path"):
+            self._json(200, self.ctl.set_fr_curve(points=None))
+        else:
+            self._json(200, self.ctl.set_fr_curve(str(b.get("name") or ""), b.get("points"), b.get("path")))
+
     @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes.")
     def get_setup(self):
         self._json(200, self.ctl.setup())

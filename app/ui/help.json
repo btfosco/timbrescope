@@ -1607,6 +1607,21 @@
     "With two or more, the sweeps are also compared with one another, which gives the coherence (the Coherence view and tile): 1 where every sweep read the same, lower where noise or hum made them differ. It can’t read lower than 1 ÷ the number of sweeps, which is what pure noise gives.",
     "Distortion is the same in every sweep, so averaging doesn’t remove it; the sweep’s own gating does that for the response."
    ]
+  },
+  "fr_cal": {
+   "title": "A stored loopback calibration",
+   "paras": [
+    "Measure the path with the device out of it (the analyzer’s outputs straight into its inputs, or through the same cables, attenuator or adapter you will use), press Store this run as the calibration, then put the device in. With Calibration on, every response is shown less that stored one, gain and phase: what is left is the device alone.",
+    "The analyzer by itself is already flat to about ±0.015 dB, so a calibration earns its keep when something else is in the path: a long cable, a pad, a transformer, an input adapter. It belongs to the project, says which run and sample rate it came from, and stays until you store another or forget it. Use the same wiring and sample rate as the measurement; the app says when they differ.",
+    "The right input as reference does the same job live, when you can spare the second input."
+   ]
+  },
+  "fr_curve": {
+   "title": "A correction curve from a file",
+   "paras": [
+    "The known response of something in the path, taken out of every response: a probe, an attenuator, a measurement microphone’s calibration file, an anti-RIAA network. A text file with two columns, frequency in Hz and gain in dB, or three with phase in degrees; commas, tabs or spaces between them; lines that start with #, ; or * are skipped. Microphone .frd and .cal files read as they are.",
+    "With Correction on, the curve’s gain (and phase, when the file has it) is subtracted, interpolated between its points; beyond its ends the end values hold. It belongs to the project."
+   ]
   }
  },
  "guides": {

@@ -36,7 +36,12 @@ from . import settings as ST
 from .store import ProjectExists, Session, SessionUnreadable, Store, project_folder_name
 
 
-ANALYSIS_EXTRAS = ("userWeighting",)     # kept in the settings beside the groups, and applied to a run analysed again
+ANALYSIS_EXTRAS = ("userWeighting", "frCorrection")     # kept in the settings beside the groups, and applied to a run analysed again
+
+
+def _wiring_of(settings: dict) -> str:
+    w = ST.wiring(settings["path"])
+    return f"{w['out']} out, {w['in']} in"
 
 
 class ApiError(Exception):
@@ -499,6 +504,8 @@ class Controller:
                         s[g][k] = v
         if isinstance(saved.get("userWeighting"), dict):     # the project's own weighting curve, beside the settings
             s["userWeighting"] = saved["userWeighting"]
+        if isinstance(saved.get("frCorrection"), dict):      # and its response calibration and correction curve
+            s["frCorrection"] = saved["frCorrection"]
         return s
 
     # -- revisions ------------------------------------------------------------------------------------------------------
@@ -1553,6 +1560,97 @@ class Controller:
             self._bump()
             return {"userWeighting": self.settings.get("userWeighting")}
 
+    # -- the frequency response's stored calibration and correction curve -----------------------------------------------------
+    def fr_correction(self) -> dict:
+        """What is stored: {cal: {runId, created, rate, wiring, points} or None, curve: {name, points: n, from, to} or None}."""
+        with self.lock:
+            fc = self.settings.get("frCorrection") or {}
+            cal, cv = fc.get("cal"), fc.get("curve")
+            return {"cal": None if not cal else {"runId": cal.get("runId"), "created": cal.get("created"), "rate": cal.get("rate"),
+                                                 "wiring": cal.get("wiring"), "points": len(cal["f"]),
+                                                 "channels": [c for c in "LR" if cal.get(c)]},
+                    "curve": None if not cv else {"name": cv["name"], "points": len(cv["points"]), "from": cv["points"][0][0],
+                                                  "to": cv["points"][-1][0], "phase": all(len(q) > 2 for q in cv["points"])}}
+
+    def _fr_changed(self) -> dict:
+        if self.current["fr"]:
+            self._reanalyse("fr")
+        self._save_settings()
+        self._bump()
+        return self.fr_correction()
+
+    def set_fr_calibration(self, rid: Optional[str] = None) -> dict:
+        """Store a Frequency response run (the one on show unless named) as the loopback calibration: its response
+        against the generator, both channels, with no calibration, correction, gate or reference applied."""
+        with self.lock:
+            self._need_project("store a calibration")
+            rid = rid or self.current["fr"]
+            if not rid:
+                raise ApiError(409, "no_run", "No Frequency response run to store: measure the path without the device first.")
+            rec = self.run_record(rid)
+            if rec["meas"] != "fr":
+                raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a Frequency response run.")
+            snap = copy.deepcopy(rec["settings"])
+            snap["fr"].update(norm="Absolute", ref="Generator", loop="Off", delay="Removed", smooth="24")
+            for k in ("cal", "corr", "gate"):
+                if k in ST.SCHEMA["fr"]:
+                    snap["fr"][k] = "Off"
+            snap.pop("frCorrection", None)
+            try:
+                res = E.ANALYSE["fr"](self.session.raw(rid), snap)
+            except Exception as e:
+                raise ApiError(500, "analysis_failed", f"Couldn't analyse {rid}: {e}")
+            cal = {"runId": rid, "created": rec.get("created"), "rate": res["fs"], "wiring": _wiring_of(rec["settings"]), "f": None}
+            for c in res["channelsPlayed"]:
+                g = res["graph"][c]
+                if cal["f"] is None:
+                    cal["f"] = g["f"]
+                if len(g["f"]) == len(cal["f"]):
+                    cal[c] = {"gain": g["gain"], "phase": g["phase"]}
+            if not cal["f"] or len(cal["f"]) < 3:
+                raise ApiError(400, "bad_calibration", f"Run {rid} holds too little to calibrate from.")
+            self.settings.setdefault("frCorrection", {})["cal"] = cal
+            self._log("project", f"Frequency response calibration stored from {rid}")
+            return self._fr_changed()
+
+    def clear_fr_calibration(self) -> dict:
+        with self.lock:
+            self._need_project("forget a calibration")
+            (self.settings.get("frCorrection") or {}).pop("cal", None)
+            return self._fr_changed()
+
+    def set_fr_curve(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
+        """The project's correction curve: [[Hz, dB] or [Hz, dB, degrees], ...], or a text file of two or three columns
+        (lines starting #, ; or * skipped). None clears it."""
+        if path:
+            p = Path(str(path)).expanduser()
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")
+            except OSError as e:
+                raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
+            points = []
+            for ln in text.splitlines():
+                nums = re.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", ln)
+                if len(nums) >= 2 and not ln.lstrip().startswith(("#", ";", "*", '"')):
+                    points.append([float(v) for v in nums[:3]])
+            name = name or p.stem
+        with self.lock:
+            self._need_project("set a correction curve")
+            if points is None:
+                (self.settings.get("frCorrection") or {}).pop("curve", None)
+                return self._fr_changed()
+            try:
+                pts = sorted([float(v) for v in q[:3]] for q in points if float(q[0]) > 0)
+            except (TypeError, ValueError, IndexError):
+                raise ApiError(400, "bad_curve", "points is a list of [Hz, dB] or [Hz, dB, degrees].")
+            if len(pts) < 2 or len(pts) > 5000 or any(len(q) < 2 for q in pts) or not all(math.isfinite(v) for q in pts for v in q):
+                raise ApiError(400, "bad_curve", "A correction curve needs 2 to 5000 points, [Hz, dB] or [Hz, dB, degrees], all finite.")
+            if not all(len(q) > 2 for q in pts):
+                pts = [q[:2] for q in pts]             # phase for every point, or for none
+            self.settings.setdefault("frCorrection", {})["curve"] = {"name": (str(name or "Curve").strip() or "Curve")[:60], "points": pts}
+            self._log("project", f"Correction curve {name or 'Curve'}: {len(pts)} points")
+            return self._fr_changed()
+
     def set_note(self, rid: str, note) -> dict:
         """A run's note: free text, 2000 characters at most; empty removes it."""
         text = str(note or "").strip()[:2000]
@@ -1627,7 +1725,8 @@ class Controller:
                     "from": self.settings["session"].get("name", ""),
                     "settings": {g: {k: copy.deepcopy(v) for k, v in grp.items() if (g, k) not in self.SETUP_SKIP}
                                  for g, grp in self.settings.items() if g in ST.SCHEMA},
-                    "userWeighting": copy.deepcopy(self.settings.get("userWeighting"))}
+                    "userWeighting": copy.deepcopy(self.settings.get("userWeighting")),
+                    "frCorrection": copy.deepcopy(self.settings.get("frCorrection"))}
 
     def apply_setup(self, setup) -> dict:
         """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied."""
@@ -1655,6 +1754,8 @@ class Controller:
             uw = setup.get("userWeighting")
             if isinstance(uw, dict) and uw.get("points"):
                 self.settings["userWeighting"] = {"name": str(uw.get("name") or "User")[:60], "points": uw["points"]}
+            if isinstance(setup.get("frCorrection"), dict):
+                self.settings["frCorrection"] = copy.deepcopy(setup["frCorrection"])
             if patch:
                 self.patch_settings(patch)
             self._log("project", f"Setup applied from {setup.get('from') or 'a file'}: {applied} settings"

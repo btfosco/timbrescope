@@ -1493,6 +1493,24 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 if len(gf) >= 3:
                     per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist())
                     gate = {"ms": float(g["gateMs"]), "lowHz": num(float(gf[0]), 3)}
+    # a stored loopback calibration and a correction curve from a file, each taken out of the response
+    fc = s.get("frCorrection") or {}
+    corrected = {"cal": None, "curve": None}
+    cal, curve = (fc.get("cal") if g.get("cal") == "On" else None), (fc.get("curve") if g.get("corr") == "On" else None)
+    for c in "LR":
+        p = per[c]
+        if not len(p["f"]):
+            continue
+        if cal and cal.get(c):
+            gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], cal["f"], cal[c]["gain"], cal[c]["phase"])
+            p.update(gain=gg.tolist(), phase=pp.tolist())
+            corrected["cal"] = {k: cal.get(k) for k in ("runId", "created", "rate", "wiring")}
+        if curve:
+            pts = curve["points"]
+            gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], [q[0] for q in pts], [q[1] for q in pts],
+                                      [q[2] for q in pts] if all(len(q) > 2 for q in pts) else None)
+            p.update(gain=gg.tolist(), phase=pp.tolist())
+            corrected["curve"] = curve.get("name")
     chans = {}
     played = meta.get("channels") or "LR"
     ref_hz = float(g.get("normHz") or 1000.0)          # flatness, the graph and the readings at chosen frequencies: against here
@@ -1609,12 +1627,20 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, float(np.mean(delays)) if delays and not stepped else None, fs)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
+    if g.get("cal") == "On" and not cal:
+        checks.append({"level": "warn", "text": "Calibration is on but none is stored: measure the path without the device, "
+                                                "then store that run as the calibration."})
+    elif cal and cal.get("rate") and int(cal["rate"]) != int(fs):
+        checks.append({"level": "warn", "text": f"The calibration was made at {int(cal['rate']) // 1000} kHz, this run at "
+                                                f"{fs // 1000} kHz: the top of the band may not match."})
+    if g.get("corr") == "On" and not curve:
+        checks.append({"level": "warn", "text": "Correction is on but no curve is imported."})
     if all(chans[c]["gainRef"] is None for c in played):
         checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
                                                 "nothing to read against."})
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
-            "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate,
+            "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "sweeps": meta.get("sweeps", 1),
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
