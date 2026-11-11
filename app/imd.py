@@ -146,10 +146,20 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
                    gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
     else:
-        dens = float(p[ks].mean())
         rows = []
+        played = np.zeros(len(p), dtype=bool)
+        played[ks] = True
         for fc, a, b in plan["notches"]:
             inside = float(p[a:b + 1].mean())
+            # The noise's density beside the notch: what was played within a notch's width either side of it. The noise
+            # is pink, so the whole band's mean density (which this used) is 10.8 dB under what is played at 250 Hz and
+            # 1.3 dB over it at 4 kHz, and the ratio was off by as much.
+            width = b - a + 1
+            near = np.zeros(len(p), dtype=bool)
+            near[max(a - width, 0):a] = True
+            near[b + 1:b + 1 + width] = True
+            near &= played
+            dens = float(p[near].mean()) if near.any() else 0.0
             rows.append({"hz": E.num(fc, 4), "npr": E.num(10 * math.log10(dens / inside), 2) if inside > 0 and dens > 0 else None})
         nprs = [r["npr"] for r in rows if r["npr"] is not None]
         out.update(imd=E.num(-min(nprs), 3) if nprs else None, npr=E.num(min(nprs), 2) if nprs else None, notches=rows)

@@ -286,3 +286,24 @@ def test_a_multitone_is_read_once_the_coupling_s_start_up_step_has_gone(monkeypa
     assert tdn(0.0) > -85.0                                  # as it was: the step, not the device
     assert tdn(2.5) < -98.0                                  # as it is: the simulated analyzer's own noise
     assert I.PERIODIC_SETTLE_S == 2.5
+
+
+def test_npr_is_the_density_beside_each_notch_not_the_band_s_mean():
+    # the played noise with white noise of a known density laid over it: in each notch the ratio is the played density
+    # just beside the notch over that white density. The noise is pink, so the band's mean density (which this used)
+    # sat 10.8 dB under what is played at 250 Hz, and the NPR there read that much low.
+    fs, n = 48000, 65536
+    plan = I.periodic_plan("NPR", fs, n)
+    unit, rms = I.periodic_wave("NPR", plan, n)
+    rng = np.random.default_rng(4)
+    white = 1e-5 * unit.std() / 1.0 * rng.standard_normal(n)
+    r = I.analyse_periodic(unit + white, fs, "NPR", plan, rms, 0.0)
+    p_unit = np.abs(np.fft.rfft(unit) / (n / 2)) ** 2 / 2
+    p_white = float(np.mean(np.abs(np.fft.rfft(white) / (n / 2)) ** 2 / 2))
+    for row, (fc, a, b) in zip(r["notches"], plan["notches"]):
+        w = b - a + 1
+        beside = np.concatenate([p_unit[a - w:a], p_unit[b + 1:b + 1 + w]])
+        want = 10 * math.log10(float(beside[beside > 0].mean()) / p_white)
+        assert row["npr"] == pytest.approx(want, abs=1.5), (fc, row["npr"], want)
+    by_hz = {round(row["hz"]): row["npr"] for row in r["notches"]}
+    assert by_hz[250] - by_hz[4000] == pytest.approx(10 * math.log10(4000 / 250), abs=2.0)     # pink: 12 dB more at 250 Hz than at 4 kHz
