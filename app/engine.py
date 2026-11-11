@@ -542,7 +542,7 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
 # quiet probe tone measures the device's gain first and the generator is set from it. The probe plays PROBE_BELOW_DB
 # under the target, less any gain, so for a device with up to that much gain it never puts more on its output than the
 # target; the generator is never set above the ceiling, and no target may put more than INPUT_PEAK_LIMIT_V on the inputs.
-INPUT_PEAK_LIMIT_V = 40.0          # peak, at the inputs: under the +/-50 V they take, with room for overshoot
+INPUT_PEAK_LIMIT_V = 40.0          # peak, at the inputs: they take 40 V RMS (56 V at the peak, DC included), so this leaves room for overshoot
 INPUT_LIMIT_DBV = 20 * math.log10(INPUT_PEAK_LIMIT_V / math.sqrt(2))     # the same as a sine's RMS, +29.0 dBV
 PROBE_BELOW_DB = 40.0              # the final probe; it climbs there from PROBE_RUNGS_DB under the target (see probe_gain)
 PROBE_RUNGS_DB = (80.0, 60.0, 40.0)
@@ -649,7 +649,7 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
     peak = math.sqrt(2) * 10 ** ((top + max(ext_db(s))) / 20)          # at the analyzer, after whatever sits before it
     if peak > INPUT_PEAK_LIMIT_V + 1e-9:
         raise MeasureError(f"{out_text(hi, by, load)} is {peak:.1f} V peak at the analyzer's inputs, above the "
-                           f"{INPUT_PEAK_LIMIT_V:g} V this app drives to (the inputs take ±50 V at most). Nothing was played.")
+                           f"{INPUT_PEAK_LIMIT_V:g} V this app drives to (the inputs take 40 V RMS at most, 56 V at the peak). Nothing was played.")
     return {"by": by, "unit": unit, "loadOhms": load or None, "target": hi, "from": lo if swept else None,
             "targetDbv": round(top, 4), "fromDbv": round(_out_dbv(lo, by, load), 4), "ceilingDbv": ST.ceiling(s),
             "probeHz": float(g["freq"]) if meas in ("thd", "tvl") else PROBE_HZ,
@@ -682,8 +682,9 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
         ctx.progress(0, 2, f"Probing the gain: {p:+.1f} dBV at the device")
         rec = _record_tone(ctx, TRIM_FFT, f, p, chans, exact)
         if rec.overloaded:
-            raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: more "
-                               "than 125 V. Nothing louder was played. Check the device and the wiring.")
+            raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: far more "
+                               "than the 40 V RMS its inputs take. Nothing louder was played. Disconnect the inputs, then "
+                               "check the device and the wiring.")
         ts = [M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz) for c in chans]
         seen = max(t.fundamental_dbv for t in ts)
         if all(math.isfinite(t.thdn_db) and t.thdn_db <= PROBE_SEEN_DB for t in ts):

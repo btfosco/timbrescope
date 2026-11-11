@@ -211,7 +211,7 @@ is `level` (`from`/`to`), dBV at the device's input, as always. Otherwise the ta
 analyzer's inputs:
 
 1. **Before anything plays**, the target is checked: watts need `session.load` (ohms, with `session.dut = "device"`),
-   and no target may put more than 40 V peak on the inputs (+29.0 dBV for a sine; they take ±50 V). A failure is
+   and no target may put more than 40 V peak on the inputs (+29.0 dBV for a sine; they take 40 V RMS, 56 V at the peak with any DC, on every range). A failure is
    `400 drive_unmet`.
 2. **The probe** climbs, because the gain is unknown: short readings on +42 dBV at 80, then 60, then 40 dB under the
    target (each between −100 and −20 dBV at the device), at the measurement's frequency (`fr` and `tvf`: 1 kHz),

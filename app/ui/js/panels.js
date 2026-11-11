@@ -133,7 +133,8 @@
       const rv = S[meas].range;
       if (rv === 'Auto') return [meas === 'noise' ? 'Starts on 0 dBV and moves up only if the input clips.' : meas === 'tvf' || meas === 'tvl' || meas === 'fr' ? 'Picks each step’s range from the step before, with 3 dB to spare; a step that clips is measured again one range up.' : QA.drive(meas) ? 'From the target at the output, once the probe has read the gain: the most sensitive range with 3 dB to spare.' : 'Measures once on +42 dBV, then picks the most sensitive range with 3 dB to spare.', ''];
       const r = rv;
-      let t = (r === 0 ? '0' : '+' + r) + ' dBV takes up to ' + vt(r) + ' RMS' + (r >= 24 ? ', attenuator in' : '') + '.';
+      // a range's full scale is what the converter reads, not what the inputs may be driven with: 40 V RMS at most, on any range
+      let t = (r === 0 ? '0' : '+' + r) + ' dBV reads up to ' + vt(r) + ' RMS' + (r >= 24 ? ', attenuator in' : '') + '.' + (r >= 36 ? ' The inputs themselves take 40 V RMS at most: this range is headroom for peaks, not room for more signal.' : '');
       let c = '';
       if (sig !== null && isFinite(sig)) {
         const room = r - sig;
@@ -426,7 +427,7 @@
       return [
         panel('Listen', 'pop', [R.inp('pop', 'duration', 'Listen for', 's', 'pop', 'Press Run, then switch the device on or off within this time.'),
           R.seg('pop', 'range', 'Range, dBV: the largest sine before clipping', [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r })), 'range',
-            'Peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V. Fixed for the run: start on +42 and come down if the pop is small.', '', 'repeat(4, minmax(0, 1fr))'),
+            (pk > 56 ? 'Reads peaks beyond the ±56 V (peak and DC together) the inputs may see.' : 'Reads peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V.') + ' Fixed for the run: start on +42 and come down if the pop is small.', '', 'repeat(4, minmax(0, 1fr))'),
           R.txt('Plays', 'Nothing: the outputs stay off', 'var(--text-2)', 'pop')].concat(c.wiringRows())),
         panel('Graph', 'pop_view', [R.seg('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view', X.view === 'The pop' ? '50 ms before the largest peak to 250 ms after, sample by sample.' : 'Everything recorded, as an envelope.'),
           R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),

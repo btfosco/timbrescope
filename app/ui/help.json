@@ -242,7 +242,7 @@
   "range": {
    "title": "Input range",
    "paras": [
-    "The largest sine each input takes before it clips, from 0 dBV (1 V RMS) to +42 dBV (126 V RMS). From +24 dBV up an attenuator switches in (the Atten light).",
+    "Each range’s full scale: the largest sine the converter reads before it clips, from 0 dBV (1 V RMS) up to +42 dBV. From +24 dBV up an attenuator switches in (the Atten light). The top two ranges read further than the inputs may be driven: 40 V RMS (+32 dBV) is the most the QA403’s inputs take, on every range, with no more than ±40 V DC and never more than ±56 V of peak and DC together. So +36 and +42 dBV buy headroom for peaks, not room for a bigger signal, and this app never sets a level that would put more than 40 V peak on an input.",
     "Pick the lowest range that clears your signal by a few dB: each range up adds noise. On this analyzer the floor is about −112 dBV on 0 dBV, −110 dBV on +6 dBV and −77 dBV on +42 dBV, with the inputs on the silent outputs.",
     "Auto measures once on +42 dBV, then picks the most sensitive range with 3 dB to spare. Stepped sweeps do it at every step, and measure a step again one range up if it clipped.",
     "Coming down into 0 dBV from the attenuated ranges, the app waits 100 ms on +6 dBV first: going straight there makes this analyzer produce a burst on both inputs about a second later."
@@ -1074,7 +1074,7 @@
    "title": "Safety with valve gear",
    "paras": [
     "Valve amplifiers run 250 to 500 V on their plates and keep it in their filter capacitors long after switch-off. Before touching anything inside: switch off, unplug, discharge each capacitor through a resistor, and check with a meter. Keep one hand away.",
-    "The QA403’s inputs take ±50 V at most. Connect them only across the load at the speaker terminals, or to a line output: never to a plate, a grid, a cathode or the B+. Anything above ±50 V goes through the HVIF jig, never straight in.",
+    "The QA403’s inputs take 40 V RMS at most, on every range, with no more than ±40 V DC and never more than ±56 V of peak and DC together; this app treats ±50 V as the line never to cross. Connect them only across the load at the speaker terminals, or to a line output: never to a plate, a grid, a cathode or the B+. Anything above ±50 V goes through the HVIF jig, never straight in.",
     "Never run a valve power amplifier without its load: an output transformer with signal on it and no load can flash over. The app asks for the load on the Project page and in the hookup check, refuses watts without one, and allows a pass with no load only for line stages.",
     "Rate the load for the test: a 1 W reading needs nothing special, but a level sweep to clipping on a 30 W amplifier needs a 50 W load (or two 25 W in series), and the same drive into 4 Ω takes twice the power it does into 8 Ω.",
     "A repaired amplifier’s first power-up goes through a dim-bulb tester or a variac. Let the valves warm up 15 to 30 minutes before measurements that matter: noise and bias drift until then.",
@@ -1716,7 +1716,7 @@
     "What a device puts out when it is switched on or off, when a relay closes or a mute lifts. Nothing plays: press Run, throw the switch while the app listens, and it finds the largest excursion in the recording.",
     "The peak is in volts, with its sign: it is what a loudspeaker’s cone or the next stage’s input has to take. Lasts is the time from the first sample to the last that stands over a tenth of the peak. With a load named on the Project page, the energy the pop put into it is worked out too: a few millijoules is a click, tens of millijoules is a thump you would not want through a tweeter.",
     "The analyzer’s inputs are AC-coupled, so a steady DC offset doesn’t show; its arrival does, as a step that decays over a fraction of a second.",
-    "The input range is fixed for the run, since a pop can’t be tried twice: start on +42 dBV, which takes the largest peaks (about 178 V), and come down if the pop turns out small. If the input clips, the app says so. Keep within what the analyzer’s inputs may take."
+    "The input range is fixed for the run, since a pop can’t be tried twice: start on +42 dBV, whose full scale is far above anything the inputs may see, and come down if the pop turns out small. If the input clips, the app says so. The inputs themselves take 40 V RMS at most, and never more than ±56 V of peak and DC together, whatever the range: a valve stage’s switch-on surge through a coupling capacitor can pass that, so use the HVIF jig or a divider where it might."
    ]
   },
   "pop_view": {
