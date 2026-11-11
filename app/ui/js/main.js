@@ -345,10 +345,12 @@
   });
   // A run's note, written on its card
   QA.on('note-edit', (t) => { const r = (QA.S.server.runs || []).find((x) => x.id === t.dataset.id); QA.S.ui.noteEdit = { id: t.dataset.id, text: (r && r.note) || '' }; QA.render(); setTimeout(() => { const el = $('noteInput'); if (el) el.focus(); }, 0); });
-  QA.on('note-cancel', () => { QA.S.ui.noteEdit = null; QA.render(); });
+  // (the film strip isn't redrawn while a box in it has the focus, so the note box gives it up before it goes)
+  const leaveNote = () => { const el = $('noteInput'); if (el && document.activeElement === el) el.blur(); QA.S.ui.noteEdit = null; };
+  QA.on('note-cancel', () => { leaveNote(); QA.render(); });
   QA.on('note-save', async (t) => {
     const el = $('noteInput'), text = el ? el.value : (QA.S.ui.noteEdit || {}).text || '';
-    QA.S.ui.noteEdit = null;
+    leaveNote();
     await call(() => QA.api('PUT', '/api/v1/runs/' + t.dataset.id + '/note', { note: text }));
     QA.render();
   });
