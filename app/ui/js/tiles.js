@@ -79,6 +79,7 @@
         tile('THD', 'thd', lr3((c) => QA.fmtRatio(C[c].thd, S.thdUnit)), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + wtText(res.weighting) : ''),
         tile('THD+N', 'thdn', lr3((c) => QA.fmtRatio(C[c].thdn, S.thdUnit), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
+        tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => m(C[c].enob, 2) + ' bits'), res ? 'The tone against everything else · the bits that equals' : ''),
       ];
       if (res && tone && (res.drive || res.loadOhms)) {
         // The output in watts (with a load named) or volts, and how the level was set when it was set at the output.

@@ -1448,6 +1448,13 @@
     "With Gain against 1 kHz, each curve is shown against its own 1 kHz gain, so the shapes compare whatever the simulated drive level; Absolute shows it as simulated. The imports belong to the project: tick one to show or hide it, ✕ to delete it.",
     "Phase in LTspice includes any inversion (an inverting stage reads near ±180°), and the analyzer’s delay is already taken out of the measurement, so the two line up directly."
    ]
+  },
+  "sinad": {
+   "title": "SINAD and ENOB",
+   "paras": [
+    "SINAD (signal to noise and distortion) is the tone against everything else in the band: THD+N the other way up, so −100 dB THD+N is 100 dB SINAD. It uses the band and weighting chosen under THD+N.",
+    "ENOB, the effective number of bits, says the same thing as a converter’s resolution: (SINAD − 1.76) ÷ 6.02. An ideal 16-bit converter at full scale has 98 dB SINAD, 16 bits. It is a figure for DACs and ADCs measured near full scale; for an amplifier it is only another way to write THD+N."
+   ]
   }
  },
  "guides": {

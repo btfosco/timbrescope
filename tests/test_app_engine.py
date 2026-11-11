@@ -411,3 +411,11 @@ def test_the_glitch_catcher_finds_a_crackle_not_the_noise_or_the_distortion():
     hum[5000] -= 0.001
     assert E.glitches(hum, fs, None)["at"] == pytest.approx(5000 / fs, abs=1e-4)
 
+
+
+def test_sinad_and_enob_follow_thdn(qa):
+    s = cfg(thd={"fft": 16384, "level": -6.0, "range": 6, "xtalk": "Off"})
+    _, r = run(qa, "thd", s)
+    ch = r["channels"]["L"]
+    assert ch["sinad"] == pytest.approx(-ch["thdn"], abs=1e-3)
+    assert ch["enob"] == pytest.approx((ch["sinad"] - 1.76) / 6.02, abs=2e-3) and 15 < ch["enob"] < 20

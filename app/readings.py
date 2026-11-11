@@ -52,7 +52,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if d or r.get("loadOhms"):
             both("Output, volts RMS", "volts", 4, "V")
         both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")
-        both("THD", "thd", 1, "dB"); both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB"); both("Phase", "phase", 3, "°")
+        both("THD", "thd", 1, "dB"); both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
+        both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 3, "°")
         if r.get("match"):
             rows.append(["Channel match, R−L", _fmt(r["match"]["db"], 4, "dB"), _fmt(r["match"]["deg"], 3, "°")])
         if r.get("crosstalk"):

@@ -712,6 +712,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         sp_list = spurs(sp, f0, float(s["noise"]["mains"]))
         chans[c] = {"spurs": sp_list, "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
                     "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
+                    # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
+                    # with that SINAD would have, (SINAD - 1.76) / 6.02
+                    "sinad": num(-r.thdn_db, 3), "enob": num((-r.thdn_db - 1.76) / 6.02, 3),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
     xl, xr = dft_at(raw.arrays["L"][0].astype(float), f0, fs), dft_at(raw.arrays["R"][0].astype(float), f0, fs)
