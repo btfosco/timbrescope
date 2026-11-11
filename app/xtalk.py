@@ -170,9 +170,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 pd, _ = _tone(raw.arrays[drv + drv][i].astype(float), st["f"], fs)
                 pv, nv = _tone(raw.arrays[drv + vic][i].astype(float), st["f"], fs)
                 readings.append((st["f"], pd, pv, nv, SEEN))
-        for fc, pd, pv, nv, need in readings:
+        clear = [pv > need * nv and pd > 0 for fc, pd, pv, nv, need in readings]
+        if swept:
+            # Crosstalk is smooth from one band to the next (a stray capacitance, a shared ground), and noise isn't: a
+            # band of the sweep counts only if a neighbour stands clear too. On the bench a lone band near the mains
+            # frequency now and then stood 11 dB over its floor and became the "worst" figure, 26 dB over what tone by
+            # tone reads there.
+            clear = [ok and ((i > 0 and clear[i - 1]) or (i + 1 < len(clear) and clear[i + 1])) for i, ok in enumerate(clear)]
+        for (fc, pd, pv, nv, need), seen in zip(readings, clear):
             f.append(E.num(fc, 4))
-            seen = pv > need * nv and pd > 0
             db.append(E.num(M.db_power(pv / pd), 2) if seen else None)
             floor.append(E.num(M.db_power(nv / pd), 1) if pd > 0 and nv > 0 else None)
             levels.append(E.num(M.db_power(pd), 3) if pd > 0 else None)

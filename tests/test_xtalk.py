@@ -1,6 +1,8 @@
 """Crosstalk against frequency, against a simulated capacitive leak (-80 dB at 1 kHz, rising 6 dB an octave)."""
 import math
 
+import numpy as np
+
 import pytest
 
 from app import engine as E
@@ -81,3 +83,21 @@ def test_the_second_sweep_waits_for_the_input_it_listens_on_to_settle(monkeypatc
     low, lr_hz, rl_hz = worst(3.0)
     assert not low and lr_hz > 5000 and rl_hz > 5000                     # as it is: only the coupling at the top
     assert X.SWEEP_REST_S == 3.0
+
+
+def test_a_lone_band_of_the_sweep_is_not_crosstalk(monkeypatch):
+    # On the bench one band near the mains frequency now and then stood 11 dB over its floor with nothing either side,
+    # and became the "worst" figure, 26 dB over what tone by tone reads there. Bands as the sweep's analysis hands them
+    # on: one alone at 56 Hz, and a run of three at the top of the band.
+    f = [50.0, 56.0, 63.0, 71.0, 8000.0, 10000.0, 12500.0, 16000.0]
+    floor = 1e-12
+    victim = [floor, 14 * floor, floor, floor, 2 * floor, 40 * floor, 60 * floor, 90 * floor]      # powers, the floor already off
+    bands = (f, [1.0] * len(f), victim, [floor] * len(f), [11.0, 11.0, 11.0, 11.0, 3.0, 3.0, 3.0, 3.0])
+    monkeypatch.setattr(X, "_sweep_directions", lambda raw: {"LR": bands, "RL": bands})
+    raw = E.Raw("xtalk", 48000, {"stim": np.zeros(8, dtype=np.float32)},
+                {"method": "Sweep", "dbv": 0.0, "drive": None, "f1": 20.0, "f2": 20000.0, "input_range": 6, "overloaded": False,
+                 "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR"})
+    d = X.analyse(raw, ST.defaults())["directions"]["LR"]
+    assert d["db"][1] is None                                           # 11.5 dB over its floor, alone: not crosstalk
+    assert [v is not None for v in d["db"]] == [False, False, False, False, False, True, True, True]
+    assert d["worst"]["hz"] == 16000.0 and d["worst"]["db"] == pytest.approx(10 * math.log10(90 * floor), abs=0.01)
