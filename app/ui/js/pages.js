@@ -518,5 +518,23 @@
       + `</section>`;
   }
 
-  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, film, extra, foot, sheet, runLine, welcome };
+  // -- the response at the frequencies chosen under Display -------------------------------------------------------------------------
+  function marks(page) {
+    const r = QA.S.results[page], res = r && r.results;
+    if (page !== 'fr' || !res || !res.channels) return '';
+    const L = (res.channels.L && res.channels.L.at) || [], Rr = (res.channels.R && res.channels.R.at) || [];
+    const n = Math.max(L.length, Rr.length);
+    if (!n) return '';
+    const pl = res.channelsPlayed || 'LR', cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r)';
+    const grid = 'grid-template-columns: minmax(0, 1fr) repeat(6, minmax(0, 1fr))';
+    const v = (x, k, dp, unit) => (!x || x[k] === null || x[k] === undefined ? '—' : sg(x[k], dp) + unit);
+    const cell = (x, c, st) => (pl.indexOf(c) < 0 ? `<span style="${st}">—</span><span style="${st}">—</span><span style="${st}">—</span>`
+      : `<span style="${st}">${esc(v(x, 'gain', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'abs', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'phase', 2, '°'))}</span>`);
+    let body = '';
+    for (let i = 0; i < n; i++) body += `<div class="table-row num" style="${grid}"><span>${esc(QA.hzShort((L[i] || Rr[i]).hz))}</span>${cell(L[i], 'L', cl)}${cell(Rr[i], 'R', cr)}</div>`;
+    return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">against the gain at ${esc(QA.hzShort(res.refHz || 1000))}, and against the generator · phase with the analyzer’s delay removed</span></div>`
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}"><span>Frequency</span><span style="${cl}">L relative</span><span style="${cl}">L gain</span><span style="${cl}">L phase</span><span style="${cr}">R relative</span><span style="${cr}">R gain</span><span style="${cr}">R phase</span></div>${body}</div>`;
+  }
+
+  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome };
 })();

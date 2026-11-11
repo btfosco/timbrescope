@@ -200,6 +200,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `loop` | Loop gain | "Off", "On" | `"Off"` |  | analysis | always |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
+| `normHz` | Relative to | 5 … 96000 | `1000.0` | Hz | analysis | always |
+| `marks` | Read at | text, up to 500 characters | `"20, 100, 1k, 10k, 20k"` |  | analysis | always |
 | `bwRef` | Corners against | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
 | `view` | Show | "Gain", "Phase", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |

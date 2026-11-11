@@ -111,7 +111,8 @@ def parse_list(text: str, lo: Optional[float] = None, hi: Optional[float] = None
 NEST_MOST = 4                   # a family of sweeps: this many besides the one in the settings (four overlays)
 LISTS: Dict[Tuple[str, str], tuple] = {
     ("tvf", "list"): (1.0, 96000.0, "Hz"), ("tvl", "list"): (-120.0, 1000.0, ""),
-    ("tvf", "nest"): (-120.0, 1000.0, "", NEST_MOST), ("tvl", "nest"): (1.0, 96000.0, "Hz", NEST_MOST)}
+    ("tvf", "nest"): (-120.0, 1000.0, "", NEST_MOST), ("tvl", "nest"): (1.0, 96000.0, "Hz", NEST_MOST),
+    ("fr", "marks"): (1.0, 96000.0, "Hz", 12)}
 
 
 def B(kind, default, label, topic=""):
@@ -224,6 +225,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "loop": E("analysis", "Off", "Loop gain", ("Off", "On"), "fr_loop"),
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
         "norm": E("analysis", "1 kHz", "Gain", ("1 kHz", "Absolute"), "fr_norm", relevant=lambda g: g["view"] == "Gain"),
+        "normHz": N("analysis", 1000.0, "Relative to", 5.0, 96000.0, "Hz", "fr_norm"),
+        "marks": T("20, 100, 1k, 10k, 20k", "Read at", "fr_marks", "analysis"),
         "bwRef": E("analysis", "Passband median", "Corners against", ("Passband median", "1 kHz"), "fr_corners"),
         "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay",
                    relevant=cond('view in ("Phase", "Group delay")', lambda g: g["view"] in ("Phase", "Group delay"))),

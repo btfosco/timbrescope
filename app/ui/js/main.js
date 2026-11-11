@@ -167,7 +167,7 @@
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (page === 'fr') loadRefs();
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
-    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : page === 'thd' || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : '';
+    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : page === 'thd' || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) {
       QA.setHTML($('steps'), stepsHtml);
       const pk = QA.S.ui.stepPick, pv = pk && QA.S.stepPrev[pk.run + ':' + pk.i];

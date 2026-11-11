@@ -338,8 +338,13 @@ for `Noise` `noise` (`Pink`, `White`) and `nfft` (the block) with per channel `c
 coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (Welch: Hann blocks
 overlapping by half, H1 = Gxy / Gxx against the noise played, the analyzer's delay taken out first; the noise's
 peaks reach a sine's at `level`, its RMS about 10 dB lower),
-`match {at1kDb, bandDevDb}`, and per channel `playing`, `gain1k` (dB against the generator), `flatMin` / `flatMax` (dB
-against 1 kHz, 20 Hz – 20 kHz), `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs,
+`refHz` (the reference frequency, `fr.normHz`, 1 kHz unless changed: with `fr.norm` `1 kHz`, which reads "relative", the
+graph's gain is against the gain there), `match {at1kDb, bandDevDb}`, and per channel `playing`, `gain1k` (dB against the
+generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz), `at`
+(`[{hz, gain, abs, phase}]`: the response at each frequency listed in `fr.marks`, text, twelve at most; `gain` against
+`gainRef`, `abs` against the generator, null outside the sweep). The verdict adds `within {L, R: {lo, hi: {hz, beyond}}}`:
+the frequencies between which each channel stays inside ± `limits.fr` of its gain at `refHz`, read outward from there
+(`beyond`: still inside at the sweep's end; null when it is outside at the reference itself). Also `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs,
 from the unwrapped phase), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
 what is removed from the phase, so a device's own lag shows), from a log sweep `stepRiseUs`, `stepOvershootPct`,
 `ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; `stepRiseFloorUs` at the top level is a

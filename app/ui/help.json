@@ -437,7 +437,8 @@
   "fr_norm": {
    "title": "Relative or absolute",
    "paras": [
-    "Relative to 1 kHz: each channel’s gain minus its gain at 1 kHz, for reading flatness. Absolute: the gain itself in dB against the generator, for reading a device’s gain at every frequency."
+    "Relative: each channel’s gain minus its gain at one frequency, for reading flatness. That frequency is 1 kHz unless you change it under Relative to: 100 Hz for a subwoofer filter, 10 kHz for a tweeter network, the centre of whatever passband the device has. Flatness, the limit lines and the readings at your frequencies all follow it.",
+    "Absolute: the gain itself in dB against the generator, for reading a device’s gain at every frequency."
    ]
   },
   "fr_delay": {
@@ -627,7 +628,7 @@
   "flat": {
    "title": "Flatness",
    "paras": [
-    "How far the gain moves from its 1 kHz value between 20 Hz and 20 kHz, lowest and highest. The analyzer’s own response is flat to about ±0.015 dB; anything more is the device."
+    "How far the gain moves from its value at the reference frequency (1 kHz unless you change it under Display) between 20 Hz and 20 kHz, lowest and highest. The analyzer’s own response is flat to about ±0.015 dB; anything more is the device."
    ]
   },
   "ph": {
@@ -1562,6 +1563,19 @@
    "paras": [
     "One press of Run, several sweeps: the frequency sweep at each level you list, or the level sweep at each frequency. Distortion against frequency at 1, 10 and 50 W; distortion against power at 100 Hz, 1 kHz and 10 kHz: the families of curves an amplifier’s data sheet shows.",
     "Type up to four values, in the unit the level is set by (dBV at the device, or volts or watts at the output) or in hertz. The listed ones run first and the one in the settings last; each is saved as its own run, and the earlier ones are overlaid on the last one’s graph, so the family shows at once. Leave it empty for a single sweep."
+   ]
+  },
+  "fr_within": {
+   "title": "Where it stays inside the limit",
+   "paras": [
+    "The frequencies between which the response stays within the limit (± the figure on the limit line) of its gain at the reference frequency, read outward from there: ‘within ±0.5 dB from 14 Hz to 38 kHz’ is how a specification states a response. < or >: it is still inside at the end of the sweep.",
+    "Drag the limit line, or type the limit, and the two frequencies follow; nothing is measured again."
+   ]
+  },
+  "fr_marks": {
+   "title": "Read at your frequencies",
+   "paras": [
+    "The gain and phase at the frequencies you list, in the table under the graph: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash."
    ]
   }
  },

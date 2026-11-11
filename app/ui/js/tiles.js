@@ -178,7 +178,11 @@
         tiles.push(tile('Step response', 'fr_step', lr((c) => m(C[c].stepRiseUs, 1) + ' µs', '', (c) => 'over ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings ' + m(C[c].ringKhz, 1) + ' kHz' : '')),
           'Rise 10–90 %; a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs here'));
       }
-      tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), '20 Hz – 20 kHz: lowest / highest, against 1 kHz', { verdict: v }));
+      tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), '20 Hz – 20 kHz: lowest / highest, against ' + QA.hzShort((res && res.refHz) || 1000), { verdict: v }));
+      if (v && v.within) {
+        const W = v.within, e = (k) => (!k ? DASH : (k.beyond ? (k.hz < ((res && res.refHz) || 1000) ? '<' : '>') : '') + QA.hzShort(k.hz));
+        tiles.push(tile('Within ±' + m(v.limit, v.limit < 1 ? 2 : 1) + ' dB', 'fr_within', ['L', 'R'].map((c) => (W[c] ? row(c, e(W[c].hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(W[c].hi)) ? 'kHz' : 'Hz', 'from ' + e(W[c].lo)) : row(c, pl.indexOf(c) >= 0 && C ? 'outside' : DASH, '', pl.indexOf(c) >= 0 && C ? 'at ' + QA.hzShort(res.refHz || 1000) + ' itself' : C ? 'not playing' : ''))), 'Of the gain at ' + QA.hzShort((res && res.refHz) || 1000) + ', outward from it · >, <: beyond the sweep'));
+      }
       tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), 'Against the generator, delay removed'));
       tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 3), 'ms'), 'From the phase slope'));
       tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], mt ? 'At 1 kHz, and across the band' : res ? 'Needs both channels' : ''));

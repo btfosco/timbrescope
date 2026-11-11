@@ -610,3 +610,36 @@ def test_sweep_points_any_number_and_your_own_list(qa, monkeypatch):
     s = cfg(tvf={"pts": "Custom", "list": "1k, 100, 30000, 5k", "fft": 8192, "level": -10.0, "settle": None, "floor": "Off"})
     raw, r = run(qa, "tvf", s)
     assert [round(st["set"]) for st in r["steps"]] == [1000, 100, 5000]            # as typed; 30 kHz is above 0.45 x 48 kHz
+
+
+def test_response_against_any_frequency_with_limit_crossings_and_marks():
+    from qa403.dut import HighPass
+    f = np.geomspace(10, 40000, 400)
+    hp = 20 * np.log10(1 / np.sqrt(1 + (30.0 / f) ** 2))                # a first-order high-pass at 30 Hz
+    lp = 20 * np.log10(1 / np.sqrt(1 + (f / 20000.0) ** 2))             # and a low-pass at 20 kHz
+    b = E.limit_band(f, hp + lp, 1000.0, 3.0)
+    assert not b["lo"]["beyond"] and b["lo"]["hz"] == pytest.approx(30.0, rel=0.02) and b["hi"]["hz"] == pytest.approx(20000.0, rel=0.02)
+    b = E.limit_band(f, hp + lp, 1000.0, 30.0)
+    assert b["lo"]["beyond"] and b["hi"]["beyond"] and b["lo"]["hz"] == pytest.approx(10.0)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=6.0, dut_hp=HighPass(100.0))
+    qa = QA403(fake, relock_s=0)
+    qa.connect(); qa.arm(0.0, output="balanced")
+    s = cfg(fr={"level": -20.0, "range": "Auto", "normHz": 100.0, "marks": "100, 1k, 50, 90k"})
+    raw, r = run(qa, "fr", s)
+    L = r["channels"]["L"]
+    assert r["refHz"] == 100.0 and L["gain1k"] == pytest.approx(6.0, abs=0.1) and L["gainRef"] == pytest.approx(6.0 - 3.01, abs=0.15)
+    assert L["flatMax"] == pytest.approx(3.0, abs=0.15)                 # the passband sits 3 dB above the corner
+    at = {a["hz"]: a for a in L["at"]}
+    assert at[100.0]["gain"] == pytest.approx(0.0, abs=1e-3) and at[1000.0]["gain"] == pytest.approx(3.0, abs=0.15)
+    assert at[50.0]["abs"] == pytest.approx(6.0 - 6.99, abs=0.2) and at[90000.0]["gain"] is None
+    i100 = int(np.argmin(np.abs(np.array(r["graph"]["L"]["f"]) - 100.0)))
+    assert abs(r["graph"]["L"]["gain"][i100]) < 0.15                    # the graph reads 0 dB at the reference
+    v = E.verdict("fr", r, {"fr": 1.0})
+    assert v["metric"] == "Deviation from 100 Hz" and not v["pass"]
+    w = v["within"]["L"]
+    assert 60 < w["lo"]["hz"] < 100 and 100 < w["hi"]["hz"] < 200 and not w["hi"]["beyond"]
+    s2 = ST.validate_patch(s, {"fr": {"normHz": 1000.0}})
+    v = E.verdict("fr", E.analyse_fr(raw, s2), {"fr": 1.0})
+    assert v["metric"] == "Deviation from 1 kHz" and v["within"]["L"]["hi"]["beyond"] and 150 < v["within"]["L"]["lo"]["hz"] < 250
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(s, {"fr": {"marks": "20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140"}})

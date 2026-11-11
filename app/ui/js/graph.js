@@ -341,7 +341,7 @@
       const d = QA.S.refData && QA.S.refData[r.id];
       if (!d) return;
       d.traces.forEach((t, j) => {
-        const g1 = interp(t.f, t.gain, 1000, true);
+        const g1 = interp(t.f, t.gain, S.normHz || 1000, true);
         out.push({ t, color: OVC[(k + j + 2) % 4], off: S.norm === '1 kHz' && g1 !== null ? g1 : 0, label: r.name + ' ' + t.name + (t.step ? ' ' + t.step : '') });
       });
     });
@@ -410,7 +410,7 @@
     M.hint = coh ? 'γ², 0 to 1: how much of the output the noise explains · log frequency' : S.view === 'Phase' ? 'degrees, analyzer delay ' + (S.delay === 'Included' && !rel ? 'included' : 'removed') + ' · log frequency'
       : S.view === 'Phase delay' ? 'microseconds, −phase over frequency: how late each frequency’s own cycle arrives' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
       : S.view === 'Group delay' ? 'microseconds, from the phase slope' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
-        : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to 1 kHz' : 'dB against the generator') + ' · log frequency';
+        : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to ' + QA.hzShort(res.refHz || 1000) : 'dB against the generator') + ' · log frequency';
     M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '');
     return M;

@@ -36,6 +36,10 @@ def drive_line(r: dict) -> str:
             f"{d['probeHz']:.0f} Hz; {gen}")
 
 
+def _hz(f: float) -> str:
+    return f"{f / 1000:g} kHz" if f >= 1000 else f"{f:g} Hz"
+
+
 def readings_rows(m: str, r: dict) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]."""
     ch = r.get("channels") or {}
@@ -73,7 +77,17 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         for rng, v in (r.get("floors") or {}).items():
             rows.append([f"Floor on +{rng} dBV", _fmt(v["L"], 2, "dBV"), _fmt(v["R"], 2, "dBV")])
     elif m == "fr":
-        both("Gain at 1 kHz", "gain1k", 4, "dB"); both("Flatness, low", "flatMin", 4, "dB"); both("Flatness, high", "flatMax", 4, "dB")
+        ref = _hz(r.get("refHz") or 1000.0)
+        both("Gain at 1 kHz", "gain1k", 4, "dB")
+        if (r.get("refHz") or 1000.0) != 1000.0:
+            both(f"Gain at {ref}, the reference", "gainRef", 4, "dB")
+        both(f"Flatness against {ref}, low", "flatMin", 4, "dB"); both("Flatness, high", "flatMax", 4, "dB")
+        for i, a in enumerate((ch.get("L") or {}).get("at") or (ch.get("R") or {}).get("at") or []):
+            def at(c, k, dp, unit):
+                x = ((ch.get(c) or {}).get("at") or [])
+                return _fmt(x[i].get(k) if i < len(x) else None, dp, unit)
+            rows.append([f"At {_hz(a['hz'])}: against {ref}", at("L", "gain", 3, "dB"), at("R", "gain", 3, "dB")])
+            rows.append(["  phase", at("L", "phase", 2, "°"), at("R", "phase", 2, "°")])
         both("Phase at 20 Hz", "phase20", 3, "°"); both("Phase at 20 kHz", "phase20k", 3, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
         both("Phase delay at 20 kHz", "pd20kUs", 2, "µs")
         both("Delay", "delayMs", 4, "ms")

@@ -1430,13 +1430,24 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                       "fitted": fr.fitted_delay_frames, "gated": fr.gated}
     chans = {}
     played = meta.get("channels") or "LR"
+    ref_hz = float(g.get("normHz") or 1000.0)          # flatness, the graph and the readings at chosen frequencies: against here
+    try:
+        marks = ST.parse_list(g.get("marks", ""), 1.0, 96000.0, "Hz", 12)
+    except ValueError:
+        marks = []
     for c in "LR":
         p = per[c]
-        g1 = _interp(p["f"], p["gain"], 1000.0)
+        g1 = _interp(p["f"], p["gain"], ref_hz)
         band = [(f, v) for f, v in zip(p["f"], p["gain"]) if 20 <= f <= 20000]
         flat = (min(v for _, v in band) - g1, max(v for _, v in band) - g1) if band and g1 is not None else (None, None)
         gd = _group_delay(p["f"], p["phase"])
-        chans[c] = {"playing": c in played, "gain1k": num(g1), "flatMin": num(flat[0]), "flatMax": num(flat[1]),
+        at = []
+        for hz in marks:
+            ga, pa = _interp(p["f"], p["gain"], hz), _interp(p["f"], p["phase"], hz)
+            at.append({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(ga, 4),
+                       "phase": num(pa, 3)})
+        chans[c] = {"playing": c in played, "gain1k": num(_interp(p["f"], p["gain"], 1000.0)), "gainRef": num(g1), "at": at,
+                    "flatMin": num(flat[0]), "flatMax": num(flat[1]),
                     "phase20": num(_interp(p["f"], p["phase"], 20.0), 3), "phase20k": num(_interp(p["f"], p["phase"], 20000.0), 3),
                     "gd20us": num(_interp(p["f"], gd, 20.0), 2), "pd20kUs": num(_interp(p["f"], _phase_delay(p["f"], p["phase"]), 20000.0), 3),
                     "delayFrames": num(p["delay"], 4),
@@ -1466,7 +1477,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     for c in "LR":
         p = per[c]
         f = np.asarray(p["f"])
-        g1 = _interp(p["f"], p["gain"], 1000.0) or 0.0
+        g1 = _interp(p["f"], p["gain"], ref_hz) or 0.0
         gain = np.asarray(p["gain"]) - (g1 if g["norm"] == "1 kHz" else 0.0)
         phase = np.asarray(p["phase"])
         tau = (p["delay"] or 0.0) / fs
@@ -1479,7 +1490,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         if p.get("coh") is not None:
             graph[c]["coh"] = [round(float(v), 4) for v in p["coh"]]
     if rel is not None:
-        r1 = _interp(rel["f"], rel["gain"], 1000.0) or 0.0
+        r1 = _interp(rel["f"], rel["gain"], ref_hz) or 0.0
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],
                         "gain": [round(float(v) - (r1 if g["norm"] == "1 kHz" else 0.0), 5) for v in rel["gain"]],
                         "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in _group_delay(rel["f"], rel["phase"])],
@@ -1527,7 +1538,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, float(np.mean(delays)) if delays and not stepped else None, fs)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
-    return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played,
+    if all(chans[c]["gainRef"] is None for c in played):
+        checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
+                                                "nothing to read against."})
+    return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"),
@@ -1928,6 +1942,31 @@ def peak_level(meas: str, settings: dict) -> float:
     return g["level"]
 
 
+def limit_band(f, gain, ref_hz: float, lim: float) -> Optional[dict]:
+    """{lo, hi}: the frequencies between which the response stays within +/- lim dB of its gain at ref_hz, read outward
+    from there, log-interpolated at the crossing; each {hz, beyond}, beyond = still inside at the sweep's end."""
+    f, g = np.asarray(f, dtype=float), np.asarray(gain, dtype=float)
+    ref = _interp(f, g, ref_hz)
+    if ref is None or len(f) < 3 or lim <= 0:
+        return None
+    i0 = int(np.argmin(np.abs(np.log(f / ref_hz))))
+
+    def walk(step):
+        i = i0
+        while 0 <= i + step < len(f):
+            j = i + step
+            if abs(g[j] - ref) > lim:
+                a, b = g[i] - ref, g[j] - ref
+                level = lim if b > 0 else -lim
+                t = min(1.0, max(0.0, (level - a) / (b - a))) if b != a else 0.0
+                return {"hz": num(float(np.exp(np.log(f[i]) + t * (np.log(f[j]) - np.log(f[i])))), 4), "beyond": False}
+            i = j
+        return {"hz": num(float(f[0] if step < 0 else f[-1]), 4), "beyond": True}
+    if abs(g[i0] - ref) > lim:                    # outside right beside the reference: no band to speak of
+        return None
+    return {"lo": walk(-1), "hi": walk(+1)}
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -1960,8 +1999,14 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             vals[c] = v
     if not vals:
         return None
-    metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from 1 kHz", "tvf": "Worst THD+N", "wave": "Overshoot",
+    ref_hz = float(results.get("refHz") or 1000.0)
+    metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from " + (f"{ref_hz / 1000:g} kHz" if ref_hz >= 1000 else f"{ref_hz:g} Hz"),
+              "tvf": "Worst THD+N", "wave": "Overshoot",
               "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk",
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
     passes = {c: v <= lim for c, v in vals.items()}
-    return {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}
+    out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}
+    if meas == "fr":                              # where each channel stays inside the limit, outward from the reference
+        gr = results.get("graph") or {}
+        out["within"] = {c: limit_band(gr[c]["f"], gr[c]["gain"], ref_hz, float(lim)) for c in vals if gr.get(c)}
+    return out
