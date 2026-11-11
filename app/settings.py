@@ -163,7 +163,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform", "Residual"), "graph"),
     },
     "fr": {
-        "method": E("run", "Chirp", "Method", ("Chirp", "Stepped"), "fr_method"),
+        "method": E("run", "Chirp", "Method", ("Chirp", "Stepped", "Noise"), "fr_method"),
         "start": N("run", 10.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 23000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
         "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
@@ -171,6 +171,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "len": E("run", 131072, "Length", FR_LEN, "fr_len", relevant=lambda g: g["method"] == "Chirp"),
         "fade": E("run", 5, "Fade at the ends", (0, 1, 5, 10), "fr_fade", "ms", relevant=lambda g: g["method"] == "Chirp"),
+        "noise": E("run", "Pink", "Noise", ("Pink", "White"), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
+        "nfft": E("run", 16384, "Block", (4096, 8192, 16384, 32768, 65536), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
+        "navg": E("run", 16, "Averages", (4, 8, 16, 32, 64, 128), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
         "ppo": E("run", "ISO3", "Points", ("ISO3", "ISO", "1", "3", "6", "12"), "points", relevant=lambda g: g["method"] == "Stepped"),
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s", relevant=lambda g: g["method"] == "Stepped"),
         "ref": E("analysis", "Generator", "Reference", ("Generator", "Right input"), "fr_ref"),
@@ -180,7 +183,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "bwRef": E("analysis", "Passband median", "Corners against", ("Passband median", "1 kHz"), "fr_corners"),
         "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay",
                    relevant=cond('view in ("Phase", "Group delay")', lambda g: g["view"] in ("Phase", "Group delay"))),
-        "view": E("view", "Gain", "Show", ("Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols"),
+        "view": E("view", "Gain", "Show", ("Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols",
+                                           "Coherence"),
                   "fr_view"),
     },
     "noise": {

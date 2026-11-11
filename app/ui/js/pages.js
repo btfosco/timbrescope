@@ -25,7 +25,7 @@
     const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above 0 dBV at the device)');
     const atLv = (lv) => (dr ? out(dr) : at(lv));
     if (meas === 'noise') return 'nothing: the outputs stay off';
-    if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
+    if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop) + ' at ' + atLv(S.tvf.level) + ' ' + where;
     if (meas === 'imp') return 'a log sweep from ' + QA.hzShort(S.imp.start) + ' to ' + QA.hzShort(S.imp.stop) + ' at ' + at(S.imp.level) + ' on OUT L alone, through the ' + S.session.rs + ' Ω series resistor into ' + (S.session.device || 'the part');
     if (meas === 'xtalk') {
@@ -57,7 +57,7 @@
     const S = QA.settings(), rate = QA.rate();
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'On' ? 2 * 32768 / rate + 2 * S.analyzer.settle : 0);
-    if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.len / rate + 0.5;
+    if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? S.fr.nfft * (S.fr.navg + 1) / 2 / rate + 0.5 : S.fr.len / rate + 0.5;
     if (meas === 'imp') return S.imp.len / rate + 0.6;
     if (meas === 'xtalk') return 2 * QA.stepTime(QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf').length, S.xtalk.fft, S.xtalk.dwell);
     if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
@@ -138,7 +138,7 @@
     const a = st.analyzer;
     const dThd = QA.drive('thd');
     const thdSub = S.thd.wave === 'Sine' ? QA.hzShort(S.thd.freq) + ' · ' + (dThd ? (dThd.err ? 'level unset' : QA.outText(dThd.hi, dThd).replace(' RMS', '') + ' out') : m(S.thd.level, 1) + ' dBV') + ' · ' + chText(w) : 'Listen only · ' + rangeText(S.thd.range);
-    const frSub = S.fr.method === 'Stepped' ? 'Stepped · ' + QA.stepPoints(S.fr, 'fr').length + ' tones' : 'Log sweep · ' + QA.hzShort(S.fr.start) + ' – ' + QA.hzShort(S.fr.stop);
+    const frSub = S.fr.method === 'Stepped' ? 'Stepped · ' + QA.stepPoints(S.fr, 'fr').length + ' tones' : (S.fr.method === 'Noise' ? S.fr.noise + ' noise · ' : 'Log sweep · ') + QA.hzShort(S.fr.start) + ' – ' + QA.hzShort(S.fr.stop);
     const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
     const ticked = QA.MEAS.filter((x) => S.sequence[x]);
     return badge(1, 'top: 6px; right: 8px')
@@ -175,7 +175,7 @@
     const rd = res.drive;
     const lvText = (dbv) => (rd ? rd.text + ' out (' + m(dbv, 2) + ' dBV in)' : m(dbv, 1) + ' dBV');
     if (page === 'thd') parts.push(res.tone ? QA.hzShort(res.tone.hz) + ' at ' + lvText(res.tone.dbv) : 'listen only');
-    if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : 'log sweep') + ' at ' + lvText(res.level));
+    if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : res.method === 'Noise' ? (res.noise || '').toLowerCase() + ' noise' : 'log sweep') + ' at ' + lvText(res.level));
     if (page === 'tvf') parts.push(res.steps.length + ' tones at ' + lvText(res.level));
     if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
     if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');

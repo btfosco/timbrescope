@@ -74,6 +74,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             return ("beyond " if k["beyond"] else "") + _fmt(k["hz"], 1 if k["hz"] < 1000 else 0, "Hz")
         for key, label in (("lo3", "−3 dB, low"), ("hi3", "−3 dB, high"), ("lo1", "±1 dB, low"), ("hi1", "±1 dB, high")):
             rows.append([label] + [corner(c, key) for c in "LR"])
+        if any((ch.get(c) or {}).get("cohMean") is not None for c in "LR"):
+            both("Coherence, mean 20 Hz – 20 kHz", "cohMean", 3, ""); both("  lowest", "cohMin", 3, ""); both("  at", "cohMinAt", 1, "Hz")
         lp = r.get("loop") or {}
         if lp:
             rel = any(v.get("label") != c for c, v in lp.items())
@@ -249,9 +251,14 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                 w.writerow(row)
         elif m == "fr":
             g = r["graph"]
-            w.writerow(["frequency Hz", "L gain dB", "L phase deg", "L group delay us", "R gain dB", "R phase deg", "R group delay us"])
+            if "coh" not in g["L"]:
+                w.writerow(["frequency Hz", "L gain dB", "L phase deg", "L group delay us", "R gain dB", "R phase deg", "R group delay us"])
+            keys = ("gain", "phase", "gd") + (("coh",) if "coh" in g["L"] else ())
+            if "coh" in g["L"]:
+                w.writerow(["frequency Hz", "L gain dB", "L phase deg", "L group delay us", "L coherence", "R gain dB", "R phase deg",
+                            "R group delay us", "R coherence"])
             for i, fq in enumerate(g["L"]["f"]):
-                w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) else "" for c in "LR" for k in ("gain", "phase", "gd")])
+                w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) else "" for c in "LR" for k in keys])
             for c, d in (g.get("loop") or {}).items():
                 label = (r.get("loop") or {}).get(c, {}).get("label", c)
                 w.writerow([])

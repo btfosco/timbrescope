@@ -62,6 +62,7 @@ def main() -> int:
     ap.add_argument("--loop", action="store_true", help="a feedback loop measured by injection (L over R), Loop gain on")
     ap.add_argument("--topic", default="", help="open this help topic in the guide (for example hb_trouble)")
     ap.add_argument("--set", default="", help="settings to patch first, as JSON: '{\"fr\": {\"view\": \"Waterfall\"}}'")
+    ap.add_argument("--before", default="", help="settings to patch before the runs, as JSON: '{\"fr\": {\"method\": \"Noise\"}}'")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -92,6 +93,9 @@ def main() -> int:
                             "zout": {"load2": 4, "pts": "ISO3", "fft": 8192},
                             "tvl": {"drive": "Output watts", "fromW": 0.05, "toW": 10.0, "step": 1.0, "stopAt": 10},
                             "fr": {"drive": "Output volts", "outV": 2.83, "range": "Auto"}})
+    if a.before:
+        import json as _json
+        ctl.patch_settings(_json.loads(a.before))
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
     for m in ("thd", "noise", "fr", "tvf", "tvl", "wave") + (("zout",) if a.amp else ()):
         job = ctl.run(m)

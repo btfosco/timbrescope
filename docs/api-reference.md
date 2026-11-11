@@ -146,7 +146,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `method` | Method | "Chirp", "Stepped" | `"Chirp"` |  | run | always |
+| `method` | Method | "Chirp", "Stepped", "Noise" | `"Chirp"` |  | run | always |
 | `start` | From | 1 … 96000 | `10.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `23000.0` | Hz | run | always |
 | `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
@@ -156,6 +156,9 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `len` | Length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Chirp" |
 | `fade` | Fade at the ends | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
+| `noise` | Noise | "Pink", "White" | `"Pink"` |  | run | method == "Noise" |
+| `nfft` | Block | 4096, 8192, 16384, 32768, 65536 | `16384` |  | run | method == "Noise" |
+| `navg` | Averages | 4, 8, 16, 32, 64, 128 | `16` |  | run | method == "Noise" |
 | `ppo` | Points | "ISO3", "ISO", "1", "3", "6", "12" | `"ISO3"` |  | run | method == "Stepped" |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
 | `ref` | Reference | "Generator", "Right input" | `"Generator"` |  | analysis | always |
@@ -164,7 +167,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
 | `bwRef` | Corners against | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Show | "Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols" | `"Gain"` |  | view | always |
+| `view` | Show | "Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
 
 ### `noise`
 

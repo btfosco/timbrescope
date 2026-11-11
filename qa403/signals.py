@@ -3,7 +3,7 @@ and faded in and out inside the lead-in and tail, so the outputs start and end a
 on the output when streaming stops."""
 from __future__ import annotations
 
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -50,6 +50,29 @@ def fade_ends(x: np.ndarray, fs: int, fade_s: float = FADE_S) -> np.ndarray:
 
 def silence(fs: int, n: int) -> np.ndarray:
     return np.zeros(lead_frames(fs) + n + lead_frames(fs))
+
+
+NOISE_CREST = 4.5                     # noise peaks are held to 4.5 x its RMS (13 dB); a sine's are 1.41 x (3 dB)
+
+
+def noise(kind: str, dbv: float, fs: int, n: int, f_lo: float, f_hi: float, seed: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
+    """Gaussian noise for a frequency response: "Pink" (equal energy per octave, falling 3 dB an octave) or "White"
+    (equal per hertz), only between f_lo and f_hi, scaled so its peaks reach a sine's at `dbv` and no further: its RMS
+    is then 10 dB under `dbv` (a sine's crest factor is 3 dB, this noise's 13). Returns (the whole buffer, lead-in and
+    tail included; the n-frame block the analysis uses), like log_sweep."""
+    lead = lead_frames(fs)
+    total = n + 2 * lead
+    if not 0 < f_lo < f_hi:
+        raise ValueError("noise band: f_lo must be below f_hi")
+    rng = np.random.default_rng(seed)
+    f = np.fft.rfftfreq(total, 1 / fs)
+    shape = ((f >= f_lo) & (f <= f_hi)).astype(float)
+    if kind == "Pink":
+        shape = shape / np.sqrt(np.maximum(f, f_lo))
+    x = np.fft.irfft((rng.standard_normal(len(f)) + 1j * rng.standard_normal(len(f))) * shape, total)
+    x = np.clip(x / np.sqrt(np.mean(x ** 2)), -NOISE_CREST, NOISE_CREST)
+    x = x * np.sqrt(2) * 10 ** (dbv / 20) / NOISE_CREST
+    return x, x[lead:lead + n].copy()
 
 
 def log_sweep(f1: float, f2: float, dbv: float, fs: int, n: int, margin: int = 2048,

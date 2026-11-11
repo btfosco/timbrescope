@@ -156,6 +156,9 @@
       if (res && C && (C.L.sweepThd1k !== undefined || C.R.sweepThd1k !== undefined)) {
         tiles.push(tile('THD from the sweep', 'fr_harm', lr((c) => (C[c].sweepThd1k === null ? 'under' : m(C[c].sweepThd1k, 1)), 'dB', (c) => (C[c].sweepThdMax ? 'worst ' + m(C[c].sweepThdMax.db, 1) + ' at ' + QA.hzShort(C[c].sweepThdMax.hz) : '')), 'At 1 kHz, H2 to H5 · Harmonics shows every frequency'));
       }
+      if (res && C && (C.L.cohMean !== undefined || C.R.cohMean !== undefined)) {
+        tiles.push(tile('Coherence', 'fr_coh', lr((c) => m(C[c].cohMean, 3), '', (c) => 'lowest ' + m(C[c].cohMin, 2) + ' at ' + QA.hzShort(C[c].cohMinAt)), 'Mean, 20 Hz – 20 kHz · 1: the output is all response'));
+      }
       if (res && res.stepRiseFloorUs !== null && res.stepRiseFloorUs !== undefined) {
         tiles.push(tile('Step response', 'fr_step', lr((c) => m(C[c].stepRiseUs, 1) + ' µs', '', (c) => 'over ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings ' + m(C[c].ringKhz, 1) + ' kHz' : '')),
           'Rise 10–90 %; a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs here'));
@@ -166,7 +169,7 @@
       tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], mt ? 'At 1 kHz, and across the band' : res ? 'Needs both channels' : ''));
       const stepped = res && res.method === 'Stepped';
       tiles.push(tile('Delay', 'delay', [row('L R', C && C.L.delayMs !== null ? m(C.L.delayMs, 3) : DASH, 'ms', C && C.L.delayFrames !== null ? m(C.L.delayFrames, 2) + ' samples' : '')],
-        stepped ? 'The analyzer’s own, assumed by the stepped method' : res ? 'Measured from the sweep' : ''));
+        stepped || (res && res.method === 'Noise') ? 'The analyzer’s own, assumed by the ' + (stepped ? 'stepped' : 'noise') + ' method' : res ? 'Measured from the sweep' : ''));
       return tiles;
     },
     tvf(res, S, v, settings) {

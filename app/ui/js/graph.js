@@ -265,8 +265,9 @@
 
   function frModel(res, S, ovs, page) {
     const g = res.graph;
-    const rel = S.ref === 'Right input' && !!g.rel;
-    const key = { Gain: 'gain', Phase: 'phase', 'Group delay': 'gd' }[S.view];
+    const coh = S.view === 'Coherence';
+    const rel = S.ref === 'Right input' && !!g.rel && !coh;          // coherence is each input's own, against the noise
+    const key = { Gain: 'gain', Phase: 'phase', 'Group delay': 'gd', Coherence: 'coh' }[S.view];
     const played = playedOf(res);
     const lines = rel ? [{ c: 'L', d: g.rel, label: 'L/R' }] : ['L', 'R'].filter((c) => played.indexOf(c) >= 0 && g[c] && g[c].f.length).map((c) => ({ c, d: g[c], label: c }));
     let flo = Infinity, fhi = 0;
@@ -279,11 +280,12 @@
     const lim = limitValue('fr');
     const showLim = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() && ok(lim);
     let y;
-    if (S.view === 'Phase' && S.delay === 'Included' && !rel) y = linAxis(-180, 180, 45, degFmt);
+    if (coh) y = linAxis(0, 1.05, 0.2);
+    else if (S.view === 'Phase' && S.delay === 'Included' && !rel) y = linAxis(-180, 180, 45, degFmt);
     else if (S.view === 'Phase') y = fitAxis(vals, rel ? 0.1 : 1, { fmt: degFmt });
     else if (S.view === 'Group delay') y = fitAxis(vals, 20, {});
     else y = fitAxis(vals, rel ? 0.02 : 0.1, { fmt: sgFmt, include: showLim ? [lim * 1.1, -lim * 1.1] : [] });
-    const M = { kind: 'fr', x: logAxis(flo, fhi), y, xUnit: 'Hz', yUnit: S.view === 'Phase' ? 'degrees' : S.view === 'Group delay' ? 'µs' : 'dB', series: [], markers: [] };
+    const M = { kind: coh ? 'coherence' : 'fr', x: logAxis(flo, fhi), y, xUnit: 'Hz', yUnit: coh ? 'γ²' : S.view === 'Phase' ? 'degrees' : S.view === 'Group delay' ? 'µs' : 'dB', series: [], markers: [] };
     const stepped = res.method === 'Stepped';
     ovs.forEach((o, k) => {
       const og = o.res.graph;
@@ -304,7 +306,7 @@
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), -lim], [Math.min(20000, fhi), -lim]], color: '--danger', width: 1.2, dash: [6, 4] });
       M.limit = { page: 'fr', x: Math.min(20000, fhi), y: lim, sym: true, text: '±' + m(lim, 2) + ' dB' };
     }
-    const fmtV = (v) => (S.view === 'Phase' ? sg(v, 2) + '°' : S.view === 'Group delay' ? m(v, 1) + ' µs' : sg(v, 3) + ' dB');
+    const fmtV = (v) => (coh ? m(v, 3) : S.view === 'Phase' ? sg(v, 2) + '°' : S.view === 'Group delay' ? m(v, 1) + ' µs' : sg(v, 3) + ' dB');
     M.cursor = (t) => {
       const f = M.x.inv(t);
       const parts = [{ t: QA.hz(f), head: true }];
@@ -313,10 +315,10 @@
       return parts.length > 1 ? { x: f, parts } : null;
     };
     M.title = S.view;
-    M.hint = S.view === 'Phase' ? 'degrees, analyzer delay ' + (S.delay === 'Included' && !rel ? 'included' : 'removed') + ' · log frequency'
+    M.hint = coh ? 'γ², 0 to 1: how much of the output the noise explains · log frequency' : S.view === 'Phase' ? 'degrees, analyzer delay ' + (S.delay === 'Included' && !rel ? 'included' : 'removed') + ' · log frequency'
       : S.view === 'Group delay' ? 'microseconds, from the phase slope' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
         : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to 1 kHz' : 'dB against the generator') + ' · log frequency';
-    M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
+    M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '');
     return M;
   }
@@ -735,6 +737,7 @@
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
+    if (page === 'fr' && S.view === 'Coherence' && !(res.graph.L && res.graph.L.coh)) return null;
     if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return res.graph.loop && S.loop === 'On' ? loopPlaneModel(res, S) : null;
     if (page === 'fr' && S.loop === 'On' && res.graph.loop && (S.view === 'Gain' || S.view === 'Phase')) return loopBodeModel(res, S);
     if (page === 'fr') return frModel(res, S, ovs, page);
@@ -980,7 +983,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics'].concat(S.loop === 'On' ? ['Nyquist', 'Nichols'] : []));
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics'].concat(S.loop === 'On' ? ['Nyquist', 'Nichols'] : []).concat(S.method === 'Noise' ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';
@@ -994,6 +997,15 @@
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? 'plot_' + (M.kind === 'spectrum' ? 'spectrum' : M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${verdict}${views}</div>`
       + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>`;
+  }
+
+  // What a view needs that the run on show doesn't have
+  function needs(page) {
+    const v = (QA.settings()[page] || {}).view;
+    if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method: choose Noise under Generator and press Run.';
+    if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
+    if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' needs Loop gain on, under Analysis.';
+    return 'This view has nothing to show for the run on show. Press Run.';
   }
 
   // -- the public part -------------------------------------------------------------------------------------------------------------
@@ -1017,7 +1029,8 @@
       const empty = document.getElementById('plotEmpty');
       const job = QA.S.server.job;
       const running = job && job.state === 'running' && job.measurements.indexOf(page) >= 0;
-      QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…' : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
+      QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
+        : QA.S.results[page] ? needs(page) : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
     },
     invalidate() { lastKey = null; },
     // The pointer: x in the plot as 0..1, or null outside.

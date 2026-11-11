@@ -17,7 +17,7 @@ THEMES = {
     "dark": {"bg": "#171A20", "grid": "#23272F", "major": "#343A46", "text": "#E8EAEE", "muted": "#8B929F", "L": "#5AA8FF", "R": "#F2A541", "limit": "#A6ACB8", "fail": "#FF6B5D"},
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
-            "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols"}
+            "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
@@ -109,7 +109,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_xlabel("ms" + (", from the fundamental's rising zero crossing" if w.get("trigger") else ""))
         ax.set_ylabel("V" if m == "thd" else "µV")
         title += " · waveform"
-    elif m == "fr" and view in ("impulse", "step", "waterfall", "harmonics", "nyquist", "nichols") or (
+    elif m == "fr" and view in ("impulse", "step", "waterfall", "harmonics", "nyquist", "nichols", "coherence") or (
             m == "fr" and view in ("gain", "phase") and results.get("loop") and g.get("loop")):
         title += _draw_fr_more(ax, t, results, g, view)
     elif m == "fr":
@@ -280,9 +280,10 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.set_xlabel("dBV at the device")
         ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB"}[view])
         title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain"}[view]
-    leg = ax.legend(loc="upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)
-    for txt in leg.get_texts():
-        txt.set_color(t["muted"])
+    if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend
+        leg = ax.legend(loc="upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)
+        for txt in leg.get_texts():
+            txt.set_color(t["muted"])
     ax.set_title(title, fontsize=10, loc="left")
     return view
 
@@ -311,6 +312,16 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         ax.set_xlabel("ms")
         ax.set_ylabel("× settled" if view == "step" else "× peak")
         return " · step response" if view == "step" else " · impulse response"
+    if view == "coherence":
+        lines = [(c, g.get(c)) for c in "RL" if (g.get(c) or {}).get("coh")]
+        if not lines:
+            return missing("Needs the noise method")
+        for c, d in lines:
+            ax.plot(d["f"], d["coh"], color=t[c], linewidth=1.3, label="IN " + c)
+        _freq_axis(ax, lines[0][1]["f"][0], lines[0][1]["f"][-1])
+        ax.set_ylim(0, 1.05)
+        ax.set_ylabel("coherence, γ²")
+        return " · coherence: how much of the output the noise explains"
     if view == "waterfall":
         csd = g.get("csd") or {}
         c = "L" if csd.get("L") else "R" if csd.get("R") else None

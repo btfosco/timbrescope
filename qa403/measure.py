@@ -336,6 +336,7 @@ class FrequencyResponse:
     fitted_delay_frames: float = float("nan")   # what the data say: whole frames from the impulse response's peak plus
                                                 # the fraction from the phase slope (a DUT's own lag included)
     gated: bool = False                         # the sweep's harmonic echoes were gated out
+    coherence: Optional[np.ndarray] = None      # noise_response: 0 to 1 per band, how much of the output the input explains
 
 
 def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0,
@@ -390,6 +391,58 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
         gain.append(20 * np.log10(np.abs(h)))
         phase.append(np.degrees(np.angle(h)))
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), removed, fitted, gated is not None)
+
+
+def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: int, f_lo: float = 20.0,
+                   f_hi: float = 20000.0, per_octave: int = 24, delay_frames: float = 0.0) -> FrequencyResponse:
+    """Gain, phase and coherence of `response` against a noise `stimulus`, as a two-channel FFT analyzer finds them:
+    Hann-windowed blocks of nfft frames overlapping by half, the cross-spectrum Gxy and the auto-spectra Gxx, Gyy
+    summed over them, H = Gxy / Gxx (the H1 estimate: noise at the output averages out of it) and the coherence
+    |Gxy|^2 / (Gxx Gyy): 1 where the output is all response to the input, lower where noise, hum or distortion (which
+    random noise doesn't repeat) make up part of it.
+
+    `delay_frames` (the analyzer's own) is taken out first: whole frames by lining the blocks up, the fraction from the
+    phase. Bands as frequency_response: H from the band's summed spectra, the coherence the band's mean weighted by
+    the stimulus."""
+    x = np.asarray(stimulus, dtype=float)
+    y = np.asarray(response, dtype=float)
+    y = y - y.mean()
+    whole = int(round(delay_frames))
+    frac = float(delay_frames) - whole
+    if whole > 0:
+        x, y = x[: len(x) - whole], y[whole:]
+    n = min(len(x), len(y))
+    if n < nfft:
+        raise ValueError(f"{n} frames is shorter than one {nfft}-frame block")
+    w = np.hanning(nfft + 1)[:-1]
+    hop = nfft // 2
+    m = 1 + (n - nfft) // hop
+    nb = nfft // 2 + 1
+    gxx, gyy, gxy = np.zeros(nb), np.zeros(nb), np.zeros(nb, dtype=complex)
+    for k in range(m):
+        X = np.fft.rfft(x[k * hop: k * hop + nfft] * w)
+        Y = np.fft.rfft(y[k * hop: k * hop + nfft] * w)
+        gxx += np.abs(X) ** 2
+        gyy += np.abs(Y) ** 2
+        gxy += np.conj(X) * Y
+    f = np.fft.rfftfreq(nfft, 1 / fs)
+    gxy = gxy * np.exp(2j * np.pi * f * frac / fs)
+    strong = gxx > gxx.max() * 1e-6
+    with np.errstate(divide="ignore", invalid="ignore"):
+        coh = np.where(strong, np.abs(gxy) ** 2 / np.maximum(gxx * gyy, 1e-300), 0.0)
+    edges = f_lo * 2 ** (np.arange(int(np.log2(f_hi / f_lo) * per_octave) + 2) / per_octave)
+    centres, gain, phase, cohs = [], [], [], []
+    for a, b in zip(edges[:-1], edges[1:]):
+        sel = (f >= a) & (f < b) & strong
+        if sel.sum() == 0:
+            continue
+        h = gxy[sel].sum() / gxx[sel].sum()
+        centres.append(float(f[sel].mean()))
+        gain.append(20 * np.log10(max(abs(h), 1e-30)))
+        phase.append(np.degrees(np.angle(h)))
+        cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
+    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float("nan"), False,
+                             np.clip(np.array(cohs), 0.0, 1.0))
 
 
 def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_frames: float,

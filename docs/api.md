@@ -313,7 +313,11 @@ weighting chosen), `unweighted`, `a`, `c`, `itu468` (dBV), `density {at, input}`
 the median over a third of an octave, and divided by `extGain` when one is typed: the device's input noise), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise
 around), `biggestLine`, `snr` (against `noise.snrRef`).
 
-**Frequency response (`fr`)**: `method` (`Chirp` or `Stepped`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
+**Frequency response (`fr`)**: `method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
+for `Noise` `noise` (`Pink`, `White`) and `nfft` (the block) with per channel `cohMean`, `cohMin`, `cohMinAt` (the
+coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (Welch: Hann blocks
+overlapping by half, H1 = Gxy / Gxx against the noise played, the analyzer's delay taken out first; the noise's
+peaks reach a sine's at `level`, its RMS about 10 dB lower),
 `match {at1kDb, bandDevDb}`, and per channel `playing`, `gain1k` (dB against the generator), `flatMin` / `flatMax` (dB
 against 1 kHz, 20 Hz – 20 kHz), `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs,
 from the unwrapped phase), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is

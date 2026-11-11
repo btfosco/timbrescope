@@ -225,6 +225,18 @@
       await click('[data-set="fr.method"][data-v="Chirp"]');
       return r.results.method + ' · ' + r.results.graph.L.f.length + ' tones';
     });
+    await step('Frequency response, noise', async () => {
+      await click('[data-set="fr.method"][data-v="Noise"]');
+      await choose('select[data-set="fr.navg"]', 4);
+      await settled('fr.navg');
+      const r = await runOnce('fr', 90000);
+      await click('#graph [data-set="fr.view"][data-v="Coherence"]');
+      await until('coherence', () => QA.graph.model() && QA.graph.model().kind === 'coherence');
+      await click('#graph [data-set="fr.view"][data-v="Gain"]');
+      await click('[data-set="fr.method"][data-v="Chirp"]');
+      if (!(r.results.channels.L.cohMean > 0.99)) throw new Error('loopback coherence ' + r.results.channels.L.cohMean);
+      return r.results.method + ' · coherence ' + r.results.channels.L.cohMean;
+    });
     await step('stepped frequency sweep', async () => {
       await nav('tvf');
       await choose('select[data-set="tvf.pts"]', '1');

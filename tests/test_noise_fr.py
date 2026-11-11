@@ -1,0 +1,86 @@
+"""Frequency response from noise: H1 against the noise played, and the coherence."""
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from app.readings import readings_rows
+from qa403 import QA403
+from qa403 import measure as M
+from qa403 import signals
+from qa403.dut import FeedbackLoop
+from qa403.fake import FakeAnalyzer
+
+
+def test_the_noise_signal():
+    for kind in ("Pink", "White"):
+        full, block = signals.noise(kind, -6.0, 48000, 65536, 20.0, 20000.0, seed=3)
+        peak = np.sqrt(2) * 10 ** (-6 / 20)
+        assert 0.85 * peak < np.max(np.abs(full)) <= peak * (1 + 1e-9)          # peaks up to a sine's, never above
+        assert 20 * np.log10(np.sqrt(np.mean(full ** 2))) == pytest.approx(-6 - 10.0, abs=0.3)  # RMS 10 dB lower
+        assert len(block) == 65536
+        sp = np.abs(np.fft.rfft(full)) ** 2                  # made in one piece, band-limited exactly (a slice leaks)
+        f = np.fft.rfftfreq(len(full), 1 / 48000)
+        octave = lambda a: sp[(f >= a) & (f < 2 * a)].sum()  # noqa: E731
+        ratio = 10 * np.log10(octave(4000) / octave(100))      # 5 octaves up
+        assert ratio == pytest.approx(0 if kind == "Pink" else 10 * np.log10(40), abs=1.0)
+        # outside the band: nothing, bar what holding the rare peak at 4.5 x RMS spreads (-58 dB for white here)
+        assert sp[f < 15].sum() < 1e-4 * sp.sum() and sp[f > 21000].sum() < 1e-4 * sp.sum()
+
+
+def test_h1_and_coherence_against_a_known_filter():
+    fs, n, nfft = 48000, 16384 * 33, 16384
+    x = np.random.default_rng(1).standard_normal(n)
+    loop = FeedbackLoop(t0=2.0, lo=(30.0,), hi=(5000.0,), mode="broken")
+    d = 7.5                                                # an analyzer's delay, fractional
+    y = loop.apply(np.concatenate([np.zeros(16), x])[: n], fs)
+    y = np.fft.irfft(np.fft.rfft(y) * np.exp(-2j * np.pi * np.fft.rfftfreq(n, 1 / fs) * (d - 16) / fs), n)   # 16 + (7.5 - 16)
+    fr = M.noise_response(x, y, fs, nfft, 50, 20000, 12, delay_frames=d)
+    t = loop.t(fr.f)
+    assert np.max(np.abs(fr.gain_db - 20 * np.log10(np.abs(t)))) < 0.05
+    assert np.max(np.abs(fr.phase_deg - np.degrees(np.angle(t)))) < 0.5
+    assert np.min(fr.coherence) > 0.999
+    # noise at the output as strong as the response: the gain stays right (H1), the coherence falls to about a half
+    y2 = y + np.random.default_rng(2).standard_normal(n) * np.sqrt(np.mean(y ** 2))
+    fr2 = M.noise_response(x, y2, fs, nfft, 1000, 2000, 3, delay_frames=d)
+    assert np.max(np.abs(fr2.gain_db - 20 * np.log10(np.abs(loop.t(fr2.f))))) < 0.3
+    sig = np.abs(loop.t(fr2.f)) ** 2
+    expect = sig / (sig + np.mean(y ** 2) / np.mean(x ** 2) * 1.0)       # white: per-bin power ratio as overall
+    assert np.all(np.abs(fr2.coherence - expect) < 0.1)
+
+
+@pytest.fixture
+def qa_loop():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(60.0, 3e-3)])
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    return q
+
+
+def test_a_loopback_by_noise_with_hum_in_it(qa_loop):
+    s = ST.validate_patch(ST.defaults(), {"fr": {"method": "Noise", "nfft": 32768, "navg": 8, "level": -10.0, "range": 6}})
+    raw = E.ACQUIRE["fr"](E.Ctx(qa_loop, s))
+    r = E.ANALYSE["fr"](raw, s)
+    assert r["method"] == "Noise" and r["noise"] == "Pink" and r["nfft"] == 32768
+    for c in "LR":
+        ch, g = r["channels"][c], r["graph"][c]
+        assert abs(ch["gain1k"]) < 0.01
+        f, coh = np.array(g["f"]), np.array(g["coh"])
+        # H1's random error is sqrt((1 - coh) / (2 n coh)) of the gain (Bendat and Piersol), n the independent
+        # averages (8 blocks overlapping by half: about 6): every band within four of those of the true 0 dB
+        # (hum is a steady tone, not random noise: its bands, flagged by their coherence, are left out of the bound)
+        band = (f > 20) & (f < 20000) & ((f < 55) | (f > 65))
+        eps = np.sqrt((1 - coh[band]) / (2 * 6 * np.maximum(coh[band], 1e-3)))
+        assert np.all(np.abs(np.array(g["gain"])[band]) < 20 * np.log10(1 + 4 * eps) + 0.01)
+        assert (coh[band] > 0.99).sum() > 0.9 * band.sum()
+        assert coh[(f > 200) & (f < 20000)].min() > 0.99
+        assert coh[np.argmin(np.abs(f - 60))] < 0.9                       # the hum isn't the noise's doing
+        assert 55 < ch["cohMinAt"] < 65
+    assert "ir" not in r["graph"] and "harm" not in r["graph"]             # those need the log sweep
+    rows = readings_rows("fr", r)
+    assert any(row[0].startswith("Coherence") for row in rows)
+    pytest.importorskip("matplotlib")
+    from app import plots
+    assert plots.render_png("fr", r, ST.validate_patch(s, {"fr": {"view": "Coherence"}}), width=500, height=260)[:4] == b"\x89PNG"
+    assert plots.render_png("fr", r, s, view="impulse", width=500, height=260)[:4] == b"\x89PNG"   # says it needs the sweep

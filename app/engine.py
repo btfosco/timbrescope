@@ -805,12 +805,20 @@ def acquire_fr(ctx: Ctx) -> Raw:
             raise Cancelled(res.stopped)
         return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
                                                  "in_wiring": w["in"]}, **extra))
-    n = int(g["len"])
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
-    full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=float(g["fade"]) / 1000.0)
+    if g["method"] == "Noise":
+        nfft, navg = int(g["nfft"]), int(g["navg"])
+        n = nfft * (navg + 1) // 2 + SW.P.CHUNK_FRAMES  # navg blocks overlapping by half, and room for the analyzer's delay
+        n = -(-n // SW.P.CHUNK_FRAMES) * SW.P.CHUNK_FRAMES
+        if n > MAX_FRAMES:
+            raise MeasureError(f"block x averages is {n} frames; at most {MAX_FRAMES}")
+        full, block = signals.noise(g["noise"], dbv, fs, n, f1, f2)
+    else:
+        n = int(g["len"])
+        full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=float(g["fade"]) / 1000.0)
     rng = _range_for(qa, g["range"], dbv + gain)
     while True:
-        ctx.progress(0, 1, "Sweeping")
+        ctx.progress(0, 1, "Playing noise" if g["method"] == "Noise" else "Sweeping")
         _set_range(ctx, rng)
         rec = qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
         if not (rec.overloaded and g["range"] == "Auto" and rng < 42):
@@ -818,7 +826,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
         ctx.check()
     return Raw("fr", fs, {"stim": block.astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)},
-               dict({"method": "Chirp", "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
+               dict({"method": g["method"], "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
+                     "noise": g["noise"] if g["method"] == "Noise" else None, "nfft": int(g["nfft"]) if g["method"] == "Noise" else None,
                      "output_range": qa.output_range, "overloaded": rec.overloaded, "out_wiring": w["out"],
                      "in_wiring": w["in"]}, **extra))
 
@@ -1106,6 +1115,15 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             pts = [st for st in steps if st[c] is not None]
             per[c] = {"f": [st["f"] for st in pts], "gain": [st[c]["gain"] for st in pts], "phase": [st[c]["phase"] if st[c]["phase"] is not None else 0.0 for st in pts],
                       "delay": loop_delay(raw), "fitted": None}
+    elif meta["method"] == "Noise":
+        n_oct = SMOOTH_PER_OCTAVE[g["smooth"]]
+        lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
+        stim = raw.arrays["stim"].astype(float)
+        for c in "LR":
+            fr = M.noise_response(stim, raw.arrays[c].astype(float), fs, int(meta["nfft"]), lo, hi, n_oct,
+                                  delay_frames=loop_delay(raw) or 0.0)
+            per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
+                      "fitted": None, "gated": False, "coh": fr.coherence.tolist()}
     else:
         n_oct = SMOOTH_PER_OCTAVE[g["smooth"]]
         lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
@@ -1132,6 +1150,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                     "extraDelayUs": num((p["fitted"] - p["delay"]) / fs * 1e6, 3)
                     if p.get("fitted") is not None and p["delay"] is not None else None,
                     "corners": corners(p["f"], p["gain"], g.get("bwRef", "Passband median"))}
+        if p.get("coh") is not None:                   # noise: how much of the output the input explains, in the band
+            band = [(f, v, k) for k, (f, v) in enumerate(zip(p["f"], p["coh"])) if 20 <= f <= 20000]
+            if band:
+                worst = min(band, key=lambda b: b[1])
+                chans[c].update(cohMean=num(float(np.mean([b[1] for b in band])), 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
     rel = None
     fL, fR = per["L"]["f"], per["R"]["f"]
     if len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
@@ -1157,6 +1180,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         gd = np.asarray(_group_delay(p["f"], p["phase"])) + (tau * 1e6 if g["delay"] == "Included" else 0.0)
         graph[c] = {"f": [round(float(v), 3) for v in f], "gain": [round(float(v), 5) for v in gain],
                     "phase": [round(float(v), 4) for v in phase], "gd": [round(float(v), 3) for v in gd]}
+        if p.get("coh") is not None:
+            graph[c]["coh"] = [round(float(v), 4) for v in p["coh"]]
     if rel is not None:
         r1 = _interp(rel["f"], rel["gain"], 1000.0) or 0.0
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],
@@ -1175,7 +1200,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             graph["loop"][c] = {"f": [round(float(v), 3) for v in p["f"]], "gain": [round(float(v), 4) for v in p["gain"]],
                                 "phase": [round(float(v), 3) for v in ph]}
     stepFloor = None
-    if not stepped:
+    if meta["method"] == "Chirp":
         ir, reads, csd = _analyse_fr_ir(raw, played)
         graph["ir"], graph["csd"] = ir, csd
         harm = {}
@@ -1208,6 +1233,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None,
+            "noise": meta.get("noise"), "nfft": meta.get("nfft"),
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "summary": "Flat within ±" + (f"{max(devs):.3f}" if devs else "—") + " dB, 20 Hz – 20 kHz",
