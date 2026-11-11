@@ -30,14 +30,15 @@ WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd", "imp")
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd")   # zout pauses for a load swap: on its own
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd", "maxout", "imp")
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout")   # zout pauses for a load swap: on its own
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
-          "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance"}
+          "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
+          "maxout": "Maximum output"}
 
 
 class SettingsError(ValueError):
@@ -400,6 +401,26 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fft": E("run", 65536, "FFT size", (32768, 65536, 131072, 262144), "fft"),
         "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
     },
+    "maxout": {
+        "mode": E("run", "One frequency", "Measure", ("One frequency", "Across frequency", "Burst"), "maxout_mode"),
+        "freq": N("run", 1000.0, "Frequency", 10.0, 96000.0, "Hz", "st_freq", relevant=cond('mode != "Across frequency"', lambda g: g["mode"] != "Across frequency")),
+        "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range", relevant=cond('mode == "Across frequency"', lambda g: g["mode"] == "Across frequency")),
+        "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range", relevant=cond('mode == "Across frequency"', lambda g: g["mode"] == "Across frequency")),
+        "pts": E("run", "ISO", "Points", ("ISO3", "ISO", "1", "3", "6"), "points", relevant=cond('mode == "Across frequency"', lambda g: g["mode"] == "Across frequency")),
+        "metric": E("run", "THD+N", "Maximum is where", ("THD+N", "THD"), "maxout_target"),
+        "target": E("run", 1, "reaches", (0.1, 0.3, 0.5, 1, 2, 3, 5, 10), "maxout_target", "%"),
+        "startLevel": N("run", -30.0, "Start at, at the device", -80.0, CEILING_DBV, "dBV", "maxout_target"),
+        "top": N("run", CEILING_DBV, "At most, at the device", -80.0, CEILING_DBV, "dBV", "maxout_target"),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
+        "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
+        "band": E("analysis", "20-20k", "Band", BANDS, "band"),
+        "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
+        "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
+        "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
+        "view": E("view", "Search", "Graph", ("Search", "Burst waveform"), "maxout_view"),
+    },
     "limits": {
         "on": B("view", True, "Show limits", "limits"),
         "thd": N("view", -100.0, "THD+N at most", -200.0, 0.0, "dB", "limits"),
@@ -427,6 +448,7 @@ SHARED_RUN_KEYS = {
     "imd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "xtalk": [("path", "mode"), ("path", "out"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "imp": [("path", "mode"), ("path", "out"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "rs")],
+    "maxout": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
 }
 
 
@@ -514,7 +536,12 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
             raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
         raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
-    for g in ("fr", "tvf", "zout", "xtalk", "imp"):
+    mo = s["maxout"]
+    if mo["startLevel"] > mo["top"]:
+        raise SettingsError("maxout", "startLevel", "'Start at' can't be above 'At most'")
+    if mo["mode"] != "Across frequency" and mo["freq"] >= nyq * 0.45:
+        raise SettingsError("maxout", "freq", f"below {nyq * 0.45:g} Hz at this sample rate, so its second harmonic is read")
+    for g in ("fr", "tvf", "zout", "xtalk", "imp") + (("maxout",) if mo["mode"] == "Across frequency" else ()):
         if not s[g]["start"] < s[g]["stop"]:
             raise SettingsError(g, "stop", "'To' must be above 'From'")
         if s[g]["stop"] >= nyq * 0.98:

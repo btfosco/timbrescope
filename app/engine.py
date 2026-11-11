@@ -2034,11 +2034,13 @@ from . import wave as _wave  # noqa: E402
 from . import imd as _imd  # noqa: E402
 from . import xtalk as _xtalk  # noqa: E402
 from . import imp as _imp  # noqa: E402
+from . import maxout as _maxout  # noqa: E402
 ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
 ACQUIRE["imd"], ANALYSE["imd"] = _imd.acquire, _imd.analyse
 ACQUIRE["xtalk"], ANALYSE["xtalk"] = _xtalk.acquire, _xtalk.analyse
 ACQUIRE["imp"], ANALYSE["imp"] = _imp.acquire, _imp.analyse
 ACQUIRE["wave"], ANALYSE["wave"] = _wave.acquire, _wave.analyse
+ACQUIRE["maxout"], ANALYSE["maxout"] = _maxout.acquire, _maxout.analyse
 
 
 def needs_tone(meas: str, settings: dict) -> bool:
@@ -2063,6 +2065,8 @@ def peak_level(meas: str, settings: dict) -> float:
         return g["level"]
     if meas == "tvl":
         return max(g["from"], g["to"])
+    if meas == "maxout":                              # a search: as high as it may go
+        return g["top"]
     return g["level"]
 
 

@@ -148,6 +148,34 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         one("Highest |Z|", _fmt((Z.get("max") or {}).get("ohm"), 4, "Ω") + " at " + _fmt((Z.get("max") or {}).get("hz"), 0, "Hz"))
         one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))
         one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
+    elif m == "maxout":
+        tgt = f"{r['target']:g} % {r['metric']}"
+
+        def pt(c, sub=None):
+            x = ch.get(c) or {}
+            return (x.get(sub) or {}) if sub else x
+
+        def out(c, sub=None):
+            x = pt(c, sub)
+            if not x or x.get("dbv") is None:
+                return "—"
+            v = _fmt(x.get("watts"), 4, "W") if r.get("loadOhms") else _fmt(x.get("volts"), 4, "V")
+            return v if x.get("reached") else ("over " if str(x.get("why", "")).startswith("over") else "more than ") + v
+        rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {r['loadOhms']:g} Ω" if r.get("loadOhms") else ""), out("L"), out("R")])
+        both("  as a level", "dbv", 2, "dBV"); both("Input for it", "genDbv", 2, "dBV"); both("Gain there", "gain", 2, "dB")
+        if r.get("burst"):
+            rows.append([f"Burst output ({r['burst']['cyclesOn']} cycles in {r['burst']['cyclesPeriod']})", out("L", "burst"), out("R", "burst")])
+            rows.append(["Dynamic headroom"] + [_fmt(pt(c, "burst").get("headroomDb"), 2, "dB") for c in "LR"])
+        if r.get("mode") == "Across frequency":
+            def bw(c, k):
+                e = ((pt(c).get("bandwidth") or {}).get(k)) or {}
+                return "—" if not e else ("beyond " if e.get("beyond") else "") + _hz(e["hz"])
+            rows.append(["Half power, low"] + [bw(c, "lo") for c in "LR"])
+            rows.append(["Half power, high"] + [bw(c, "hi") for c in "LR"])
+            for p in r.get("points") or []:
+                rows.append([f"  at {_hz(p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
+                                                      (_fmt(x.get("watts"), 4, "W") if r.get("loadOhms") else _fmt(x.get("volts"), 4, "V"))
+                                                      + ("" if x.get("reached") else " (not reached)"))(p.get(c)) for c in "LR"])
     elif m == "xtalk":
         D = r.get("directions") or {}
 
@@ -262,6 +290,15 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
             for i, fq in enumerate(D["LR"]["f"]):
                 w.writerow([fq, D["LR"]["db"][i], D["LR"]["floor"][i], D["RL"]["db"][i] if i < len(D["RL"]["db"]) else "",
                             D["RL"]["floor"][i] if i < len(D["RL"]["floor"]) else ""])
+        elif m == "maxout":
+            w.writerow(["step", "frequency Hz", "level at device dBV", "input range"] +
+                       [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "THD dB", "THD+N dB")])
+            for i, st in enumerate(r["steps"], 1):
+                row = [i, st["f"], st["dbv"], st["inputRange"]]
+                for c in "LR":
+                    x = st[c] or {}
+                    row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("thd"), x.get("thdn")]
+                w.writerow(row)
         elif m == "imd":
             w.writerow(["step", "level at device dBV", "target at output dBV"] + [f"{c} {k}" for c in "LR" for k in
                        ("level dBV", "volts", "watts", "IMD dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV", "floor, generator off dB")])

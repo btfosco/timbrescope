@@ -23,7 +23,7 @@ FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
-         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
+         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
@@ -33,7 +33,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd"},
-            "imd": {"": "imd"}, "xtalk": {"": "xtalk"},
+            "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
             "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
             "zout": {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx"}}
@@ -260,6 +260,37 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.set_yscale("log")
         ax.set_ylabel({"impedance": "Ω", "phase": "degrees", "rx": "Ω"}[view])
         title = f"Impedance of {results.get('part') or 'the part'} through {results['rs']:g} Ω"
+    elif m == "maxout" and view == "burst":
+        wv = (results.get("burst") or {}).get("waveform")
+        if not wv:
+            ax.text(0.5, 0.5, "The burst waveform needs the Burst mode", transform=ax.transAxes, ha="center", va="center", color=t["muted"])
+        else:
+            for c in "RL":
+                if wv.get(c):
+                    ax.plot((wv["t0"] + np.arange(len(wv[c])) * wv["dt"]) * 1000, wv[c], color=t[c], linewidth=0.8, label="IN " + c)
+            ax.set_xlabel("ms from the start of the burst")
+            ax.set_ylabel("V")
+        title = "Maximum output · the burst as it came back"
+    elif m == "maxout" and results.get("mode") == "Across frequency":
+        for c in "RL":
+            pts = [(p["f"], p[c]["dbv"], p[c]["reached"]) for p in results["points"] if p.get(c) and p[c].get("dbv") is not None]
+            if pts:
+                ax.plot([p[0] for p in pts], [p[1] if p[2] else np.nan for p in pts], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+                ax.plot([p[0] for p in pts if not p[2]], [p[1] for p in pts if not p[2]], color=t[c], marker="^", markersize=4, linestyle="none")
+        f = [p["f"] for p in results["points"]] or [20, 20000]
+        _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
+        ax.set_ylabel("dBV at the output")
+        title = f"Maximum output at {results['target']:g} % {results['metric']} against frequency (triangles: not reached)"
+    elif m == "maxout":
+        key = "thdn" if results["metric"] == "THD+N" else "thd"
+        for c in "RL":
+            rows = sorted([st for st in results["steps"] if st.get(c) and st[c].get(key) is not None], key=lambda st: st[c]["level"])
+            if rows:
+                ax.plot([st[c]["level"] for st in rows], [st[c][key] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+        ax.axhline(results["targetDb"], color=t["limit"], linestyle="dashed", linewidth=1)
+        ax.set_xlabel("dBV at the output")
+        ax.set_ylabel("dB")
+        title = f"Maximum output · the search for {results['target']:g} % {results['metric']} at {results['freq']:g} Hz"
     elif m == "xtalk":
         D = results["directions"]
         for d, c, lbl in (("LR", "L", "L→R"), ("RL", "R", "R→L")):

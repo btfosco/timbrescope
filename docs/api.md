@@ -458,6 +458,20 @@ less the local noise), `null` within 6 dB of its floor (the `floor`, in dB again
 between the tones either side (log frequency) as `{hz, db, floor}`; `worst {hz, db}`. Per channel `worst` (L: L→R, R:
 R→L) for the verdict against `limits.xtalk`.
 
+**Maximum output (`maxout`)**: a search for the output where `maxout.metric` (`THD+N` or `THD`) reaches
+`maxout.target` percent: the generator rises from `startLevel` in 3 dB steps until it is passed (never above `top`, the
+ceiling by default), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
+`pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a CEA-2006 burst, 20
+cycles at full level in every 500 and 20 dB down between, read from 16 whole cycles inside the burst). Results:
+`mode`, `metric`, `target`, `targetDb`, `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
+`grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
+`{reached, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
+side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
+last level tried, `at` (the metric there, dB) and `why`. Across frequency adds per channel `bandwidth {lo, hi: {hz,
+beyond}}` (where maximum output is 3 dB under its value at 1 kHz) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
+cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
+headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
+
 **Intermodulation (`imd`)**: `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 one tone). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:

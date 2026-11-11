@@ -105,7 +105,7 @@
   }
 
   async function pages() {
-    for (const p of ['session', 'analyzer', 'signal', 'thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'wave', 'imd', 'imp']) {
+    for (const p of ['session', 'analyzer', 'signal'].concat(QA.MEAS)) {
       await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
     }
   }
@@ -379,6 +379,15 @@
       await until('settings', () => QA.settings().xtalk.pts === '1' && QA.settings().xtalk.fft === 8192);
       const r = await runOnce('xtalk', 90000);
       await until('the crosstalk graph', () => QA.graph.model() && QA.graph.model().kind === 'xtalk');
+      return r.results.summary;
+    });
+    await step('maximum output: the search for 1 % THD+N', async () => {
+      await nav('maxout');
+      await choose('select[data-set="maxout.fft"]', 8192);
+      await until('settings', () => QA.settings().maxout.fft === 8192);
+      const r = await runOnce('maxout', 90000);
+      await until('the search graph', () => QA.graph.model() && QA.graph.model().kind === 'maxsearch');
+      if (!r.results.steps.length || !r.results.channels.L) throw new Error('no search steps');
       return r.results.summary;
     });
     await step('intermodulation: SMPTE at one level, CCIF against level', async () => {

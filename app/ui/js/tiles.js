@@ -223,6 +223,26 @@
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
       ];
     },
+    maxout(res, S, v) {
+      const C = res ? res.channels : null, pl = played(res), W = res && res.loadOhms;
+      const big = (x) => { if (!x || x.dbv === null || x.dbv === undefined) return [DASH, '']; const p = W ? QA.wParts(x.watts) : QA.vParts(x.volts); return [(x.reached ? '' : /^over/.test(x.why || '') ? '<' : '>') + p[0], p[1]]; };
+      const lr = (pick, sub) => ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0, x = on ? pick(C[c]) : null, p = big(x); return row(c, p[0], p[1], on && x ? sub(x) : C && !on ? 'not playing' : ''); });
+      const tgt = res ? res.target + ' % ' + res.metric : S.target + ' % ' + S.metric;
+      const tiles = [
+        tile('Maximum output', 'maxout', lr((x) => x, (x) => (x.reached ? m(x.dbv, 2) + ' dBV' : x.why || '')), res ? 'At ' + tgt + ' · ' + QA.hzShort(res.freq) + (W ? ' · into ' + W + ' Ω' : '') + ' · >: not reached' : 'Run to measure'),
+        tile('Input for it', 'maxout', ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0; const p = on && C[c].genDbv !== null ? QA.vParts(Math.pow(10, C[c].genDbv / 20)) : [DASH, '']; return row(c, p[0], p[1], on && C[c].genDbv !== null ? m(C[c].genDbv, 2) + ' dBV · gain ' + sg(C[c].gain, 2) + ' dB' : ''); }), 'The sensitivity: what the generator played to get there'),
+      ];
+      if (res && res.burst) {
+        tiles.push(tile('Burst output', 'maxout_mode', lr((x) => x.burst, (x) => (x.reached ? m(x.dbv, 2) + ' dBV' : x.why || '')), res.burst.cyclesOn + ' cycles in ' + res.burst.cyclesPeriod + ', ' + res.burst.downDb + ' dB down between (CEA-2006)'));
+        tiles.push(tile('Dynamic headroom', 'maxout_mode', ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0, h = on && C[c].burst ? C[c].burst.headroomDb : null; return row(c, h === null || h === undefined ? DASH : sg(h, 2), 'dB', on && (h === null || h === undefined) ? 'needs both reached' : ''); }), 'Burst over steady: what the supply gives for 20 ms'));
+      }
+      if (res && res.mode === 'Across frequency') {
+        const e = (k) => (!k ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));
+        tiles.push(tile('Half power', 'maxout_mode', ['L', 'R'].map((c) => { const b = C && C[c] && C[c].bandwidth; return b ? row(c, e(b.hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(b.hi)) ? 'kHz' : 'Hz', 'from ' + e(b.lo)) : row(c, DASH, '', C && C[c] ? 'needs 1 kHz reached' : ''); }), 'Where maximum output is 3 dB under its 1 kHz value · >, <: beyond the sweep'));
+      }
+      tiles.push(tile('Search', 'maxout', [row('LR', res ? String(res.steps.length) : DASH, '', res ? 'levels tried' : '')], res ? 'Up in 3 dB steps, then halving to 0.1 dB' : ''));
+      return tiles;
+    },
     xtalk(res, S, v) {
       const D = res ? res.directions : null;
       const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? ['under', '', x.floor !== null && x.floor !== undefined ? m(x.floor, 0) + ' dB' : ''] : [m(x.db, 1), 'dB', '']);

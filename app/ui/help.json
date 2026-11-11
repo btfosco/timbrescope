@@ -888,9 +888,11 @@
    ]
   },
   "maxout": {
-   "title": "Largest output",
+   "title": "Maximum output",
    "paras": [
-    "The most the device put out across the sweep, per channel, and the gain the probe read before it began. A sweep that stopped at the ceiling or at its THD+N stop shows how far it got."
+    "How much the device puts out before its distortion reaches a figure you name: 1 % THD+N is the usual one for an amplifier’s rated power. The app raises the generator a step at a time until the distortion passes the target, then closes in on it by halving, to a tenth of a dB. The device is never driven more than one 3 dB step past the target.",
+    "Maximum output is what came out at the target, in volts, and in watts into the load named on the Project page. Input for it is what the generator played to get there: the device’s sensitivity. The generator never goes above the ceiling at the device (0 dBV); a device that still hasn’t reached the target there says so, with the distortion it read at the last level.",
+    "The graph shows every level the search tried: distortion against output, with the target as a dashed line."
    ]
   },
   "zout": {
@@ -1637,6 +1639,28 @@
     "The same recording as the spectrum, added up into bands a third of an octave wide (or a whole octave, a sixth, a twelfth), centred on the standard frequencies either side of 1 kHz: what a real-time analyzer shows. Each bar is the level of everything in its band, in the units chosen.",
     "A spectrum’s noise floor depends on the FFT size (finer bins hold less noise each); a band’s level does not, so bands are the way to compare noise between runs, or against a specification given per third octave. White noise climbs 3 dB an octave in bands of constant fraction; pink noise reads flat. A tone stands in one band at its full level.",
     "Left and right stand side by side in each band. A band too narrow to hold a single FFT bin (the lowest ones, with a short FFT) is left out."
+   ]
+  },
+  "maxout_mode": {
+   "title": "One frequency, across frequency, or a burst",
+   "paras": [
+    "One frequency: the search at a single tone, 1 kHz unless you change it.",
+    "Across frequency: the same search at each frequency of a list. The curve is the output the device can give at the target distortion against frequency: its power bandwidth. Output transformers saturate in the bass and amplifiers slew at the top, so maximum output falls at both ends long before the small-signal response does. The half-power points, where it is 3 dB under its 1 kHz value, are read off for you. Each frequency starts a little under where the last one ended, so the whole run is quicker than that many single searches.",
+    "Burst: dynamic power, as CEA-2006 and CEA-490-A measure it. After the search with a steady tone, the app searches again with a tone that is at full level for 20 cycles in every 500 and 20 dB down in between, reading the distortion inside the burst alone. An amplifier whose supply sags under a steady load, as most valve amplifiers’ do, gives more for the 20 ms of a burst. Dynamic headroom is the difference in dB."
+   ]
+  },
+  "maxout_target": {
+   "title": "The distortion that defines maximum",
+   "paras": [
+    "The figure the search aims at. 1 % THD+N is the common definition of an amplifier’s rated power; 0.1 % suits a line stage or a clean solid-state amplifier; 3 %, 5 % or 10 % are used for single-ended valve amplifiers, whose distortion climbs gently instead of hitting a wall. THD+N counts the noise too; THD counts the harmonics alone, which matters at low targets on a noisy device.",
+    "Start at is the generator level the search begins from, and At most the highest it may reach: lower both for a device with a lot of gain."
+   ]
+  },
+  "maxout_view": {
+   "title": "What the graph shows",
+   "paras": [
+    "Search: every level tried, as distortion against output level, the target dashed. Across frequency it is the maximum output against frequency instead.",
+    "Burst waveform (burst mode): the last burst as it came back, a few cycles either side: the 20 dB step up and down, and any sag or overshoot of the envelope during the burst."
    ]
   }
  },

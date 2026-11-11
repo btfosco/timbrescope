@@ -769,6 +769,67 @@
   }
 
   // Crosstalk against frequency: L→R and R→L, and the floor under each, dotted
+  // Maximum output: the search (distortion against output, the target dashed), the output against frequency, or the burst.
+  function maxoutModel(res, S) {
+    const pl = playedOf(res), chans = ['L', 'R'].filter((c) => pl.indexOf(c) >= 0), key = res.metric === 'THD+N' ? 'thdn' : 'thd';
+    if (S.view === 'Burst waveform') {
+      const w = res.burst && res.burst.waveform;
+      if (!w) return null;
+      const vals = [], n = (w.L || w.R).length;
+      chans.forEach((c) => (w[c] || []).forEach((v) => vals.push(v)));
+      const tOf = (i) => (w.t0 + i * w.dt) * 1000;
+      const M = { kind: 'maxburst', x: fitAxis([tOf(0), tOf(n - 1)], 1), y: fitAxis(vals, 0.01, { fmt: sgFmt }), xUnit: 'ms', yUnit: 'V', series: [], markers: [] };
+      chans.slice().reverse().forEach((c) => { if (chOn(c) && w[c]) M.series.push({ type: 'line', pts: w[c].map((v, i) => [tOf(i), v]), color: chColor(c), width: 1.4 }); });
+      M.title = 'The burst as it came back';
+      M.hint = 'volts against time from the start of the burst · ' + QA.hzShort(res.burst.hz);
+      M.chip = res.burst.cyclesOn + ' cycles at full level in every ' + res.burst.cyclesPeriod + ', ' + res.burst.downDb + ' dB down between · the last level the search tried';
+      return M;
+    }
+    if (res.mode === 'Across frequency') {
+      const pts = res.points, vals = [];
+      pts.forEach((p) => chans.forEach((c) => { if (p[c] && ok(p[c].dbv)) vals.push(p[c].dbv); }));
+      const fs = pts.map((p) => p.f);
+      const M = { kind: 'maxfreq', x: logAxis(Math.min.apply(null, fs) / 1.15, Math.max.apply(null, fs) * 1.15), y: fitAxis(vals, 6, { fmt: sgFmt }), xUnit: 'Hz', yUnit: 'dBV out', series: [], markers: [] };
+      chans.slice().reverse().forEach((c) => {
+        if (!chOn(c)) return;
+        M.series.push({ type: 'line', pts: pts.filter((p) => p[c] && ok(p[c].dbv) && !p[c].reached).map((p) => [p.f, p[c].dbv]), color: chColor(c), width: 0.001, dots: true, alpha: 0.45 });
+        M.series.push({ type: 'line', pts: pts.map((p) => [p.f, p[c] && p[c].reached ? p[c].dbv : null]), color: chColor(c), width: 1.9, dots: true });
+      });
+      M.cursor = (t) => {
+        const p = nearest(pts, 'f', M.x.inv(t), true);
+        const parts = [{ t: QA.hz(p.f), head: true }];
+        chans.forEach((c) => { const x = p[c]; if (x && chOn(c)) parts.push({ t: c + ' ' + (ok(x.dbv) ? (x.reached ? '' : 'more than ') + (res.loadOhms ? QA.wParts(x.watts).join(' ') : QA.vParts(x.volts).join(' ')) + ' · ' + m(x.dbv, 2) + ' dBV · ' + m(x.genDbv, 1) + ' dBV in' : 'not measured'), color: chColor(c) }); });
+        return { x: p.f, parts };
+      };
+      M.title = 'Maximum output against frequency';
+      M.hint = 'dBV at the output where ' + res.metric + ' reaches ' + res.target + ' % · log frequency';
+      M.chip = pts.length + ' frequencies · faint dots: the target wasn’t reached, the output got at least that far';
+      return M;
+    }
+    const rows = res.steps || [], xs = [], vals = [res.targetDb];
+    rows.forEach((r) => chans.forEach((c) => { if (r[c] && ok(r[c].level)) { xs.push(r[c].level); if (ok(r[c][key])) vals.push(r[c][key]); } }));
+    const pct = S.dist === '%';
+    const M = { kind: 'maxsearch', x: fitAxis(xs, 6, { fmt: sgFmt }), y: fitAxis(vals, 20), xUnit: 'dBV out', yUnit: 'dB', series: [], markers: [] };
+    M.series.push({ type: 'line', pts: [[M.x.lo, res.targetDb], [M.x.hi, res.targetDb]], color: '--danger', width: 1.2, dash: [6, 4] });
+    chans.slice().reverse().forEach((c) => {
+      if (!chOn(c)) return;
+      const rs = rows.filter((r) => r[c] && ok(r[c].level) && ok(r[c][key])).slice().sort((a, b) => a[c].level - b[c].level);
+      M.series.push({ type: 'line', pts: rs.map((r) => [r[c].level, r[c][key]]), color: chColor(c), width: 1.9, dots: true });
+    });
+    M.cursor = (t) => {
+      const c0 = chans[0], xr = rows.filter((r) => r[c0] && ok(r[c0].level)).map((r) => ({ r, x: r[c0].level }));
+      if (!xr.length) return null;
+      const r = nearest(xr, 'x', M.x.inv(t), false).r;
+      const parts = [{ t: sg(r.dbv, 2) + ' dBV in', head: true }];
+      chans.forEach((c) => { const o = r[c]; if (o && chOn(c)) parts.push({ t: c + ' ' + (res.loadOhms ? QA.wParts(o.watts).join(' ') : QA.vParts(o.volts).join(' ')) + ' · ' + res.metric + ' ' + (ok(o[key]) ? m(o[key], 1) + ' dB, ' + QA.pct(o[key]) : '—'), color: chColor(c) }); });
+      return { x: r[c0].level, parts };
+    };
+    M.title = res.metric + ' against output level: the search';
+    M.hint = 'dB relative to the tone · ' + QA.hzShort(res.freq) + ' · dashed: the target, ' + res.target + ' %' + (pct ? '' : ' (' + m(res.targetDb, 1) + ' dB)');
+    M.chip = rows.length + ' levels tried: up in 3 dB steps until the target is passed, then halving to 0.1 dB';
+    return M;
+  }
+
   function xtalkModel(res) {
     const D = res.directions;
     const lines = [['LR', '--trace-l', 'L→R'], ['RL', '--trace-r', 'R→L']];
@@ -949,6 +1010,7 @@
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
     if (page === 'xtalk') return xtalkModel(res);
+    if (page === 'maxout') return maxoutModel(res, S);
     if (page === 'imp') return impModel(res, S);
     if (page === 'imd') return res.mode === 'Sweep' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return steppedModel(page, res, S, ovs);
@@ -1270,6 +1332,7 @@
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
+    else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
     else if (page === 'imd' || page === 'xtalk') views = '';
     else if (page === 'imp') views = seg('view', ['Impedance', 'Phase', 'R and X']);
     else {
@@ -1298,6 +1361,7 @@
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
+    if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';
     return 'This view has nothing to show for the run on show. Press Run.';
   }

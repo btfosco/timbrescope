@@ -367,6 +367,26 @@
           R.seg('imp', 'rin', 'The analyzer’s input across the part', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin', 'IN R+ to ground: 100 kΩ, taken off the reading.')]),
       ];
     },
+    maxout(c) {
+      const X = S.maxout, across = X.mode === 'Across frequency';
+      const np = across ? QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length : 1;
+      const rows = [R.seg('maxout', 'mode', 'Measure', [{ v: 'One frequency', label: 'One frequency' }, { v: 'Across frequency', label: 'Across frequency' }, { v: 'Burst', label: 'Burst' }], 'maxout_mode',
+        { 'One frequency': 'The most the device gives at one tone.', 'Across frequency': 'The most it gives at each frequency: its power bandwidth.', Burst: 'Steady, then in 20-cycle bursts (CEA-2006): dynamic headroom.' }[X.mode])]
+        .concat(across ? [R.inp('maxout', 'start', 'From', 'Hz', 'fr_range'), R.inp('maxout', 'stop', 'To', 'Hz', 'fr_range'),
+          R.sel('maxout', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' frequencies, a search at each.')]
+          : [R.inp('maxout', 'freq', 'Frequency', 'Hz', 'st_freq')])
+        .concat([R.seg('maxout', 'metric', 'Maximum is where', ['THD+N', 'THD'], 'maxout_target', X.metric === 'THD' ? 'The harmonics alone: noise doesn’t count.' : 'Harmonics and noise together, the usual.'),
+          R.sel('maxout', 'target', 'reaches', [0.1, 0.3, 0.5, 1, 2, 3, 5, 10].map((v) => ({ v, label: v + ' %  (' + m(20 * Math.log10(v / 100), 1) + ' dB)' })), 'maxout_target', X.target === 1 ? 'The usual definition of rated power.' : ''),
+          R.inp('maxout', 'startLevel', 'Start at, at the device', 'dBV', 'maxout_target', 'The search climbs from here, 3 dB at a time.', '', false, (v) => m(v, 1)),
+          R.inp('maxout', 'top', 'At most, at the device', 'dBV', 'maxout_target', X.top > X.startLevel ? 'The generator goes no higher: ' + QA.volts(X.top) + ' RMS.' : 'Above Start at, or the search has nowhere to go.', X.top > X.startLevel ? '' : 'bad', !(X.top > X.startLevel), (v) => m(v, 1))]);
+      return [
+        panel('Search', 'maxout', rows.concat(c.outRows(X.top)), ['≈ ' + QA.secs(QA.estimate('maxout'))]),
+        panel('Each step', 'stepped', [c.rangeRow('maxout', NaN),
+          R.sel('maxout', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft)),
+          R.sel('maxout', 'win', 'Window', c.winOpts, 'win', c.winHint(X.win)), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
+        c.bandPanel('maxout'),
+      ];
+    },
     xtalk(c) {
       const X = S.xtalk, d = QA.drive('xtalk');
       const np = QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length;
