@@ -153,7 +153,7 @@
       + meas('wave', 'Square & triangle', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
       + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig')
-      + later('later_more', 'More tests', 'Loop stability, LTspice …')
+      + later('later_more', 'More tests', 'LTspice import …')
       + `</div>`;
   }
 

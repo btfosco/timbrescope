@@ -121,6 +121,28 @@
       const rel = S.ref === 'Right input';
       const mt = res && res.match;
       const tiles = [];
+      const LP = res && res.loop;
+      if (LP && Object.keys(LP).length) {
+        // stability first: the loop's margins on each side of the band
+        const ks = Object.keys(LP), lab = (c) => (LP[c].label !== c ? 'L/R' : c);
+        const okv = (v) => v !== null && v !== undefined && isFinite(v);
+        const hz = (v) => (okv(v) ? QA.hzShort(v) : DASH);
+        const pmRow = (c, k) => {
+          const s = LP[c][k];
+          if (!LP[c].above) return row(lab(c), 'none', '', 'never 0 dB');
+          return okv(s.pm) ? row(lab(c), m(s.pm, 0), '°', 'at ' + hz(s.crossHz)) : row(lab(c), 'beyond', '', sg(s.endDb, 1) + ' dB at ' + hz(s.endHz));
+        };
+        const gmRow = (c, k) => {
+          const s = LP[c][k];
+          return okv(s.gm) ? row(lab(c), m(s.gm, 1), 'dB', 'at ' + hz(s.gmHz)) : row(lab(c), 'none', '', 'never ' + (k === 'hf' ? '−' : '+') + '180°');
+        };
+        tiles.push(tile('Phase margin, high', 'fr_pm', ks.map((c) => pmRow(c, 'hf')), 'Above the band · 45° or more is comfortable'));
+        tiles.push(tile('Phase margin, low', 'fr_pm', ks.map((c) => pmRow(c, 'lf')), 'Below the band: small means motorboating'));
+        tiles.push(tile('Gain margin, high', 'fr_pm', ks.map((c) => gmRow(c, 'hf')), 'Where the phase reaches −180° · 6 dB or more'));
+        tiles.push(tile('Gain margin, low', 'fr_pm', ks.map((c) => gmRow(c, 'lf')), 'Where it reaches +180°; none is safest'));
+        tiles.push(tile('Loop gain at 1 kHz', 'fr_loop', ks.map((c) => row(lab(c), sg(LP[c].loop1k, 1), 'dB', 'feedback ' + m(LP[c].feedback1k, 1))), LP[ks[0]].inverted ? 'Read as −T, the inversion taken out' : 'Read as T: a broken loop'));
+        tiles.push(tile('Closest to −1', 'fr_closest', ks.map((c) => row(lab(c), m(LP[c].closest.dist, 2), '', hz(LP[c].closest.hz) + ', ' + sg(LP[c].closest.peakingDb, 0) + ' dB')), 'Over 0.7 is comfortable; under 0.4 rings'));
+      }
       if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt ? 'band ±' + m(mt.bandDevDb, 4) : '')], 'Right input as reference'));
       else tiles.push(tile('Gain at 1 kHz', 'gain', lr((c) => sg(C[c].gain1k, 3), 'dB'), res ? 'Against the generator at ' + m(res.level, 1) + ' dBV' : 'Run to measure'));
       const cn = (k) => (!k || k.hz === null || k.hz === undefined ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));

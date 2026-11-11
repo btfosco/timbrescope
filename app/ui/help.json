@@ -1274,6 +1274,49 @@
     "Each reading gives its level in dBV, against the tone (dBc), and how far above the local floor it stands. Odd multiples of the mains (×1, ×3, ×5) usually come from magnetic fields (transformers); even ones (×2, ×4) from rectification and ripple.",
     "“Well clear” means 10 dB, or about 13 dB in a single spectrum: across thousands of bins, noise alone throws up the odd peak 11 or 12 dB above its average, and those aren’t listed. Averaging calms the noise, so with a few averages a peak 10 dB up counts. To find a faint hum line, average more."
    ]
+  },
+  "fr_loop": {
+   "title": "Loop gain",
+   "paras": [
+    "Turn it on when the response measured is a feedback loop’s gain T: what comes back round the loop for each volt that goes in. The app then reads the loop’s stability from it: the phase and gain margins on both sides of the band, how near it comes to −1, and the Nyquist and Nichols plots. Gain and Phase show the loop gain itself (in dB, not against 1 kHz).",
+    "Two ways to measure it. Injection (best: the loop stays closed and the amplifier keeps its operating point): set Reference to Right input, put a small resistor in the feedback path where it leaves the output (10 to 47 Ω between the output transformer’s secondary and the feedback resistor), and drive a signal across that resistor through an isolating transformer from OUT L. IN R goes to the feedback resistor’s side of the resistor (the signal going into the loop), IN L to the transformer’s side (what comes back). L over R is then −T; the app finds the inversion and takes it out.",
+    "Broken loop: disconnect the feedback resistor from the output, terminate it the way the output loaded it, and measure from the amplifier’s input to the far end of the feedback network with Reference on Generator. That reads A × β directly, but the amplifier now runs without feedback: keep the level low.",
+    "A valve amplifier’s loop gain falls at both ends: below the band through the coupling capacitors and the output transformer’s primary inductance, above it through the transformer’s leakage inductance and the valves’ capacitances. So there are two crossovers and two sets of margins. Instability below the band is motorboating; above it, ringing or a supersonic oscillation. The crossover above the band is often 50 to 200 kHz: use the 192 kHz rate and sweep to 90 kHz to see it."
+   ]
+  },
+  "fr_pm": {
+   "title": "Phase and gain margins",
+   "paras": [
+    "Phase margin: where the loop gain falls through 1 (0 dB), how far its phase still is from ±180°, where the feedback adds instead of subtracting. 60° gives a clean square wave; 45° a little overshoot; under 30° ringing and a peak in the response; 0° oscillation.",
+    "Gain margin: where the phase reaches ±180°, how far the loop gain is under 1. 6 to 10 dB is the usual aim. A capacitive load (a long speaker cable, an electrostatic speaker) lowers it above the band; fresher valves or more feedback lower it everywhere.",
+    "Each is given above the band, and below it after ‘below’. ‘Beyond the sweep’: the loop gain was still above 1, or the phase short of 180°, at the sweep’s end; sweep wider."
+   ]
+  },
+  "fr_closest": {
+   "title": "Closest to −1",
+   "paras": [
+    "The smallest distance between the loop gain and −1 in the complex plane (the Nyquist plot’s red cross). It sums up both margins in one figure: feedback divides by |1 + T|, which is that distance, so near that frequency the closed-loop response rises by about 1/distance (the ‘peaks’ figure, in dB), and a square wave rings there.",
+    "Over 0.7 (peaking under 3 dB) is comfortable; 0.5 is 6 dB; under 0.4 rings visibly."
+   ]
+  },
+  "plot_loop": {
+   "title": "Loop gain against frequency",
+   "paras": [
+    "The loop gain T in dB (Gain) or its phase (Phase), with the loop’s inversion taken out so the band sits near 0°. The red dashed lines are 0 dB, and ±180°: the margins are read where the gain crosses 0 dB (PM) and where the phase crosses ±180° (GM). Click a marker for what it means."
+   ]
+  },
+  "plot_nyquist": {
+   "title": "Nyquist plot",
+   "paras": [
+    "The loop gain as a point in the complex plane for each frequency: its distance from the centre is its size, its angle its phase. The band is far out to the right (large and in phase), and the curve swings in towards the centre at both ends. The red cross is −1, where the loop would oscillate; the dashed circle is a loop gain of 1.",
+    "Where the curve crosses the circle are the crossovers (phase margin: the angle from there round to −1); where it crosses the real axis on the left is the gain margin (how far inside −1). Encircling −1 means oscillation. The plot is cut off at a few units, so the band itself runs off the right edge."
+   ]
+  },
+  "plot_nichols": {
+   "title": "Nichols plot",
+   "paras": [
+    "The loop gain in dB up the side against its phase across, one point per frequency. The red crosses at ±180°, 0 dB are where the loop would oscillate: −180° for the top of the band, +180° for the bottom. The phase margin is the horizontal distance from a cross where the curve passes 0 dB; the gain margin the vertical distance under a cross where it passes ±180°."
+   ]
   }
  },
  "guides": {
@@ -1299,7 +1342,8 @@
    ],
    "reading": [
     "The gain is shown relative to 1 kHz unless Display says Absolute.",
-    "Where a curve falls 3 dB below 1 kHz are the edges of the device’s bandwidth."
+    "Where a curve falls 3 dB below 1 kHz are the edges of the device’s bandwidth.",
+    "Turn on Loop gain under Analysis to read a feedback loop’s stability from an injection or a broken-loop measurement: phase and gain margins on both sides of the band, Nyquist and Nichols (the (i) beside it explains the hookup)."
    ]
   },
   "tvf": {

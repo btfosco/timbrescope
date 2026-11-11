@@ -983,6 +983,65 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
     return out
 
 
+def loop_margins(f, gain_db, phase_deg) -> dict:
+    """A feedback loop's stability from its measured loop gain T: where |T| falls through 1 above and below the band
+    (a valve amplifier's loop gain falls at both ends, through coupling capacitors and the output transformer's
+    inductance below, its leakage and the valves' capacitances above), the phase margin there (180 degrees less
+    |phase|), the gain margin where the phase reaches -180 (above) or +180 (below), and how close T comes to -1.
+
+    The phase is unwrapped from the band outward. Whether the measurement includes the loop's inversion is read from
+    the phase where the loop gain is largest: near 180 degrees (an injection measurement reads -T, the voltage
+    returning over the voltage going in) it is taken out; near 0 (a broken loop, A x beta) it is left."""
+    f = np.asarray(f, dtype=float)
+    g = np.asarray(gain_db, dtype=float)
+    ph = np.asarray(phase_deg, dtype=float)
+    keep = np.isfinite(f) & np.isfinite(g) & np.isfinite(ph) & (f > 0)       # an input that saw nothing reads -inf
+    f, g, ph = f[keep], g[keep], ph[keep]
+    out = {"ok": False}
+    if len(f) < 4:
+        return out
+    ph = np.degrees(np.unwrap(np.radians(ph)))
+    band = (f >= PASSBAND[0]) & (f <= PASSBAND[1])
+    i0 = int(np.argmax(np.where(band, g, -np.inf))) if band.sum() >= 3 else int(np.argmax(g))
+    k = int(round(ph[i0] / 180.0))
+    ph = ph - 180.0 * k                                   # the band's phase near 0: T itself, not -T
+    T = 10 ** (g / 20) * np.exp(1j * np.radians(ph))
+    lf = np.log(f)
+
+    def side(step):
+        s = {"crossHz": None, "pm": None, "gmHz": None, "gm": None,
+             "endHz": num(float(f[-1 if step > 0 else 0]), 4), "endDb": num(float(g[-1 if step > 0 else 0]), 3)}
+        limit = -180.0 if step > 0 else 180.0
+        i = i0
+        while 0 <= i + step < len(f):
+            j = i + step
+            if s["crossHz"] is None and g[j] < 0 <= g[i]:
+                t = g[i] / (g[i] - g[j])
+                p = ph[i] + t * (ph[j] - ph[i])
+                s["crossHz"] = num(float(np.exp(lf[i] + t * (lf[j] - lf[i]))), 4)
+                s["pm"] = num(180.0 - abs(p), 2)
+                s["crossPhase"] = num(p, 2)
+            if s["gmHz"] is None and (ph[j] - limit) * (ph[i] - limit) <= 0 and ph[j] != ph[i]:
+                t = (limit - ph[i]) / (ph[j] - ph[i])
+                s["gmHz"] = num(float(np.exp(lf[i] + t * (lf[j] - lf[i]))), 4)
+                s["gm"] = num(-(g[i] + t * (g[j] - g[i])), 2)
+            if s["crossHz"] is not None and s["gmHz"] is not None:
+                break
+            i = j
+        return s
+    d = np.abs(1 + T)
+    ic = int(np.argmin(d))
+    t1 = _interp(f, g, 1000.0)
+    p1 = _interp(f, ph, 1000.0)
+    fb1 = abs(1 + 10 ** (t1 / 20) * np.exp(1j * math.radians(p1))) if t1 is not None and p1 is not None else None
+    out.update(ok=True, inverted=bool(k % 2), peak={"hz": num(float(f[i0]), 4), "db": num(float(g[i0]), 3)},
+               loop1k=num(t1, 3), feedback1k=num(20 * math.log10(fb1), 3) if fb1 else None,
+               above=bool(g[i0] >= 0), hf=side(1), lf=side(-1),
+               closest={"dist": num(float(d[ic]), 4), "hz": num(float(f[ic]), 4), "peakingDb": num(-20 * math.log10(max(float(d[ic]), 1e-9)), 2)})
+    out["_phase"] = ph
+    return out
+
+
 def corners(f, gain, against: str = "Passband median") -> dict:
     """The -3 dB corners and the +/-1 dB band, against the passband's median gain (an amplifier's output transformer
     often peaks above its passband, so the median, not the peak) or the gain at 1 kHz. Read outward from the reference,
@@ -1103,6 +1162,18 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],
                         "gain": [round(float(v) - (r1 if g["norm"] == "1 kHz" else 0.0), 5) for v in rel["gain"]],
                         "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in _group_delay(rel["f"], rel["phase"])]}
+    loop = None
+    if g.get("loop") == "On":
+        src = {"L": ("L over R", rel)} if g["ref"] == "Right input" and rel is not None else {c: (c, per[c]) for c in "LR" if c in played}
+        loop, graph["loop"] = {}, {}
+        for c, (label, p) in src.items():
+            lm = loop_margins(p["f"], p["gain"], p["phase"])
+            if not lm["ok"]:
+                continue
+            ph = lm.pop("_phase")
+            loop[c] = dict(lm, label=label)
+            graph["loop"][c] = {"f": [round(float(v), 3) for v in p["f"]], "gain": [round(float(v), 4) for v in p["gain"]],
+                                "phase": [round(float(v), 3) for v in ph]}
     stepFloor = None
     if not stepped:
         ir, reads, csd = _analyse_fr_ir(raw, played)
@@ -1136,7 +1207,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
-            "match": match, "graph": graph, "smoothing": g["smooth"] if not stepped else None,
+            "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None,
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "summary": "Flat within ±" + (f"{max(devs):.3f}" if devs else "—") + " dB, 20 Hz – 20 kHz",

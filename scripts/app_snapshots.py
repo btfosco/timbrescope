@@ -59,6 +59,7 @@ def main() -> int:
     ap.add_argument("--amp", action="store_true", help="a simulated 20 dB amplifier into 8 ohms, levels set in watts out")
     ap.add_argument("--hidden", action="store_true", help="keep the window off screen")
     ap.add_argument("--hum", action="store_true", help="with --amp: hum at 60, 120 and 180 Hz and a 17.5 kHz whine")
+    ap.add_argument("--loop", action="store_true", help="a feedback loop measured by injection (L over R), Loop gain on")
     ap.add_argument("--topic", default="", help="open this help topic in the guide (for example hb_trouble)")
     ap.add_argument("--set", default="", help="settings to patch first, as JSON: '{\"fr\": {\"view\": \"Waterfall\"}}'")
     a = ap.parse_args()
@@ -66,7 +67,11 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="qa403-shots-")
     factory, stage = None, None
-    if a.amp:
+    if a.loop:
+        from qa403.dut import FeedbackLoop
+        from qa403.fake import FakeAnalyzer
+        factory = lambda: FakeAnalyzer(jig=FeedbackLoop(), realtime=False)  # noqa: E731
+    elif a.amp:
         from qa403.dut import OutputStage
         from qa403.fake import FakeAnalyzer
         stage = OutputStage(r_ohm=1.1, l_h=25e-6, load_ohm=8.0)
@@ -80,6 +85,8 @@ def main() -> int:
     proj = ctl.new_project("PX4 line stage, unit 1", {"dut": "device", "device": "PX4 line stage", "tubes": "2 x 6SN7"})
     ctl.connect()
     ctl.patch_settings({"thd": {"fft": 32768}, "tvf": {"pts": "ISO3", "fft": 8192, "settle": None}, "tvl": {"fft": 8192}})
+    if a.loop:
+        ctl.patch_settings({"path": {"mode": "Unbalanced"}, "fr": {"ref": "Right input", "loop": "On", "level": -20.0, "range": 6}})
     if a.amp:
         ctl.patch_settings({"session": {"load": 8}, "thd": {"drive": "Output watts", "outW": 1.0, "range": "Auto"},
                             "zout": {"load2": 4, "pts": "ISO3", "fft": 8192},

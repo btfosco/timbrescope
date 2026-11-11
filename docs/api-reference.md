@@ -159,11 +159,12 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `ppo` | Points | "ISO3", "ISO", "1", "3", "6", "12" | `"ISO3"` |  | run | method == "Stepped" |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
 | `ref` | Reference | "Generator", "Right input" | `"Generator"` |  | analysis | always |
+| `loop` | Loop gain | "Off", "On" | `"Off"` |  | analysis | always |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
 | `bwRef` | Corners against | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Show | "Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall", "Harmonics" | `"Gain"` |  | view | always |
+| `view` | Show | "Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols" | `"Gain"` |  | view | always |
 
 ### `noise`
 

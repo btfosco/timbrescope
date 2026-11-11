@@ -106,3 +106,41 @@ class Jig:
         size = 1 << int(np.ceil(np.log2(2 * n)))
         f = np.fft.rfftfreq(size, 1.0 / fs)
         return np.fft.irfft(np.fft.rfft(v, size) * self.response(f), size)[:n]
+
+
+class FeedbackLoop:
+    """A feedback loop to measure, in the simulator's jig slot: loop gain T = t0, times a high-pass corner for each of
+    `lo` (coupling capacitors, the output transformer's primary) and a pole for each of `hi` (leakage inductance, valve
+    capacitances), roughly a valve amplifier's. mode "injection": the generator's signal in series with the loop, IN R
+    at the loop's input side, x / (1 + T), IN L at its return, -T x / (1 + T), so L over R reads -T. mode "broken":
+    the loop opened, IN L the generator, IN R T x."""
+
+    def __init__(self, t0: float = 10.0, lo=(40.0, 100.0), hi=(1000.0, 3000.0, 8000.0), mode: str = "injection"):
+        self.t0, self.lo, self.hi, self.mode = float(t0), tuple(lo), tuple(hi), mode
+
+    def t(self, f) -> np.ndarray:
+        s = 2j * np.pi * np.asarray(f, dtype=float)
+        t = np.full(s.shape, self.t0, dtype=complex)
+        for p in self.lo:
+            t = t * s / (s + 2 * np.pi * p)
+        for p in self.hi:
+            t = t / (1 + s / (2 * np.pi * p))
+        return t
+
+    @staticmethod
+    def _filter(v: np.ndarray, fs: int, fn) -> np.ndarray:
+        v = np.asarray(v, dtype=float)
+        n = len(v)
+        size = 1 << int(np.ceil(np.log2(2 * n)))
+        f = np.fft.rfftfreq(size, 1.0 / fs)
+        return np.fft.irfft(np.fft.rfft(v, size) * fn(f), size)[:n]
+
+    def apply(self, v: np.ndarray, fs: int, carry=None, key: str = "") -> np.ndarray:
+        """IN R."""
+        return self._filter(v, fs, (lambda f: 1 / (1 + self.t(f))) if self.mode == "injection" else self.t)
+
+    def apply_l(self, v: np.ndarray, fs: int) -> np.ndarray:
+        """IN L."""
+        if self.mode != "injection":
+            return np.asarray(v, dtype=float).copy()
+        return self._filter(v, fs, lambda f: -self.t(f) / (1 + self.t(f)))

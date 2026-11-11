@@ -74,6 +74,29 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             return ("beyond " if k["beyond"] else "") + _fmt(k["hz"], 1 if k["hz"] < 1000 else 0, "Hz")
         for key, label in (("lo3", "−3 dB, low"), ("hi3", "−3 dB, high"), ("lo1", "±1 dB, low"), ("hi1", "±1 dB, high")):
             rows.append([label] + [corner(c, key) for c in "LR"])
+        lp = r.get("loop") or {}
+        if lp:
+            rel = any(v.get("label") != c for c, v in lp.items())
+
+            def lv(fn, dp, unit):
+                out = []
+                for c in "LR":
+                    v = lp.get(c)
+                    try:
+                        out.append(_fmt(fn(v), dp, unit) if v else "—")
+                    except (KeyError, TypeError):
+                        out.append("—")
+                return out
+            tag = " (L over R)" if rel else ""
+            rows.append(["Loop gain at 1 kHz" + tag] + lv(lambda v: v["loop1k"], 2, "dB"))
+            rows.append(["  feedback at 1 kHz"] + lv(lambda v: v["feedback1k"], 2, "dB"))
+            for k, word, ph in (("hf", "above", "−180°"), ("lf", "below", "+180°")):
+                rows.append([f"Loop crossover {word} the band"] + lv(lambda v: v[k]["crossHz"], 1, "Hz"))
+                rows.append(["  phase margin"] + lv(lambda v: v[k]["pm"], 1, "°"))
+                rows.append([f"Loop phase {ph} {word} the band"] + lv(lambda v: v[k]["gmHz"], 1, "Hz"))
+                rows.append(["  gain margin"] + lv(lambda v: v[k]["gm"], 1, "dB"))
+            rows.append(["Closest to −1"] + lv(lambda v: v["closest"]["dist"], 3, ""))
+            rows.append(["  at"] + lv(lambda v: v["closest"]["hz"], 1, "Hz"))
         if any((ch.get(c) or {}).get("sweepThd1k") is not None for c in "LR"):
             both("THD at 1 kHz, from the sweep", "sweepThd1k", 1, "dB"); both("  H2", "sweepH2_1k", 1, "dB"); both("  H3", "sweepH3_1k", 1, "dB")
             rows.append(["Worst THD from the sweep"] + [(_fmt(((ch.get(c) or {}).get("sweepThdMax") or {}).get("db"), 1, "dB") + " at "
@@ -229,6 +252,12 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
             w.writerow(["frequency Hz", "L gain dB", "L phase deg", "L group delay us", "R gain dB", "R phase deg", "R group delay us"])
             for i, fq in enumerate(g["L"]["f"]):
                 w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) else "" for c in "LR" for k in ("gain", "phase", "gd")])
+            for c, d in (g.get("loop") or {}).items():
+                label = (r.get("loop") or {}).get(c, {}).get("label", c)
+                w.writerow([])
+                w.writerow(["frequency Hz", f"loop gain {label} dB", f"loop phase {label} deg (inversion taken out, unwrapped)"])
+                for i, fq in enumerate(d["f"]):
+                    w.writerow([fq, d["gain"][i], d["phase"][i]])
         else:
             sp = r["graph"]["spectrum"]
             n = sp["cols"]

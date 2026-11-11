@@ -321,6 +321,128 @@
     return M;
   }
 
+  // -- loop gain: Bode with the margins marked, Nyquist and Nichols ---------------------------------------------------------
+  // res.loop[c].label is 'L over R' when the right input is the reference (one series, drawn in L's colour)
+  const loopRel = (res, c) => !!(res.loop && res.loop[c] && res.loop[c].label !== c);
+  const loopVis = (res, c) => loopRel(res, c) || chOn(c);
+  const loopName = (res, c) => (res.loop && res.loop[c] ? res.loop[c].label : c);
+  const pmText = (s) => (s && ok(s.pm) ? m(s.pm, 0) + '°' : 'beyond the sweep');
+  const loopChip = (res) => Object.keys(res.loop || {}).map((c) => {
+    const lm = res.loop[c];
+    return loopName(res, c) + ': ' + (lm.above ? 'phase margin ' + pmText(lm.hf) + ' above, ' + pmText(lm.lf) + ' below' : 'never above 0 dB') + ' · closest to −1: ' + m(lm.closest.dist, 2);
+  }).join(' · ');
+
+  // The crossovers (phase margin) and phase crossings (gain margin) on each side of the band, and the closest approach
+  // to -1, placed for the view: Gain and Phase against frequency, Nyquist in the complex plane, Nichols dB against degrees.
+  function loopMarkers(res, M, view) {
+    const L = res.loop || {}, G = res.graph.loop || {};
+    Object.keys(L).forEach((c) => {
+      if (!loopVis(res, c) || !G[c]) return;
+      const lm = L[c], d = G[c];
+      const at = (deg, db, hz) => (view === 'Nyquist' ? [Math.pow(10, db / 20) * Math.cos(deg * Math.PI / 180), Math.pow(10, db / 20) * Math.sin(deg * Math.PI / 180)]
+        : view === 'Nichols' ? [deg, db] : view === 'Phase' ? [hz, deg] : [hz, db]);
+      ['hf', 'lf'].forEach((k) => {
+        const s = lm[k];
+        if (!s) return;
+        if (ok(s.crossHz)) { const p = at(s.crossPhase, 0, s.crossHz); M.markers.push({ id: 'loop:' + c + ':pm' + k, x: p[0], y: p[1], name: 'PM ' + m(s.pm, 0) + '°', prio: k === 'hf' ? 3 : 2 }); }
+        if (ok(s.gmHz)) { const p = at(k === 'hf' ? -180 : 180, -s.gm, s.gmHz); M.markers.push({ id: 'loop:' + c + ':gm' + k, x: p[0], y: p[1], name: 'GM ' + m(s.gm, 1) + ' dB', prio: k === 'hf' ? 3 : 2 }); }
+      });
+      const cl = lm.closest;
+      if (cl && ok(cl.hz) && (view === 'Nyquist' || view === 'Nichols')) {
+        const p = at(interp(d.f, d.phase, cl.hz, true), interp(d.f, d.gain, cl.hz, true), cl.hz);
+        if (ok(p[0]) && ok(p[1])) M.markers.push({ id: 'loop:' + c + ':closest', x: p[0], y: p[1], name: 'Closest', prio: 1 });
+      }
+    });
+  }
+
+  function loopBodeModel(res, S) {
+    const G = res.graph.loop || {}, keys = Object.keys(G).filter((c) => loopVis(res, c));
+    if (!keys.length) return null;
+    const gainView = S.view === 'Gain', key = gainView ? 'gain' : 'phase';
+    let flo = Infinity, fhi = 0, lo = Infinity, hi = -Infinity;
+    keys.forEach((c) => {
+      const d = G[c];
+      flo = Math.min(flo, d.f[0]); fhi = Math.max(fhi, d.f[d.f.length - 1]);
+      d[key].forEach((v) => { if (ok(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+    });
+    let y;
+    if (gainView) y = fitAxis([lo, hi, 0], 10, { fmt: sgFmt });
+    else {
+      lo = Math.min(lo, -180); hi = Math.max(hi, 180);
+      const st = hi - lo > 540 ? 180 : 90;
+      y = linAxis(Math.floor(lo / st) * st, Math.ceil(hi / st) * st, st, degFmt);
+    }
+    const M = { kind: 'loop', x: logAxis(flo, fhi), y, xUnit: 'Hz', yUnit: gainView ? 'dB' : 'degrees', series: [], markers: [] };
+    (gainView ? [0] : [-180, 180]).forEach((v) => { if (v >= y.lo && v <= y.hi) M.series.push({ type: 'line', pts: [[flo, v], [fhi, v]], color: '--danger', width: 1, dash: [5, 4], alpha: 0.7 }); });
+    keys.slice().reverse().forEach((c) => M.series.push({ type: 'line', pts: G[c].f.map((f, i) => [f, G[c][key][i]]), color: chColor(c), width: 1.8, dots: res.method === 'Stepped' }));
+    loopMarkers(res, M, S.view);
+    M.cursor = (t) => {
+      const f = M.x.inv(t);
+      const parts = [{ t: QA.hz(f), head: true }];
+      keys.forEach((c) => {
+        const g = interp(G[c].f, G[c].gain, f, true), p = interp(G[c].f, G[c].phase, f, true);
+        if (g !== null) parts.push({ t: loopName(res, c) + ' ' + sg(g, 2) + ' dB · ' + sg(p, 1) + '°', color: chColor(c) });
+      });
+      return parts.length > 1 ? { x: f, parts } : null;
+    };
+    M.title = 'Loop gain, ' + (gainView ? 'magnitude' : 'phase');
+    M.hint = (gainView ? 'dB · above 0 the loop amplifies what goes round it' : 'degrees, the loop’s inversion taken out · at ±180° feedback turns positive') + ' · log frequency';
+    M.chip = loopChip(res);
+    return M;
+  }
+
+  function loopPlaneModel(res, S) {
+    const G = res.graph.loop || {}, keys = Object.keys(G).filter((c) => loopVis(res, c));
+    if (!keys.length) return null;
+    const nyq = S.view === 'Nyquist';
+    const pts = {};
+    keys.forEach((c) => {
+      const d = G[c];
+      pts[c] = d.f.map((f, i) => {
+        const a = Math.pow(10, d.gain[i] / 20), p = d.phase[i] * Math.PI / 180;
+        return nyq ? [a * Math.cos(p), a * Math.sin(p)] : [d.phase[i], d.gain[i]];
+      });
+    });
+    let x, y;
+    const M = { kind: nyq ? 'nyquist' : 'nichols', series: [], markers: [] };
+    if (nyq) {
+      // equal scales across and up, so the unit circle is round: close in around -1 (+/-1.5 to 2 up the side); the
+      // band itself, far out to the right, runs off the edge
+      let big = 0;
+      keys.forEach((c) => pts[c].forEach((p) => { big = Math.max(big, Math.hypot(p[0], p[1])); }));
+      const Rr = Math.min(2, Math.max(1.5, big * 1.05));
+      const cv = document.getElementById('plot');
+      const pw = Math.max(80, (cv && cv.clientWidth ? cv.clientWidth : 900) - PAD.l - PAD.r), ph = Math.max(80, (cv && cv.clientHeight ? cv.clientHeight : 420) - PAD.t - PAD.b);
+      const W = Rr * pw / ph;
+      x = linAxis(-W, W, niceStep(2 * W, 8), sgFmt);
+      y = linAxis(-Rr, Rr, niceStep(2 * Rr, 6), sgFmt);
+      const circle = [];
+      for (let k = 0; k <= 180; k++) circle.push([Math.cos(k * Math.PI / 90), Math.sin(k * Math.PI / 90)]);
+      M.series.push({ type: 'line', pts: circle, color: '--text-3', width: 1, dash: [4, 4] });
+      M.series.push({ type: 'line', pts: [[-1.12, 0], [-0.88, 0]], color: '--danger', width: 2 }, { type: 'line', pts: [[-1, -0.12], [-1, 0.12]], color: '--danger', width: 2 });
+    } else {
+      let plo = -200, phi = 200, glo = Infinity, ghi = -Infinity;
+      keys.forEach((c) => pts[c].forEach((p) => { plo = Math.min(plo, p[0]); phi = Math.max(phi, p[0]); glo = Math.min(glo, p[1]); ghi = Math.max(ghi, p[1]); }));
+      plo = Math.max(plo, -540); phi = Math.min(phi, 540);
+      const st = phi - plo > 540 ? 90 : 45;
+      x = linAxis(Math.floor(plo / st) * st - st / 2, Math.ceil(phi / st) * st + st / 2, st, degFmt);   // no tick at the edges
+      y = fitAxis([Math.max(glo, -40), ghi, 0], 20, { fmt: sgFmt });
+      M.series.push({ type: 'line', pts: [[x.lo, 0], [x.hi, 0]], color: '--text-3', width: 1, dash: [4, 4] });
+      [-180, 180].forEach((v) => {
+        M.series.push({ type: 'line', pts: [[v - 12, 0], [v + 12, 0]], color: '--danger', width: 2 }, { type: 'line', pts: [[v, -2], [v, 2]], color: '--danger', width: 2 });
+      });
+    }
+    M.x = x; M.y = y;
+    M.xUnit = nyq ? 'real' : 'degrees'; M.yUnit = nyq ? 'imaginary' : 'dB';
+    keys.slice().reverse().forEach((c) => M.series.push({ type: 'line', pts: pts[c], color: chColor(c), width: 1.8 }));
+    loopMarkers(res, M, S.view);
+    M.title = nyq ? 'Nyquist' : 'Nichols';
+    M.hint = nyq ? 'the loop gain in the complex plane · it oscillates if it encircles −1 (the red cross) · dashed: |T| = 1'
+      : 'loop gain in dB against its phase · it oscillates through the red crosses, ±180° at 0 dB';
+    M.chip = loopChip(res);
+    return M;
+  }
+
   const STEP_SHOW = {
     'THD+N': { key: (r, c) => r[c].thdn, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD+N and THD', hint: 'dB relative to the tone', chip: 'Solid: THD+N · dashed: THD' },
     Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
@@ -613,6 +735,8 @@
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
+    if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return res.graph.loop && S.loop === 'On' ? loopPlaneModel(res, S) : null;
+    if (page === 'fr' && S.loop === 'On' && res.graph.loop && (S.view === 'Gain' || S.view === 'Phase')) return loopBodeModel(res, S);
     if (page === 'fr') return frModel(res, S, ovs, page);
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
@@ -746,6 +870,28 @@
           : 'An odd harmonic: it comes from symmetric bending, both halves alike, as in push-pull stages, transformer cores and clipping on both sides. Higher odd orders sound harsher.')
           + (n <= topH ? '' : ' Not counted in THD with the band and Harmonics setting in use.');
       }
+    } else if (page === 'fr' && mk.id.indexOf('loop:') === 0) {
+      const parts = mk.id.split(':'), c = parts[1], kind = parts[2];
+      const lm = (res.loop || {})[c];
+      if (lm && kind === 'closest') {
+        title = 'Closest to −1';
+        sub = QA.hz(lm.closest.hz);
+        rows = [{ c, t: lm.label + ' · ' + m(lm.closest.dist, 3) + ' from −1 · ' + sg(lm.closest.peakingDb, 1) + ' dB' }];
+        note = 'The nearest the loop gain comes to −1. Feedback divides by |1 + T|, so near this frequency the closed-loop response rises by about ' + m(lm.closest.peakingDb, 1) + ' dB over what the feedback would otherwise hold it to, and a square wave rings at about this frequency. Over 0.7 away is comfortable; under 0.4 is close.';
+      } else if (lm) {
+        const k = kind.slice(2), s = lm[k] || {}, word = k === 'hf' ? 'above' : 'below';
+        if (kind.indexOf('pm') === 0) {
+          title = 'Phase margin, ' + word + ' the band';
+          sub = QA.hz(s.crossHz);
+          rows = [{ c, t: lm.label + ' · ' + m(s.pm, 1) + '° · loop phase ' + sg(s.crossPhase, 1) + '°' }];
+          note = 'Where the loop gain falls through 1 (0 dB) ' + word + ' the band, how far its phase still is from ±180°, where feedback turns positive. 45° or more is comfortable; under 30° the response peaks and a square wave rings ' + (k === 'hf' ? 'near this frequency' : 'slowly: motorboating') + '; at 0° it oscillates.';
+        } else {
+          title = 'Gain margin, ' + word + ' the band';
+          sub = QA.hz(s.gmHz);
+          rows = [{ c, t: lm.label + ' · ' + m(s.gm, 1) + ' dB' }];
+          note = 'Where the loop’s phase reaches ' + (k === 'hf' ? '−' : '+') + '180°, how far its gain is under 1. 6 dB or more is the usual aim: anything that adds that much loop gain there (' + (k === 'hf' ? 'a capacitive load, fresher valves, a larger feedback resistor' : 'a smaller coupling capacitor, a different load') + ') makes it oscillate.';
+        }
+      }
     } else if (page === 'noise') {
       const f = parseFloat(mk.id.slice(3)), k = Math.round(f / res.mains);
       title = 'Hum at ' + QA.hzShort(f);
@@ -834,7 +980,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics']);
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics'].concat(S.loop === 'On' ? ['Nyquist', 'Nichols'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';

@@ -163,7 +163,10 @@ class FakeAnalyzer(Transport):
             src = self.wiring.get(name)
             v = driven(name)
             if self.jig is not None:
-                v = outputs["OUT L"].copy() if name == "IN L" else self.jig.apply(outputs["OUT L"], fs)
+                if name == "IN R":
+                    v = self.jig.apply(outputs["OUT L"], fs)
+                else:                             # IN L: the generator's side, unless the jig shapes that too (apply_l)
+                    v = self.jig.apply_l(outputs["OUT L"], fs) if hasattr(self.jig, "apply_l") else outputs["OUT L"].copy()
             if self.crosstalk:
                 other = driven("IN R" if name == "IN L" else "IN L")
                 v = v + self.crosstalk * np.gradient(other) * fs / (2 * np.pi * 1000.0)

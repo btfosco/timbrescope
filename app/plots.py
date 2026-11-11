@@ -16,7 +16,9 @@ THEMES = {
     "light": {"bg": "#FFFFFF", "grid": "#E3E6EB", "major": "#C9CFD8", "text": "#12151B", "muted": "#5D6574", "L": "#1B64D8", "R": "#C8741C", "limit": "#4A5160", "fail": "#D2392B"},
     "dark": {"bg": "#171A20", "grid": "#23272F", "major": "#343A46", "text": "#E8EAEE", "muted": "#8B929F", "L": "#5AA8FF", "R": "#F2A541", "limit": "#A6ACB8", "fail": "#FF6B5D"},
 }
-VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": ("gain", "phase", "gd"),
+FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
+            "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols"}
+VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
 
@@ -25,7 +27,7 @@ def default_view(m: str, settings: dict) -> str:
     if m in ("thd", "noise"):
         return settings[m]["view"].lower()
     if m == "fr":
-        return {"Gain": "gain", "Phase": "phase", "Group delay": "gd"}[settings["fr"]["view"]]
+        return FR_VIEWS.get(settings["fr"]["view"], "gain")
     if m == "tvf":
         return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics"}[settings["tvf"]["show"]]
     if m in ("imd", "xtalk"):
@@ -107,6 +109,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_xlabel("ms" + (", from the fundamental's rising zero crossing" if w.get("trigger") else ""))
         ax.set_ylabel("V" if m == "thd" else "µV")
         title += " · waveform"
+    elif m == "fr" and view in ("impulse", "step", "waterfall", "harmonics", "nyquist", "nichols") or (
+            m == "fr" and view in ("gain", "phase") and results.get("loop") and g.get("loop")):
+        title += _draw_fr_more(ax, t, results, g, view)
     elif m == "fr":
         key = {"gain": "gain", "phase": "phase", "gd": "gd"}[view]
         rel = settings["fr"]["ref"] == "Right input" and "rel" in g
@@ -280,6 +285,112 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         txt.set_color(t["muted"])
     ax.set_title(title, fontsize=10, loc="left")
     return view
+
+
+def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
+    """The log sweep's time views and harmonics, and a loop gain's Bode, Nyquist and Nichols plots. Returns the title's
+    tail; a view whose data the run doesn't hold says so on the plot."""
+    def missing(why):
+        ax.text(0.5, 0.5, why, transform=ax.transAxes, ha="center", va="center", color=t["muted"], fontsize=9)
+        return " · " + view
+    if view in ("impulse", "step"):
+        ir = g.get("ir") or {}
+        if not ir:
+            return missing("Needs the log sweep: the stepped method has no impulse response")
+        span = 3.0 if view == "step" else 1.5
+        for c in "RL":
+            d = ir.get(c)
+            if not d:
+                continue
+            y = d["step" if view == "step" else "h"]
+            x = d["t0Ms"] + np.arange(len(y)) * d["dtMs"]
+            keep = x <= span
+            ax.plot(x[keep], np.array(y, dtype=float)[keep], color=t[c], linewidth=1.3, label="IN " + c)
+        if view == "step":
+            ax.axhline(1.0, color=t["muted"], linewidth=0.8, linestyle="dashed")
+        ax.set_xlabel("ms")
+        ax.set_ylabel("× settled" if view == "step" else "× peak")
+        return " · step response" if view == "step" else " · impulse response"
+    if view == "waterfall":
+        csd = g.get("csd") or {}
+        c = "L" if csd.get("L") else "R" if csd.get("R") else None
+        if not c:
+            return missing("Needs the log sweep: the stepped method has no waterfall")
+        d = csd[c]
+        k = len(d["db"])
+        for j in range(k - 1, -1, -1):
+            ax.plot(d["f"], [np.nan if v is None else v - 2.5 * j for v in d["db"][j]], color=t[c], linewidth=1.4 if j == 0 else 0.7,
+                    alpha=0.25 + 0.75 * (1 - j / k), label=f"IN {c}, from the impulse" if j == 0 else None)
+        _freq_axis(ax, d["f"][0], d["f"][-1])
+        ax.set_ylabel("dB, each slice 2.5 dB lower")
+        return f" · waterfall, {'left' if c == 'L' else 'right'} channel"
+    if view == "harmonics":
+        hm = g.get("harm") or {}
+        if not hm:
+            return missing("Needs the log sweep: the stepped method reads harmonics tone by tone")
+        lo, hi = None, None
+        for c in "RL":
+            d = hm.get(c)
+            if not d:
+                continue
+            f = d["f"]
+            lo, hi = f[0] if lo is None else min(lo, f[0]), f[-1] if hi is None else max(hi, f[-1])
+            for key, style, w in (("thd", "solid", 1.5), ("h2", "dashed", 1.0), ("h3", "dotted", 1.0)):
+                ax.plot(f, [np.nan if v is None else v for v in d[key]], color=t[c], linestyle=style, linewidth=w,
+                        label=f"IN {c} {key.upper()}" if key != "thd" else f"IN {c} THD")
+        if lo:
+            _freq_axis(ax, lo, hi)
+        ax.set_ylabel("dB against the fundamental")
+        return " · harmonics from the sweep (solid THD, dashed H2, dotted H3)"
+    lp, gl = results.get("loop") or {}, g.get("loop") or {}
+    if not gl:
+        return missing("Turn on Loop gain under Analysis")
+    for c, d in gl.items():
+        lab = (lp.get(c) or {}).get("label", c)
+        a = 10 ** (np.array(d["gain"], dtype=float) / 20)
+        p = np.radians(np.array(d["phase"], dtype=float))
+        if view == "nyquist":
+            ax.plot(a * np.cos(p), a * np.sin(p), color=t[c], linewidth=1.4, label=lab)
+        elif view == "nichols":
+            ax.plot(d["phase"], d["gain"], color=t[c], linewidth=1.4, label=lab)
+        else:
+            ax.plot(d["f"], d["gain" if view == "gain" else "phase"], color=t[c], linewidth=1.4, label=lab)
+    if view == "nyquist":
+        th = np.linspace(0, 2 * np.pi, 181)
+        ax.plot(np.cos(th), np.sin(th), color=t["muted"], linewidth=0.8, linestyle="dashed")
+        ax.plot([-1], [0], marker="+", markersize=12, color=t["fail"], markeredgewidth=2)
+        ax.set_xlim(-3, 3)
+        ax.set_ylim(-2.2, 2.2)
+        ax.set_aspect("equal", adjustable="datalim")
+        ax.set_xlabel("real")
+        ax.set_ylabel("imaginary")
+        tail = " · Nyquist: −1 is where the loop oscillates"
+    elif view == "nichols":
+        for x in (-180, 180):
+            ax.plot([x], [0], marker="+", markersize=12, color=t["fail"], markeredgewidth=2)
+        ax.axhline(0, color=t["muted"], linewidth=0.8, linestyle="dashed")
+        lo = min(min(d["gain"]) for d in gl.values())
+        ax.set_ylim(max(lo, -40) - 3, max(max(d["gain"]) for d in gl.values()) + 5)
+        ax.set_xlabel("degrees")
+        ax.set_ylabel("dB")
+        tail = " · Nichols: ±180°, 0 dB is where the loop oscillates"
+    else:
+        f = next(iter(gl.values()))["f"]
+        _freq_axis(ax, f[0], f[-1])
+        if view == "gain":
+            ax.axhline(0, color=t["fail"], linewidth=0.8, linestyle="dashed")
+            ax.set_ylabel("dB")
+        else:
+            for y in (-180, 180):
+                ax.axhline(y, color=t["fail"], linewidth=0.8, linestyle="dashed")
+            ax.set_ylabel("degrees, the inversion taken out")
+        tail = " · loop gain" + (", phase" if view == "phase" else "")
+    marg = []
+    for c, v in lp.items():
+        hf, lf = v.get("hf") or {}, v.get("lf") or {}
+        pm = lambda s: f"{s['pm']:.0f}°" if s.get("pm") is not None else "beyond the sweep"  # noqa: E731
+        marg.append(f"{v.get('label', c)}: PM {pm(hf)} above, {pm(lf)} below")
+    return tail + (" · " + "; ".join(marg) if marg else "")
 
 
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,

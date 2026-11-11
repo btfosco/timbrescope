@@ -329,7 +329,13 @@ passband's median gain from 100 Hz to 10 kHz, or the gain at 1 kHz with `fr.bwRe
 is the sweep's end), and `gated` (true when the
 chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz).
 `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd}` with the display settings
-(normalisation, delay) applied. Band frequencies are the mean of the FFT bins each band averages.
+(normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with
+`fr.ref` Right input: an injection) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
+(the measurement was −T, as an injection reads; taken out), peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),
+above (the loop gain reaches 0 dB), hf, lf, closest {dist, hz, peakingDb}}` with `hf` (above the band) and `lf` (below)
+each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and its phase margin in degrees, the
+±180° crossing and its gain margin in dB, `null` when the sweep doesn't reach them; `endDb` the loop gain at the sweep's
+end); `graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the band outward. Band frequencies are the mean of the FFT bins each band averages.
 
 **Stepped sweeps (`tvf`, `tvl`)**: `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled,
 overloaded, target, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], h6p
