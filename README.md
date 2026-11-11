@@ -40,6 +40,8 @@ runs marked, and logs that are kept as they grow.
 To do, and not done:
 
 - Impedance through the jig has been checked on the simulated analyzer only: its bench checks are still to come.
+- A project's raised ceiling (levels above 0 dBV at the device, and with them the analyzer's +18 dBV output range)
+  has run on the simulated analyzer only: nothing above 0 dBV has been played on a real QA403 by this app yet.
 - 384 kHz capture is built (Analyzer page, off by default, capture only) and tested on the simulated analyzer only;
   it has not been run on a QA403.
 - The additions of 10–11 Nov 2026 (everything in the list above beyond the measurements named in the capture) have
@@ -66,8 +68,11 @@ package for its measurement scripts.
 
 - Outputs are silent on connect, on close and after any error. The analyzer is left the way QuantAsylum's application
   starts it: input range +42 dBV (attenuator in), output range −12 dBV, streaming off.
-- Output level has a ceiling (0 dBV unless a higher one is asked for explicitly). Levels and the ceiling are the
-  voltage at the device: with a balanced output (OUT+ and OUT−, driven 180° apart) that is twice either leg, so each
+- Output level has a ceiling: 0 dBV (1 V RMS) unless a project raises its own (Project page, up to +17.5 dBV) for a
+  device that needs more than 1 V in. A level typed at the generator stays at or under 0 dBV whatever the project
+  allows; above it the generator only goes where the device's gain has been measured first (a level set at the
+  device's output, the Maximum output search), so the app knows what reaches the inputs. A raised ceiling is part of
+  the hookup that has to be confirmed. Levels and the ceiling are the voltage at the device: with a balanced output (OUT+ and OUT−, driven 180° apart) that is twice either leg, so each
   leg plays half.
 - A signal plays only after the user has confirmed the hookup, including whether the output is wired unbalanced or
   balanced.

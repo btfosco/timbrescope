@@ -26,7 +26,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
-from .settings import CEILING_DBV, WINDOW_KEYS, wiring
+from .settings import CEILING_DBV, WINDOW_KEYS, ceiling, wiring
 
 COARSE_DB = 3.0                # the climb to the target
 RESOLUTION_DB = 0.1            # then halving until the two sides are this close
@@ -145,7 +145,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     metric, target_db = g["metric"], 20 * math.log10(float(g["target"]) / 100.0)
     lo, hi = E.band_of(g, fs)
     win, wt = WINDOW_KEYS[g["win"]], E.weighting_of(g, s)
-    top = min(float(g["top"]), CEILING_DBV)
+    top = min(float(g["top"]), ceiling(s))        # the project's ceiling: the search climbs to it with the gain known at each step
     freqs = frequencies(g, fs)
     if not freqs:
         raise E.MeasureError("no frequencies between From and To")

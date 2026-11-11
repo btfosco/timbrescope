@@ -85,6 +85,13 @@ The app enforces these; a script must also respect them in what it asks for.
    Settings above it are refused (`invalid_setting`), and so is a run that would exceed it (`above_ceiling`). A level
    set at the device's output ([below](#the-level-at-the-devices-output)) plays a quiet probe first and is refused,
    after the probe, if reaching it would take the generator above the ceiling.
+   A project may raise its own ceiling for a device that needs more than 1 V in: `session.ceiling`, 0 to +17.5 dBV
+   (not on the impedance jig). Raised, it changes two things only. A level set at the device's output (`drive`
+   `Output volts` or `Output watts`, on a single reading, a sweep or a square wave) and the Maximum output search
+   (`maxout.top`) may take the generator as far as it: both know the device's gain before they go above 0 dBV, and
+   neither puts more than 40 V peak on the inputs. And the hookup changes: its key carries the ceiling, a check about
+   it is added, so it has to be confirmed again. A level given at the generator (`thd.level`, `gen.level` and the
+   like) still stops at 0 dBV, and the outputs are armed to 0 dBV for those measurements whatever the project says.
 3. **High voltage.** Nothing above ±50 V is connected to the analyzer, except through the HVIF jig. The app can't see
    this: it is the fifth hookup check, and a script must not confirm it for a person.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
@@ -232,7 +239,9 @@ they show) and `sequence` (which measurements a sequence runs). The full table i
 ## The hookup check
 
 - `GET /api/v1/hookup`: `{key, confirmed, checks: [text, ...], ceilingDbv, confirmedAt, confirmedBy, lead}`. The
-  checks are written for the current `path` and `session` settings: what must be connected where.
+  checks are written for the current `path` and `session` settings: what must be connected where. `ceilingDbv` is
+  the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
+  the analyzer's outputs then have to take).
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, true, true, true], by: "who confirmed it, and how"}`: every
   check, in order (six with a load named: the load across each measured output). Only after the person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)).
 - `POST /api/v1/hookup/revoke`: withdraw it (stops live mode and the idle tone).
@@ -467,8 +476,8 @@ between the tones either side (log frequency) as `{hz, db, floor}`; `worst {hz, 
 R→L) for the verdict against `limits.xtalk`.
 
 **Maximum output (`maxout`)**: a search for the output where `maxout.metric` (`THD+N` or `THD`) reaches
-`maxout.target` percent: the generator rises from `startLevel` in 3 dB steps until it is passed (never above `top`, the
-ceiling by default), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
+`maxout.target` percent: the generator rises from `startLevel` in 3 dB steps until it is passed (never above `top`, nor above the project's
+ceiling, which `top` equals by default), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
 `pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a CEA-2006 burst, 20
 cycles at full level in every 500 and 20 dB down between, read from 16 whole cycles inside the burst). Results:
 `mode`, `metric`, `target`, `targetDb`, `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
@@ -872,7 +881,7 @@ shown to a person.
 | Status | Code | When |
 |---|---|---|
 | 400 | `invalid_setting` | a setting's value is out of range, of the wrong type, or inconsistent (`group`, `key` say which) |
-| 400 | `above_ceiling` | the measurement would play above 0 dBV at the device |
+| 400 | `above_ceiling` | the measurement would play above the ceiling at the device (0 dBV for a level given at the generator) |
 | 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs |
 | 400 | `imp_setup` | impedance needs the jig named on the Project page, its resistor, and unbalanced wiring |
 | 409 | `jig_connected` | the Project page says the impedance jig is connected: only Impedance plays into it |

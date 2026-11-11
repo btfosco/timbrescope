@@ -38,7 +38,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
-from .settings import CEILING_DBV, wiring
+from .settings import wiring
 
 STANDARDS = {"SMPTE": (60.0, 7000.0, 4.0), "DIN": (250.0, 8000.0, 4.0), "CCIF": (19000.0, 20000.0, 1.0),
              "DIM30": (3150.0, 15000.0, 4.0), "DIM100": (3150.0, 15000.0, 4.0)}     # a square and a sine, 4:1 peak to peak
@@ -403,12 +403,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         pr = E.probe_gain(ctx, drive["targetDbv"], E.PROBE_HZ, chans)
         gain = max(pr["gainDb"].values())
         levels = [round(t - gain, 4) for t in targets]
-        keep = [lv for lv in levels if lv <= CEILING_DBV + 1e-9]
+        keep = [lv for lv in levels if lv <= E.drive_ceiling(drive) + 1e-9]
         if not keep:
             E.drive_generator(drive, pr, targets[0])        # raises: above the ceiling
         if len(keep) < len(levels):
             note = (f"The sweep ends short of the target: the gain reads {gain:+.2f} dB, so the next step takes more than "
-                    f"the {CEILING_DBV:+.1f} dBV ceiling at the device.")
+                    f"the {E.drive_ceiling(drive):+.1f} dBV ceiling at the device.")
         levels, targets = keep, targets[:len(keep)]
         drive.update(pr, generatorDbv=levels[-1], generatorFrom=levels[0])
     stop = None if g["stopAt"] == "Off" or g["mode"] != "Sweep" else 20 * math.log10(float(g["stopAt"]) / 100)

@@ -651,7 +651,7 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
         raise MeasureError(f"{out_text(hi, by, load)} is {peak:.1f} V peak at the analyzer's inputs, above the "
                            f"{INPUT_PEAK_LIMIT_V:g} V this app drives to (the inputs take ±50 V at most). Nothing was played.")
     return {"by": by, "unit": unit, "loadOhms": load or None, "target": hi, "from": lo if swept else None,
-            "targetDbv": round(top, 4), "fromDbv": round(_out_dbv(lo, by, load), 4),
+            "targetDbv": round(top, 4), "fromDbv": round(_out_dbv(lo, by, load), 4), "ceilingDbv": ST.ceiling(s),
             "probeHz": float(g["freq"]) if meas in ("thd", "tvl") else PROBE_HZ,
             "text": out_text(hi, by, load), "key": drive_key(meas, s)}
 
@@ -726,11 +726,32 @@ def drive_generator(d: dict, probe: dict, out_dbv: Optional[float] = None) -> fl
     gain = max(probe["gainDb"].values())
     want = d["targetDbv"] if out_dbv is None else out_dbv
     gen = want - gain
-    if gen > CEILING_DBV + 1e-9:
+    top = drive_ceiling(d)
+    if gen > top + 1e-9:
         raise MeasureError(f"{d['text']} ({want:+.2f} dBV) takes {gen:+.1f} dBV at the device, as the gain reads "
-                           f"{gain:+.2f} dB: above the {CEILING_DBV:+.1f} dBV ceiling. Only the probe played, at "
+                           f"{gain:+.2f} dB: above the {top:+.1f} dBV ceiling. Only the probe played, at "
                            f"{probe['probeDbv']:+.1f} dBV.")
     return round(float(gen), 4)
+
+
+def drive_ceiling(d: dict) -> float:
+    """The ceiling a level set at the device's output may take the generator to: the project's (see ST.ceiling)."""
+    return float(d.get("ceilingDbv", CEILING_DBV))
+
+
+def arm_dbv(meas: str, s: dict) -> float:
+    """What the outputs are armed to for a measurement: the project's ceiling where the level is reached from a measured
+    gain (set at the device's output, or the Maximum output search), and CEILING_DBV for everything else, so a level
+    typed at the generator can't pass 1 V RMS whatever the project allows."""
+    top = ST.ceiling(s)
+    if top <= CEILING_DBV or meas == "maxout":
+        return top
+    if meas == "wave":
+        return top if (s.get("wave") or {}).get("drive", "Generator") == "Output volts" else CEILING_DBV
+    try:
+        return top if drive_of(meas, s) is not None else CEILING_DBV
+    except MeasureError:
+        return CEILING_DBV
 
 
 def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool = False) -> Tuple[float, float]:
@@ -749,9 +770,9 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     if not math.isfinite(err) or abs(err) <= TRIM_TOL_DB:
         return gen, 0.0
     step = max(-TRIM_DOWN_DB, min(TRIM_UP_DB, err))
-    if gen + step > CEILING_DBV + 1e-9:
+    if gen + step > drive_ceiling(d) + 1e-9:
         raise MeasureError(f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
-                           f"at the device, above the {CEILING_DBV:+.1f} dBV ceiling. Nothing louder was played.")
+                           f"at the device, above the {drive_ceiling(d):+.1f} dBV ceiling. Nothing louder was played.")
     return round(float(gen + step), 4), round(float(step), 4)
 
 
@@ -1844,13 +1865,13 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         pr = probe_gain(ctx, drive["targetDbv"], f, chans)
         gain = max(pr["gainDb"].values())
         levels = [round(t - gain, 4) for t in targets]
-        keep = [lv for lv in levels if lv <= CEILING_DBV + 1e-9]
+        keep = [lv for lv in levels if lv <= drive_ceiling(drive) + 1e-9]
         if not keep:
             drive_generator(drive, pr, targets[0])              # raises: even the first step is above the ceiling
         if len(keep) < len(levels):
             top = targets[len(keep) - 1]
             note = (f"The sweep's last step aims at {_out_value(top, drive)}: the gain reads {gain:+.2f} dB, so a step "
-                    f"further takes more than the {CEILING_DBV:+.1f} dBV ceiling at the device.")
+                    f"further takes more than the {drive_ceiling(drive):+.1f} dBV ceiling at the device.")
         levels, targets = keep, targets[:len(keep)]
         drive.update(pr, generatorDbv=levels[-1], generatorFrom=levels[0], endsAtCeiling=note is not None)
         label = lambda k, n, v: ctx.progress(k, n, _out_value(v + gain, drive))  # noqa: E731
@@ -2114,8 +2135,8 @@ def peak_level(meas: str, settings: dict) -> float:
         return g["level"]
     if meas == "tvl":
         return max(g["from"], g["to"])
-    if meas == "maxout":                              # a search: as high as it may go
-        return g["top"]
+    if meas == "maxout":                              # a search: as high as it may go, which the project's ceiling bounds
+        return min(g["top"], ST.ceiling(settings))
     return g["level"]
 
 

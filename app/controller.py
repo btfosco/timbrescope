@@ -142,7 +142,7 @@ class LiveBench:
         drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
         kw = {}
         if tone:
-            self.qa.arm(ST.CEILING_DBV, output=ST.wiring(s["path"])["out"])
+            self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"])
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2])
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
         self.qa.ext_db = E.ext_db(s)
@@ -842,7 +842,9 @@ class Controller:
         jig = f"|rs {float(s.get('rs') or 0):g}" if s["dut"] == "jig" else ""
         ext = E.ext_db(self.settings)
         before = f"|ext {ext[0]:g} {ext[1]:g}" if any(ext) else ""
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}{before}"
+        top = ST.ceiling(self.settings)
+        raised = f"|ceiling {top:g}" if top > ST.CEILING_DBV else ""
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}{before}{raised}"
 
     def hookup_info(self) -> dict:
         with self.lock:
@@ -884,11 +886,19 @@ class Controller:
                     "50 ohm terminators).",
                     "Nothing connected to the analyzer is above +/-50 V.",
                 ]
+            top = ST.ceiling(s)
+            if top > ST.CEILING_DBV:
+                volts = 10 ** (top / 20)
+                checks.append(f"This project's ceiling is raised to {top:+g} dBV: {dev if dut != 'none' else 'whatever the outputs drive'} "
+                              f"takes {volts:.2f} V RMS at its input without harm, each output sees 200 ohms or more, and no "
+                              "terminator or shorting cap is on an output.")
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
-            return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": ST.CEILING_DBV,
+            return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
-                    "lead": f"Tones play only after every check is confirmed, and never above {ST.CEILING_DBV:+.1f} dBV at the device"
-                            + (" (half of it on each output leg)." if bal_out else ".")}
+                    "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device"
+                            + (" (half of it on each output leg)." if bal_out else ".")
+                            + (f" Above {ST.CEILING_DBV:+.1f} dBV the app goes only where it has measured the gain first."
+                               if top > ST.CEILING_DBV else "")}
 
     def confirm_hookup(self, checks: List[bool], by: str = "") -> dict:
         with self.lock:
@@ -922,8 +932,8 @@ class Controller:
         if E.needs_tone(meas, self.settings):
             if self.hookup is None or self.hookup["key"] != self._hookup_key():
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
-            if E.peak_level(meas, self.settings) > ST.CEILING_DBV:
-                raise ApiError(400, "above_ceiling", f"Above the {ST.CEILING_DBV:+.1f} dBV ceiling at the device.")
+            if E.peak_level(meas, self.settings) > E.arm_dbv(meas, self.settings):
+                raise ApiError(400, "above_ceiling", f"Above the {E.arm_dbv(meas, self.settings):+.1f} dBV ceiling at the device.")
             problem = E.drive_problem(meas, self.settings)
             if problem:
                 raise ApiError(400, "drive_unmet", problem)
@@ -979,9 +989,9 @@ class Controller:
                     if E.needs_tone(m, snap) and (self.hookup is None or self.hookup["key"] != self._hookup_key()):
                         raise E.MeasureError("The hookup changed or was withdrawn: confirm it and start Repeat again.")
                 if E.needs_tone(m, snap):
-                    if E.peak_level(m, snap) > ST.CEILING_DBV:
-                        raise E.MeasureError(f"Above the {ST.CEILING_DBV:+.1f} dBV ceiling at the device.")
-                    qa.arm(ST.CEILING_DBV, output=w["out"])
+                    if E.peak_level(m, snap) > E.arm_dbv(m, snap):
+                        raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
+                    qa.arm(E.arm_dbv(m, snap), output=w["out"])
                 try:
                     raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress))
                 except E.Cancelled:
@@ -1138,7 +1148,7 @@ class Controller:
                     qa.input_wiring = w["in"]
                     qa.ext_db = E.ext_db(snap)
                     if E.needs_tone(m, snap):
-                        qa.arm(ST.CEILING_DBV, output=w["out"])
+                        qa.arm(E.arm_dbv(m, snap), output=w["out"])
 
                     def pause(text, info, w=w):
                         self._pause(job, qa, w["out"], text, info)
@@ -1223,6 +1233,7 @@ class Controller:
     def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict, rearm: bool = True) -> None:
         """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel. `rearm`:
         the outputs are allowed again afterwards (a pause inside a measurement; between measurements each arms itself)."""
+        armed_to = qa.ceiling_dbv if qa.ceiling_dbv is not None else ST.CEILING_DBV
         qa.disarm()
         with self.lock:
             job.state, job.prompt, job.asked = "waiting", dict(info, text=text), True
@@ -1243,7 +1254,7 @@ class Controller:
                 raise E.MeasureError("The hookup was withdrawn or changed while the measurement waited: nothing more "
                                      "was played. Confirm the hookup and run it again.")
         if rearm:
-            qa.arm(ST.CEILING_DBV, output=out_wiring)
+            qa.arm(armed_to, output=out_wiring)
 
     def continue_job(self, jid: str, by: str = "") -> dict:
         """The person at the bench did what the waiting job asked (only they can say so)."""
@@ -1462,7 +1473,7 @@ class Controller:
                 return
             level = float(d["generatorDbv"])
         try:
-            self.qa.arm(ST.CEILING_DBV, output=w["out"])
+            self.qa.arm(E.arm_dbv("thd", self.settings), output=w["out"])
             self.idle = self.qa.live(block=8192, tone_hz=float(g["freq"]), tone_dbv=level, channels=w["channels"], queue_blocks=1)
         except (QA403Error, ValueError):
             self.idle = None

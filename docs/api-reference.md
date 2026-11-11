@@ -130,6 +130,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
 | `tubes` | Tubes fitted | text, up to 500 characters | `""` |  | label | always |
 | `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
+| `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
 | `loadList` | Loads for a ticked run | text, up to 500 characters | `""` |  | label | dut == "device" |
 | `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
@@ -443,7 +444,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `metric` | Maximum is where | "THD+N", "THD" | `"THD+N"` |  | run | always |
 | `target` | reaches | 0.1, 0.3, 0.5, 1, 2, 3, 5, 10 | `1` | % | run | always |
 | `startLevel` | Start at, at the device | -80 … 0 | `-30.0` | dBV | run | always |
-| `top` | At most, at the device | -80 … 0 | `0.0` | dBV | run | always |
+| `top` | At most, at the device | -80 … 17.5 | `0.0` | dBV | run | always |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14" | `"Hann"` |  | analysis | always |

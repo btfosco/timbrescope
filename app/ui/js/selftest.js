@@ -806,6 +806,32 @@
       await until('the rate it had', () => QA.settings().analyzer.rate === rate0 && QA.S.server.analyzer.connected && QA.S.server.analyzer.rate === rate0, 20000);
       return 'noise at 384 kHz: ' + r.results.summary;
     });
+    await step('a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops', async () => {
+      const was = { ceiling: QA.settings().session.ceiling, top: QA.settings().maxout.top, start: QA.settings().maxout.startLevel };
+      await nav('session');
+      await type('input[data-set="session.ceiling"]', '6');
+      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /1\.995 V RMS at the device/.test($('#panels').textContent));
+      await nav('maxout');
+      await type('input[data-set="maxout.startLevel"]', '-6');
+      await type('input[data-set="maxout.top"]', '12');
+      await until('At most says where the search will stop', () => /Above this project’s \+6 dBV ceiling/.test($('#panels').textContent));
+      const before = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('[data-act="run"]');
+      await until('the hookup sheet, asking about the ceiling', () => $('#sheet:not(.hidden) .dialog') && /raised to \+6 dBV/.test($('#sheet').textContent) && /never above \+6\.0 dBV/.test($('#sheet').textContent));
+      await confirmSheet();
+      const j = await jobDone(120000, before);
+      const r = await resultsFor('maxout', j.runIds[j.runIds.length - 1]);
+      const top = Math.max(...r.results.steps.map((s) => s.dbv));
+      if (top > 6 + 1e-6) throw new Error('the search played ' + top + ' dBV, above the +6 dBV ceiling');
+      QA.S.ui.toast = null;                                       // a level typed at the generator stays at 1 V whatever the project allows
+      try { await QA.set('thd', 'level', 3); } catch (e) { /* refused: the toast says why */ }
+      await until('a typed level above 0 dBV refused', () => QA.settings().thd.level <= 0 && QA.S.ui.toast && /ceiling/.test(QA.S.ui.toast.text));
+      await QA.set('session', 'ceiling', was.ceiling);
+      await QA.set('maxout', 'top', was.top);
+      await QA.set('maxout', 'startLevel', was.start);
+      await until('the ceiling back at 0 dBV', () => QA.ceiling() === 0);
+      return 'searched to ' + top.toFixed(1) + ' dBV under a +6 dBV ceiling';
+    });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');
       const n0 = $$('#tiles .tile').length;

@@ -22,7 +22,7 @@
     const S = QA.settings(), w = QA.wiring(S.path), where = 'on ' + (w.outs.length === 2 ? 'both channels' : 'the ' + chText(w));
     const at = (lv) => m(lv, 1) + ' dBV at the device';
     const dr = QA.drive(meas);
-    const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above 0 dBV at the device)');
+    const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above ' + QA.ceilingText() + ' at the device)');
     const atLv = (lv) => (dr ? out(dr) : at(lv));
     if (meas === 'noise') return 'nothing: the outputs stay off';
     if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for ' + QA.clock(S.gen.duration) + ', without a break, ' + where;

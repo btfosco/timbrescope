@@ -22,7 +22,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
-from .settings import CEILING_DBV, wiring
+from .settings import CEILING_DBV, ceiling, wiring
 
 EDGE_FRACTION = 0.15            # the stimulus's Gaussian roll-off: -3 dB at 0.15 x the sample rate
 MIN_HARMONIC = 9                # a square needs its 9th harmonic below 0.45 x the rate to look like one
@@ -235,8 +235,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                      text=f"{target:g} V peak to peak")
     else:
         vpp = float(g["vpp"])
-    if vpp > CEILING_VPP * (1 + 1e-9):
-        raise E.MeasureError(f"{vpp:.3f} V peak to peak at the device is above the {CEILING_VPP:.2f} V the {CEILING_DBV:+.1f} dBV "
+    top_dbv = ceiling(s) if drive else CEILING_DBV       # past 1 V RMS only from a measured gain, as far as the project allows
+    top_vpp = 2 * math.sqrt(2) * 10 ** (top_dbv / 20)
+    if vpp > top_vpp * (1 + 1e-9):
+        raise E.MeasureError(f"{vpp:.3f} V peak to peak at the device is above the {top_vpp:.2f} V the {top_dbv:+.1f} dBV "
                              "ceiling allows (it is a peak). " + ("Only the probe played." if drive else "Nothing was played."))
     block = stimulus_block(g["shape"], k, n, fs, vpp / 2)
     lead = signals.lead_frames(fs)

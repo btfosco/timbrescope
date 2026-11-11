@@ -17,7 +17,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-CEILING_DBV = 0.0
+CEILING_DBV = 0.0          # 1 V RMS at the device: the ceiling unless a project raises its own, and the most a level typed at the generator may be
+CEILING_MAX_DBV = 17.5     # the most a project's ceiling may be: half a dB under the analyzer's largest output (+18 dBV a leg)
 RANGES = (0, 6, 12, 18, 24, 30, 36, 42)
 FFT_ALL = (1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576)
 FFT_STEP = (8192, 16384, 32768, 65536, 131072)
@@ -36,6 +37,16 @@ SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
+
+
+def ceiling(s: dict) -> float:
+    """The project's ceiling, dBV at the device: CEILING_DBV unless raised on its Project page (never on the jig). A level
+    typed at the generator stays at or under CEILING_DBV whatever this says; only a level reached from a measured gain
+    (set at the device's output, or the Maximum output search) may go above it, as far as this."""
+    ses = s.get("session") or {}
+    if ses.get("dut") == "jig":
+        return CEILING_DBV
+    return max(CEILING_DBV, min(CEILING_MAX_DBV, float(ses.get("ceiling", CEILING_DBV) or 0.0)))
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
           "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
@@ -155,6 +166,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "serial": T("", "Serial", "session_serial"),
         "tubes": T("", "Tubes fitted", "session_tubes"),
         "load": N("label", 0.0, "Load on its output", 0.0, 1e6, "Ω", "load_ohms", relevant=lambda g: g["dut"] == "device"),
+        "ceiling": N("label", CEILING_DBV, "Ceiling: the most the outputs may play", CEILING_DBV, CEILING_MAX_DBV, "dBV", "ceiling",
+                     relevant=lambda g: g["dut"] != "jig"),
         "loadList": T("", "Loads for a ticked run", "seq_loads", "label", lambda g: g["dut"] == "device"),
         "rs": N("label", 1000.0, "The jig's series resistor", 0.1, 1e7, "Ω", "imp_rs", relevant=lambda g: g["dut"] == "jig"),
         "operator": T("", "Operator", "session_operator"),
@@ -435,7 +448,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "metric": E("run", "THD+N", "Maximum is where", ("THD+N", "THD"), "maxout_target"),
         "target": E("run", 1, "reaches", (0.1, 0.3, 0.5, 1, 2, 3, 5, 10), "maxout_target", "%"),
         "startLevel": N("run", -30.0, "Start at, at the device", -80.0, CEILING_DBV, "dBV", "maxout_target"),
-        "top": N("run", CEILING_DBV, "At most, at the device", -80.0, CEILING_DBV, "dBV", "maxout_target"),
+        "top": N("run", CEILING_DBV, "At most, at the device", -80.0, CEILING_MAX_DBV, "dBV", "maxout_target"),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
@@ -584,7 +597,8 @@ def _coerce(group: str, key: str, f: Field, value):
         if f.lo is not None and v < f.lo:
             raise SettingsError(group, key, f"at least {f.lo:g}{(' ' + f.unit) if f.unit else ''}")
         if f.hi is not None and v > f.hi:
-            what = "the ceiling at the device" if f.unit == "dBV" and f.hi == CEILING_DBV else "the maximum"
+            what = ("the ceiling at the device" if f.unit == "dBV" and f.hi == CEILING_DBV else
+                    "the most the analyzer's outputs give" if f.unit == "dBV" and f.hi == CEILING_MAX_DBV else "the maximum")
             raise SettingsError(group, key, f"at most {f.hi:g}{(' ' + f.unit) if f.unit else ''} ({what})")
         return v
     # enum: accept the value itself, or its text form ("131072" for 131072, "null" for None)

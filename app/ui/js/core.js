@@ -99,6 +99,11 @@ window.QA = (() => {
     return Math.max(260, (main ? main.clientHeight : 800) - (head ? head.offsetHeight : 60) - 64);
   };
   QA.settings = () => (QA.S.server ? QA.S.server.settings : null);
+  // The project's ceiling, dBV at the device: 0 unless raised on the Project page (never on the jig). Typed generator levels
+  // stay at or under 0 whatever it says; only a level reached from a measured gain goes above.
+  QA.ceiling = () => { const s = (QA.settings() || {}).session || {}; return s.dut === 'jig' ? 0 : Math.max(0, Math.min(17.5, +s.ceiling || 0)); };
+  QA.ceilingText = () => (QA.ceiling() > 0 ? '+' + QA.ceiling() : '0') + ' dBV';
+  QA.over0 = () => (QA.ceiling() > 0 ? 'Above 0 dBV: a level typed here stays at 1 V RMS. Set the level at the device’s output to go higher, as far as this project’s ' + QA.ceilingText() + ' ceiling.' : 'Above the 0 dBV ceiling at the device: the app won’t play it.');
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
   // The ticked measurements (Run runs them in order); "sequence" while there are any, else "bench": Run runs the page
   QA.ticked = () => { const s = QA.S.server && QA.S.server.settings; return s ? QA.SEQ.filter((x) => s.sequence[x]) : []; };
