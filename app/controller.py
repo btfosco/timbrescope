@@ -971,6 +971,8 @@ class Controller:
                     self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                      verdict=None if verdict is None else verdict["pass"])
                     self._bump()
+                if raw.meta.get("cancelled"):            # a sweep cancelled part-way: its steps are kept, the job ends
+                    raise E.Cancelled("cancelled")
             with self.lock:
                 job.state = "done"
         except E.Cancelled:

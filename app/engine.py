@@ -32,6 +32,9 @@ MAX_STEPS = 400                    # a level sweep's steps
 SMOOTH_PER_OCTAVE = {"None": 96, "48": 48, "24": 24, "12": 12, "6": 6, "3": 3}
 
 
+KEEP_STEPS = 2                     # a sweep cancelled with this many steps measured is kept as a run, marked stopped
+
+
 class Cancelled(Exception):
     pass
 
@@ -1030,10 +1033,11 @@ def acquire_fr(ctx: Ctx) -> Raw:
                                  gain_guess_db=gain, dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
                                  stop_level_dbv=input_limit_dbv(s),
                                  progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
-        if res.stopped and res.stopped.startswith("cancelled"):
+        cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
+        if cancelled and len(res.steps) < KEEP_STEPS:
             raise Cancelled(res.stopped)
         return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
-                                                 "in_wiring": w["in"]}, **extra))
+                                                 "in_wiring": w["in"], "cancelled": cancelled}, **extra))
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     if g["method"] == "Noise":
         nfft, navg = int(g["nfft"]), int(g["navg"])
@@ -1584,11 +1588,13 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                              settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
-    if res.stopped and res.stopped.startswith("cancelled"):
+    cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
+    if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)
     raw = _stepped_raw("tvf", qa.sample_rate, res, {"dbv": dbv, "channels": w["channels"], "out_wiring": w["out"],
-                                                    "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s)})
-    return add_floor(ctx, raw, int(g["fft"])) if g.get("floor", "On") == "On" else raw
+                                                    "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s),
+                                                    "cancelled": cancelled})
+    return add_floor(ctx, raw, int(g["fft"])) if g.get("floor", "On") == "On" and not cancelled else raw
 
 
 def acquire_tvl(ctx: Ctx) -> Raw:
@@ -1624,15 +1630,16 @@ def acquire_tvl(ctx: Ctx) -> Raw:
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                          settle_db=g["settle"], stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
                          should_stop=ctx.should_stop, progress=label)
-    if res.stopped and res.stopped.startswith("cancelled"):
+    cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
+    if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)
     raw = _stepped_raw("tvl", qa.sample_rate, res, {"f": f, "channels": chans, "out_wiring": w["out"],
                                                      "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s),
-                                                     "stop_reason": res.stop_reason, "note": note})
+                                                     "stop_reason": res.stop_reason, "note": note, "cancelled": cancelled})
     if targets is not None:
         for st, t in zip(raw.meta["steps"], targets):
             st["target"] = t
-    return add_floor(ctx, raw, int(g["fft"])) if g.get("floor", "On") == "On" else raw
+    return add_floor(ctx, raw, int(g["fft"])) if g.get("floor", "On") == "On" and not cancelled else raw
 
 
 def _out_value(dbv: float, d: dict) -> str:
@@ -1743,7 +1750,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
             "floors": floors_of(raw, g),
             "summary": f"{len(steps)} steps · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
-            "checks": _sweep_checks(steps, played)}
+            "checks": _sweep_checks(steps, played) + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}]
+                                                      if raw.meta.get("stopped") else [])}
 
 
 THDN_MARKS = (1, 3, 10)           # percent: where a level sweep set at the output reports the output it reached

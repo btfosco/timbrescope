@@ -814,7 +814,7 @@
   "job": {
    "title": "Running",
    "paras": [
-    "A single run, or a sequence, runs as a job; the bar shows each step. Cancel stops it at the next step, and the outputs go silent at once."
+    "A single run, or a sequence, runs as a job; the bar shows each step. Cancel stops it at the next step, and the outputs go silent at once. A stepped sweep cancelled after two steps or more keeps what it measured: it is saved as a run, marked as stopped, and drawn as far as it got."
    ]
   },
   "api": {

@@ -276,8 +276,13 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     rng = None
     blocks_l, blocks_r, steps, stopped = [], [], [], None
     expect = None
+    cancelled = False
     for i, lv in enumerate(levels):
-        ctx.check()
+        if ctx.should_stop():
+            if len(steps) < E.KEEP_STEPS:
+                raise E.Cancelled("cancelled")
+            cancelled, stopped = True, f"cancelled before step {i + 1} of {len(levels)}"     # kept, as far as it got
+            break
         ctx.progress(i, len(levels), f"{std} at {lv:+.1f} dBV" + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
         ahead = (lv + gain) if expect is None else expect + (lv - levels[i - 1])
         if ahead > E.input_limit_dbv(s) + 1e-9:
@@ -319,8 +324,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 {"std": std, "f1": f1, "f2": f2, "ratio": ratio, "mode": g["mode"], "steps": steps, "channels": chans,
                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
-                 "out_wiring": w["out"], "in_wiring": w["in"]})
-    return E.add_floor(ctx, raw, n) if g["mode"] == "Sweep" and g.get("floor", "On") == "On" else raw
+                 "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled})
+    return E.add_floor(ctx, raw, n) if g["mode"] == "Sweep" and g.get("floor", "On") == "On" and not cancelled else raw
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:

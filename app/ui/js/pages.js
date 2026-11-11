@@ -276,6 +276,7 @@
           if (done.verdict) { status = done.verdict.pass ? ['Pass', 'ok'] : ['Fail', 'bad']; if (done.verdict.pass) pass++; else { fail++; color = 'var(--danger)'; } } else status = ['Done', 'plain'];
           const run = (st.runs || []).find((r) => r.id === done.runId);
           t = run ? time(run.created) : '';
+          if (job.state === 'cancelled' && job.results[job.results.length - 1] === done && /^cancelled/.test((QA.S.results[x] && QA.S.results[x].results && QA.S.results[x].results.stopped) || '')) status = ['Cancelled', 'plain'];
         } else if (job.state === 'running') status = job.progress.measurement === x ? ['Running', 'live'] : ['Waiting', 'plain'];
         else if (job.state === 'cancelled' || job.state === 'failed') status = ['Not run', 'plain'];
       }

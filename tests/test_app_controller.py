@@ -624,3 +624,20 @@ def test_a_divider_before_the_inputs_is_taken_out_everywhere(tmp_path):
     ctl.patch_settings({"path": {"extL": 0.0}})
     assert any(c["key"] == "extL" for c in ctl.all_changes()["thd"]["run"])       # a run setting: shown as changed
     ctl.shutdown()
+
+
+def test_a_cancelled_sweep_keeps_its_steps(ctl):
+    confirm(ctl)
+    ctl.patch_settings({"tvf": {"pts": "12", "fft": 32768}})
+    job = ctl.run("tvf")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and ctl.job_info(job["id"])["progress"].get("k", 0) < 4:
+        time.sleep(0.005)
+    ctl.cancel_job(job["id"])
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "cancelled" and not ctl.status()["armed"]
+    assert len(j["runIds"]) == 1 and len(ctl.runs()) == 1
+    r = ctl.results("tvf")["results"]
+    assert r["stopped"].startswith("cancelled") and 2 <= len(r["steps"]) < 121
+    assert r["floors"] is None                              # no silent pass after a cancel
+    assert any("cancelled" in c["text"] for c in r["checks"])
