@@ -148,6 +148,18 @@ class Client:
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
+    def import_ltspice(self, path=None, text=None, name=None):
+        return self.request("POST", "/api/v1/references", {k: v for k, v in (("path", path), ("text", text), ("name", name)) if v})
+
+    def reference(self, ref_id: str):
+        return self.request("GET", f"/api/v1/references/{ref_id}")
+
+    def show_reference(self, ref_id: str, shown: bool = True):
+        return self.request("PUT", f"/api/v1/references/{ref_id}", {"shown": shown})
+
+    def delete_reference(self, ref_id: str):
+        return self.request("DELETE", f"/api/v1/references/{ref_id}")
+
     def setup(self):
         return self.request("GET", "/api/v1/setup")
 

@@ -1438,6 +1438,14 @@
    "paras": [
     "A diagnostics bundle is one zip, in the project’s reports folder, of what someone helping would ask for: the app’s log, the project’s log and settings, the last five runs’ readings (not their recordings), the analyzer’s status, telemetry and calibration, the app’s last 40 requests, and the versions of everything. It holds your project’s names and notes: look inside before sending it."
    ]
+  },
+  "ltspice": {
+   "title": "LTspice simulations",
+   "paras": [
+    "Draw a circuit’s simulated response beside the measured one. In LTspice, run an AC analysis (.ac dec 100 10 100k, say), open its plot with the traces you want (V(out), V(fb)…), then File, Export data as text, in either format. Import it here: each trace, and each run of a .step, becomes a dashed curve on the gain and phase.",
+    "With Gain against 1 kHz, each curve is shown against its own 1 kHz gain, so the shapes compare whatever the simulated drive level; Absolute shows it as simulated. The imports belong to the project: tick one to show or hide it, ✕ to delete it.",
+    "Phase in LTspice includes any inversion (an inverting stage reads near ±180°), and the analyzer’s delay is already taken out of the measurement, so the two line up directly."
+   ]
   }
  },
  "guides": {

@@ -264,6 +264,19 @@
       await until('gain again', () => QA.graph.model() && QA.graph.model().title === 'Gain');
       return r.results.summary;
     });
+    await step('an LTspice simulation over the response: import, show, hide, delete', async () => {
+      await nav('fr');
+      let text = 'Freq.\tV(out)\n';
+      for (let i = 0; i <= 60; i++) { const f = 10 * Math.pow(10, i / 15), g = -10 * Math.log10(1 + Math.pow(f / 20000, 2)); text += f.toExponential(6) + '\t(' + g.toExponential(6) + 'dB,' + (-Math.atan(f / 20000) * 180 / Math.PI).toExponential(6) + '°)\n'; }
+      const r = await QA.post('/api/v1/references', { text, name: 'Self-test sim' });
+      await click('#graph [data-set="fr.view"][data-v="Gain"]');
+      await until('the dashed simulation', () => QA.graph.model() && QA.graph.model().series.some((s) => s.dash && s.dash[0] === 7) && $('[data-act="lt-toggle"][data-id="' + r.id + '"].legend'));
+      await click('.legend[data-act="lt-toggle"][data-id="' + r.id + '"]');
+      await until('hidden', () => !QA.S.server.references.find((x) => x.id === r.id).shown && !QA.graph.model().series.some((s) => s.dash && s.dash[0] === 7));
+      await click('[data-act="lt-delete"][data-id="' + r.id + '"]');
+      await until('deleted', () => !(QA.S.server.references || []).length);
+      return 'imported ' + r.traces.length + ' trace, drawn, hidden, deleted';
+    });
     await step('Frequency response, stepped', async () => {
       await click('[data-set="fr.method"][data-v="Stepped"]');
       await choose('select[data-set="fr.ppo"]', '1');

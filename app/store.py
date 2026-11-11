@@ -192,6 +192,48 @@ class Session:
         self.save()
         return entry
 
+    # -- reference curves (LTspice): an index here, the curves in refs/ ------------------------------------------------
+    @property
+    def references(self) -> List[dict]:
+        return self.data.get("references", [])
+
+    def add_reference(self, name: str, source: str, traces: List[dict]) -> dict:
+        n = self.data.get("refCount", 0) + 1
+        self.data["refCount"] = n
+        rid = f"x{n:04d}"
+        (self.path / "refs").mkdir(exist_ok=True)
+        _dump(self.path / "refs" / f"{rid}.json", {"id": rid, "traces": traces})
+        info = {"id": rid, "name": name, "source": source, "made": _now(), "shown": True,
+                "traces": [{"name": t["name"], "step": t.get("step"), "points": len(t["f"])} for t in traces]}
+        self.data.setdefault("references", []).append(info)
+        self.save()
+        return info
+
+    def reference(self, rid: str) -> dict:
+        info = next((r for r in self.references if r["id"] == rid), None)
+        p = self.path / "refs" / f"{rid}.json"
+        if info is None or not p.exists():
+            raise KeyError(rid)
+        with open(p, encoding="utf-8") as f:
+            return dict(info, traces=json.load(f)["traces"])
+
+    def update_reference(self, rid: str, **fields) -> dict:
+        info = next((r for r in self.references if r["id"] == rid), None)
+        if info is None:
+            raise KeyError(rid)
+        info.update(fields)
+        self.save()
+        return info
+
+    def delete_reference(self, rid: str) -> None:
+        if not any(r["id"] == rid for r in self.references):
+            raise KeyError(rid)
+        self.data["references"] = [r for r in self.references if r["id"] != rid]
+        p = self.path / "refs" / f"{rid}.json"
+        if p.exists():
+            p.unlink()
+        self.save()
+
     @property
     def trash(self) -> List[dict]:
         return self.data.get("trash", [])

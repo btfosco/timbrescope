@@ -1413,6 +1413,66 @@ class Controller:
             self._bump()
             return {"deleted": n}
 
+    # -- reference curves: LTspice AC exports, drawn on Frequency response ------------------------------------------------
+    def import_ltspice(self, path: Optional[str] = None, text: Optional[str] = None, name: Optional[str] = None) -> dict:
+        from . import ltspice
+        if path:
+            p = Path(str(path)).expanduser()
+            try:
+                if p.stat().st_size > 50_000_000:
+                    raise ApiError(400, "too_big", "That file is too big for an AC export.")
+                raw = p.read_bytes()
+            except OSError as e:
+                raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
+            text, source = ltspice.decode(raw), p.name
+        elif text is not None:
+            source = "pasted text"
+        else:
+            raise ApiError(400, "bad_request", "Give a path to an LTspice export, or its text.")
+        try:
+            traces = ltspice.parse(str(text))
+        except ltspice.LtspiceError as e:
+            raise ApiError(400, "not_ltspice", f"Couldn't read it as an LTspice AC export: {e}")
+        with self.lock:
+            sess = self._need_project("import a simulation")
+            info = sess.add_reference((name or (Path(source).stem if path else "LTspice")).strip()[:80] or "LTspice", source, traces)
+            self._log("project", f"Imported {source} from LTspice: {len(traces)} trace{'' if len(traces) == 1 else 's'}")
+            self._bump()
+            return info
+
+    def reference(self, rid: str) -> dict:
+        with self.lock:
+            sess = self._need_project("look at a simulation")
+            try:
+                return sess.reference(rid)
+            except KeyError:
+                raise ApiError(404, "no_reference", f"No reference {rid} in this project.")
+
+    def update_reference(self, rid: str, shown=None, name=None) -> dict:
+        fields = {}
+        if shown is not None:
+            fields["shown"] = bool(shown)
+        if name is not None and str(name).strip():
+            fields["name"] = str(name).strip()[:80]
+        with self.lock:
+            sess = self._need_project("change a simulation")
+            try:
+                info = sess.update_reference(rid, **fields)
+            except KeyError:
+                raise ApiError(404, "no_reference", f"No reference {rid} in this project.")
+            self._bump()
+            return info
+
+    def delete_reference(self, rid: str) -> dict:
+        with self.lock:
+            sess = self._need_project("delete a simulation")
+            try:
+                sess.delete_reference(rid)
+            except KeyError:
+                raise ApiError(404, "no_reference", f"No reference {rid} in this project.")
+            self._bump()
+            return {"deleted": rid}
+
     def set_note(self, rid: str, note) -> dict:
         """A run's note: free text, 2000 characters at most; empty removes it."""
         text = str(note or "").strip()[:2000]
@@ -1704,6 +1764,7 @@ class Controller:
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(),
+                    "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]
                     if self.session else [],

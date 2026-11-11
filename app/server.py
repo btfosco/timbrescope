@@ -488,6 +488,24 @@ class Handler(BaseHTTPRequestHandler):
         path = self.app.dialog(start) if kind == "folder" else self.app.dialog(start, kind, b.get("types"), b.get("name"))
         self._json(200, {"path": path})
 
+    @route("POST", r"/api/v1/references", "Import an LTspice AC analysis exported as text: {path} or {text}, name?. Drawn on Frequency response.")
+    def post_references(self):
+        b = self._body()
+        self._json(200, self.ctl.import_ltspice(b.get("path"), b.get("text"), b.get("name")))
+
+    @route("GET", r"/api/v1/references/(x[0-9]+)", "An imported simulation's curves: {id, name, traces: [{name, step, f, gain, phase}]}.")
+    def get_reference(self, rid):
+        self._json(200, self.ctl.reference(rid))
+
+    @route("PUT", r"/api/v1/references/(x[0-9]+)", "Show or hide an imported simulation, or rename it: {shown?, name?}.")
+    def put_reference(self, rid):
+        b = self._body()
+        self._json(200, self.ctl.update_reference(rid, b.get("shown"), b.get("name")))
+
+    @route("DELETE", r"/api/v1/references/(x[0-9]+)", "Delete an imported simulation.")
+    def delete_reference(self, rid):
+        self._json(200, self.ctl.delete_reference(rid))
+
     @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes.")
     def get_setup(self):
         self._json(200, self.ctl.setup())

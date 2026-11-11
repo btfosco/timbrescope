@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 74 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 78 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -67,6 +67,10 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/projects/recent` | Take a project off the recent list (nothing on disk is touched): {path}. |
 | PATCH | `/api/v1/prefs` | App preferences: {openLastAtStart?: bool}. |
 | POST | `/api/v1/dialog` | Ask the person at the window to choose: {start?, kind?: folder/open/save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
+| POST | `/api/v1/references` | Import an LTspice AC analysis exported as text: {path} or {text}, name?. Drawn on Frequency response. |
+| GET | `/api/v1/references/{refId}` | An imported simulation's curves: {id, name, traces: [{name, step, f, gain, phase}]}. |
+| PUT | `/api/v1/references/{refId}` | Show or hide an imported simulation, or rename it: {shown?, name?}. |
+| DELETE | `/api/v1/references/{refId}` | Delete an imported simulation. |
 | GET | `/api/v1/setup` | The open project's setup: every setting but the device's name, serial, operator and notes. |
 | POST | `/api/v1/setup` | Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}. |
 | POST | `/api/v1/setup/export` | Write the open project's setup to a file: {path}. |

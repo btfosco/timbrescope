@@ -128,6 +128,16 @@
 
   // -- rendering ---------------------------------------------------------------------------------------------------------------
   function show(id, on) { const el = $(id); if (el) el.classList.toggle('hidden', !on); return el; }
+  // Imported simulations' curves: fetched once each, when shown
+  QA.S.refData = QA.S.refData || {};
+  const refLoading = {};
+  function loadRefs() {
+    (QA.S.server.references || []).filter((r) => r.shown && !QA.S.refData[r.id] && !refLoading[r.id]).forEach((r) => {
+      refLoading[r.id] = true;
+      QA.get('/api/v1/references/' + r.id).then((d) => { QA.S.refData[r.id] = d; QA.graph.invalidate(); QA.render(); }).catch(QA.fail).finally(() => { delete refLoading[r.id]; });
+    });
+  }
+
   function renderAll() {
     const st = QA.S.server;
     const app = $('app');
@@ -155,6 +165,7 @@
     QA.setHTML($('panels'), QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
+    if (page === 'fr') loadRefs();
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
     const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : page === 'thd' || page === 'noise' ? QA.pages.spurs(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) {
@@ -481,6 +492,14 @@
   QA.on('peak-reset', () => QA.api('POST', '/api/v1/live/peak/reset', {}).catch(QA.fail));
   QA.on('record', (t) => { const det = t.closest('details'); if (det) det.open = false; call(() => QA.post('/api/v1/live/record', { seconds: +t.dataset.s })); });
   QA.on('record-stop', () => call(() => QA.post('/api/v1/live/record/stop', {})));
+  QA.on('lt-import', async () => {
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['LTspice exports (*.txt)'], start: QA.S.server.app.dataDir }));
+    if (!d || !d.path) return;
+    const r = await call(() => QA.post('/api/v1/references', { path: d.path }));
+    if (r) QA.toast('Imported ' + r.name + ': ' + r.traces.length + ' trace' + (r.traces.length === 1 ? '' : 's') + ', dashed on the gain and phase.');
+  });
+  QA.on('lt-toggle', (t) => { const r = (QA.S.server.references || []).find((x) => x.id === t.dataset.id); if (r) call(() => QA.api('PUT', '/api/v1/references/' + r.id, { shown: !r.shown })); });
+  QA.on('lt-delete', (t) => { delete QA.S.refData[t.dataset.id]; call(() => QA.del('/api/v1/references/' + t.dataset.id)); });
   QA.on('diag-bundle', async () => {
     QA.toast('Gathering…', 20000);
     const r = await call(() => QA.post('/api/v1/diagnostics/bundle', {}));

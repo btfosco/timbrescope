@@ -316,6 +316,21 @@
     return M;
   }
 
+  // The imported simulations shown, each trace with its colour and, for gain, its offset (its 1 kHz gain when the
+  // measurement is shown against 1 kHz)
+  function refLines(S) {
+    const out = [];
+    (QA.S.server.references || []).filter((r) => r.shown).forEach((r, k) => {
+      const d = QA.S.refData && QA.S.refData[r.id];
+      if (!d) return;
+      d.traces.forEach((t, j) => {
+        const g1 = interp(t.f, t.gain, 1000, true);
+        out.push({ t, color: OVC[(k + j + 2) % 4], off: S.norm === '1 kHz' && g1 !== null ? g1 : 0, label: r.name + ' ' + t.name + (t.step ? ' ' + t.step : '') });
+      });
+    });
+    return out;
+  }
+
   function frModel(res, S, ovs, page) {
     const g = res.graph;
     const coh = S.view === 'Coherence';
@@ -330,6 +345,8 @@
     const vals = [];
     lines.forEach((l) => l.d.f.forEach((f, i) => { if (f >= 20 && f <= 20000) vals.push(l.d[key][i]); }));
     if (!vals.length) lines.forEach((l) => l.d[key].forEach((v) => vals.push(v)));
+    const refs = refLines(S);                       // simulations count in the axis too, inside the sweep's span
+    if (key === 'gain' || key === 'phase') refs.forEach((rl) => rl.t.f.forEach((f, i) => { if (f >= Math.max(20, flo) && f <= Math.min(20000, fhi)) vals.push(key === 'gain' ? rl.t.gain[i] - rl.off : rl.t.phase[i]); }));
     const lim = limitValue('fr');
     const showLim = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() && ok(lim);
     let y;
@@ -346,6 +363,10 @@
       if (d && d[key]) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2 });
     });
     lines.slice().reverse().forEach((l) => { if (chOn(l.c) || rel) M.series.push({ type: 'line', pts: l.d.f.map((f, i) => [f, l.d[key][i]]), color: chColor(l.c), width: 1.8, dots: stepped }); });
+    // LTspice simulations, dashed: gain against 1 kHz when the measurement is, so the shapes compare
+    if (key === 'gain' || key === 'phase') {
+      refs.forEach((rl) => M.series.push({ type: 'line', pts: rl.t.f.map((f, i) => [f, key === 'gain' ? rl.t.gain[i] - rl.off : rl.t.phase[i]]), color: rl.color, width: 1.4, dash: [7, 4] }));
+    }
     if (S.view === 'Gain' && !rel) {
       // The -3 dB corners, dashed, per channel (a corner beyond the sweep isn't drawn)
       ['L', 'R'].forEach((c) => {
@@ -365,6 +386,7 @@
       const parts = [{ t: QA.hz(f), head: true }];
       lines.forEach((l) => { const v = interp(l.d.f, l.d[key], f, true); if (v !== null && (chOn(l.c) || rel)) parts.push({ t: l.label + ' ' + fmtV(v), color: chColor(l.c) }); });
       ovs.forEach((o, k) => { const d = rel ? o.res.graph.rel : o.res.graph.L; if (d) { const v = interp(d.f, d[key], f, true); if (v !== null) parts.push({ t: o.id + ' ' + fmtV(v), color: OVC[k % 4] }); } });
+      if (key === 'gain' || key === 'phase') refs.forEach((rl) => { const v = interp(rl.t.f, key === 'gain' ? rl.t.gain : rl.t.phase, f, true); if (v !== null) parts.push({ t: rl.label + ' ' + fmtV(key === 'gain' ? v - rl.off : v), color: rl.color }); });
       return parts.length > 1 ? { x: f, parts } : null;
     };
     M.title = S.view;
@@ -1112,6 +1134,7 @@
       const note = res && page !== 'noise' && played.indexOf(c) < 0 ? ' (not playing)' : '';
       legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${chColor(c)})${on ? '' : '; opacity: .35'}"></span>IN ${c}${note}</button>`);
     });
+    if (page === 'fr') (QA.S.server.references || []).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
     (QA.S.server.overlays[page] || []).forEach((id, k) => {
       const run = (QA.S.server.runs || []).find((x) => x.id === id) || { id };
       const loaded = QA.S.overlayData[id] && QA.S.overlayData[id].res;
@@ -1182,7 +1205,7 @@
       const cv = document.getElementById('plot');
       const settings = QA.settings();
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-      const key = JSON.stringify([page, QA.S.ui.zoomRev || 0, live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.server.view.mode,
+      const key = JSON.stringify([page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.server.view.mode,
         QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
         QA.S.ui.theme, QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight]);
       if (key !== lastKey) {
