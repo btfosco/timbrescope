@@ -228,13 +228,14 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
         if m in ("tvf", "tvl"):
             w.writerow(["step", "set", "frequency Hz", "level at device dBV", "target at output dBV", "input range"] +
                        [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "gain dB", "phase deg", "THD dB",
-                                                           "THD+N dB", "SNR dB")])
+                                                           "THD+N dB", "SNR dB", "even dB", "odd dB",
+                                                           "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["set"], st["f"], st["dbv"], st.get("target"), st["inputRange"]]
                 for c in "LR":
                     x = st[c] or {}
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),
-                            x.get("thdn"), x.get("snr")]
+                            x.get("thdn"), x.get("snr"), x.get("even"), x.get("odd"), x.get("floor")]
                 w.writerow(row)
         elif m == "imp":
             g = r["graph"]
