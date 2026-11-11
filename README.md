@@ -4,18 +4,48 @@ A Mac app for the QuantAsylum QA403 audio analyzer. It talks to the analyzer dir
 virtual machine, no QA40x application — and aims to look and work like a professional instrument while explaining
 each measurement to someone who is new to it.
 
-**Status:** the app works end to end on the QA403: every measurement of the design mockup (Level & distortion,
-Frequency response as a log sweep or stepped, Noise & hum, stepped frequency and level sweeps), Bench live mode,
-Sequence with limits and a PDF/CSV report, projects on disk, levels set at the device's output (volts, or watts into
-the load: a quiet probe reads the gain first, so "THD at 1 W into 8 Ω" and THD+N against watts work on an amplifier),
-output impedance and damping factor (two loads, with a pause for the swap), square and triangle waves (rise time,
-overshoot, ringing, tilt, ramp linearity), intermodulation (SMPTE, DIN, CCIF, at one level or against level), crosstalk against
-frequency, impedance through a series-resistor jig (speakers, transformers, capacitors), impulse and step responses
-with a waterfall, and a documented local HTTP API that drives all of it
+**Status:** the app works end to end on the QA403, and a documented local HTTP API drives all of it
 ([docs/api.md](docs/api.md)). On a balanced stereo loopback (10 Nov 2026, `captures/2026-11-10_app_api_hw`) it reads
 THD+N −107.5 / −107.4 dB at 1 kHz 0 dBV, level within 0.011 dB, flatness −0.004 / +0.015 dB from 20 Hz to 20 kHz, the
 analyzer's own noise −112.1 / −112.3 dBV: the same as the driver's scripts of 9 Nov, which agreed with QuantAsylum's
 application (level within 0.011 dB, THD+N within 0.1 dB). The plan and progress are in issue #1.
+
+What it measures:
+
+- **Level & distortion**: level, THD, THD+N, SNR, SINAD and ENOB, harmonics to H20 with phase, crosstalk, 1/N-octave
+  bands, the waveform with a trigger, the residual, X–Y; live, with peak hold and a recorder.
+- **Frequency response**: a log sweep (one or several, averaged, with coherence), stepped tones or noise; gain, phase,
+  Bode, group and phase delay, impulse and step (gated if wanted), waterfall, burst decay, harmonics against
+  frequency, Nyquist and Nichols; a stored calibration and a correction curve; readings at chosen frequencies.
+- **Noise & hum**: band and weighted noise (A, C, 468, ARM, RIAA, a curve of your own), hum lines, density, a
+  spectrogram; live.
+- **Stepped sweeps** against frequency and level: THD+N, harmonics, gain, phase, with a noise-floor trace, adaptive
+  FFT sizes, lists of your own, a parameter stepped across several runs, and levels set at the device's output in
+  volts or watts (a quiet probe reads the gain first, so "THD at 1 W into 8 Ω" works on an amplifier).
+- **Crosstalk** against frequency (stepped or swept), **output impedance** and damping factor (two loads),
+  **common-mode rejection**, **square and triangle waves** (rise time, overshoot, ringing, tilt), **intermodulation**
+  (SMPTE, DIN, CCIF, DIM, tones of your own, multitone; against level or frequency), **maximum output** (the level
+  for a given distortion, at one frequency, across the band, or with CEA-2006 bursts), **readings over time**,
+  **switching transients**, a **signal generator** (sines, two tones, bursts, AM, FM, noise, a WAV file) and
+  **impedance** through a series-resistor jig.
+- **Ticked runs**: several measurements in order against limits, into several loads if wanted, stopping to ask
+  whatever you tell them to; **Repeat** for adjusting while watching.
+
+Around the measurements: projects on disk with every run's recording, overlays, notes and names on runs, notes on
+graphs, saved setups per measurement, runs copied between projects, reports (PDF and CSV: every view, results graded
+against limits, a contents page, harmonics, runs together), pictures and WAV files of any run, LTspice simulations
+beside the measurements (AC analyses over the response, a transient's harmonics beside the measured ones), suspect
+runs marked, and logs that are kept as they grow.
+
+To do, and not done:
+
+- Impedance through the jig has been checked on the simulated analyzer only: its bench checks are still to come.
+- 384 kHz capture is built (Analyzer page, off by default, capture only) and tested on the simulated analyzer only;
+  it has not been run on a QA403.
+- The additions of 10–11 Nov 2026 (everything in the list above beyond the measurements named in the capture) have
+  been tested on the simulated analyzer and in the window's self-test; a pass on the bench with a loopback is due.
+- Left out on purpose: simulated devices beyond the demo ones, pushed updates to the window, manual axis ranges,
+  microphones, phono, and the QA451.
 
 ## How it fits together
 
@@ -27,7 +57,7 @@ application (level within 0.011 dB, THD+N within 0.1 dB). The plan and progress 
 | `scripts/` | `app_api_check.py` (every measurement through the API on a loopback, with a summary), `app_snapshots.py` (pictures of the window), `gen_api_reference.py`, and the hardware checks of the driver |
 | `mockup/` | clickable design mockup of the main window |
 | `docs/protocol.md` | everything known about the analyzer's USB interface, with sources |
-| `tests/` | tests against a simulated analyzer, so most of the code can be checked without hardware |
+| `tests/` | tests against a simulated analyzer, so most of the code can be checked without hardware; `test_api_audit.py` runs every measurement through the HTTP API and checks the API covers everything the window does |
 
 [tube-bench](https://github.com/btfosco/tube-bench) (bench automation for the tube projects) will use the `qa403`
 package for its measurement scripts.
@@ -82,8 +112,9 @@ log. Everything is written as it happens; "Save a copy" makes another project, w
 The analyzer connects without a project, but measuring needs one. A project's setup (every setting and the device's
 design, not the unit's identity) can be saved as a template that new projects start from, or exported and imported as
 a `.qa403setup.json`; a whole project travels as a `.zip`. Deleted runs go to the project's trash, with Undo and
-Restore; runs take notes, graphs take notes pinned to a point, and reports are built from the runs and sections chosen.
-LTspice AC exports draw over the measured response.
+Restore; runs take names and notes, graphs take notes pinned to a point, and reports are built from the runs and
+sections chosen. Chosen runs can be exported to one file and imported into another project, or straight from another
+project's folder. A measurement's settings can be saved under a name and applied in any project.
 
 **On a Mac.** The QA403 is a USB device that this app drives directly through libusb, not an audio device: nothing goes
 through Core Audio, so the things a sound-card analyzer has to watch for on macOS (Core Audio resampling a card that
@@ -98,7 +129,7 @@ A tone plays only after the hookup is confirmed, and a script confirms it only a
 how it is wired. See [docs/api.md](docs/api.md).
 
 **Self-tests.** `python -m pytest -q` (no hardware). `python -m app --smoke` opens the window hidden in demo mode and
-lets it click through every page and measurement by itself (about a minute and a half; exits 0 when all pass);
+lets it click through every page and measurement by itself (six or seven minutes; exits 0 when all pass);
 `--smoke-hw` does the same on the QA403 with the outputs off. `scripts/app_api_check.py --by "who confirmed the
 hookup" --out captures/...` runs everything through the API on a loopback and writes a summary to compare;
 `scripts/drive_check.py` does the same for levels set at the output, `scripts/wave_check.py` for square and triangle
@@ -106,8 +137,10 @@ waves, and `imd_check.py`, `xtalk_check.py`, `ir_check.py`, `analysis_check.py`,
 `live_overlap_check.py` and `glitch_check.py` for the rest; their summaries are in `captures/`.
 
 **When something misbehaves.** Sticky warnings stay up for a clipped input, data lost in live mode and glitches caught
-in live mode (a crackle, a dropout); live mode can record what the inputs hear to a WAV file; and the Analyzer page
-makes a diagnostics bundle (logs, settings, recent runs, the analyzer's status and calibration, versions) in one zip.
+in live mode (a crackle, a dropout); a run whose numbers may not be the device's is marked Suspect, with the reasons;
+live mode can record what the inputs hear to a WAV file, and any run's own recording can be written to one; the
+Analyzer page makes a diagnostics bundle (logs, settings, recent runs, the analyzer's status and calibration,
+versions) in one zip. The app's events are in `~/.mac-qa403/events.log`, turned over as it fills.
 
 ## Credits
 
