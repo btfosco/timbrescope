@@ -14,16 +14,17 @@
    ]
   },
   "mode": {
-   "title": "Bench and Sequence",
+   "title": "One measurement, or the ticked ones",
    "paras": [
-    "Bench runs the selected measurement over and over, so a change you make at the bench (a trim pot, a tube, a cable) shows up within seconds. Settings act at once.",
-    "Sequence runs the ticked measurements once each, in order, checks every reading against its limit on both channels, and makes a report. Use it for a repeatable check of a finished device, or to compare one tube against another."
+    "With nothing ticked, Run runs the page on show. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a tube, a cable) shows up within seconds; Once takes a single run.",
+    "Tick measurements in the navigator and Run runs those, once each and in order, whichever page you happen to be looking at; the button says how many. Each reading is checked against its limit on both channels, and Report makes a PDF. Use it for a repeatable check of a finished device, or to compare one tube against another.",
+    "While measurements are ticked, Only this runs just the page on show, and Live runs it continuously, without changing the ticks. Output impedance and Impedance stop for you to swap a load or a part, so they can’t be ticked: they run by themselves."
    ]
   },
   "run": {
    "title": "Run and the output light",
    "paras": [
-    "Run starts the selected measurement in Bench, or the ticked ones in Sequence. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
+    "Run starts the ticked measurements, in order; with none ticked, the page on show. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
     "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once."
    ]
   },
@@ -1617,7 +1618,7 @@
    "navigator"
   ],
   [
-   "Bench runs one measurement (live, for Level & distortion and Noise & hum); Sequence runs the ticked ones in order, checks limits and makes a report.",
+   "The ticks decide what Run does: none ticked, Run runs the page on show (live, for Level & distortion and Noise & hum); tick some, and Run runs those in order, checks limits and can make a report.",
    "mode"
   ],
   [

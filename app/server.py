@@ -419,10 +419,10 @@ class Handler(BaseHTTPRequestHandler):
     def put_overlays(self, m):
         self._json(200, self.ctl.set_overlays(m, self._body().get("runIds") or []))
 
-    @route("GET", r"/api/v1/view", "What the window shows: {page, mode}.")
+    @route("GET", r"/api/v1/view", "What the window shows: {page, mode} (mode follows the ticks: sequence while any measurement is ticked).")
     def get_view(self):
         with self.ctl.lock:
-            self._json(200, dict(self.ctl.view))
+            self._json(200, self.ctl._view())
 
     @route("PUT", r"/api/v1/view", "Show a page in the window: {page?: thd|fr|noise|tvf|tvl|xtalk|zout|wave|imd|imp|project|analyzer|signal, mode?: bench|sequence}.")
     def put_view(self):

@@ -185,9 +185,14 @@ def test_cancel_at_the_swap(ctl):
     assert not ctl.status()["armed"] and not ctl.hookup_info()["confirmed"]
 
 
-def test_the_default_sequence_leaves_output_impedance_out(ctl):
+def test_the_ticked_sequence_leaves_output_impedance_out(ctl):
+    from app.controller import ApiError
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    with pytest.raises(ApiError):                              # nothing is ticked to begin with
+        ctl.run_sequence()
+    assert "zout" not in ctl.get_settings()["sequence"]        # it stops for a load swap: it can't be ticked
+    ctl.patch_settings({"sequence": {"thd": True, "noise": True}})
     job = ctl.run_sequence()
-    assert "zout" not in job["measurements"] and job["measurements"]
+    assert job["measurements"] == ["thd", "noise"]
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 30)

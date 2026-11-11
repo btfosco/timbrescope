@@ -76,19 +76,26 @@
     const proj = st.project;
     const out = a.outputOn;
     const isMeas = QA.isMeas(page);
-    const canLive = mode === 'bench' && (page === 'thd' || page === 'noise');
+    const ticked = QA.ticked(), nT = ticked.length;
+    const canLive = page === 'thd' || page === 'noise';
     let runBtn;
     if (job) runBtn = `<button type="button" class="run stop" data-act="stop" title="Cancel: the outputs go silent at once">${svg(ICON.stop, 14, true)}Stop</button>`;
     else if (live) runBtn = `<button type="button" class="run stop" data-act="stop" title="Stop live: the outputs go silent">${svg(ICON.stop, 14, true)}Stop</button>`;
-    else if (mode === 'sequence') {
-      const n = QA.MEAS.filter((x) => st.settings.sequence[x]).length;
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !n || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : n ? 'Run the ticked measurements in order' : 'Tick at least one measurement'}">${svg(ICON.play, 14, true)}Run sequence</button>`;
+    else if (nT) {
+      // measurements are ticked: Run runs those, whichever page is on show
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : 'Run the ticked measurement' + (nT === 1 ? '' : 's, in order') + ': ' + esc(ticked.map((x) => QA.titles[x]).join(', '))}">${svg(ICON.play, 14, true)}Run ${nT} ticked</button>`;
     } else {
-      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it' : canLive ? 'Run continuously: readings update several times a second' : 'Run this measurement once'}">${svg(ICON.play, 14, true)}Run</button>`;
+      runBtn = `<button type="button" class="run" data-act="run" ${!a.connected || !isMeas || !proj ? 'disabled' : ''} title="${!proj ? 'Open or make a project first' : !a.connected ? 'Connect the analyzer first' : !isMeas ? 'Open a measurement to run it, or tick the ones to run' : canLive ? 'Run continuously: readings update several times a second' : 'Run this measurement once'}">${svg(ICON.play, 14, true)}Run</button>`;
     }
     const extra = [];
     if (live) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep what’s on show (its average) as a run in the film strip">Keep</button>`);
-    if (canLive && !live && !job && proj) extra.push(`<button type="button" class="tool" data-act="single" ${!a.connected ? 'disabled' : ''} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
+    if (!live && !job && proj && isMeas) {
+      const dis = !a.connected ? 'disabled' : '';
+      if (nT) {                                                 // beside "Run N ticked": the page on show, by itself
+        if (canLive) extra.push(`<button type="button" class="tool" data-act="live" ${dis} title="Run ${esc(QA.titles[page])} continuously, whatever is ticked">Live</button>`);
+        extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="Run only ${esc(QA.titles[page])}, once, whatever is ticked">Only this</button>`);
+      } else if (canLive) extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
+    }
     const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>QA403</b><small>Audio analyzer</small></div></div>`;
     const projChip = proj ? `<button type="button" class="chip" data-act="nav" data-page="session" title="The open project: ${esc(proj.path)}">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
       : `<span class="chip"><span class="muted">No project open</span></span>`;
@@ -96,8 +103,6 @@
     const themeBtn = `<button type="button" class="tool" data-act="theme" title="${QA.S.ui.theme === 'dark' ? 'Light appearance' : 'Dark appearance'}" aria-label="Switch appearance">${QA.S.ui.theme === 'dark' ? '☀' : '☾'}</button>`;
     if (!proj) return brand + projChip + anaChip + '<span class="grow"></span>' + themeBtn;    // the welcome screen
     return brand + projChip + anaChip
-      + `<div class="seg" role="group" aria-label="Mode">${badge(2, 'top: -10px; left: -10px')}${['bench', 'sequence'].map((md) => `<button type="button" data-act="mode" data-mode="${md}" class="${mode === md ? 'on' : ''}" aria-pressed="${mode === md}" title="${md === 'bench' ? 'One measurement, live where it can be' : 'The ticked measurements in order, with limits and a report'}">${md === 'bench' ? 'Bench' : 'Sequence'}</button>`).join('')}</div>`
-      + QA.infoBtn('mode', 'About Bench and Sequence')
       + `<span class="grow"></span>`
       + `<button type="button" class="tool${QA.S.ui.explain ? ' on' : ''}" data-act="explain" aria-pressed="${QA.S.ui.explain}" title="Number the parts of this window and explain them">Explain</button>`
       + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide">Guide</button>`
@@ -130,7 +135,7 @@
     const meas = (id, title, sub) => {
       const s = status(id);
       const seq = QA.SEQ.indexOf(id) >= 0;
-      return `<div class="nav-meas${page === id ? ' current' : ''}">${seq ? `<input type="checkbox" data-set="sequence.${id}" ${S.sequence[id] ? 'checked' : ''} aria-label="Include ${esc(title)} in the sequence" title="Include in the sequence">` : `<input type="checkbox" disabled aria-label="${esc(title)} runs on its own" title="Runs on its own: it stops for a load swap">`}`
+      return `<div class="nav-meas${page === id ? ' current' : ''}">${seq ? `<input type="checkbox" data-set="sequence.${id}" ${S.sequence[id] ? 'checked' : ''} aria-label="Tick ${esc(title)}: Run runs the ticked measurements" title="Tick it and Run runs it, with the others ticked, in order">` : `<input type="checkbox" disabled aria-label="${esc(title)} runs on its own" title="Runs on its own: it stops for a load swap">`}`
         + `<button type="button" class="nav-item" data-act="nav" data-page="${id}" aria-current="${page === id}"><span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span>${s ? `<span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${s[0]}</span>` : ''}</button></div>`;
     };
     const later = (topic, title, sub) => `<div class="nav-meas"><input type="checkbox" disabled aria-label="${esc(title)}, later"><button type="button" class="nav-item" data-topic="${topic}" title="Planned: what it will do"><span class="grow"><b style="color: var(--text-3)">${esc(title)}<span class="later-tag">Later</span></b><small>${esc(sub)}</small></span></button></div>`;
@@ -144,7 +149,7 @@
     return badge(1, 'top: 6px; right: 8px')
       + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}</div>`
       + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
-      + `<div><div class="nav-head"><span class="grow">Measurements</span><span style="text-transform: none; letter-spacing: 0; font-weight: 400">${mode === 'sequence' ? ticked.length + ' in the sequence' : 'tick for the sequence'}</span></div>`
+      + `<div><div class="nav-head" style="position: relative">${badge(2, 'top: -8px; left: -6px')}<span class="grow">Measurements</span><span style="text-transform: none; letter-spacing: 0; font-weight: 400">${ticked.length ? ticked.length + ' ticked: Run runs ' + (ticked.length === 1 ? 'it' : 'them') : 'tick to run several'}</span>${QA.infoBtn('mode', 'About ticking measurements')}</div>`
       + meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range))
       + `<div class="nav-head sub">Stepped sweeps${QA.infoBtn('stepped', 'About stepped sweeps')}</div>`
       + meas('tvf', 'Frequency sweep', nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
@@ -280,9 +285,9 @@
     });
     const doneAll = job && job.state !== 'running';
     const verdict = doneAll && (pass || fail) ? `<span class="verdict ${fail ? 'fail' : 'pass'}">${fail ? fail + ' of ' + (pass + fail) + ' fail' : 'All ' + pass + ' pass'}</span>` : '';
-    return `<div class="card-head"><b>Sequence</b>${QA.infoBtn('seq', 'About the sequence')}<span class="muted num" style="font-size: 12px">${ms.length} measurement${ms.length === 1 ? '' : 's'} · about ${QA.secs(total)}${job ? ' · ' + job.id + ' ' + job.state : ''}</span><span class="grow"></span>${verdict}<button type="button" class="small-btn" data-act="report-open" ${st.runs.length ? '' : 'disabled'}>Report…</button><button type="button" class="small-btn" data-act="report" data-fmt="csv" ${st.runs.length ? '' : 'disabled'}>Data (CSV)</button></div>`
+    return `<div class="card-head"><b>Ticked: what Run runs</b>${QA.infoBtn('seq', 'About the ticked measurements')}<span class="muted num" style="font-size: 12px">${ms.length} measurement${ms.length === 1 ? '' : 's'} · about ${QA.secs(total)}${job ? ' · ' + job.id + ' ' + job.state : ''}</span><span class="grow"></span>${verdict}<button type="button" class="small-btn" data-act="report-open" ${st.runs.length ? '' : 'disabled'}>Report…</button><button type="button" class="small-btn" data-act="report" data-fmt="csv" ${st.runs.length ? '' : 'disabled'}>Data (CSV)</button></div>`
       + `<div class="table-head num" style="${grid}"><span>Status</span><span>Measurement</span><span>Result, L / R</span><span>Limit</span><span>Time</span></div>`
-      + (rows.length ? rows.join('') : '<div class="table-row muted">Tick measurements in the navigator to put them in the sequence.</div>');
+      + (rows.length ? rows.join('') : '<div class="table-row muted">Tick measurements in the navigator and Run runs them in order.</div>');
   }
 
   // -- the steps table (stepped sweeps) ------------------------------------------------------------------------------------------

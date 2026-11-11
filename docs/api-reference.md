@@ -54,7 +54,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | POST | `/api/v1/trash/{runId}/restore` | Bring a run back from the trash. |
 | DELETE | `/api/v1/trash` | Empty the trash: its runs are deleted for good. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
-| GET | `/api/v1/view` | What the window shows: {page, mode}. |
+| GET | `/api/v1/view` | What the window shows: {page, mode} (mode follows the ticks: sequence while any measurement is ticked). |
 | PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/wave/imd/imp/project/analyzer/signal, mode?: bench/sequence}. |
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
@@ -368,11 +368,11 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `thd` | Include Level & distortion | true, false | `true` |  | view | always |
-| `fr` | Include Frequency response | true, false | `true` |  | view | always |
-| `noise` | Include Noise & hum | true, false | `true` |  | view | always |
-| `tvf` | Include Stepped frequency sweep | true, false | `true` |  | view | always |
-| `tvl` | Include Stepped level sweep | true, false | `true` |  | view | always |
+| `thd` | Include Level & distortion | true, false | `false` |  | view | always |
+| `fr` | Include Frequency response | true, false | `false` |  | view | always |
+| `noise` | Include Noise & hum | true, false | `false` |  | view | always |
+| `tvf` | Include Stepped frequency sweep | true, false | `false` |  | view | always |
+| `tvl` | Include Stepped level sweep | true, false | `false` |  | view | always |
 | `xtalk` | Include Crosstalk sweep | true, false | `false` |  | view | always |
 | `wave` | Include Square & triangle | true, false | `false` |  | view | always |
 | `imd` | Include Intermodulation | true, false | `false` |  | view | always |

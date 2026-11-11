@@ -332,7 +332,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "imd": N("view", -50.0, "IMD at most", -200.0, 0.0, "dB", "limits"),
         "xtalk": N("view", -60.0, "Worst crosstalk at most", -200.0, 0.0, "dB", "limits"),
     },
-    "sequence": {m: B("view", m not in ("wave", "imd", "xtalk"), "Include " + TITLES[m], "seq") for m in SEQUENCED},
+    # Ticked measurements: Run runs them in order. None ticked (the default): Run runs the page on show.
+    "sequence": {m: B("view", False, "Include " + TITLES[m], "seq") for m in SEQUENCED},
 }
 
 # What a measurement's run depends on besides its own group.

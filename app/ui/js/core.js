@@ -60,7 +60,9 @@ window.QA = (() => {
   QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ theme: QA.S.ui.theme, guide: QA.S.ui.guide })); } catch (e) { /* private mode */ } };
   QA.settings = () => (QA.S.server ? QA.S.server.settings : null);
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
-  QA.mode = () => (QA.S.server ? QA.S.server.view.mode : 'bench');
+  // The ticked measurements (Run runs them in order); "sequence" while there are any, else "bench": Run runs the page
+  QA.ticked = () => { const s = QA.S.server && QA.S.server.settings; return s ? QA.SEQ.filter((x) => s.sequence[x]) : []; };
+  QA.mode = () => (QA.ticked().length ? 'sequence' : 'bench');
   QA.isMeas = (p) => QA.MEAS.indexOf(p) >= 0;
   QA.rate = () => { const s = QA.S.server; return (s && s.analyzer.rate) || (s && s.settings.analyzer.rate) || 48000; };
   QA.wiring = (path) => {

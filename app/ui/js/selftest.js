@@ -452,9 +452,11 @@
       return 'ok';
     });
     await step('the sequence and its report', async () => {
-      await click('[data-act="mode"][data-mode="sequence"]');
-      await until('sequence mode', () => QA.mode() === 'sequence' && $('#sequence .table-head'));
-      for (const x of ['fr', 'tvf', 'tvl']) { const c = $(`input[data-set="sequence.${x}"]`); if (c.checked) { c.click(); await until('untick ' + x, () => QA.settings().sequence[x] === false); } }
+      // tick two measurements while a third page is on show: Run runs the ticked ones, not the page
+      await nav('fr');
+      if ($('[data-act="run"]').textContent.trim() !== 'Run') throw new Error('nothing ticked, but Run says ' + $('[data-act="run"]').textContent);
+      for (const x of ['thd', 'noise']) { const c = $(`input[data-set="sequence.${x}"]`); if (!c.checked) { c.click(); await until('tick ' + x, () => QA.settings().sequence[x] === true); } }
+      await until('the ticked card and the Run label', () => QA.mode() === 'sequence' && $('#sequence .table-head') && /Run 2 ticked/.test($('[data-act="run"]').textContent) && $('[data-act="single"]'));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('[data-act="run"]');
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
@@ -464,8 +466,9 @@
       await click('#sequence [data-act="report-open"]');
       await click('[data-act="rs-make"]');
       await until('the report', () => QA.S.ui.toast && /^Saved/.test(QA.S.ui.toast.text), 60000);
-      for (const x of ['fr', 'tvf', 'tvl']) await QA.set('sequence', x, true);
-      await click('[data-act="mode"][data-mode="bench"]');
+      if (j.measurements.join() !== 'thd,noise') throw new Error('Run ran ' + j.measurements.join() + ', not the ticked thd and noise');
+      for (const x of ['thd', 'noise']) await QA.set('sequence', x, false);
+      await until('nothing ticked: Run is the page again', () => QA.mode() === 'bench' && $('[data-act="run"]').textContent.trim() === 'Run');
       return j.runIds.join(', ');
     });
     await step('the report builder: every run, black and white, with the log', async () => {

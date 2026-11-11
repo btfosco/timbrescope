@@ -1543,11 +1543,15 @@ class Controller:
                 raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, xtalk, zout, wave, imd, imp, project (or session), analyzer or signal")
             if mode not in ("bench", "sequence"):
                 raise ApiError(400, "bad_mode", "mode is bench or sequence")
-            if mode != self.view["mode"] and self.live is not None:
-                self._stop_live_and_idle()
-            self.view = {"page": page, "mode": mode}
+            self.view = {"page": page, "mode": mode}       # mode is kept for old callers; what is reported is _view()
             self._bump()
-            return dict(self.view)
+            return self._view()
+
+    def _view(self) -> dict:
+        """The page on show, and the mode: "sequence" while any measurement is ticked (Run runs the ticked ones), else
+        "bench" (Run runs the page on show). The mode follows the ticks; it is not set on its own."""
+        ticked = any(self.settings["sequence"].get(m) for m in ST.SEQUENCED)
+        return {"page": self.view["page"], "mode": "sequence" if ticked else "bench"}
 
     # -- projects -----------------------------------------------------------------------------------------------------------
     def _switch(self, sess: Optional[Session], keep_settings: bool = False) -> None:
@@ -1801,7 +1805,7 @@ class Controller:
                                              "projectsFolder": str(self.store.root)},
                     "analyzer": self.status(), "project": info, "session": info, "settings": copy.deepcopy(self.settings),
                     "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),
-                    "view": dict(self.view), "job": self.job.public() if self.job else None,
+                    "view": self._view(), "job": self.job.public() if self.job else None,
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(),

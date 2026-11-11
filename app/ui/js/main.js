@@ -191,9 +191,8 @@
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
-  QA.on('mode', (t) => setView({ mode: t.dataset.mode }));
 
-  const canLive = () => QA.mode() === 'bench' && (QA.page() === 'thd' || QA.page() === 'noise');
+  const canLive = () => QA.page() === 'thd' || QA.page() === 'noise';
   async function start(action) {
     // the hookup's checks follow the latest settings: fetch them first, so the sheet asks the right questions
     const hk = await call(() => QA.get('/api/v1/hookup'));
@@ -216,8 +215,10 @@
       if (e.code === 'hookup_not_confirmed') { QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); } else QA.fail(e);
     }
   }
-  QA.on('run', () => start(QA.mode() === 'sequence' ? 'sequence' : canLive() ? 'live' : 'run'));
+  // Run: the ticked measurements when any are ticked, whichever page is on show; else the page on show
+  QA.on('run', () => start(QA.ticked().length ? 'sequence' : canLive() ? 'live' : 'run'));
   QA.on('single', () => start('run'));
+  QA.on('live', () => start('live'));
   QA.on('stop', async () => {
     const st = QA.S.server;
     if (QA.jobActive(st.job)) await call(() => QA.post('/api/v1/jobs/' + st.job.id + '/cancel', {}));

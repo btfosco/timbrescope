@@ -121,7 +121,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...]}`, each `{group, key, label}` |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
-| `view` | `{page, mode}`: what the window shows; mode `bench` or `sequence` |
+| `view` | `{page, mode}`: the page the window shows; `mode` follows the ticks: `sequence` while any `settings.sequence` entry is true (the window's Run then runs the ticked measurements), else `bench` (Run runs the page) |
 | `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null` |
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
@@ -431,7 +431,7 @@ distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 **Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
-has none), IMD at most (`imd`), none for `zout`. Verdicts are always worked out; the window shows them when `limits.on` is true or in Sequence mode.
+has none), IMD at most (`imd`), none for `zout`. Verdicts are always worked out; the window shows them when `limits.on` is true or while measurements are ticked.
 
 ## Live mode
 
@@ -548,8 +548,8 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
 
 ## The window: pages, self-test, quitting
 
-- `GET /api/v1/view`, `PUT /api/v1/view` `{page?, mode?}`: show a page (and Bench or Sequence) in the window, for
-  example to show the person a result.
+- `GET /api/v1/view`, `PUT /api/v1/view` `{page?}`: show a page in the window, for example to show the person a
+  result. `mode` in the reply follows the ticks (`settings.sequence`); a `mode` sent is accepted and ignored.
 - `POST /api/v1/selftest`, `GET /api/v1/selftest`: the window's self-test reports here (`--smoke`).
 - `POST /api/v1/quit`: the app leaves the analyzer at rest, closes the window and exits.
 
