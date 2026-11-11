@@ -15,6 +15,7 @@ import copy
 import datetime as _dt
 import json
 import math
+import shutil
 import re
 import threading
 import time
@@ -472,7 +473,8 @@ class Controller:
             import logging.handlers
             try:
                 store.config_dir.mkdir(parents=True, exist_ok=True)
-                handler = logging.handlers.RotatingFileHandler(store.config_dir / "app.log", maxBytes=self.APP_LOG_BYTES,
+                self._turn_over_console_log(store.config_dir / "app.log")
+                handler = logging.handlers.RotatingFileHandler(store.config_dir / "events.log", maxBytes=self.APP_LOG_BYTES,
                                                                backupCount=self.APP_LOG_FILES, encoding="utf-8")
                 handler.setFormatter(logging.Formatter("%(message)s"))
                 self._file_log = logging.Logger(f"qa403.app.{id(self)}", logging.INFO)     # its own: nothing else writes here
@@ -758,7 +760,24 @@ class Controller:
             self._bump()
             return dict(self.alerts)
 
-    APP_LOG_BYTES, APP_LOG_FILES = 1_000_000, 3       # ~/.mac-qa403/app.log: turned over at this size, this many old ones kept
+    APP_LOG_BYTES, APP_LOG_FILES = 1_000_000, 3       # ~/.mac-qa403/events.log and app.log: turned over at this size, this many old ones kept
+
+    def _turn_over_console_log(self, p: Path) -> None:
+        """app.log is what the app prints when QA403.app starts it (the launcher appends to it, and holds it open): past
+        the size, its contents are copied to app.log.1 (the older ones moving up) and the file emptied in place, so the
+        launcher carries on writing to the same file."""
+        try:
+            if not p.exists() or p.stat().st_size <= self.APP_LOG_BYTES:
+                return
+            for k in range(self.APP_LOG_FILES, 1, -1):
+                older = p.with_name(f"{p.name}.{k - 1}")
+                if older.exists():
+                    older.replace(p.with_name(f"{p.name}.{k}"))
+            shutil.copyfile(p, p.with_name(p.name + ".1"))
+            with open(p, "r+b") as f:
+                f.truncate(0)
+        except OSError:
+            pass
 
     def _to_file(self, kind: str, text: str, **extra) -> None:
         if self._file_log is None:
@@ -1362,14 +1381,15 @@ class Controller:
                     except KeyError:
                         pass
         where.parent.mkdir(parents=True, exist_ok=True)
-        log_file = (self.store.config_dir or Path.home() / ".mac-qa403") / "app.log"
+        log_dir = self.store.config_dir or Path.home() / ".mac-qa403"
         with zipfile.ZipFile(where, "w", zipfile.ZIP_DEFLATED) as z:
             for name, obj in parts.items():
                 z.writestr(name, json.dumps(obj, indent=1, default=str))
             for rec in runs:
                 z.writestr(f"runs/{rec['id']}.json", json.dumps(rec, indent=1, default=str))
-            if log_file.exists():
-                z.writestr("app.log", "\n".join(log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-3000:]))
+            for name in ("events.log", "app.log"):       # what the app did, and what it printed: the last of each
+                if (log_dir / name).exists():
+                    z.writestr(name, "\n".join((log_dir / name).read_text(encoding="utf-8", errors="replace").splitlines()[-3000:]))
         with self.lock:
             self._log("diagnostics", f"Diagnostics bundle: {where}")
         return {"path": str(where), "bytes": where.stat().st_size, "runs": len(runs)}

@@ -1886,7 +1886,7 @@
    "title": "Logs, and how they are kept",
    "paras": [
     "Each project keeps a log of what happened: connections, hookup confirmations, runs, errors. The window shows the latest; older entries move to a file beside the project (log.old.jsonl, and numbered files as that fills) rather than being dropped.",
-    "The app also writes its own log, across projects, to ~/.mac-qa403/app.log, turning it over at about a megabyte and keeping the last three. A diagnostics bundle includes its recent part."
+    "The app also writes its own log, across projects, to ~/.mac-qa403/events.log, turning it over at about a megabyte and keeping the last three; what it prints when QA403.app starts it goes to app.log beside that, turned over the same way at each start. A diagnostics bundle includes the recent part of both."
    ]
   },
   "capture384": {

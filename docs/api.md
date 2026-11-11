@@ -802,8 +802,9 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own.
   The project file keeps the latest 500; older entries are moved, a line of JSON each, to `log.old.jsonl` beside it
   (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
-  app's own log across projects is the file `~/.mac-qa403/app.log` (one line an event, with the project's name; turned
-  over at about 1 MB, three old files kept); the diagnostics bundle carries its last 3000 lines.
+  app's own log across projects is the file `~/.mac-qa403/events.log` (one line an event, with the project's name;
+  turned over at about 1 MB, three old files kept). `~/.mac-qa403/app.log`, what the app prints when QA403.app starts
+  it, is turned over at the same size when the app starts. The diagnostics bundle carries the last 3000 lines of each.
 
 ## The window and the API, page for page
 

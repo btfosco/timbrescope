@@ -1024,7 +1024,12 @@ def test_a_run_s_recording_as_a_wav_file(ctl):
 def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
     import app.store as store_mod
     monkeypatch.setattr(Controller, "APP_LOG_BYTES", 2000)
+    (tmp_path / "cfg").mkdir()
+    (tmp_path / "cfg" / "app.log").write_text("printed by the app\n" * 200)           # the console log QA403.app's launcher appends to
+    (tmp_path / "cfg" / "app.log.1").write_text("older\n")
     c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    assert (tmp_path / "cfg" / "app.log").read_text() == "" and (tmp_path / "cfg" / "app.log.1").read_text().startswith("printed by the app")
+    assert (tmp_path / "cfg" / "app.log.2").read_text() == "older\n"                   # emptied in place, the old ones moved up
     try:
         c.new_project("Logs")
         n0 = len(c.log())
@@ -1043,13 +1048,13 @@ def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
         assert files == ["log.old.1.jsonl", "log.old.2.jsonl", "log.old.3.jsonl", "log.old.jsonl"]
         assert c.log(everything=True)[-1]["text"] == "more 1199"
         # the app's own log file, across projects, turned over as well
-        logs = sorted(p.name for p in (tmp_path / "cfg").glob("app.log*"))
-        assert logs == ["app.log", "app.log.1", "app.log.2", "app.log.3"]
-        last = (tmp_path / "cfg" / "app.log").read_text(encoding="utf-8").splitlines()[-1]
+        logs = sorted(p.name for p in (tmp_path / "cfg").glob("events.log*"))
+        assert logs == ["events.log", "events.log.1", "events.log.2", "events.log.3"]
+        last = (tmp_path / "cfg" / "events.log").read_text(encoding="utf-8").splitlines()[-1]
         assert last.endswith("test: more 1199") and "[Logs]" in last
         import zipfile
         with zipfile.ZipFile(c.diagnostics_bundle()["path"]) as z:
-            assert "more 1199" in z.read("app.log").decode("utf-8")
+            assert "more 1199" in z.read("events.log").decode("utf-8") and "app.log" in z.namelist()
     finally:
         c.shutdown()
 
