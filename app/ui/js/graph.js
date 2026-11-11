@@ -5,6 +5,7 @@
   const QA = window.QA, esc = QA.esc, m = QA.m, sg = QA.sg;
   const PAD = { l: 62, r: 18, t: 24, b: 30 };
   const OVC = ['--ov1', '--ov2', '--ov3', '--ov4'];
+  const OVD = [[9, 4], [2, 3], [9, 3, 2, 3], [5, 2]];      // each overlay its own dashes too: told apart without colour
   const NAMES = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth', 10: 'tenth' };
   let appEl = null;
   const css = (name) => getComputedStyle(appEl || (appEl = document.getElementById('app'))).getPropertyValue(name).trim();
@@ -146,7 +147,7 @@
     if (top - bot < minSpan) bot = top - minSpan;
     if (top - bot > maxSpan) bot = top - maxSpan;
     const M = { kind: 'spectrum', x: logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
-    ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) M.series.push({ type: 'cols', g, c: 'L', maxOnly: true, color: OVC[k % 4], width: 1, off }); });
+    ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off, alpha: c === 'L' ? 1 : 0.5 }); }); });
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
     if (S.peak === 'On' && (QA.isThd(page) || page === 'noise')) {
       // peak hold: the loudest each column reached in any one block, a thin line over the average
@@ -434,7 +435,8 @@
     ovs.forEach((o, k) => {
       const og = o.res.graph;
       const d = rel ? og && og.rel : og && og.L;
-      if (d && d[key]) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2 });
+      if (d && d[key]) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2, dash: OVD[k % 4] });
+      if (!rel && og && og.R && og.R[key] && chOn('R')) M.series.push({ type: 'line', pts: og.R.f.map((f, i) => [f, og.R[key][i]]), color: OVC[k % 4], width: 1, dash: OVD[k % 4], alpha: 0.5 });
     });
     lines.slice().reverse().forEach((l) => { if (chOn(l.c) || rel) M.series.push({ type: 'line', pts: l.d.f.map((f, i) => [f, l.d[key][i]]), color: chColor(l.c), width: 1.8, dots: stepped }); });
     // LTspice simulations, dashed: gain against 1 kHz when the measurement is, so the shapes compare
@@ -665,7 +667,8 @@
     ovs.forEach((o, k) => {
       if (!ovOk(o)) return;
       const orows = o.res.steps || [];
-      M.series.push({ type: 'line', pts: orows.filter((r) => r.L && ok(xOf(r, 'L'))).map((r) => [xOf(r, 'L'), sh.key(r, 'L')]), color: OVC[k % 4], width: 1.2, dots: true });
+      if (chOn('R')) M.series.push({ type: 'line', pts: orows.filter((r) => r.R && ok(xOf(r, 'R'))).map((r) => [xOf(r, 'R'), sh.key(r, 'R')]), color: OVC[k % 4], width: 1, dash: OVD[k % 4], alpha: 0.5 });
+      M.series.push({ type: 'line', pts: orows.filter((r) => r.L && ok(xOf(r, 'L'))).map((r) => [xOf(r, 'L'), sh.key(r, 'L')]), color: OVC[k % 4], width: 1.2, dots: true, dash: OVD[k % 4] });
     });
     if (S.show === 'Output level' && rows.length) {
       const c0 = chans[0], r0 = rows.find((r) => r[c0]);
@@ -1113,19 +1116,40 @@
     if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
+    const M = dispatch(page, res, S, ovs, cvId);
+    // Graphs that don't draw overlays themselves take them here: the same model made from the other run, its channels'
+    // lines laid under this one's in the overlay's colour and dashes (the scales stay this run's).
+    if (M && ovs.length && !M.ownOverlays && !view) {
+      const under = [];
+      ovs.forEach((o, k) => {
+        let Mo = null;
+        try { Mo = dispatch(page, o.res, S, [], cvId); } catch (e) { Mo = null; }
+        if (!Mo || Mo.kind !== M.kind) return;
+        Mo.series.forEach((s) => {
+          const chan = s.color === '--trace-l' ? 'L' : s.color === '--trace-r' ? 'R' : null;
+          if (!chan || !chOn(chan) || (s.type !== 'line' && s.type !== 'cols') || (s.width || 1) < 1.3) return;
+          under.push(Object.assign({}, s, { color: OVC[k % 4], width: chan === 'L' ? 1.2 : 1, dash: OVD[k % 4], alpha: chan === 'L' ? 1 : 0.5, dots: false }));
+        });
+      });
+      M.series = under.concat(M.series);
+    }
+    return M;
+  }
+
+  function dispatch(page, res, S, ovs, cvId) {
     if ((QA.isThd(page) || page === 'noise') && S.view === 'Bands') return res.graph.bands ? bandsModel(page, res, S) : null;
     if ((QA.isThd(page) || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, QA.isThd(page) && S.view === 'Residual');
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
-    if (QA.isThd(page) || page === 'noise') return spectrumModel(page, res, S, ovs);
+    if (QA.isThd(page) || page === 'noise') return own(spectrumModel(page, res, S, ovs));
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? csdModel(res, true) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
     if (page === 'fr' && S.view === 'Coherence' && !(res.graph.L && res.graph.L.coh)) return null;
     if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return (S.loop === 'On' ? res.graph.loop : res.graph.plane) ? loopPlaneModel(res, S) : null;
-    if (page === 'fr' && S.view === 'Bode') return bodeModel(res, S, ovs, page);
+    if (page === 'fr' && S.view === 'Bode') return own(bodeModel(res, S, ovs, page));
     if (page === 'fr' && S.loop === 'On' && res.graph.loop && (S.view === 'Gain' || S.view === 'Phase')) return loopBodeModel(res, S);
-    if (page === 'fr') return frModel(res, S, ovs, page);
+    if (page === 'fr') return own(frModel(res, S, ovs, page));
     if (page === 'zout') return zoutModel(res, S);
     if (page === 'wave') return sqModel(res, S);
     if (page === 'xtalk') return xtalkModel(res);
@@ -1135,8 +1159,9 @@
     if (page === 'pop') return popModel(res, S);
     if (page === 'imp') return impModel(res, S);
     if (page === 'imd') return res.mode !== 'Single' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
-    return steppedModel(page, res, S, ovs);
+    return own(steppedModel(page, res, S, ovs));
   }
+  const own = (M) => { if (M) M.ownOverlays = true; return M; };       // this model drew its overlays itself
 
   // -- drawing ------------------------------------------------------------------------------------------------------------------
   let lastKey = null, M = null, box = { w: 0, h: 0 };

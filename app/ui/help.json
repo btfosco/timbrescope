@@ -1768,6 +1768,14 @@
    "paras": [
     "Another view of the same run under the main graph: the waveform under the spectrum, the spectrum under the scope, the bands or the spectrogram beside either. It follows live readings too. The cursor, the zoom and the notes belong to the main graph; the second pane is for looking."
    ]
+  },
+  "overlay_how": {
+   "title": "Overlays: earlier runs on the graph",
+   "paras": [
+    "Any run in the film strip can be drawn on the graph of the run on show (its Overlay button), up to four at once: before and after a change, one valve against another, this unit against the last. Every graph takes them, in every view that draws lines.",
+    "Each overlay has its own colour and its own dash pattern, so they can be told apart in a black-and-white print too; its left channel is the stronger line and its right the fainter. The graph’s scales are the run on show’s: an overlay that runs off them is cut at the edge.",
+    "A saved picture (PNG) includes the overlays on show, the zoom, and a line of date and run numbers along the bottom."
+   ]
   }
  },
  "guides": {

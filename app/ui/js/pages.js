@@ -420,7 +420,7 @@
     const runs = (st.runs || []).filter((r) => all || r.meas === page).slice().reverse();
     const shown = st.current;
     const ovs = st.overlays[page] || [];
-    const canOverlay = (r) => r.meas === page && shown[page] !== r.id && !(QA.S.live && QA.S.live.measurement === page) && !((QA.isThd(page) || page === 'noise') && st.settings[page].view !== 'Spectrum');
+    const canOverlay = (r) => r.meas === page && shown[page] !== r.id && !(QA.S.live && QA.S.live.measurement === page) && true;
     const cards = runs.map((r) => {
       const on = shown[r.meas] === r.id;
       const ovOn = ovs.indexOf(r.id) >= 0;

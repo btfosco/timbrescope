@@ -1403,8 +1403,11 @@ class Controller:
         return next((list(r.get("annotations") or []) for r in self.session.runs if r["id"] == rid), [])
 
     def export_png(self, rid: Optional[str], m: Optional[str], view: Optional[str], theme: str = "light",
-                   width: int = 1800, height: int = 780) -> dict:
-        """A PNG of a run's graph (default: the run on show of `m`) in the project's reports folder: light, dark or bw."""
+                   width: int = 1800, height: int = 780, overlays=None, zoom: Optional[dict] = None,
+                   title: Optional[str] = None, stamp=None) -> dict:
+        """A PNG of a run's graph (default: the run on show of `m`) in the project's reports folder: light, dark or bw.
+        overlays: run ids to lay on it (True: the ones on the window's graph); zoom {x0, x1, y0, y1}; title: instead of
+        the graph's own; stamp: True for a line of date, run and project along the bottom, or your own text."""
         from .plots import VIEW_MAP, VIEWS, render_png
         if theme not in ("light", "dark", "bw"):
             raise ApiError(400, "bad_theme", "theme is light, dark or bw.")
@@ -1419,10 +1422,25 @@ class Controller:
             settings = copy.deepcopy(self.settings)
             key = view if view in VIEWS[meas] else VIEW_MAP[meas].get(view or "")
             out = self.session.reports_dir() / "graphs"
+            ov_ids = list(self.overlays.get(meas) or []) if overlays is True else [str(x) for x in (overlays or [])][:4]
+            ovs = []
+            for oid in ov_ids:
+                if oid == rid:
+                    continue
+                orec = self.run_record(oid)
+                if orec["meas"] != meas:
+                    raise ApiError(400, "wrong_measurement", f"Run {oid} isn't a {ST.TITLES[meas]} run.")
+                ovs.append((oid + (" · " + orec["nest"]["label"] if orec.get("nest") else ""), self.run_results(oid)["results"]))
+            if stamp is True:
+                stamp = (f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}" + ("".join(" + " + o[0] for o in ovs))
+                         + f" · {self.session.data.get('name', '')}")
+            elif stamp is False:
+                stamp = None
         out.mkdir(parents=True, exist_ok=True)
         png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
-                         annotations=rec.get("annotations"))
-        p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}.png"
+                         annotations=rec.get("annotations"), overlays=ovs, zoom=zoom if isinstance(zoom, dict) else None,
+                         title=title, stamp=stamp)
+        p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(i for i in ov_ids if i != rid) if ovs else ''}.png"
         p.write_bytes(png)
         return {"path": str(p), "bytes": len(png)}
 

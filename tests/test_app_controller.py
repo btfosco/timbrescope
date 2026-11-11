@@ -728,3 +728,30 @@ def test_repeat_runs_again_and_again_and_keeps_the_last_pass(ctl):
     r = ctl.results("wave")
     assert r["runId"] == j["runIds"][0] and r["results"]["freq"] == pytest.approx(500.0, rel=0.01)
     assert ctl.run_record(j["runIds"][0])["repeat"] == j["cycle"]
+
+
+def test_a_picture_with_overlays_zoom_title_and_stamp(ctl):
+    pytest.importorskip("matplotlib")
+    confirm(ctl)
+    ctl.patch_settings({"wave": {"fft": 16384}, "tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192, "floor": "Off"}})
+    a = finish(ctl, ctl.run("tvl"))["runIds"][0]
+    ctl.patch_settings({"tvl": {"freq": 3000.0}})
+    b = finish(ctl, ctl.run("tvl"))["runIds"][0]
+    w1 = finish(ctl, ctl.run("wave"))["runIds"][0]
+    w2 = finish(ctl, ctl.run("wave"))["runIds"][0]
+    plain = ctl.export_png(b, None, None)
+    both = ctl.export_png(b, None, None, overlays=[a], zoom={"x0": -25.0, "x1": -12.0}, title="Before and after", stamp=True)
+    assert both["path"].endswith(f"{b}_tvl_light_with_{a}.png") and both["bytes"] != plain["bytes"]
+    ctl.set_overlays("wave", [w1])
+    assert ctl.export_png(w2, None, None, overlays=True, stamp="bench 2")["path"].endswith(f"_with_{w1}.png")      # a graph with no overlays of its own
+    with pytest.raises(ApiError):
+        ctl.export_png(b, None, None, overlays=[w1])                    # another measurement's run
+    from app import plots
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    rb, ra = ctl.run_results(b)["results"], ctl.run_results(a)["results"]
+    plots.draw(ax, "tvl", rb, ctl.get_settings(), "thdn")
+    n0 = len(ax.lines)
+    plots.draw_overlays(ax, "tvl", [("r1", ra)], ctl.get_settings(), "thdn", "bw")
+    assert len(ax.lines) == n0 + 2 and ax.lines[-1].get_linestyle() != "-"     # both channels of the overlay, dashed
+    plt.close(fig)

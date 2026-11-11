@@ -634,15 +634,68 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
     return tail + (" · " + "; ".join(marg) if marg else "")
 
 
+OVERLAY_DASHES = ((0, (6, 3)), (0, (1.5, 2)), (0, (6, 2, 1.5, 2)), (0, (3.5, 1.5)))
+OVERLAY_COLOURS = {"light": ("#7A4FD6", "#128C80", "#B8326F", "#4E8A1A"), "dark": ("#B48CFF", "#3CC6B6", "#E86FA6", "#9BD35A"),
+                   "bw": ("#000000", "#333333", "#555555", "#777777")}
+
+
+def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str], theme: str) -> None:
+    """Earlier runs laid on the graph just drawn: [(label, results)], at most four. Each is drawn off-screen as the
+    run itself would be, and its channels' lines copied over in the overlay's own colour and dashes (the left channel
+    the stronger line), so every view that draws lines takes overlays. The axes stay the main run's."""
+    cols = OVERLAY_COLOURS.get(theme, OVERLAY_COLOURS["light"])
+    xl, yl = ax.get_xlim(), ax.get_ylim()
+    for k, (label, res) in enumerate(overlays[:4]):
+        fig2 = plt.figure(figsize=(4, 3))
+        try:
+            ax2 = fig2.add_subplot(111)
+            try:
+                draw(ax2, m, res, settings, view, theme)
+            except Exception:
+                continue
+            first = True
+            for ln in ax2.lines:
+                lab = str(ln.get_label() or "")
+                if not lab.startswith("IN ") and not lab.startswith("L→") and not lab.startswith("R→"):
+                    continue
+                right = lab.startswith("IN R") or lab.startswith("R→")
+                ax.plot(ln.get_xdata(), ln.get_ydata(), color=cols[k % 4], linestyle=OVERLAY_DASHES[k % 4], linewidth=0.8 if right else 1.1,
+                        alpha=0.55 if right else 1.0, label=(f"{label}" if first else None), zorder=1.5)
+                first = False
+        finally:
+            plt.close(fig2)
+    ax.set_xlim(xl)
+    ax.set_ylim(yl)
+
+
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
-               theme: str = "light", annotations: Optional[list] = None) -> bytes:
+               theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
+               zoom: Optional[dict] = None, title: Optional[str] = None, stamp: Optional[str] = None) -> bytes:
+    """overlays: [(label, results)] of earlier runs to lay on it; zoom: {x0, x1, y0, y1} in the axes' own units (any
+    missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project)."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
     t = THEMES.get(theme, THEMES["light"])
     fig = plt.figure(figsize=(width / 150, height / 150), dpi=150, facecolor=t["bg"])
     try:
         ax = fig.add_subplot(111)
         draw(ax, m, results, settings, view, theme, annotations)
-        fig.tight_layout()
+        if overlays:
+            draw_overlays(ax, m, overlays, settings, view, theme)
+            if ax.get_legend() is not None or ax.get_legend_handles_labels()[1]:
+                leg = ax.legend(loc="best", fontsize=7, frameon=False)
+                for txt in leg.get_texts():
+                    txt.set_color(t["muted"])
+        if zoom:
+            z = {k: zoom.get(k) for k in ("x0", "x1", "y0", "y1")}
+            if z["x0"] is not None and z["x1"] is not None and z["x1"] > z["x0"] and (ax.get_xscale() != "log" or z["x0"] > 0):
+                ax.set_xlim(float(z["x0"]), float(z["x1"]))
+            if z["y0"] is not None and z["y1"] is not None and z["y1"] > z["y0"]:
+                ax.set_ylim(float(z["y0"]), float(z["y1"]))
+        if title:
+            ax.set_title(str(title)[:200], color=t["text"], fontsize=10, loc="left")
+        if stamp:
+            fig.text(0.995, 0.005, str(stamp)[:300], ha="right", va="bottom", fontsize=6.5, color=t["muted"])
+        fig.tight_layout(rect=(0, 0.02 if stamp else 0, 1, 1))
         buf = io.BytesIO()
         fig.savefig(buf, format="png", facecolor=t["bg"])
         return buf.getvalue()

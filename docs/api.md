@@ -489,6 +489,13 @@ job's `cycle`; settings changed between passes apply to the next. `POST /api/v1/
 `noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend` and `pop` (they run for a set
 time).
 
+**Overlays and exported pictures**: `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
+window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
+channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
+graph), `zoom {x0, x1, y0, y1}` in the axes' own units, `title` and `stamp` (`true`: the date, the run ids and the
+project along the bottom; or your own text), besides `width` and `height` in pixels; the window's PNG button sends its
+overlays, its zoom and a stamp.
+
 **The scope, X–Y and a second pane** (Level & distortion and the generator's page): `graph.waveform {ms, dt, preMs, trig
 {kind, found, level, ch}, trigger, L, R, rL, rR}` follows the analysis settings `scopeMs` (`Auto`, or the span in
 ms), `trig` (`Tone`: the fundamental's rising zero crossing; `Rising`, `Falling`: where `trigCh` crosses `trigV` volts,

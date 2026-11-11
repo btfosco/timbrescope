@@ -568,7 +568,8 @@
     const det = t.closest('details');
     if (det) det.open = false;
     if (!r || !r.runId) return;
-    const out = await call(() => QA.post('/api/v1/export/png', { runId: r.runId, view: QA.viewLabel(page), theme: t.dataset.theme }));
+    const z = QA.zoom && QA.zoom.stack ? (() => { const M = QA.graph.model(); return M && M.zoomed ? { x0: M.x.lo, x1: M.x.hi, y0: M.y.lo, y1: M.y.hi } : null; })() : null;
+    const out = await call(() => QA.post('/api/v1/export/png', { runId: r.runId, view: QA.viewLabel(page), theme: t.dataset.theme, overlays: (QA.S.server.overlays[page] || []), zoom: z, stamp: true }));
     if (out) QA.toast('Saved ' + out.path.split('/').slice(-3).join('/'), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
   // A stepped sweep's step: fetched once, then drawn small under the table

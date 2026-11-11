@@ -470,6 +470,18 @@
       await click('[data-set="wave.shape"][data-v="Square"]');
       return r.results.summary + ' · ' + t.results.summary;
     });
+    await step('an overlay on the square wave: an earlier run under the one on show', async () => {
+      await nav('wave');
+      const shown = QA.S.server.current.wave, other = (QA.S.server.runs || []).filter((r) => r.meas === 'wave' && r.id !== shown).map((r) => r.id).pop();
+      if (!shown || !other) throw new Error('needs two square-wave runs');
+      await until('the graph', () => QA.graph.model());
+      const n0 = QA.graph.model().series.length;
+      await QA.put('/api/v1/overlays/wave', { runIds: [other] });
+      await until('the overlay drawn', () => QA.graph.model() && QA.graph.model().series.length > n0 && QA.graph.model().series.some((s) => s.color === '--ov1' && s.dash));
+      await QA.put('/api/v1/overlays/wave', { runIds: [] });
+      await until('the overlay gone', () => QA.graph.model() && QA.graph.model().series.length === n0);
+      return other + ' under ' + shown;
+    });
     await step('output impedance: the load swap waits for Continue, then the hookup lapses', async () => {
       // The demo is a loopback, so nothing changes between the loads: the run warns that the load wasn't swapped.
       await QA.set('session', 'dut', 'device');
