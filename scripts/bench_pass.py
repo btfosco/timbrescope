@@ -288,7 +288,8 @@ def main() -> int:
         pdf = c.download(rep["files"][-1])
         (out / "report.pdf").write_bytes(pdf)
         expect(pdf[:4] == b"%PDF" and rep.get("pages", 0) >= len(ids[:12]), f"a report of {len(ids[:12])} runs: {rep.get('pages')} pages, graded {rep.get('grades')}")
-        arch = str(out / "runs.qa403runs")
+        import tempfile
+        arch = str(Path(tempfile.mkdtemp(prefix="qa403-bench-")) / "runs.qa403runs")     # megabytes of recordings: not for captures/
         ex = c.export_runs(ids[:3], arch)
         arch = ex.get("path", arch)                     # the archive takes its own extension
         inside = c.runs_in(arch)
