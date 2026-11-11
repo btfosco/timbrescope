@@ -181,7 +181,6 @@
       + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ' + QA.clock(S.gen.duration))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
       + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig')
-      + later('later_more', 'More tests', 'LTspice import …')
       + `</div>`;
   }
 
@@ -199,7 +198,7 @@
     const run = (st.runs || []).find((x) => x.id === r.runId) || {};
     const parts = ['Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + ' · ' + day(run.created) + ' ' + time(run.created)];
     parts.push(run.dut === 'device' ? (run.device || 'device') : 'loopback check');
-    if ((run.flags || []).length) parts.push('suspect: ' + run.flags[0].text.replace(/[.:].*$/, '').toLowerCase());
+    if ((run.flags || []).length) parts.push('suspect: ' + run.flags[0].text.replace(/(: |\. |\.$).*$/, '').toLowerCase());    // its first clause: a decimal point is not its end
     if (run.wiring) parts.push(run.wiring);
     const rd = res.drive;
     const lvText = (dbv) => (rd ? rd.text + ' out (' + m(dbv, 2) + ' dBV in)' : m(dbv, 1) + ' dBV');

@@ -672,7 +672,7 @@
           R.inp('path', 'genRef', '0 dBrG is', 'dBV', 'gen_ref', QA.volts(S.path.genRef) + ' RMS at the device.'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use this run’s generator level', 'genref-from-run', 'title="The level the Level &amp; distortion run on show played: after a run set at the output, the drive that gave that output"' + (QA.S.server.current && QA.S.server.current.thd ? '' : ' disabled'))}</div></div>`]),
         panel('Wiring, pin by pin', 'pins', pins.map((p) => R.txt(p[0], p[1]))),
-        panel('Device under test', 'dut', [R.txt('Now', dut, 'var(--text)', 'session_dut', 'Set on the Session page.'), R.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)', 'dut')]),
+        panel('Device under test', 'dut', [R.txt('Now', dut, 'var(--text)', 'session_dut', 'Set on the Project page.'), R.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)', 'dut')]),
       ];
     },
   };

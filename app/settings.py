@@ -218,8 +218,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fund": E("analysis", "Generator", "Fundamental", ("Generator", "Strongest peak", "Typed"), "fund"),
         "fundHz": N("analysis", 1000.0, "Fundamental at", 1.0, 96000.0, "Hz", "fund", relevant=lambda g: g["fund"] == "Typed"),
         "harm": E("analysis", "H10", "Harmonics counted", ("H10", "H5", "Band"), "harm"),
-        "hFrom": N("analysis", 2, "Harmonic group, from", 2, 50, "", "harm_groups"),
-        "hTo": N("analysis", 5, "Harmonic group, to", 2, 50, "", "harm_groups"),
+        "hFrom": N("analysis", 2, "Harmonic group, from", 2, 20, "", "harm_groups"),     # harmonics are read to H20 (engine.HARMONICS_LISTED):
+        "hTo": N("analysis", 5, "Harmonic group, to", 2, 20, "", "harm_groups"),         # a group typed beyond that used to stop there silently
         "thdUnit": E("analysis", "dB", "THD and THD+N in", ("dB", "%"), "thdunit"),
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "dBr", "W"), "units"),
         "dbrRef": E("analysis", "Left level", "0 dBr is", ("Left level", "Typed"), "dbr", relevant=lambda g: g["units"] == "dBr"),

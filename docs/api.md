@@ -445,7 +445,7 @@ load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbala
 `inputRange`, per channel `z20`, `z1k`, `z20k`, `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor),
 `seriesR` (Ω) and `seriesLuH` (the best series R + L), `change1k` and `changeMin` (dB: the level change the
 reading comes from), `watts2` (the most power into the second load); and `graph {f, L, R}` with per channel `mag`,
-`phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.01 dB (the load was probably not swapped)
+`phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.003 dB (the load was probably not swapped)
 and a change the wrong way (the loads swapped the other way round). No verdict.
 
 **Square & triangle (`wave`)**: `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
