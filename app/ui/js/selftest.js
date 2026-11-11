@@ -581,7 +581,12 @@
       await frame();
       if (!$('#noteInput') || $('#noteInput').value !== 'self-test: a note') throw new Error('the note box lost what was typed');
       await click('[data-act="note-save"]');
-      await until('the note on its card', () => (QA.S.server.runs.find((r) => r.id === id) || {}).note === 'self-test: a note' && $('.fnote'));
+      try {
+        await until('the note on its card', () => (QA.S.server.runs.find((r) => r.id === id) || {}).note === 'self-test: a note' && $('.fnote'));
+      } catch (e) {                                              // say what is there instead
+        const run = QA.S.server.runs.find((r) => r.id === id);
+        throw new Error(e.message + ': page ' + page + ', run ' + id + (run ? ', its note ' + JSON.stringify(run.note) : ' is not in the list') + ', the card shows ' + ($('.fnote') ? 'a note' : $('#noteInput') ? 'the note box still' : 'no note') + ', rev ' + QA.S.server.rev);
+      }
       await click('[data-act="film-delete"][data-id="' + id + '"]');
       await until('one run fewer', () => QA.S.server.session.runs === n - 1 && (QA.S.server.trash || []).some((r) => r.id === id));
       await click('[data-act="toast-act"]');                    // Undo
