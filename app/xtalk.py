@@ -36,7 +36,7 @@ def _tone(x: np.ndarray, f: float, fs: int):
 
 SWEEP_PER_OCTAVE = 6           # the log sweep method reads this many bands to the octave
 SWEEP_GATE = (0.010, 0.040)    # and only what arrives from 10 ms before the sweep to 40 ms after it: most noise stays out
-SWEEP_REST_S = 3.0             # silence before each sweep, for an input just driven to settle (see acquire_sweep)
+SWEEP_REST_S = 1.0             # silence before each sweep, for an input just driven to settle (see acquire_sweep, settled)
 
 
 def acquire_sweep(ctx: E.Ctx) -> E.Raw:
@@ -59,7 +59,8 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             # The input that listens may have been driven a moment ago (by the sweep before this one, or by whatever ran
             # before this measurement), and a signal's onset through the analyzer's 0.4 Hz input coupling leaves a
             # decaying step that takes seconds to go: on the bench it read as crosstalk of -83 dB at 31 Hz, R to L, where
-            # tone by tone reads -123 dB. So each sweep has SWEEP_REST_S of silence played ahead of it.
+            # tone by tone reads -123 dB. So each sweep has SWEEP_REST_S of silence played ahead of it, and what is left
+            # of the settling is fitted and taken out of the recording before it is read (settled).
             pre = int(math.ceil(SWEEP_REST_S * fs / 2048)) * 2048
             x = np.concatenate([np.zeros(pre), full]) if pre else full
             rec = qa.record_waveform(n + pre, left=x if drv == "L" else None, right=x if drv == "R" else None)
@@ -77,13 +78,31 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
                                        "in_wiring": w["in"], "channels": "LR"})
 
 
+SETTLING_TAUS = (0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 3.0)          # seconds: the slow decays taken out of a recording by settled()
+
+
+def settled(y: np.ndarray, fs: int) -> np.ndarray:
+    """y less whatever in it is only an input settling: its mean, a drift, and decaying steps with time constants from
+    0.2 to 3 s, fitted together by least squares. A stream starting or stopping, a range relay, the signal before:
+    each leaves a few millivolts' step at an input, and through the 4.7 uF coupling it dies away over seconds. That is
+    30 dB or more above the crosstalk being looked for, and at the bottom of the band it was read as crosstalk on the
+    bench however long the sweep waited. A sweep's own content is at 20 Hz and up: the fit takes under a twentieth of a
+    steady 31.5 Hz tone with it (0.4 dB), and less the higher the frequency."""
+    y = np.asarray(y, dtype=float)
+    t = np.arange(len(y)) / fs
+    basis = np.stack([np.ones_like(t), t / t[-1]] + [np.exp(-t / tau) for tau in SETTLING_TAUS], axis=1)
+    step = max(1, len(y) // 8192)                          # the fit needs no more points than this to be exact enough
+    coef, *_ = np.linalg.lstsq(basis[::step], y[::step], rcond=None)
+    return y - basis @ coef
+
+
 def _gated_bands(stim: np.ndarray, y: np.ndarray, fs: int, f1: float, f2: float, floor_windows: int = 0):
     """(band centres, power per band, independent readings per band, floor per band) of y's response to stim (volts
     squared per volt squared played), from the part of its impulse response inside SWEEP_GATE. The floor is the same
     reading with the gate moved away from the response, to `floor_windows` places across the middle half of the
     record, averaged: the noise the gate lets in, from the same recording."""
     n = len(stim)
-    X, Y = np.fft.rfft(stim), np.fft.rfft(y - y.mean())
+    X, Y = np.fft.rfft(stim), np.fft.rfft(settled(y, fs))
     f = np.fft.rfftfreq(n, 1 / fs)
     strong = np.abs(X) > np.abs(X).max() * 1e-3
     h = np.fft.irfft(np.where(strong, Y / np.where(strong, X, 1), 0), n)
