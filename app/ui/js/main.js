@@ -347,7 +347,7 @@
   QA.on('note-edit', (t) => { const r = (QA.S.server.runs || []).find((x) => x.id === t.dataset.id); QA.S.ui.noteEdit = { id: t.dataset.id, text: (r && r.note) || '' }; QA.render(); setTimeout(() => { const el = $('noteInput'); if (el) el.focus(); }, 0); });
   QA.on('note-cancel', () => { QA.S.ui.noteEdit = null; QA.render(); });
   QA.on('note-save', async (t) => {
-    const el = $('noteInput'), text = el ? el.value : '';
+    const el = $('noteInput'), text = el ? el.value : (QA.S.ui.noteEdit || {}).text || '';
     QA.S.ui.noteEdit = null;
     await call(() => QA.api('PUT', '/api/v1/runs/' + t.dataset.id + '/note', { note: text }));
     QA.render();
@@ -429,6 +429,8 @@
   document.addEventListener('input', (e) => {             // fields that belong to the window, not to the settings
     const t = e.target;
     if (t.dataset && t.dataset.ui) { QA.S.ui[t.dataset.ui] = t.value; QA.render(); }
+    // a note being typed: kept as it grows, so a redraw of the film strip (a run arriving, a job ending) doesn't lose it
+    if (t.id === 'noteInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.text = t.value;
   });
   document.addEventListener('change', (e) => {
     const t = e.target;

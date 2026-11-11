@@ -577,6 +577,9 @@
       await click('[data-act="note-edit"][data-id="' + id + '"]');
       const ta = await until('the note box', () => $('#noteInput'));
       ta.value = 'self-test: a note';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));      // as typing does
+      await frame();
+      if (!$('#noteInput') || $('#noteInput').value !== 'self-test: a note') throw new Error('the note box lost what was typed');
       await click('[data-act="note-save"]');
       await until('the note on its card', () => (QA.S.server.runs.find((r) => r.id === id) || {}).note === 'self-test: a note' && $('.fnote'));
       await click('[data-act="film-delete"][data-id="' + id + '"]');
