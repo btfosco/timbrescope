@@ -966,6 +966,33 @@ def test_a_picture_s_stamp_names_the_project(ctl, monkeypatch):
     assert seen["stamp"].endswith(f"· {rid} · Test")
 
 
+def test_a_run_s_recording_as_a_wav_file(ctl):
+    import struct
+    from pathlib import Path
+    import numpy as np
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192, "level": -6.0, "avg": 2, "snr": "Measured"}})
+    rid = finish(ctl, ctl.run("thd"))["runIds"][0]
+    wav, info = ctl.run_audio(rid)
+    assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE" and info["rate"] == 48000 and info["frames"] == 2 * 8192 and info["part"] == "main"
+    fmt, chans, rate, _, _, bits = struct.unpack("<HHIIHH", wav[20:36])
+    assert (fmt, chans, rate, bits) == (3, 2, 48000, 32) and len(wav) == 44 + info["frames"] * 8
+    x = np.frombuffer(wav[44:], "<f4").reshape(-1, 2)
+    assert float(np.sqrt(np.mean(x[:, 0].astype(float) ** 2))) == pytest.approx(10 ** (-6 / 20), rel=0.01)     # volts: 1.0 is 1 V
+    assert info["peakV"] == pytest.approx(float(np.abs(x).max()), rel=1e-4) and info["fullScaleV"] == 1.0
+    assert {"main", "n", "d"} <= set(info["parts"])                    # the noise passes it kept as well
+    quiet, qi = ctl.run_audio(rid, "n")
+    assert qi["part"] == "n" and float(np.abs(np.frombuffer(quiet[44:], "<f4")).max()) < 0.01
+    loud, li = ctl.run_audio(rid, normalise=True)
+    assert float(np.abs(np.frombuffer(loud[44:], "<f4")).max()) == pytest.approx(1.0, rel=1e-5) and li["fullScaleV"] == pytest.approx(info["peakV"], rel=1e-4)
+    out = ctl.export_run_audio(rid)
+    assert Path(out["path"]).parent.name == "recordings" and Path(out["path"]).name == f"{rid}_thd.wav" and Path(out["path"]).read_bytes() == wav
+    assert ctl.export_run_audio(rid, str(Path(out["path"]).parent / "mine"), part="n")["path"].endswith("mine.wav")
+    for bad in (lambda: ctl.run_audio(rid, "nope"), lambda: ctl.run_audio("r9999")):
+        with pytest.raises(ApiError):
+            bad()
+
+
 def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
     import app.store as store_mod
     monkeypatch.setattr(Controller, "APP_LOG_BYTES", 2000)

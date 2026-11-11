@@ -243,7 +243,16 @@ def test_runs_out_and_in_over_http(app):
             call()
 
 
-def test_the_whole_log_over_http(app):
+def test_recordings_and_the_whole_log_over_http(app):
     c, ctl, srv, tmp = app
     c.connect()
+    c.confirm_hookup(by="pytest")
+    rid = c.run("thd", wait=True)["runIds"][0]
+    wav = c.run_audio(rid, out=str(tmp / "run.wav"))
+    assert wav[:4] == b"RIFF" and (tmp / "run.wav").read_bytes() == wav and len(wav) == 44 + 16384 * 8
+    assert c.run_audio(rid, normalise=True) != wav
+    out = c.export_run_audio(rid)
+    assert out["path"].endswith(f"recordings/{rid}_thd.wav") and out["bytes"] == len(wav) and "main" in out["parts"]
     assert [e["n"] for e in c.log(everything=True)] == [e["n"] for e in c.log()]              # nothing archived yet
+    with pytest.raises(ClientError):
+        c.run_audio(rid, part="nope")

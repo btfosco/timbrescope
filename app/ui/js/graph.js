@@ -1582,7 +1582,8 @@
     const rOn = !live && r && r.runId;
     const noteBtn = rOn ? `<button type="button" class="small-btn${QA.S.ui.annot ? ' on' : ''}" data-act="annot-toggle" aria-pressed="${!!QA.S.ui.annot}" title="Then click the graph where the note goes">${QA.S.ui.annot ? 'Click the graph…' : 'Note'}</button>` : '';
     const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
-    legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + noteBtn + pngBtn);
+    const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s recording to a WAV file in the project’s recordings folder">WAV</button>` : '';
+    legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + noteBtn + pngBtn + wavBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? 'plot_' + (M.kind === 'spectrum' ? 'spectrum' : M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${verdict}${views}</div>`
       + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>`;
   }

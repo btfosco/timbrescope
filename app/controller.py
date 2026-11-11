@@ -1524,6 +1524,62 @@ class Controller:
         p.write_bytes(png)
         return {"path": str(p), "bytes": len(png)}
 
+    # -- a run's recording as a WAV file -------------------------------------------------------------------------------
+    @staticmethod
+    def _audio_parts(raw) -> Dict[str, tuple]:
+        """The left/right pairs a run's recording holds, by name: "main" (L, R), and whatever else the measurement
+        kept (its noise or floor passes, each crosstalk pass, a response's separate sweeps...)."""
+        parts = {}
+        for k, a in raw.arrays.items():
+            twin = k[:-1] + "R"
+            if (k.endswith("L") and twin in raw.arrays and raw.arrays[twin].shape == a.shape and a.ndim in (1, 2) and a.size >= 16
+                    and np.issubdtype(a.dtype, np.floating)):
+                parts[k[:-1] or "main"] = (k, twin)
+        if "Ls" in raw.arrays and "Rs" in raw.arrays and raw.arrays["Ls"].shape == raw.arrays["Rs"].shape:
+            parts["sweeps"] = ("Ls", "Rs")
+        return parts
+
+    def run_audio(self, rid: str, part: Optional[str] = None, normalise: bool = False):
+        """(WAV bytes, what it is) for a run's recording: 2 channels (IN L, IN R), 32-bit float at the run's rate, 1.0
+        for 1 V at the analyzer's input (or for the recording's peak, normalised). part: "main" or another pair the
+        run kept; blocks and steps follow one another."""
+        with self.lock:
+            rec = self.run_record(rid)
+            try:
+                raw = self.session.raw(rid)
+            except Exception as e:
+                raise ApiError(500, "no_recording", f"Couldn't read {rid}'s recordings: {e}")
+        parts = self._audio_parts(raw)
+        if not parts:
+            raise ApiError(409, "no_recording", f"{ST.TITLES[rec['meas']]} keeps readings, not a recording: {rid} has no audio to export.")
+        name = str(part or "main")
+        if name not in parts:
+            raise ApiError(400, "bad_part", f"{rid} has no recording {name!r}: it has " + ", ".join(sorted(parts)) + ".")
+        left, right = (np.asarray(raw.arrays[k], dtype=np.float64).ravel() for k in parts[name])
+        peak = float(max(np.abs(left).max(initial=0.0), np.abs(right).max(initial=0.0)))
+        scale = 1.0 / peak if normalise and peak > 0 else 1.0
+        data = (np.stack([left, right], axis=1) * scale).astype("<f4")
+        info = {"runId": rid, "measurement": rec["meas"], "part": name, "parts": sorted(parts), "rate": int(raw.fs), "frames": int(len(left)),
+                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(peak if normalise and peak > 0 else 1.0, 6)}
+        return _wav_header(int(raw.fs), len(left)) + data.tobytes(), info
+
+    def export_run_audio(self, rid: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> dict:
+        """Write a run's recording to a WAV file: in the project's recordings folder unless a path is given."""
+        wav, info = self.run_audio(rid, part, normalise)
+        with self.lock:
+            sess = self._need_project("export a recording")
+            p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"{rid}_{info['measurement']}{'' if info['part'] == 'main' else '_' + info['part']}.wav"
+        if p.suffix.lower() not in (".wav", ".wave"):
+            p = p.with_name(p.name + ".wav")
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(wav)
+        except OSError as e:
+            raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
+        with self.lock:
+            self._log("project", f"{rid}'s recording ({info['part']}, {info['seconds']:g} s) written to {p}")
+        return dict(info, path=str(p), bytes=len(wav))
+
     def step_preview(self, rid: str, i: int) -> dict:
         """A stepped run's step i (from 0): its spectrum and triggered waveform."""
         with self.lock:

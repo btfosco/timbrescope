@@ -766,6 +766,13 @@
       await until('the copy on show, with its graph', () => QA.S.server.current[got.meas] === got.id && QA.S.results[got.meas] && QA.S.results[got.meas].runId === got.id && QA.graph.model());
       return ids.join(', ') + ' out; ' + got.importedFrom.id + ' back in as ' + got.id;
     });
+    await step('a run’s recording as a WAV file', async () => {
+      await nav('thd');
+      await click('#graph [data-set="thd.view"][data-v="Spectrum"]');
+      await click('[data-act="run-wav"]');
+      await until('the WAV saved', () => QA.S.ui.toast && /^Saved r\d+_thd\.wav: /.test(QA.S.ui.toast.text), 20000);
+      return QA.S.ui.toast.text.slice(0, 60);
+    });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');
       const n0 = $$('#tiles .tile').length;

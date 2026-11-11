@@ -704,6 +704,12 @@
     if (e.key === 'Escape') { QA.S.ui.annotDraft = null; QA.render(); return true; }
     return false;
   };
+  QA.on('run-wav', async () => {
+    const r = QA.S.results[QA.page()];
+    if (!r || !r.runId) return;
+    const out = await call(() => QA.post('/api/v1/runs/' + r.runId + '/audio', {}));
+    if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 2).replace('+', '') + ' s at ' + out.rate / 1000 + ' kHz, 1.0 = 1 V' + (out.parts.length > 1 ? ' (the API has its other recordings: ' + out.parts.filter((p) => p !== 'main').join(', ') + ')' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
+  });
   QA.on('png', async (t) => {
     const page = QA.page(), r = QA.S.results[page];
     const det = t.closest('details');

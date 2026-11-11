@@ -380,6 +380,16 @@ class Handler(BaseHTTPRequestHandler):
     def get_runs(self):
         self._json(200, {"runs": self.ctl.runs()})
 
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1.")
+    def get_run_audio(self, rid):
+        wav, info = self.ctl.run_audio(rid, self.query.get("part") or None, self.query.get("normalise", "") not in ("", "0", "false"))
+        self._send(200, wav, "audio/wav", {"Content-Disposition": f'attachment; filename="{rid}_{info["measurement"]}.wav"'})
+
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/audio", "Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}.")
+    def post_run_audio(self, rid):
+        b = self._body()
+        self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), bool(b.get("normalise"))))
+
     @route("GET", r"/api/v1/runs/(r[0-9]+)", "One run: the settings it was taken with, its results, its verdict.")
     def get_run(self, rid):
         self._json(200, self._strip(self.ctl.run_record(rid)))

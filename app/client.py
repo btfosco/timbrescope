@@ -327,6 +327,18 @@ class Client:
     def runs(self):
         return self.get("/api/v1/runs")["runs"]
 
+    def run_audio(self, run_id: str, out: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> bytes:
+        """A run's recording as WAV bytes (2 channels, 32-bit float, 1.0 = 1 V at the input); out: also written there."""
+        q = {k: v for k, v in (("part", part), ("normalise", 1 if normalise else None)) if v}
+        wav = self.request("GET", f"/api/v1/runs/{run_id}/audio.wav", query=q, raw=True, timeout=120)
+        if out:
+            Path(out).write_bytes(wav)
+        return wav
+
+    def export_run_audio(self, run_id: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False):
+        """Have the app write a run's recording to a WAV file (the project's recordings folder without a path)."""
+        return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (("path", path), ("part", part), ("normalise", normalise)) if v})
+
     def run_record(self, rid: str):
         return self.get(f"/api/v1/runs/{rid}")
 
