@@ -269,8 +269,9 @@ def test_a_run_s_csv_a_file_the_app_made_and_the_preferences_over_http(app):
     rid = c.run("thd", wait=True)["runIds"][0]
     text = c.run_csv(rid, out=str(tmp / "run.csv"))
     assert text.startswith(f"run,{rid},") and "harmonic,Hz" in text and (tmp / "run.csv").read_text(encoding="utf-8") == text
-    made = c.report("csv", run_ids=[rid])["files"][0]
-    assert c.download(made, out=str(tmp / "copy.csv")).decode("utf-8").splitlines()[1:] == text.splitlines()[1:]
+    if HAVE_MPL:                                                         # the report module draws: it needs the app extras
+        made = c.report("csv", run_ids=[rid])["files"][0]
+        assert c.download(made, out=str(tmp / "copy.csv")).decode("utf-8").splitlines()[1:] == text.splitlines()[1:]
     assert c.set_prefs(openLastAtStart=True)["openLastAtStart"] is True and c.projects()["prefs"]["openLastAtStart"] is True
     here = c.project()["path"]
     assert any(e["path"] == here for e in c.projects()["recent"])

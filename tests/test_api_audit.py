@@ -8,13 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from app import engine as E
-from app import plots
-from app import settings as ST
-from app.client import Client, ClientError
-from app.controller import Controller
-from app.server import ROUTES, AppServer
-from app.store import Store
+pytest.importorskip("matplotlib")                    # the plots and reports need the app extras (pip install -e '.[app]')
+
+from app import engine as E                          # noqa: E402
+from app import plots                                # noqa: E402
+from app import settings as ST  # noqa: E402
+from app.client import Client, ClientError  # noqa: E402
+from app.controller import Controller  # noqa: E402
+from app.server import ROUTES, AppServer  # noqa: E402
+from app.store import Store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
