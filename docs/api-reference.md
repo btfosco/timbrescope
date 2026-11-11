@@ -191,6 +191,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `6` | dBV | run | always |
 | `len` | Length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Chirp" |
 | `fade` | Fade at the ends | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
+| `sweeps` | Sweeps to average | 1, 2, 4, 8, 16 | `1` |  | run | method == "Chirp" |
 | `noise` | Noise | "Pink", "White" | `"Pink"` |  | run | method == "Noise" |
 | `nfft` | Block | 4096, 8192, 16384, 32768, 65536 | `16384` |  | run | method == "Noise" |
 | `navg` | Averages | 4, 8, 16, 32, 64, 128 | `16` |  | run | method == "Noise" |

@@ -1107,10 +1107,27 @@ def acquire_fr(ctx: Ctx) -> Raw:
             break
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
         ctx.check()
-    return Raw("fr", fs, {"stim": block.astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)},
+    arrays = {"stim": block.astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)}
+    sweeps = int(g.get("sweeps") or 1) if g["method"] == "Chirp" else 1
+    over = rec.overloaded
+    if sweeps > 1:
+        # the same sweep again and again: the recordings' mean is what everything is worked out from (noise falls 3 dB
+        # a doubling), and each one is kept, to compare them (the coherence)
+        ls, rs = [rec.left.astype(np.float32)], [rec.right.astype(np.float32)]
+        for k in range(1, sweeps):
+            ctx.check()
+            ctx.progress(k, sweeps, f"Sweep {k + 1} of {sweeps}")
+            rec = qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
+            over = over or rec.overloaded
+            ls.append(rec.left.astype(np.float32))
+            rs.append(rec.right.astype(np.float32))
+        arrays.update(Ls=np.stack(ls), Rs=np.stack(rs))
+        arrays["L"], arrays["R"] = arrays["Ls"].mean(axis=0), arrays["Rs"].mean(axis=0)
+    extra = dict(extra, sweeps=sweeps)
+    return Raw("fr", fs, arrays,
                dict({"method": g["method"], "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
                      "noise": g["noise"] if g["method"] == "Noise" else None, "nfft": int(g["nfft"]) if g["method"] == "Noise" else None,
-                     "output_range": qa.output_range, "overloaded": rec.overloaded, "out_wiring": w["out"],
+                     "output_range": qa.output_range, "overloaded": over, "out_wiring": w["out"],
                      "in_wiring": w["in"]}, **extra))
 
 
@@ -1467,6 +1484,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                       sweep=sweep)
             per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
                       "fitted": fr.fitted_delay_frames, "gated": fr.gated}
+            if c + "s" in raw.arrays and not g.get("gate") == "On":      # several sweeps: how alike they were, per band
+                cf, coh = M.repeat_coherence(stim, raw.arrays[c + "s"], fs, lo, hi, n_oct)
+                per[c]["coh"] = coh.tolist() if len(cf) == len(fr.f) else np.interp(np.log(fr.f), np.log(cf), coh).tolist()
             if g.get("gate") == "On":             # the response from the first gateMs of the impulse response alone
                 h = M.impulse_response(stim, raw.arrays[c].astype(float), fs, fr.delay_frames or 0.0, sweep, taper=0.0)
                 gf, gg, gp = M.gated_response(h, fs, float(g["gateMs"]) / 1000.0, lo, hi, n_oct)
@@ -1595,7 +1615,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate,
-            "noise": meta.get("noise"), "nfft": meta.get("nfft"),
+            "noise": meta.get("noise"), "nfft": meta.get("nfft"), "sweeps": meta.get("sweeps", 1),
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "summary": "Flat within ±" + (f"{max(devs):.3f}" if devs else "—") + " dB, 20 Hz – 20 kHz",

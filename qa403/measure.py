@@ -466,6 +466,30 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), removed, fitted, gated is not None)
 
 
+def repeat_coherence(stimulus: np.ndarray, responses: np.ndarray, fs: int, f_lo: float = 20.0, f_hi: float = 20000.0,
+                     per_octave: int = 24) -> Tuple[np.ndarray, np.ndarray]:
+    """(f, coherence) from the same stimulus recorded several times (rows of `responses`): in each
+    1/per_octave-octave band, the power of the recordings' mean over the mean of their powers. 1 where every pass read
+    the same; pure noise gives 1 / the number of passes, the lowest it can read. The bands are frequency_response's."""
+    stimulus = np.asarray(stimulus, dtype=float)
+    Y = np.fft.rfft(np.asarray(responses, dtype=float) - np.mean(responses, axis=1, keepdims=True), axis=1)
+    X = np.fft.rfft(stimulus)
+    f = np.fft.rfftfreq(len(stimulus), 1 / fs)
+    strong = np.abs(X) > np.abs(X).max() * 1e-3
+    num = np.abs(Y.mean(axis=0)) ** 2
+    den = (np.abs(Y) ** 2).mean(axis=0)
+    edges = f_lo * 2 ** (np.arange(int(np.log2(f_hi / f_lo) * per_octave) + 2) / per_octave)
+    centres, coh = [], []
+    for a, b in zip(edges[:-1], edges[1:]):
+        m = (f >= a) & (f < b) & strong
+        if m.sum() == 0:
+            continue
+        centres.append(float(f[m].mean()))
+        d = float(den[m].sum())
+        coh.append(float(num[m].sum()) / d if d > 0 else 0.0)
+    return np.array(centres), np.clip(np.array(coh), 0.0, 1.0)
+
+
 def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: int, f_lo: float = 20.0,
                    f_hi: float = 20000.0, per_octave: int = 24, delay_frames: float = 0.0) -> FrequencyResponse:
     """Gain, phase and coherence of `response` against a noise `stimulus`, as a two-channel FFT analyzer finds them:

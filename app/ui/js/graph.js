@@ -409,11 +409,11 @@
       return parts.length > 1 ? { x: f, parts } : null;
     };
     M.title = S.view;
-    M.hint = coh ? 'γ², 0 to 1: how much of the output the noise explains · log frequency' : S.view === 'Phase' ? 'degrees, analyzer delay ' + (S.delay === 'Included' && !rel ? 'included' : 'removed') + ' · log frequency'
+    M.hint = coh ? (res.method === 'Noise' ? 'γ², 0 to 1: how much of the output the noise explains' : 'γ², 0 to 1: how alike the ' + (res.sweeps || '') + ' sweeps read · ' + m(1 / (res.sweeps || 1), 2) + ' is pure noise') + ' · log frequency' : S.view === 'Phase' ? 'degrees, analyzer delay ' + (S.delay === 'Included' && !rel ? 'included' : 'removed') + ' · log frequency'
       : S.view === 'Phase delay' ? 'microseconds, −phase over frequency: how late each frequency’s own cycle arrives' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
       : S.view === 'Group delay' ? 'microseconds, from the phase slope' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
         : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to ' + QA.hzShort(res.refHz || 1000) : 'dB against the generator') + ' · log frequency';
-    M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
+    M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '')
       + (res.gate ? ' · gated: the first ' + m(res.gate.ms, res.gate.ms < 10 ? 1 : 0) + ' ms of the impulse response, nothing below ' + QA.hzShort(res.gate.lowHz) : '');
     return M;
@@ -1224,7 +1224,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform', 'Spectrogram']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' ? ['Coherence'] : []));
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';
@@ -1252,7 +1252,7 @@
   // What a view needs that the run on show doesn't have
   function needs(page) {
     const v = (QA.settings()[page] || {}).view;
-    if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method: choose Noise under Generator and press Run.';
+    if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';

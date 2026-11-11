@@ -338,6 +338,9 @@ for `Noise` `noise` (`Pink`, `White`) and `nfft` (the block) with per channel `c
 coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (Welch: Hann blocks
 overlapping by half, H1 = Gxy / Gxx against the noise played, the analyzer's delay taken out first; the noise's
 peaks reach a sine's at `level`, its RMS about 10 dB lower),
+`sweeps` (`fr.sweeps`, 1 to 16: the log sweep played that many times and the recordings averaged in time before
+anything is worked out, so noise falls 3 dB a doubling; with two or more, `graph.{L,R}.coh` and `cohMean`, `cohMin`,
+`cohMinAt` say how alike the sweeps read in each band, 1 / `sweeps` at the lowest),
 `gate` (`{ms, lowHz}` with `fr.gate` `On`, log sweep only: the response is then worked out from the first `fr.gateMs` of
 the impulse response, opened a tenth of its length before time 0 and tapered over its last quarter, and starts at `lowHz`, 1 / the gate;
 else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off: the response against the generator with the phase

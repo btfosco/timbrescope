@@ -216,6 +216,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "len": E("run", 131072, "Length", FR_LEN, "fr_len", relevant=lambda g: g["method"] == "Chirp"),
         "fade": E("run", 5, "Fade at the ends", (0, 1, 5, 10), "fr_fade", "ms", relevant=lambda g: g["method"] == "Chirp"),
+        "sweeps": E("run", 1, "Sweeps to average", (1, 2, 4, 8, 16), "fr_sweeps", relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
         "noise": E("run", "Pink", "Noise", ("Pink", "White"), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
         "nfft": E("run", 16384, "Block", (4096, 8192, 16384, 32768, 65536), "fr_noise", relevant=lambda g: g["method"] == "Noise"),
         "navg": E("run", 16, "Averages", (4, 8, 16, 32, 64, 128), "fr_noise", relevant=lambda g: g["method"] == "Noise"),

@@ -1351,7 +1351,8 @@
    "title": "Coherence",
    "paras": [
     "For each band, how much of what came out of the device is a response to the noise that went in, from 0 to 1 (written γ²). 1: all of it. Lower: part of the output is something else, background noise, hum, or distortion (random noise never repeats, so the harmonics it makes don’t line up with it).",
-    "Read gain and phase only where the coherence is high. How high depends on the averages: with 16, a coherence of 0.95 still leaves about ±0.35 dB of scatter in the gain, 0.99 about ±0.15 dB; with 64, half that. A dip at the mains frequency is hum; a fall at the band’s ends where the noise is weak is the floor; a broad fall at high levels is distortion. The tile gives the mean from 20 Hz to 20 kHz and the lowest band."
+    "Read gain and phase only where the coherence is high. How high depends on the averages: with 16, a coherence of 0.95 still leaves about ±0.35 dB of scatter in the gain, 0.99 about ±0.15 dB; with 64, half that. A dip at the mains frequency is hum; a fall at the band’s ends where the noise is weak is the floor; a broad fall at high levels is distortion. The tile gives the mean from 20 Hz to 20 kHz and the lowest band.",
+    "With the log sweep, coherence needs two sweeps or more (Sweeps, under Generator): it then says how alike the sweeps were in each band, and can’t read lower than 1 ÷ their number."
    ]
   },
   "plot_coherence": {
@@ -1597,6 +1598,14 @@
     "The waterfall with time counted in cycles instead of milliseconds: how many periods of each frequency the device keeps sounding after a short burst of it stops. Each frequency is read through a third-octave band, as if a few cycles of that tone had been played.",
     "Because a resonance of a given sharpness rings for the same number of cycles wherever it sits, burst decay shows resonances across the whole band on equal terms: a ridge still up after ten periods is a high-Q resonance, whether at 100 Hz or 10 kHz. A flat device is gone within about three periods, which is the burst’s own length.",
     "The lowest frequency drawn is the one whose last period still fits in a third of a second. One channel at a time: hide L to see R."
+   ]
+  },
+  "fr_sweeps": {
+   "title": "Sweeps to average",
+   "paras": [
+    "The log sweep played this many times, one after another, and the recordings averaged in time before anything is worked out. The device’s response is the same every time and adds up; noise and hum are different every time and partly cancel, falling 3 dB each time the number doubles. Eight sweeps read 9 dB further down: the bottom of a response, a deep notch, or a quiet output through an attenuator.",
+    "With two or more, the sweeps are also compared with one another, which gives the coherence (the Coherence view and tile): 1 where every sweep read the same, lower where noise or hum made them differ. It can’t read lower than 1 ÷ the number of sweeps, which is what pure noise gives.",
+    "Distortion is the same in every sweep, so averaging doesn’t remove it; the sweep’s own gating does that for the response."
    ]
   }
  },

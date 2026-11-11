@@ -86,3 +86,37 @@ def test_a_loopback_by_noise_with_hum_in_it(qa_loop):
     from app import plots
     assert plots.render_png("fr", r, ST.validate_patch(s, {"fr": {"view": "Coherence"}}), width=500, height=260)[:4] == b"\x89PNG"
     assert plots.render_png("fr", r, s, view="impulse", width=500, height=260)[:4] == b"\x89PNG"   # says it needs the sweep
+
+
+def test_averaged_sweeps_lower_the_noise_and_give_the_coherence():
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    def flat_scatter(sweeps):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_noise=3e-4)
+        qa = QA403(fake, relock_s=0)
+        qa.connect(); qa.arm(0.0, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"fr": {"level": -40.0, "len": 65536, "sweeps": sweeps, "range": 0, "smooth": "None"}})
+        raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+        r = E.ANALYSE["fr"](raw, s)
+        g = r["graph"]["L"]
+        f = np.array(g["f"])
+        band = (f > 500) & (f < 15000)
+        return raw, r, float(np.std(np.array(g["gain"])[band])), g
+    raw1, r1, s1, g1 = flat_scatter(1)
+    raw8, r8, s8, g8 = flat_scatter(8)
+    assert "Ls" not in raw1.arrays and raw8.arrays["Ls"].shape == (8, len(raw8.arrays["L"])) and r8["sweeps"] == 8
+    assert "coh" not in g1 and r1["channels"]["L"].get("cohMean") is None
+    assert s8 < s1 * 0.55                                   # 8 sweeps: 9 dB less noise on the curve (2.8 times less scatter)
+    coh = np.array(g8["coh"])
+    assert len(coh) == len(g8["f"]) and 0.2 < r8["channels"]["L"]["cohMean"] <= 1.0
+    # a clean loopback: every sweep the same
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect(); qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"fr": {"level": -10.0, "len": 65536, "sweeps": 2}})
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    assert r["channels"]["L"]["cohMin"] > 0.999 and abs(r["channels"]["L"]["gain1k"]) < 0.01
+    # pure noise reads 1 / the number of passes
+    rng = np.random.default_rng(3)
+    f, c = M.repeat_coherence(np.sin(np.arange(8192) ** 1.5 * 1e-3), rng.standard_normal((4, 8192)), 48000, 100, 20000, 3)
+    assert abs(float(c.mean()) - 0.25) < 0.08
