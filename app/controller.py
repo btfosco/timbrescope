@@ -1018,22 +1018,57 @@ class Controller:
             self._bump()
             return job.public()
 
+    def sequence_loads(self) -> List[float]:
+        """The loads a ticked run goes through: the ones listed on the Project page, the named one last; one load (or
+        none) when nothing is listed."""
+        s = self.settings["session"]
+        named = float(s.get("load") or 0.0)
+        if s.get("dut") != "device":
+            return [named]
+        try:
+            listed = ST.parse_list(s.get("loadList", ""), 0.1, 1e6, "Ω", 6)
+        except ValueError:
+            listed = []
+        others = [v for v in dict.fromkeys(listed) if abs(v - named) > 1e-9]
+        return others + [named] if others else [named]
+
     def _job_main(self, job: Job) -> None:
         qa = self.qa
         try:
-            for i, m in enumerate(job.measurements):
+            with self.lock:
+                loads = self.sequence_loads() if job.kind == "sequence" else [None]
+                # every measurement into every load: (measurement, the load or None for the one named, what to ask first)
+                units = [(m, (load if len(loads) > 1 else None), (li, load) if len(loads) > 1 and mi == 0 else None)
+                         for li, load in enumerate(loads) for mi, m in enumerate(job.measurements)]
+            for i, (m, load, swap) in enumerate(units):
                 if job.cancel.is_set():
                     raise E.Cancelled("cancelled")
                 with self.lock:
                     snap = copy.deepcopy(self.settings)
-                    job.step = {"measurement": m, "index": i, "of": len(job.measurements), "k": 0, "n": 1, "message": "Starting"}
+                    if load is not None:
+                        snap["session"]["load"] = load
+                    job.step = {"measurement": m, "index": i, "of": len(units), "k": 0, "n": 1, "message": "Starting"}
                     self._bump()
 
                 def progress(k, n, msg, m=m, i=i):
                     with self.lock:
-                        job.step = {"measurement": m, "index": i, "of": len(job.measurements), "k": int(k), "n": int(n),
+                        job.step = {"measurement": m, "index": i, "of": len(units), "k": int(k), "n": int(n),
                                     "message": getattr(job, "nest", "") + msg}
                         self._bump()
+
+                if swap is not None and not (swap[0] == 0 and abs(swap[1] - float(self.settings["session"].get("load") or 0)) < 1e-9):
+                    # a new load: the outputs silent while the person at the bench connects it
+                    self._pause(job, qa, ST.wiring(snap["path"])["out"],
+                                f"Connect the {swap[1]:g} Ω load across each measured output (load {swap[0] + 1} of {len(loads)}), then Continue.",
+                                {"measurement": m, "step": "load", "load": swap[1]}, rearm=False)
+                    stage = getattr(self, "_demo_stage", None)
+                    if stage is not None and snap["analyzer"]["demo"]:        # demo mode: the simulation swaps its own
+                        if getattr(job, "demo_restore", None) is None:
+                            job.demo_restore = (stage, float(self.settings["session"].get("load") or 0) or None)
+                        stage.load_ohm = swap[1]
+                ask = str((snap.get("prompts") or {}).get(m) or "").strip() if job.kind == "sequence" else ""
+                if ask:
+                    self._pause(job, qa, ST.wiring(snap["path"])["out"], ask, {"measurement": m, "step": "prompt"}, rearm=False)
 
                 if qa.clock_settling() > 0:
                     qa.wait_for_clock(lambda left: progress(0, 1, f"Waiting {left:.0f} s for the analyzer's clock to "
@@ -1077,6 +1112,8 @@ class Controller:
                             extra["sequence"] = job.id
                         if len(variants) > 1:
                             extra["nest"] = {"label": vlabel, "index": vi, "of": len(variants)}
+                        if load is not None:
+                            extra["load"] = load
                         info = self.session.add_run(m, snap, raw, results, verdict, extra)
                         if len(variants) > 1:
                             nested.append(info["id"])
@@ -1087,8 +1124,8 @@ class Controller:
                         if _clipped(results):
                             self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
                         job.results.append({"measurement": m, "runId": info["id"],
-                                            "summary": (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
-                                            "verdict": verdict, "checks": results.get("checks", [])})
+                                            "summary": (f"{load:g} Ω: " if load is not None else "") + (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
+                                            "verdict": verdict, "checks": results.get("checks", []), "load": load})
                         self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                          verdict=None if verdict is None else verdict["pass"])
                         self._bump()
@@ -1125,6 +1162,8 @@ class Controller:
                     self.hookup = None
                     self._log("hookup", "Hookup withdrawn: the input was rewired during the run. Put it back as it was, then confirm "
                                         "the hookup again." if "cmrr" in (job.measurements or []) else
+                              "Hookup withdrawn: the run stopped for the bench to be changed. See that it is as the Project page says, "
+                              "then confirm the hookup again." if job.kind == "sequence" else
                               "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
                               "then confirm the hookup again.", job=job.id)
                 job.done.set()
@@ -1132,8 +1171,9 @@ class Controller:
                     self._start_idle()
                 self._bump()
 
-    def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict) -> None:
-        """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel."""
+    def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict, rearm: bool = True) -> None:
+        """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel. `rearm`:
+        the outputs are allowed again afterwards (a pause inside a measurement; between measurements each arms itself)."""
         qa.disarm()
         with self.lock:
             job.state, job.prompt, job.asked = "waiting", dict(info, text=text), True
@@ -1148,11 +1188,13 @@ class Controller:
         with self.lock:
             job.state, job.prompt = "running", None
             self._bump()
-            if self.hookup is None or self.hookup["key"] != job.hookup_key or self._hookup_key() != job.hookup_key:
+            plays = any(E.needs_tone(m, self.settings) for m in job.measurements)
+            if plays and (self.hookup is None or self.hookup["key"] != job.hookup_key or self._hookup_key() != job.hookup_key):
                 # Withdrawn, or the wiring or what's connected changed while it waited: nothing more plays.
                 raise E.MeasureError("The hookup was withdrawn or changed while the measurement waited: nothing more "
                                      "was played. Confirm the hookup and run it again.")
-        qa.arm(ST.CEILING_DBV, output=out_wiring)
+        if rearm:
+            qa.arm(ST.CEILING_DBV, output=out_wiring)
 
     def continue_job(self, jid: str, by: str = "") -> dict:
         """The person at the bench did what the waiting job asked (only they can say so)."""

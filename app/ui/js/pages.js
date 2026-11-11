@@ -294,29 +294,35 @@
     const unit = { thd: 'dB', fr: 'dB', noise: 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V' };
     const limLabel = { thd: 'THD+N ≤', fr: 'Within ±', noise: 'Noise ≤', tvf: 'Worst ≤', tvl: '−20 to 0 dBV ≤', wave: 'Overshoot ≤', imd: 'IMD ≤', xtalk: 'Worst ≤', pop: 'Peak ≤' };
     const grid = 'grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.8fr) minmax(0, 1.5fr) 70px';
-    const total = ms.reduce((a, x) => a + QA.estimate(x), 0);
+    const loads = QA.seqLoads();
+    const total = ms.reduce((a, x) => a + QA.estimate(x), 0) * loads.length;
     let pass = 0, fail = 0;
-    const rows = ms.map((x) => {
+    // one row for each measurement, into each load when a ticked run goes through several
+    const units = loads.length > 1 ? [].concat(...loads.map((l) => ms.map((x) => ({ x, load: l })))) : ms.map((x) => ({ x, load: null }));
+    const rows = units.map((u, k) => {
+      const x = u.x;
       let status = ['Ready', 'plain'], result = '—', color = 'var(--text-2)', t = '≈ ' + QA.secs(QA.estimate(x));
       if (job) {
-        const done = job.results.find((r) => r.measurement === x);
+        const done = job.results.find((r) => r.measurement === x && (u.load === null || r.load === u.load));
         if (done) {
           result = done.summary || 'Done';
           if (done.verdict) { status = done.verdict.pass ? ['Pass', 'ok'] : ['Fail', 'bad']; if (done.verdict.pass) pass++; else { fail++; color = 'var(--danger)'; } } else status = ['Done', 'plain'];
           const run = (st.runs || []).find((r) => r.id === done.runId);
           t = run ? time(run.created) : '';
           if (job.state === 'cancelled' && job.results[job.results.length - 1] === done && /^cancelled/.test((QA.S.results[x] && QA.S.results[x].results && QA.S.results[x].results.stopped) || '')) status = ['Cancelled', 'plain'];
-        } else if (job.state === 'running') status = job.progress.measurement === x ? ['Running', 'live'] : ['Waiting', 'plain'];
+        } else if (job.state === 'running' || job.state === 'waiting') status = (u.load === null ? job.progress.measurement === x : job.progress.index === k) ? [job.state === 'waiting' ? 'Asking' : 'Running', 'live'] : ['Waiting', 'plain'];
         else if (job.state === 'cancelled' || job.state === 'failed') status = ['Not run', 'plain'];
       }
       const css = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' }[status[1]];
-      return `<div class="table-row num" style="${grid}; align-items: center"><span><span class="status-cell${status[1] === 'live' ? ' pulse' : ''}" style="${css}">${status[0]}</span></span><span><button type="button" class="linkish" style="color: var(--text)" data-act="nav" data-page="${x}">${esc(QA.titles[x])}</button></span><span style="color: ${color}">${esc(result)}</span><span style="display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px">${esc(limLabel[x])}<input class="limit-input num" data-set="limits.${x}" value="${esc(m(S.limits[x], x === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[x])} limit">${unit[x]}</span><span class="muted">${esc(t)}</span></div>`;
+      return `<div class="table-row num" style="${grid}; align-items: center"><span><span class="status-cell${status[1] === 'live' ? ' pulse' : ''}" style="${css}">${status[0]}</span></span><span><button type="button" class="linkish" style="color: var(--text)" data-act="nav" data-page="${x}">${esc(QA.titles[x])}</button>${u.load === null ? '' : ' <span class="muted">· ' + u.load + ' Ω</span>'}</span><span style="color: ${color}">${esc(u.load === null ? result : result.replace(/^[\d.]+ Ω: /, ''))}</span><span style="display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px">${esc(limLabel[x])}<input class="limit-input num" data-set="limits.${x}" value="${esc(m(S.limits[x], x === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[x])} limit">${unit[x]}</span><span class="muted">${esc(t)}</span></div>`;
     });
-    const doneAll = job && job.state !== 'running';
+    const doneAll = job && job.state !== 'running' && job.state !== 'waiting';
     const verdict = doneAll && (pass || fail) ? `<span class="verdict ${fail ? 'fail' : 'pass'}">${fail ? fail + ' of ' + (pass + fail) + ' fail' : 'All ' + pass + ' pass'}</span>` : '';
-    return `<div class="card-head"><b>Ticked: what Run runs</b>${QA.infoBtn('seq', 'About the ticked measurements')}<span class="muted num" style="font-size: 12px">${ms.length} measurement${ms.length === 1 ? '' : 's'} · about ${QA.secs(total)}${job ? ' · ' + job.id + ' ' + job.state : ''}</span><span class="grow"></span>${verdict}<button type="button" class="small-btn" data-act="report-open" ${st.runs.length ? '' : 'disabled'}>Report…</button><button type="button" class="small-btn" data-act="report" data-fmt="csv" ${st.runs.length ? '' : 'disabled'}>Data (CSV)</button></div>`
+    return `<div class="card-head"><b>Ticked: what Run runs</b>${QA.infoBtn('seq', 'About the ticked measurements')}<span class="muted num" style="font-size: 12px">${ms.length} measurement${ms.length === 1 ? '' : 's'}${loads.length > 1 ? ' into ' + loads.map((v) => v + ' Ω').join(', then ') : ''} · about ${QA.secs(total)}${job ? ' · ' + job.id + ' ' + job.state : ''}</span><span class="grow"></span>${verdict}<button type="button" class="small-btn" data-act="report-open" ${st.runs.length ? '' : 'disabled'}>Report…</button><button type="button" class="small-btn" data-act="report" data-fmt="csv" ${st.runs.length ? '' : 'disabled'}>Data (CSV)</button></div>`
       + `<div class="table-head num" style="${grid}"><span>Status</span><span>Measurement</span><span>Result, L / R</span><span>Limit</span><span>Time</span></div>`
-      + (rows.length ? rows.join('') : '<div class="table-row muted">Tick measurements in the navigator and Run runs them in order.</div>');
+      + (rows.length ? rows.join('') : '<div class="table-row muted">Tick measurements in the navigator and Run runs them in order.</div>')
+      + (rows.length ? `<details class="seq-asks"${ms.some((x) => (S.prompts || {})[x]) ? ' open' : ''}><summary>Ask before a measurement${QA.infoBtn('seq_prompt', 'About asking before a measurement')}</summary>`
+        + ms.map((x) => `<div class="table-row" style="grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr); align-items: center"><span>${esc(QA.titles[x])}</span><span class="field"><input data-set="prompts.${x}" value="${esc((S.prompts || {})[x] || '')}" placeholder="Nothing: it starts at once" aria-label="Ask before ${esc(QA.titles[x])}" spellcheck="false"></span></div>`).join('') + '</details>' : '');
   }
 
   // -- the steps table (stepped sweeps) ------------------------------------------------------------------------------------------

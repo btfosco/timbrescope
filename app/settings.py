@@ -114,7 +114,7 @@ NEST_MOST = 4                   # a family of sweeps: this many besides the one 
 LISTS: Dict[Tuple[str, str], tuple] = {
     ("tvf", "list"): (1.0, 96000.0, "Hz"), ("tvl", "list"): (-120.0, 1000.0, ""),
     ("tvf", "nest"): (-120.0, 1000.0, "", NEST_MOST), ("tvl", "nest"): (1.0, 96000.0, "Hz", NEST_MOST),
-    ("fr", "marks"): (1.0, 96000.0, "Hz", 12)}
+    ("fr", "marks"): (1.0, 96000.0, "Hz", 12), ("session", "loadList"): (0.1, 1e6, "Ω", 6)}
 
 
 def B(kind, default, label, topic=""):
@@ -155,6 +155,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "serial": T("", "Serial", "session_serial"),
         "tubes": T("", "Tubes fitted", "session_tubes"),
         "load": N("label", 0.0, "Load on its output", 0.0, 1e6, "Ω", "load_ohms", relevant=lambda g: g["dut"] == "device"),
+        "loadList": T("", "Loads for a ticked run", "seq_loads", "label", lambda g: g["dut"] == "device"),
         "rs": N("label", 1000.0, "The jig's series resistor", 0.1, 1e7, "Ω", "imp_rs", relevant=lambda g: g["dut"] == "jig"),
         "operator": T("", "Operator", "session_operator"),
         "notes": T("", "Notes", "session_notes"),
@@ -519,6 +520,8 @@ SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=32768)
 SCHEMA["gen"]["range"] = dataclasses.replace(SCHEMA["thd"]["range"], default="Auto")
 SCHEMA["gen"]["fund"] = dataclasses.replace(SCHEMA["thd"]["fund"], default="Strongest peak")
 SCHEMA["sequence"]["gen"] = B("view", False, "Include " + TITLES["gen"], "seq")
+# What a ticked run asks the person at the bench before each measurement (empty: nothing, it starts at once)
+SCHEMA["prompts"] = {m: T("", "Ask before " + TITLES[m], "seq_prompt", "view") for m in SEQUENCED}
 
 # What a measurement's run depends on besides its own group.
 SHARED_RUN_KEYS = {

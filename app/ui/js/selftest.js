@@ -540,6 +540,50 @@
       await until('the overlay gone', () => !(QA.S.server.overlays.thd || []).length);
       return 'ok';
     });
+    await step('a ticked run into two loads, asking first: it waits each time, and the card has a row for each', async () => {
+      await QA.set('session', 'dut', 'device');
+      await QA.set('session', 'device', 'Demo amplifier');
+      await QA.set('session', 'load', 8);
+      await QA.set('session', 'loadList', '8, 4');
+      await QA.set('prompts', 'noise', 'Short the input');
+      for (const x of ['thd', 'noise']) await QA.set('sequence', x, true);
+      await nav('thd');
+      await until('a row for each measurement into each load, and the line to ask', () => $$('#sequence .status-cell').length === 4 && /into 4 Ω, then 8 Ω/.test($('#sequence').textContent)
+        && $('#sequence .seq-asks input[data-set="prompts.noise"]') && $('#sequence .seq-asks input[data-set="prompts.noise"]').value === 'Short the input');
+      const before = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('[data-act="run"]');
+      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      const asked = [];
+      const j = await until('the job to finish', () => {
+        const x = QA.S.server.job;
+        if (!x || x.id === before) return null;
+        if (x.state === 'waiting' && x.prompt) {
+          const b = $('.banner.wait [data-act="job-continue"]'), key = x.progress.index + ' ' + x.prompt.step;
+          if (b && asked.indexOf(key) < 0) {
+            if (QA.S.server.analyzer.outputOn) throw new Error('an output played while it asked');
+            asked.push(key);
+            b.click();
+          }
+          return null;
+        }
+        return x.state !== 'running' ? x : null;
+      }, 240000);
+      if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
+      if (asked.join() !== '0 load,1 prompt,2 load,3 prompt') throw new Error('it asked ' + asked.join());
+      if (j.runIds.length !== 4 || j.results.map((r) => r.load).join() !== '4,4,8,8') throw new Error('runs ' + j.runIds.join() + ' into ' + j.results.map((r) => r.load).join());
+      await until('four rows done', () => $$('#sequence .status-cell').length === 4 && $$('#sequence .status-cell').every((e) => /Pass|Fail|Done/.test(e.textContent)));
+      if (QA.S.server.hookup.confirmed) throw new Error('the hookup should lapse after the loads were swapped');
+      const r = await resultsFor('thd', j.runIds[2]);
+      if (r.results.loadOhms !== 8) throw new Error('the run on show is into ' + r.results.loadOhms + ' Ω, not the named 8');
+      await QA.set('session', 'loadList', '');
+      await QA.set('prompts', 'noise', '');
+      for (const x of ['thd', 'noise']) await QA.set('sequence', x, false);
+      await QA.set('session', 'load', 0);
+      await QA.set('session', 'dut', 'none');
+      await until('one load again, nothing ticked', () => QA.seqLoads().length === 1 && QA.mode() === 'bench');
+      return asked.length + ' asks, runs ' + j.runIds.join(', ');
+    });
     await step('the sequence and its report', async () => {
       // tick two measurements while a third page is on show: Run runs the ticked ones, not the page
       await nav('fr');

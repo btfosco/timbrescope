@@ -506,6 +506,13 @@ and lets a note be dragged; pictures and reports draw them with the same numbers
 when the level was set at the output: `drive.generatorDbv`), by default the Level & distortion run on show. The API
 itself always takes and returns levels in dBV.
 
+**A ticked run into several loads, and asking first**: `session.loadList` (text, `"8, 4"`, six at most) makes
+`POST /api/v1/sequence` go through its measurements once per load: the listed ones first, the named `session.load`
+last. Before each load that isn't already the named one the job is `waiting` with `prompt {text, step: "load", load}`
+until `POST /api/v1/jobs/{id}/continue`; each run is saved with that load in its settings and `load` in its record, and
+the job's results carry `load` and their summaries start with it. `prompts.{measurement}` (text) is a line a ticked run shows, waiting the
+same way (`step: "prompt"`), before it starts that measurement. A run that waited withdraws the hookup when it ends.
+
 **Overlays and exported pictures**: `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
 channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's

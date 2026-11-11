@@ -119,6 +119,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
 | `tubes` | Tubes fitted | text, up to 500 characters | `""` |  | label | always |
 | `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
+| `loadList` | Loads for a ticked run | text, up to 500 characters | `""` |  | label | dut == "device" |
 | `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
 | `notes` | Notes | text, up to 500 characters | `""` |  | label | always |
@@ -560,3 +561,19 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |
 | `trigCh` | Trigger on | "L", "R" | `"L"` |  | analysis | trig in ("Rising", "Falling") |
 | `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
+
+### `prompts`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `thd` | Ask before Level & distortion | text, up to 500 characters | `""` |  | view | always |
+| `fr` | Ask before Frequency response | text, up to 500 characters | `""` |  | view | always |
+| `noise` | Ask before Noise & hum | text, up to 500 characters | `""` |  | view | always |
+| `tvf` | Ask before Stepped frequency sweep | text, up to 500 characters | `""` |  | view | always |
+| `tvl` | Ask before Stepped level sweep | text, up to 500 characters | `""` |  | view | always |
+| `xtalk` | Ask before Crosstalk sweep | text, up to 500 characters | `""` |  | view | always |
+| `wave` | Ask before Square & triangle | text, up to 500 characters | `""` |  | view | always |
+| `imd` | Ask before Intermodulation | text, up to 500 characters | `""` |  | view | always |
+| `maxout` | Ask before Maximum output | text, up to 500 characters | `""` |  | view | always |
+| `trend` | Ask before Readings over time | text, up to 500 characters | `""` |  | view | always |
+| `pop` | Ask before Switching transients | text, up to 500 characters | `""` |  | view | always |

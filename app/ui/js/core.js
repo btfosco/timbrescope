@@ -49,6 +49,14 @@ window.QA = (() => {
   QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp'];
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does
   QA.si = (v, unit) => { if (v === null || v === undefined || !isFinite(v)) return '—'; for (const [k, p] of [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']]) if (Math.abs(v) >= k) return +(v / k).toPrecision(3) + ' ' + p + unit; return +v.toPrecision(3) + ' ' + unit; };
+  // The loads a ticked run goes through: the ones listed on the Project page, the named one last (as the server has it)
+  QA.seqLoads = () => {
+    const s = QA.settings().session, named = +s.load || 0;
+    if (s.dut !== 'device') return [named];
+    const listed = (QA.parseList ? QA.parseList(s.loadList) : null) || [];
+    const others = listed.filter((v, i) => listed.indexOf(v) === i && Math.abs(v - named) > 1e-9 && v >= 0.1);
+    return others.length ? others.concat([named]) : [named];
+  };
   QA.REPEAT = (p) => QA.MEAS.indexOf(p) >= 0 && ['thd', 'noise', 'zout', 'cmrr', 'trend', 'pop'].indexOf(p) < 0;
   QA.SEQ = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen'];
   QA.clock = (s) => { s = Math.round(s); const mm = String(Math.floor(s % 3600 / 60)).padStart(s >= 3600 ? 2 : 1, '0'), ss = String(s % 60).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + mm + ':' + ss; };
