@@ -1803,6 +1803,30 @@ class Controller:
             self._log("project", f"Correction curve {name or 'Curve'}: {len(pts)} points")
             return self._fr_changed()
 
+    def set_generator_reference(self, dbv: Optional[float] = None, rid: Optional[str] = None, meas: str = "thd") -> dict:
+        """The generator reference (0 dBrG): a level in dBV, or the generator level a run used (its own level, or the
+        one its probe found when the level was set at the output); the run on show of `meas` unless named."""
+        with self.lock:
+            self._need_project("set the generator reference")
+            if dbv is None:
+                rid = rid or self.current.get(meas)
+                if not rid:
+                    raise ApiError(409, "nothing_on_show", "No run to take the generator level from: run the measurement first.")
+                res = self.run_record(rid)["results"]
+                d = res.get("drive") or {}
+                dbv = d.get("generatorDbv")
+                if dbv is None:
+                    dbv = (res.get("tone") or {}).get("dbv")
+                if dbv is None:
+                    dbv = res.get("level")
+                if dbv is None:
+                    raise ApiError(409, "no_level", f"Run {rid} has no single generator level to take.")
+            try:
+                self.patch_settings({"path": {"genRef": float(dbv)}})
+            except (TypeError, ValueError):
+                raise ApiError(400, "bad_level", "dbv is a number.")
+            return {"genRef": self.settings["path"]["genRef"], "from": rid}
+
     def set_note(self, rid: str, note) -> dict:
         """A run's note: free text, 2000 characters at most; empty removes it."""
         text = str(note or "").strip()[:2000]

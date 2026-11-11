@@ -72,6 +72,9 @@
   const hint = (text, cls) => (text ? `<div class="hint ${cls || ''}">${esc(text)}</div>` : '');
   const optV = (o) => (o !== null && typeof o === 'object' ? o.v : o);
   const optL = (o) => (o !== null && typeof o === 'object' ? o.label : String(o));
+  // The settings that are generator levels at the device (shown in dBrG when the Signal path page says so)
+  const GEN_LEVELS = ['thd.level', 'fr.level', 'tvf.level', 'tvl.from', 'tvl.to', 'xtalk.level', 'zout.level', 'imd.level', 'imd.from', 'imd.to', 'cmrr.level',
+    'trend.level', 'gen.level', 'maxout.startLevel', 'maxout.top', 'imp.level'];
   const R = {
     sel(g, k, lbl, options, topic, h, hc) {
       const v = S[g][k], st = markFor(g, k);
@@ -80,8 +83,10 @@
     },
     inp(g, k, lbl, unit, topic, h, hc, bad, fmt) {
       const v = S[g][k], st = markFor(g, k);
-      const shown = fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
-      return `<div class="row">${label(lbl, topic, st)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}" class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false">${unit ? `<span>${esc(unit)}</span>` : ''}</div>${hint(h, hc)}</div>`;
+      // a generator level, with levels in dBrG: shown and typed against the reference, kept in dBV
+      const rel = unit === 'dBV' && S.path.genUnit === 'dBrG' && GEN_LEVELS.indexOf(g + '.' + k) >= 0 ? +S.path.genRef : null;
+      const shown = rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
+      return `<div class="row">${label(lbl, topic, st)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false">${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}</div>`;
     },
     seg(g, k, lbl, opts, topic, h, hc, cols) {
       const v = S[g][k], st = markFor(g, k);
@@ -646,6 +651,9 @@
           R.txt('Load on the device', w.balIn ? '200 kΩ across IN+ and IN−, each channel' : '100 kΩ to ground, each channel', 'var(--text-3)', 'load'),
           R.inp('path', 'extL', 'Gain before IN L', 'dB', 'ext_in'), R.inp('path', 'extR', 'Gain before IN R', 'dB', 'ext_in',
             S.path.extL || S.path.extR ? 'Readings are given at the device: IN L ' + QA.sg(-S.path.extL, 1) + ' dB, IN R ' + QA.sg(-S.path.extR, 1) + ' dB from what the analyzer sees.' : '0: the device connects straight to the inputs. A 10:1 probe or divider is −20; a preamp is positive.')], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),
+        panel('Generator reference', 'gen_ref', [R.seg('path', 'genUnit', 'Generator levels in', ['dBV', 'dBrG'], 'gen_ref', S.path.genUnit === 'dBrG' ? 'Typed and shown against the reference below; 0 dBrG is ' + m(S.path.genRef, 2) + ' dBV.' : 'Typed and shown in dBV at the device.'),
+          R.inp('path', 'genRef', '0 dBrG is', 'dBV', 'gen_ref', QA.volts(S.path.genRef) + ' RMS at the device.'),
+          `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use this run’s generator level', 'genref-from-run', 'title="The level the Level &amp; distortion run on show played: after a run set at the output, the drive that gave that output"' + (QA.S.server.current && QA.S.server.current.thd ? '' : ' disabled'))}</div></div>`]),
         panel('Wiring, pin by pin', 'pins', pins.map((p) => R.txt(p[0], p[1]))),
         panel('Device under test', 'dut', [R.txt('Now', dut, 'var(--text)', 'session_dut', 'Set on the Session page.'), R.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)', 'dut')]),
       ];

@@ -552,6 +552,11 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(200, self.ctl.set_fr_curve(str(b.get("name") or ""), b.get("points"), b.get("path")))
 
+    @route("POST", r"/api/v1/generator-reference", "Set the generator reference, 0 dBrG (path.genRef): {dbv}, or {runId?, measurement?} to take the generator level a run used (default: the Level & distortion run on show).")
+    def post_generator_reference(self):
+        b = self._body()
+        self._json(200, self.ctl.set_generator_reference(b.get("dbv"), b.get("runId"), str(b.get("measurement") or "thd")))
+
     @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes.")
     def get_setup(self):
         self._json(200, self.ctl.setup())

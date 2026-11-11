@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 85 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 86 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -78,6 +78,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | POST | `/api/v1/fr/calibration` | Store a Frequency response run as the loopback calibration: {runId?} (the run on show unless named). |
 | DELETE | `/api/v1/fr/calibration` | Forget the stored loopback calibration. |
 | PUT | `/api/v1/fr/curve` | The project's correction curve: {name?, points: [[Hz, dB] or [Hz, dB, degrees], ...]}, {path: a text file of two or three columns} or {points: null} to clear it. |
+| POST | `/api/v1/generator-reference` | Set the generator reference, 0 dBrG (path.genRef): {dbv}, or {runId?, measurement?} to take the generator level a run used (default: the Level & distortion run on show). |
 | GET | `/api/v1/setup` | The open project's setup: every setting but the device's name, serial, operator and notes. |
 | POST | `/api/v1/setup` | Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}. |
 | POST | `/api/v1/setup/export` | Write the open project's setup to a file: {path}. |
@@ -132,6 +133,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `chan` | Channels that play | "Left", "Right", "Both" | `"Both"` |  | run | always |
 | `extL` | Gain before IN L | -60 … 60 | `0.0` | dB | run | always |
 | `extR` | Gain before IN R | -60 … 60 | `0.0` | dB | run | always |
+| `genUnit` | Generator levels in | "dBV", "dBrG" | `"dBV"` |  | view | always |
+| `genRef` | 0 dBrG is | -120 … 0 | `0.0` | dBV | view | always |
 
 ### `analyzer`
 

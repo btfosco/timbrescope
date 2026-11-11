@@ -464,7 +464,9 @@
     if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;
     const [g, k] = t.dataset.set.split('.');
-    QA.set(g, k, t.type === 'checkbox' ? t.checked : t.value);
+    // a level typed against the generator reference goes to the settings in dBV
+    const typed = t.dataset.add !== undefined && isFinite(QA.num(t.value)) ? QA.num(t.value) + parseFloat(t.dataset.add) : t.value;
+    QA.set(g, k, t.type === 'checkbox' ? t.checked : typed);
     if (t.tagName === 'SELECT') t.blur();
   });
   document.addEventListener('keydown', (e) => {
@@ -562,6 +564,10 @@
   });
   QA.on('fr-curve-clear', () => call(() => QA.api('PUT', '/api/v1/fr/curve', { points: null })));
   QA.on('weight-clear', () => call(() => QA.api('PUT', '/api/v1/weighting', { points: null })));
+  QA.on('genref-from-run', async () => {
+    const r = await call(() => QA.post('/api/v1/generator-reference', {}));
+    if (r) QA.toast('0 dBrG is now ' + QA.sg(r.genRef, 2) + ' dBV, the level ' + r.from + ' played.');
+  });
   QA.on('gen-file', async () => {
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['WAVE files (*.wav;*.wave)'], start: QA.S.server.app.dataDir }));
     if (d && d.path) QA.set('gen', 'file', d.path);

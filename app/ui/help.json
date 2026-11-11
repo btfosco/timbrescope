@@ -1800,6 +1800,14 @@
     "Dates in the window (the film strip, the title bar, the log) follow the Mac’s region unless you choose a form: 2026-11-11, 11 Nov 2026 or Nov 11, 2026; times are always 24-hour.",
     "A panel’s title folds it away and brings it back, for the ones you rarely touch; the window remembers which are folded, page by page. These are choices about this window on this Mac: they aren’t part of a project."
    ]
+  },
+  "gen_ref": {
+   "title": "Generator levels against a reference: dBrG",
+   "paras": [
+    "Usually a level is typed in dBV at the device’s input. With Generator levels in dBrG, every such level is typed and shown against a reference instead: 0 dBrG is the reference, −10 dBrG is 10 dB under it. The reference is a generator level in dBV, kept with the project.",
+    "The usual way to get one: on Level & distortion, set the level by the output (1 W, or the rated power, or 2.83 V) and run; the app finds the generator level that gives it. Then press Use this run’s generator level, under Signal path. From then on 0 dBrG means ‘the drive that gives rated output’, and a sweep from −40 to 0 dBrG runs from 40 dB below it up to it, whatever the device’s gain.",
+    "Nothing else changes: the ceiling at the device is still 0 dBV, results are still in the units you chose, and the API still takes and returns dBV (the reference is path.genRef, should a script want it)."
+   ]
   }
  },
  "guides": {

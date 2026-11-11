@@ -270,3 +270,25 @@ def test_a_level_sweep_from_your_own_list(tmp_path):
     assert d["target"] == 0.1 and d["from"] == 0.01
     r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
     assert [round(st["L"]["watts"], 3) for st in r["steps"]] == [0.01, 0.05, 0.1]
+
+
+def test_the_generator_reference_from_a_run_set_at_the_output(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Test")
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        with pytest.raises(ApiError):
+            c.set_generator_reference()                                  # nothing run yet
+        c.patch_settings({"thd": {"fft": 8192, "drive": "Output volts", "outV": 0.5}})
+        j = c.wait_job(c.run("thd")["id"], 60)
+        assert j["state"] == "done", j
+        gen = c.results("thd")["results"]["drive"]["generatorDbv"]
+        out = c.set_generator_reference()
+        assert out["from"] == j["runIds"][0] and out["genRef"] == pytest.approx(gen) and c.get_settings()["path"]["genRef"] == pytest.approx(gen)
+        assert c.all_changes()["thd"]["run"] == []                       # a view setting: the run isn't marked as changed
+        assert c.set_generator_reference(dbv=-12.5)["genRef"] == -12.5
+        with pytest.raises(ApiError):
+            c.set_generator_reference(dbv=6.0)                           # above the ceiling at the device
+    finally:
+        c.shutdown()

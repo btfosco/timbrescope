@@ -500,6 +500,12 @@ is the label of the view the note belongs to, `x` and `y` are in that view's own
 note is a box from (`x`, `y`) to (`x2`, `y2`). The window numbers a view's notes in order, lists them under the graph,
 and lets a note be dragged; pictures and reports draw them with the same numbers.
 
+**A generator reference (dBrG)**: `path.genRef` holds a generator level in dBV that the window can show levels against
+(`path.genUnit` `dBrG`: 0 dBrG is the reference; both are view settings). `POST /api/v1/generator-reference` sets it:
+`{dbv}`, or `{runId?, measurement?}` to take the generator level a run used (its own level, or the one its probe found
+when the level was set at the output: `drive.generatorDbv`), by default the Level & distortion run on show. The API
+itself always takes and returns levels in dBV.
+
 **Overlays and exported pictures**: `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
 channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's

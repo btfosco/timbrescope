@@ -166,6 +166,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "chan": E("run", "Both", "Channels that play", ("Left", "Right", "Both"), "channels"),
         "extL": N("run", 0.0, "Gain before IN L", -60.0, 60.0, "dB", "ext_in"),
         "extR": N("run", 0.0, "Gain before IN R", -60.0, 60.0, "dB", "ext_in"),
+        "genUnit": E("view", "dBV", "Generator levels in", ("dBV", "dBrG"), "gen_ref"),
+        "genRef": N("view", 0.0, "0 dBrG is", -120.0, CEILING_DBV, "dBV", "gen_ref"),
     },
     "analyzer": {
         "rate": E("run", 48000, "Sample rate", (48000, 96000, 192000), "rate", "Hz"),

@@ -189,6 +189,10 @@ class Client:
             body["name"] = name
         return self.request("PUT", "/api/v1/weighting", body)
 
+    def set_generator_reference(self, dbv: Optional[float] = None, run_id: Optional[str] = None, measurement: Optional[str] = None):
+        """0 dBrG: a level in dBV, or the generator level a run used (default: the Level & distortion run on show)."""
+        return self.request("POST", "/api/v1/generator-reference", {k: v for k, v in (("dbv", dbv), ("runId", run_id), ("measurement", measurement)) if v is not None})
+
     def setup(self):
         return self.request("GET", "/api/v1/setup")
 
