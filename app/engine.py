@@ -1371,13 +1371,22 @@ def _tukey(m: int, a: float = 0.2) -> np.ndarray:
     return w
 
 
+SWEEP_ARTEFACT_CLEAR_DB = 10.0  # a harmonic is read from the sweep only this far above what the sweep's own band edges
+                                # leave in its window. The sweep starts and stops, and that rings ahead of the main
+                                # response, where the harmonics are looked for: a short sweep's harmonic windows sit
+                                # close to it, and near the bottom of the band the "harmonic" was that ringing (on the
+                                # bench a 0.34 s sweep at 192 kHz read THD -55 dB at 23 Hz through cables alone).
+
+
 def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: float, f: List[float], gain_db: List[float],
-                    per_octave: int) -> dict:
+                    per_octave: int, ideal: Optional[np.ndarray] = None) -> dict:
     """Harmonics against frequency from one log sweep (Farina): its k-th harmonic's impulse response lands
     length x ln(k) / ln(f2/f1) before the main one. Each is cut out with a flat-topped window reaching halfway to its
     neighbours, and its spectrum at k x f, against the fundamental's at f, is that harmonic's level when the device was
     driven at f, in dB. A quiet stretch after the main response gives the floor; a harmonic within 3 dB of it is None.
-    `h` is the ungated impulse response, time 0 at index 0."""
+    `h` is the ungated impulse response, time 0 at index 0. `ideal` is the same from the stimulus played into itself (a
+    perfect wire): what it shows in a harmonic's window is the sweep's own doing, and a harmonic counts only
+    SWEEP_ARTEFACT_CLEAR_DB above that; the floor returned is the higher of the two."""
     n = len(h)
     rr = math.log(f2 / f1)
     tk = {k: length_s * math.log(k) / rr for k in range(1, max(SWEEP_HARMONICS) + 2)}
@@ -1400,20 +1409,27 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
     for i, c in enumerate(fa):
         a = band_amp(floor_spec, 2 * c)
         floor_db.append(num(20 * math.log10(a) - ga[i], 2) if a else None)
-    out["floor"] = floor_db
+    own = [None] * len(fa)                                 # the sweep's own leavings where the second harmonic is read
     for k in SWEEP_HARMONICS:
         c = n - int(round(tk[k] * fs))
         lo, hi = int(0.5 * (tk[k + 1] - tk[k]) * fs), int(0.5 * (tk[k] - tk[k - 1]) * fs)
         idx = np.arange(c - lo, c + hi) % n
         Hk = np.fft.rfft(h[idx] * _tukey(len(idx)), nfft)
         Hn = np.fft.rfft(quiet[: len(idx)] if len(idx) <= len(quiet) else quiet, nfft)
+        Hi = np.fft.rfft(ideal[idx] * _tukey(len(idx)), nfft) if ideal is not None and len(ideal) == n else None
         vals = []
         for i, centre in enumerate(fa):
             if centre * k * edge > min(f2 * 0.95, 0.45 * fs):
                 vals.append(None)
                 continue
             amp, nz = band_amp(Hk, k * centre), band_amp(Hn, k * centre)
+            art = band_amp(Hi, k * centre) if Hi is not None else None     # re a gain of 1: scaled by the device's gain at f
+            if art and k == SWEEP_HARMONICS[0]:
+                own[i] = 20 * math.log10(art)
             if not amp or (nz and amp ** 2 < 2 * nz ** 2):
+                vals.append(None)
+                continue
+            if art and 10 * math.log10(amp ** 2) - ga[i] < 20 * math.log10(art) + SWEEP_ARTEFACT_CLEAR_DB:
                 vals.append(None)
                 continue
             p = amp ** 2 - (nz ** 2 if nz else 0.0)
@@ -1421,6 +1437,7 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
             seen_any[i] = True
             vals.append(num(10 * math.log10(p) - ga[i], 2))
         out[f"h{k}"] = vals
+    out["floor"] = [fl if o is None else num(o, 2) if fl is None else num(max(fl, o), 2) for fl, o in zip(floor_db, own)]
     out["thd"] = [num(10 * math.log10(total[i]), 2) if seen_any[i] and total[i] > 0 else None for i in range(len(fa))]
     return out
 
@@ -1689,10 +1706,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         graph["ir"], graph["csd"], graph["burst"] = ir, csd, burst
         harm = {}
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
+        stim = raw.arrays["stim"].astype(float)
+        ideal = M.impulse_response(stim, stim, fs, 0.0, None, taper=0.0)      # a perfect wire: the sweep's own leavings
         for c, r in reads.items():
             h_full = r.pop("_ungated")
             hm = sweep_harmonics(h_full, fs, stim_len, meta["f1"], meta["f2"], per[c]["f"], per[c]["gain"],
-                                 SMOOTH_PER_OCTAVE[g["smooth"]])
+                                 SMOOTH_PER_OCTAVE[g["smooth"]], ideal)
             harm[c] = hm
             fa = np.asarray(hm["f"], dtype=float)
             at = lambda key, hz=1000.0: (lambda vals: None if not vals else _interp(fa[[i for i, v in enumerate(hm[key]) if v is not None]],  # noqa: E731

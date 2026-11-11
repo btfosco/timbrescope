@@ -765,3 +765,28 @@ def test_the_scope_span_trigger_and_xy(qa):
     pytest.importorskip("matplotlib")
     for view in ("xy", "waveform"):
         assert plots.render_png("thd", r2, s, view=view, width=400, height=300)[:4] == b"\x89PNG"
+
+
+def test_a_short_sweep_claims_no_distortion_where_it_is_only_the_sweep_s_own_ringing():
+    # On the bench (11 Nov 2026) the response sweep at 192 kHz, 0.34 s long, read THD -55 dB at 23 Hz through cables
+    # alone: the sweep's band edges ring ahead of the main response, where the harmonics are looked for.
+    def sweep(rate, **fake_kw):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=1e-6, **fake_kw)
+        qa = QA403(fake, sample_rate=rate, relock_s=0)
+        qa.connect()
+        qa.arm(0.0, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"analyzer": {"rate": rate}, "fr": {"level": 0.0, "len": 65536}})
+        r = E.analyse_fr(E.acquire_fr(E.Ctx(qa, s)), s)
+        return r["channels"]["L"], r["graph"]["harm"]["L"]
+    for rate in (48000, 192000):
+        L, hm = sweep(rate)
+        assert L["sweepThdMax"] is None or L["sweepThdMax"]["db"] < -100.0, (rate, L["sweepThdMax"])
+        low = [v for f, v in zip(hm["f"], hm["thd"]) if f < 100 and v is not None]
+        assert all(v < -100.0 for v in low), (rate, low)
+    # the floor it shows says where it can't read: far higher at the bottom of the band for the short sweep
+    floor = dict(zip([round(f) for f in hm["f"]], hm["floor"]))
+    lowest = [v for f, v in floor.items() if f < 40 and v is not None]
+    assert lowest and max(lowest) > -70.0
+    # and a real second harmonic is still read where the sweep can read it
+    L, hm = sweep(48000, distortion=(0.01, 0.0))
+    assert L["sweepThd1k"] is not None and -50.0 < L["sweepThd1k"] < -35.0
