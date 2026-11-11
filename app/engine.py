@@ -2267,7 +2267,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         elif meas == "imd":
             v = r.get("imd") if results.get("mode") == "Single" else r.get("worst")
         elif meas == "xtalk":
-            v = r.get("worst")
+            v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
         elif meas == "pop":
             v = abs(r["peakV"]) if r.get("peakV") is not None else None
         else:
