@@ -482,6 +482,13 @@ noise lets that step read; the gain across the legs and on both together) and pe
 rejection; null when nothing came through), `floorWorst`, and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
 floor}`, the nearest tone). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
 
+**Repeat**: `POST /api/v1/repeat {measurement}` starts a job of kind `repeat` that runs the measurement again and again;
+each pass replaces what `GET /api/v1/results/{measurement}` returns (with `runId` null while it repeats) and raises the
+job's `cycle`; settings changed between passes apply to the next. `POST /api/v1/jobs/{id}/cancel` ends it with state
+`done`, and the last pass is saved as a run (its record carries `repeat`, the number of passes). Not for `thd` and
+`noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend` and `pop` (they run for a set
+time).
+
 **Signal generator (`gen`)**: plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
 (`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise`;
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,

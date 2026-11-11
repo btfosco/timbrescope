@@ -56,7 +56,8 @@
     const sch = QA.S.schema && QA.S.schema.groups[page];
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
-    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.session.dut]);
+    const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.session.dut, pass]);
   };
   async function syncResults(page) {
     if (!QA.isMeas(page)) return;
@@ -210,6 +211,7 @@
     try {
       if (action === 'sequence') await QA.post('/api/v1/sequence', {});
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
+      else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
     } catch (e) {
       if (e.code === 'hookup_not_confirmed') { QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); } else QA.fail(e);
@@ -219,6 +221,7 @@
   QA.on('run', () => start(QA.ticked().length ? 'sequence' : canLive() ? 'live' : 'run'));
   QA.on('single', () => start('run'));
   QA.on('live', () => start('live'));
+  QA.on('repeat', () => start('repeat'));
   QA.on('stop', async () => {
     const st = QA.S.server;
     if (QA.jobActive(st.job)) await call(() => QA.post('/api/v1/jobs/' + st.job.id + '/cancel', {}));

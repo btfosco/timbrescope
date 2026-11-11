@@ -292,6 +292,10 @@ class Handler(BaseHTTPRequestHandler):
     def post_run(self):
         self._json(202, self.ctl.run(self._body().get("measurement", "")))
 
+    @route("POST", r"/api/v1/repeat", "Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle).")
+    def post_repeat(self):
+        self._json(202, self.ctl.repeat(self._body().get("measurement", "")))
+
     @route("POST", r"/api/v1/sequence", "Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job.")
     def post_sequence(self):
         self._json(202, self.ctl.run_sequence(self._body().get("measurements")))

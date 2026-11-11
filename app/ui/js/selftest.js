@@ -381,6 +381,19 @@
       await until('the crosstalk graph', () => QA.graph.model() && QA.graph.model().kind === 'xtalk');
       return r.results.summary;
     });
+    await step('repeat: the square wave again and again, Stop keeps the last pass', async () => {
+      await nav('wave');
+      const before = QA.S.server.session.runs;
+      const job0 = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('[data-act="repeat"]');
+      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== job0), 10000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      await until('three passes', () => QA.S.server.job && QA.S.server.job.id !== job0 && QA.S.server.job.kind === 'repeat' && QA.S.server.job.cycle >= 3, 60000);
+      await until('a pass on the graph', () => QA.graph.model() && QA.S.results.wave && QA.S.results.wave.runId === null);
+      await click('[data-act="stop"]');
+      await until('the last pass kept', () => QA.S.server.job.state === 'done' && QA.S.server.session.runs === before + 1 && QA.S.results.wave && QA.S.results.wave.runId, 30000);
+      return QA.S.server.job.cycle + ' passes, the last kept as ' + QA.S.results.wave.runId;
+    });
     await step('signal generator: a square wave for two seconds, then what came back', async () => {
       await nav('gen');
       await choose('select[data-set="gen.signal"]', 'Square');

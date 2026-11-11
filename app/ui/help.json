@@ -1738,6 +1738,14 @@
     "The level is the RMS of the sine with the same peak, whatever the signal: the ceiling at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, and a square about 3 dB higher (its band-limited edges overshoot, which costs a little more).",
     "Right against left sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature, 180 with Inverted for a pair in anti-phase); it is rounded to whole samples, exact when a cycle is a whole number of them. It applies to signals that have a fundamental."
    ]
+  },
+  "repeat": {
+   "title": "Repeat: a measurement run again and again",
+   "paras": [
+    "Repeat runs the measurement on show over and over, redrawing the graph and tiles each time, until you press Stop: a frequency response that follows a tone control as you turn it, a square wave you can trim a compensation capacitor against, intermodulation while a bias pot moves. Change a setting between passes and the next pass uses it.",
+    "Nothing is saved while it repeats; when you stop, the last pass is kept as a run in the film strip. Level & distortion and Noise & hum have Live for the same purpose, which streams without a break; Repeat is for the measurements that play a signal of their own each time.",
+    "The measurements that wait for you between passes (Output impedance, Common-mode rejection) and the ones that run for a set time don’t repeat."
+   ]
   }
  },
  "guides": {

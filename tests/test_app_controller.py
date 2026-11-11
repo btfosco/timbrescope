@@ -702,3 +702,29 @@ def test_a_stored_calibration_and_a_correction_curve(ctl, tmp_path):
     assert sum("is on but" in c["text"] for c in ctl.results("fr")["results"]["checks"]) == 2
     with pytest.raises(ApiError):
         ctl.set_fr_curve("bad", [[1000, 0]])
+
+
+def test_repeat_runs_again_and_again_and_keeps_the_last_pass(ctl):
+    confirm(ctl)
+    for m in ("thd", "zout", "trend"):
+        with pytest.raises(ApiError):
+            ctl.repeat(m)
+    ctl.patch_settings({"wave": {"fft": 16384}})
+    job = ctl.repeat("wave")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and ctl.job_info(job["id"])["cycle"] < 3:
+        time.sleep(0.01)
+    j = ctl.job_info(job["id"])
+    assert j["kind"] == "repeat" and j["cycle"] >= 3 and j["state"] == "running"
+    r = ctl.results("wave")
+    assert r["runId"] is None and r["results"]["meas"] == "wave" and len(ctl.runs()) == 0      # on show, not saved yet
+    ctl.patch_settings({"wave": {"freq": 500.0}})                                              # the next pass uses it
+    seen = j["cycle"]
+    while time.monotonic() < deadline and ctl.job_info(job["id"])["cycle"] < seen + 2:
+        time.sleep(0.01)
+    ctl.cancel_job(job["id"])
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "done" and len(j["runIds"]) == 1 and len(ctl.runs()) == 1 and not ctl.status()["armed"]
+    r = ctl.results("wave")
+    assert r["runId"] == j["runIds"][0] and r["results"]["freq"] == pytest.approx(500.0, rel=0.01)
+    assert ctl.run_record(j["runIds"][0])["repeat"] == j["cycle"]

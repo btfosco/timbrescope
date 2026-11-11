@@ -74,9 +74,10 @@ class Job:
         self.results: List[dict] = []
         self.error: Optional[str] = None
         self.thread: Optional[threading.Thread] = None
+        self.cycle = 0                                 # a repeat job: passes finished so far
 
     def public(self) -> dict:
-        return {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state,
+        return {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
                 "created": self.created, "finished": self.finished, "progress": dict(self.step),
                 "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
 
@@ -893,6 +894,90 @@ class Controller:
     def run(self, meas: str) -> dict:
         return self._start_job("run", [meas])
 
+    REPEATABLE = tuple(m for m in ST.MEASUREMENTS if m not in ("thd", "noise", "zout", "cmrr", "trend", "pop"))
+
+    def repeat(self, meas: str) -> dict:
+        """Run one measurement again and again until the job is cancelled (which ends it "done"): each pass replaces the
+        results on show; the last is saved as a run."""
+        if meas not in self.REPEATABLE:
+            why = ("has Live for that" if meas in ("thd", "noise") else "waits for the person at the bench between passes" if meas in ("zout", "cmrr")
+                   else "runs for a set time" if meas in ("trend", "pop") else "isn't a measurement")
+            raise ApiError(400, "not_repeatable", f"{ST.TITLES.get(meas, meas)} {why}: Repeat is for " + ", ".join(self.REPEATABLE) + ".")
+        return self._start_job("repeat", [meas])
+
+    def _repeat_main(self, job: Job) -> None:
+        qa, m = self.qa, job.measurements[0]
+        last = None
+        try:
+            while not job.cancel.is_set():
+                with self.lock:
+                    snap = copy.deepcopy(self.settings)
+                    job.step = {"measurement": m, "index": 0, "of": 1, "k": 0, "n": 1, "message": f"Pass {job.cycle + 1}"}
+                    self._bump()
+
+                def progress(k, n, msg):
+                    with self.lock:
+                        job.step = {"measurement": m, "index": 0, "of": 1, "k": int(k), "n": int(n), "message": f"Pass {job.cycle + 1}: {msg}"}
+                        self._bump()
+                if qa.clock_settling() > 0:
+                    qa.wait_for_clock(lambda left: progress(0, 1, f"waiting {left:.0f} s for the analyzer's clock to settle"), cancelled=job.cancel.is_set)
+                    if job.cancel.is_set():
+                        break
+                w = ST.wiring(snap["path"])
+                qa.input_wiring = w["in"]
+                qa.ext_db = E.ext_db(snap)
+                with self.lock:                          # a setting changed between passes may need what a first run needs
+                    if E.needs_tone(m, snap) and (self.hookup is None or self.hookup["key"] != self._hookup_key()):
+                        raise E.MeasureError("The hookup changed or was withdrawn: confirm it and start Repeat again.")
+                if E.needs_tone(m, snap):
+                    if E.peak_level(m, snap) > ST.CEILING_DBV:
+                        raise E.MeasureError(f"Above the {ST.CEILING_DBV:+.1f} dBV ceiling at the device.")
+                    qa.arm(ST.CEILING_DBV, output=w["out"])
+                try:
+                    raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress))
+                except E.Cancelled:
+                    break
+                finally:
+                    qa.disarm()
+                raw.meta["analyzer"] = self.analyzer_record(qa)
+                results = E.ANALYSE[m](raw, snap)
+                with self.lock:
+                    job.cycle += 1
+                    last = (snap, raw, results)
+                    self.current[m], self._results[m] = None, results       # on show, not yet a run
+                    self._bump()
+                if raw.meta.get("cancelled"):
+                    break
+            with self.lock:
+                if last is not None:                     # the last pass is kept
+                    snap, raw, results = last
+                    verdict = E.verdict(m, results, snap["limits"])
+                    info = self.session.add_run(m, snap, raw, results, verdict, {"analyzer": raw.meta["analyzer"], "repeat": job.cycle})
+                    self.current[m] = info["id"]
+                    self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
+                    job.run_ids.append(info["id"])
+                    job.results.append({"measurement": m, "runId": info["id"], "summary": results.get("summary"), "verdict": verdict,
+                                        "checks": results.get("checks", [])})
+                    self._log("run", f"{ST.TITLES[m]}, the last of {job.cycle} passes: {results.get('summary', '')}", run=info["id"],
+                              verdict=None if verdict is None else verdict["pass"])
+                job.state = "done"
+        except Exception as e:
+            with self.lock:
+                job.state, job.error = "failed", str(e) or type(e).__name__
+                self.error = f"{ST.TITLES.get(m, 'The measurement')} failed: {job.error}"
+                if isinstance(e, Unplugged):
+                    self._lost(qa)
+                self._log("error", self.error, job=job.id, trace=traceback.format_exc(limit=6))
+            try:
+                qa.disarm()
+            except Exception:
+                pass
+        finally:
+            with self.lock:
+                job.finished = _now()
+                job.done.set()
+                self._bump()
+
     def run_sequence(self, measurements: Optional[List[str]] = None) -> dict:
         with self.lock:
             ms = measurements or [m for m in ST.SEQUENCED if self.settings["sequence"].get(m)]
@@ -927,8 +1012,8 @@ class Controller:
             job.hookup_key = self._hookup_key() if self.hookup is not None else None
             self.job, self.jobs[job.id] = job, job
             self.error = None
-            self._log("job", f"{'Sequence' if kind == 'sequence' else 'Run'} started: " + ", ".join(ST.TITLES[m] for m in ms), job=job.id)
-            job.thread = threading.Thread(target=self._job_main, args=(job,), name="qa403-app-job", daemon=True)
+            self._log("job", f"{'Sequence' if kind == 'sequence' else 'Repeat' if kind == 'repeat' else 'Run'} started: " + ", ".join(ST.TITLES[m] for m in ms), job=job.id)
+            job.thread = threading.Thread(target=self._repeat_main if kind == "repeat" else self._job_main, args=(job,), name="qa403-app-job", daemon=True)
             job.thread.start()
             self._bump()
             return job.public()

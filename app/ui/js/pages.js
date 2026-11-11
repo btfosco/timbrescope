@@ -112,6 +112,7 @@
         if (canLive) extra.push(`<button type="button" class="tool" data-act="live" ${dis} title="Run ${esc(QA.titles[page])} continuously, whatever is ticked">Live</button>`);
         extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="Run only ${esc(QA.titles[page])}, once, whatever is ticked">Only this</button>`);
       } else if (canLive) extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
+      if (QA.REPEAT(page)) extra.push(`<button type="button" class="tool" data-act="repeat" ${dis} title="Run ${esc(QA.titles[page])} again and again until Stop; the last pass is kept">Repeat</button>`);
     }
     const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>QA403</b><small>Audio analyzer</small></div></div>`;
     const projChip = proj ? `<button type="button" class="chip" data-act="nav" data-page="session" title="The open project: ${esc(proj.path)}">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`

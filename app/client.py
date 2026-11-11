@@ -119,6 +119,10 @@ class Client:
         job = self.request("POST", "/api/v1/run", {"measurement": measurement})
         return self.wait(job["id"], timeout) if wait else job
 
+    def repeat(self, measurement: str):
+        """Run a measurement again and again; cancel(job["id"]) stops it and keeps the last pass as a run."""
+        return self.request("POST", "/api/v1/repeat", {"measurement": measurement})
+
     def sequence(self, measurements: Optional[List[str]] = None, wait: bool = False, timeout: float = 1800):
         job = self.request("POST", "/api/v1/sequence", {"measurements": measurements} if measurements else {})
         return self.wait(job["id"], timeout) if wait else job
