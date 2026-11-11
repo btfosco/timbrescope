@@ -432,11 +432,11 @@ class Handler(BaseHTTPRequestHandler):
     def get_projects(self):
         self._json(200, self.ctl.projects())
 
-    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in}.")
+    @route("POST", r"/api/v1/projects", "Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}.")
     def post_projects(self):
         b = self._body()
         self._json(200, {"project": self.ctl.new_project(b.get("name", ""), b.get("fields"), b.get("location"),
-                                                         b.get("folder"))})
+                                                         b.get("folder"), b.get("template"))})
 
     @route("POST", r"/api/v1/projects/open", "Open a project: {path}.")
     def post_project_open(self):
@@ -464,11 +464,56 @@ class Handler(BaseHTTPRequestHandler):
     def patch_prefs(self):
         self._json(200, self.ctl.set_prefs(self._body()))
 
-    @route("POST", r"/api/v1/dialog", "Ask the person at the window to choose a folder: {start?} -> {path} (null if cancelled). Window only.")
+    @route("POST", r"/api/v1/dialog", "Ask the person at the window to choose: {start?, kind?: folder|open|save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only.")
     def post_dialog(self):
         if self.app.dialog is None:
             raise ApiError(409, "no_window", "There is no window to show a dialog in (the app is headless): give the path.")
-        self._json(200, {"path": self.app.dialog(str(self._body().get("start") or ""))})
+        b = self._body()
+        kind = str(b.get("kind") or "folder")
+        if kind not in ("folder", "open", "save"):
+            raise ApiError(400, "bad_request", "kind is folder, open or save")
+        start = str(b.get("start") or "")
+        path = self.app.dialog(start) if kind == "folder" else self.app.dialog(start, kind, b.get("types"), b.get("name"))
+        self._json(200, {"path": path})
+
+    @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes.")
+    def get_setup(self):
+        self._json(200, self.ctl.setup())
+
+    @route("POST", r"/api/v1/setup", "Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}.")
+    def post_setup(self):
+        b = self._body()
+        if b.get("path"):
+            self._json(200, self.ctl.import_setup(b["path"]))
+        elif b.get("template"):
+            self._json(200, self.ctl.apply_template(str(b["template"])))
+        else:
+            self._json(200, self.ctl.apply_setup(b.get("setup")))
+
+    @route("POST", r"/api/v1/setup/export", "Write the open project's setup to a file: {path}.")
+    def post_setup_export(self):
+        self._json(200, self.ctl.export_setup(str(self._body().get("path", ""))))
+
+    @route("GET", r"/api/v1/templates", "The saved templates: [{name, from, made}].")
+    def get_templates(self):
+        self._json(200, {"templates": self.ctl.templates()})
+
+    @route("POST", r"/api/v1/templates", "Save the open project's setup as a template: {name}.")
+    def post_templates(self):
+        self._json(200, self.ctl.save_template(self._body().get("name", "")))
+
+    @route("DELETE", r"/api/v1/templates/(.+)", "Delete a template by name.")
+    def delete_templates(self, name):
+        self._json(200, self.ctl.delete_template(urllib.parse.unquote(name)))
+
+    @route("POST", r"/api/v1/project/export", "Write the open project, runs and all, to a zip: {path}.")
+    def post_project_export(self):
+        self._json(200, self.ctl.export_project(str(self._body().get("path", ""))))
+
+    @route("POST", r"/api/v1/projects/import", "Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}.")
+    def post_projects_import(self):
+        b = self._body()
+        self._json(200, {"project": self.ctl.import_project(str(b.get("path", "")), b.get("folder"))})
 
     @route("GET", r"/api/v1/log", "The open project's event log (the app's own on the welcome screen): ?after=N.")
     def get_log(self):

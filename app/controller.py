@@ -13,6 +13,7 @@ from __future__ import annotations
 import collections
 import copy
 import datetime as _dt
+import json
 import math
 import threading
 import time
@@ -1280,8 +1281,115 @@ class Controller:
         return {"folder": str(self.store.root), "projects": self.store.list_projects(), "recent": self.store.recent(),
                 "prefs": self.store.prefs()}
 
+    # -- setups: every setting but the device's identity, to export, import and keep as templates ----------------------
+    SETUP_SKIP = {("session", "name"), ("session", "serial"), ("session", "operator"), ("session", "notes"), ("analyzer", "demo")}
+
+    def setup(self) -> dict:
+        with self.lock:
+            return {"format": "qa403-setup", "version": 1, "app": APP_VERSION, "made": _now(),
+                    "from": self.settings["session"].get("name", ""),
+                    "settings": {g: {k: copy.deepcopy(v) for k, v in grp.items() if (g, k) not in self.SETUP_SKIP}
+                                 for g, grp in self.settings.items() if g in ST.SCHEMA}}
+
+    def apply_setup(self, setup) -> dict:
+        """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied."""
+        if not isinstance(setup, dict) or setup.get("format") != "qa403-setup":
+            raise ApiError(400, "not_a_setup", "That isn't a QA403 setup (format qa403-setup).")
+        with self.lock:
+            new, applied, ignored = copy.deepcopy(self.settings), 0, []
+            for g, grp in (setup.get("settings") or {}).items():
+                if g not in ST.SCHEMA or not isinstance(grp, dict):
+                    ignored.append(str(g))
+                    continue
+                for k, v in grp.items():
+                    if (g, k) in self.SETUP_SKIP:
+                        continue
+                    if k not in ST.SCHEMA[g]:
+                        ignored.append(f"{g}.{k}")
+                        continue
+                    try:
+                        new = ST.validate_patch(new, {g: {k: v}})
+                        applied += 1
+                    except ST.SettingsError as e:
+                        ignored.append(f"{g}.{k}: {e}")
+            patch = {g: {k: new[g][k] for k in new[g] if new[g][k] != self.settings[g].get(k)} for g in new}
+            patch = {g: kv for g, kv in patch.items() if kv}
+            if patch:
+                self.patch_settings(patch)
+            self._log("project", f"Setup applied from {setup.get('from') or 'a file'}: {applied} settings"
+                                 + (f", {len(ignored)} left out" if ignored else ""))
+            return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
+
+    def export_setup(self, path: str) -> dict:
+        p = Path(str(path)).expanduser()
+        if not p.name.endswith(".json"):
+            p = p.with_name(p.name + ".qa403setup.json")
+        data = self.setup()
+        try:
+            p.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        except OSError as e:
+            raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
+        return {"path": str(p)}
+
+    def import_setup(self, path: str) -> dict:
+        p = Path(str(path)).expanduser()
+        try:
+            if p.stat().st_size > 2_000_000:
+                raise ApiError(400, "too_big", "That file is too big to be a setup.")
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise ApiError(400, "bad_file", f"Couldn't read a setup from {p}: {e}")
+        return self.apply_setup(data)
+
+    def apply_template(self, name: str) -> dict:
+        t = self.store.templates().get(name)
+        if t is None:
+            raise ApiError(404, "no_template", f"No template {name!r}.")
+        return self.apply_setup(t)
+
+    def templates(self) -> List[dict]:
+        return [{"name": n, "from": t.get("from"), "made": t.get("made")} for n, t in sorted(self.store.templates().items())]
+
+    def save_template(self, name: str) -> dict:
+        name = str(name or "").strip()[:80]
+        if not name:
+            raise ApiError(400, "bad_request", "A template needs a name.")
+        with self.lock:
+            self._need_project("save a template")
+            self.store.save_template(name, self.setup())
+            self._log("project", f"Saved as the template {name!r}")
+            self._bump()
+        return {"templates": self.templates()}
+
+    def delete_template(self, name: str) -> dict:
+        try:
+            self.store.delete_template(name)
+        except KeyError:
+            raise ApiError(404, "no_template", f"No template {name!r}.")
+        with self.lock:
+            self._bump()
+        return {"templates": self.templates()}
+
+    def export_project(self, path: str) -> dict:
+        with self.lock:
+            sess = self._need_project("export the project")
+        try:
+            dest = self.store.export_project(sess, Path(str(path)).expanduser())
+        except OSError as e:
+            raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
+        with self.lock:
+            self._log("project", f"Exported to {dest}")
+        return {"path": str(dest), "bytes": dest.stat().st_size}
+
+    def import_project(self, path: str, folder: Optional[str] = None) -> dict:
+        try:
+            dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
+        except (OSError, ValueError) as e:
+            raise ApiError(400, "bad_archive", f"Couldn't import {path}: {e}")
+        return self.open_project(str(dest))
+
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
-                    folder: Optional[str] = None) -> dict:
+                    folder: Optional[str] = None, template: Optional[str] = None) -> dict:
         with self.lock:
             name = (name or "").strip()
             if not name:
@@ -1289,6 +1397,11 @@ class Controller:
             if folder and not location:
                 location = str(Path(folder).expanduser() / project_folder_name(name))
             self._need_idle_analyzer("start a new project")
+            tpl = None
+            if template:                               # checked first: a project isn't made from a template that isn't there
+                tpl = self.store.templates().get(template)
+                if tpl is None:
+                    raise ApiError(404, "no_template", f"No template {template!r}.")
             patch = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name)}
             try:
                 settings = ST.validate_patch(self.settings, patch)
@@ -1302,6 +1415,8 @@ class Controller:
                 raise ApiError(400, "bad_location", f"Couldn't make the project there: {e}")
             self.settings = settings
             self._switch(sess, keep_settings=True)
+            if tpl is not None:
+                self.apply_setup(tpl)
             return self.project_info()
 
     def open_project(self, path: str) -> dict:
@@ -1395,6 +1510,7 @@ class Controller:
                     "view": dict(self.view), "job": self.job.public() if self.job else None,
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
+                    "templates": self.templates(),
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]
                     if self.session else [],

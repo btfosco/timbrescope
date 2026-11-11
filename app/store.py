@@ -246,7 +246,7 @@ class Store:
         self.root = Path(root) if root else DEFAULT_ROOT
         self.root.mkdir(parents=True, exist_ok=True)
         self.config_dir = Path(config_dir) if config_dir else None     # None: recent list and preferences in memory
-        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS)}
+        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}}
 
     # -- projects -----------------------------------------------------------------------------------------------------
     def default_location(self, name: str) -> Path:
@@ -356,6 +356,63 @@ class Store:
             return
         self.config_dir.mkdir(parents=True, exist_ok=True)
         _dump(self.config_dir / f"{key}.json", value)
+
+    # -- templates: named setups to start a project from ---------------------------------------------------------------
+    def templates(self) -> Dict[str, dict]:
+        t = self._read("templates")
+        return t if isinstance(t, dict) else {}
+
+    def save_template(self, name: str, setup: dict) -> None:
+        t = self.templates()
+        t[name] = setup
+        self._write("templates", t)
+
+    def delete_template(self, name: str) -> None:
+        t = self.templates()
+        if name not in t:
+            raise KeyError(name)
+        del t[name]
+        self._write("templates", t)
+
+    # -- a whole project as one file -------------------------------------------------------------------------------------
+    def export_project(self, sess: "Session", dest: Path) -> Path:
+        """The project's folder, runs, trash and reports, as a zip whose one top folder is the project's."""
+        import zipfile
+        dest = Path(dest)
+        if dest.suffix.lower() != ".zip":
+            dest = dest.with_name(dest.name + ".zip")
+        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in sorted(sess.path.rglob("*")):
+                if p.is_file():
+                    z.write(p, Path(sess.path.name) / p.relative_to(sess.path))
+        return dest
+
+    def import_project(self, src: Path, folder: Optional[Path] = None) -> Path:
+        """A project zip unpacked into the projects folder (or `folder`), under a name of its own if that one is taken."""
+        import zipfile
+        src = Path(src)
+        with zipfile.ZipFile(src) as z:
+            names = [n for n in z.namelist() if n and not n.endswith("/")]
+            tops = {n.split("/")[0] for n in names}
+            if len(tops) != 1 or not any(n.split("/", 1)[-1] in (PROJECT_FILE, LEGACY_FILE) for n in names):
+                raise ValueError("not a project archive: it should hold one project folder (Name.qa403) with its project file")
+            for n in names:                            # nothing may land outside the folder it unpacks into
+                if n.startswith("/") or ".." in Path(n).parts:
+                    raise ValueError(f"the archive holds an unsafe path: {n}")
+            top = tops.pop()
+            base = Path(folder) if folder else self.root
+            dest = base / top
+            k = 2
+            while dest.exists():
+                dest = base / f"{Path(top).stem} ({k}){Path(top).suffix}"
+                k += 1
+            dest.mkdir(parents=True)
+            for n in names:
+                out = dest / Path(n).relative_to(top)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(n) as fi, open(out, "wb") as fo:
+                    shutil.copyfileobj(fi, fo)
+        return dest
 
     def recent(self) -> List[dict]:
         """The projects opened most recently, up to ten, each saying whether it is still where it was."""

@@ -148,6 +148,30 @@ class Client:
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
+    def setup(self):
+        return self.request("GET", "/api/v1/setup")
+
+    def apply_setup(self, setup=None, path=None):
+        return self.request("POST", "/api/v1/setup", {"path": path} if path else {"setup": setup})
+
+    def export_setup(self, path: str):
+        return self.request("POST", "/api/v1/setup/export", {"path": path})
+
+    def templates(self):
+        return self.request("GET", "/api/v1/templates")
+
+    def save_template(self, name: str):
+        return self.request("POST", "/api/v1/templates", {"name": name})
+
+    def delete_template(self, name: str):
+        return self.request("DELETE", "/api/v1/templates/" + urllib.parse.quote(name, safe=""))
+
+    def export_project(self, path: str):
+        return self.request("POST", "/api/v1/project/export", {"path": path}, timeout=300)
+
+    def import_project(self, path: str, folder=None):
+        return self.request("POST", "/api/v1/projects/import", {"path": path, "folder": folder} if folder else {"path": path}, timeout=300)
+
     def set_note(self, run_id: str, note: str):
         return self.request("PUT", f"/api/v1/runs/{run_id}/note", {"note": note})
 

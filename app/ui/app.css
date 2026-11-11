@@ -263,4 +263,5 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .fnote-edit { padding: 0 10px 8px; }
 .fnote-edit textarea { width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel-2); padding: 6px 8px; }
 .fcard.trashed { opacity: .8; border-style: dashed; }
+.trow2 { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 12.5px; }
 

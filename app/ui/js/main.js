@@ -244,6 +244,45 @@
     if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
   QA.on('reveal', (t) => call(() => QA.post('/api/v1/reveal', { path: t.dataset.path })));
+  // Setups, templates and project archives
+  const setupResult = (r) => QA.toast('Applied ' + r.changed + ' change' + (r.changed === 1 ? '' : 's') + (r.ignored.length ? '; left out ' + r.ignored.length + ': ' + r.ignored.slice(0, 3).join(', ') + (r.ignored.length > 3 ? '…' : '') : '') + '.', 10000);
+  const dialog = (kind, types, name) => call(() => QA.post('/api/v1/dialog', { kind, types, name, start: QA.S.server.app.dataDir }));
+  QA.on('template-save', async () => {
+    const el = $('tName'), name = (el ? el.value : QA.S.ui.tName || '').trim();
+    if (!name) { QA.toast('Give the template a name first.'); return; }
+    const r = await call(() => QA.post('/api/v1/templates', { name }));
+    if (r) QA.toast('Saved the template ' + name + ': New project, on the welcome screen, can start from it.');
+  });
+  QA.on('template-delete', (t) => call(() => QA.del('/api/v1/templates/' + encodeURIComponent(t.dataset.name))));
+  QA.on('template-apply', async (t) => {
+    const r = await call(() => QA.post('/api/v1/setup', { template: t.dataset.name }));
+    if (r) setupResult(r);
+  });
+  QA.on('setup-export', async () => {
+    const d = await dialog('save', ['QA403 setups (*.json)'], ((QA.S.server.settings.session.device || QA.S.server.project.name || 'setup') + '.qa403setup.json').replace(/[\/:]/g, '-'));
+    if (!d || !d.path) return;
+    const r = await call(() => QA.post('/api/v1/setup/export', { path: d.path }));
+    if (r) QA.toast('Saved ' + r.path.split('/').pop(), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+  });
+  QA.on('setup-import', async () => {
+    const d = await dialog('open', ['QA403 setups (*.json)']);
+    if (!d || !d.path) return;
+    const r = await call(() => QA.post('/api/v1/setup', { path: d.path }));
+    if (r) setupResult(r);
+  });
+  QA.on('project-export', async () => {
+    const d = await dialog('save', ['Zip archives (*.zip)'], QA.S.server.project.name.replace(/[\/:]/g, '-') + '.zip');
+    if (!d || !d.path) return;
+    QA.toast('Exporting…', 60000);
+    const r = await call(() => QA.post('/api/v1/project/export', { path: d.path }));
+    if (r) QA.toast('Saved ' + r.path.split('/').pop() + ' (' + (r.bytes / 1e6).toFixed(1) + ' MB)', 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+  });
+  QA.on('project-import', async () => {
+    const d = await dialog('open', ['Zip archives (*.zip)']);
+    if (!d || !d.path) return;
+    const r = await call(() => QA.post('/api/v1/projects/import', { path: d.path }));
+    if (r) QA.toast('Imported and opened ' + r.project.name + '.');
+  });
   // The report builder: the last choices are kept for next time (in this window)
   QA.on('report-open', () => {
     const prev = QA.S.ui.report || {};
@@ -317,6 +356,7 @@
     if (!name) { QA.toast('Give the project a name first.'); if ($('wName')) $('wName').focus(); return; }
     const body = { name };
     if (QA.S.ui.wFolder) body.folder = QA.S.ui.wFolder;
+    if (QA.S.ui.wTemplate) body.template = QA.S.ui.wTemplate;
     const r = await call(() => QA.post('/api/v1/projects', body));
     if (r) { QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.toast('Made ' + r.project.name + '.'); }
   });
@@ -382,6 +422,7 @@
     const t = e.target;
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }
     if (t.dataset && t.dataset.rsTitle && QA.S.ui.report) { QA.S.ui.report.title = t.value; return; }
+    if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; QA.render(); return; }
     if (!t.dataset || !t.dataset.set) return;
     const [g, k] = t.dataset.set.split('.');
     QA.set(g, k, t.type === 'checkbox' ? t.checked : t.value);

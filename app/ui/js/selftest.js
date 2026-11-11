@@ -494,6 +494,19 @@
       return done.length + ' views';
     });
     await projectRoundTrip();
+    await step('a template: save it, apply it, delete it', async () => {
+      await nav('session');
+      await type('#tName', 'Self-test design');
+      QA.S.ui.tName = 'Self-test design';
+      await click('[data-act="template-save"]');
+      await until('the template listed', () => (QA.S.server.templates || []).some((t) => t.name === 'Self-test design') && $('[data-act="template-apply"][data-name="Self-test design"]'));
+      QA.S.ui.toast = null;
+      await click('[data-act="template-apply"][data-name="Self-test design"]');
+      await until('applied', () => QA.S.ui.toast && /^Applied/.test(QA.S.ui.toast.text));
+      await click('[data-act="template-delete"][data-name="Self-test design"]');
+      await until('the template gone', () => !(QA.S.server.templates || []).some((t) => t.name === 'Self-test design'));
+      return 'saved, applied (' + QA.S.ui.toast.text + '), deleted';
+    });
     await step('a note on a run, delete it, Undo, delete, restore from the trash, empty it', async () => {
       const n = QA.S.server.session.runs;
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';

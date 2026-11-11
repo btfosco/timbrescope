@@ -458,6 +458,18 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/runs/{id}/open`: put it on show (its page opens in the window). `DELETE /api/v1/runs/{id}` moves it
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
+- Setups: `GET /api/v1/setup` is the open project's setup, `{format: "qa403-setup", version, app, made, from,
+  settings}`: every setting but the unit's identity (`session.name`, `serial`, `operator`, `notes`; `analyzer.demo`).
+  `POST /api/v1/setup` applies one, `{setup}`, `{path}` (a `.qa403setup.json` file) or `{template}`, each setting
+  checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. `POST /api/v1/setup/export {path}`
+  writes the file. Templates (kept in the app's settings folder): `GET /api/v1/templates`, `POST /api/v1/templates
+  {name}` (from the open project), `DELETE /api/v1/templates/{name}`, and `POST /api/v1/projects` takes `template`
+  (checked before the project is made); `state.templates` lists them.
+- `POST /api/v1/project/export {path}` → `{path, bytes}`: the open project, runs, trash and reports, as a zip whose one
+  top folder is the project's. `POST /api/v1/projects/import {path, folder?}` unpacks one into the projects folder (a
+  name of its own if taken; paths that would land outside are refused) and opens it.
+- `POST /api/v1/dialog` `{kind: folder|open|save, types?, name?, start?}`: a native dialog in the window (a folder, a
+  file to open, where to save one).
 - `PUT /api/v1/runs/{id}/note` `{note}`: a run's note (free text, 2000 characters; empty removes it), in its record,
   the runs list, the report and its CSV.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.

@@ -133,10 +133,18 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
     if smoke:
         _keep_running_hidden(window)
 
-    def choose_folder(start: str):
+    def choose_folder(start: str, kind: str = "folder", types=None, name=None):
+        """A native dialog: choose a folder, a file to open, or where to save one (with a name to suggest)."""
         import webview as wv
-        kind = wv.FileDialog.FOLDER if hasattr(wv, "FileDialog") else wv.FOLDER_DIALOG
-        r = window.create_file_dialog(kind, directory=start or str(Path.home() / "Documents"))
+        fd = getattr(wv, "FileDialog", None)
+        k = {"folder": fd.FOLDER if fd else wv.FOLDER_DIALOG, "open": fd.OPEN if fd else wv.OPEN_DIALOG,
+             "save": fd.SAVE if fd else wv.SAVE_DIALOG}[kind]
+        kw = {"directory": start or str(Path.home() / "Documents")}
+        if types:
+            kw["file_types"] = tuple(types)
+        if kind == "save" and name:
+            kw["save_filename"] = name
+        r = window.create_file_dialog(k, **kw)
         return (r[0] if isinstance(r, (list, tuple)) else r) if r else None
 
     srv.dialog = choose_folder

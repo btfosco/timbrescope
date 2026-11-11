@@ -1395,6 +1395,14 @@
     "Report… (beside Limits, and on the sequence) makes a PDF of the project’s runs in its reports folder. Choose the runs: those on show, the latest of each measurement, every run in the project, or the ones you tick. Choose what goes in: a cover with the session, the device and the analyzer; a summary of the runs with their verdicts; then a page per run with its graph, readings, checks, settings and notes (readings that don’t fit carry on over a page); and, if you like, the project’s log at the end.",
     "Black and white draws every trace in black or grey, the right channel dashed, for a printer or a photocopier. A CSV per run can come with it, or alone. The dialog keeps your choices for next time."
    ]
+  },
+  "project_setup": {
+   "title": "Setups, templates and sharing",
+   "paras": [
+    "A setup is every setting in the project, with the device’s design (what it is, its model, its valves, its load) but not this unit’s identity (its name, serial, operator and notes). Save it as a template, and New project on the welcome screen can start from it: the next unit of the same amplifier begins with the same levels, ranges, sweeps and limits.",
+    "Export setup writes it as a .qa403setup.json file, to keep or to send; Import setup applies one to this project. Settings that don’t fit this version of the app are left out and listed rather than guessed.",
+    "Export the project writes the whole project, runs, trash and reports, as one .zip. Import a project, on the welcome screen, unpacks one into the projects folder (under a name of its own if that one is taken) and opens it."
+   ]
   }
  },
  "guides": {

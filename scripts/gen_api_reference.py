@@ -17,7 +17,7 @@ from app.server import ROUTES  # noqa: E402
 
 OUT = ROOT / "docs" / "api-reference.md"
 PARAMS = [(r"(thd|fr|noise|tvf|tvl|xtalk|zout|wave|imd|imp)", "{measurement}"), (r"(r[0-9]+)", "{runId}"), (r"([A-Za-z0-9]+)", "{jobId}"),
-          (r"([A-Za-z0-9_.\-]+)", "{sessionId}")]
+          (r"([A-Za-z0-9_.\-]+)", "{sessionId}"), (r"(.+)", "{name}")]
 
 
 def path_of(pattern: str) -> str:

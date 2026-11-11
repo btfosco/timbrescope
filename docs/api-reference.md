@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 63 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 71 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -56,14 +56,22 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
 | GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |
-| POST | `/api/v1/projects` | Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in}. |
+| POST | `/api/v1/projects` | Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}. |
 | POST | `/api/v1/projects/open` | Open a project: {path}. |
 | POST | `/api/v1/project/save-as` | Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}. |
 | POST | `/api/v1/project/close` | Close the open project (back to the welcome screen). |
 | DELETE | `/api/v1/project` | Delete the open project's folder and everything in it: {confirm: its name}. |
 | DELETE | `/api/v1/projects/recent` | Take a project off the recent list (nothing on disk is touched): {path}. |
 | PATCH | `/api/v1/prefs` | App preferences: {openLastAtStart?: bool}. |
-| POST | `/api/v1/dialog` | Ask the person at the window to choose a folder: {start?} -> {path} (null if cancelled). Window only. |
+| POST | `/api/v1/dialog` | Ask the person at the window to choose: {start?, kind?: folder/open/save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
+| GET | `/api/v1/setup` | The open project's setup: every setting but the device's name, serial, operator and notes. |
+| POST | `/api/v1/setup` | Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}. |
+| POST | `/api/v1/setup/export` | Write the open project's setup to a file: {path}. |
+| GET | `/api/v1/templates` | The saved templates: [{name, from, made}]. |
+| POST | `/api/v1/templates` | Save the open project's setup as a template: {name}. |
+| DELETE | `/api/v1/templates/{name}` | Delete a template by name. |
+| POST | `/api/v1/project/export` | Write the open project, runs and all, to a zip: {path}. |
+| POST | `/api/v1/projects/import` | Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}. |
 | GET | `/api/v1/log` | The open project's event log (the app's own on the welcome screen): ?after=N. |
 | POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all, sections?: {cover, summary, graph, readings, checks, settings, notes, log}, theme?: light/bw, title?}. |
 | GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the data directory). |

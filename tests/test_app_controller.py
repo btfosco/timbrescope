@@ -403,3 +403,45 @@ def test_notes_and_the_trash(ctl, tmp_path):
     with pytest.raises(ApiError):
         ctl.set_note("r9999", "x")
 
+
+def test_setups_templates_and_project_archives(ctl, tmp_path):
+    import json
+    import zipfile
+    ctl.patch_settings({"session": {"dut": "device", "device": "EL84 amp", "serial": "SN-7", "load": 8.0, "operator": "Brian"},
+                        "thd": {"freq": 440.0, "fft": 65536}, "noise": {"avg": 16}})
+    setup = ctl.setup()
+    assert setup["format"] == "qa403-setup" and setup["settings"]["thd"]["freq"] == 440.0
+    assert "serial" not in setup["settings"]["session"] and "name" not in setup["settings"]["session"]   # not the unit's identity
+    p = ctl.export_setup(str(tmp_path / "el84"))["path"]
+    assert p.endswith(".qa403setup.json") and json.loads(open(p).read())["settings"]["session"]["load"] == 8.0
+    # a template, then a new project from it: the design carries over, the identity doesn't
+    assert [t["name"] for t in ctl.save_template("EL84 amp")["templates"]] == ["EL84 amp"]
+    ctl.new_project("EL84 amp, unit 2", template="EL84 amp")
+    s2 = ctl.get_settings()
+    assert s2["thd"]["freq"] == 440.0 and s2["session"]["device"] == "EL84 amp" and s2["session"]["load"] == 8.0
+    assert s2["session"]["name"] == "EL84 amp, unit 2" and s2["session"]["serial"] != "SN-7"
+    with pytest.raises(ApiError):
+        ctl.new_project("unit 3", template="no such")
+    # importing a file: what fits is applied, what doesn't is listed
+    bad = dict(setup, settings=dict(setup["settings"], thd=dict(setup["settings"]["thd"], fft=12345, freq=1000.0), nonsense={"x": 1}))
+    (tmp_path / "bad.json").write_text(json.dumps(bad))
+    r = ctl.import_setup(str(tmp_path / "bad.json"))
+    assert ctl.get_settings()["thd"]["freq"] == 1000.0 and any(i.startswith("thd.fft") for i in r["ignored"]) and "nonsense" in r["ignored"]
+    with pytest.raises(ApiError):
+        ctl.apply_setup({"settings": {}})
+    assert ctl.delete_template("EL84 amp")["templates"] == []
+    # a whole project as a zip, and back under a name of its own
+    confirm(ctl)
+    finish(ctl, ctl.run("thd"))
+    z = ctl.export_project(str(tmp_path / "unit2"))["path"]
+    assert z.endswith(".zip") and zipfile.ZipFile(z).namelist()[0].startswith("EL84 amp, unit 2.qa403/")
+    info = ctl.import_project(z)
+    assert info["name"] == "EL84 amp, unit 2" and info["runs"] == 1 and "(2)" in info["path"]
+    evil = tmp_path / "evil.zip"
+    with zipfile.ZipFile(evil, "w") as zf:
+        zf.writestr("x.qa403/project.json", "{}")
+        zf.writestr("x.qa403/../../escape.txt", "no")
+    with pytest.raises(ApiError):
+        ctl.import_project(str(evil))
+    assert not (tmp_path / "escape.txt").exists()
+
