@@ -18,7 +18,7 @@ THEMES = {
     # for a photocopier: everything black or grey; the right channel's lines are dashed instead of coloured
     "bw": {"bg": "#FFFFFF", "grid": "#E6E6E6", "major": "#BDBDBD", "text": "#000000", "muted": "#444444", "L": "#000000", "R": "#4D4D4D", "limit": "#000000", "fail": "#000000"},
 }
-FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
+FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall", "Burst decay": "burst",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
@@ -176,7 +176,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         if lp:
             ax.axhline(0, color=t["fail"], linewidth=0.8, linestyle="dashed")
         title += " · Bode" + (", loop gain" if lp else "")
-    elif m == "fr" and view in ("impulse", "step", "waterfall", "harmonics", "nyquist", "nichols", "coherence") or (
+    elif m == "fr" and view in ("impulse", "step", "waterfall", "burst", "harmonics", "nyquist", "nichols", "coherence") or (
             m == "fr" and view in ("gain", "phase") and results.get("loop") and g.get("loop")):
         title += _draw_fr_more(ax, t, results, g, view)
     elif m == "fr":
@@ -429,19 +429,22 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         ax.set_ylim(0, 1.05)
         ax.set_ylabel("coherence, γ²")
         return " · coherence: how much of the output the noise explains"
-    if view == "waterfall":
-        csd = g.get("csd") or {}
+    if view in ("waterfall", "burst"):
+        csd = g.get("csd" if view == "waterfall" else "burst") or {}
         c = "L" if csd.get("L") else "R" if csd.get("R") else None
         if not c:
-            return missing("Needs the log sweep: the stepped method has no waterfall")
+            return missing("Needs the log sweep: the stepped method has no " + ("waterfall" if view == "waterfall" else "burst decay"))
         d = csd[c]
         k = len(d["db"])
+        drop = 60.0 / k
         for j in range(k - 1, -1, -1):
-            ax.plot(d["f"], [np.nan if v is None else v - 2.5 * j for v in d["db"][j]], color=t[c], linewidth=1.4 if j == 0 else 0.7,
+            ax.plot(d["f"], [np.nan if v is None else v - drop * j for v in d["db"][j]], color=t[c], linewidth=1.4 if j == 0 else 0.7,
                     alpha=0.25 + 0.75 * (1 - j / k), label=f"IN {c}, from the impulse" if j == 0 else None)
         _freq_axis(ax, d["f"][0], d["f"][-1])
-        ax.set_ylabel("dB, each slice 2.5 dB lower")
-        return f" · waterfall, {'left' if c == 'L' else 'right'} channel"
+        ax.set_ylabel(f"dB, each slice {drop:g} dB lower")
+        if view == "burst":
+            return f" · burst decay, 0 to {d['periods'][-1]:g} periods, {'left' if c == 'L' else 'right'} channel"
+        return f" · waterfall, 0 to {d['times'][-1]:g} ms, {'left' if c == 'L' else 'right'} channel"
     if view == "harmonics":
         hm = g.get("harm") or {}
         if not hm:

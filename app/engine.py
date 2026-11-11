@@ -1159,15 +1159,48 @@ PASSBAND = (100.0, 10000.0)        # the band whose median gain the corners are 
 IR_PRE_MS, IR_POST_MS = 0.5, 10.0  # the impulse and step responses shown: from just before time 0 to 10 ms after
 IR_POINTS = 2000
 CSD_MS, CSD_SLICES, CSD_END_MS = 2.0, 24, 8.0   # the waterfall: 24 slices starting 0 to 2 ms in, each to 8 ms
-CSD_COLS, CSD_FMIN = 160, 300.0
+CSD_COLS, CSD_FMIN = 160, 10.0
 IR_EDGE = 0.15                     # the impulse and step views roll off as a Gaussian, -3 dB at 0.15 x the rate (as the
                                    # square wave's stimulus does): a flat device's step doesn't overshoot
 
 
-def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None) -> Tuple[dict, dict, dict]:
+BURST_SLICES, BURST_COLS, BURST_SECONDS = 24, 140, 1 / 3
+
+
+def burst_decay(h: np.ndarray, fs: int, periods: int = 20) -> dict:
+    """Burst decay from an impulse response (time 0 at index 0): {periods, f, db}. Each frequency is read through a
+    Gaussian third-octave band (as if a short burst of that tone had been played), and the envelope of what comes out
+    is sampled every periods / BURST_SLICES cycles of that frequency, in dB against the largest value at time 0 (the
+    first slice is the response itself, third-octave smoothed). A
+    resonance of a given Q rings for the same number of cycles at any frequency, so they show on equal terms. The
+    lowest frequency is the one whose last period ends BURST_SECONDS in."""
+    n = 1 << int(math.ceil(math.log2(max(1024, 2 * BURST_SECONDS * fs))))
+    pre = min(n // 8, len(h) // 4)
+    x = np.zeros(n)
+    m = min(n - pre, len(h) - pre)
+    x[:m] = h[:m]
+    x[n - pre:] = h[len(h) - pre:]                 # what comes before time 0 (a band-limited click's ringing)
+    H = np.fft.fft(x)
+    f = np.fft.fftfreq(n, 1 / fs)
+    fcol = np.geomspace(periods / BURST_SECONDS, 0.4 * fs, BURST_COLS)
+    k = (2 ** (1 / 6) - 2 ** (-1 / 6)) / 2.355    # a third-octave band's width as a Gaussian's sigma, per hertz of centre
+    env = np.empty((BURST_SLICES, BURST_COLS))
+    for i, fc in enumerate(fcol):
+        band = np.exp(-0.5 * ((f - fc) / (k * fc)) ** 2)
+        z = np.fft.ifft(H * band) * (n / band.sum())       # analytic (positive frequencies only); a flat device reads 1
+        at = np.round(np.arange(BURST_SLICES) * periods / BURST_SLICES / fc * fs).astype(int)
+        env[:, i] = np.abs(z[np.minimum(at, n - pre - 1)])
+    ref = float(env[0].max()) or 1.0
+    return {"periods": [num(j * periods / BURST_SLICES, 3) for j in range(BURST_SLICES)], "f": [num(v, 2) for v in fcol],
+            "db": [[num(20 * math.log10(max(v / ref, 1e-12)), 2) for v in row] for row in env]}
+
+
+def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None, csd_span_ms: float = CSD_MS,
+             csd_win_ms: float = CSD_END_MS, csd_slices: int = CSD_SLICES) -> Tuple[dict, dict, dict]:
     """From an impulse response (time 0 at index 0): (the impulse and step responses around time 0, their readings,
     the cumulative spectral decay, from h_full if given: the whole band). The impulse is scaled to its peak, the step
-    to its settled value (its median from 1 to 3 ms: the sweep's low end makes it sag slowly after that)."""
+    to its settled value (its median from 1 to 3 ms: the sweep's low end makes it sag slowly after that). The decay's
+    slices start 0 to csd_span_ms in, each taking the impulse response up to csd_win_ms after the last one starts."""
     pre, post = int(IR_PRE_MS / 1000 * fs), int(IR_POST_MS / 1000 * fs)
     seg = np.concatenate([h[-pre:], h[:post]])
     t0 = -pre / fs
@@ -1202,14 +1235,15 @@ def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None) -> Tup
     views = {"t0Ms": t0 * 1000, "dtMs": every / fs * 1000, "h": [num(v, 5) for v in (seg / peak)[::every]],
              "step": [num(v, 5) for v in (step / (settled or 1.0))[::every]]}
     h = h if h_full is None else h_full
-    end = int(CSD_END_MS / 1000 * fs)
+    win = int(csd_win_ms / 1000 * fs)
+    end = min(int(csd_span_ms / 1000 * fs) + win, len(h) // 2)      # every slice holds a whole window at least
     nfft = 1 << int(math.ceil(math.log2(4 * end)))
-    fcol = np.geomspace(max(CSD_FMIN, 2 * fs / end), 0.45 * fs, CSD_COLS)
+    fcol = np.geomspace(max(CSD_FMIN, 2 * fs / win), 0.45 * fs, CSD_COLS)
     freqs = np.fft.rfftfreq(nfft, 1 / fs)
     idx = np.clip(np.searchsorted(freqs, fcol), 0, len(freqs) - 1)
     slices, ref = [], None
-    for k in range(CSD_SLICES):
-        start = int(round(k * CSD_MS / CSD_SLICES / 1000 * fs))
+    for k in range(csd_slices):
+        start = int(round(k * csd_span_ms / csd_slices / 1000 * fs))
         x = h[start:end].copy()
         tail = max(1, len(x) // 5)
         x[-tail:] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(tail) / tail)
@@ -1217,7 +1251,8 @@ def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None) -> Tup
         if ref is None:
             ref = float(mag.max()) or 1.0
         slices.append([num(20 * math.log10(max(v / ref, 1e-12)), 2) for v in mag])
-    csd = {"times": [num(k * CSD_MS / CSD_SLICES, 4) for k in range(CSD_SLICES)], "f": [num(v, 2) for v in fcol], "db": slices}
+    csd = {"times": [num(k * csd_span_ms / csd_slices, 4) for k in range(csd_slices)], "f": [num(v, 2) for v in fcol], "db": slices,
+           "windowMs": csd_win_ms}
     return views, read, csd
 
 
@@ -1381,21 +1416,24 @@ def corners(f, gain, against: str = "Passband median") -> dict:
     return out
 
 
-def _analyse_fr_ir(raw: Raw, played: str) -> Tuple[dict, dict, dict]:
-    """The log sweep's impulse response, step response and waterfall, per channel that played."""
+def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None) -> Tuple[dict, dict, dict, dict]:
+    """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played."""
+    g = g or {}
     meta, fs = raw.meta, raw.fs
     stim = raw.arrays["stim"].astype(float)
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
-    ir, reads, csd = {}, {}, {}
+    ir, reads, csd, burst = {}, {}, {}, {}
     for c in "LR":
         if c not in played:
             continue
         y = raw.arrays[c].astype(float)
         h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=IR_EDGE * fs)
         full = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep)
-        ir[c], reads[c], csd[c] = ir_views(h, fs, full)
+        ir[c], reads[c], csd[c] = ir_views(h, fs, full, float(g.get("csdSpan", CSD_MS)), float(g.get("csdWin", CSD_END_MS)),
+                                           int(g.get("csdSlices", CSD_SLICES)))
+        burst[c] = burst_decay(full, fs, int(g.get("burstPeriods", 20)))
         reads[c]["_ungated"] = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, None, taper=0.0)
-    return ir, reads, csd
+    return ir, reads, csd, burst
 
 
 def analyse_fr(raw: Raw, s: dict) -> dict:
@@ -1522,8 +1560,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                 "phase": [round(float(v), 3) for v in ph]}
     stepFloor = None
     if meta["method"] == "Chirp":
-        ir, reads, csd = _analyse_fr_ir(raw, played)
-        graph["ir"], graph["csd"] = ir, csd
+        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g)
+        graph["ir"], graph["csd"], graph["burst"] = ir, csd, burst
         harm = {}
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
         for c, r in reads.items():

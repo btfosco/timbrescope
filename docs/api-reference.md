@@ -202,11 +202,15 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `gate` | Impulse gate | "Off", "On" | `"Off"` |  | analysis | method == "Chirp" |
 | `gateMs` | Gate length | 0.2 … 1000 | `10.0` | ms | analysis | method == "Chirp" and gate == "On" |
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
+| `csdSpan` | Waterfall span | 1, 2, 5, 10, 20, 50, 100 | `2` | ms | analysis | always |
+| `csdWin` | Slice window | 4, 8, 16, 32, 64, 128, 256 | `8` | ms | analysis | always |
+| `csdSlices` | Slices | 12, 24, 48 | `24` |  | analysis | always |
+| `burstPeriods` | Burst decay shows | 10, 20, 40 | `20` | periods | analysis | always |
 | `normHz` | Relative to | 5 … 96000 | `1000.0` | Hz | analysis | always |
 | `marks` | Read at | text, up to 500 characters | `"20, 100, 1k, 10k, 20k"` |  | analysis | always |
 | `bwRef` | Corners against | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Show | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
+| `view` | Show | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Burst decay", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
 
 ### `noise`
 

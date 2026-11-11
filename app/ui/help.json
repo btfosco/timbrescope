@@ -432,7 +432,8 @@
     "Gain: how much of each frequency comes through, in dB. Phase: how far each frequency is shifted, in degrees. Group delay: how late each frequency arrives, from the slope of the phase; flat means everything arrives together. The analyzer’s AC-coupled inputs show as about 0.1 ms of extra delay at 20 Hz, 0.26 ms at 10 Hz.",
     "Phase delay: the phase turned into time, −phase ÷ (360° × frequency): how late each frequency’s own cycle arrives. Group delay is how late a burst of that frequency arrives. For a simple roll-off the two agree at low frequencies; they part where the phase bends, and an inverting device reads half a cycle of phase delay at every frequency but no group delay. A loudspeaker crossover’s alignment is usually discussed in phase delay.",
     "Impulse, Step and Waterfall are worked out from the log sweep (not the stepped method): the device’s response in time, and how each frequency dies away.",
-    "Bode: gain and phase on one graph, the gain against the left scale (solid) and the phase against the right (dashed), as filter and feedback texts draw a response. With Loop gain on it is the loop’s, with the margins marked on the gain."
+    "Bode: gain and phase on one graph, the gain against the left scale (solid) and the phase against the right (dashed), as filter and feedback texts draw a response. With Loop gain on it is the loop’s, with the margins marked on the gain.",
+    "Burst decay is the waterfall counted in cycles: see its own note on the graph."
    ]
   },
   "fr_norm": {
@@ -1235,7 +1236,8 @@
    "title": "The waterfall",
    "paras": [
     "Cumulative spectral decay: the first slice is the device’s whole response; each later one is the spectrum of what is left of its impulse response from a little later on, drawn a little lower. A flat device dies away evenly at every frequency; a resonance (an output transformer’s, a speaker’s) stands out as a ridge that lasts.",
-    "Only the frequencies above a few hundred hertz are shown: below that the slices are too short to tell anything apart. One channel at a time: hide L to see R."
+    "Two settings under Display shape it. The span is how long after the impulse the last slice starts: 2 ms shows ringing at the top of the band, 50 ms a resonance in the bass. The window is how much of the impulse response each slice takes in; the lowest frequency drawn is two cycles of it (8 ms: 250 Hz; 128 ms: 16 Hz), so a longer window reaches lower and blurs time a little more. More slices draw a denser picture.",
+    "One channel at a time: hide L to see R."
    ]
   },
   "imp": {
@@ -1587,6 +1589,14 @@
     "The log sweep gives the device’s impulse response: what comes out for a single click. With the gate on, only the first so many milliseconds of it are kept, and the response is worked out from that alone. Whatever arrives later is left out: a reflection down a long cable, an echo in a delay line or reverb tank, a loudspeaker’s room, mains hum and slow drift.",
     "The price is the low end. A gate T long can’t tell frequencies under 1/T apart: a 10 ms gate reads nothing below 100 Hz, and the curve starts there. The gate opens just before time 0 and closes with a smooth taper over its last quarter, so it adds no ripple of its own.",
     "Leave it off for amplifiers and line stages: their whole response is the device, and the full impulse reads the bass properly."
+   ]
+  },
+  "plot_burst": {
+   "title": "Burst decay",
+   "paras": [
+    "The waterfall with time counted in cycles instead of milliseconds: how many periods of each frequency the device keeps sounding after a short burst of it stops. Each frequency is read through a third-octave band, as if a few cycles of that tone had been played.",
+    "Because a resonance of a given sharpness rings for the same number of cycles wherever it sits, burst decay shows resonances across the whole band on equal terms: a ridge still up after ten periods is a high-Q resonance, whether at 100 Hz or 10 kHz. A flat device is gone within about three periods, which is the burst’s own length.",
+    "The lowest frequency drawn is the one whose last period still fits in a third of a second. One channel at a time: hide L to see R."
    ]
   }
  },

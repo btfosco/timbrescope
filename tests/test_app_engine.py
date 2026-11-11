@@ -687,3 +687,30 @@ def test_the_impulse_gate_leaves_a_late_echo_out():
     assert r2["gate"] == {"ms": 5.0, "lowHz": pytest.approx(200.0, rel=0.05)}
     assert r2["graph"]["L"]["f"][0] >= 200.0 and abs(r2["channels"]["L"]["gain1k"] - r["channels"]["L"]["gain1k"]) < 0.01
     assert r2["channels"]["L"]["flatMax"] - r2["channels"]["L"]["flatMin"] < 0.02
+
+
+def test_waterfall_settings_and_burst_decay():
+    fs, n = 48000, 1 << 16
+    t = np.arange(n) / fs
+    # a click, and a resonance at 2 kHz, Q 30, ringing after it
+    f0, q = 2000.0, 30.0
+    h = np.zeros(n)
+    h[0] = 1.0
+    h += 0.05 * np.exp(-np.pi * f0 * t / q) * np.sin(2 * np.pi * f0 * t)
+    bd = E.burst_decay(h, fs, 20)
+    f = np.array(bd["f"]); db = np.array(bd["db"])
+    assert len(bd["periods"]) == E.BURST_SLICES and bd["periods"][-1] == pytest.approx(20 * 23 / 24, abs=0.01)
+    assert f[0] == pytest.approx(60.0, rel=0.01)                 # 20 periods in a third of a second
+    late = db[12]                                                # ten periods in
+    i0 = int(np.argmin(np.abs(f - f0)))
+    assert abs(f[int(np.argmax(late))] - f0) < 0.1 * f0          # the ridge is the resonance
+    others = late[np.abs(np.log2(f / f0)) > 1]
+    assert late[i0] > others.max() + 30                          # everything else is long gone
+    assert db[0].max() == 0.0 and np.ptp(db[0][f < 1000]) < 0.5  # at time 0 it is the response: flat under the resonance
+    # the waterfall follows its settings: a longer window reaches lower, the span sets the last slice
+    views, read, csd = E.ir_views(h, fs, None, 10.0, 64.0, 12)
+    assert len(csd["db"]) == 12 and csd["times"][-1] == pytest.approx(10 * 11 / 12, abs=0.01) and csd["f"][0] == pytest.approx(31.25, rel=0.01)
+    views, read, csd8 = E.ir_views(h, fs)
+    assert len(csd8["db"]) == 24 and csd8["f"][0] == pytest.approx(250.0, rel=0.01) and csd8["windowMs"] == 8.0
+    last = np.array(csd["db"][-1]); fc = np.array(csd["f"])
+    assert abs(fc[int(np.argmax(last))] - f0) < 0.1 * f0

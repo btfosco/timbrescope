@@ -356,7 +356,10 @@ what is removed from the phase, so a device's own lag shows), from a log sweep `
 flat device's) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
 Farina: each harmonic's impulse response lands ahead of the main one; `graph.harm.{L,R} {f, h2..h5, thd, floor}` in
 dB against the fundamental at the frequency driven, `null` within 3 dB of the floor; `graph.ir` and `graph.csd` hold
-the impulse and step responses and the waterfall), `fittedDelayFrames` (the delay the data alone suggest)
+the impulse and step responses and the waterfall (`{times, f, db, windowMs}` per channel: `fr.csdSlices` slices starting
+0 to `fr.csdSpan` ms after the impulse, each taking in `fr.csdWin` ms, drawn from two cycles of the window up) and
+`graph.burst` the burst decay (`{periods, f, db}`: each frequency through a third-octave Gaussian band, its envelope
+every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0)), `fittedDelayFrames` (the delay the data alone suggest)
 and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), `corners {ref, against, lo3,
 hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from 1 kHz against the
 passband's median gain from 100 Hz to 10 kHz, or the gain at 1 kHz with `fr.bwRef`; `beyond` true: not reached, `hz`

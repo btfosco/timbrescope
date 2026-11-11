@@ -276,15 +276,16 @@
 
   // The waterfall: each slice is the spectrum of what is left of the impulse response from a later start, drawn
   // lower the later it starts, so a frequency that rings stands out as a ridge.
-  function csdModel(res) {
-    const g = res.graph.csd || {};
+  function csdModel(res, burst) {
+    const g = (burst ? res.graph.burst : res.graph.csd) || {};
     const c = chOn('L') && g.L ? 'L' : g.R ? 'R' : g.L ? 'L' : null;
     if (!c) return null;
-    const d = g[c], k = d.db.length, drop = 2.5;                  // dB lower per slice
+    const d = g[c], k = d.db.length, drop = 60 / k;               // dB lower per slice: 2.5 with 24 of them
+    const times = burst ? d.periods : d.times, unit = burst ? ' periods' : ' ms';
     const vals = [];
     d.db.forEach((row, j) => row.forEach((v) => { if (ok(v)) vals.push(v - j * drop); }));
     const top = 5, bot = Math.max(-100, Math.min.apply(null, vals));
-    const M = { kind: 'csd', x: logAxis(d.f[0], d.f[d.f.length - 1]), y: linAxis(Math.floor(bot / 10) * 10, top, 10, sgFmt), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
+    const M = { kind: burst ? 'burst' : 'csd', x: logAxis(d.f[0], d.f[d.f.length - 1]), y: linAxis(Math.floor(bot / 10) * 10, top, 10, sgFmt), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
     for (let j = k - 1; j >= 0; j--) {
       const fade = 0.25 + 0.75 * (1 - j / k);
       M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, ok(d.db[j][i]) ? d.db[j][i] - j * drop : null]), color: chColor(c), width: j === 0 ? 1.8 : 1, alpha: fade });
@@ -294,12 +295,13 @@
       let i = 0;
       d.f.forEach((f, q) => { if (Math.abs(Math.log(f / fx)) < Math.abs(Math.log(d.f[i] / fx))) i = q; });
       const parts = [{ t: QA.hz(d.f[i]), head: true }];
-      [0, Math.floor(k / 4), Math.floor(k / 2), k - 1].forEach((j) => parts.push({ t: m(d.times[j], 2) + ' ms: ' + m(d.db[j][i], 1) + ' dB', color: chColor(c) }));
+      [0, Math.floor(k / 4), Math.floor(k / 2), k - 1].forEach((j) => parts.push({ t: m(times[j], burst ? 1 : 2) + unit + ': ' + m(d.db[j][i], 1) + ' dB', color: chColor(c) }));
       return { x: d.f[i], parts };
     };
-    M.title = 'Waterfall';
-    M.hint = 'dB against the first slice · each later slice ' + drop + ' dB lower · ' + (c === 'L' ? 'left' : 'right') + ' channel';
-    M.chip = k + ' slices, starting 0 to ' + m(d.times[k - 1], 1) + ' ms after the impulse · a ridge that lasts is a resonance';
+    M.title = burst ? 'Burst decay' : 'Waterfall';
+    M.hint = 'dB against the first slice · each later slice ' + m(drop, drop % 1 ? 2 : 1) + ' dB lower · ' + (c === 'L' ? 'left' : 'right') + ' channel';
+    M.chip = burst ? k + ' slices, 0 to ' + m(times[k - 1], 1) + ' periods of each frequency after a third-octave burst of it · a ridge still up after ten periods is a sharp resonance'
+      : k + ' slices, starting 0 to ' + m(times[k - 1], 1) + ' ms after the impulse' + (d.windowMs ? ', each ' + d.windowMs + ' ms long' : '') + ' · a ridge that lasts is a resonance';
     return M;
   }
 
@@ -904,6 +906,7 @@
     if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
+    if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? csdModel(res, true) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
     if (page === 'fr' && S.view === 'Coherence' && !(res.graph.L && res.graph.L.coh)) return null;
     if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return (S.loop === 'On' ? res.graph.loop : res.graph.plane) ? loopPlaneModel(res, S) : null;
@@ -1221,7 +1224,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform', 'Spectrogram']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' ? ['Coherence'] : []));
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';
@@ -1251,7 +1254,7 @@
     const v = (QA.settings()[page] || {}).view;
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method: choose Noise under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
-    if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
+    if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';
     return 'This view has nothing to show for the run on show. Press Run.';
   }
