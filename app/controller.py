@@ -36,6 +36,9 @@ from . import settings as ST
 from .store import ProjectExists, Session, SessionUnreadable, Store, project_folder_name
 
 
+ANALYSIS_EXTRAS = ("userWeighting",)     # kept in the settings beside the groups, and applied to a run analysed again
+
+
 class ApiError(Exception):
     def __init__(self, status: int, code: str, message: str, **extra):
         super().__init__(message)
@@ -1355,6 +1358,10 @@ class Controller:
                 snap[m][k] = self.settings[m][k]
         snap["limits"] = copy.deepcopy(self.settings["limits"])
         snap["session"] = copy.deepcopy(self.settings["session"])
+        for k in ANALYSIS_EXTRAS:                    # what analysis uses beside the settings: as it stands now, like them
+            snap.pop(k, None)
+            if self.settings.get(k) is not None:
+                snap[k] = copy.deepcopy(self.settings[k])
         return snap
 
     def results(self, m: str) -> dict:

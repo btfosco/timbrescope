@@ -573,7 +573,10 @@ def test_a_user_weighting_curve(ctl, tmp_path):
     ctl.patch_settings({"noise": {"weight": "User"}})
     j = ctl.wait_job(ctl.run("noise")["id"], 60)                           # no curve yet: the run says so
     assert j["state"] == "failed" and "no curve" in j["error"]
+    ctl.patch_settings({"noise": {"weight": "None"}})
     ctl.set_user_weighting("minus 20", [[10, -20.0], [30000, -20.0]])
+    ctl.patch_settings({"noise": {"weight": "User"}})                      # a curve imported after the run applies to it
+    assert ctl.results("noise")["results"]["channels"]["L"]["rms"] == pytest.approx(flat - 20, abs=0.05)
     finish(ctl, ctl.run("noise"))
     r = ctl.results("noise")["results"]
     assert r["channels"]["L"]["rms"] == pytest.approx(flat - 20, abs=0.6) and r["weighting"] == "User"
