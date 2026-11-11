@@ -61,3 +61,23 @@ def test_crosstalk_from_one_log_sweep_each_way():
         assert abs(D["driven"][len(D["driven"]) // 2] - (-6.0)) < 0.1       # the driven input reads the level played
     raw, r = run_sweep()
     assert all(r["directions"][d]["worst"] is None for d in ("LR", "RL")) and "under" in r["summary"]
+
+
+def test_the_second_sweep_waits_for_the_input_it_listens_on_to_settle(monkeypatch):
+    # On the bench (11 Nov 2026) the swept method read R to L -83 dB at 31 Hz where tone by tone reads -123 dB: the left
+    # input had just been driven, and the first sweep's onset through its 0.4 Hz coupling was still dying away.
+    def worst(rest_s):
+        monkeypatch.setattr(X, "SWEEP_REST_S", rest_s)
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, input_coupling_hz=0.4, crosstalk_db_1k=-120.0)
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"xtalk": {"method": "Sweep", "level": 0.0}})
+        r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
+        low = [v for f, v in zip(r["directions"]["RL"]["f"], r["directions"]["RL"]["db"]) if f < 100 and v is not None]
+        return low, r["directions"]["LR"]["worst"]["hz"], r["directions"]["RL"]["worst"]["hz"]
+    low, lr_hz, rl_hz = worst(0.0)
+    assert low and max(low) > -100.0 and rl_hz < 100                   # as it was: a false reading at the bottom
+    low, lr_hz, rl_hz = worst(3.0)
+    assert not low and lr_hz > 5000 and rl_hz > 5000                     # as it is: only the coupling at the top
+    assert X.SWEEP_REST_S == 3.0

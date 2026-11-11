@@ -26,7 +26,7 @@ class FakeAnalyzer(Transport):
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False,
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
                  crosstalk_db_1k: Optional[float] = None, jig=None, hum=None, dut_hp=None, dut_noise: float = 0.0,
-                 dut_knee: Optional[float] = None):
+                 dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -46,6 +46,15 @@ class FakeAnalyzer(Transport):
         self.cm_wired, self.cmrr_db_1k = False, 80.0     # set cm_wired for a common-mode pass (app/cmrr.py)
         self.hum = list(hum or [])          # [(Hz, volts RMS)]: pickup added at the inputs, hum or a supply's whine
         self.dut_hp = dut_hp                # qa403.dut.HighPass: the device's low-frequency corner (None: DC-coupled)
+        # The analyzer's own inputs are AC-coupled (4.7 uF into 100 kohm: about 0.4 Hz on the real one). Given a corner
+        # here, each input gets that high-pass, and its capacitor keeps its charge from one recording to the next, as
+        # the real one does: what a signal's onset leaves behind is still there when the next recording starts. None
+        # (the default): DC-coupled inputs, as this simulation always was.
+        self.input_coupling = None
+        if input_coupling_hz:
+            from .dut import HighPass
+            self.input_coupling = HighPass(float(input_coupling_hz))
+        self._coupling_state: Dict[str, tuple] = {}
         self.dut_noise = float(dut_noise)   # the device's own output noise, volts RMS in 20 Hz - 20 kHz (white)
         # Clipping with a knee: straight up to dut_knee x dut_clip_v, then rounding off to dut_clip_v, as a valve stage
         # runs out of swing (None: a tanh from the start, which compresses even quiet signals a little)
@@ -206,6 +215,8 @@ class FakeAnalyzer(Transport):
             full = np.concatenate([delay.get(name, np.zeros(self.latency)), v])
             delay[name] = full[len(full) - self.latency:] if self.latency else np.zeros(0)
             v = full[:n]
+            if self.input_coupling is not None:
+                v = self.input_coupling.apply(v, fs, self._coupling_state, "in " + name)
             if self.hum and src is not None:
                 t = (frames_before + np.arange(n)) / fs
                 for hz, rms in self.hum:

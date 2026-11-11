@@ -8,6 +8,7 @@ read), and a reading within 6 dB of that floor is reported as under it, with the
 -130 dB that is usually what a loopback reads."""
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Dict, List, Optional
 
@@ -35,6 +36,7 @@ def _tone(x: np.ndarray, f: float, fs: int):
 
 SWEEP_PER_OCTAVE = 6           # the log sweep method reads this many bands to the octave
 SWEEP_GATE = (0.010, 0.040)    # and only what arrives from 10 ms before the sweep to 40 ms after it: most noise stays out
+SWEEP_REST_S = 3.0             # silence before each sweep, for an input just driven to settle (see acquire_sweep)
 
 
 def acquire_sweep(ctx: E.Ctx) -> E.Raw:
@@ -54,7 +56,15 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
         for k, drv in enumerate("LR"):
             ctx.check()
             ctx.progress(k, 2, f"{drv} driven: sweeping")
-            rec = qa.record_waveform(n, left=full if drv == "L" else None, right=full if drv == "R" else None)
+            # The input that listens may have been driven a moment ago (by the sweep before this one, or by whatever ran
+            # before this measurement), and a signal's onset through the analyzer's 0.4 Hz input coupling leaves a
+            # decaying step that takes seconds to go: on the bench it read as crosstalk of -83 dB at 31 Hz, R to L, where
+            # tone by tone reads -123 dB. So each sweep has SWEEP_REST_S of silence played ahead of it.
+            pre = int(math.ceil(SWEEP_REST_S * fs / 2048)) * 2048
+            x = np.concatenate([np.zeros(pre), full]) if pre else full
+            rec = qa.record_waveform(n + pre, left=x if drv == "L" else None, right=x if drv == "R" else None)
+            if pre:
+                rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
             arrays[drv + "L"], arrays[drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
             over = rec.overloaded
             if over:
