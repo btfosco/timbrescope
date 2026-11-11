@@ -8,15 +8,24 @@
   QA.unitOff = (S, res, meas) => {
     const eg = isFinite(S.extGain) ? S.extGain : 0;
     if (S.units === 'dBu') return 2.2185 - eg;
+    if (S.units === 'W') { const r = QA.loadOhms(); return (r > 0 ? -10 * Math.log10(r) : 0) - eg; }   // dBW into the load
     if (S.units === 'dBr') {
       const ref = S.dbrRef === 'Typed' || meas === 'noise' ? S.dbrVal : res && res.channels && res.channels.L ? res.channels.L.level : 0;
       return -(isFinite(ref) ? ref : 0) - eg;
     }
     return -eg;
   };
+  // The load named on the Project page, ohms (0: none), for watts
+  QA.loadOhms = () => { const s = QA.settings().session || {}; return s.dut === 'device' && +s.load > 0 ? +s.load : 0; };
+  QA.watts = (w) => (w >= 1 ? [m(w, w >= 100 ? 1 : 3), 'W'] : w >= 1e-3 ? [m(w * 1e3, 3), 'mW'] : w >= 1e-6 ? [m(w * 1e6, 3), 'µW'] : w >= 1e-9 ? [m(w * 1e9, 3), 'nW'] : [m(w * 1e12, 3), 'pW']);
   QA.fmtLevel = (dbv, S, res, meas) => {
     if (dbv === null || dbv === undefined || !isFinite(dbv)) return [DASH, S.units === 'V' ? 'V' : S.units, ''];
     const off = QA.unitOff(S, res, meas);
+    if (S.units === 'W') {
+      if (!QA.loadOhms()) return [DASH, 'W', 'name the load first'];
+      const w = Math.pow(10, (dbv + off) / 10);
+      return QA.watts(w).concat([m(dbv + off, 1) + ' dBW']);
+    }
     if (S.units === 'V') {
       const v = Math.pow(10, (dbv + off) / 20);
       return v >= 1 ? [v.toFixed(4), 'V', m(dbv, 3) + ' dBV'] : v >= 0.001 ? [(v * 1000).toFixed(3), 'mV', m(dbv, 3) + ' dBV'] : [(v * 1e6).toFixed(3), 'µV', m(dbv, 1) + ' dBV'];

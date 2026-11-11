@@ -51,7 +51,7 @@ def test_h1_and_coherence_against_a_known_filter():
 
 @pytest.fixture
 def qa_loop():
-    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(60.0, 3e-3)])
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(60.0, 1e-2)])
     q = QA403(fake, settle_s=0.0, input_wiring="balanced")
     q.connect()
     q.arm(0.0, output="balanced")
@@ -75,7 +75,7 @@ def test_a_loopback_by_noise_with_hum_in_it(qa_loop):
         assert np.all(np.abs(np.array(g["gain"])[band]) < 20 * np.log10(1 + 4 * eps) + 0.01)
         assert (coh[band] > 0.99).sum() > 0.9 * band.sum()
         assert coh[(f > 200) & (f < 20000)].min() > 0.99
-        assert coh[np.argmin(np.abs(f - 60))] < 0.9                       # the hum isn't the noise's doing
+        assert coh[np.argmin(np.abs(f - 60))] < 0.7                       # the hum is not the noise's doing
         assert 55 < ch["cohMinAt"] < 65
     assert "ir" not in r["graph"] and "harm" not in r["graph"]             # those need the log sweep
     rows = readings_rows("fr", r)

@@ -849,6 +849,18 @@ def _interp(f, y, at, reach: float = 1.05):
     return float(np.interp(np.log(at), np.log(f), y))
 
 
+def _phase_delay(f, phase_deg) -> list:
+    """Phase delay in microseconds, -phi / omega: how late each frequency's own cycle arrives. The phase is unwrapped
+    from the lowest frequency, taken there as within +/-180 degrees. Unlike group delay it counts a constant phase
+    shift too: an inverting stage reads as half a cycle late at every frequency."""
+    f = np.asarray(f, dtype=float)
+    if len(f) == 0:
+        return []
+    ph = np.degrees(np.unwrap(np.radians(np.asarray(phase_deg, dtype=float))))
+    ph = ph - 360.0 * np.round(ph[0] / 360.0)
+    return [float(v) for v in -ph / (360.0 * np.maximum(f, 1e-9)) * 1e6]
+
+
 def _group_delay(f, phase_deg) -> list:
     """Group delay in microseconds, -dphi/domega, from the phase unwrapped first: a phase that wraps through +/-180
     (an inverting stage does it at once) would otherwise read as a spike of tens of milliseconds."""
@@ -1144,7 +1156,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         gd = _group_delay(p["f"], p["phase"])
         chans[c] = {"playing": c in played, "gain1k": num(g1), "flatMin": num(flat[0]), "flatMax": num(flat[1]),
                     "phase20": num(_interp(p["f"], p["phase"], 20.0), 3), "phase20k": num(_interp(p["f"], p["phase"], 20000.0), 3),
-                    "gd20us": num(_interp(p["f"], gd, 20.0), 2), "delayFrames": num(p["delay"], 4),
+                    "gd20us": num(_interp(p["f"], gd, 20.0), 2), "pd20kUs": num(_interp(p["f"], _phase_delay(p["f"], p["phase"]), 20000.0), 3),
+                    "delayFrames": num(p["delay"], 4),
                     "delayMs": num(p["delay"] / fs * 1000, 5) if p["delay"] is not None else None,
                     "fittedDelayFrames": num(p.get("fitted"), 4), "gated": bool(p.get("gated")),
                     "extraDelayUs": num((p["fitted"] - p["delay"]) / fs * 1e6, 3)
@@ -1179,14 +1192,16 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             phase = ((phase - 360 * f * tau + 180) % 360 + 360) % 360 - 180
         gd = np.asarray(_group_delay(p["f"], p["phase"])) + (tau * 1e6 if g["delay"] == "Included" else 0.0)
         graph[c] = {"f": [round(float(v), 3) for v in f], "gain": [round(float(v), 5) for v in gain],
-                    "phase": [round(float(v), 4) for v in phase], "gd": [round(float(v), 3) for v in gd]}
+                    "phase": [round(float(v), 4) for v in phase], "gd": [round(float(v), 3) for v in gd],
+                    "pd": [round(v, 3) for v in _phase_delay(f, phase)]}
         if p.get("coh") is not None:
             graph[c]["coh"] = [round(float(v), 4) for v in p["coh"]]
     if rel is not None:
         r1 = _interp(rel["f"], rel["gain"], 1000.0) or 0.0
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],
                         "gain": [round(float(v) - (r1 if g["norm"] == "1 kHz" else 0.0), 5) for v in rel["gain"]],
-                        "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in _group_delay(rel["f"], rel["phase"])]}
+                        "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in _group_delay(rel["f"], rel["phase"])],
+                        "pd": [round(v, 3) for v in _phase_delay(rel["f"], rel["phase"])]}
     loop = None
     if g.get("loop") == "On":
         src = {"L": ("L over R", rel)} if g["ref"] == "Right input" and rel is not None else {c: (c, per[c]) for c in "LR" if c in played}

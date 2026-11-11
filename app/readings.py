@@ -65,6 +65,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "fr":
         both("Gain at 1 kHz", "gain1k", 4, "dB"); both("Flatness, low", "flatMin", 4, "dB"); both("Flatness, high", "flatMax", 4, "dB")
         both("Phase at 20 Hz", "phase20", 3, "°"); both("Phase at 20 kHz", "phase20k", 3, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
+        both("Phase delay at 20 kHz", "pd20kUs", 2, "µs")
         both("Delay", "delayMs", 4, "ms")
 
         def corner(c, key):

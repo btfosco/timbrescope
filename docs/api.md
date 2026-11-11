@@ -332,7 +332,8 @@ hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, r
 passband's median gain from 100 Hz to 10 kHz, or the gain at 1 kHz with `fr.bwRef`; `beyond` true: not reached, `hz`
 is the sweep's end), and `gated` (true when the
 chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz).
-`graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd}` with the display settings
+`pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
+delay, −phase ÷ 360f, µs, the phase unwrapped from the lowest frequency) with the display settings
 (normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with
 `fr.ref` Right input: an injection) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
 (the measurement was −T, as an injection reads; taken out), peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),

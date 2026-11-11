@@ -326,7 +326,8 @@
   "units": {
    "title": "Units",
    "paras": [
-    "dBV: dB against 1 V RMS. dBu: against 0.775 V (1 mW into 600 Ω), the pro-audio habit; 0 dBV is +2.2 dBu. V: volts RMS. dBr: against a reference you choose, so readings say how far above or below it you are. The graph follows dBV, dBu and dBr; with V it stays in dBV."
+    "dBV: dB against 1 V RMS. dBu: against 0.775 V (1 mW into 600 Ω), the pro-audio habit; 0 dBV is +2.2 dBu. V: volts RMS. dBr: against a reference you choose, so readings say how far above or below it you are. The graph follows dBV, dBu and dBr; with V it stays in dBV.",
+    "W: the power the level would put into the load named on the Project page, V² over R (an 8 Ω load: 0 dBV is 125 mW). The spectrum reads in dBW, dB against 1 W into that load: an amplifier’s hum at −90 dBW is a nanowatt. It needs a load; with none named it shows dashes."
    ]
   },
   "dbr": {
@@ -420,6 +421,7 @@
    "title": "Gain, phase and group delay",
    "paras": [
     "Gain: how much of each frequency comes through, in dB. Phase: how far each frequency is shifted, in degrees. Group delay: how late each frequency arrives, from the slope of the phase; flat means everything arrives together. The analyzer’s AC-coupled inputs show as about 0.1 ms of extra delay at 20 Hz, 0.26 ms at 10 Hz.",
+    "Phase delay: the phase turned into time, −phase ÷ (360° × frequency): how late each frequency’s own cycle arrives. Group delay is how late a burst of that frequency arrives. For a simple roll-off the two agree at low frequencies; they part where the phase bends, and an inverting device reads half a cycle of phase delay at every frequency but no group delay. A loudspeaker crossover’s alignment is usually discussed in phase delay.",
     "Impulse, Step and Waterfall are worked out from the log sweep (not the stepped method): the device’s response in time, and how each frequency dies away."
    ]
   },

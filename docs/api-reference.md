@@ -135,7 +135,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fundHz` | Fundamental at | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
 | `harm` | Harmonics counted | "H10", "H5", "Band" | `"H10"` |  | analysis | always |
 | `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
-| `units` | Units | "dBV", "dBu", "V", "dBr" | `"dBV"` |  | analysis | always |
+| `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
 | `dbrRef` | 0 dBr is | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
 | `dbrVal` | Reference | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
@@ -167,7 +167,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
 | `bwRef` | Corners against | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Show | "Gain", "Phase", "Group delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
+| `view` | Show | "Gain", "Phase", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
 
 ### `noise`
 
@@ -184,7 +184,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top" | `"Hann"` |  | analysis | always |
 | `mains` | Mains | 50, 60 | `60` | Hz | analysis | always |
 | `snrRef` | SNR against | -100 … 60 | `0.0` | dBV | analysis | always |
-| `units` | Units | "dBV", "dBu", "V" | `"dBV"` |  | analysis | always |
+| `units` | Units | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
 | `view` | Graph | "Spectrum", "Waveform" | `"Spectrum"` |  | view | always |

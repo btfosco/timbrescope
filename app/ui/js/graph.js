@@ -77,8 +77,9 @@
   function spectrumModel(page, res, S, ovs) {
     const sp = res.graph.spectrum;
     const dens = page === 'noise' && S.density === 'On' && ok(res.densityOffsetDb);
-    const off = (S.units === 'V' ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
-    const unit = (S.units === 'V' ? 'dBV' : S.units) + (dens ? '/√Hz' : '');
+    const watts = S.units === 'W' && QA.loadOhms() > 0;
+    const off = (S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
+    const unit = (S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units) + (dens ? '/√Hz' : '');
     const fAt = (i, g) => g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols);
     let peak = -Infinity;
     const mins = [];
@@ -144,7 +145,7 @@
     };
     const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
     M.title = 'Spectrum';
-    M.hint = unit + ' per bin · log frequency · ' + S.win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + res.averaging.toLowerCase() : '');
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOhms() + ' Ω' : '') + ' · log frequency · ' + S.win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + res.averaging.toLowerCase() : '');
     M.chip = page === 'thd' ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : 'Hum lines at ' + S.mains + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them';
     return M;
@@ -267,7 +268,7 @@
     const g = res.graph;
     const coh = S.view === 'Coherence';
     const rel = S.ref === 'Right input' && !!g.rel && !coh;          // coherence is each input's own, against the noise
-    const key = { Gain: 'gain', Phase: 'phase', 'Group delay': 'gd', Coherence: 'coh' }[S.view];
+    const key = { Gain: 'gain', Phase: 'phase', 'Group delay': 'gd', 'Phase delay': 'pd', Coherence: 'coh' }[S.view];
     const played = playedOf(res);
     const lines = rel ? [{ c: 'L', d: g.rel, label: 'L/R' }] : ['L', 'R'].filter((c) => played.indexOf(c) >= 0 && g[c] && g[c].f.length).map((c) => ({ c, d: g[c], label: c }));
     let flo = Infinity, fhi = 0;
@@ -283,9 +284,9 @@
     if (coh) y = linAxis(0, 1.05, 0.2);
     else if (S.view === 'Phase' && S.delay === 'Included' && !rel) y = linAxis(-180, 180, 45, degFmt);
     else if (S.view === 'Phase') y = fitAxis(vals, rel ? 0.1 : 1, { fmt: degFmt });
-    else if (S.view === 'Group delay') y = fitAxis(vals, 20, {});
+    else if (S.view === 'Group delay' || S.view === 'Phase delay') y = fitAxis(vals, 20, {});
     else y = fitAxis(vals, rel ? 0.02 : 0.1, { fmt: sgFmt, include: showLim ? [lim * 1.1, -lim * 1.1] : [] });
-    const M = { kind: coh ? 'coherence' : 'fr', x: logAxis(flo, fhi), y, xUnit: 'Hz', yUnit: coh ? 'γ²' : S.view === 'Phase' ? 'degrees' : S.view === 'Group delay' ? 'µs' : 'dB', series: [], markers: [] };
+    const M = { kind: coh ? 'coherence' : 'fr', x: logAxis(flo, fhi), y, xUnit: 'Hz', yUnit: coh ? 'γ²' : S.view === 'Phase' ? 'degrees' : S.view === 'Group delay' || S.view === 'Phase delay' ? 'µs' : 'dB', series: [], markers: [] };
     const stepped = res.method === 'Stepped';
     ovs.forEach((o, k) => {
       const og = o.res.graph;
@@ -306,7 +307,7 @@
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), -lim], [Math.min(20000, fhi), -lim]], color: '--danger', width: 1.2, dash: [6, 4] });
       M.limit = { page: 'fr', x: Math.min(20000, fhi), y: lim, sym: true, text: '±' + m(lim, 2) + ' dB' };
     }
-    const fmtV = (v) => (coh ? m(v, 3) : S.view === 'Phase' ? sg(v, 2) + '°' : S.view === 'Group delay' ? m(v, 1) + ' µs' : sg(v, 3) + ' dB');
+    const fmtV = (v) => (coh ? m(v, 3) : S.view === 'Phase' ? sg(v, 2) + '°' : S.view === 'Group delay' || S.view === 'Phase delay' ? m(v, 1) + ' µs' : sg(v, 3) + ' dB');
     M.cursor = (t) => {
       const f = M.x.inv(t);
       const parts = [{ t: QA.hz(f), head: true }];
@@ -316,6 +317,7 @@
     };
     M.title = S.view;
     M.hint = coh ? 'γ², 0 to 1: how much of the output the noise explains · log frequency' : S.view === 'Phase' ? 'degrees, analyzer delay ' + (S.delay === 'Included' && !rel ? 'included' : 'removed') + ' · log frequency'
+      : S.view === 'Phase delay' ? 'microseconds, −phase over frequency: how late each frequency’s own cycle arrives' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
       : S.view === 'Group delay' ? 'microseconds, from the phase slope' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
         : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to 1 kHz' : 'dB against the generator') + ' · log frequency';
     M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
@@ -983,7 +985,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics'].concat(S.loop === 'On' ? ['Nyquist', 'Nichols'] : []).concat(S.method === 'Noise' ? ['Coherence'] : []));
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics'].concat(S.loop === 'On' ? ['Nyquist', 'Nichols'] : []).concat(S.method === 'Noise' ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';

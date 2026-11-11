@@ -296,3 +296,24 @@ def test_the_simulator_s_hum_shows_in_other_peaks():
         got = {p["what"]: p for p in r["channels"][c]["spurs"]}
         assert abs(got["mains × 1"]["dbv"] - 20 * np.log10(3e-5)) < 0.3
         assert abs(got["spur"]["hz"] - 17500) < 1 and abs(got["spur"]["dbv"] - 20 * np.log10(2e-6)) < 0.5
+
+
+def test_phase_delay_of_a_known_roll_off():
+    from qa403.dut import FeedbackLoop
+    fake = FakeAnalyzer(jig=FeedbackLoop(t0=1.0, lo=(), hi=(5000.0,), mode="broken"))   # IN R: one pole at 5 kHz
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="unbalanced")
+    s = ST.defaults()
+    s["path"].update(mode="Unbalanced")
+    s = ST.validate_patch(s, {"fr": {"len": 131072, "level": -10.0, "range": 6, "ref": "Right input", "view": "Phase delay"}})
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    g = r["graph"]["rel"]                       # L over R = 1 + jf/5k: a lead, so a negative phase delay; delays cancel
+    f = np.array(g["f"])
+    for hz in (100.0, 1000.0, 10000.0):
+        want = -np.arctan(hz / 5000.0) / (2 * np.pi * hz) * 1e6
+        assert np.interp(hz, f, g["pd"]) == pytest.approx(want, abs=0.3)
+    assert np.interp(1000.0, f, g["pd"]) == pytest.approx(-31.4, abs=0.3)
+    assert all("pd" in r["graph"][c] for c in "LR") and r["channels"]["R"]["pd20kUs"] is not None
+    assert E._phase_delay([100.0, 1000.0], [180.0, 180.0])[0] == pytest.approx(-5000.0)   # inverted: half a cycle
+    assert ST.validate_patch(ST.defaults(), {"thd": {"units": "W"}, "noise": {"units": "W"}})["thd"]["units"] == "W"

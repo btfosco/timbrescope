@@ -16,7 +16,7 @@ THEMES = {
     "light": {"bg": "#FFFFFF", "grid": "#E3E6EB", "major": "#C9CFD8", "text": "#12151B", "muted": "#5D6574", "L": "#1B64D8", "R": "#C8741C", "limit": "#4A5160", "fail": "#D2392B"},
     "dark": {"bg": "#171A20", "grid": "#23272F", "major": "#343A46", "text": "#E8EAEE", "muted": "#8B929F", "L": "#5AA8FF", "R": "#F2A541", "limit": "#A6ACB8", "fail": "#FF6B5D"},
 }
-FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
+FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
@@ -113,7 +113,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             m == "fr" and view in ("gain", "phase") and results.get("loop") and g.get("loop")):
         title += _draw_fr_more(ax, t, results, g, view)
     elif m == "fr":
-        key = {"gain": "gain", "phase": "phase", "gd": "gd"}[view]
+        key = {"gain": "gain", "phase": "phase", "gd": "gd", "pd": "pd"}[view]
         rel = settings["fr"]["ref"] == "Right input" and "rel" in g
         series = [("rel", t["L"], "IN L over IN R")] if rel else [("R", t["R"], "IN R"), ("L", t["L"], "IN L")]
         for k, col, lab in series:
@@ -123,13 +123,13 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                         marker="o" if results.get("method") == "Stepped" else None, markersize=3, label=lab)
         fs = results.get("fs", 48000)
         _freq_axis(ax, 10, min(24000, fs / 2))
-        ax.set_ylabel({"gain": "dB", "phase": "degrees", "gd": "µs"}[view])
+        ax.set_ylabel({"gain": "dB", "phase": "degrees", "gd": "µs", "pd": "µs"}[view])
         if view == "gain" and show_lim and not rel and settings["fr"]["norm"] == "1 kHz":
             for sgn in (1, -1):
                 ax.hlines(sgn * lim["fr"], 20, 20000, colors=t["limit"], linestyles="dashed", linewidth=1)
             span = max(0.25, lim["fr"] * 2.5)
             ax.set_ylim(-span, span)
-        title += " · " + {"gain": "gain", "phase": "phase", "gd": "group delay"}[view]
+        title += " · " + {"gain": "gain", "phase": "phase", "gd": "group delay", "pd": "phase delay"}[view]
     elif m == "tvf":
         steps = results["steps"]
         f = [st["f"] for st in steps]
