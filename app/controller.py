@@ -1609,7 +1609,9 @@ class Controller:
                 raw = self.session.raw(rid)
             except Exception as e:
                 raise ApiError(500, "no_recording", f"Couldn't read {rid}'s recordings: {e}")
-        parts = self._audio_parts(raw)
+        # Readings over time keeps a row of readings for each channel, not sound: a run of 16 readings or more looked
+        # like a recording to the pairing below, and came out as a WAV 196 bytes long (found on the bench, 11 Nov 2026).
+        parts = {} if rec["meas"] == "trend" else self._audio_parts(raw)
         if not parts:
             raise ApiError(409, "no_recording", f"{ST.TITLES[rec['meas']]} keeps readings, not a recording: {rid} has no audio to export.")
         name = str(part or ("main" if "main" in parts else sorted(parts)[0]))
