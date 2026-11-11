@@ -1,9 +1,13 @@
 """Reports: CSV (one file per run, every reading and graph point) and PDF, written to the session's reports folder.
-The PDF is built from sections: a cover (the session, the analyzer), a summary of the runs and their verdicts, a page
-per run (its graph, readings, checks, settings and note, each optional; readings that don't fit continue on a page of
-their own), and the project's log; in colour or black and white."""
+The PDF is built from sections: a cover (the session, the analyzer), a summary of the runs and their verdicts, the
+results graded against their limits, a contents page, a page per run (its graph, readings, checks, settings and note,
+each optional; readings that don't fit continue on a page of their own; further views of the run two to a page; a
+harmonics chart and table), the runs of a measurement together on one chart, and the project's log; in colour or black
+and white. Pages are numbered; the contents page gets its numbers from a first pass that lays the report out without
+drawing it."""
 from __future__ import annotations
 
+import math
 import textwrap
 import datetime as _dt
 from pathlib import Path
@@ -22,14 +26,28 @@ from .readings import analyzer_line as _analyzer_line, drive_line, readings_rows
 
 
 
-def _text_page(pdf, lines, title):
-    """Lines of text (None: a gap; "**": bold), continuing on further pages as needed."""
+class _Book:
+    """The PDF being written, page by page. Dry: laid out but not drawn or saved (to learn the page numbers)."""
+
+    def __init__(self, pdf, dry: bool):
+        self.pdf, self.dry, self.pages = pdf, dry, 0
+
+    def save(self, fig) -> None:
+        self.pages += 1
+        if not self.dry:
+            fig.text(0.92, 0.025, str(self.pages), fontsize=8, ha="right", color="0.35")
+            self.pdf.savefig(fig)
+        plt.close(fig)
+
+
+def _text_page(book, lines, title):
+    """Lines of text (None: a gap; "**": bold; a pair: the second at the right margin), continuing on further pages
+    as needed."""
     fig, y = None, 0.0
     for ln in list(lines) + ["\x00end"]:
         if fig is None or y < 0.06 or ln == "\x00end":
             if fig is not None:
-                pdf.savefig(fig)
-                plt.close(fig)
+                book.save(fig)
             if ln == "\x00end":
                 break
             fig = plt.figure(figsize=(8.27, 11.69))
@@ -39,15 +57,39 @@ def _text_page(pdf, lines, title):
         if ln is None:
             y -= 0.012
             continue
+        if isinstance(ln, tuple):
+            fig.text(0.08, y, str(ln[0])[:92], fontsize=9.5)
+            fig.text(0.92, y, str(ln[1]), fontsize=9.5, ha="right")
+            y -= 0.022
+            continue
         bold = ln.startswith("**")
         for part in textwrap.wrap(ln.strip("*"), 98, subsequent_indent="      ") or [""]:
             fig.text(0.08, y, part, fontsize=9.5, weight="bold" if bold else "normal")
             y -= 0.022
 
 
-SECTIONS = ("cover", "summary", "graph", "readings", "checks", "settings", "notes", "log")
-DEFAULT_SECTIONS = {k: k != "log" for k in SECTIONS}
+SECTIONS = ("cover", "summary", "grades", "contents", "graph", "harmonics", "readings", "checks", "settings", "notes", "combined", "log")
+DEFAULT_SECTIONS = {k: k not in ("log", "contents", "harmonics", "combined") for k in SECTIONS}
 SCOPES = ("shown", "latest", "all")
+MARGIN_DB = 3.0                 # a result that passes by less than this is marginal
+RATIO = ("fr", "wave", "pop")   # limits that are a tolerance, a percentage or a voltage: compared as a ratio
+UNITS = {"thd": "dB", "fr": "dB", "noise": "dBV", "tvf": "dB", "tvl": "dB", "imd": "dB", "xtalk": "dB", "wave": "%", "pop": "V"}
+
+
+def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> Optional[dict]:
+    """A verdict graded: pass, marginal (passes, but by less than the margin) or fail, and by how many dB (the worse
+    channel; a tolerance, a percentage or a voltage is compared with its limit as a ratio)."""
+    if not verdict or not verdict.get("values"):
+        return None
+    unit, lim = UNITS.get(meas, "dB"), float(verdict["limit"])
+    worst = max(float(v) for v in verdict["values"].values())
+    if meas in RATIO:
+        by = 200.0 if worst <= 0 else (-200.0 if lim <= 0 else 20 * math.log10(lim / worst))
+    else:
+        by = lim - worst
+    by = max(-200.0, min(200.0, by))
+    return {"grade": "fail" if by < 0 else "marginal" if by < margin_db else "pass", "byDb": round(by, 2), "metric": verdict["metric"],
+            "limit": lim, "unit": unit, "values": dict(verdict["values"])}
 
 
 def _pick(ctl, run_ids, scope) -> List[str]:
@@ -64,8 +106,49 @@ def _pick(ctl, run_ids, scope) -> List[str]:
     return [ctl.current[m] for m in ST.MEASUREMENTS if ctl.current[m]]
 
 
+def _views_for(m: str, settings: dict, views) -> List[str]:
+    """The views of a run a report draws: the one its settings show (the default, "shown"), every one ("all"), or the
+    ones named ({measurement: [view]}, by the plot's name or the setting's label; a plain list: wherever they apply)."""
+    own = plots.default_view(m, settings)
+    if views in (None, "", "shown"):
+        return [own]
+    if views == "all":
+        return [own] + [v for v in plots.VIEWS[m] if v != own]
+    strict = isinstance(views, dict)
+    want = views.get(m) if strict else views
+    if want is None:
+        return [own]
+    if isinstance(want, str):
+        want = [want]
+    if not isinstance(want, (list, tuple)):
+        raise ApiError(400, "bad_views", 'views is "shown", "all", a list of views, or {measurement: [views]}.')
+    keys = []
+    for v in want:
+        key = v if v in plots.VIEWS[m] else plots.VIEW_MAP[m].get(str(v))
+        if key is None:
+            if strict:
+                raise ApiError(400, "bad_view", f"{ST.TITLES[m]} has no view {v!r}: " + ", ".join(plots.VIEWS[m]) + ".")
+            continue
+        if key not in keys:
+            keys.append(key)
+    return keys or [own]
+
+
+def _run_name(rec: dict) -> str:
+    """A run as a report names it: its id, with its own name, its load and its place in a nested sweep, if any."""
+    bits = [rec["id"]]
+    if rec.get("name"):
+        bits.append(str(rec["name"]))
+    if rec.get("load"):
+        bits.append(f"{rec['load']:g} Ω")
+    if rec.get("nest"):
+        bits.append(str(rec["nest"].get("label", "")))
+    return " · ".join(b for b in bits if b)
+
+
 def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
-                sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None) -> dict:
+                sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None, views=None,
+                margin_db: Optional[float] = None) -> dict:
     if fmt not in ("pdf", "csv", "both"):
         raise ApiError(400, "bad_format", "format is pdf, csv or both")
     if scope is not None and scope not in SCOPES:
@@ -77,6 +160,16 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         if k not in SECTIONS:
             raise ApiError(400, "bad_section", f"sections are {', '.join(SECTIONS)}")
         sec[k] = bool(v)
+    try:
+        margin = MARGIN_DB if margin_db is None else float(margin_db)
+    except (TypeError, ValueError):
+        raise ApiError(400, "bad_margin", "marginDb is a number of dB.")
+    if not 0 <= margin <= 40:
+        raise ApiError(400, "bad_margin", "marginDb is 0 to 40 dB.")
+    if views is not None and not isinstance(views, (str, list, tuple, dict)) or isinstance(views, str) and views not in ("", "shown", "all"):
+        raise ApiError(400, "bad_views", 'views is "shown", "all", a list of views, or {measurement: [views]}.')
+    if isinstance(views, dict) and any(m not in ST.MEASUREMENTS for m in views):
+        raise ApiError(400, "bad_views", "views names measurements: " + ", ".join(ST.MEASUREMENTS) + ".")
     title = (str(title).strip() if title else "") or "QA403 measurement report"
     with ctl.lock:
         ctl._need_project("make a report")
@@ -89,6 +182,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
                 recs.append(ctl.session.run_record(rid))
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid}.")
+        run_views = {rec["id"]: _views_for(rec["meas"], rec["settings"], views) for rec in recs}
         session = dict(ctl.settings["session"])
         analyzer_line = _analyzer_line(recs, ctl)
         log = list(ctl.session.data.get("log", []))[-120:]
@@ -97,7 +191,12 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         while out_dir.exists():                        # two reports in the same second: never write over the first
             out_dir, k = base.with_name(f"{base.name}-{k}"), k + 1
         out_dir.mkdir(parents=True)
-    files = []
+    grades = []
+    for rec in recs:
+        g = grade(rec["meas"], rec.get("verdict"), margin)
+        if g is not None:
+            grades.append(dict(g, runId=rec["id"], measurement=rec["meas"]))
+    files, pages = [], 0
     if fmt in ("csv", "both"):
         for rec in recs:
             p = out_dir / f"{rec['id']}_{rec['meas']}.csv"
@@ -105,42 +204,102 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             files.append(str(p))
     if fmt in ("pdf", "both"):
         p = out_dir / "report.pdf"
+        job = {"recs": recs, "sec": sec, "theme": theme, "title": title, "session": session, "analyzer": analyzer_line,
+               "log": log, "views": run_views, "grades": grades, "margin": margin}
+        toc = _write(_Book(None, True), job, None) if sec["contents"] else []      # a first pass for the page numbers
         with PdfPages(p) as pdf:
-            lines = []
-            if sec["cover"]:
-                lines += [f"**Session: {session.get('name', '')}",
-                          "Device under test: " + ("none (loopback check)" if session.get("dut") == "none" else
-                                                   ", ".join(x for x in (session.get("device"), session.get("model"), session.get("serial"), session.get("tubes")) if x)),
-                          f"Operator: {session.get('operator') or '—'}", f"Notes: {session.get('notes') or '—'}", None,
-                          analyzer_line,
-                          f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by mac-qa403 {APP_VERSION}", None]
-            if sec["summary"]:
-                passed = sum(1 for r in recs if r.get("verdict") and r["verdict"]["pass"])
-                failed = sum(1 for r in recs if r.get("verdict") and not r["verdict"]["pass"])
-                lines.append(f"**Runs: {len(recs)}" + (f" · {passed} pass, {failed} fail" if passed or failed else ""))
-                for rec in recs:
-                    v = rec.get("verdict")
-                    verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + f" ({v['metric']} limit {v['limit']:g})"
-                    lines.append(f"{rec['id']}  {ST.TITLES[rec['meas']]}  {rec['created'].replace('T', ' ')}  ·  {rec['results'].get('summary', '')}{verdict}")
-            if lines:
-                _text_page(pdf, lines, title)
-            for rec in recs:
-                if any(sec[k] for k in ("graph", "readings", "checks", "settings", "notes")):
-                    _run_page(pdf, rec, sec, theme)
-            if sec["log"] and log:
-                _text_page(pdf, [f"{e.get('at', '').replace('T', ' ')[:16]}  {e.get('kind', '')}: {e.get('text', '')}" for e in log],
-                           "Project log")
+            book = _Book(pdf, False)
+            _write(book, job, toc)
+            pages = book.pages
         files.append(str(p))
     with ctl.lock:
         ctl.session.log("report", f"Report: {', '.join(Path(f).name for f in files)}", dir=str(out_dir))
-    return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs]}
+    return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "pages": pages, "grades": grades,
+            "views": run_views}
 
 
-def _run_page(pdf, rec: dict, sec: dict, theme: str) -> None:
-    """A run's page: its title, then whichever of graph, readings, checks, settings and note were chosen."""
+def _grade_line(g: dict) -> str:
+    vals = " / ".join(f"{c} {v:.4g}" for c, v in sorted(g["values"].items()))
+    word = {"pass": "PASS", "marginal": "MARGINAL", "fail": "FAIL"}[g["grade"]]
+    by = f"by {abs(g['byDb']):.1f} dB" if abs(g["byDb"]) < 200 else ""
+    return (f"{g['runId']}  {ST.TITLES[g['measurement']]}  ·  {g['metric']} {vals} {g['unit']}, limit {g['limit']:g} {g['unit']}  ·  "
+            f"{word} {('passes ' + by) if g['grade'] == 'marginal' else by}").rstrip()
+
+
+def _write(book, job: dict, toc_in: Optional[list]) -> list:
+    """Lay the report out into the book. Returns its contents: [(what, the page it starts on)]."""
+    recs, sec, theme, title, session = job["recs"], job["sec"], job["theme"], job["title"], job["session"]
+    toc, lines = [], []
+    if sec["cover"]:
+        lines += [f"**Session: {session.get('name', '')}",
+                  "Device under test: " + ("none (loopback check)" if session.get("dut") == "none" else
+                                           ", ".join(x for x in (session.get("device"), session.get("model"), session.get("serial"), session.get("tubes")) if x)),
+                  f"Operator: {session.get('operator') or '—'}", f"Notes: {session.get('notes') or '—'}", None,
+                  job["analyzer"],
+                  f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by mac-qa403 {APP_VERSION}", None]
+    if sec["summary"]:
+        passed = sum(1 for r in recs if r.get("verdict") and r["verdict"]["pass"])
+        failed = sum(1 for r in recs if r.get("verdict") and not r["verdict"]["pass"])
+        lines.append(f"**Runs: {len(recs)}" + (f" · {passed} pass, {failed} fail" if passed or failed else ""))
+        for rec in recs:
+            v = rec.get("verdict")
+            verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + f" ({v['metric']} limit {v['limit']:g})"
+            lines.append(f"{_run_name(rec)}  {ST.TITLES[rec['meas']]}  {rec['created'].replace('T', ' ')}  ·  {rec['results'].get('summary', '')}{verdict}")
+        lines.append(None)
+    if sec["grades"] and job["grades"]:
+        gs = job["grades"]
+        tally = {k: sum(1 for g in gs if g["grade"] == k) for k in ("pass", "marginal", "fail")}
+        lines.append(f"**Against the limits: {tally['pass']} pass, {tally['marginal']} marginal, {tally['fail']} fail"
+                     f"  (marginal: passes by less than {job['margin']:g} dB)")
+        lines += [_grade_line(g) for g in sorted(gs, key=lambda g: g["byDb"])]          # the worst first
+    if lines:
+        toc.append(("Summary" if sec["summary"] or sec["grades"] else "Cover", book.pages + 1))
+        _text_page(book, lines, title)
+    per_run = any(sec[k] for k in ("graph", "harmonics", "readings", "checks", "settings", "notes"))
+    groups = {}
+    for rec in recs:
+        groups.setdefault(rec["meas"], []).append(rec)
+    together = [(m, rs) for m, rs in groups.items() if len(rs) > 1] if sec["combined"] else []
+    if sec["contents"]:
+        n = (len(recs) if per_run else 0) + len(together) + (1 if sec["log"] and job["log"] else 0) + len(toc)
+        if toc_in is None:
+            _text_page(book, ["."] * n, "Contents")                 # the first pass: as many lines, to count its pages
+        else:
+            _text_page(book, [(what, str(page)) for what, page in toc_in], "Contents")
+    for rec in recs:
+        if per_run:
+            toc.append((f"{ST.TITLES[rec['meas']]}  ·  {_run_name(rec)}", book.pages + 1))
+            _run_pages(book, rec, sec, theme, job["views"][rec["id"]])
+    for m, rs in together:
+        toc.append((f"{ST.TITLES[m]}: {len(rs)} runs together", book.pages + 1))
+        _together_page(book, m, rs, theme)
+    if sec["log"] and job["log"]:
+        toc.append(("Project log", book.pages + 1))
+        _text_page(book, [f"{e.get('at', '').replace('T', ' ')[:16]}  {e.get('kind', '')}: {e.get('text', '')}" for e in job["log"]],
+                   "Project log")
+    return toc
+
+
+def _graph(book, fig, box, m, r, s, view, theme, notes) -> None:
+    """One view of a run in a box of the page; a view with nothing to draw says so rather than stopping the report."""
+    if book.dry:
+        return
+    ax = fig.add_axes(box)
+    try:
+        plots.draw(ax, m, r, s, view, theme, notes)
+    except Exception as e:                             # noqa: BLE001  (a view this run has no data for)
+        ax.clear()
+        ax.set_axis_off()
+        ax.text(0.5, 0.5, f"{plots.view_label(m, view) or view}: nothing to draw for this run ({type(e).__name__})",
+                ha="center", va="center", fontsize=9, transform=ax.transAxes)
+
+
+def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str]) -> None:
+    """A run's pages: its title, then whichever of graph, readings, checks, settings and note were chosen; further
+    views two to a page; its harmonics as a chart and a table; readings that didn't fit."""
     m, r, s = rec["meas"], rec["results"], rec["settings"]
     fig = plt.figure(figsize=(8.27, 11.69))
-    fig.text(0.08, 0.95, f"{ST.TITLES[m]}  ·  {rec['id']}", fontsize=14, weight="bold")
+    fig.text(0.08, 0.95, f"{ST.TITLES[m]}  ·  {_run_name(rec)}", fontsize=14, weight="bold")
     v = rec.get("verdict")
     sub = rec["created"].replace("T", " ") + "  ·  " + r.get("summary", "")
     if v is not None:
@@ -154,9 +313,9 @@ def _run_page(pdf, rec: dict, sec: dict, theme: str) -> None:
         for part in textwrap.wrap("Note: " + str(rec["note"]), 120)[:4]:
             fig.text(0.08, y, part, fontsize=8.5, style="italic")
             y -= 0.016
+    notes = rec.get("annotations") if sec["notes"] else None
     if sec["graph"]:
-        ax = fig.add_axes([0.1, y - 0.37, 0.85, 0.33])
-        plots.draw(ax, m, r, s, None, theme, rec.get("annotations") if sec["notes"] else None)
+        _graph(book, fig, [0.1, y - 0.37, 0.85, 0.33], m, r, s, views[0], theme, notes)
         y -= 0.42
     rest = []
     if sec["readings"]:
@@ -183,11 +342,103 @@ def _run_page(pdf, rec: dict, sec: dict, theme: str) -> None:
         setting = ", ".join(f"{ST.SCHEMA[m][k].label}: {g.get(k)}" for k in keys)
         w = ST.wiring(s["path"])
         foot = textwrap.wrap(f"Wiring: outputs {w['out']}, inputs {w['in']}, channels {w['channels']}.  Settings: " + setting[:900], 138)
-        y = max(y - 0.01, 0.04 + 0.013 * len(foot))
+        y = max(y - 0.01, 0.05 + 0.013 * len(foot))
         for part in foot:
             fig.text(0.08, y, part, fontsize=7)
             y -= 0.013
-    pdf.savefig(fig)
-    plt.close(fig)
+    book.save(fig)
+    name = f"{ST.TITLES[m]}  ·  {rec['id']}"
+    more = views[1:] if sec["graph"] else []
+    for k in range(0, len(more), 2):                   # further views of the run, two to a page
+        fig = plt.figure(figsize=(8.27, 11.69))
+        fig.text(0.08, 0.95, name + ": more views", fontsize=14, weight="bold")
+        for j, view in enumerate(more[k:k + 2]):
+            _graph(book, fig, [0.1, 0.53 - 0.44 * j, 0.85, 0.36], m, r, s, view, theme, notes)
+        book.save(fig)
+    if sec["harmonics"]:
+        _harmonics_page(book, rec, theme, name)
     if rest:                                           # readings that didn't fit: on a page of their own
-        _text_page(pdf, [f"{a}    L {b}    R {c}" for a, b, c in rest], f"{ST.TITLES[m]}  ·  {rec['id']}: more readings")
+        _text_page(book, [f"{a}    L {b}    R {c}" for a, b, c in rest], name + ": more readings")
+
+
+def _harmonics_page(book, rec: dict, theme: str, name: str) -> None:
+    """A run's harmonics (Level & distortion, the generator page): bars against the tone, and the table under them."""
+    ch = rec["results"].get("channels") or {}
+    hl, hr = (ch.get("L") or {}).get("harmonics") or [], (ch.get("R") or {}).get("harmonics") or []
+    orders = sorted({h["n"] for h in hl + hr})
+    if not orders:
+        return
+    by = {c: {h["n"]: h for h in hs} for c, hs in (("L", hl), ("R", hr))}
+    fig = plt.figure(figsize=(8.27, 11.69))
+    fig.text(0.08, 0.95, name + ": harmonics", fontsize=14, weight="bold")
+    if not book.dry:
+        t = plots.THEMES.get(theme, plots.THEMES["light"])
+        ax = fig.add_axes([0.1, 0.62, 0.85, 0.28])
+        vals = [by[c].get(n, {}).get("dbc") for c in "LR" for n in orders]
+        low = min([v for v in vals if v is not None] or [-120.0])
+        base = 10 * math.floor((low - 6) / 10)
+        for k, c in enumerate("LR"):
+            xs = [i + (k - 0.5) * 0.38 for i, n in enumerate(orders) if by[c].get(n, {}).get("dbc") is not None]
+            hs = [by[c][n]["dbc"] - base for n in orders if by[c].get(n, {}).get("dbc") is not None]
+            if xs:
+                ax.bar(xs, hs, width=0.36, bottom=base, color=t.get(c, "0.3" if c == "L" else "0.6"), label="IN " + c,
+                       hatch="//" if theme == "bw" and c == "R" else None, edgecolor=t.get("text", "black") if theme == "bw" else None, linewidth=0.4)
+        ax.set_xticks(range(len(orders)))
+        ax.set_xticklabels([f"H{n}" for n in orders], fontsize=7)
+        ax.set_ylabel("dBc", fontsize=8)
+        ax.set_ylim(base, max(0.0, max([v for v in vals if v is not None] or [0.0]) + 6))
+        ax.tick_params(labelsize=7)
+        ax.grid(True, axis="y", linewidth=0.3, alpha=0.5)
+        if ax.get_legend_handles_labels()[1]:
+            ax.legend(fontsize=7, frameon=False, loc="upper right")
+        ax.set_title("Harmonics against the tone; a bar missing: under the noise", fontsize=8, loc="left")
+    y = 0.57
+    cols = (0.08, 0.17, 0.30, 0.42, 0.54, 0.66, 0.78, 0.88)
+    for x, hd in zip(cols, ("Harmonic", "Hz", "L dBc", "L dBV", "L phase", "R dBc", "R dBV", "R phase")):
+        fig.text(x, y, hd, fontsize=8.5, weight="bold")
+
+    def cell(h, k, fmt):
+        v = (h or {}).get(k)
+        return "—" if v is None or (k == "dbv" and (h or {}).get("dbc") is None) else fmt.format(v)
+    for n in orders[:26]:
+        y -= 0.019
+        a, b = by["L"].get(n), by["R"].get(n)
+        hz = (a or b or {}).get("hz")
+        row = (f"H{n}", "—" if hz is None else f"{hz:,.1f}", cell(a, "dbc", "{:.1f}"), cell(a, "dbv", "{:.1f}"), cell(a, "phase", "{:+.0f}°"),
+               cell(b, "dbc", "{:.1f}"), cell(b, "dbv", "{:.1f}"), cell(b, "phase", "{:+.0f}°"))
+        for x, txt in zip(cols, row):
+            fig.text(x, y, txt, fontsize=8.5)
+    book.save(fig)
+
+
+def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
+    """The report's runs of one measurement on one chart: the newest drawn as itself, up to four before it laid on it."""
+    shown = recs[-5:]
+    main, earlier = shown[-1], shown[:-1][::-1]
+    fig = plt.figure(figsize=(8.27, 11.69))
+    fig.text(0.08, 0.95, f"{ST.TITLES[m]}: {len(recs)} runs together", fontsize=14, weight="bold")
+    fig.text(0.08, 0.925, f"Drawn as itself: {_run_name(main)}. Laid on it: " + ", ".join(_run_name(r) for r in earlier)
+             + (f". The newest five of {len(recs)}." if len(recs) > 5 else "."), fontsize=8.5, wrap=True)
+    if not book.dry:
+        ax = fig.add_axes([0.1, 0.47, 0.85, 0.42])
+        try:
+            view = plots.default_view(m, main["settings"])
+            plots.draw(ax, m, main["results"], main["settings"], view, theme)
+            plots.draw_overlays(ax, m, [(_run_name(r), r["results"]) for r in earlier], main["settings"], view, theme)
+            if ax.get_legend_handles_labels()[1]:
+                ax.legend(loc="best", fontsize=7, frameon=False)
+        except Exception as e:                         # noqa: BLE001
+            ax.clear()
+            ax.set_axis_off()
+            ax.text(0.5, 0.5, f"These runs can't be drawn together ({type(e).__name__})", ha="center", va="center", fontsize=9, transform=ax.transAxes)
+    y = 0.42
+    fig.text(0.08, y, "Run", fontsize=9, weight="bold")
+    fig.text(0.34, y, "Measured", fontsize=9, weight="bold")
+    fig.text(0.52, y, "Result", fontsize=9, weight="bold")
+    for rec in recs[-18:][::-1]:
+        y -= 0.02
+        v = rec.get("verdict")
+        fig.text(0.08, y, _run_name(rec)[:34], fontsize=8.5)
+        fig.text(0.34, y, rec["created"].replace("T", " ")[:16], fontsize=8.5)
+        fig.text(0.52, y, (rec["results"].get("summary", "") + ("" if v is None else "  PASS" if v["pass"] else "  FAIL"))[:70], fontsize=8.5)
+    book.save(fig)

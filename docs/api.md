@@ -697,13 +697,22 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,
   inputRange, overloaded, window, fundamentalHz, spectrum, waveform}`, the spectrum as `graph.spectrum` and the
   waveform triggered on the tone with each channel's residual, as Level & distortion's.
-- `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all", sections?, theme?:
-  "light"|"bw", title?}` → `{dir, files, runs}`: a PDF and/or a CSV per run, in a new folder under the project's
+- `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all", sections?, views?,
+  marginDb?, theme?: "light"|"bw", title?}` → `{dir, files, runs, pages, grades, views}`: a PDF and/or a CSV per run, in a new folder under the project's
   `reports/` (never written over: two in the same second get `-2`). The runs: `runIds`, or `scope` (the runs on show, the
   default; the latest of each measurement; every run). `sections` turns parts of the PDF on or off: `cover` (the
   session, the device, the analyzer), `summary` (the runs and their verdicts), and per run `graph`, `readings` (those
   that don't fit continue on a page of their own), `checks`, `settings`, `notes` (the run's note and the notes on its
-  graph), and `log` (the project's log; off by default). `theme` `bw`: black and white, the right channel dashed. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
+  graph), and `log` (the project's log; off by default). More sections: `grades` (on by default: every run with a limit graded
+  `pass`, `marginal` (passes by less than `marginDb`, 3 dB unless given) or `fail`, the worst first; the same list
+  comes back as `grades: [{runId, measurement, metric, limit, unit, values, grade, byDb}]`, a tolerance, a percentage or a voltage (`fr`, `wave`, `pop`)
+  compared with its limit as a ratio), `contents` (a contents page; pages are numbered either way, and `pages` is the count),
+  `harmonics` (for `thd` and `gen` runs: bars against the tone and the table) and `combined` (the report's runs of one
+  measurement on one chart: the newest as itself, up to four before it laid on it). `views`: which graphs a run gets:
+  `"shown"` (the default: the view its settings show), `"all"` (every view the measurement has, the others two to a
+  page after the run's own), a list of views (wherever they apply), or `{measurement: [views]}` (by the plot's name,
+  as `plot.png?view=` takes, or the setting's label); the response's `views` says what each run got. A view a run has
+  no data for says so in its place. `theme` `bw`: black and white, the right channel dashed. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
 
 ## Projects and the log
 

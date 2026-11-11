@@ -349,11 +349,16 @@ class Client:
         return self.get("/api/v1/log", after=after)["log"]
 
     def report(self, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
-               sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None):
+               sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None, views=None,
+               margin_db: Optional[float] = None):
+        """views: "shown" (each run's own view), "all", a list of views, or {measurement: [views]}; sections also take
+        grades, contents, harmonics and combined; margin_db: how close to its limit a pass counts as marginal."""
         body = {"format": fmt, "theme": theme}
-        for k, v in (("runIds", run_ids), ("scope", scope), ("sections", sections), ("title", title)):
+        for k, v in (("runIds", run_ids), ("scope", scope), ("sections", sections), ("title", title), ("views", views)):
             if v:
                 body[k] = v
+        if margin_db is not None:
+            body["marginDb"] = margin_db
         return self.request("POST", "/api/v1/report", body, timeout=300)
 
     def help(self):

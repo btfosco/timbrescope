@@ -488,8 +488,9 @@
   // -- the hookup sheet -------------------------------------------------------------------------------------------------------------
   // -- the report builder: which runs, which sections, colour or black and white ------------------------------------------------------
   const RS_SECTIONS = [['cover', 'A cover: the session, the device, the analyzer'], ['summary', 'A summary of the runs and their verdicts'],
-    ['graph', 'Each run’s graph'], ['readings', 'Its readings'], ['checks', 'Its checks'], ['settings', 'Its settings and wiring'],
-    ['notes', 'Its note, and the notes on its graph'], ['log', 'The project’s log']];
+    ['grades', 'Against the limits: pass, marginal or fail, and by how much'], ['contents', 'A contents page'],
+    ['graph', 'Each run’s graph'], ['harmonics', 'Its harmonics: a chart and the table'], ['readings', 'Its readings'], ['checks', 'Its checks'], ['settings', 'Its settings and wiring'],
+    ['notes', 'Its note, and the notes on its graph'], ['combined', 'The runs of a measurement together on one chart'], ['log', 'The project’s log']];
   function reportSheet() {
     const rs = QA.S.ui.report, st = QA.S.server, runs = st.runs || [];
     const shown = QA.MEAS.filter((m) => st.current[m]).length;
@@ -505,6 +506,7 @@
       + `<div class="rs-grid"><div><h3>Runs</h3>${radio('scope', 'shown', 'The runs on show', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
       + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}</div>`
       + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}</span></label>`).join('')}`
+      + `<h3>Graphs</h3>${radio('views', 'shown', 'The view each run was left on')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
       + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`
       + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} run${n === 1 ? '' : 's'} · saved in the project’s reports folder</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'}>Make the report</button></div></div>`;
   }

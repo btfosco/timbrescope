@@ -1422,6 +1422,8 @@
    "title": "Reports",
    "paras": [
     "Report… (beside Limits, and on the sequence) makes a PDF of the project’s runs in its reports folder. Choose the runs: those on show, the latest of each measurement, every run in the project, or the ones you tick. Choose what goes in: a cover with the session, the device and the analyzer; a summary of the runs with their verdicts; then a page per run with its graph, readings, checks, settings and notes (readings that don’t fit carry on over a page); and, if you like, the project’s log at the end.",
+    "Against the limits grades every run that has a limit: pass, marginal (it passes, but by less than 3 dB) or fail, with the margin, the worst first. Contents lists what is on which page; the pages are numbered.",
+    "Graphs: the view each run was left on, or every view the measurement has (a spectrum’s waveform and residual, a noise run’s spectrogram, a sweep’s gain, phase and harmonics…), two to a page after the run’s own. Harmonics adds, for Level & distortion and generator runs, a bar chart of the harmonics against the tone with the table under it. The runs together draws the report’s runs of one measurement on one chart: the newest as itself, up to four earlier ones laid on it.",
     "Black and white draws every trace in black or grey, the right channel dashed, for a printer or a photocopier. A CSV per run can come with it, or alone. The dialog keeps your choices for next time."
    ]
   },

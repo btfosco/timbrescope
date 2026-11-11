@@ -319,8 +319,8 @@
   // The report builder: the last choices are kept for next time (in this window)
   QA.on('report-open', () => {
     const prev = QA.S.ui.report || {};
-    QA.S.ui.report = { scope: prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', title: prev.title || '',
-      sections: Object.assign({ cover: true, summary: true, graph: true, readings: true, checks: true, settings: true, notes: true, log: false }, prev.sections || {}), open: true };
+    QA.S.ui.report = { scope: prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', title: prev.title || '',
+      sections: Object.assign({ cover: true, summary: true, grades: true, contents: false, graph: true, harmonics: false, readings: true, checks: true, settings: true, notes: true, combined: false, log: false }, prev.sections || {}), open: true };
     QA.render();
   });
   QA.on('rs-set', (t) => { QA.S.ui.report[t.dataset.k] = t.dataset.v; QA.render(); });
@@ -330,12 +330,12 @@
   QA.on('rs-make', async () => {
     const rs = QA.S.ui.report, el = document.querySelector('[data-rs-title]');
     if (el) rs.title = el.value;
-    const body = { format: rs.format, theme: rs.theme, sections: rs.sections, title: rs.title };
+    const body = { format: rs.format, theme: rs.theme, sections: rs.sections, title: rs.title, views: rs.views };
     if (rs.scope === 'pick') body.runIds = Object.keys(rs.pick).filter((k) => rs.pick[k]); else body.scope = rs.scope;
     rs.open = false;
     QA.toast('Making the report…', 60000);
     const r = await call(() => QA.post('/api/v1/report', body));
-    if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' (' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + ') in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
+    if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' (' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + (r.pages ? ', ' + r.pages + ' pages' : '') + ') in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
   QA.on('toast-act', (t) => { const a = QA.S.ui.toast && QA.S.ui.toast.actions[+t.dataset.i]; if (a && a.fn) a.fn(); QA.S.ui.toast = null; QA.render(); });
   QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', {})));

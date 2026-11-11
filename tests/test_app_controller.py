@@ -834,3 +834,36 @@ def test_a_ticked_run_into_several_loads_and_a_line_to_ask_first(ctl):
         ctl.patch_settings({"session": {"loadList": "8, four"}})
     ctl.patch_settings({"session": {"loadList": ""}, "prompts": {"noise": ""}})
     assert ctl.sequence_loads() == [8.0]
+
+
+def test_a_report_with_every_view_graded_results_contents_and_the_runs_together(ctl):
+    pytest.importorskip("matplotlib")
+    from pathlib import Path
+    from app import report as RP
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192}, "noise": {"fft": 8192}, "limits": {"thd": -100.0, "noise": -200.0}})
+    a = finish(ctl, ctl.run("thd"))["runIds"][0]
+    b = finish(ctl, ctl.run("thd"))["runIds"][0]
+    c = finish(ctl, ctl.run("noise"))["runIds"][0]
+    pages = lambda p: len(__import__("re").findall(rb"/Type /Page[^s]", Path(p).read_bytes()))  # noqa: E731
+    plain = RP.make_report(ctl, "pdf", scope="all", sections={"grades": False})
+    assert plain["pages"] == pages(plain["files"][0]) >= 4 and plain["views"][a] == ["spectrum"]      # the summary and a page per run (and readings that ran over)
+    full = RP.make_report(ctl, "pdf", scope="all", views="all", sections={"contents": True, "harmonics": True, "combined": True})
+    # thd: 5 views (1 + 4 more on 2 pages) and a harmonics page; noise: 4 views (1 + 3 more on 2 pages); thd's two runs together
+    assert full["views"][a] == ["spectrum", "bands", "waveform", "residual", "xy"] and full["views"][c][0] == "spectrum" and len(full["views"][c]) == 4
+    assert full["pages"] == pages(full["files"][0]) == plain["pages"] + 1 + 2 * (2 + 1) + 2 + 1    # contents; more views, harmonics; together
+    assert Path(full["files"][0]).stat().st_size > Path(plain["files"][0]).stat().st_size
+    g = {x["runId"]: x for x in full["grades"]}
+    assert g[a]["grade"] == "pass" and g[a]["byDb"] > 3 and g[a]["unit"] == "dB" and g[c]["grade"] == "fail" and g[c]["byDb"] < 0
+    close = RP.make_report(ctl, "pdf", [a], margin_db=40.0)["grades"][0]
+    assert close["grade"] == "marginal" and close["byDb"] == g[a]["byDb"]
+    # named views: by the plot's name or the setting's label; a list applies wherever it fits
+    assert RP.make_report(ctl, "pdf", scope="all", views={"thd": ["Waveform", "spectrum"]})["views"] == {a: ["waveform", "spectrum"], b: ["waveform", "spectrum"], c: ["spectrum"]}
+    assert RP.make_report(ctl, "pdf", scope="all", views=["spectrogram"])["views"] == {a: ["spectrum"], b: ["spectrum"], c: ["spectrogram"]}
+    for kw in ({"views": "some"}, {"views": {"thd": ["nope"]}}, {"views": {"nope": ["spectrum"]}}, {"margin_db": -1}, {"margin_db": "x"}, {"views": 3}):
+        with pytest.raises(ApiError):
+            RP.make_report(ctl, "pdf", scope="all", **kw)
+    # grading: a limit in % or volts is compared as a ratio
+    assert RP.grade("wave", {"metric": "Overshoot", "limit": 10.0, "values": {"L": 5.0}})["byDb"] == pytest.approx(6.02, abs=0.01)
+    assert RP.grade("pop", {"metric": "Pop, peak", "limit": 0.1, "values": {"L": 0.2, "R": 0.05}})["grade"] == "fail"
+    assert RP.grade("thd", {"metric": "THD+N", "limit": -80.0, "values": {"L": -81.0}})["grade"] == "marginal" and RP.grade("thd", None) is None

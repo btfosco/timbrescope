@@ -600,12 +600,12 @@ class Handler(BaseHTTPRequestHandler):
     def get_log(self):
         self._json(200, {"log": self.ctl.log(self._int("after", 0))})
 
-    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all, sections?: {cover, summary, graph, readings, checks, settings, notes, log}, theme?: light|bw, title?}.")
+    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, marginDb?, theme?: light|bw, title?}.")
     def post_report(self):
         from .report import make_report
         b = self._body()
         self._json(200, make_report(self.ctl, b.get("format", "both"), b.get("runIds"), b.get("scope"), b.get("sections"),
-                                    str(b.get("theme", "light")), b.get("title")))
+                                    str(b.get("theme", "light")), b.get("title"), b.get("views"), b.get("marginDb")))
 
     @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the data directory).")
     def get_file(self):

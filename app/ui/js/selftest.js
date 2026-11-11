@@ -608,6 +608,9 @@
       await click('[data-act="report-open"]');
       await click('[data-act="rs-set"][data-k="scope"][data-v="all"]');
       await click('[data-act="rs-set"][data-k="theme"][data-v="bw"]');
+      await click('[data-act="rs-set"][data-k="views"][data-v="all"]');
+      for (const k of ['contents', 'harmonics', 'combined']) if (!QA.S.ui.report.sections[k]) await click('[data-act="rs-sec"][data-k="' + k + '"]');
+      await until('every view, contents, harmonics, the runs together', () => QA.S.ui.report.views === 'all' && QA.S.ui.report.sections.contents && QA.S.ui.report.sections.harmonics && QA.S.ui.report.sections.combined);
       await click('[data-act="rs-sec"][data-k="log"]');
       await until('the choices', () => QA.S.ui.report.scope === 'all' && QA.S.ui.report.theme === 'bw' && QA.S.ui.report.sections.log);
       QA.S.ui.toast = null;
