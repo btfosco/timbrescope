@@ -1917,6 +1917,23 @@
     "Where a setting or a reading names a standard (AES17, IEC 60268-3, CEA-2006, ITU-R 468, SMPTE RP 120, DIN 45403), the app follows the method as it is generally described: in the makers’ application notes, in other analyzers’ manuals, in the published summaries. The standards’ own texts have not been checked against it, most being sold rather than published.",
     "So a figure here is “after” the standard: made the same way as far as those descriptions go, and comparable with other analyzers’ figures made that way. It is not a claim of compliance. Where the app knowingly departs (a detector read RMS where the standard wants quasi-peak, a band’s sharp edges, one burst instead of a train), the help for that setting says so, and each result carries the conditions it was read under."
    ]
+  },
+  "recipes": {
+   "title": "Recipes",
+   "paras": [
+    "A recipe measures a kind of device whole: a list of steps, run in order as one job. Each step is a measurement with the settings it should run with, and it can ask for a load to be connected, ask you something first, have you type something to keep with the run (the mains voltage, the bias, the tap), be graded against a limit, and end the recipe if it fails.",
+    "The built-in ones each take a kind of device through what is usually measured of it, building up slowly: noise first, a reading at a modest level, then the sweeps and the power. Choose one and press Run. They can’t be changed, but any recipe can be copied, and the copy is yours to change: its steps, their order, the loads, the limits. Your recipes are kept with the app, so every project has them.",
+    "A step puts its settings on the measurement’s own page before it runs, as if you had set them there, so afterwards each page shows what was measured, and the same measurement can appear twice with different settings. Its limit goes to the page too.",
+    "Where a step needs a load, the recipe stops with the outputs off and says which; Continue is your word that it is connected, and the Project page’s load follows. A recipe that stopped to ask anything ends with the hookup check withdrawn, since the bench is no longer as you confirmed it."
+   ]
+  },
+  "recipe_step": {
+   "title": "A recipe’s step",
+   "paras": [
+    "Measurement: which page’s measurement runs. Settings: “As the page stands” uses whatever that page is set to when the step runs; “Its own” are settings kept in the step (press Take the page’s settings to copy them from the page as it is now); a saved setup by name uses that setup.",
+    "Load: a resistance in ohms if this step needs a different load from the step before; the recipe stops for you to connect it. Ask first: a line shown before the step, with the outputs off. Note down: something for you to type, kept with the step’s run.",
+    "Limit: a number in the measurement’s own unit to grade the step against; empty uses the project’s limit for that measurement; “not graded” for a step that isn’t a pass or a fail, such as a sweep taken up to clipping. On a fail: carry on with the next step, or stop the recipe there."
+   ]
   }
  },
  "guides": {

@@ -864,6 +864,49 @@
       if (was !== 'Off') await QA.set('analyzer', 'idle', was);
       return 'stopped by the light, and by the setting';
     });
+    await step('recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted', async () => {
+      const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load };
+      await QA.set('session', 'dut', 'none');
+      await click('[data-act="nav"][data-page="recipes"]');
+      await until('the recipes listed, the phono one greyed out', () => $$('.recipe-card').length >= 8 && $('.recipe-card.planned') && !$('.recipe-card.planned [data-act="recipe-run"]'));
+      const before = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('[data-act="recipe-run"][data-id="analyzer"]');
+      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      const j = await jobDone(240000, before);
+      if (j.kind !== 'recipe' || j.results.length !== 4 || !j.results.every((r) => r.verdict && r.verdict.pass)) throw new Error('Check the analyzer: ' + JSON.stringify(j.results.map((r) => [r.name, r.verdict && r.verdict.pass])));
+      await until('its run on the page, four passes', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 4 && ($('.recipe-run').textContent.match(/✓ Pass/g) || []).length === 4);
+      // a copy, changed: one step fewer, the first asks and has something typed
+      await click('[data-act="recipe-copy"][data-id="quick"]');
+      await until('the editor on the copy', () => $('.recipe-editor') && QA.S.ui.recipeEdit && QA.S.ui.recipeEdit.steps.length === 3);
+      await type('.recipe-editor input[data-re="name"]:not([data-i])', 'Self-test recipe');
+      await click('[data-act="recipe-step-del"][data-i="2"]');
+      await type('input[data-re="ask"][data-i="0"]', 'Is the self-test ready?');
+      await type('input[data-re="note"][data-i="0"]', 'Bias, mA');
+      await type('input[data-re="limit"][data-i="0"]', '-60');
+      await click('[data-act="recipe-step-take"][data-i="1"]');
+      await click('[data-act="recipe-save"]');
+      const mine = await until('the copy saved as yours', () => !QA.S.ui.recipeEdit && (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === 'Self-test recipe'));
+      if (mine.steps.length !== 2 || mine.steps[0].limit !== -60 || !mine.steps[1].settings.fr) throw new Error('the saved copy: ' + JSON.stringify(mine.steps));
+      const b2 = QA.S.server.job.id;
+      await click('[data-act="recipe-run"][data-id="' + mine.id + '"]');
+      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== b2), 10000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      const box = await until('it waits, asking, with a box for the note', () => QA.S.server.job.state === 'waiting' && /Is the self-test ready\?/.test($('#banners').textContent) && $('#jobAnswer'), 30000);
+      box.value = '42';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await click('[data-act="job-continue"]');
+      await until('it goes on after Continue', () => QA.S.server.job.state !== 'waiting', 15000);
+      const j2 = await jobDone(120000, b2);
+      if (j2.results.length !== 2 || j2.results[0].answers['Bias, mA'] !== '42') throw new Error('the changed recipe: ' + JSON.stringify(j2.results.map((r) => [r.name, r.answers])));
+      await until('the hookup withdrawn after it asked', () => !QA.S.server.hookup.confirmed);
+      await click('[data-act="recipe-delete"][data-id="' + mine.id + '"]');
+      await click('[data-act="recipe-delete"][data-id="' + mine.id + '"]');
+      await until('the copy gone', () => !(QA.S.server.recipes || []).some((r) => r.id === mine.id));
+      await QA.set('session', 'dut', was.dut);
+      if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
+      return 'Check the analyzer: 4 of 4 pass · a changed copy asked, noted “42” and ran';
+    });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');
       const n0 = $$('#tiles .tile').length;

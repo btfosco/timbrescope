@@ -183,7 +183,7 @@
     QA.setHTML($('titlebar'), QA.pages.titlebar());
     QA.setHTML($('banners'), (QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '') + QA.pages.banners());
     if (show('sequence', mode === 'sequence')) { if (mode === 'sequence') QA.setHTML($('sequence'), QA.pages.sequence()); }
-    QA.setHTML($('panels'), QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
+    QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (page === 'fr' || page === 'thd') loadRefs();
@@ -230,6 +230,7 @@
   async function go(action, page) {
     try {
       if (action === 'sequence') await QA.post('/api/v1/sequence', {});
+      else if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', {});
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
@@ -272,7 +273,56 @@
   });
   QA.on('hookup-revoke', () => call(() => QA.post('/api/v1/hookup/revoke', {})));
   // A job waiting for the person at the bench (a load swap): they say it's done.
-  QA.on('job-continue', async () => { const j = QA.S.server.job; if (j && j.state === 'waiting') await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', { by: 'the window' })); });
+  QA.on('job-continue', async () => {
+    const j = QA.S.server.job;
+    if (!j || j.state !== 'waiting') return;
+    const el = $('jobAnswer'), body = { by: 'the window' };
+    if (el) { body.answer = el.value; el.blur(); }
+    QA.S.ui.jobAnswer = '';
+    await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
+  });
+  // -- recipes ---------------------------------------------------------------------------------------------------------------
+  const blankStep = () => ({ name: '', meas: 'thd', settings: {}, preset: '', load: null, ask: '', note: '', limit: null, onFail: 'continue' });
+  QA.on('recipe-run', async (t) => {
+    QA.S.ui.pendingRecipe = t.dataset.id;
+    const hk = await call(() => QA.get('/api/v1/hookup'));        // the checks follow the latest settings
+    if (hk && QA.S.server) QA.S.server.hookup = hk;
+    if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); return; }
+    go('recipe', QA.page());
+  });
+  QA.on('recipe-copy', async (t) => { const r = await call(() => QA.post('/api/v1/recipes/' + t.dataset.id + '/copy', {})); if (r) { QA.S.ui.recipeEdit = JSON.parse(JSON.stringify(r)); QA.toast('Copied as “' + r.name + '”: yours to change.'); QA.render(); } });
+  QA.on('recipe-new', () => { QA.S.ui.recipeEdit = { id: null, name: '', about: '', needs: '', steps: [blankStep()] }; QA.render(); });
+  QA.on('recipe-edit', (t) => { const r = (QA.S.server.recipes || []).find((x) => x.id === t.dataset.id); if (r) { QA.S.ui.recipeEdit = JSON.parse(JSON.stringify(r)); QA.render(); } });
+  QA.on('recipe-cancel', () => { QA.S.ui.recipeEdit = null; QA.render(); });
+  QA.on('recipe-delete', async (t) => {
+    if (QA.S.ui.recipeAsk !== t.dataset.id) { QA.S.ui.recipeAsk = t.dataset.id; QA.render(); setTimeout(() => { QA.S.ui.recipeAsk = null; QA.render(); }, 5000); return; }
+    QA.S.ui.recipeAsk = null;
+    const r = await call(() => QA.del('/api/v1/recipes/' + t.dataset.id));
+    if (r) QA.toast('Recipe deleted.');
+  });
+  QA.on('recipe-save', async () => {
+    const ed = QA.S.ui.recipeEdit;
+    if (!ed) return;
+    const body = { name: ed.name, about: ed.about, needs: ed.needs, device: ed.device, session: ed.session, steps: ed.steps };
+    try {
+      const r = ed.id ? await QA.put('/api/v1/recipes/' + ed.id, body) : await QA.post('/api/v1/recipes', body);
+      QA.S.ui.recipeEdit = null; QA.S.ui.recipeErr = null;
+      QA.toast('Saved “' + r.name + '”.');
+    } catch (e) { QA.S.ui.recipeErr = e.message; }                 // stays on the editor, beside what is wrong
+    QA.render();
+  });
+  QA.on('recipe-step-add', () => { QA.S.ui.recipeEdit.steps.push(blankStep()); QA.render(); });
+  QA.on('recipe-step-del', (t) => { const s = QA.S.ui.recipeEdit.steps; if (s.length > 1) s.splice(+t.dataset.i, 1); QA.render(); });
+  QA.on('recipe-step-dup', (t) => { const s = QA.S.ui.recipeEdit.steps; s.splice(+t.dataset.i + 1, 0, JSON.parse(JSON.stringify(s[+t.dataset.i]))); QA.render(); });
+  QA.on('recipe-step-move', (t) => { const s = QA.S.ui.recipeEdit.steps, i = +t.dataset.i, j = i + (+t.dataset.d); if (j >= 0 && j < s.length) { const x = s[i]; s[i] = s[j]; s[j] = x; } QA.render(); });
+  QA.on('recipe-step-take', (t) => {                              // the page's settings as they stand now, kept in the step
+    const st = QA.S.ui.recipeEdit.steps[+t.dataset.i], sch = (QA.S.schema && QA.S.schema.groups[st.meas]) || {}, cur = QA.settings()[st.meas] || {};
+    const keep = {};
+    Object.keys(cur).forEach((k) => { if (!sch[k] || sch[k].kind === 'run' || sch[k].kind === 'analysis') keep[k] = cur[k]; });
+    st.settings = {}; st.settings[st.meas] = keep; st.preset = '';
+    QA.toast('Step ' + (+t.dataset.i + 1) + ' now keeps ' + Object.keys(keep).length + ' settings of ' + QA.titles[st.meas] + ' as that page stands.');
+    QA.render();
+  });
   QA.on('report', async (t) => {
     QA.toast('Making the report…', 20000);
     const body = { format: t.dataset.fmt || 'both' };
@@ -516,9 +566,25 @@
     // a note being typed: kept as it grows, so a redraw of the film strip (a run arriving, a job ending) doesn't lose it
     if (t.id === 'noteInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.text = t.value;
     if (t.id === 'nameInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.name = t.value;
+    if (t.id === 'jobAnswer') QA.S.ui.jobAnswer = t.value;         // what is being typed for a recipe's step: kept across redraws
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.dataset && t.dataset.re && QA.S.ui.recipeEdit) {          // a field of the recipe being edited
+      const ed = QA.S.ui.recipeEdit, k = t.dataset.re;
+      if (t.dataset.i === undefined) ed[k] = t.value;
+      else {
+        const st = ed.steps[+t.dataset.i];
+        if (k === 'load') st.load = t.value.trim() === '' ? null : QA.num(t.value);
+        else if (k === 'limit') st.limit = t.value.trim() === '' ? null : QA.num(t.value);
+        else if (k === 'graded') { st.limit = t.value === 'no' ? false : null; }
+        else if (k === 'meas') { st.meas = t.value; st.settings = {}; st.preset = ''; if (st.limit !== false) st.limit = null; }
+        else if (k === 'setup') { if (t.value === '') { st.preset = ''; st.settings = {}; } else if (t.value !== '*') { st.preset = t.value; st.settings = {}; } }
+        else st[k] = t.value;
+      }
+      QA.render();
+      return;
+    }
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }
     if (t.dataset && t.dataset.rsTitle && QA.S.ui.report) { QA.S.ui.report.title = t.value; return; }
     if (t.dataset && t.dataset.uiSelect) { QA.S.ui[t.dataset.uiSelect] = t.value; QA.render(); return; }
