@@ -336,14 +336,18 @@
     const d = !tvf && res.drive, U = d ? d.unit : '', ok = d ? (U === 'W' ? 'watts' : 'volts') : '';
     const grid = 'grid-template-columns: 34px minmax(0, 1.1fr) minmax(0, 0.8fr) repeat(6, minmax(0, 1fr)) 52px';
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r)';
-    const head = tvf ? ['#', 'Frequency', 'Input', ['L gain', cl], ['L phase', cl], ['L THD+N', cl], ['R gain', cr], ['R phase', cr], ['R THD+N', cr], 'Reads']
-      : ['#', d ? 'Generator, dBV' : 'Set, dBV', 'Input', [d ? 'L out, ' + U : 'L level', cl], ['L gain', cl], ['L THD+N', cl], [d ? 'R out, ' + U : 'R level', cr], ['R gain', cr], ['R THD+N', cr], 'Reads'];
+    const heads = tvf ? [['i', '#'], ['x', 'Frequency'], ['in', 'Input'], ['Lgain', 'L gain', cl], ['Lphase', 'L phase', cl], ['Lthdn', 'L THD+N', cl], ['Rgain', 'R gain', cr], ['Rphase', 'R phase', cr], ['Rthdn', 'R THD+N', cr], ['', 'Reads']]
+      : [['i', '#'], ['x', d ? 'Generator, dBV' : 'Set, dBV'], ['in', 'Input'], [d ? 'Lout' : 'Llevel', d ? 'L out, ' + U : 'L level', cl], ['Lgain', 'L gain', cl], ['Lthdn', 'L THD+N', cl], [d ? 'Rout' : 'Rlevel', d ? 'R out, ' + U : 'R level', cr], ['Rgain', 'R gain', cr], ['Rthdn', 'R THD+N', cr], ['', 'Reads']];
+    // sorted by a click on a heading; each row keeps its step number, and whether the input range changed going into it
+    const table = 'steps-' + page;
+    const numbered = rows.map((st, k) => ({ s: st, i: k, changed: k > 0 && rows[k - 1].inputRange !== st.inputRange }));
+    const sortVal = (o, k) => { if (k === 'i') return o.i; if (k === 'x') return tvf ? o.s.f : o.s.dbv; if (k === 'in') return o.s.inputRange; const c = o.s[k[0]], f = k.slice(1); return !c ? null : f === 'out' ? c[ok] : c[f]; };
     const outOf = (o) => (o && o[ok] !== null && o[ok] !== undefined ? +o[ok].toPrecision(4) + '' : '—');
     const cell = (x) => (Array.isArray(x) ? `<span style="${x[1]}">${esc(x[0])}</span>` : `<span>${esc(x)}</span>`);
     const v = (o, k, dp, signed, suf) => (o ? (signed ? sg(o[k], dp) : m(o[k], dp)) + (suf || '') : '—');
-    const body = rows.map((s, i) => {
-      const prev = i ? rows[i - 1].inputRange : s.inputRange;
-      const inp = `<span style="color: ${s.inputRange !== prev ? 'var(--accent)' : 'var(--text-2)'}">${s.inputRange ? '+' + s.inputRange : '0'} dBV${s.overloaded ? ' ⚠' : ''}</span>`;
+    const body = QA.sortRows(numbered, table, sortVal, 'i', 1).map((o) => {
+      const s = o.s, i = o.i;
+      const inp = `<span style="color: ${o.changed ? 'var(--accent)' : 'var(--text-2)'}">${s.inputRange ? '+' + s.inputRange : '0'} dBV${s.overloaded ? ' ⚠' : ''}</span>`;
       const reads = `<span style="color: ${s.settled === false ? 'var(--warn)' : 'var(--text-3)'}" title="${s.settled === false ? 'Never settled' : 'Readings taken'}">${s.tries}${s.settled === false ? ' ✕' : ''}</span>`;
       const cells = tvf ? [String(i + 1), QA.hz(s.f)] : [String(i + 1), sg(s.dbv, 1)];
       const rest = tvf ? [v(s.L, 'gain', 4, true), v(s.L, 'phase', 3, true, '°'), v(s.L, 'thdn', 1), v(s.R, 'gain', 4, true), v(s.R, 'phase', 3, true, '°'), v(s.R, 'thdn', 1)]
@@ -358,7 +362,7 @@
       : `<div class="card-head" style="margin-top: 10px"><b>Step ${pk.i + 1}</b><span class="muted num" style="font-size: 12px">${pv ? esc((tvf ? QA.hz(pv.f) + ' · ' : sg(pv.dbv, 1) + ' dBV · ') + 'input +' + pv.inputRange + ' dBV · ' + pv.window + ' window') : 'loading…'}${pv && pv.overloaded ? ' · <b style="color: var(--danger)">clipped</b>' : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="step-move" data-d="-1"${pk.i > 0 ? '' : ' disabled'}>‹ Previous</button><button type="button" class="small-btn" data-act="step-move" data-d="1"${pk.i < rows.length - 1 ? '' : ' disabled'}>Next ›</button><button type="button" class="info" data-act="step-close" aria-label="Close the preview">✕</button></div>`
         + `<div class="step-prev"><canvas id="prevSpec"></canvas><canvas id="prevWave"></canvas></div>`;
     return `<div class="card-head"><b>Every step</b>${QA.infoBtn('steps_table', 'About the steps table')}<span class="muted num" style="font-size: 12px">${rows.length} steps, both channels${res.stopped ? ' · stopped: ' + esc(res.stopped) : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>`
-      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${head.map(cell).join('')}</div>${body}</div>` + preview;
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead(table, heads, 'i', 1)}</div>${body}</div>` + preview;
   }
 
   // -- sortable tables: click a heading to sort by it, again to turn the order round ---------------------------------------------
@@ -414,9 +418,10 @@
     const thd = QA.isThd(page) && res.fundamentalHz;
     const grid = 'grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr)';
     const cell = (p) => (p ? m(p.dbv, 1) + ' dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + ' dBc' : '') + ' · +' + m(p.above, 0) : '—');
-    const body = rows.slice(0, 10).map((x) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hz(x.hz))}</span><span style="color: var(--trace-l)">${esc(cell(x.L))}</span><span style="color: var(--trace-r)">${esc(cell(x.R))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
+    const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
+    const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hz(x.hz))}</span><span style="color: var(--trace-l)">${esc(cell(x.L))}</span><span style="color: var(--trace-r)">${esc(cell(x.R))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
     return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}</span></div>`
-      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}"><span>Frequency</span><span style="color: var(--trace-l)">L · dBV${thd ? ' · dBc' : ''} · over floor</span><span style="color: var(--trace-r)">R · dBV${thd ? ' · dBc' : ''} · over floor</span><span>What</span></div>${body}</div>` : '');
+      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency'], ['L', 'L · dBV' + (thd ? ' · dBc' : '') + ' · over floor', 'color: var(--trace-l)'], ['R', 'R · dBV' + (thd ? ' · dBc' : '') + ' · over floor', 'color: var(--trace-r)'], ['', 'What']], 'big', -1)}</div>${body}</div>` : '');
   }
 
   // -- the film strip ----------------------------------------------------------------------------------------------------------
@@ -580,10 +585,12 @@
     const v = (x, k, dp, unit) => (!x || x[k] === null || x[k] === undefined ? '—' : sg(x[k], dp) + unit);
     const cell = (x, c, st) => (pl.indexOf(c) < 0 ? `<span style="${st}">—</span><span style="${st}">—</span><span style="${st}">—</span>`
       : `<span style="${st}">${esc(v(x, 'gain', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'abs', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'phase', 2, '°'))}</span>`);
-    let body = '';
-    for (let i = 0; i < n; i++) body += `<div class="table-row num" style="${grid}"><span>${esc(QA.hzShort((L[i] || Rr[i]).hz))}</span>${cell(L[i], 'L', cl)}${cell(Rr[i], 'R', cr)}</div>`;
+    const list = [];
+    for (let i = 0; i < n; i++) list.push({ i, L: L[i], R: Rr[i], hz: (L[i] || Rr[i]).hz });
+    const body = QA.sortRows(list, 'marks', (o, k) => (k === 'i' ? o.i : k === 'hz' ? o.hz : o[k[0]] ? o[k[0]][k.slice(1)] : null), 'i', 1)
+      .map((o) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hzShort(o.hz))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
     return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">against the gain at ${esc(QA.hzShort(res.refHz || 1000))}, and against the generator · phase with the analyzer’s delay removed</span></div>`
-      + `<div class="table-scroll"><div class="table-head num" style="${grid}"><span>Frequency</span><span style="${cl}">L relative</span><span style="${cl}">L gain</span><span style="${cl}">L phase</span><span style="${cr}">R relative</span><span style="${cr}">R gain</span><span style="${cr}">R phase</span></div>${body}</div>`;
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency'], ['Lgain', 'L relative', cl], ['Labs', 'L gain', cl], ['Lphase', 'L phase', cl], ['Rgain', 'R relative', cr], ['Rabs', 'R gain', cr], ['Rphase', 'R phase', cr]], 'i', 1)}</div>${body}</div>`;
   }
 
   QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome };

@@ -744,6 +744,22 @@
       await until('the copy on show, with its graph', () => QA.S.server.current[got.meas] === got.id && QA.S.results[got.meas] && QA.S.results[got.meas].runId === got.id && QA.graph.model());
       return ids.join(', ') + ' out; ' + got.importedFrom.id + ' back in as ' + got.id;
     });
+    await step('the steps table sorted by a heading, and back', async () => {
+      await nav('tvf');
+      await until('the steps', () => $$('#steps .table-row').length > 3 && $('#steps [data-act="sort"][data-key="Lthdn"]'));
+      const order = () => $$('#steps .table-row').map((e) => +e.dataset.i);
+      const played = order();
+      if (played.some((v, k) => v !== k)) throw new Error('not in the order played to begin with: ' + played.join());
+      await click('#steps [data-act="sort"][data-key="Lthdn"]');
+      const res = QA.S.results.tvf.results.steps;
+      await until('the worst THD+N first', () => { const o = order(); const v = o.map((k) => (res[k].L ? res[k].L.thdn : null)).filter((x) => x !== null); return o.join() !== played.join() && v.every((x, k) => !k || v[k - 1] >= x); });
+      await click('#steps [data-act="sort"][data-key="x"]');
+      await click('#steps [data-act="sort"][data-key="x"]');
+      await until('highest frequency first', () => order()[0] === played.length - 1);
+      await click('#steps [data-act="sort"][data-key="i"]');
+      await until('as played', () => order().join() === played.join());
+      return played.length + ' steps';
+    });
     await step('a name for a run: on its card, in the title, and off again', async () => {
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';
       await nav(page);

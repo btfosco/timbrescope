@@ -594,7 +594,7 @@
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('sort', (t) => {
     const s = QA.S.ui.sort || (QA.S.ui.sort = {}), cur = s[t.dataset.table];
-    s[t.dataset.table] = { key: t.dataset.key, dir: cur && cur.key === t.dataset.key ? -cur.dir : (/^(dbc|thd|lvl|above)/.test(t.dataset.key) ? -1 : 1) };
+    s[t.dataset.table] = { key: t.dataset.key, dir: cur && cur.key === t.dataset.key ? -cur.dir : (/^(dbc|thd|lvl|above|[LR]thdn$)/.test(t.dataset.key) ? -1 : 1) };
     QA.render();
   });
   QA.on('peak-reset', () => QA.api('POST', '/api/v1/live/peak/reset', {}).catch(QA.fail));
