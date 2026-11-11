@@ -29,6 +29,8 @@ def test_the_guide_mentions_every_endpoint():
 
 
 def test_every_view_a_setting_offers_has_a_report_plot():
+    import pytest
+    pytest.importorskip("matplotlib")
     from app import plots
     from app import settings as ST
     for m in ST.MEASUREMENTS:
