@@ -250,23 +250,53 @@ def glitches(x: np.ndarray, fs: int, f0: Optional[float]) -> Optional[dict]:
             "clusters": clusters, "snippet": [num(float(v), 7) for v in seg[::step]], "snippetMs": num(len(seg) / fs * 1000, 2)}
 
 
-def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: str = "L") -> dict:
-    """A triggered view of a tone: from the fundamental's first rising zero crossing on `ref` (both channels from the
-    same frame, so their timing compares), at least two periods; and each channel's residual, the signal less its own
-    fitted fundamental and DC: harmonics, crossover spikes and noise, in time. Without a tone, the plain waveform."""
+SCOPE_PRE = 0.1                    # an edge trigger shows this much of the span before the crossing
+SCOPE_POINTS = 1200
+
+
+def edge_trigger(x: np.ndarray, level: float, rising: bool, pre: int, n: int) -> Optional[int]:
+    """The first frame, at least `pre` in and with n - pre frames after it, where x crosses `level` going up (or
+    down); None if it never does."""
+    x = np.asarray(x, dtype=float)
+    a, b = x[:-1], x[1:]
+    hit = np.flatnonzero((a < level) & (b >= level)) if rising else np.flatnonzero((a > level) & (b <= level))
+    hit = hit[(hit + 1 >= pre) & (hit + 1 + (n - pre) <= len(x))]
+    return int(hit[0]) + 1 if len(hit) else None
+
+
+def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: str = "L", ms: Optional[float] = None,
+                trig: str = "Tone", level: float = 0.0, ch: str = "L") -> dict:
+    """The scope: `ms` of the recording (None: 10 ms, or two periods of a low tone) from where the trigger says.
+    "Tone": the fundamental's first rising zero crossing on `ref` (both channels from the same frame, so their timing
+    compares). "Rising", "Falling": where channel `ch` crosses `level` volts, a tenth of the span shown before it.
+    "Free": the start of the block. With a fundamental, each channel's residual too: the signal less its own fitted
+    fundamental and DC (harmonics, crossover spikes and noise, in time)."""
+    span = float(ms) if ms else (max(WAVE_MS, 2000.0 / f0) if f0 else WAVE_MS)
+    total = min(len(x) for x in xs.values())
+    n = max(16, min(int(span / 1000 * fs), total))
+    span = n / fs * 1000
+    fits = {c: fit_fundamental(x, f0, fs) for c, x in xs.items()} if f0 else {}
+    i0, pre, found = 0, 0, True
+    if trig in ("Rising", "Falling"):
+        pre = int(SCOPE_PRE * n)
+        i = edge_trigger(xs[ch if ch in xs else next(iter(xs))], float(level), trig == "Rising", pre, n)
+        found = i is not None
+        i0 = (i - pre) if found else 0
+        pre = pre if found else 0
+    elif trig == "Tone" and f0:
+        if ref not in fits or math.hypot(*fits[ref][:2]) == 0:
+            ref = max(fits, key=lambda c: math.hypot(*fits[c][:2]))
+        a, b, _ = fits[ref]
+        phi = math.atan2(b, a)                            # a sin + b cos = A sin(w t + phi)
+        t0 = ((-phi) % (2 * math.pi)) / (2 * math.pi * f0)
+        i0 = min(int(round(t0 * fs)), max(0, total - n))
+    step = max(1, n // SCOPE_POINTS)
+    out = {"ms": round(span, 4), "dt": step / fs, "trigger": trig == "Tone" and bool(f0), "preMs": round(pre / fs * 1000, 4),
+           "trig": {"kind": trig if (trig != "Tone" or f0) else "Free", "found": found, "level": float(level), "ch": ch}, "residualRms": {}}
     if not f0:
-        return waveform_graph(xs, fs)
-    fits = {c: fit_fundamental(x, f0, fs) for c, x in xs.items()}
-    if ref not in fits or math.hypot(*fits[ref][:2]) == 0:
-        ref = max(fits, key=lambda c: math.hypot(*fits[c][:2]))
-    a, b, _ = fits[ref]
-    phi = math.atan2(b, a)                            # a sin + b cos = A sin(w t + phi)
-    t0 = ((-phi) % (2 * math.pi)) / (2 * math.pi * f0)
-    ms = max(WAVE_MS, 2000.0 / f0)
-    i0 = int(round(t0 * fs))
-    n = int(ms / 1000 * fs)
-    step = max(1, n // 600)
-    out = {"ms": round(ms, 4), "dt": step / fs, "trigger": True, "residualRms": {}}
+        for c, x in xs.items():
+            out[c] = [round(float(v), 9) for v in np.asarray(x[i0:i0 + n], dtype=float)[::step]]
+        return out
     for c, x in xs.items():
         x = np.asarray(x, dtype=float)
         k = np.arange(i0, min(len(x), i0 + n))
@@ -959,7 +989,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channels": chans, "match": match, "crosstalk": xtalk,
             "graph": {"spectrum": spectrum_graph(sps, fs), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
-                      "waveform": scope_graph(first, fs, f0 if tone else None, (meta.get("channels") or "L")[0])},
+                      "waveform": scope_graph(first, fs, f0 if (tone or meta.get("f")) else None, (meta.get("channels") or "L")[0],
+                                              None if g.get("scopeMs", "Auto") == "Auto" else float(g["scopeMs"]), g.get("trig", "Tone"),
+                                              float(g.get("trigV", 0.0)), g.get("trigCh", "L"))},
             "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
             "checks": checks}
 

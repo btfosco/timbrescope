@@ -738,3 +738,30 @@ def test_bands_add_the_spectrum_up(qa):
     plots = pytest.importorskip("app.plots")
     pytest.importorskip("matplotlib")
     assert plots.render_png("thd", r, s, view="bands", width=500, height=260)[:4] == b"\x89PNG"
+
+
+def test_the_scope_span_trigger_and_xy(qa):
+    fs = 48000
+    t = np.arange(48000) / fs
+    burst = np.where((t > 0.2) & (t < 0.25), np.sin(2 * np.pi * 1000 * t), 0.0) * 0.5
+    g = E.scope_graph({"L": burst, "R": 0 * burst}, fs, None, "L", 20.0, "Rising", 0.1, "L")
+    assert g["trig"] == {"kind": "Rising", "found": True, "level": 0.1, "ch": "L"} and g["ms"] == pytest.approx(20.0) and g["preMs"] == pytest.approx(2.0)
+    i0 = int(round(g["preMs"] / 1000 / g["dt"]))
+    assert max(abs(v) for v in g["L"][:i0 - 1]) < 0.05 and g["L"][i0 + 2] > 0.1 and len(g["L"]) <= E.SCOPE_POINTS + 1     # quiet, then the burst
+    assert E.scope_graph({"L": burst, "R": burst}, fs, None, "L", 20.0, "Falling", 5.0)["trig"]["found"] is False      # never that high
+    assert E.edge_trigger(np.array([0.0, 0.0, 1.0, 0.0, -1.0, 0.0]), -0.5, False, 0, 2) == 4
+    free = E.scope_graph({"L": burst, "R": burst}, fs, None, "L", 5.0, "Free")
+    assert free["preMs"] == 0 and free["trig"]["kind"] == "Free" and free["ms"] == pytest.approx(5.0)
+    # through the page: the tone trigger still starts on a rising zero crossing, whatever the span
+    s = cfg(thd={"freq": 1000.0, "level": -10.0, "fft": 8192, "scopeMs": 2})
+    raw, r = run(qa, "thd", s)
+    w = r["graph"]["waveform"]
+    assert w["ms"] == pytest.approx(2.0) and w["trigger"] and abs(w["L"][0]) < 0.02 and w["L"][3] > w["L"][0] and "rL" in w
+    r2 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"trig": "Falling", "trigV": 0.2, "scopeMs": 5}}))
+    w2 = r2["graph"]["waveform"]
+    k = int(round(w2["preMs"] / 1000 / w2["dt"]))
+    assert w2["trig"]["found"] and w2["L"][k - 1] > 0.2 >= w2["L"][k] - 0.01 and w2["preMs"] == pytest.approx(0.5)
+    plots = pytest.importorskip("app.plots")
+    pytest.importorskip("matplotlib")
+    for view in ("xy", "waveform"):
+        assert plots.render_png("thd", r2, s, view=view, width=400, height=300)[:4] == b"\x89PNG"

@@ -180,8 +180,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y" | `"Spectrum"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
+| `scopeMs` | Scope shows | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
+| `trig` | Trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
+| `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |
+| `trigCh` | Trigger on | "L", "R" | `"L"` |  | analysis | trig in ("Rising", "Falling") |
+| `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
 
 ### `fr`
 
@@ -244,6 +249,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
 | `view` | Graph | "Spectrum", "Bands", "Waveform", "Spectrogram" | `"Spectrum"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
+| `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "Spectrogram" | `"None"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
 
 ### `tvf`
@@ -543,5 +549,10 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y" | `"Spectrum"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
+| `scopeMs` | Scope shows | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
+| `trig` | Trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
+| `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |
+| `trigCh` | Trigger on | "L", "R" | `"L"` |  | analysis | trig in ("Rising", "Falling") |
+| `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |

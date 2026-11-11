@@ -207,8 +207,13 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "markers": E("view", "On", "Harmonic markers", ("On", "Off"), "markers"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
-        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual"), "graph"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual", "X–Y"), "graph"),
         "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
+        "scopeMs": E("analysis", "Auto", "Scope shows", ("Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500), "scope", "ms"),
+        "trig": E("analysis", "Tone", "Trigger", ("Tone", "Rising", "Falling", "Free"), "scope"),
+        "trigV": N("analysis", 0.0, "Trigger level", -200.0, 200.0, "V", "scope", relevant=cond('trig in ("Rising", "Falling")', lambda g: g.get("trig") in ("Rising", "Falling"))),
+        "trigCh": E("analysis", "L", "Trigger on", ("L", "R"), "scope", relevant=cond('trig in ("Rising", "Falling")', lambda g: g.get("trig") in ("Rising", "Falling"))),
+        "panes": E("view", "None", "Second pane", ("None", "Spectrum", "Bands", "Waveform", "X–Y"), "panes"),
     },
     "fr": {
         "method": E("run", "Chirp", "Method", ("Chirp", "Stepped", "Noise"), "fr_method"),
@@ -267,6 +272,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Spectrogram"), "graph"),
         "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
+        "panes": E("view", "None", "Second pane", ("None", "Spectrum", "Bands", "Waveform", "Spectrogram"), "panes"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
     },
     "tvf": {
@@ -485,7 +491,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
 # The signal generator page: its own signal settings, and Level & distortion's analysis and display settings under the
 # same names (the analysis is that page's, listening).
 _GEN_SHARED = ("range", "fft", "avg", "avgType", "band", "lo", "hi", "weight", "weightUser", "win", "fund", "fundHz", "harm", "hFrom",
-               "hTo", "thdUnit", "units", "dbrRef", "dbrVal", "extGain", "markers", "peak", "view", "rta")
+               "hTo", "thdUnit", "units", "dbrRef", "dbrVal", "extGain", "markers", "peak", "view", "rta", "scopeMs", "trig", "trigV", "trigCh", "panes")
 GEN_SIGNALS = ("Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File")
 _gs = lambda *kinds: cond("signal in " + repr(kinds), lambda g: g["signal"] in kinds)       # noqa: E731
 SCHEMA["gen"] = {

@@ -20,15 +20,15 @@ THEMES = {
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall", "Burst decay": "burst",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
-VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "gen": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
+VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy"), "gen": ("spectrum", "bands", "waveform", "residual", "xy"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
-VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual"},
-            "gen": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual"},
+VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy"},
+            "gen": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy"},
             "noise": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Spectrogram": "spectrogram"},
             "fr": FR_VIEWS,
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
@@ -171,13 +171,23 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_xlabel("ms, from the fundamental's rising zero crossing")
         ax.set_ylabel(unit)
         title += " · residual: the signal less its fundamental"
+    elif m == "thd" and view == "xy":
+        w = g["waveform"]
+        ax.plot(w["L"], w["R"], color=t["L"], linewidth=0.8)
+        ax.set_aspect("equal", adjustable="datalim")
+        ax.set_xlabel("IN L, V")
+        ax.set_ylabel("IN R, V")
+        title += " · X–Y: the right input against the left"
     elif m in ("thd", "noise"):
         w = g["waveform"]
         scale = 1.0 if m == "thd" else 1e6
+        pre = float(w.get("preMs") or 0.0)
         for c in "RL":
             y = np.array(w[c]) * scale
-            ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=0.8, label="IN " + c)
-        ax.set_xlabel("ms" + (", from the fundamental's rising zero crossing" if w.get("trigger") else ""))
+            ax.plot(np.arange(len(y)) * w["dt"] * 1000 - pre, y, color=t[c], linewidth=0.8, label="IN " + c)
+        tk = (w.get("trig") or {}).get("kind")
+        ax.set_xlabel("ms" + (", from the fundamental's rising zero crossing" if w.get("trigger") else
+                              f", from the {tk.lower()} crossing of {w['trig']['level']:g} V on IN {w['trig']['ch']}" if tk in ("Rising", "Falling") and w["trig"]["found"] else ""))
         ax.set_ylabel("V" if m == "thd" else "µV")
         title += " · waveform"
     elif m == "fr" and view == "bode":

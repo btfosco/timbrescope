@@ -489,6 +489,13 @@ job's `cycle`; settings changed between passes apply to the next. `POST /api/v1/
 `noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend` and `pop` (they run for a set
 time).
 
+**The scope, X–Y and a second pane** (Level & distortion and the generator's page): `graph.waveform {ms, dt, preMs, trig
+{kind, found, level, ch}, trigger, L, R, rL, rR}` follows the analysis settings `scopeMs` (`Auto`, or the span in
+ms), `trig` (`Tone`: the fundamental's rising zero crossing; `Rising`, `Falling`: where `trigCh` crosses `trigV` volts,
+a tenth of the span, `preMs`, shown before it; `Free`: the start of the block) and holds at most 1200 points per
+channel. The view `X–Y` draws `R` against `L` from the same frames. `panes` (a view setting, also on Noise & hum) adds
+a second view of the same run under the window's graph.
+
 **Signal generator (`gen`)**: plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
 (`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise`;
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,

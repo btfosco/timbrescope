@@ -191,7 +191,15 @@
       return rows;
     };
     const driveSig = (meas, lv) => { const d = QA.drive(meas); return d ? d.targetDbv : lv; };
-    return { w, rate, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow };
+    // the scope's span and trigger, and the second pane (Level & distortion and the generator's page)
+    const scopeRows = (meas) => {
+      const G = S[meas], edge = G.trig === 'Rising' || G.trig === 'Falling';
+      return [R.sel(meas, 'scopeMs', 'Scope shows', [{ v: 'Auto', label: 'Auto: 10 ms, or two cycles' }].concat([1, 2, 5, 10, 20, 50, 100, 200, 500].map((v) => ({ v, label: v + ' ms' }))), 'scope'),
+        R.seg(meas, 'trig', 'Trigger', ['Tone', 'Rising', 'Falling', 'Free'], 'scope', { Tone: 'Where the fundamental rises through zero.', Rising: 'Where the channel rises through the level.', Falling: 'Where it falls through the level.', Free: 'The start of the block.' }[G.trig])]
+        .concat(edge ? [R.inp(meas, 'trigV', 'Trigger level', 'V', 'scope'), R.seg(meas, 'trigCh', 'Trigger on', [{ v: 'L', label: 'IN L' }, { v: 'R', label: 'IN R' }], 'scope')] : [],
+          [R.sel(meas, 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'X–Y'].filter((v) => v !== G.view), 'panes', G.panes === 'None' || G.panes === G.view ? 'Another view of the same run, under the graph.' : G.panes + ', under the graph.')]);
+    };
+    return { w, rate, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
   }
 
   // -- the pages ------------------------------------------------------------------------------------------------------------
@@ -245,6 +253,7 @@
             T.units === 'dBr' && T.dbrRef === 'Typed' ? [R.inp('thd', 'dbrVal', 'Reference', 'dBV', 'dbr')] : [],
             [R.inp('thd', 'extGain', 'External gain', 'dB', 'extgain', T.extGain ? 'Levels read ' + T.extGain + ' dB lower: at the device’s input.' : 'Levels as the analyzer sees them.'),
               R.seg('thd', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers', 'Click a marker on the spectrum for its details.'),
+              ...c.scopeRows('thd'),
               R.seg('thd', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', T.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started.' : 'Off: the average alone.')]))];
     },
     fr(c) {
@@ -313,6 +322,7 @@
           R.seg('noise', 'floors', 'Floors on +6 and +42 dBV', ['On', 'Off'], 'floors', N.floors === 'On' ? 'Two short extra acquisitions on the higher ranges.' : 'Only the measurement’s own range.')]),
         panel('Display', 'display', [R.seg('noise', 'units', 'Units', ['dBV', 'dBu', 'V', 'W'], 'units', { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS.', V: 'Microvolts for noise this small; the graph stays in dBV.', W: QA.loadOhms() ? 'The noise’s power into the ' + QA.loadOhms() + ' Ω load; the graph in dBW.' : 'Watts need a load: name it on the Project page.' }[N.units], N.units === 'W' && !QA.loadOhms() ? 'warn' : ''),
           ...(N.view === 'Bands' ? [R.seg('noise', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', N.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + N.rta + ' octave wide.')] : []),
+          R.sel('noise', 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'Spectrogram'].filter((v) => v !== N.view), 'panes', 'Another view of the same run, under the graph.'),
           R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? 'Noise reads ' + N.extGain + ' dB lower: the device’s equivalent input noise.' : 'Noise as the analyzer sees it.'),
           R.inp('noise', 'snrRef', 'SNR against', 'dBV', 'snrref', 'SNR is ' + m(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1)),
           R.seg('noise', 'density', 'Spectrum per root hertz', ['Off', 'On'], 'noise_density', N.density === 'On' ? 'dBV/√Hz: the noise floor reads the same whatever the FFT size; tones don’t.' : 'dBV per bin, as for tones: the floor falls 3 dB each time the FFT size doubles.'),
@@ -391,7 +401,7 @@
           R.sel('gen', 'avg', 'Averages', c.avgOpts, 'avg', 'The last ' + G.avg + ' block' + (G.avg > 1 ? 's' : '') + ' played are kept and analysed.'),
           R.sel('gen', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', G.fund === 'Generator' ? 'The signal’s own frequency, when it has one.' : G.fund === 'Typed' ? 'The frequency you type.' : 'The largest line in the band.')]
           .concat(G.fund === 'Typed' ? [R.inp('gen', 'fundHz', 'Fundamental at', 'Hz', 'fund')] : [],
-            [R.seg('gen', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units'), R.seg('gen', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers')],
+            [R.seg('gen', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units'), R.seg('gen', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers')], c.scopeRows('gen'),
             G.view === 'Bands' ? [R.seg('gen', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta')] : [])),
       ];
     },

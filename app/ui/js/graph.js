@@ -261,21 +261,45 @@
     const A = Math.max(maxAbs * sc[0], 1e-9);
     const step = niceStep(2 * A * 1.1, 4);
     const top = Math.max(step, Math.ceil(A * 1.04 / step) * step);
-    const M = { kind: 'wave', x: linAxis(0, w.ms, 1), y: linAxis(-top, top, step, sgFmt), xUnit: 'ms', yUnit: sc[1], series: [], markers: [] };
-    ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: w[c].map((v, i) => [i * w.dt * 1000, v * sc[0]]), color: chColor(c), width: 1.4 }); });
+    const pre = w0.preMs || 0, tg = w0.trig || {};
+    const M = { kind: 'wave', x: linAxis(-pre, w.ms - pre, niceStep(w.ms, 10), pre ? sgFmt : undefined), y: linAxis(-top, top, step, sgFmt), xUnit: 'ms', yUnit: sc[1], series: [], markers: [] };
+    if ((tg.kind === 'Rising' || tg.kind === 'Falling') && tg.found && !residual) M.series.push({ type: 'line', pts: [[-pre, tg.level * sc[0]], [w.ms - pre, tg.level * sc[0]]], color: '--text-3', width: 1, dash: [3, 4] }, { type: 'line', pts: [[0, -top], [0, top]], color: '--text-3', width: 1, dash: [3, 4] });
+    ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: w[c].map((v, i) => [i * w.dt * 1000 - pre, v * sc[0]]), color: chColor(c), width: 1.4 }); });
     M.cursor = (t) => {
       const n = w.L.length, i = Math.round(Math.min(1, Math.max(0, t)) * (n - 1));
-      const parts = [{ t: m(i * w.dt * 1000, 3) + ' ms', head: true }];
+      const parts = [{ t: sg(i * w.dt * 1000 - pre, 3) + ' ms', head: true }];
       ['L', 'R'].forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(w[c][i] * sc[0], 3) + ' ' + sc[1], color: chColor(c) }); });
-      return { x: i * w.dt * 1000, parts };
+      return { x: i * w.dt * 1000 - pre, parts };
     };
     M.title = residual && w0.rL ? 'Residual' : 'Waveform';
     if (residual && w0.rL) M.kind = 'residual';
-    M.hint = sc[1] + ' against time · ' + (w0.trigger ? m(w.ms, 1) + ' ms from the fundamental’s rising zero crossing' : 'the first ' + w.ms + ' ms of the first block') + (page === 'noise' ? ' · DC removed' : '');
+    M.hint = sc[1] + ' against time · ' + (w0.trigger ? m(w.ms, 1) + ' ms from the fundamental’s rising zero crossing'
+      : tg.kind === 'Rising' || tg.kind === 'Falling' ? (tg.found ? 'triggered where IN ' + tg.ch + ' ' + (tg.kind === 'Rising' ? 'rises' : 'falls') + ' through ' + QA.vParts(tg.level).join(' ') : 'IN ' + tg.ch + ' never ' + (tg.kind === 'Rising' ? 'rises' : 'falls') + ' through ' + QA.vParts(tg.level).join(' ') + ': the start of the block')
+        : 'the first ' + m(w.ms, 1) + ' ms of the first block') + (page === 'noise' ? ' · DC removed' : '');
     if (residual && w0.rL) {
       const rr = w0.residualRms || {};
       M.chip = 'The signal less its fitted fundamental: harmonics, crossover spikes and noise · RMS ' + ['L', 'R'].map((c) => (rr[c] !== null && rr[c] !== undefined ? QA.vParts(rr[c]).join(' ') : '—')).join(' / ');
     } else M.chip = QA.isThd(page) ? 'Peak ' + m(maxAbs, 3) + ' V on the larger channel (' + m(maxAbs / Math.SQRT2, 3) + ' V RMS for a sine)' + (w0.trigger ? ' · triggered on ' + QA.hzShort(res.fundamentalHz) : '') : 'The noise itself, ' + m(maxAbs * 1e6, 1) + ' µV at its largest here';
+    return M;
+  }
+
+  // X–Y: the right input against the left, over the frames the scope shows, on equal scales.
+  function xyModel(res, cvId) {
+    const w = res.graph.waveform;
+    if (!w || !w.L || !w.R) return null;
+    let big = 0;
+    w.L.concat(w.R).forEach((v) => { if (Math.abs(v) > big) big = Math.abs(v); });
+    const sc = big >= 0.5 ? [1, 'V'] : big >= 5e-4 ? [1e3, 'mV'] : [1e6, 'µV'];
+    const A = Math.max(big * sc[0] * 1.08, 1e-9);
+    const cv = document.getElementById(cvId || 'plot');
+    const pw = Math.max(80, (cv && cv.clientWidth ? cv.clientWidth : 900) - PAD.l - PAD.r), ph = Math.max(80, (cv && cv.clientHeight ? cv.clientHeight : 380) - PAD.t - PAD.b);
+    const W = A * pw / ph;                                          // equal volts per pixel both ways: a circle is round
+    const M = { kind: 'xy', x: linAxis(-W, W, niceStep(2 * W, 10), sgFmt), y: linAxis(-A, A, niceStep(2 * A, 6), sgFmt), xUnit: 'IN L, ' + sc[1], yUnit: 'IN R, ' + sc[1], series: [], markers: [] };
+    M.series.push({ type: 'line', pts: [[-W, 0], [W, 0]], color: '--text-3', width: 1, dash: [3, 4] }, { type: 'line', pts: [[0, -A], [0, A]], color: '--text-3', width: 1, dash: [3, 4] });
+    M.series.push({ type: 'line', pts: w.L.map((v, i) => [v * sc[0], w.R[i] * sc[0]]), color: '--trace-l', width: 1.5 });
+    M.title = 'X–Y';
+    M.hint = 'the right input up against the left input across, ' + m(w.ms, 1) + ' ms of it · equal scales';
+    M.chip = 'A line: in phase · an ellipse: a phase difference (a circle at 90°) · its tilt: the level difference';
     return M;
   }
 
@@ -1078,14 +1102,15 @@
     return zoomed(page, model0(page));
   }
 
-  function model0(page) {
+  function model0(page, view, cvId) {
     const settings = QA.settings();
     if (!settings || !QA.isMeas(page)) return null;
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live ? live : QA.S.results[page];
     const res = r ? r.results : null;
     if (!res) return null;
-    const S = settings[page];
+    const S = view ? Object.assign({}, settings[page], { view }) : settings[page];       // a second pane: another view of the same run
+    if (QA.isThd(page) && S.view === 'X–Y') return xyModel(res, cvId);
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
     if ((QA.isThd(page) || page === 'noise') && S.view === 'Bands') return res.graph.bands ? bandsModel(page, res, S) : null;
@@ -1424,7 +1449,7 @@
     });
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
-    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual']);
+    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Spectrogram']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
@@ -1500,6 +1525,13 @@
         lastKey = key;
         try { M = model(page); } catch (e) { M = null; QA.report('graph', e); }
         draw(cv, M);
+        // the second pane: another view of the same run, drawn small, with no cursor or zoom of its own
+        const want = (settings[page] || {}).panes, box2 = document.getElementById('plot2Box'), t2 = document.getElementById('plot2Title');
+        let M2 = null;
+        if (M && want && want !== 'None' && want !== settings[page].view) { try { M2 = model0(page, want, 'plot2'); } catch (e) { M2 = null; QA.report('graph', e); } }
+        box2.classList.toggle('hidden', !M2);
+        t2.classList.toggle('hidden', !M2);
+        if (M2) { t2.innerHTML = '<b>' + QA.esc(M2.title || want) + '</b> · ' + QA.esc(M2.hint || ''); draw(document.getElementById('plot2'), M2, true); }
       }
       QA.setHTML(document.getElementById('graphHead'), headHtml(page, M));
       QA.setHTML(document.getElementById('plotOverlay'), overlayHtml(page, M));

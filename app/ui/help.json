@@ -47,7 +47,8 @@
    "paras": [
     "Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. Spectrum and Waveform switch views on the level and noise measurements; Gain, Phase and Group delay on the response.",
     "Waveform is triggered on the tone: it starts where the fundamental rises through zero, so it stands still from run to run and live block to live block, and both channels start on the same frame. Residual shows each channel less its own fitted fundamental: the harmonics, crossover spikes, hum and noise that THD+N sums, in time.",
-    "Bands adds the spectrum up into third-octave bars (or octaves, sixths, twelfths), as a real-time analyzer shows it."
+    "Bands adds the spectrum up into third-octave bars (or octaves, sixths, twelfths), as a real-time analyzer shows it.",
+    "X–Y draws one channel against the other; Second pane, under Display, adds another view of the same run below the graph."
    ]
   },
   "film": {
@@ -1745,6 +1746,27 @@
     "Repeat runs the measurement on show over and over, redrawing the graph and tiles each time, until you press Stop: a frequency response that follows a tone control as you turn it, a square wave you can trim a compensation capacitor against, intermodulation while a bias pot moves. Change a setting between passes and the next pass uses it.",
     "Nothing is saved while it repeats; when you stop, the last pass is kept as a run in the film strip. Level & distortion and Noise & hum have Live for the same purpose, which streams without a break; Repeat is for the measurements that play a signal of their own each time.",
     "The measurements that wait for you between passes (Output impedance, Common-mode rejection) and the ones that run for a set time don’t repeat."
+   ]
+  },
+  "scope": {
+   "title": "The scope: span and trigger",
+   "paras": [
+    "The Waveform view is an oscilloscope on the recording. Scope shows sets how much time is across the screen; Auto is 10 ms, or two cycles of a low tone.",
+    "The trigger decides where the picture starts, so it stands still from run to run. Tone starts where the fundamental rises through zero: right for anything with a tone in it. Rising and Falling start where the chosen channel crosses the level you type, going up or going down, with a tenth of the span shown before that point: right for bursts, clicks and pulses. Free starts at the beginning of the block.",
+    "If the signal never crosses the level, the picture starts at the beginning of the block and the graph says so."
+   ]
+  },
+  "xy": {
+   "title": "X–Y: one channel against the other",
+   "paras": [
+    "The left input across and the right input up, sample by sample: a Lissajous figure. Two tones of the same frequency draw a straight line when they are in phase, an ellipse as they part, a circle at 90°; the ellipse’s tilt gives their level difference. Feed a device’s input to one channel and its output to the other, and the figure is its transfer curve: a straight line for a clean stage, bending at the ends as it clips, opening into a loop where there is phase shift.",
+    "It uses the frames the Waveform view shows, so the scope’s span and trigger apply."
+   ]
+  },
+  "panes": {
+   "title": "A second pane",
+   "paras": [
+    "Another view of the same run under the main graph: the waveform under the spectrum, the spectrum under the scope, the bands or the spectrogram beside either. It follows live readings too. The cursor, the zoom and the notes belong to the main graph; the second pane is for looking."
    ]
   }
  },
