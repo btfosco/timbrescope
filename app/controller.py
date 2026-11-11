@@ -2139,6 +2139,82 @@ class Controller:
             self._log("project", f"Exported to {dest}")
         return {"path": str(dest), "bytes": dest.stat().st_size}
 
+    # -- runs between projects -----------------------------------------------------------------------------------------
+    def export_runs(self, run_ids, path: str) -> dict:
+        """Write the named runs of the open project, recordings and all, to a .qa403runs.zip another project can import."""
+        if not isinstance(run_ids, list) or not run_ids:
+            raise ApiError(400, "bad_request", "runIds is a list of this project's runs.")
+        ids = list(dict.fromkeys(str(r) for r in run_ids))
+        with self.lock:
+            sess = self._need_project("export runs")
+            have = {r["id"] for r in sess.runs}
+            for rid in ids:
+                if rid not in have:
+                    raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
+            if not str(path or "").strip():
+                raise ApiError(400, "bad_path", "path says where the archive goes.")
+            try:
+                dest = self.store.export_runs(sess, ids, Path(str(path)).expanduser(), APP_VERSION)
+            except OSError as e:
+                raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
+            self._log("project", f"Exported {len(ids)} run{'s' if len(ids) != 1 else ''} to {dest}")
+            return {"path": str(dest), "bytes": dest.stat().st_size, "runs": ids}
+
+    def _runs_source(self, path: str):
+        if not str(path or "").strip():
+            raise ApiError(400, "bad_path", "path names a runs archive, a project's export or a project folder.")
+        p = Path(str(path)).expanduser()
+        with self.lock:
+            if self.session is not None and p.resolve() == self.session.path.resolve():
+                raise ApiError(400, "same_project", "That is the project that's open: its runs are here already.")
+        try:
+            return self.store.runs_source(p)
+        except (OSError, ValueError) as e:
+            raise ApiError(400, "bad_archive", f"Couldn't read runs from {p}: {e}")
+
+    def runs_in(self, path: str) -> dict:
+        """The runs a source holds (a runs archive, a project's export, a project folder): what import_runs can take."""
+        src = self._runs_source(path)
+        try:
+            runs = [r for r in src.listing() if r["meas"] in ST.MEASUREMENTS]
+            return {"path": str(src.src), "from": src.name, "runs": runs}
+        finally:
+            src.close()
+
+    def import_runs(self, path: str, run_ids=None) -> dict:
+        """Copy runs from a source into the open project (all of them, or the ones named, by the source's numbers): each
+        gets this project's next number and says where it came from. Nothing on show changes."""
+        if run_ids is not None and (not isinstance(run_ids, list) or not run_ids):
+            raise ApiError(400, "bad_request", "runIds is a list of the source's runs (leave it out for all of them).")
+        src = self._runs_source(path)
+        try:
+            with self.lock:
+                sess = self._need_project("import runs")
+                ids = list(dict.fromkeys(str(r) for r in run_ids)) if run_ids is not None else sorted(src.files)
+                if not ids:
+                    raise ApiError(400, "nothing_to_import", f"There are no runs in {src.src.name}.")
+                loaded = []
+                for rid in ids:                                # everything read and checked before anything is written
+                    try:
+                        rec, npz = src.record(rid), src.recording(rid)
+                    except KeyError:
+                        raise ApiError(404, "no_such_run", f"No run {rid} in {src.src.name}.")
+                    except (OSError, ValueError) as e:
+                        raise ApiError(400, "bad_archive", f"Couldn't read {rid} from {src.src.name}: {e}")
+                    if rec.get("meas") not in ST.MEASUREMENTS:
+                        raise ApiError(400, "bad_archive", f"{rid} is of a measurement this app doesn't have ({rec.get('meas')!r}).")
+                    loaded.append((rid, rec, npz))
+                done = []
+                for rid, rec, npz in loaded:
+                    info = sess.import_run(rec, npz, {"project": src.name, "id": rid})
+                    done.append({"id": info["id"], "from": rid, "measurement": info["meas"]})
+                self._log("project", f"Imported {len(done)} run{'s' if len(done) != 1 else ''} from {src.name}: "
+                                     + ", ".join(f"{d['from']} as {d['id']}" for d in done[:12]) + ("…" if len(done) > 12 else ""))
+                self._bump()
+                return {"from": src.name, "imported": done}
+        finally:
+            src.close()
+
     def import_project(self, path: str, folder: Optional[str] = None) -> dict:
         try:
             dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)

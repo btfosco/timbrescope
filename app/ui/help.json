@@ -1840,6 +1840,14 @@
     "Runs are numbered as they are made (r0007). The pencil on a run’s card gives it a name of your own as well: ‘before the cathode bypass’, ‘unit 2, left channel’. The name shows on the card, in the title under the page’s heading, on overlays and in reports; the number stays, and is what the API and the files use.",
     "Clear the name and Save to remove it."
    ]
+  },
+  "runs_xfer": {
+   "title": "Runs to and from other projects",
+   "paras": [
+    "Export runs… writes the runs you tick, recordings and all, to one file (a .qa403runs.zip) that another project, or another Mac, can take in. Import runs… reads such a file, or a whole project’s export (.zip), or a project folder on this Mac (Name.qa403), shows the runs in it and brings in the ones you tick.",
+    "An imported run is a copy: it gets the next number in this project, keeps its date, settings, note, name and recordings, and says where it came from on its card. It can be put on show, overlaid on this project’s runs, re-analysed and reported like any other; the project it came from is not touched.",
+    "Use it to lay last month’s amplifier over this month’s, to collect the best runs of several projects in one for a report, or to hand a colleague just the runs that matter."
+   ]
   }
  },
  "guides": {

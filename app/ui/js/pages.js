@@ -434,7 +434,7 @@
       const noteOn = QA.S.ui.noteEdit && QA.S.ui.noteEdit.id === r.id;
       const note = noteOn ? `<div class="fnote-edit"><input type="text" id="nameInput" class="fname-input" maxlength="60" value="${esc(QA.S.ui.noteEdit.name || '')}" placeholder="A name for this run (optional)" aria-label="Name of ${esc(r.id)}" autocomplete="off" spellcheck="false"><textarea id="noteInput" rows="3" maxlength="2000" placeholder="What you changed, what you heard, why it matters" aria-label="Note on ${esc(r.id)}">${esc(QA.S.ui.noteEdit.text)}</textarea><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn" data-act="note-cancel">Cancel</button><button type="button" class="fbtn on" data-act="note-save" data-id="${esc(r.id)}">Save</button></div></div>`
         : r.note ? `<small class="fnote" title="${esc(r.note)}">${esc(r.note)}</small>` : '';
-      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}${r.live ? ' · live' : ''}${r.sequence ? ' · sequence' : ''}</small><small class="num">${esc(r.dut === 'device' ? (r.device || 'device') : 'loopback')} · ${esc(r.wiring || '')}</small><small class="num" style="color: var(--text-2)">${esc(r.summary || '')}</small></button>${note}`
+      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}${r.live ? ' · live' : ''}${r.sequence ? ' · sequence' : ''}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num">${esc(r.dut === 'device' ? (r.device || 'device') : 'loopback')} · ${esc(r.wiring || '')}</small><small class="num" style="color: var(--text-2)">${esc(r.summary || '')}</small></button>${note}`
         + `<div class="fbtns">${r.verdict === true ? '<span class="fv pass">PASS</span>' : r.verdict === false ? '<span class="fv fail">FAIL</span>' : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
@@ -511,8 +511,21 @@
       + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} run${n === 1 ? '' : 's'} · saved in the project’s reports folder</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'}>Make the report</button></div></div>`;
   }
 
+  // Runs out to a file, or in from one: tick which
+  function xferSheet() {
+    const x = QA.S.ui.xfer, out = x.mode === 'export';
+    const list = out ? (QA.S.server.runs || []).slice().reverse() : x.list || [];
+    const n = list.filter((r) => x.pick[r.id]).length;
+    const rows = list.map((r) => `<label class="check"><input type="checkbox" data-act="xfer-pick" data-id="${esc(r.id)}" ${x.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)}${r.name ? ' “' + esc(r.name) + '”' : ''} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc(QA.fmtDay(r.created, true) + ' ' + String(r.created || '').slice(11, 16))} · ${esc(r.summary || '')}</span></label>`).join('');
+    return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="${out ? 'Export runs' : 'Import runs'}"><h2>${out ? 'Export runs' : 'Import runs from ' + esc(x.from || 'a file')}</h2>`
+      + `<p class="muted" style="margin: 0 0 8px; font-size: 12.5px">${out ? 'The runs you tick go into one file, recordings and all, that another project can import.' : 'The runs you tick are copied into this project, each under its next number. Where they came from stays as it is.'}</p>`
+      + `<div class="rs-pick" style="max-height: 320px">${rows || '<span class="muted">No runs there.</span>'}</div>`
+      + `<div style="display: flex; gap: 8px"><button type="button" class="small-btn" data-act="xfer-all" data-v="1">Tick all</button><button type="button" class="small-btn" data-act="xfer-all" data-v="0">Untick all</button></div>`
+      + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} of ${list.length} run${list.length === 1 ? '' : 's'}</span><button type="button" class="plain" data-act="xfer-cancel">Cancel</button><button type="button" class="primary" data-act="xfer-go" ${n ? '' : 'disabled'}>${out ? 'Export…' : 'Import ' + n}</button></div></div>`;
+  }
   function sheet() {
     if (QA.S.ui.report && QA.S.ui.report.open) return reportSheet();
+    if (QA.S.ui.xfer) return xferSheet();
     const sh = QA.S.ui.sheet;
     if (!sh) return '';
     const hk = QA.S.server.hookup;

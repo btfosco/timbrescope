@@ -717,6 +717,33 @@
       await until('the setup gone', () => !(QA.S.server.presets.thd || []).some((p) => p.name === 'Self-test setup') && !$('.preset-row'));
       return 'saved, applied, deleted at ' + f0 + ' Hz';
     });
+    await step('runs out to a file and back in as copies', async () => {
+      await nav('session');
+      const n0 = QA.S.server.session.runs;
+      await click('[data-act="xfer-export"]');
+      await until('the export sheet, the runs on show ticked', () => $('#sheet:not(.hidden) [data-act="xfer-go"]') && $$('#sheet [data-act="xfer-pick"]').some((c) => c.checked));
+      await click('#sheet [data-act="xfer-all"][data-v="0"]');
+      await until('none ticked: nothing to export', () => $('#sheet [data-act="xfer-go"]').disabled);
+      const first = $$('#sheet [data-act="xfer-pick"]').slice(0, 2);
+      for (const c of first) c.click();
+      const ids = first.map((c) => c.dataset.id);
+      await until('two ticked', () => /^2 of /.test($('#sheet .dialog-buttons .muted').textContent));
+      QA.S.ui.xfer.path = QA.S.server.app.dataDir + '/selftest-runs.qa403runs.zip';      // no file dialog in the self-test
+      await click('#sheet [data-act="xfer-go"]');
+      await until('the archive saved', () => QA.S.ui.toast && /^Saved 2 runs/.test(QA.S.ui.toast.text), 30000);
+      const src = await QA.openImport(QA.S.server.app.dataDir + '/selftest-runs.qa403runs.zip');
+      if (!src || src.runs.length !== 2) throw new Error('the archive lists ' + (src ? src.runs.length : 'no') + ' runs');
+      await until('the import sheet, both ticked', () => $('#sheet:not(.hidden) [data-act="xfer-go"]') && /Import 2/.test($('#sheet [data-act="xfer-go"]').textContent));
+      await click('#sheet [data-act="xfer-pick"][data-id="' + ids.slice().sort()[0] + '"]');
+      await until('one ticked', () => /Import 1/.test($('#sheet [data-act="xfer-go"]').textContent));
+      await click('#sheet [data-act="xfer-go"]');
+      await until('one run more, saying where it came from', () => QA.S.server.session.runs === n0 + 1 && (QA.S.server.runs[QA.S.server.runs.length - 1].importedFrom || {}).id === ids.slice().sort()[1]);
+      const got = QA.S.server.runs[QA.S.server.runs.length - 1];
+      await nav(got.meas);
+      await click('[data-act="film-open"][data-id="' + got.id + '"]');
+      await until('the copy on show, with its graph', () => QA.S.server.current[got.meas] === got.id && QA.S.results[got.meas] && QA.S.results[got.meas].runId === got.id && QA.graph.model());
+      return ids.join(', ') + ' out; ' + got.importedFrom.id + ' back in as ' + got.id;
+    });
     await step('a name for a run: on its card, in the title, and off again', async () => {
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';
       await nav(page);

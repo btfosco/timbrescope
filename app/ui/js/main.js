@@ -196,7 +196,7 @@
     const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
     if (show('guide', g) && g) QA.setHTML($('guide'), QA.guide());
     QA.setHTML($('foot'), QA.pages.foot());
-    const sheetOn = !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open);
+    const sheetOn = !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer;
     if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), QA.pages.sheet());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
@@ -327,6 +327,46 @@
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/projects/import', { path: d.path }));
     if (r) QA.toast('Imported and opened ' + r.project.name + '.');
+  });
+  // Runs out to a file and in from one (or from another project's folder)
+  QA.on('xfer-export', () => { const pick = {}; const cur = QA.S.server.current; Object.keys(cur).forEach((k) => { if (cur[k]) pick[cur[k]] = true; }); QA.S.ui.xfer = { mode: 'export', pick }; QA.render(); });
+  QA.openImport = async (path) => {
+    const r = await call(() => QA.post('/api/v1/runs/import', { path, list: true }));
+    if (!r) return null;
+    if (!r.runs.length) { QA.toast('There are no runs in ' + path.split('/').pop() + '.'); return r; }
+    const pick = {};
+    r.runs.forEach((x) => { pick[x.id] = true; });
+    QA.S.ui.xfer = { mode: 'import', path: r.path, from: r.from, list: r.runs.slice().reverse(), pick };
+    QA.render();
+    return r;
+  };
+  QA.on('xfer-import', async () => { const d = await dialog('open', ['Runs and project archives (*.zip)']); if (d && d.path) await QA.openImport(d.path); });
+  QA.on('xfer-import-folder', async () => { const d = await dialog('folder'); if (d && d.path) await QA.openImport(d.path); });
+  QA.on('xfer-pick', (t) => { const p = QA.S.ui.xfer.pick; p[t.dataset.id] = !p[t.dataset.id]; QA.render(); });
+  QA.on('xfer-all', (t) => { const x = QA.S.ui.xfer; const list = x.mode === 'export' ? QA.S.server.runs || [] : x.list || []; x.pick = {}; if (t.dataset.v === '1') list.forEach((r) => { x.pick[r.id] = true; }); QA.render(); });
+  QA.on('xfer-cancel', () => { QA.S.ui.xfer = null; QA.render(); });
+  QA.exportRunsTo = async (ids, path) => {
+    QA.toast('Exporting…', 60000);
+    const r = await call(() => QA.post('/api/v1/runs/export', { runIds: ids, path }));
+    if (r) QA.toast('Saved ' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + ' in ' + r.path.split('/').pop() + ' (' + (r.bytes / 1e6).toFixed(1) + ' MB)', 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+    return r;
+  };
+  QA.on('xfer-go', async () => {
+    const x = QA.S.ui.xfer;
+    if (x.mode === 'export') {
+      const ids = (QA.S.server.runs || []).map((r) => r.id).filter((id) => x.pick[id]);
+      const d = x.path ? { path: x.path } : await dialog('save', ['Runs archives (*.zip)'], QA.S.server.project.name.replace(/[\/:]/g, '-') + ' runs.qa403runs.zip');
+      if (!d || !d.path) return;
+      QA.S.ui.xfer = null;
+      QA.render();
+      await QA.exportRunsTo(ids, d.path);
+    } else {
+      const ids = (x.list || []).map((r) => r.id).filter((id) => x.pick[id]).sort();
+      QA.S.ui.xfer = null;
+      QA.render();
+      const r = await call(() => QA.post('/api/v1/runs/import', { path: x.path, runIds: ids }));
+      if (r) QA.toast('Imported ' + r.imported.length + ' run' + (r.imported.length === 1 ? '' : 's') + ' from ' + r.from + ': ' + r.imported.slice(0, 4).map((i) => i.id).join(', ') + (r.imported.length > 4 ? '…' : '') + '.', 10000);
+    }
   });
   // The report builder: the last choices are kept for next time (in this window)
   QA.on('report-open', () => {

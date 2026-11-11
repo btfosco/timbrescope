@@ -420,6 +420,19 @@ class Handler(BaseHTTPRequestHandler):
     def put_run_note(self, rid):
         self._json(200, self.ctl.set_note(rid, self._body().get("note")))
 
+    @route("POST", r"/api/v1/runs/export", "Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path}.")
+    def post_runs_export(self):
+        b = self._body()
+        self._json(200, self.ctl.export_runs(b.get("runIds"), str(b.get("path", ""))))
+
+    @route("POST", r"/api/v1/runs/import", "Copy runs into the open project from a runs archive, a project's export or a project folder: {path, runIds?} (all without runIds); {path, list: true} only lists what is there.")
+    def post_runs_import(self):
+        b = self._body()
+        if b.get("list"):
+            self._json(200, self.ctl.runs_in(str(b.get("path", ""))))
+        else:
+            self._json(200, self.ctl.import_runs(str(b.get("path", "")), b.get("runIds")))
+
     @route("PUT", r"/api/v1/runs/(r[0-9]+)/name", "A run's own name beside its number: {name} (60 characters; empty removes it).")
     def put_run_name(self, rid):
         self._json(200, self.ctl.set_run_name(rid, self._body().get("name")))

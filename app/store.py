@@ -35,6 +35,97 @@ RECENT_MAX = 10
 DEFAULT_PREFS = {"openLastAtStart": False}
 
 
+RUNS_FORMAT = "qa403-runs"
+RUN_FILE = re.compile(r"(?:^|/)runs/(r[0-9]{4,})[.](json|npz)$")
+MAX_RECORD, MAX_RECORDING = 60 * 2 ** 20, 600 * 2 ** 20
+
+
+def _project_name(data: dict, fallback: str) -> str:
+    """A project's name from its project file (as Session.name has it), or the folder's."""
+    try:
+        return str(((data.get("settings") or {}).get("session") or {}).get("name") or fallback)
+    except AttributeError:
+        return fallback
+
+
+class RunsSource:
+    """Somewhere runs can be imported from: a runs archive (.qa403runs.zip), a project's export (.zip) or a project
+    folder (Name.qa403). Only files named runs/rNNNN.json and .npz are ever read from it."""
+
+    def __init__(self, src: Path):
+        import zipfile
+        self.src, self.zip, self.files, self.name = src, None, {}, src.stem
+        if src.is_dir():
+            f = src / PROJECT_FILE if (src / PROJECT_FILE).exists() else src / LEGACY_FILE
+            if not f.exists():
+                raise ValueError(f"{src} isn't a project folder: there is no {PROJECT_FILE} in it")
+            try:
+                self.name = _project_name(json.loads(f.read_text(encoding="utf-8")), src.stem)
+            except (OSError, ValueError):
+                pass
+            for p in sorted((src / "runs").glob("r*.*")) if (src / "runs").is_dir() else []:
+                m = RUN_FILE.search("runs/" + p.name)
+                if m:
+                    self.files.setdefault(m.group(1), {})[m.group(2)] = p
+        elif src.is_file():
+            try:
+                self.zip = zipfile.ZipFile(src)
+            except (zipfile.BadZipFile, OSError) as e:
+                raise ValueError(f"{src.name} isn't a zip archive ({e})")
+            for info in self.zip.infolist():
+                m = RUN_FILE.search(info.filename)
+                if m and not info.is_dir():
+                    self.files.setdefault(m.group(1), {})[m.group(2)] = info
+            for n in self.zip.namelist():
+                if n == "runs.json" or n.endswith("/" + PROJECT_FILE) and n.count("/") == 1:
+                    try:
+                        d = json.loads(self.zip.read(n).decode("utf-8"))
+                        self.name = str(d.get("from") or self.name) if n == "runs.json" else _project_name(d, Path(n.split("/")[0]).stem)
+                    except (ValueError, KeyError, OSError):
+                        pass
+        else:
+            raise ValueError(f"there is nothing at {src}")
+        self.files = {rid: f for rid, f in self.files.items() if "json" in f and "npz" in f}
+
+    def _read(self, rid: str, ext: str, limit: int) -> bytes:
+        f = self.files[rid][ext]
+        size = f.stat().st_size if isinstance(f, Path) else f.file_size
+        if size > limit:
+            raise ValueError(f"{rid}.{ext} is too big to be a run's ({size / 1e6:.0f} MB)")
+        return f.read_bytes() if isinstance(f, Path) else self.zip.read(f)
+
+    def record(self, rid: str) -> dict:
+        if rid not in self.files:
+            raise KeyError(rid)
+        rec = json.loads(self._read(rid, "json", MAX_RECORD).decode("utf-8"))
+        if not isinstance(rec, dict) or not isinstance(rec.get("settings"), dict) or not isinstance(rec.get("results"), dict):
+            raise ValueError(f"{rid} isn't a run's record")
+        return rec
+
+    def recording(self, rid: str) -> bytes:
+        data = self._read(rid, "npz", MAX_RECORDING)
+        if data[:2] != b"PK":
+            raise ValueError(f"{rid}'s recording isn't one")
+        return data
+
+    def listing(self) -> List[dict]:
+        out = []
+        for rid in sorted(self.files):
+            try:
+                rec = self.record(rid)
+            except (ValueError, OSError, KeyError):
+                continue
+            v = rec.get("verdict")
+            out.append({"id": rid, "meas": rec.get("meas"), "created": rec.get("created"), "summary": (rec.get("results") or {}).get("summary", ""),
+                        "name": rec.get("name") or "", "note": rec.get("note") or "", "verdict": None if not v else v.get("pass"),
+                        "device": (rec["settings"].get("session") or {}).get("device", "")})
+        return out
+
+    def close(self) -> None:
+        if self.zip is not None:
+            self.zip.close()
+
+
 class SessionUnreadable(Exception):
     """A project folder whose project.json can't be read, or was written by a newer version of the app."""
 
@@ -134,6 +225,27 @@ class Session:
         self.data["runs"].append(info)
         self._raw_cache[rid] = raw
         self._trim()
+        self.save()
+        return info
+
+    def import_run(self, record: dict, npz: bytes, origin: dict) -> dict:
+        """A run from somewhere else (another project, an archive) as a new run of this project: the next number, its
+        own date, settings, results, note and name kept, and where it came from."""
+        n = self.data.get("runCount", 0) + 1
+        self.data["runCount"] = n
+        rid = f"r{n:04d}"
+        runs_dir = self.path / "runs"
+        runs_dir.mkdir(exist_ok=True)
+        (runs_dir / f"{rid}.npz").write_bytes(npz)
+        rec = dict(record, id=rid, importedFrom=origin)
+        _dump(runs_dir / f"{rid}.json", rec)
+        settings, results, verdict = rec.get("settings") or {}, rec.get("results") or {}, rec.get("verdict")
+        info = {"id": rid, "meas": rec["meas"], "created": rec.get("created", _now()), "summary": results.get("summary", ""),
+                "verdict": None if verdict is None else verdict.get("pass"), "wiring": _wiring_text(settings),
+                "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
+                "importedFrom": origin}
+        info.update({k: rec[k] for k in ("live", "sequence", "nest", "load", "repeat", "name", "note") if rec.get(k)})
+        self.data["runs"].append(info)
         self.save()
         return info
 
@@ -415,6 +527,26 @@ class Store:
             raise KeyError(name)
         del t[name]
         self._write("templates", t)
+
+    # -- runs between projects -----------------------------------------------------------------------------------------
+    def export_runs(self, sess: "Session", run_ids: List[str], dest: Path, app_version: str = "") -> Path:
+        """The named runs, records and recordings, as one zip another project can import from."""
+        import zipfile
+        dest = Path(dest)
+        if not dest.name.lower().endswith(".zip"):
+            dest = dest.with_name(dest.name + ".qa403runs.zip")
+        infos = {r["id"]: r for r in sess.runs}
+        manifest = {"format": RUNS_FORMAT, "version": 1, "app": app_version, "made": _now(), "from": sess.name,
+                    "runs": [infos[r] for r in run_ids]}
+        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("runs.json", json.dumps(manifest, default=_json_default, ensure_ascii=False, indent=1))
+            for rid in run_ids:
+                for ext in ("json", "npz"):
+                    z.write(sess.path / "runs" / f"{rid}.{ext}", f"runs/{rid}.{ext}")
+        return dest
+
+    def runs_source(self, src: Path) -> "RunsSource":
+        return RunsSource(Path(src))
 
     # -- presets: named settings of one measurement, kept with the app ---------------------------------------------------
     def presets(self) -> Dict[str, dict]:

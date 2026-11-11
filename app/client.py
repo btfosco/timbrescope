@@ -220,6 +220,21 @@ class Client:
     def set_note(self, run_id: str, note: str):
         return self.request("PUT", f"/api/v1/runs/{run_id}/note", {"note": note})
 
+    def export_runs(self, run_ids: List[str], path: str):
+        """Runs of the open project, recordings and all, as one archive (.qa403runs.zip) another project can import."""
+        return self.request("POST", "/api/v1/runs/export", {"runIds": run_ids, "path": path}, timeout=300)
+
+    def runs_in(self, path: str):
+        """The runs in a runs archive, a project's export (.zip) or a project folder."""
+        return self.request("POST", "/api/v1/runs/import", {"path": path, "list": True}, timeout=120)
+
+    def import_runs(self, path: str, run_ids: Optional[List[str]] = None):
+        """Copy runs from such a source into the open project: all, or the ones named by the source's numbers."""
+        body = {"path": path}
+        if run_ids is not None:
+            body["runIds"] = run_ids
+        return self.request("POST", "/api/v1/runs/import", body, timeout=300)
+
     def set_run_name(self, run_id: str, name: str):
         return self.request("PUT", f"/api/v1/runs/{run_id}/name", {"name": name})
 

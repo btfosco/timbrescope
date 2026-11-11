@@ -225,3 +225,19 @@ def test_run_names_and_saved_setups_over_http(app):
                  lambda: c.set_run_name("r9999", "x")):
         with pytest.raises(ClientError):
             call()
+
+
+def test_runs_out_and_in_over_http(app):
+    c, ctl, srv, tmp = app
+    c.connect()
+    c.confirm_hookup(by="pytest")
+    rid = c.run("thd", wait=True)["runIds"][0]
+    out = c.export_runs([rid], str(tmp / "one"))
+    assert out["path"].endswith("one.qa403runs.zip") and out["runs"] == [rid]
+    assert [r["id"] for r in c.runs_in(out["path"])["runs"]] == [rid]
+    got = c.import_runs(out["path"])
+    assert got["imported"] == [{"id": "r0002", "from": rid, "measurement": "thd"}] and c.state()["runs"][-1]["importedFrom"]["id"] == rid
+    assert c.import_runs(out["path"], [rid])["imported"][0]["id"] == "r0003"
+    for call in (lambda: c.import_runs(str(tmp / "nope.zip")), lambda: c.export_runs(["r0099"], str(tmp / "x")), lambda: c.import_runs(out["path"], ["r0099"])):
+        with pytest.raises(ClientError):
+            call()

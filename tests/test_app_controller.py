@@ -903,3 +903,52 @@ def test_runs_take_names_and_measurements_keep_setups_under_names(ctl):
     got = ctl.apply_preset("thd", "Old")
     assert got["changed"] == 1 and len(got["ignored"]) == 2 and ctl.get_settings()["thd"]["freq"] == 2000.0
     assert [p["name"] for p in ctl.delete_preset("thd", "Old")["presets"]] == ["Loud", "Quiet 3 k"]
+
+
+def test_runs_go_out_to_an_archive_and_come_into_another_project(ctl, tmp_path):
+    import zipfile
+    from pathlib import Path
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192}, "noise": {"fft": 8192}})
+    a = finish(ctl, ctl.run("thd"))["runIds"][0]
+    b = finish(ctl, ctl.run("noise"))["runIds"][0]
+    c = finish(ctl, ctl.run("thd"))["runIds"][0]
+    ctl.set_run_name(a, "the first")
+    ctl.set_note(a, "as built")
+    first = Path(ctl.session.path)
+    out = ctl.export_runs([a, b], str(tmp_path / "two"))
+    assert out["path"].endswith("two.qa403runs.zip") and out["runs"] == [a, b] and out["bytes"] > 1000
+    with zipfile.ZipFile(out["path"]) as z:
+        assert sorted(z.namelist()) == sorted(["runs.json", f"runs/{a}.json", f"runs/{a}.npz", f"runs/{b}.json", f"runs/{b}.npz"])
+    listed = ctl.runs_in(out["path"])
+    assert [r["id"] for r in listed["runs"]] == [a, b] and listed["from"] == "Test" and listed["runs"][0]["name"] == "the first"
+    whole = ctl.export_project(str(tmp_path / "whole.zip"))["path"]
+    level = ctl.run_record(a)["results"]["channels"]["L"]["thdn"]
+    # another project: one run from the archive, then one straight from the first project's folder, then from its export
+    ctl.new_project("Second")
+    assert ctl.state()["runs"] == []
+    got = ctl.import_runs(out["path"], [a])
+    assert got["from"] == "Test" and got["imported"] == [{"id": "r0001", "from": a, "measurement": "thd"}]
+    rec = ctl.run_record("r0001")
+    assert rec["importedFrom"] == {"project": "Test", "id": a} and rec["name"] == "the first" and rec["note"] == "as built"
+    assert rec["results"]["channels"]["L"]["thdn"] == level
+    info = ctl.state()["runs"][0]
+    assert info["importedFrom"]["id"] == a and info["name"] == "the first" and info["meas"] == "thd"
+    assert ctl.run_results("r0001")["results"]["channels"]["L"]["thdn"] == pytest.approx(level, abs=0.01)    # its recording came too
+    assert [d["from"] for d in ctl.import_runs(str(first), [c, b])["imported"]] == [c, b]
+    assert [r["id"] for r in ctl.runs_in(whole)["runs"]] == [a, b, c] and len(ctl.import_runs(whole)["imported"]) == 3
+    assert [r["id"] for r in ctl.state()["runs"]] == ["r0001", "r0002", "r0003", "r0004", "r0005", "r0006"]
+    ctl.open_run("r0002")
+    assert ctl.results("thd")["runId"] == "r0002"
+    # what can't be imported says so, and writes nothing
+    bad = tmp_path / "bad.zip"
+    with zipfile.ZipFile(bad, "w") as z:
+        z.writestr("runs/r0001.json", "{}")
+        z.writestr("runs/r0001.npz", "PK nonsense")
+        z.writestr("../../etc/evil", "x")
+    for call in (lambda: ctl.import_runs(str(bad)), lambda: ctl.import_runs(out["path"], ["r0042"]), lambda: ctl.import_runs(str(tmp_path / "nothing.zip")),
+                 lambda: ctl.import_runs(str(ctl.session.path)), lambda: ctl.import_runs(out["path"], []), lambda: ctl.export_runs(["r0099"], str(tmp_path / "x")),
+                 lambda: ctl.export_runs([], str(tmp_path / "x")), lambda: ctl.runs_in(str(tmp_path))):
+        with pytest.raises(ApiError):
+            call()
+    assert len(ctl.state()["runs"]) == 6 and ctl.runs_in(str(bad))["runs"] == []

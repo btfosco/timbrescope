@@ -678,6 +678,15 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   name of its own if taken; paths that would land outside are refused) and opens it.
 - `POST /api/v1/dialog` `{kind: folder|open|save, types?, name?, start?}`: a native dialog in the window (a folder, a
   file to open, where to save one).
+- Runs between projects: `POST /api/v1/runs/export` `{runIds, path}` → `{path, bytes, runs}` writes those runs,
+  records and recordings, to one archive (`.qa403runs.zip` is added unless the path ends in `.zip`).
+  `POST /api/v1/runs/import` `{path, runIds?}` → `{from, imported: [{id, from, measurement}]}` copies runs into the open
+  project from such an archive, from a project's export (`/project/export`'s zip) or straight from a project folder
+  (`Name.qa403`): all of them, or the ones named by the source's numbers. Each copy gets this project's next number,
+  keeps its date, settings, results, note, name and recordings, and carries `importedFrom {project, id}` in its record
+  and in the runs list; nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
+  source holds: `{path, from, runs: [{id, meas, created, summary, name, note, verdict, device}]}`. Everything is read
+  and checked before anything is written; only files named `runs/rNNNN.json|npz` are read from a source.
 - `PUT /api/v1/runs/{id}/name` `{name}`: a run's own name beside its number (one line, 60 characters; empty removes
   it), in its record, the runs list, overlays' labels, the report and its CSV. The number stays the run's identity.
 - Saved setups (presets): one measurement's settings and its limit under a name, kept with the app rather than a
