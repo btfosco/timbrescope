@@ -91,7 +91,8 @@ window.QA = (() => {
     if (!g || !g.drive || g.drive === 'Generator' || (meas === 'thd' && g.wave !== 'Sine') || meas === 'wave') return null;   // wave: its own Vpp
     const R = s.session.dut === 'device' ? (+s.session.load || 0) : 0, V = g.drive === 'Output volts', unit = V ? 'V' : 'W';
     const sw = QA.swept(meas, g);
-    const lo = sw ? g['from' + unit] : g['out' + unit], hi = sw ? g['to' + unit] : g['out' + unit];
+    const own = meas === 'tvl' && g.plan === 'Custom' ? (QA.parseList(g.list) || []).filter((x) => x > 0).sort((a, b) => a - b) : null;
+    const lo = own ? own[0] : sw ? g['from' + unit] : g['out' + unit], hi = own ? own[own.length - 1] : sw ? g['to' + unit] : g['out' + unit];
     const d = { by: g.drive, unit, R, lo, hi, err: null, fromDbv: NaN, targetDbv: NaN };
     if (!V && !(R > 0)) { d.err = 'Watts need the load: name the device and its load on the Project page.'; return d; }
     const dbv = (x) => (V ? 20 * Math.log10(x) : 10 * Math.log10(x * R));

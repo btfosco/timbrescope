@@ -18,6 +18,12 @@
     return out;
   };
   QA.stepPoints = (g, kind, meas) => {
+    if (kind === 'tvl' && (meas || 'tvl') === 'tvl' && g.plan === 'Custom') {     // your own list, lowest first, as dBV
+      const d = g.drive && g.drive !== 'Generator' ? QA.drive('tvl') : null, l = QA.parseList(g.list);
+      if (!l || !l.length || (d && d.err)) return [];
+      const dbv = d ? l.filter((x) => x > 0).map((x) => (d.unit === 'V' ? 20 * Math.log10(x) : 10 * Math.log10(x * d.R))) : l;
+      return Array.from(new Set(dbv)).sort((a, b) => a - b);
+    }
     if (kind === 'tvl') {
       let a = g.from, b = g.to;
       const st = Math.abs(g.step);
@@ -176,6 +182,7 @@
       const p0 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 80) : NaN, p1 = isFinite(d.targetDbv) ? QA.probeLevel(d.targetDbv, 40) : NaN;
       const ph = d.err ? [d.err, 'bad'] : [(tvl ? 'Up to ' : '') + at(d.targetDbv) + '. The probe starts at ' + m(p0, 1) + ' dBV and climbs no higher than ' + m(p1, 1) + ' dBV' + (meas === 'fr' || meas === 'tvf' ? ', at 1 kHz.' : '.'), ''];
       if (tvl) {
+        if (meas === 'tvl' && S.tvl.plan === 'Custom') { if (d.err) rows.push(R.txt('Level', d.err, 'var(--danger)', 'drive')); return rows; }
         rows.push(R.inp(meas, 'from' + U, 'From, at its output', U, 'drive', isFinite(d.fromDbv) ? at(d.fromDbv) + '.' : '', '', false));
         rows.push(R.inp(meas, 'to' + U, 'To, at its output', U, 'drive', ph[0], ph[1], !!d.err));
       } else {
@@ -526,10 +533,13 @@
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
       R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')], [
       ...c.driveRows('tvf')]).concat(dr ? [] : [R.inp('tvf', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
-      : [R.inp('tvl', 'freq', 'Frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'), ...c.driveRows('tvl')].concat(dr ? [] : [
+      : [R.inp('tvl', 'freq', 'Frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'),
+        R.seg('tvl', 'plan', 'Levels', [{ v: 'Steps', label: 'Even steps' }, { v: 'Custom', label: 'Your own list' }], 'st_levels', F.plan === 'Custom' ? 'Exactly the levels you type, lowest first.' : 'From one level to another, so many dB apart.'),
+        ...c.driveRows('tvl')].concat(dr || F.plan === 'Custom' ? [] : [
         R.inp('tvl', 'from', 'From, at the device', 'dBV', 'gen_level', '', '', false, (v) => m(v, 1)),
         R.inp('tvl', 'to', 'To, at the device', 'dBV', 'gen_level', top > 0 ? 'Above the 0 dBV ceiling: the app won’t play it.' : isFinite(top) ? 'Up to ' + vt(top) + ' RMS at the device.' : '', top > 0 ? 'bad' : '', top > 0, (v) => m(v, 1))], [
-        R.inp('tvl', 'step', 'Step', 'dB', 'st_step', n ? n + ' levels' + (dr ? ', fewer if the gain puts the top ones above the 0 dBV ceiling.' : '.') : 'Check the step.', n ? '' : 'bad'),
+        F.plan === 'Custom' ? R.inp('tvl', 'list', 'Levels', dr ? dr.unit : 'dBV', 'st_levels', n ? n + ' levels' + (dr ? ', fewer if the gain puts the top ones above the 0 dBV ceiling.' : top > 0 ? ': the top one is above the 0 dBV ceiling.' : '.') : 'Check the list: numbers' + (dr ? ' above 0' : '') + ', with commas or spaces between them.', n && !(top > 0) ? '' : 'bad', !n || top > 0)
+        : R.inp('tvl', 'step', 'Step', 'dB', 'st_step', n ? n + ' levels' + (dr ? ', fewer if the gain puts the top ones above the 0 dBV ceiling.' : '.') : 'Check the step.', n ? '' : 'bad'),
         R.seg('tvl', 'stopAt', 'Stop when THD+N exceeds', [{ v: 'Off', label: 'Off' }, { v: 1, label: '1 %' }, { v: 3, label: '3 %' }, { v: 10, label: '10 %' }], 'st_stop',
           F.stopAt === 'Off' ? (dr ? 'Runs to the end whatever the distortion: for an amplifier, a stop at 3 % or 10 % spares it hard clipping.' : 'Runs to the end whatever the distortion.') : 'Stops at the first step above ' + F.stopAt + ' % (' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB), before the device clips hard.', dr && F.stopAt === 'Off' ? 'warn' : '')]);
     const showOpts = ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: v === 'THD+N' ? 'THD+N and THD' : v }));

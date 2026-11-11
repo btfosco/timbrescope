@@ -251,3 +251,22 @@ def test_live_probes_then_plays_the_level_it_found(ctl):
     assert got["channels"]["L"]["watts"] == pytest.approx(0.25, rel=0.02)
     ctl.patch_settings({"session": {"load": 4}})                          # another load: live stops
     assert ctl.live is None and "load" in ctl.error
+
+
+def test_a_level_sweep_from_your_own_list(tmp_path):
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}), relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"plan": "Custom", "list": "-10, -30 -20, -10", "fft": 8192, "floor": "Off"}})
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+    assert [st["dbv"] for st in r["steps"]] == [-30.0, -20.0, -10.0]              # lowest first, each once
+    with pytest.raises(E.MeasureError):
+        E.acquire_tvl(E.Ctx(qa, ST.validate_patch(s, {"tvl": {"list": "-10, 3"}})))     # above the ceiling
+    with pytest.raises(E.MeasureError):
+        E.acquire_tvl(E.Ctx(qa, ST.validate_patch(s, {"tvl": {"list": " "}})))
+    s = ST.validate_patch(s, {"session": {"dut": "device", "device": "x", "load": 8.0},
+                              "tvl": {"drive": "Output watts", "list": "0.01, 0.1, 0.05"}})
+    d = E.drive_of("tvl", s)
+    assert d["target"] == 0.1 and d["from"] == 0.01
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+    assert [round(st["L"]["watts"], 3) for st in r["steps"]] == [0.01, 0.05, 0.1]

@@ -501,6 +501,19 @@ def load_ohms(s: dict) -> float:
     return float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0
 
 
+def level_list(g: dict, unit: str) -> List[float]:
+    """A level sweep's own list, lowest first, in the unit its levels are set by: "dBV" at the device, "V" or "W" at
+    its output."""
+    try:
+        vals = ST.parse_list(g.get("list", ""), *((-120.0, CEILING_DBV, "dBV at the device") if unit == "dBV" else
+                                                   (1e-4, 100.0, "V") if unit == "V" else (1e-5, 1000.0, "W")))
+    except ValueError as e:
+        raise MeasureError(f"The list of levels: {e}.") from None
+    if not vals:
+        raise MeasureError("The list of levels is empty.")
+    return sorted(set(vals))
+
+
 def _out_dbv(x: float, by: str, load: float) -> float:
     return 20 * math.log10(x) if by == "Output volts" else 10 * math.log10(x * load)
 
@@ -540,7 +553,11 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
                            "load on the Project page.")
     unit = "V" if by == "Output volts" else "W"
     swept = meas == "tvl" or (meas == "imd" and g.get("mode") == "Sweep")
-    lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if swept else (float(g["out" + unit]),) * 2
+    if meas == "tvl" and g.get("plan") == "Custom":
+        own = level_list(g, unit)
+        lo, hi = own[0], own[-1]
+    else:
+        lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if swept else (float(g["out" + unit]),) * 2
     top = _out_dbv(hi, by, load)
     peak = math.sqrt(2) * 10 ** ((top + max(ext_db(s))) / 20)          # at the analyzer, after whatever sits before it
     if peak > INPUT_PEAK_LIMIT_V + 1e-9:
@@ -1614,13 +1631,15 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     f = float(g["freq"])
     drive = drive_of("tvl", s)
     gain, targets, note = 0.0, None, None
+    own = g.get("plan") == "Custom"
     if drive is None:
-        levels = step_points(g, "tvl")
+        levels = level_list(g, "dBV") if own else step_points(g, "tvl")
         label = lambda k, n, v: ctx.progress(k, n, f"{v:+g} dBV")              # noqa: E731
     else:
         # The steps are output levels; each plays the generator level the probe's gain says reaches it, and the plan
         # ends at the ceiling.
-        targets = step_points({"from": drive["fromDbv"], "to": drive["targetDbv"], "step": g["step"]}, "tvl")
+        targets = ([round(_out_dbv(v, drive["by"], drive["loadOhms"] or 0.0), 4) for v in level_list(g, drive["unit"])] if own else
+                   step_points({"from": drive["fromDbv"], "to": drive["targetDbv"], "step": g["step"]}, "tvl"))
         pr = probe_gain(ctx, drive["targetDbv"], f, chans)
         gain = max(pr["gainDb"].values())
         levels = [round(t - gain, 4) for t in targets]

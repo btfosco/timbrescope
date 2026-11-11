@@ -272,6 +272,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fromW` | From, at its output | 1e-05 … 1000 | `0.01` | W | run | drive == "Output watts" |
 | `toW` | To, at its output | 1e-05 … 1000 | `10.0` | W | run | drive == "Output watts" |
 | `step` | Step | 0.1 … 20 | `2.0` | dB | run | always |
+| `plan` | Levels | "Steps", "Custom" | `"Steps"` |  | run | always |
+| `list` | Levels | text, up to 500 characters | `"-40, -30, -20, -10, -6, -3, 0"` |  | run | plan == "Custom" |
 | `stopAt` | Stop when THD+N exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | always |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |

@@ -1549,6 +1549,13 @@
     "With Fixed, every step uses the FFT size chosen. That size sets how finely the spectrum is cut: at 8k and 48 kHz the bins are 5.9 Hz wide, so a 20 Hz tone sits on bin 3, with its harmonics three bins apart and the window smearing one into the next. The low end of a sweep then reads worse than the device is.",
     "Adaptive keeps the size you chose where it is enough and doubles it for the low steps until the tone sits on bin 32 or higher (up to 256k points), so every step resolves its harmonics. The low steps take longer; the rest run at full speed."
    ]
+  },
+  "st_levels": {
+   "title": "Even steps, or your own list of levels",
+   "paras": [
+    "Even steps: from one level to another, a fixed number of dB apart.",
+    "Your own list: exactly the levels you type, in the unit the levels are set by: dBV at the device (−40, −20, −10, 0), volts at its output (0.1, 1, 2.83, 10) or watts (0.1, 1, 10, 50). They are played from the lowest up, whatever order you type them in, so the input range and the stops work as in any level sweep. Use it for the powers a specification names, or to crowd points around the knee."
+   ]
   }
  },
  "guides": {

@@ -107,7 +107,8 @@ def parse_list(text: str, lo: Optional[float] = None, hi: Optional[float] = None
 
 
 # Text settings that hold a list of numbers: (lowest, highest, unit); checked when they are set.
-LISTS: Dict[Tuple[str, str], Tuple[Optional[float], Optional[float], str]] = {("tvf", "list"): (1.0, 96000.0, "Hz")}
+LISTS: Dict[Tuple[str, str], Tuple[Optional[float], Optional[float], str]] = {
+    ("tvf", "list"): (1.0, 96000.0, "Hz"), ("tvl", "list"): (-120.0, 1000.0, "")}
 
 
 def B(kind, default, label, topic=""):
@@ -286,6 +287,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fromW": N("run", 0.01, "From, at its output", 1e-5, 1000.0, "W", "drive", relevant=by_w),
         "toW": N("run", 10.0, "To, at its output", 1e-5, 1000.0, "W", "drive", relevant=by_w),
         "step": N("run", 2.0, "Step", 0.1, 20.0, "dB", "st_step"),
+        "plan": E("run", "Steps", "Levels", ("Steps", "Custom"), "st_levels"),
+        "list": T("-40, -30, -20, -10, -6, -3, 0", "Levels", "st_levels", "run", cond('plan == "Custom"', lambda g: g.get("plan") == "Custom")),
         "stopAt": E("run", "Off", "Stop when THD+N exceeds", ("Off", 1, 3, 10), "st_stop", "%"),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
