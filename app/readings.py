@@ -236,6 +236,13 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both("  in the even gaps", "even", 1, "dB"); both("  in the odd gaps", "odd", 1, "dB")
             both("Response, lowest against 1 kHz", "flatMin", 3, "dB"); both("Response, highest", "flatMax", 3, "dB")
             both("RMS level", "rms", 2, "dBV")
+            if any((ch.get(c) or {}).get("snr") is not None for c in "LR"):
+                both("SNR, the tones over the noise with nothing playing", "snr", 1, "dB"); both("  that noise", "noiseOff", 1, "dBV")
+            if r.get("crosstalk"):
+                def xt(d):
+                    x = r["crosstalk"][d]
+                    return (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])) if x.get("worst") else "under " + _fmt(x.get("floorWorst"), 0, "dB")
+                rows.append(["Crosstalk at the tones, worst, L→R / R→L", xt("LR"), xt("RL")])
         elif std == "NPR":
             both("NPR, worst notch", "npr", 2, "dB")
             for i, nt in enumerate(((ch.get("L") or ch.get("R") or {}).get("notches")) or []):

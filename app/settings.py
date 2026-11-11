@@ -387,6 +387,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ccifRef": E("analysis", "One tone", "Difference products against", ("One tone", "Both tones"), "imd_ref",
                      relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
                                    lambda g: g["std"] == "CCIF" or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
+        "mtExtra": E("run", "On", "Crosstalk and SNR", ("On", "Off"), "imd_multi",
+                     relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
         "mode": E("run", "Single", "Measure", ("Single", "Sweep", "Frequency"), "imd_mode"),
         "fStart": N("run", 1000.0, "From", 20.0, 96000.0, "Hz", "imd_mode", relevant=cond('mode == "Frequency"', lambda g: g["mode"] == "Frequency")),
         "fStop": N("run", 20000.0, "To", 40.0, 96000.0, "Hz", "imd_mode", relevant=cond('mode == "Frequency"', lambda g: g["mode"] == "Frequency")),

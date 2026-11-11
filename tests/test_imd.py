@@ -219,3 +219,31 @@ def test_dim_a_square_and_a_sine():
     assert L["tone1"] > L["tone2"] + 10                                              # the square's fundamental over the sine
     with pytest.raises(ST.SettingsError):
         ST.validate_patch(ST.defaults(), {"imd": {"std": "DIM30", "mode": "Frequency"}})
+
+
+def test_multitone_crosstalk_and_snr():
+    qa = qa_with(crosstalk_db_1k=-70.0)             # (relock_s 0: the DIM test before this one changed the rate)
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": "Multitone", "level": -10.0, "fft": 65536, "range": "Auto"}})
+    raw = E.ACQUIRE["imd"](E.Ctx(qa, s))
+    assert {"xLL", "xLR", "xRL", "xRR", "qL", "qR"} <= set(raw.arrays)
+    r = E.ANALYSE["imd"](raw, s)
+    for d in ("LR", "RL"):
+        x = r["crosstalk"][d]
+        f, db = np.array(x["f"]), x["db"]
+        assert len(f) == r["tonesN"] and x["worst"]["hz"] > 5000                 # a capacitive leak: worst at the top
+        i1k = int(np.argmin(np.abs(f - 1000.0)))
+        def leak(hz):                                                            # the simulator differentiates with a central difference
+            wt = 2 * math.pi * hz / 48000
+            return -70.0 + 20 * math.log10(hz / 1000.0 * math.sin(wt) / wt)
+        for hz in (1000.0, 2000.0, 8000.0):                                      # 6 dB an octave
+            i = int(np.argmin(np.abs(f - hz)))
+            assert db[i] == pytest.approx(leak(f[i]), abs=0.5)
+    L = r["channels"]["L"]
+    assert L["snr"] > 80 and L["noiseOff"] < -95 and L["snr"] == pytest.approx(L["rms"] - L["noiseOff"], abs=0.05)
+    rows = readings_rows("imd", r)
+    assert any(row[0].startswith("SNR") for row in rows) and any(row[0].startswith("Crosstalk at the tones") for row in rows)
+    # off: the one block only; and no leak reads under the floor
+    raw = E.ACQUIRE["imd"](E.Ctx(qa, ST.validate_patch(s, {"imd": {"mtExtra": "Off"}})))
+    assert "qL" not in raw.arrays and E.ANALYSE["imd"](raw, s)["crosstalk"] is None
+    r = E.ANALYSE["imd"](E.ACQUIRE["imd"](E.Ctx(qa_with(), s)), s)
+    assert all(r["crosstalk"][d]["worst"] is None for d in ("LR", "RL"))

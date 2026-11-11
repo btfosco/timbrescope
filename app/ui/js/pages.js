@@ -73,7 +73,7 @@
     if (meas === 'maxout') return (S.maxout.mode === 'Across frequency' ? Math.max(1, QA.stepPoints({ start: S.maxout.start, stop: S.maxout.stop, pts: S.maxout.pts, spacing: 'Log' }, 'tvf').length) * 9 : S.maxout.mode === 'Burst' ? 24 : 16) * (S.maxout.fft / rate + 0.15);
     if (meas === 'xtalk' && S.xtalk.method === 'Sweep') return 2 * (S.xtalk.len / rate + 0.5);
     if (meas === 'xtalk') return 2 * QA.stepTime(QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf').length, S.xtalk.fft, S.xtalk.dwell);
-    if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : S.imd.mode === 'Frequency' ? QA.stepPoints({ start: S.imd.fStart, stop: S.imd.fStop, pts: S.imd.fPts, spacing: 'Log' }, 'tvf').length : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
+    if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : S.imd.mode === 'Frequency' ? QA.stepPoints({ start: S.imd.fStart, stop: S.imd.fStop, pts: S.imd.fPts, spacing: 'Log' }, 'tvf').length : S.imd.std === 'Multitone' && S.imd.mtExtra === 'On' ? 4 : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
     if (meas === 'wave') return S.wave.fft * S.wave.avg / rate + (S.wave.range === 'Auto' ? 0.6 : 0.3) + (S.wave.drive === 'Output volts' ? 1.5 : 0);
     if (meas === 'zout') return 2 * QA.stepTime(QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf').length, S.zout.fft, S.zout.dwell) + 3;
     return QA.sweepTime(meas, S[meas], QA.stepPoints(S[meas], meas)) * (1 + Math.min(4, (QA.parseList(S[meas].nest) || []).length));

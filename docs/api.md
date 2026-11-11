@@ -512,6 +512,12 @@ what difference products are read against: one of the tones, or the two tones' v
 products added as voltages, which is IEC 60268-3's DFD (d2 then reads 6.02 dB lower). The results say `kind`,
 `maxOrder` and `reference`.
 
+**Multitone crosstalk and SNR**: with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
+multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
+The results add `crosstalk {LR, RL: {f, db, floor, worst {db, hz}, floorWorst}}` (the listening input at each tone
+against the driven one, null within 9 dB of the noise round it) and per channel `snr` (the tones' total over the noise in
+the band with the generator off, dB) and `noiseOff` (dBV).
+
 **DIM (dynamic intermodulation)**: `imd.std` `DIM30` or `DIM100` plays a 3.15 kHz square wave, rolled off by one pole at
 30 or 100 kHz and built from its odd harmonics below 0.45 × the rate, with a 15 kHz sine a quarter of its size (4:1
 peak to peak), and reads the nine products `|15 kHz − k × 3.15 kHz|`, k = 1..9 (0.75 to 13.35 kHz), summed, against the

@@ -145,6 +145,50 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
     return out
 
 
+XTALK_SEEN = 8.0                # a tone in the listening channel counts 9 dB clear of the noise round it (one bin each)
+
+
+def _bins(x: np.ndarray) -> np.ndarray:
+    x = np.asarray(x, dtype=float)
+    return np.abs(np.fft.rfft(x - x.mean()) / (len(x) / 2)) ** 2 / 2          # volts squared per bin, rectangular
+
+
+def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
+    """From the blocks after a multitone at one level: {"crosstalk": {LR, RL: {f, db, floor, worst}}, "snr": {L, R},
+    "noiseOff": {L, R}}. Crosstalk: the listening input's level at each tone against the driven one's, null within 9 dB
+    of the noise round it. SNR: the tones' total over the noise in the band with nothing playing."""
+    fs, out = raw.fs, {}
+    ks = np.asarray(plan["bins"])
+    n = raw.arrays["L"].shape[-1]
+    hz = fs / n
+    k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
+    if "qL" in raw.arrays:
+        out["snr"], out["noiseOff"] = {}, {}
+        for c in "LR":
+            noise = float(_bins(raw.arrays["q" + c])[k0:k1 + 1].sum())
+            sig = float(_bins(raw.arrays[c][0])[ks].sum())
+            out["noiseOff"][c] = E.num(M.db_power(noise), 2) if noise > 0 else None
+            out["snr"][c] = E.num(M.db_power(sig / noise), 2) if c in played and sig > 0 and noise > 0 else None
+    if "xLL" in raw.arrays:
+        out["crosstalk"] = {}
+        for drv, vic in (("L", "R"), ("R", "L")):
+            pd, pv = _bins(raw.arrays["x" + drv + drv]), _bins(raw.arrays["x" + drv + vic])
+            f, db, floor = [], [], []
+            for k in ks:
+                # the noise round the tone in the listening channel: the bins either side that hold no tone
+                near = [j for j in range(k - 12, k + 13) if j != k and j > 0 and j not in set(ks.tolist())]
+                nz = float(pv[near].mean()) if near else 0.0
+                f.append(E.num(k * hz, 4))
+                seen = pd[k] > 0 and pv[k] > XTALK_SEEN * nz
+                db.append(E.num(M.db_power(pv[k] / pd[k]), 2) if seen else None)
+                floor.append(E.num(M.db_power(nz / pd[k]), 1) if pd[k] > 0 and nz > 0 else None)
+            got = [(v, f[i]) for i, v in enumerate(db) if v is not None]
+            w = max(got) if got else None
+            out["crosstalk"][drv + vic] = {"f": f, "db": db, "floor": floor, "worst": None if w is None else {"db": w[0], "hz": w[1]},
+                                           "floorWorst": max((x for x in floor if x is not None), default=None)}
+    return out
+
+
 def tones(std: str, fs: int, n: int, g: Optional[dict] = None) -> Tuple[float, float, float]:
     if std in PERIODIC:
         return BAND[0], _top(fs), 1.0
@@ -433,6 +477,19 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest, "dimPeakDb": dim_db,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
                  "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled})
+    if std == "Multitone" and g["mode"] == "Single" and g.get("mtExtra", "On") == "On" and not cancelled and not stopped:
+        # crosstalk at every tone, from the multitone on one output alone, each way; and the noise with nothing playing
+        x = np.resize(unit * math.sqrt(2) * 10 ** (levels[-1] / 20), len(t))
+        if chans == "LR":
+            for k, drv in enumerate("LR"):
+                ctx.check()
+                ctx.progress(k, 3, f"Multitone on {drv} alone: crosstalk")
+                rec = qa.record_waveform(n, left=x if drv == "L" else None, right=x if drv == "R" else None)
+                raw.arrays["x" + drv + "L"], raw.arrays["x" + drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
+        ctx.check()
+        ctx.progress(2, 3, "Nothing playing: the noise")
+        rec = qa.record(n)
+        raw.arrays["qL"], raw.arrays["qR"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
     if across:
         raw.meta["f1"], raw.meta["f2"] = tones(std, fs, n, g)[:2]            # the pair as set; each step carries its own
     return E.add_floor(ctx, raw, n) if g["mode"] != "Single" and g.get("floor", "On") == "On" and not cancelled else raw
@@ -519,7 +576,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    extras = multitone_extras(raw, meta["plan"], played) if std == "Multitone" and single and meta.get("plan") else {}
+    for c in on:
+        if "snr" in extras:
+            chans[c].update(snr=extras["snr"][c], noiseOff=extras["noiseOff"][c])
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"],
+            "crosstalk": extras.get("crosstalk"),
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
             "reference": None if std in PERIODIC else ("both tones" if how["ref"] == "both" else "one tone" if how["kind"] == "Difference"
                                                        else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),

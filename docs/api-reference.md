@@ -385,6 +385,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `kind` | Products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
 | `maxOrder` | Read up to order | "Standard", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | Difference products against | "One tone", "Both tones" | `"One tone"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
+| `mtExtra` | Crosstalk and SNR | "On", "Off" | `"On"` |  | run | std == "Multitone" and mode == "Single" |
 | `mode` | Measure | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
 | `fStart` | From | 20 … 96000 | `1000.0` | Hz | run | mode == "Frequency" |
 | `fStop` | To | 40 … 96000 | `20000.0` | Hz | run | mode == "Frequency" |

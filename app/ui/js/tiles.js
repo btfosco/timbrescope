@@ -319,6 +319,8 @@
         return [
           tile('TD+N', 'imd_multi', lr((c) => val(C[c].imd), (c) => pctOf(C[c].imd), v), res ? res.tonesN + ' tones, ' + QA.hzShort(res.f1) + ' – ' + QA.hzShort(res.f2) + ': the gaps against the tones' : 'Run to measure', { verdict: v }),
           tile('Even and odd gaps', 'imd_multi', lr((c) => [m(C[c].even, 1) + ' / ' + m(C[c].odd, 1), 'dB']), 'Even: second-order products · odd: third · both hold the noise'),
+          ...(res && res.crosstalk ? [tile('Crosstalk, worst tone', 'imd_multi', [['L→R', 'LR'], ['R→L', 'RL']].map(([lbl, d]) => { const x = res.crosstalk[d]; return x.worst ? row(lbl, m(x.worst.db, 1), 'dB', 'at ' + QA.hzShort(x.worst.hz)) : row(lbl, 'under', '', x.floorWorst !== null ? m(x.floorWorst, 0) + ' dB' : ''); }), 'The multitone on one output alone, each way')] : []),
+          ...(res && C && ((C.L && C.L.snr !== undefined) || (C.R && C.R.snr !== undefined)) ? [tile('SNR', 'imd_multi', lr((c) => (C[c].snr === null || C[c].snr === undefined ? [DASH, ''] : [m(C[c].snr, 1), 'dB']), (c) => (C[c].noiseOff !== null && C[c].noiseOff !== undefined ? 'noise ' + m(C[c].noiseOff, 1) + ' dBV' : '')), 'The tones’ total over the noise with nothing playing')] : []),
           tile('Response across the tones', 'imd_multi', lr((c) => [m(C[c].flatMin, 1) + ' / ' + sg(C[c].flatMax, 1), 'dB']), 'Lowest / highest against the tone nearest 1 kHz; there the gain is ' + (C && (C.L || C.R) ? sg((C.L || C.R).gain1k, 2) + ' dB' : '—')),
           lvTile(),
         ];

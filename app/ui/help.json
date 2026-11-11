@@ -1374,7 +1374,8 @@
    "paras": [
     "31 tones a third of an octave apart from 20 Hz to 20 kHz, equal in level, each on an odd FFT bin. A nonlinear device makes products of every pair; the sum, difference and second harmonic of two odd bins are all even, so second-order distortion lands only in the even gaps between the tones, third-order in the odd ones. Noise falls in both.",
     "TD+N (total distortion plus noise) is the gaps’ average power spread over the whole band, against the tones’ total: comparable to THD+N with a sine, but with a signal that exercises the whole band at once. Even and odd give the same figure for each kind of gap: if one stands well above the other, that order dominates; if both are equal, it is the noise floor.",
-    "Each tone’s own level, against what was played, gives the device’s response at 31 points in one reading: the response tile. The level is set by the peak, as a sine with the same peak; the RMS is about 9 dB lower (a crest factor near 12 dB)."
+    "Each tone’s own level, against what was played, gives the device’s response at 31 points in one reading: the response tile. The level is set by the peak, as a sine with the same peak; the RMS is about 9 dB lower (a crest factor near 12 dB).",
+    "With Crosstalk and SNR on, three more blocks follow the measurement at one level: the multitone on the left output alone, on the right alone, and nothing at all. The first two give crosstalk at every tone from one block each (the listening channel’s level at each tone’s frequency against the driven one’s); the silent one gives the signal-to-noise ratio, the tones’ total against the noise in the band with the generator off. A tone’s crosstalk counts when it stands 9 dB clear of the noise around it."
    ]
   },
   "imd_npr": {
