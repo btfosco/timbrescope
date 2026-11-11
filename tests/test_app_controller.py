@@ -489,3 +489,26 @@ def test_demo_devices_behave_like_their_kind(tmp_path):
     assert ctl.get_settings()["session"]["dut"] == "none"
     ctl.shutdown()
 
+
+
+def test_a_live_error_stops_the_stream_and_silences_the_outputs(ctl):
+    from qa403 import TransferError
+    confirm(ctl)
+    ctl.live_start("thd")
+    t0 = time.time()
+    while ctl.live_latest(0) is None and time.time() - t0 < 20:
+        time.sleep(0.02)
+    session = ctl.live.session
+
+    def late(timeout=None):                     # a block that never comes in time: the stream itself is still going
+        raise TransferError("no live block within 1.0 s")
+    session.next_block = late
+    t0 = time.time()
+    while not ctl.live.error and time.time() - t0 < 20:
+        time.sleep(0.02)
+    assert "no live block" in ctl.live.error
+    t0 = time.time()
+    while session.running and time.time() - t0 < 10:
+        time.sleep(0.02)
+    assert not session.running and not ctl.qa.armed     # stopped and disarmed, not left playing until someone clicks
+    ctl.live_stop()

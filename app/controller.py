@@ -134,7 +134,7 @@ class LiveBench:
             self.reader.start()
             return
         self.drive, self.probing = None, None
-        self.session = self.qa.live(block=fft, queue_blocks=4, **kw)
+        self.session = self.qa.live(block=fft, queue_blocks=4, hop=self._hop(g), **kw)
         self.reader = threading.Thread(target=self._read, args=(self.session,), name="qa403-app-live", daemon=True)
         self.reader.start()
 
@@ -187,7 +187,7 @@ class LiveBench:
             rng = self.settings[self.meas]["range"]           # the latest: a range change may have come meanwhile
             try:
                 self.qa.set_input_range(E.SW.auto_range(drive["targetDbv"]) if rng == "Auto" else int(rng))
-                session = self.qa.live(block=fft, queue_blocks=4, **dict(kw, tone_dbv=gen))
+                session = self.qa.live(block=fft, queue_blocks=4, hop=self._hop(self.settings[self.meas]), **dict(kw, tone_dbv=gen))
             except Exception as e:
                 self.error, self.probing = str(e), None
                 self.qa.disarm()
@@ -202,8 +202,18 @@ class LiveBench:
     def _read(self, session) -> None:
         while True:
             try:
-                blk = session.next_block(timeout=5.0)
-            except Exception as e:                    # the session has already silenced and disarmed
+                blk = session.next_block()              # waits as long as a block takes to fill, and then some
+            except Exception as e:
+                # A failed session has silenced itself; one that is merely late (no block in time) is still playing:
+                # stop it either way, so a live error never leaves a tone on the outputs.
+                try:
+                    session.stop()
+                except Exception:
+                    pass
+                try:
+                    self.qa.disarm()
+                except Exception:
+                    pass
                 with self.ctl.lock:
                     self.error = str(e)
                     if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
@@ -266,6 +276,14 @@ class LiveBench:
     def reset_peak(self) -> None:
         self.peak, self.peak_blocks = None, 0
 
+    def _hop(self, g: dict) -> int:
+        """Frames between live blocks: the block itself, or with Live updates Faster, an eighth of it or a quarter of a
+        second, whichever is longer (each update analyses a whole block)."""
+        fft = int(g["fft"])
+        if g.get("liveHop", "Faster") != "Faster":
+            return fft
+        return max(256, min(fft, max(fft // 8, self.qa.sample_rate // 4)))
+
     @staticmethod
     def _keep(g: dict) -> int:
         """Blocks to keep: the averages, but never more than a single run may hold (8M frames: 64 MB a channel)."""
@@ -290,7 +308,7 @@ class LiveBench:
         if E.load_ohms(old) != E.load_ohms(new):
             return "the load changed: confirm the hookup and start again"
         driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
-        restart = any(g0[k] != g1[k] for k in ("fft", "wave") if k in g0) or old["analyzer"] != new["analyzer"]
+        restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop") if k in g0) or old["analyzer"] != new["analyzer"]
         if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
             restart = True                         # a new target at the output: probe again
         if restart:

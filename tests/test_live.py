@@ -258,3 +258,22 @@ def test_the_simulated_analyzer_can_run_in_real_time_for_demo_mode():
     assert [a.index, b.index, c.index] == [0, 1, 2]
     assert took == pytest.approx(2 * 8192 / 48000, rel=0.25)       # two blocks' worth of real time, not instantly
     assert live.stats.dropped == 0
+
+
+def test_overlapping_blocks_come_sooner_and_stay_phase_true():
+    qa, fake = setup()
+    qa.set_input_range(6)
+    hop = N // 4
+    with qa.live(block=N, tone_hz=1000, tone_dbv=-6.0, channels="LR", wait_when_full=True, hop=hop) as live:
+        bs = take(live, 8, settled=True)
+    pairs = 0
+    for a, b in zip(bs, bs[1:]):
+        if b.segment == a.segment and b.index == a.index + 1:
+            assert b.frame_start - a.frame_start == hop                         # a new block every quarter block
+            assert np.array_equal(b.left[:N - hop], a.left[hop:])               # sharing three quarters with the last
+            pairs += 1
+    assert pairs >= 3
+    for b in bs:
+        check_level_and_phase(b, -6.0, fake.latency)                            # each still reads true
+    with pytest.raises(ValueError):
+        qa.live(block=N, hop=N + 1)

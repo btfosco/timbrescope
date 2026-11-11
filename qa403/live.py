@@ -182,11 +182,16 @@ class LiveSession:
     """See the module docstring. Made by QA403.live(), which starts it."""
 
     def __init__(self, qa, block: int, tone_hz: Optional[float], tone_dbv: Optional[float], channels: str,
-                 queue_blocks: int = 8, wait_when_full: bool = False):
+                 queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None):
         if block < 256:
             raise ValueError("a live block is at least 256 frames")
         self.qa = qa
         self.block = int(block)
+        # frames from one block's start to the next: the block (consecutive blocks), or less (overlapping blocks, a
+        # new one sooner: a 1M-point block takes 22 s to fill at 48 kHz, but can come every 2.7 s)
+        self.hop = int(hop) if hop else self.block
+        if not 256 <= self.hop <= self.block:
+            raise ValueError("hop is from 256 frames to the block length")
         self.fs = qa.sample_rate
         self.queue: "queue.Queue[Optional[LiveBlock]]" = queue.Queue(maxsize=max(1, queue_blocks))
         self.wait_when_full = wait_when_full              # only for the simulated analyzer: never stall a real stream
@@ -238,9 +243,12 @@ class LiveSession:
         with self._lock:
             self._cmds.append(("range", dbv))
 
-    def next_block(self, timeout: float = 5.0) -> Optional[LiveBlock]:
-        """The next block, waiting up to `timeout` s. None once the session has ended and every block has been read.
-        Raises what stopped the session if it failed."""
+    def next_block(self, timeout: Optional[float] = None) -> Optional[LiveBlock]:
+        """The next block, waiting up to `timeout` s (None: as long as a block takes to fill, the lead-in and the
+        inputs' settling, plus 5 s: a 1M-point block takes 22 s at 48 kHz). None once the session has ended and every
+        block has been read. Raises what stopped the session if it failed."""
+        if timeout is None:
+            timeout = 5.0 + (self.block + signals.lead_frames(self.fs)) / self.fs + float(getattr(self.qa, "settle_s", 0.0) or 0.0)
         try:
             item = self.queue.get(timeout=timeout)
         except queue.Empty:
@@ -248,7 +256,7 @@ class LiveSession:
                 raise self.error
             if self._finished.is_set():
                 return None
-            raise TransferError(f"no live block within {timeout} s") from None
+            raise TransferError(f"no live block within {timeout:.1f} s") from None
         if item is None:
             if self.error is not None:
                 raise self.error
@@ -370,7 +378,7 @@ class LiveSession:
         return P.interleave_out(P.volts_to_dac(vl * s, rng, dac_l_db), P.volts_to_dac(vr * s, rng, dac_r_db))
 
     def _segment(self) -> None:
-        qa, fs, n_blk = self.qa, self.fs, self.block
+        qa, fs, n_blk, hop = self.qa, self.fs, self.block, self.hop
         g = self._gen
         g.new_segment()
         self._ending = False
@@ -420,8 +428,13 @@ class LiveSession:
                     pos += m
                     if fill == n_blk:
                         self._emit(buf_l, buf_r, cal_l, cal_r, seg, blk_start, settle)
-                        blk_start += n_blk
-                        fill = 0
+                        if hop < n_blk:                  # overlapping: keep the newest part, the next block begins there
+                            buf_l[:n_blk - hop] = buf_l[hop:]
+                            buf_r[:n_blk - hop] = buf_r[hop:]
+                            fill = n_blk - hop
+                        else:
+                            fill = 0
+                        blk_start += hop
                 k_in += len(raw_l)
         finally:
             underruns0 = st.stats.underruns

@@ -124,6 +124,13 @@
     const fftHint = (n) => QA.kpts(n) + ' points: ' + QA.secs(n / rate) + ' per reading, bins ' + (rate / n).toFixed(rate / n < 1 ? 3 : 2) + ' Hz apart. Doubling halves the bins and doubles the time; THD+N stays the same.';
     const winOpts = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Blackman-Harris', 'Flat top'];
     const winHint = (wn) => ({ Hann: 'The general choice: narrow peaks, skirts that fall fast.', Hamming: 'A slightly narrower peak than Hann; its skirts stop falling.', 'Blackman-Harris': 'Lower skirts, a wider peak: small lines beside a big one.', 'Flat top': 'The widest peak, but a tone’s level reads true even off-bin: the choice for level.', Rectangle: 'No taper: sharpest for tones that fit the block, worst for anything else.', Bartlett: 'A triangle: its skirts fall slowly, so the tone spills into THD+N.' }[wn]);
+    // Live updates: overlapping blocks, a new reading every eighth of a block or quarter second, whichever is longer
+    const liveRow = (meas) => {
+      const g = S[meas], fft = g.fft, hop = Math.max(256, Math.min(fft, Math.max(Math.floor(fft / 8), Math.floor(rate / 4))));
+      return R.seg(meas, 'liveHop', 'Live updates', ['Faster', 'Every block'], 'live_hop', g.liveHop === 'Faster' && hop < fft
+        ? 'A reading every ' + QA.secs(hop / rate) + ', each over the last ' + QA.secs(fft / rate) + ' (overlapping blocks).'
+        : 'A reading every ' + QA.secs(fft / rate) + ', when each block is full.');
+    };
     const avgOpts = [{ v: 1, label: 'None' }].concat([2, 4, 8, 16, 32, 64, 100].map((v) => ({ v, label: String(v) })));
     const avgHint = (meas) => {
       const n = S[meas].avg, t = S[meas].fft / rate;
@@ -156,7 +163,7 @@
       return rows;
     };
     const driveSig = (meas, lv) => { const d = QA.drive(meas); return d ? d.targetDbv : lv; };
-    return { w, rate, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig };
+    return { w, rate, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow };
   }
 
   // -- the pages ------------------------------------------------------------------------------------------------------------
@@ -195,7 +202,7 @@
         c.bandPanel('thd'),
         panel('Analysis', 'analysis', [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(T.fft)),
           R.sel('thd', 'win', 'Window', c.winOpts, 'win', c.winHint(T.win)),
-          R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd'))]
+          R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
           .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging', ['Power', 'Synchronous'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : 'Blocks averaged in time: needs the analyzer’s own generator.')] : [],
             [R.sel('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
             fund === 'Typed' ? [R.inp('thd', 'fundHz', 'Fundamental at', 'Hz', 'fund')] : [],
@@ -249,7 +256,7 @@
         c.bandPanel('noise'),
         panel('Analysis', 'analysis', [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
           R.sel('noise', 'win', 'Window', c.winOpts, 'win', 'For noise the window hardly matters; hum lines read best with Hann or flat top.'),
-          R.sel('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', disabled: v * N.fft > 8388608 }))), 'avg', c.avgHint('noise') + (N.avg >= 4 ? ' The spectrogram shows each block: ' + QA.secs(N.avg * N.fft / c.rate) + ' in all.' : '')),
+          R.sel('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', disabled: v * N.fft > 8388608 }))), 'avg', c.avgHint('noise') + (N.avg >= 4 ? ' The spectrogram shows each block: ' + QA.secs(N.avg * N.fft / c.rate) + ' in all.' : '')), c.liveRow('noise'),
           R.seg('noise', 'mains', 'Mains', [{ v: 50, label: '50 Hz' }, { v: 60, label: '60 Hz' }], 'mains', 'Hum lines looked for at ' + N.mains + ', ' + 2 * N.mains + ' and ' + 3 * N.mains + ' Hz.'),
           R.seg('noise', 'floors', 'Floors on +6 and +42 dBV', ['On', 'Off'], 'floors', N.floors === 'On' ? 'Two short extra acquisitions on the higher ranges.' : 'Only the measurement’s own range.')]),
         panel('Display', 'display', [R.seg('noise', 'units', 'Units', ['dBV', 'dBu', 'V', 'W'], 'units', { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS.', V: 'Microvolts for noise this small; the graph stays in dBV.', W: QA.loadOhms() ? 'The noise’s power into the ' + QA.loadOhms() + ' Ω load; the graph in dBW.' : 'Watts need a load: name it on the Project page.' }[N.units], N.units === 'W' && !QA.loadOhms() ? 'warn' : ''),
