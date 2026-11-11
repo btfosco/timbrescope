@@ -1486,7 +1486,7 @@ class Controller:
                             self.run_results(oid)["results"]))
             if stamp is True:
                 stamp = (f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}" + ("".join(" + " + o[0] for o in ovs))
-                         + f" · {self.session.data.get('name', '')}")
+                         + f" · {self.session.name}")
             elif stamp is False:
                 stamp = None
         out.mkdir(parents=True, exist_ok=True)

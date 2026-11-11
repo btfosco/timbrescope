@@ -952,3 +952,15 @@ def test_runs_go_out_to_an_archive_and_come_into_another_project(ctl, tmp_path):
         with pytest.raises(ApiError):
             call()
     assert len(ctl.state()["runs"]) == 6 and ctl.runs_in(str(bad))["runs"] == []
+
+
+def test_a_picture_s_stamp_names_the_project(ctl, monkeypatch):
+    pytest.importorskip("matplotlib")
+    from app import plots
+    confirm(ctl)
+    rid = finish(ctl, ctl.run("thd"))["runIds"][0]
+    seen = {}
+    real = plots.render_png
+    monkeypatch.setattr(plots, "render_png", lambda *a, **kw: seen.update(kw) or real(*a, **kw))
+    ctl.export_png(rid, None, None, stamp=True)
+    assert seen["stamp"].endswith(f"· {rid} · Test")
