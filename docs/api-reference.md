@@ -156,6 +156,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `liveHop` | Live updates | "Faster", "Every block" | `"Faster"` |  | view | always |
 | `avgType` | Averaging | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `xtalk` | Crosstalk | "On", "Off" | `"On"` |  | run | always |
+| `snr` | Signal to noise | "Spectrum", "Measured" | `"Spectrum"` |  | run | wave == "Sine" |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |

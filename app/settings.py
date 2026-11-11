@@ -154,6 +154,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "liveHop": E("view", "Faster", "Live updates", ("Faster", "Every block"), "live_hop"),
         "avgType": E("analysis", "Power", "Averaging", ("Power", "Synchronous", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
         "xtalk": E("run", "On", "Crosstalk", ("On", "Off"), "xtalk"),
+        "snr": E("run", "Spectrum", "Signal to noise", ("Spectrum", "Measured"), "snr_measured", relevant=lambda g: g["wave"] == "Sine"),
         "band": E("analysis", "20-20k", "Band", BANDS, "band"),
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),

@@ -1503,6 +1503,14 @@
     "The analyzer’s outputs have four ranges: −12, −2, +8 and +18 dBV full scale. Auto picks the smallest that fits each signal, which gives the lowest output noise, and goes back to −12 when nothing plays. Each change of range clicks a relay, and the outputs’ own noise changes with it (about −112 dBV on −12, −98 dBV on +18).",
     "Pin a range to keep it where it is: no relay clicks during a level sweep, and the same output noise at every step, so a curve doesn’t step where the range would have changed. A signal that doesn’t fit the pinned range is refused, with a note saying so. With the 0 dBV ceiling at the device, +8 covers every unbalanced level and −2 every balanced one."
    ]
+  },
+  "snr_measured": {
+   "title": "Signal to noise, measured",
+   "paras": [
+    "With SNR set to Measured, a run takes two more acquisitions after the tone. First the generator goes silent (its outputs stay connected, so the device’s input still sees its source) and the noise is read in the same band and weighting, on the most sensitive input range that takes it when the range is Auto. SNR is the tone’s level over that noise: the figure on a specification sheet, where the reading from the tone’s own spectrum also counts whatever the signal stirs up.",
+    "The noise, less the gain measured with the tone, is the equivalent input noise (EIN): what the device’s own noise would be as a signal at its input.",
+    "Then the tone plays 60 dB lower and THD+N is read there; the dynamic range is how far the full-level tone stands above that residual (the AES17 method): unlike SNR it keeps a signal present, so noise that only appears with a signal counts. For an amplifier, set the level for 1 W to compare SNR with other amplifiers, or for rated power to quote the larger figure."
+   ]
   }
  },
  "guides": {

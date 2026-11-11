@@ -55,7 +55,7 @@
   QA.needsTone = (meas) => { const S = QA.settings(); return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true; };
   QA.estimate = (meas) => {
     const S = QA.settings(), rate = QA.rate();
-    if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0);
+    if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0) + (S.thd.snr === 'Measured' && S.thd.wave === 'Sine' ? 2 * S.thd.fft / rate + 1 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'On' ? 2 * 32768 / rate + 2 * S.analyzer.settle : 0);
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? S.fr.nfft * (S.fr.navg + 1) / 2 / rate + 0.5 : S.fr.len / rate + 0.5;
     if (meas === 'imp') return S.imp.len / rate + 0.6;

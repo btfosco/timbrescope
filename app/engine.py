@@ -690,6 +690,23 @@ def acquire_thd(ctx: Ctx) -> Raw:
             rec = _record_tone(ctx, fft, f, dbv, drive, exact)
             arrays["x" + drive + "L"], arrays["x" + drive + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
             ctx.check()
+    if tone and g.get("snr") == "Measured":
+        # Signal to noise, measured: the tone 60 dB down (dynamic range), then the generator off (noise, SNR, EIN)
+        out = max(M.dbv(float(np.sqrt(np.mean((b[0] - b[0].mean()) ** 2)))) for b in (arrays["L"], arrays["R"]))
+        auto = g["range"] == "Auto"
+        ctx.progress(steps - 1, steps, "Dynamic range: the tone 60 dB down")
+        if auto:
+            _set_range(ctx, auto_range(qa, out - DR_DOWN_DB))
+        rec = _record_tone(ctx, fft, f, dbv - DR_DOWN_DB, chans, exact)
+        while auto and rec.overloaded and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]:
+            _set_range(ctx, SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
+            rec = _record_tone(ctx, fft, f, dbv - DR_DOWN_DB, chans, exact)
+        arrays["dL"], arrays["dR"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
+        ctx.check()
+        ctx.progress(steps - 1, steps, "Signal to noise: the generator off")
+        rec = _quiet_range(ctx, "Auto", fft) if auto else qa.record(fft)
+        arrays["nL"], arrays["nR"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
+        meta.update(snr_range=qa.input_range, snr_overloaded=bool(rec.overloaded))
     return Raw("thd", fs, arrays, meta)
 
 
@@ -703,6 +720,7 @@ def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> f
     return float(sp.f[i])
 
 
+DR_DOWN_DB = 60.0                  # dynamic range: THD+N read with the tone this far down (AES17)
 HARMONICS_LISTED = 20              # the harmonics table goes this far (as far as 0.45 x the rate allows)
 
 
@@ -736,6 +754,25 @@ def exp_weights(g: dict, n: int):
         return None
     a = 1.0 / max(2, int(g.get("avg") or 2))
     return (1.0 - a) ** np.arange(n - 1, -1, -1)
+
+
+def _snr_measured(raw: Raw, c: str, f0: float, fund: float, lo: float, hi: float, win: str, wt: str, meta: dict) -> dict:
+    """From a run's extra acquisitions (thd.snr Measured): the noise with the generator off in the band and weighting
+    (dBV), the tone over it (SNR), that noise less the measured gain (EIN), and the dynamic range: the tone over the
+    THD+N residual read with it DR_DOWN_DB lower. Empty when the run didn't take them."""
+    if "n" + c not in raw.arrays:
+        return {}
+    n = raw.arrays["n" + c].astype(float)
+    noise = _band_rms(M.spectrum(n - n.mean(), raw.fs, win), lo, hi, wt)
+    out = {"noiseOff": num(noise, 3), "snrMeasured": num(fund - noise, 3) if math.isfinite(noise) else None, "ein": None,
+           "dynamicRange": None, "snrRange": meta.get("snr_range")}
+    if meta.get("dbv") is not None and meta.get("channels") and c in meta["channels"]:
+        out["ein"] = num(noise - (fund - meta["dbv"]), 3)
+    if "d" + c in raw.arrays:
+        r = M.analyse_tone(raw.arrays["d" + c].astype(float), raw.fs, f0, lo, hi, win, wt)
+        if math.isfinite(r.thdn_db) and math.isfinite(r.fundamental_dbv):
+            out["dynamicRange"] = num(fund - (r.fundamental_dbv + r.thdn_db), 3)
+    return out
 
 
 def _wideband(x: np.ndarray) -> dict:
@@ -796,6 +833,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "noiseLevel": num(fund - r.snr_db, 3) if math.isfinite(r.snr_db) else None,
                     "density": noise_density(sp, float(g.get("extGain") or 0.0)),
                     "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
+                    **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
                     **_wideband(blocks[0]),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}

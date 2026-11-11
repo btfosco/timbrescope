@@ -485,3 +485,23 @@ def test_weighting_names_riaa_and_the_user_curve_on_top():
     both = E.weighting_of({"weight": "A", "weightUser": "On"}, {"userWeighting": uw})
     assert both.startswith("A+user:") and E.weighting_of({"weight": "None", "weightUser": "On"}, {"userWeighting": uw}).startswith("user:")
     assert E.weighting_of({"weight": "A", "weightUser": "On"}, {}) == "A"          # no curve: the standard one alone
+
+
+def test_snr_measured_with_the_generator_off_ein_and_dynamic_range():
+    from qa403.fake import FLOOR_DBV
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_noise=1e-4)   # -80 dBV of its own
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(thd={"fft": 32768, "level": -20.0, "range": "Auto", "xtalk": "Off", "snr": "Measured"})
+    raw, r = run(q, "thd", s)
+    ch = r["channels"]["L"]
+    assert {"nL", "nR", "dL", "dR"} <= set(raw.arrays)
+    assert ch["noiseOff"] == pytest.approx(-80.0, abs=0.5)                 # the device's noise, the analyzer's well under
+    assert ch["snrMeasured"] == pytest.approx(0.0 - ch["noiseOff"], abs=0.1) and ch["snrMeasured"] == pytest.approx(80.0, abs=0.5)
+    assert ch["ein"] == pytest.approx(ch["noiseOff"] - 20.0, abs=0.1)        # referred to its input: 20 dB of gain off
+    assert ch["dynamicRange"] == pytest.approx(80.0, abs=1.0)                # noise-limited here, so the same as SNR
+    assert r["channels"]["R"]["snrMeasured"] is not None and ch["snrRange"] == 0
+    s2 = cfg(thd={"fft": 32768, "level": -20.0, "range": "Auto", "xtalk": "Off"})
+    _, r2 = run(q, "thd", s2)
+    assert "snrMeasured" not in r2["channels"]["L"]
