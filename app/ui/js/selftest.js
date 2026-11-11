@@ -188,9 +188,29 @@
       fire('mouseup', P.l + 0.6 * pw, P.t + 34, window);
       await until('zoomed across only', () => QA.graph.model() && QA.graph.model().zoomed && QA.graph.model().x.lo > lo * 1.5 && $('[data-act="zoom-back"]'));
       const z = QA.graph.model().x;
+      await until('the stretch at full resolution', () => QA.graph.model() && QA.graph.model().fine, 20000);
       await click('[data-act="zoom-back"]');
-      await until('the whole graph', () => QA.graph.model() && !QA.graph.model().zoomed && !$('[data-act="zoom-back"]'));
-      return 'zoomed to ' + QA.hzShort(z.lo) + ' – ' + QA.hzShort(z.hi) + ', and back';
+      await until('the whole graph', () => QA.graph.model() && !QA.graph.model().zoomed && !QA.graph.model().fine && !$('[data-act="zoom-back"]'));
+      return 'zoomed to ' + QA.hzShort(z.lo) + ' – ' + QA.hzShort(z.hi) + ' at full resolution, and back';
+    });
+    await step('the cursor snaps to a peak; two pins and the difference between them', async () => {
+      const cv = $('#plot'), rc = cv.getBoundingClientRect(), P = QA.graph.PAD, pw = rc.width - P.l - P.r;
+      const M = QA.graph.model(), f0 = QA.S.results.thd.results.fundamentalHz;
+      const near = M.cursor(M.x.map(f0 * 1.03));                      // a little to the side of the tone
+      if (Math.abs(near.x - f0) > f0 * 0.01) throw new Error('the cursor read ' + near.x + ' Hz, not the tone beside it');
+      const tap = (f) => { const x = P.l + QA.graph.model().x.map(f) * pw; ['mousedown', 'mouseup'].forEach((ty, i) => (i ? window : cv).dispatchEvent(new MouseEvent(ty, { bubbles: true, button: 0, clientX: rc.left + x, clientY: rc.top + P.t + 40 }))); };
+      tap(f0);
+      await until('one pin', () => $$('.pin').length === 1);
+      tap(3 * f0);
+      await until('two pins and their difference', () => $$('.pin').length === 2 && /Pins 1 to 2: ratio [23]\.\d/.test($('#graphHead').textContent));
+      await click('[data-act="snap-toggle"]');
+      const off = QA.graph.model().cursor(QA.graph.model().x.map(f0 * 1.03));
+      if (Math.abs(off.x - f0) < f0 * 0.01) throw new Error('with Snap off the cursor should stay where it points');
+      await click('[data-act="snap-toggle"]');
+      await click('.pin');
+      await click('.pin');
+      await until('no pins', () => !$('.pin'));
+      return 'snapped to ' + QA.hzShort(near.x) + '; pinned, measured, removed';
     });
     await step('Applied (blue) and Undo', async () => {
       await choose('#tiles select[data-set="thd.weight"]', 'A');

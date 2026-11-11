@@ -1501,6 +1501,31 @@ class Controller:
             return {"measurement": m, "runId": rid, "results": res, "verdict": E.verdict(m, res, self.settings["limits"]),
                     "changes": self.all_changes()[m], "annotations": self.annotations(rid)}
 
+    def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None) -> dict:
+        """The spectrum of the run on show (or run `rid`) from fmin to fmax Hz at the graph's full number of columns:
+        every bin of a narrow stretch, for a zoomed view."""
+        with self.lock:
+            if m not in ("thd", "noise", "gen", "imd"):
+                raise ApiError(400, "no_spectrum", "A spectrum belongs to thd, noise, gen and imd (at one level).")
+            if not (math.isfinite(fmin) and math.isfinite(fmax) and 0 < fmin < fmax):
+                raise ApiError(400, "bad_range", "fmin and fmax in Hz, fmin below fmax.")
+            rid = rid or self.current[m]
+            if not rid:
+                raise ApiError(409, "nothing_on_show", "No run on show: run the measurement first.")
+            rec = self.run_record(rid)
+            if rec["meas"] != m:
+                raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
+            s = self._analysis_settings(m, rid)
+            s["_zoom"] = (float(fmin), float(fmax))
+            try:
+                res = E.ANALYSE[m](self.session.raw(rid), s)
+            except Exception as e:
+                raise ApiError(500, "analysis_failed", f"Couldn't analyse {rid}: {e}")
+            sp = (res.get("graph") or {}).get("spectrum")
+            if not sp:
+                raise ApiError(409, "no_spectrum", "This run has no spectrum (an intermodulation sweep has one per level, not one).")
+            return {"measurement": m, "runId": rid, "spectrum": sp}
+
     def runs(self) -> List[dict]:
         with self.lock:
             return list(self.session.runs) if self.session else []

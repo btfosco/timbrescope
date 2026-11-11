@@ -1776,6 +1776,14 @@
     "Each overlay has its own colour and its own dash pattern, so they can be told apart in a black-and-white print too; its left channel is the stronger line and its right the fainter. The graph’s scales are the run on show’s: an overlay that runs off them is cut at the edge.",
     "A saved picture (PNG) includes the overlays on show, the zoom, and a line of date and run numbers along the bottom."
    ]
+  },
+  "cursor_pins": {
+   "title": "The cursor, pins and the zoom",
+   "paras": [
+    "Point at the graph and a dashed line reads the values there. On a spectrum the line snaps to the nearest peak within a few columns, so you read the top of a harmonic rather than its skirt; the Snap button in the graph’s header turns that off.",
+    "Click to pin a reading where the cursor is: a numbered line that stays while you look elsewhere. Up to four; click a pin’s number to remove it. With two or more, the header gives the difference between the first two: how far apart they are (as a ratio and in octaves on a frequency axis) and, on a spectrum or a response, the difference in level.",
+    "Drag a box to zoom (a flat drag zooms across only); Back steps out, double-click shows everything. A zoomed spectrum is fetched again at full resolution for just that stretch, so close-in sidebands and the shape of a peak show bin by bin instead of as the coarse columns of the whole view. A saved picture keeps the zoom."
+   ]
   }
  },
  "guides": {

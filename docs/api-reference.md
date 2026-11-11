@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 84 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 85 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -39,6 +39,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/live/latest` | The newest live result: ?after=SEQ (null when nothing newer). |
 | POST | `/api/v1/live/keep` | Keep the live view (its average) as a run. |
 | GET | `/api/v1/results/{measurement}` | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
+| GET | `/api/v1/results/{measurement}/spectrum` | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run. |
 | GET | `/api/v1/results/{measurement}/readings` | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
 | GET | `/api/v1/results/{measurement}/plot.png` | A PNG of the run on show: ?view=&width=&height=&theme=. |
 | GET | `/api/v1/runs` | The open project's runs (the film strip). |

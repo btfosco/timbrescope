@@ -145,13 +145,20 @@ def band_graph(sps: Dict[str, M.Spectrum], fs: int, per_octave: int = 3) -> dict
     return out
 
 
-def spectrum_graph(sps: Dict[str, M.Spectrum], fs: int) -> dict:
-    out = {"fmin": FMIN, "fmax": fs / 2, "cols": COLS}
+def spectrum_graph(sps: Dict[str, M.Spectrum], fs: int, zoom: Optional[Tuple[float, float]] = None) -> dict:
+    """The spectra as log-spaced columns for the graph: the whole band, or, zoomed, just (from, to) Hz at the same
+    number of columns: every bin of a narrow stretch."""
+    fmin, fmax = FMIN, fs / 2
+    if zoom:
+        fmin, fmax = max(FMIN, float(zoom[0])), min(fs / 2, float(zoom[1]))
+        if not fmax > fmin * 1.0001:
+            fmin, fmax = FMIN, fs / 2
+    out = {"fmin": fmin, "fmax": fmax, "cols": COLS, "binHz": num(next(iter(sps.values())).bin_hz, 6) if sps else None}
     for c, sp in sps.items():
         db = 20 * np.log10(np.maximum(sp.amp, 1e-12))
-        out[c + "mx"], out[c + "mn"] = columns(sp.f, db, fs / 2)
+        out[c + "mx"], out[c + "mn"] = columns(sp.f, db, fmax, COLS, fmin)
         if sp.peak_amp is not None:                    # peak hold: the loudest any one block reached, per column
-            out[c + "pk"] = columns(sp.f, 20 * np.log10(np.maximum(sp.peak_amp, 1e-12)), fs / 2)[0]
+            out[c + "pk"] = columns(sp.f, 20 * np.log10(np.maximum(sp.peak_amp, 1e-12)), fmax, COLS, fmin)[0]
     return out
 
 
@@ -988,7 +995,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channels": chans, "match": match, "crosstalk": xtalk,
-            "graph": {"spectrum": spectrum_graph(sps, fs), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
+            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom")), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": scope_graph(first, fs, f0 if (tone or meta.get("f")) else None, (meta.get("channels") or "L")[0],
                                               None if g.get("scopeMs", "Auto") == "Auto" else float(g["scopeMs"]), g.get("trig", "Tone"),
                                               float(g.get("trigV", 0.0)), g.get("trigCh", "L"))},
@@ -1117,7 +1124,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "channels": chans, "floors": floors, "mains": g["mains"],
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
-            "graph": {"spectrum": spectrum_graph(sps, fs), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
+            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom")), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": waveform_graph(first, fs, dc_removed=True),
                       "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
             "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV",

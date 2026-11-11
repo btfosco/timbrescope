@@ -352,6 +352,15 @@ class Handler(BaseHTTPRequestHandler):
     def get_results(self, m):
         self._json(200, self._strip(self.ctl.results(m)))
 
+    @route("GET", r"/api/v1/results/" + M_RE + r"/spectrum", "The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run.")
+    def get_spectrum_zoom(self, m):
+        q = self.query
+        try:
+            fmin, fmax = float(q.get("fmin", "")), float(q.get("fmax", ""))
+        except ValueError:
+            raise ApiError(400, "bad_range", "fmin and fmax in Hz.")
+        self._json(200, self.ctl.spectrum_zoom(m, fmin, fmax, q.get("run") or None))
+
     @route("GET", r"/api/v1/results/" + M_RE + r"/readings", "The run on show's readings as rows of [reading, L, R] text, as the report prints them.")
     def get_results_readings(self, m):
         from .readings import readings_rows

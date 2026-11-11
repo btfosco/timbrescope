@@ -259,6 +259,13 @@ class Client:
     def results(self, measurement: str, graph: bool = True):
         return self.get("/api/v1/results/" + measurement, **({} if graph else {"graph": 0}))
 
+    def spectrum(self, measurement: str, fmin: float, fmax: float, run: Optional[str] = None):
+        """The spectrum of the run on show between fmin and fmax Hz at full resolution (thd, noise, gen, imd)."""
+        q = {"fmin": fmin, "fmax": fmax}
+        if run:
+            q["run"] = run
+        return self.request("GET", f"/api/v1/results/{measurement}/spectrum", query=q)
+
     def readings(self, measurement: str):
         """The run on show's readings as rows of [reading, L, R], with its summary, verdict and checks."""
         return self.get("/api/v1/results/" + measurement + "/readings")

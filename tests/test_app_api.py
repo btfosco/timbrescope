@@ -180,6 +180,10 @@ def test_readings_overlays_selftest_and_quit(app):
     first = j1["runIds"][0]
     lean = c.results("thd", graph=False)
     assert "graph" not in lean["results"] and "graph" in c.results("thd")["results"]
+    z = c.spectrum("thd", 900, 1100)                                    # a stretch of the spectrum, bin by bin
+    assert z["spectrum"]["fmin"] == 900 and z["spectrum"]["fmax"] == 1100 and len(z["spectrum"]["Lmx"]) == z["spectrum"]["cols"]
+    with pytest.raises(ClientError):
+        c.spectrum("thd", 1100, 900)
     rows = c.readings("thd")
     assert rows["runId"] == j2["runIds"][0] and [r[0] for r in rows["rows"]][:2] == ["Level", "Fundamental"]
     assert rows["rows"][0][1].endswith("dBV") and rows["verdict"]["metric"] == "THD+N"

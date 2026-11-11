@@ -755,3 +755,24 @@ def test_a_picture_with_overlays_zoom_title_and_stamp(ctl):
     plots.draw_overlays(ax, "tvl", [("r1", ra)], ctl.get_settings(), "thdn", "bw")
     assert len(ax.lines) == n0 + 2 and ax.lines[-1].get_linestyle() != "-"     # both channels of the overlay, dashed
     plt.close(fig)
+
+
+def test_a_spectrum_at_full_resolution(ctl):
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 65536, "freq": 1000.0, "level": -10.0}})
+    j = finish(ctl, ctl.run("thd"))
+    whole = ctl.results("thd")["results"]["graph"]["spectrum"]
+    z = ctl.spectrum_zoom("thd", 900.0, 1100.0)
+    sp = z["spectrum"]
+    assert z["runId"] == j["runIds"][0] and sp["fmin"] == 900.0 and sp["fmax"] == 1100.0 and sp["cols"] == whole["cols"]
+    assert sp["binHz"] == pytest.approx(48000 / 65536, rel=1e-4)
+    f = [sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((i + 0.5) / sp["cols"]) for i in range(sp["cols"])]
+    i = max(range(sp["cols"]), key=lambda k: sp["Lmx"][k])
+    assert abs(f[i] - 1000.0) < 1.0 and sp["Lmx"][i] / 10 == pytest.approx(-10.0, abs=0.2)       # the tone, where it is
+    # bin by bin: 200 Hz hold 273 bins, so most columns repeat a neighbour's bin, and the lobe's skirt is resolved
+    assert len(set(sp["Lmx"])) < sp["cols"] and sp["Lmx"][i] - sp["Lmx"][i + 40] > 40
+    for bad in ((1000.0, 900.0), (0.0, 100.0)):
+        with pytest.raises(ApiError):
+            ctl.spectrum_zoom("thd", *bad)
+    with pytest.raises(ApiError):
+        ctl.spectrum_zoom("fr", 100.0, 200.0)

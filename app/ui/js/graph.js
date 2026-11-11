@@ -124,7 +124,10 @@
   }
 
   function spectrumModel(page, res, S, ovs) {
-    const sp = res.graph.spectrum;
+    // zoomed in: the stretch on show fetched again at full resolution, once it has arrived for this run and box
+    const zd = QA.S.zoomData && QA.S.zoomData[page];
+    const sp = zd && zd.sp && zd.key === QA.zoomDataKey(page) ? zd.sp : res.graph.spectrum;
+    const fine = sp !== res.graph.spectrum;
     const live0 = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const dens = page === 'noise' && S.density === 'On' && ok(res.densityOffsetDb);
     const imd = page === 'imd';                                   // IMD has no units or window settings: dBV, its own window
@@ -193,18 +196,26 @@
       Object.keys(lines).forEach((k) => M.markers.push({ id: 'hum' + k, x: +k, y: lines[k] + off, name: QA.hzShort(+k), prio: 1 }));
     }
     M.cursor = (t) => {
-      const i = Math.min(sp.cols - 1, Math.max(0, Math.floor(t * sp.cols)));
+      // the column under the pointer on the axis as it stands (zoomed or not), then the nearest peak, if snapping
+      const col = (f) => Math.min(sp.cols - 1, Math.max(0, Math.floor(Math.log(f / sp.fmin) / Math.log(sp.fmax / sp.fmin) * sp.cols)));
+      let i = col(M.x.inv(t));
+      if (QA.S.ui.snap !== false) {
+        const reach = Math.max(2, Math.round(0.012 * sp.cols * Math.log(M.x.hi / M.x.lo) / Math.log(sp.fmax / sp.fmin)));
+        const top = (j) => Math.max(chOn('L') ? sp.Lmx[j] : -1e9, chOn('R') ? sp.Rmx[j] : -1e9);
+        for (let j = Math.max(0, i - reach), best = top(i); j <= Math.min(sp.cols - 1, i + reach); j++) if (top(j) > best) { best = top(j); i = j; }
+      }
       const f = fAt(i, sp);
-      const parts = [{ t: QA.hz(f), head: true }];
-      ['L', 'R'].forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + m(sp[c + 'mx'][i] / 10 + off, 1) + ' ' + unit, color: chColor(c) }); });
+      const parts = [{ t: QA.hz(f), head: true }], vals = {};
+      ['L', 'R'].forEach((c) => { if (chOn(c)) { vals[c] = sp[c + 'mx'][i] / 10 + off; parts.push({ t: c + ' ' + m(vals[c], 1) + ' ' + unit, color: chColor(c) }); } });
       ovs.forEach((o, k) => {
         const g = o.res.graph && o.res.graph.spectrum;
         if (!g) return;
         const j = Math.floor(Math.log(f / g.fmin) / Math.log(g.fmax / g.fmin) * g.cols);
         if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m(g.Lmx[j] / 10 + off, 1), color: OVC[k % 4] });
       });
-      return { x: f, parts };
+      return { x: f, parts, vals, unit };
     };
+    M.fine = fine;
     const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
     M.title = 'Spectrum';
     M.peak = S.peak === 'On' && (QA.isThd(page) || page === 'noise') && !!(sp.Lpk || sp.Rpk);
@@ -267,7 +278,7 @@
     if ((tg.kind === 'Rising' || tg.kind === 'Falling') && tg.found && !residual) M.series.push({ type: 'line', pts: [[-pre, tg.level * sc[0]], [w.ms - pre, tg.level * sc[0]]], color: '--text-3', width: 1, dash: [3, 4] }, { type: 'line', pts: [[0, -top], [0, top]], color: '--text-3', width: 1, dash: [3, 4] });
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: w[c].map((v, i) => [i * w.dt * 1000 - pre, v * sc[0]]), color: chColor(c), width: 1.4 }); });
     M.cursor = (t) => {
-      const n = w.L.length, i = Math.round(Math.min(1, Math.max(0, t)) * (n - 1));
+      const n = w.L.length, i = Math.max(0, Math.min(n - 1, Math.round((M.x.inv(Math.min(1, Math.max(0, t))) + pre) / (w.dt * 1000))));   // on the axis as it stands
       const parts = [{ t: sg(i * w.dt * 1000 - pre, 3) + ' ms', head: true }];
       ['L', 'R'].forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(w[c][i] * sc[0], 3) + ' ' + sc[1], color: chColor(c) }); });
       return { x: i * w.dt * 1000 - pre, parts };
@@ -1049,6 +1060,35 @@
     return M;
   }
 
+  // Pins: readings left on the graph, per page and view (the x they were put at); at most four.
+  const pinKey = (page) => page + ':' + QA.viewLabel(page);
+  QA.pins = {
+    list: (page) => ((QA.S.ui.pins || {})[pinKey(page)] || []),
+    toggle(page, x, near) {
+      const all = QA.S.ui.pins || (QA.S.ui.pins = {}), k = pinKey(page), cur = all[k] || [];
+      const hit = cur.findIndex((p) => near(p));
+      all[k] = hit >= 0 ? cur.filter((_, i) => i !== hit) : cur.concat([x]).slice(-4);
+    },
+    remove(page, n) { const all = QA.S.ui.pins || {}, k = pinKey(page); all[k] = (all[k] || []).filter((_, i) => i !== n); },
+    // the difference between the first two, in words
+    delta(page, M) {
+      const p = QA.pins.list(page);
+      if (p.length < 2 || !M || !M.cursor) return '';
+      const save = QA.S.ui.snap;
+      QA.S.ui.snap = false;
+      let a = null, b = null;
+      try { a = M.cursor(M.x.map(p[0])); b = M.cursor(M.x.map(p[1])); } catch (e) { a = b = null; }
+      QA.S.ui.snap = save;
+      if (!a || !b) return '';
+      const out = [M.x.log ? 'ratio ' + m(b.x / a.x, 3) + ' (' + sg(Math.log2(b.x / a.x), 2) + ' octaves)' : 'Δ ' + sg(b.x - a.x, 3) + ' ' + (M.xUnit || '')];
+      if (a.vals && b.vals) ['L', 'R'].forEach((c) => { if (ok(a.vals[c]) && ok(b.vals[c])) out.push(c + ' ' + sg(b.vals[c] - a.vals[c], 2) + ' dB'); });
+      return 'Pins 1 to 2: ' + out.join(' · ');
+    },
+  };
+  // What a zoomed spectrum's full-resolution data belongs to: the run's analysis and the box on show.
+  QA.zoomDataKey = (page) => { const zs = Object.keys(QA.S.ui.zoom || {}).filter((k) => k.indexOf(page + ':spectrum:') === 0).map((k) => QA.S.ui.zoom[k]).filter((s) => s && s.length)[0]; const z = zs && zs[zs.length - 1]; return z ? JSON.stringify([QA.S.resultsKey[page], z.x0, z.x1]) : null; };
+  QA.zoomBox = (page) => { const zs = Object.keys(QA.S.ui.zoom || {}).filter((k) => k.indexOf(page + ':spectrum:') === 0).map((k) => QA.S.ui.zoom[k]).filter((s) => s && s.length)[0]; return zs ? zs[zs.length - 1] : null; };
+
   // Zoom: each page and view keeps a stack of boxes, the last on show; Back pops one, Reset empties it.
   const zoomKey = (page, M) => page + ':' + (M ? M.kind + ':' + M.title : '');
   QA.zoom = {
@@ -1437,6 +1477,19 @@
       const x0 = Math.min(sel.x0, sel.x1), y0 = sel.tall ? Math.min(sel.y0, sel.y1) : PAD.t, w = Math.abs(sel.x1 - sel.x0), h = sel.tall ? Math.abs(sel.y1 - sel.y0) : ph;
       parts.push(`<div style="position: absolute; left: ${x0.toFixed(1)}px; top: ${y0.toFixed(1)}px; width: ${w.toFixed(1)}px; height: ${h.toFixed(1)}px; border: 1px dashed var(--accent); background: var(--accent-weak); pointer-events: none"></div>`);
     }
+    // pinned readings: a numbered line each, the reading beside its number
+    const pins = QA.pins.list(page);
+    pins.forEach((px, n) => {
+      if (!M.cursor || !(px >= M.x.lo && px <= M.x.hi)) return;
+      const save = QA.S.ui.snap;
+      QA.S.ui.snap = false;                              // a pin stays where it was put
+      let c = null;
+      try { c = M.cursor(M.x.map(px)); } catch (e) { c = null; }
+      QA.S.ui.snap = save;
+      const x = X(px);
+      parts.push(`<div style="position: absolute; left: ${x.toFixed(1)}px; top: ${PAD.t}px; height: ${ph}px; border-left: 1px solid var(--accent); opacity: 0.7; pointer-events: none"></div>`);
+      parts.push(`<button type="button" class="pin" data-act="pin-remove" data-n="${n}" style="left: ${x.toFixed(1)}px; top: ${(PAD.t + ph - 22 - (n % 2) * 20).toFixed(1)}px" title="Remove this pin"><b>${n + 1}</b>${c ? ' ' + esc(c.parts.map((p) => p.t).join(' · ')) : ''}</button>`);
+    });
     // the cursor
     const cur = QA.S.ui.cur;
     if (cur !== null && cur !== undefined && !QA.S.ui.drag && M.cursor) {
@@ -1492,7 +1545,9 @@
     const v = r && r.verdict;
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? 'pass' : 'fail'}" title="${esc(v.metric)} at most ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'} · ${esc(v.metric)} ≤ ${esc(m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1))}</span>` : '';
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
-    const zoomBtns = M && M.zoomDepth ? `<span class="legend on" style="gap: 6px">Zoomed${M.zoomDepth > 1 ? ' ×' + M.zoomDepth : ''}<button type="button" class="small-btn" data-act="zoom-back" title="One step out">Back</button><button type="button" class="small-btn" data-act="zoom-reset" title="The whole graph (or double-click it)">Reset</button></span>` : '';
+    const snapBtn = M && M.kind === 'spectrum' ? `<button type="button" class="legend${QA.S.ui.snap !== false ? ' on' : ''}" data-act="snap-toggle" aria-pressed="${QA.S.ui.snap !== false}" title="The cursor snaps to the nearest peak">Snap</button>` : '';
+    const pinNote = M ? QA.pins.delta(page, M) : '';
+    const zoomBtns = (snapBtn) + (pinNote ? `<span class="legend on" title="Click the graph to pin a reading; click a pin's number to remove it">${esc(pinNote)}</span>` : '') + (M && M.fine ? '<span class="legend on" title="This stretch was fetched again: every FFT bin shows">Full resolution</span>' : '') + (M && M.zoomDepth ? `<span class="legend on" style="gap: 6px">Zoomed${M.zoomDepth > 1 ? ' ×' + M.zoomDepth : ''}<button type="button" class="small-btn" data-act="zoom-back" title="One step out">Back</button><button type="button" class="small-btn" data-act="zoom-reset" title="The whole graph (or double-click it)">Reset</button></span>` : '');
     const peakBtn = M && M.peak && live ? `<button type="button" class="small-btn" data-act="peak-reset" title="Start the peak hold again">Reset peaks</button>` : '';
     const recOn = live && QA.S.server.live && QA.S.server.live.recording && !QA.S.server.live.recording.done;
     const recBtn = live && !recOn ? `<details class="menu"><summary class="small-btn" title="Record what the inputs hear to a WAV file">Record</summary><div class="menu-items">${[10, 30, 60, 300].map((sec) => `<button type="button" data-act="record" data-s="${sec}">${sec < 60 ? sec + ' s' : sec / 60 + ' min'}</button>`).join('')}</div></details>` : '';

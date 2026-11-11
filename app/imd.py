@@ -562,7 +562,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     graph = {}
     if single and steps:
         sps = {c: M.spectrum(raw.arrays[c][0].astype(float), fs, "rect" if std in PERIODIC else WINDOW) for c in "LR"}
-        graph["spectrum"] = E.spectrum_graph(sps, fs)
+        graph["spectrum"] = E.spectrum_graph(sps, fs, s.get("_zoom"))
     on = [c for c in played if chans.get(c)]
     def pct(v, floor=None):
         if v is None:

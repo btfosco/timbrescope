@@ -41,6 +41,7 @@
     if (!st.project) { QA.render(); return; }                     // the welcome screen: nothing else to fetch
     syncResults(page);
     syncOverlays(page);
+    syncZoom(page);
     if (st.live && st.live.measurement && st.live.seq > QA.S.liveSeq) fetchLive();
     if (!st.live && QA.S.live) { QA.S.live = null; QA.S.liveSeq = 0; }
     if (st.live && QA.S.live && QA.S.live.measurement !== st.live.measurement) { QA.S.live = null; QA.S.liveSeq = 0; }
@@ -70,6 +71,23 @@
       QA.S.resultsKey[page] = key;
     } catch (e) { QA.report('results', e); }
     if (inflight[page] === key) delete inflight[page];
+    QA.render();
+  }
+
+  // A zoomed spectrum: the stretch on show, fetched at full resolution (once per run and box).
+  const zoomBusy = {};
+  async function syncZoom(page) {
+    if (['thd', 'noise', 'gen', 'imd'].indexOf(page) < 0 || (QA.S.live && QA.S.live.measurement === page)) return;
+    const key = QA.zoomDataKey(page), box = QA.zoomBox(page), r = QA.S.results[page];
+    QA.S.zoomData = QA.S.zoomData || {};
+    if (!key || !box || !r || !r.runId || !QA.S.resultsKey[page]) return;
+    if ((QA.S.zoomData[page] && QA.S.zoomData[page].key === key) || zoomBusy[page] === key) return;
+    zoomBusy[page] = key;
+    try {
+      const z = await QA.get('/api/v1/results/' + page + '/spectrum', { fmin: box.x0, fmax: box.x1 });
+      if (QA.zoomDataKey(page) === key) { QA.S.zoomData[page] = { key, sp: z.spectrum }; QA.graph.invalidate(); }
+    } catch (e) { QA.S.zoomData[page] = { key, sp: null }; }
+    if (zoomBusy[page] === key) delete zoomBusy[page];
     QA.render();
   }
 
@@ -489,12 +507,23 @@
       setTimeout(() => { const el = $('annotInput'); if (el) el.focus(); }, 0);
       return;
     }
+    if (Math.abs(s.x1 - s.x0) <= 4 && Math.abs(s.y1 - s.y0) <= 4 && s.a && QA.graph.model() && QA.graph.model().cursor) {
+      // a click: pin the reading there (the cursor's own x, so a snapped peak is what is pinned); on a pin, remove it
+      const M = QA.graph.model(), cv = $('plot').getBoundingClientRect(), pw = cv.width - QA.graph.PAD.l - QA.graph.PAD.r;
+      const c = M.cursor((s.x0 - QA.graph.PAD.l) / pw);
+      if (c) QA.pins.toggle(s.page, c.x, (p) => Math.abs((M.x.map(p) - M.x.map(c.x)) * pw) < 7);
+      QA.graph.invalidate();
+      QA.render();
+      return;
+    }
     if (Math.abs(s.x1 - s.x0) > 8 && s.a && s.b) {
       QA.zoom.push(s.page, QA.graph.model(), { x0: Math.min(s.a.x, s.b.x), x1: Math.max(s.a.x, s.b.x), y0: s.tall ? Math.min(s.a.y, s.b.y) : null, y1: s.tall ? Math.max(s.a.y, s.b.y) : null });
     }
     QA.render();
   });
   plot.addEventListener('dblclick', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
+  QA.on('snap-toggle', () => { QA.S.ui.snap = QA.S.ui.snap === false; QA.render(); });
+  QA.on('pin-remove', (t) => { QA.pins.remove(QA.page(), +t.dataset.n); QA.render(); });
   QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('sort', (t) => {

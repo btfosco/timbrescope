@@ -489,6 +489,12 @@ job's `cycle`; settings changed between passes apply to the next. `POST /api/v1/
 `noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend` and `pop` (they run for a set
 time).
 
+**A spectrum at full resolution**: the results' `graph.spectrum` holds the whole band as a fixed number of log-spaced
+columns (each the largest and smallest bin under it). `GET /api/v1/results/{measurement}/spectrum?fmin=&fmax=` returns
+the same structure for just that stretch (`thd`, `noise`, `gen`, `imd` at one level; `?run=` for a run other than the
+one on show), so a narrow range comes back bin by bin; `binHz` says how far apart the bins are. The window fetches it
+when a spectrum is zoomed.
+
 **Overlays and exported pictures**: `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
 channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
