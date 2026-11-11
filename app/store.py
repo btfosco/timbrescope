@@ -137,6 +137,18 @@ class Session:
         self.save()
         return info
 
+    def update_run(self, rid: str, **fields) -> dict:
+        """Change fields of a run's record (annotations, a note): in its own file and in the project's index."""
+        p = self.path / "runs" / f"{rid}.json"
+        rec = self.run_record(rid)
+        rec.update(fields)
+        _dump(p, rec)
+        for info in self.data["runs"]:
+            if info["id"] == rid:
+                info.update(fields)
+        self.save()
+        return rec
+
     def _trim(self) -> None:
         while len(self._raw_cache) > 8:
             self._raw_cache.popitem(last=False)

@@ -463,6 +463,13 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `phase`, `snr`, `harmonics`, `thdnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`; zout: `impedance`, `df`,
   `phase`, `rx`; wave: `period`, `rise`, `fall`; imd: `imd`; xtalk: `xtalk`; imp: `impedance`, `phase`, `rx`;
   without it, the view the run's settings show), `&width=&height=` in pixels, `&theme=light|dark`.
+- `PUT /api/v1/runs/{id}/annotations` `{annotations: [{view, x, y, text}]}`: replace a run's notes on its graph (at
+  most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one
+  view; `x`, `y` in that view's own units). They come back in `GET /results/{m}` as `annotations`, in the run's
+  record, on its PNGs and in the report.
+- `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?}` → `{path, bytes}`:
+  the graph saved in the project's `reports/graphs/` folder, with its notes; `bw` is black and white with the right
+  channel dashed. `view` is a PNG view name or the setting's label.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,
   inputRange, overloaded, window, fundamentalHz, spectrum, waveform}`, the spectrum as `graph.spectrum` and the
   waveform triggered on the tone with each channel's residual, as Level & distortion's.

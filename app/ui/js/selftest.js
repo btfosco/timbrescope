@@ -161,6 +161,23 @@
       await click('[data-act="marker-close"]');
       return text.slice(0, 60);
     });
+    await step('a note on the graph, a PNG of it, then delete the note', async () => {
+      await click('[data-act="annot-toggle"]');
+      const cv = $('#plot'), rc = cv.getBoundingClientRect(), P = QA.graph.PAD, pw = rc.width - P.l - P.r;
+      const fire = (type, x, y, on) => (on || cv).dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: rc.left + x, clientY: rc.top + y }));
+      fire('mousedown', P.l + 0.5 * pw, P.t + 60);
+      fire('mouseup', P.l + 0.5 * pw, P.t + 60, window);
+      const inp = await until('the note box', () => $('#annotInput'));
+      inp.value = 'self-test note';
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await until('the note saved and shown', () => (QA.S.results.thd.annotations || []).length === 1 && $('.annot-text'));
+      await click('details.menu > summary');
+      await click('[data-act="png"][data-theme="bw"]');
+      await until('the PNG saved', () => QA.S.ui.toast && /graphs/.test(QA.S.ui.toast.text));
+      await click('[data-act="annot-del"]');
+      await until('the note gone', () => (QA.S.results.thd.annotations || []).length === 0 && !$('.annot-text'));
+      return 'noted, saved black and white, deleted';
+    });
     await step('zoom the graph by a drag, then Back', async () => {
       const cv = $('#plot'), rc = cv.getBoundingClientRect(), P = QA.graph.PAD, pw = rc.width - P.l - P.r;
       const fire = (type, x, y, on) => (on || cv).dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: rc.left + x, clientY: rc.top + y }));

@@ -1384,7 +1384,8 @@
   "graph_zoom": {
    "title": "Zooming the graph",
    "paras": [
-    "Drag across any graph to zoom into that box. A drag that is short in height zooms only across (frequency or time), keeping the whole height. Zoom again inside it as often as you like: Back, above the graph, steps out one level; Reset, or a double-click on the graph, shows it all. Each page and view keeps its own zoom, and a new run keeps it, so you can watch one corner while you work."
+    "Drag across any graph to zoom into that box. A drag that is short in height zooms only across (frequency or time), keeping the whole height. Zoom again inside it as often as you like: Back, above the graph, steps out one level; Reset, or a double-click on the graph, shows it all. Each page and view keeps its own zoom, and a new run keeps it, so you can watch one corner while you work.",
+    "Note, above the graph, then a click on it, writes a note at that point: type it and press Return (Escape drops it). Notes belong to the run and to the view they were made on, and appear in its PNGs and in the report; hover one for its ✕. PNG saves the graph as a picture in the project’s reports/graphs folder: colour on light or dark, or black and white with the right channel dashed, for print."
    ]
   }
  },

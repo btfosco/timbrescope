@@ -370,3 +370,22 @@ def test_every_report_view_of_the_stepped_sweeps_draws(qa):
         r = E.ANALYSE[m](E.ACQUIRE[m](E.Ctx(qa, s)), s)
         for view in plots.VIEWS[m]:
             assert plots.render_png(m, r, s, view=view, width=400, height=240)[:4] == b"\x89PNG", (m, view)
+
+
+def test_black_and_white_dashes_the_right_channel_and_notes_draw(qa):
+    mpl = pytest.importorskip("matplotlib")
+    mpl.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import plots
+    s = cfg(fr={"len": 65536, "level": -6.0, "range": 6})
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    fig, ax = plt.subplots()
+    plots.draw(ax, "fr", r, s, "gain", "bw", [{"view": "Gain", "x": 1000, "y": 0, "text": "flat"}, {"view": "Phase", "x": 1000, "y": 0, "text": "elsewhere"}])
+    right = [ln for ln in ax.get_lines() if ln.get_label() == "IN R"]
+    left = [ln for ln in ax.get_lines() if ln.get_label() == "IN L"]
+    assert right and right[0].get_linestyle() != "-" and left[0].get_linestyle() == "-"
+    texts = [c.get_text() for c in ax.texts]
+    assert "flat" in texts and "elsewhere" not in texts                     # a note shows on its own view only
+    plt.close(fig)
+    assert plots.view_label("fr", "gain") == "Gain" and plots.view_label("imd", "imd") == "" and plots.default_view("imd", s) == "imd"
+

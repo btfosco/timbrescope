@@ -318,3 +318,34 @@ def test_a_stepped_sweep_previews_each_step(ctl):
     with pytest.raises(ApiError) as e:
         ctl.step_preview(thd, 0)
     assert e.value.status == 400
+
+
+def test_notes_on_a_graph_and_png_export(ctl):
+    from pathlib import Path
+    confirm(ctl)
+    rid = finish(ctl, ctl.run("thd"))["runIds"][0]
+    notes = ctl.set_annotations(rid, [{"view": "Spectrum", "x": 1000.0, "y": -6.0, "text": " the tone "},
+                                      {"view": "Waveform", "x": 1.5, "y": 0.2, "text": "a peak"}])
+    assert notes[0]["text"] == "the tone" and ctl.results("thd")["annotations"] == notes
+    assert ctl.run_record(rid)["annotations"] == notes                          # kept with the run, on disk too
+    for bad in ([{"x": "a", "y": 1, "text": "t"}], [{"x": 1, "y": 1, "text": "  "}], [{"x": 1, "y": float("inf"), "text": "t"}],
+                [{"x": 1, "y": 1, "text": "t"}] * 41, "nope"):
+        with pytest.raises(ApiError):
+            ctl.set_annotations(rid, bad)
+    with pytest.raises(ApiError):
+        ctl.set_annotations("r9999", [])
+    pytest.importorskip("matplotlib")
+    sizes = {}
+    for theme in ("light", "dark", "bw"):
+        out = ctl.export_png(rid, None, "Spectrum", theme)
+        p = Path(out["path"])
+        assert p.exists() and p.read_bytes()[:4] == b"\x89PNG" and p.parent.name == "graphs" and theme in p.name
+        sizes[theme] = out["bytes"]
+    assert ctl.export_png(None, "thd", "Waveform", "bw")["path"].endswith("_waveform_bw.png")   # the run on show
+    with pytest.raises(ApiError):
+        ctl.export_png(rid, None, "Spectrum", "sepia")
+    from app.report import make_report
+    rep = make_report(ctl, "pdf", [rid])
+    assert Path(rep["files"][0]).stat().st_size > 10000
+    assert ctl.set_annotations(rid, []) == [] and ctl.results("thd")["annotations"] == []
+

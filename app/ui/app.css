@@ -241,3 +241,16 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 /* a fixed height: drawing sizes the canvas from what it shows, so a height taken from its content would grow each time */
 .step-prev canvas { width: 100%; height: 220px; display: block; min-width: 0; }
 @media (max-width: 760px) { .step-prev { grid-template-columns: minmax(0, 1fr); } }
+.annot { position: absolute; transform: translate(-4px, -4px); display: flex; align-items: flex-start; gap: 4px; z-index: 3; pointer-events: none; }
+.annot-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--accent); border: 1.5px solid var(--panel); flex: none; }
+.annot-text { pointer-events: auto; margin-top: 6px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 6px; padding: 2px 6px; font-size: 11.5px; max-width: 240px; color: var(--text); box-shadow: var(--shadow); display: inline-flex; gap: 6px; align-items: baseline; }
+.annot-del { border: 0; background: none; color: var(--text-3); cursor: pointer; padding: 0; font-size: 10px; visibility: hidden; }
+.annot-text:hover .annot-del { visibility: visible; }
+.annot-input { pointer-events: auto; margin-top: 6px; width: 220px; font-size: 12px; }
+.small-btn.on { background: var(--accent-weak); color: var(--accent); border-color: var(--accent); }
+details.menu { position: relative; }
+details.menu > summary { list-style: none; cursor: pointer; }
+details.menu > summary::-webkit-details-marker { display: none; }
+.menu-items { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; display: flex; flex-direction: column; min-width: 150px; }
+.menu-items button { text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.menu-items button:hover { background: var(--panel-2); }

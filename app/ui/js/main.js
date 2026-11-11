@@ -350,6 +350,7 @@
     if (t.tagName === 'SELECT') t.blur();
   });
   document.addEventListener('keydown', (e) => {
+    if (QA.notesKey && QA.notesKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.target.blur(); return; }
     if (e.key === 'Escape') {
       if (QA.S.ui.sheet) QA.S.ui.sheet = null;
@@ -382,6 +383,13 @@
     const s = QA.S.ui.sel;
     if (!s) return;
     QA.S.ui.sel = null;
+    if (QA.S.ui.annot && Math.abs(s.x1 - s.x0) <= 8 && s.a) {      // a click while Note is on: write a note there
+      QA.S.ui.annot = false;
+      QA.S.ui.annotDraft = { page: s.page, x: s.a.x, y: s.a.y, px: s.x0, py: s.y0 };
+      QA.render();
+      setTimeout(() => { const el = $('annotInput'); if (el) el.focus(); }, 0);
+      return;
+    }
     if (Math.abs(s.x1 - s.x0) > 8 && s.a && s.b) {
       QA.zoom.push(s.page, QA.graph.model(), { x0: Math.min(s.a.x, s.b.x), x1: Math.max(s.a.x, s.b.x), y0: s.tall ? Math.min(s.a.y, s.b.y) : null, y1: s.tall ? Math.max(s.a.y, s.b.y) : null });
     }
@@ -391,6 +399,36 @@
   QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('peak-reset', () => QA.api('POST', '/api/v1/live/peak/reset', {}).catch(QA.fail));
+  // Notes on a run's graph: saved with the run, shown here, in its PNGs and in the report
+  const saveNotes = async (page, list) => {
+    const r = QA.S.results[page];
+    if (!r || !r.runId) return;
+    const out = await call(() => QA.api('PUT', '/api/v1/runs/' + r.runId + '/annotations', { annotations: list }));
+    if (out) { r.annotations = out.annotations; QA.graph.invalidate(); QA.render(); }
+  };
+  QA.on('annot-toggle', () => { QA.S.ui.annot = !QA.S.ui.annot; QA.S.ui.annotDraft = null; QA.render(); });
+  QA.on('annot-del', (t) => { const page = QA.page(), r = QA.S.results[page]; if (!r) return; const list = (r.annotations || []).slice(); list.splice(+t.dataset.n, 1); saveNotes(page, list); });
+  QA.notesKey = (e) => {                                        // Return saves the note being written, Escape drops it
+    const d = QA.S.ui.annotDraft;
+    if (!d || !e.target || e.target.id !== 'annotInput') return false;
+    if (e.key === 'Enter') {
+      const text = e.target.value.trim(), r = QA.S.results[d.page];
+      QA.S.ui.annotDraft = null;
+      if (text && r) saveNotes(d.page, (r.annotations || []).concat([{ view: QA.viewLabel(d.page), x: d.x, y: d.y, text }]));
+      else QA.render();
+      return true;
+    }
+    if (e.key === 'Escape') { QA.S.ui.annotDraft = null; QA.render(); return true; }
+    return false;
+  };
+  QA.on('png', async (t) => {
+    const page = QA.page(), r = QA.S.results[page];
+    const det = t.closest('details');
+    if (det) det.open = false;
+    if (!r || !r.runId) return;
+    const out = await call(() => QA.post('/api/v1/export/png', { runId: r.runId, view: QA.viewLabel(page), theme: t.dataset.theme }));
+    if (out) QA.toast('Saved ' + out.path.split('/').slice(-3).join('/'), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
+  });
   // A stepped sweep's step: fetched once, then drawn small under the table
   QA.S.stepPrev = QA.S.stepPrev || {};
   const pickStep = (run, i) => {

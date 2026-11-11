@@ -345,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
         res = self.ctl.results(m)
         if res["results"] is None:
             raise ApiError(404, "nothing_on_show", f"No {ST.TITLES[m]} run on show yet.")
-        self._png(m, res["results"])
+        self._png(m, res["results"], res.get("annotations"))
 
     @route("GET", r"/api/v1/runs", "The open project's runs (the film strip).")
     def get_runs(self):
@@ -358,7 +358,17 @@ class Handler(BaseHTTPRequestHandler):
     @route("GET", r"/api/v1/runs/(r[0-9]+)/plot\.png", "A PNG of one run as it was taken: ?view=&width=&height=&theme=.")
     def get_run_plot(self, rid):
         rec = self.ctl.run_record(rid)
-        self._png(rec["meas"], rec["results"])
+        self._png(rec["meas"], rec["results"], rec.get("annotations"))
+
+    @route("PUT", r"/api/v1/runs/(r[0-9]+)/annotations", "Replace a run's notes on its graph: {annotations: [{view, x, y, text}]}.")
+    def put_run_annotations(self, rid):
+        self._json(200, {"annotations": self.ctl.set_annotations(rid, self._body().get("annotations"))})
+
+    @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?}.")
+    def post_export_png(self):
+        b = self._body()
+        self._json(200, self.ctl.export_png(b.get("runId"), b.get("measurement"), b.get("view"), str(b.get("theme", "light")),
+                                            int(b.get("width", 1800)), int(b.get("height", 780))))
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/steps/([0-9]+)", "A stepped sweep's step (from 0): its spectrum and triggered waveform.")
     def get_run_step(self, rid, i):
@@ -499,13 +509,13 @@ class Handler(BaseHTTPRequestHandler):
         p = UI_DIR / "help.json"
         self._send(200, p.read_bytes() if p.exists() else b"{}", "application/json; charset=utf-8")
 
-    def _png(self, m: str, results: dict) -> None:
+    def _png(self, m: str, results: dict, annotations=None) -> None:
         from .plots import render_png
         with self.ctl.lock:
             settings = self.ctl.get_settings()
         view = self.query.get("view") or None
         png = render_png(m, results, settings, view=view, width=self._int("width", 1200), height=self._int("height", 520),
-                         theme=self.query.get("theme", "light"))
+                         theme=self.query.get("theme", "light"), annotations=annotations)
         self._send(200, png, "image/png")
 
 

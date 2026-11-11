@@ -88,7 +88,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None) -> 
                 if drive_line(r):
                     fig.text(0.08, 0.905, drive_line(r)[:150], fontsize=8)
                 ax = fig.add_axes([0.1, 0.55, 0.85, 0.33])
-                plots.draw(ax, m, r, s, None, "light")
+                plots.draw(ax, m, r, s, None, "light", rec.get("annotations"))
                 y = 0.49
                 fig.text(0.08, y, "Reading", fontsize=9, weight="bold")
                 fig.text(0.55, y, "L", fontsize=9, weight="bold")

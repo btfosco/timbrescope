@@ -1032,6 +1032,58 @@ class Controller:
             self.idle = None
             self.qa.disarm()
 
+    def set_annotations(self, rid: str, items) -> list:
+        """A run's notes on its graph: [{view, x, y, text}], x and y in the view's own units, at most 40."""
+        if not isinstance(items, list) or len(items) > 40:
+            raise ApiError(400, "bad_annotations", "annotations is a list of at most 40 {view, x, y, text}.")
+        clean = []
+        for a in items:
+            try:
+                x, y, text = float(a["x"]), float(a["y"]), str(a["text"]).strip()
+            except (KeyError, TypeError, ValueError):
+                raise ApiError(400, "bad_annotations", "Each annotation needs x, y (numbers) and text.")
+            if not (math.isfinite(x) and math.isfinite(y)) or not text:
+                raise ApiError(400, "bad_annotations", "x and y must be finite numbers, and the text not empty.")
+            clean.append({"view": str(a.get("view", ""))[:40], "x": x, "y": y, "text": text[:200]})
+        with self.lock:
+            self._need_project("annotate a run")
+            try:
+                self.session.update_run(rid, annotations=clean)
+            except KeyError:
+                raise ApiError(404, "no_run", f"No run {rid} in this project.")
+            self._bump()
+            return clean
+
+    def annotations(self, rid: Optional[str]) -> list:
+        """A run's annotations, from the project's index (no file read)."""
+        if not rid or self.session is None:
+            return []
+        return next((list(r.get("annotations") or []) for r in self.session.runs if r["id"] == rid), [])
+
+    def export_png(self, rid: Optional[str], m: Optional[str], view: Optional[str], theme: str = "light",
+                   width: int = 1800, height: int = 780) -> dict:
+        """A PNG of a run's graph (default: the run on show of `m`) in the project's reports folder: light, dark or bw."""
+        from .plots import VIEW_MAP, VIEWS, render_png
+        if theme not in ("light", "dark", "bw"):
+            raise ApiError(400, "bad_theme", "theme is light, dark or bw.")
+        with self.lock:
+            self._need_project("export a graph")
+            rid = rid or (self.current.get(m) if m else None)
+            if not rid:
+                raise ApiError(409, "nothing_on_show", "No run to export: run the measurement first.")
+            rec = self.run_record(rid)
+            meas = rec["meas"]
+            res = self._results[meas] if self.current.get(meas) == rid and self._results.get(meas) else rec["results"]
+            settings = copy.deepcopy(self.settings)
+            key = view if view in VIEWS[meas] else VIEW_MAP[meas].get(view or "")
+            out = self.session.reports_dir() / "graphs"
+        out.mkdir(parents=True, exist_ok=True)
+        png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
+                         annotations=rec.get("annotations"))
+        p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}.png"
+        p.write_bytes(png)
+        return {"path": str(p), "bytes": len(png)}
+
     def step_preview(self, rid: str, i: int) -> dict:
         """A stepped run's step i (from 0): its spectrum and triggered waveform."""
         with self.lock:
@@ -1083,7 +1135,7 @@ class Controller:
             if res is None:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
             return {"measurement": m, "runId": rid, "results": res, "verdict": E.verdict(m, res, self.settings["limits"]),
-                    "changes": self.all_changes()[m]}
+                    "changes": self.all_changes()[m], "annotations": self.annotations(rid)}
 
     def runs(self) -> List[dict]:
         with self.lock:

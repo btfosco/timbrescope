@@ -148,6 +148,13 @@ class Client:
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
+    def set_annotations(self, run_id: str, annotations: list):
+        return self.request("PUT", f"/api/v1/runs/{run_id}/annotations", {"annotations": annotations})
+
+    def export_png(self, run_id=None, measurement=None, view=None, theme="light"):
+        return self.request("POST", "/api/v1/export/png", {k: v for k, v in (("runId", run_id), ("measurement", measurement),
+                                                                             ("view", view), ("theme", theme)) if v is not None})
+
     def step_preview(self, run_id: str, i: int):
         return self.request("GET", f"/api/v1/runs/{run_id}/steps/{int(i)}")
 

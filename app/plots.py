@@ -15,6 +15,8 @@ from . import settings as ST                                  # noqa: E402
 THEMES = {
     "light": {"bg": "#FFFFFF", "grid": "#E3E6EB", "major": "#C9CFD8", "text": "#12151B", "muted": "#5D6574", "L": "#1B64D8", "R": "#C8741C", "limit": "#4A5160", "fail": "#D2392B"},
     "dark": {"bg": "#171A20", "grid": "#23272F", "major": "#343A46", "text": "#E8EAEE", "muted": "#8B929F", "L": "#5AA8FF", "R": "#F2A541", "limit": "#A6ACB8", "fail": "#FF6B5D"},
+    # for a photocopier: everything black or grey; the right channel's lines are dashed instead of coloured
+    "bw": {"bg": "#FFFFFF", "grid": "#E6E6E6", "major": "#BDBDBD", "text": "#000000", "muted": "#444444", "L": "#000000", "R": "#4D4D4D", "limit": "#000000", "fail": "#000000"},
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
@@ -23,23 +25,33 @@ VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "wav
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
 
 
+# Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
+VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Waveform": "waveform", "Residual": "residual"},
+            "noise": {"Spectrum": "spectrum", "Waveform": "waveform", "Spectrogram": "spectrogram"},
+            "fr": FR_VIEWS,
+            "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
+                    "THD, normalised": "thdnorm"},
+            "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics"},
+            "imd": {"": "imd"}, "xtalk": {"": "xtalk"},
+            "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
+            "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
+            "zout": {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx"}}
+
+
+def view_setting(m: str, settings: dict) -> str:
+    """The label the run's view (or show) setting holds: "" for a page with one view."""
+    g = settings.get(m) or {}
+    return str(g.get("view") or g.get("show") or "") if m not in ("imd", "xtalk") else ""
+
+
 def default_view(m: str, settings: dict) -> str:
-    if m in ("thd", "noise"):
-        return settings[m]["view"].lower()
-    if m == "fr":
-        return FR_VIEWS.get(settings["fr"]["view"], "gain")
-    if m == "tvf":
-        return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
-                "THD, normalised": "thdnorm"}.get(settings["tvf"]["show"], "thdn")
-    if m in ("imd", "xtalk"):
-        return m
-    if m == "imp":
-        return {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"}[settings["imp"]["view"]]
-    if m == "wave":
-        return {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"}[settings["wave"]["view"]]
-    if m == "zout":
-        return {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx"}[settings["zout"]["show"]]
-    return {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics"}.get(settings["tvl"]["show"], "thdn")
+    table = VIEW_MAP[m]
+    return table.get(view_setting(m, settings), next(iter(table.values())))
+
+
+def view_label(m: str, view: str) -> str:
+    """The setting's label for a plot view (annotations are kept by label, as the window names views)."""
+    return next((label for label, key in VIEW_MAP[m].items() if key == view), "")
 
 
 def _style(ax, t):
@@ -63,8 +75,9 @@ def _freq_axis(ax, lo, hi):
     ax.set_xlabel("Hz")
 
 
-def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, theme: str = "light") -> str:
-    """Draw one measurement's graph on `ax`; returns the view drawn."""
+def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, theme: str = "light",
+         annotations: Optional[list] = None) -> str:
+    """Draw one measurement's graph on `ax`, with the run's annotations made on this view; returns the view drawn."""
     t = THEMES.get(theme, THEMES["light"])
     view = view or default_view(m, settings)
     if view not in VIEWS[m]:
@@ -84,7 +97,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             fe = sg["fmin"] * (sg["fmax"] / sg["fmin"]) ** (np.arange(sg["cols"] + 1) / sg["cols"])
             te = np.arange(sg["rows"] + 1) * sg["dt"]
             hi = math.ceil(grid.max() / 10) * 10
-            ax.pcolormesh(fe, te, grid, cmap="viridis", vmin=hi - 90, vmax=hi, shading="flat")
+            ax.pcolormesh(fe, te, grid, cmap="Greys_r" if theme == "bw" else "viridis", vmin=hi - 90, vmax=hi, shading="flat")
             _freq_axis(ax, sg["fmin"], sg["fmax"])
             ax.set_ylabel("seconds")
         title += " · spectrogram, left channel (dBV per bin, dark to yellow over 90 dB)"
@@ -303,6 +316,17 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB", "harmonics": "dBc"}[view])
         title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain",
                                             "harmonics": "H2 (solid) and H3 (dashed)"}[view]
+    if theme == "bw":                                  # the right channel dashed, the left solid: no colour needed
+        for ln in ax.get_lines():
+            if str(ln.get_color()).upper() == t["R"].upper() and ln.get_linestyle() == "-":
+                ln.set_linestyle((0, (4, 2)))
+    label = view_label(m, view)
+    for a in annotations or []:
+        if a.get("view", "") != label:
+            continue
+        ax.annotate(str(a.get("text", ""))[:200], (float(a["x"]), float(a["y"])), xytext=(10, 12), textcoords="offset points",
+                    fontsize=7.5, color=t["text"], arrowprops={"arrowstyle": "-", "color": t["muted"], "lw": 0.7},
+                    bbox={"boxstyle": "round,pad=0.25", "fc": t["bg"], "ec": t["muted"], "lw": 0.5})
     if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend
         leg = ax.legend(loc="upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)
         for txt in leg.get_texts():
@@ -428,13 +452,13 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
 
 
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
-               theme: str = "light") -> bytes:
+               theme: str = "light", annotations: Optional[list] = None) -> bytes:
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
     t = THEMES.get(theme, THEMES["light"])
     fig = plt.figure(figsize=(width / 150, height / 150), dpi=150, facecolor=t["bg"])
     try:
         ax = fig.add_subplot(111)
-        draw(ax, m, results, settings, view, theme)
+        draw(ax, m, results, settings, view, theme, annotations)
         fig.tight_layout()
         buf = io.BytesIO()
         fig.savefig(buf, format="png", facecolor=t["bg"])

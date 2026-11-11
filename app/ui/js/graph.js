@@ -1065,6 +1065,18 @@
       const v = r && r.verdict;
       parts.push(`<button type="button" class="handle${v && v.pass === false ? ' fail' : ''}" data-act="limit-handle" data-page="${esc(M.limit.page)}" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px" title="Drag to move the limit" aria-label="Limit ${esc(M.limit.text)}: drag to move it"></button><div class="handle-label" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px">${esc(M.limit.text)}</div>`);
     }
+    // the run's notes made on this view, and one being written
+    const label = QA.viewLabel(page);
+    const notes = !live && r && r.annotations ? r.annotations : [];
+    notes.forEach((a, n) => {
+      if (a.view !== label || !(a.x >= M.x.lo && a.x <= M.x.hi && a.y >= M.y.lo && a.y <= M.y.hi)) return;
+      const x = X(a.x), y = Y(a.y);
+      parts.push(`<div class="annot" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px"><span class="annot-dot"></span><span class="annot-text">${esc(a.text)}<button type="button" class="annot-del" data-act="annot-del" data-n="${n}" title="Delete this note">✕</button></span></div>`);
+    });
+    const dr = QA.S.ui.annotDraft;
+    if (dr && dr.page === page) {
+      parts.push(`<div class="annot" style="left: ${dr.px.toFixed(1)}px; top: ${dr.py.toFixed(1)}px"><span class="annot-dot"></span><input id="annotInput" class="annot-input" type="text" maxlength="200" placeholder="A note here, then Return" aria-label="The note"></div>`);
+    }
     // the zoom box being dragged
     const sel = QA.S.ui.sel;
     if (sel && sel.page === page) {
@@ -1123,7 +1135,10 @@
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
     const zoomBtns = M && M.zoomDepth ? `<span class="legend on" style="gap: 6px">Zoomed${M.zoomDepth > 1 ? ' ×' + M.zoomDepth : ''}<button type="button" class="small-btn" data-act="zoom-back" title="One step out">Back</button><button type="button" class="small-btn" data-act="zoom-reset" title="The whole graph (or double-click it)">Reset</button></span>` : '';
     const peakBtn = M && M.peak && live ? `<button type="button" class="small-btn" data-act="peak-reset" title="Start the peak hold again">Reset peaks</button>` : '';
-    legend.push(zoomBtns + peakBtn);
+    const rOn = !live && r && r.runId;
+    const noteBtn = rOn ? `<button type="button" class="small-btn${QA.S.ui.annot ? ' on' : ''}" data-act="annot-toggle" aria-pressed="${!!QA.S.ui.annot}" title="Then click the graph where the note goes">${QA.S.ui.annot ? 'Click the graph…' : 'Note'}</button>` : '';
+    const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
+    legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + noteBtn + pngBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? 'plot_' + (M.kind === 'spectrum' ? 'spectrum' : M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${verdict}${views}</div>`
       + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>`;
   }
