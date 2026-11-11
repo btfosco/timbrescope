@@ -62,6 +62,7 @@ def main() -> int:
     ap.add_argument("--loop", action="store_true", help="a feedback loop measured by injection (L over R), Loop gain on")
     ap.add_argument("--topic", default="", help="open this help topic in the guide (for example hb_trouble)")
     ap.add_argument("--set", default="", help="settings to patch first, as JSON: '{\"fr\": {\"view\": \"Waterfall\"}}'")
+    ap.add_argument("--js", default="", help="JavaScript to run on each page before its pictures (e.g. click a step)")
     ap.add_argument("--before", default="", help="settings to patch before the runs, as JSON: '{\"fr\": {\"method\": \"Noise\"}}'")
     a = ap.parse_args()
     out = Path(a.out)
@@ -138,6 +139,9 @@ def main() -> int:
                         continue
                     ctl.set_view({"page": page})
                     time.sleep(1.5)
+                    if a.js:
+                        window.evaluate_js(a.js)
+                        time.sleep(1.5)
                     for part in ("top", "bottom"):
                         window.evaluate_js("window.scrollTo(0, " + ("0" if part == "top" else "document.documentElement.scrollHeight") + ");")
                         time.sleep(0.4)

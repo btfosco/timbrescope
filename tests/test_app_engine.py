@@ -360,3 +360,13 @@ def test_peak_hold_keeps_a_burst_the_average_hides():
     assert "Lpk" not in one                                                               # one block: nothing to hold
     sync = M.average_spectra(blocks, fs, "hann", "sync")
     assert sync.peak_amp[k] == pytest.approx(sp.peak_amp[k], rel=1e-9)
+
+
+def test_every_report_view_of_the_stepped_sweeps_draws(qa):
+    pytest.importorskip("matplotlib")
+    from app import plots
+    s = cfg(tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None}, tvl={"from": -30, "to": -10, "step": 10, "fft": 8192})
+    for m in ("tvf", "tvl"):
+        r = E.ANALYSE[m](E.ACQUIRE[m](E.Ctx(qa, s)), s)
+        for view in plots.VIEWS[m]:
+            assert plots.render_png(m, r, s, view=view, width=400, height=240)[:4] == b"\x89PNG", (m, view)

@@ -302,10 +302,17 @@
       const cells = tvf ? [String(i + 1), QA.hz(s.f)] : [String(i + 1), sg(s.dbv, 1)];
       const rest = tvf ? [v(s.L, 'gain', 4, true), v(s.L, 'phase', 3, true, '°'), v(s.L, 'thdn', 1), v(s.R, 'gain', 4, true), v(s.R, 'phase', 3, true, '°'), v(s.R, 'thdn', 1)]
         : [d ? outOf(s.L) : v(s.L, 'level', 3), v(s.L, 'gain', 4, true), v(s.L, 'thdn', 1), d ? outOf(s.R) : v(s.R, 'level', 3), v(s.R, 'gain', 4, true), v(s.R, 'thdn', 1)];
-      return `<div class="table-row num" style="${grid}">${cells.map(cell).join('')}${inp}${rest.map(cell).join('')}${reads}</div>`;
+      const on = QA.S.ui.stepPick && QA.S.ui.stepPick.run === r.runId && QA.S.ui.stepPick.i === i;
+      return `<div class="table-row num pick${on ? ' on' : ''}" style="${grid}" data-act="step-pick" data-i="${i}" data-run="${esc(r.runId)}" title="Show this step’s spectrum and waveform">${cells.map(cell).join('')}${inp}${rest.map(cell).join('')}${reads}</div>`;
     }).join('');
+    // the picked step's spectrum and waveform, beside the table
+    const pk = QA.S.ui.stepPick && QA.S.ui.stepPick.run === r.runId ? QA.S.ui.stepPick : null;
+    const pv = pk && QA.S.stepPrev[pk.run + ':' + pk.i];
+    const preview = !pk ? `<div class="muted" style="font-size: 12px; padding: 8px 2px 2px">Click a step for its spectrum and waveform.</div>`
+      : `<div class="card-head" style="margin-top: 10px"><b>Step ${pk.i + 1}</b><span class="muted num" style="font-size: 12px">${pv ? esc((tvf ? QA.hz(pv.f) + ' · ' : sg(pv.dbv, 1) + ' dBV · ') + 'input +' + pv.inputRange + ' dBV · ' + pv.window + ' window') : 'loading…'}${pv && pv.overloaded ? ' · <b style="color: var(--danger)">clipped</b>' : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="step-move" data-d="-1"${pk.i > 0 ? '' : ' disabled'}>‹ Previous</button><button type="button" class="small-btn" data-act="step-move" data-d="1"${pk.i < rows.length - 1 ? '' : ' disabled'}>Next ›</button><button type="button" class="info" data-act="step-close" aria-label="Close the preview">✕</button></div>`
+        + `<div class="step-prev"><canvas id="prevSpec"></canvas><canvas id="prevWave"></canvas></div>`;
     return `<div class="card-head"><b>Every step</b>${QA.infoBtn('steps_table', 'About the steps table')}<span class="muted num" style="font-size: 12px">${rows.length} steps, both channels${res.stopped ? ' · stopped: ' + esc(res.stopped) : ''}</span><span class="grow"></span><button type="button" class="small-btn" data-act="report" data-fmt="csv" data-run="${esc(r.runId)}">Data (CSV)</button></div>`
-      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${head.map(cell).join('')}</div>${body}</div>`;
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${head.map(cell).join('')}</div>${body}</div>` + preview;
   }
 
   // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------

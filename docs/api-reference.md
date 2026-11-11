@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 56 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 57 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -40,6 +40,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/runs` | The open project's runs (the film strip). |
 | GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |
 | GET | `/api/v1/runs/{runId}/plot.png` | A PNG of one run as it was taken: ?view=&width=&height=&theme=. |
+| GET | `/api/v1/runs/{runId}/steps/([0-9]+)` | A stepped sweep's step (from 0): its spectrum and triggered waveform. |
 | GET | `/api/v1/runs/{runId}/results` | One run analysed with the current analysis settings (as an overlay shows it). |
 | POST | `/api/v1/runs/{runId}/open` | Put a run on show (its page opens in the window). |
 | DELETE | `/api/v1/runs/{runId}` | Delete a run and its recordings. |

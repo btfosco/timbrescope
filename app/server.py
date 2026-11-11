@@ -360,6 +360,10 @@ class Handler(BaseHTTPRequestHandler):
         rec = self.ctl.run_record(rid)
         self._png(rec["meas"], rec["results"])
 
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/steps/([0-9]+)", "A stepped sweep's step (from 0): its spectrum and triggered waveform.")
+    def get_run_step(self, rid, i):
+        self._json(200, self.ctl.step_preview(rid, int(i)))
+
     @route("GET", r"/api/v1/runs/(r[0-9]+)/results", "One run analysed with the current analysis settings (as an overlay shows it).")
     def get_run_results(self, rid):
         self._json(200, self._strip(self.ctl.run_results(rid)))

@@ -26,3 +26,17 @@ def test_the_guide_mentions_every_endpoint():
         if probe not in guide:
             missing.append(path)
     assert not missing, f"docs/api.md doesn't mention {missing}"
+
+
+def test_every_view_a_setting_offers_has_a_report_plot():
+    from app import plots
+    from app import settings as ST
+    for m in ST.MEASUREMENTS:
+        for key in ("view", "show"):
+            f = ST.SCHEMA[m].get(key)
+            if f is None or f.kind != "view":
+                continue
+            for choice in f.choices:
+                s = ST.defaults()
+                s[m][key] = choice
+                assert plots.default_view(m, s) in plots.VIEWS[m], (m, key, choice)

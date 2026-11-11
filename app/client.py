@@ -148,6 +148,9 @@ class Client:
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
+    def step_preview(self, run_id: str, i: int):
+        return self.request("GET", f"/api/v1/runs/{run_id}/steps/{int(i)}")
+
     def live_peak_reset(self):
         return self.request("POST", "/api/v1/live/peak/reset", {})
 

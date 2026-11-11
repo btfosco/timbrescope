@@ -1032,6 +1032,23 @@ class Controller:
             self.idle = None
             self.qa.disarm()
 
+    def step_preview(self, rid: str, i: int) -> dict:
+        """A stepped run's step i (from 0): its spectrum and triggered waveform."""
+        with self.lock:
+            self._need_project("preview a step")
+            try:
+                rec = self.session.run_record(rid)
+                raw = self.session.raw(rid)
+            except KeyError:
+                raise ApiError(404, "no_run", f"No run {rid} in this project.")
+            if not (raw.meta.get("steps") and rec["meas"] in ("tvf", "tvl")):
+                raise ApiError(400, "not_stepped", f"{rid} isn't a stepped sweep: previews are for the frequency and level sweeps.")
+            win = (self.settings.get(rec["meas"]) or {}).get("win", "Hann")
+        try:
+            return E.step_preview(raw, i, win)
+        except IndexError as e:
+            raise ApiError(404, "no_step", str(e))
+
     # -- results, runs, overlays, the view --------------------------------------------------------------------------------
     def _reanalyse(self, m: str) -> None:
         rid = self.current[m]

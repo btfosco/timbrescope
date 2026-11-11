@@ -1289,6 +1289,22 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
 
 
 # -- stepped sweeps --------------------------------------------------------------------------------------------------------
+def step_preview(raw: Raw, i: int, win: str = "Hann") -> dict:
+    """One step of a stepped sweep as it was recorded: its spectrum and a triggered view of its waveform (with the
+    residual), to see a step's harmonics, or clipping arriving, beside the sweep's curves."""
+    steps = raw.meta.get("steps") or []
+    if not 0 <= i < len(steps):
+        raise IndexError(f"step {i + 1}: the run has {len(steps)}")
+    st = steps[i]
+    xs = {c: raw.arrays[c][i].astype(float) for c in "LR"}
+    w = WINDOW_KEYS.get(win, "hann")
+    sps = {c: M.spectrum(x - x.mean(), raw.fs, w) for c, x in xs.items()}
+    f0 = st.get("f")
+    return {"i": i, "n": len(steps), "f": num(f0, 4), "dbv": num(st.get("dbv"), 3), "inputRange": st.get("input_range"),
+            "overloaded": bool(st.get("overloaded")), "window": win, "fundamentalHz": num(f0, 4),
+            "spectrum": spectrum_graph(sps, raw.fs), "waveform": scope_graph(xs, raw.fs, f0)}
+
+
 def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
     steps = []
     left, right = [], []

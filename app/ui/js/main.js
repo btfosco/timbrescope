@@ -157,7 +157,11 @@
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
     const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : page === 'thd' || page === 'noise' ? QA.pages.spurs(page) : '';
-    if (show('steps', !!stepsHtml) && stepsHtml) QA.setHTML($('steps'), stepsHtml);
+    if (show('steps', !!stepsHtml) && stepsHtml) {
+      QA.setHTML($('steps'), stepsHtml);
+      const pk = QA.S.ui.stepPick, pv = pk && QA.S.stepPrev[pk.run + ':' + pk.i];
+      if (pv && $('prevSpec')) QA.graph.drawPreview(pv);
+    }
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
     if (show('guide', g) && g) QA.setHTML($('guide'), QA.guide());
@@ -387,6 +391,18 @@
   QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('peak-reset', () => QA.api('POST', '/api/v1/live/peak/reset', {}).catch(QA.fail));
+  // A stepped sweep's step: fetched once, then drawn small under the table
+  QA.S.stepPrev = QA.S.stepPrev || {};
+  const pickStep = (run, i) => {
+    QA.S.ui.stepPick = { run, i };
+    const key = run + ':' + i;
+    QA.render();
+    if (QA.S.stepPrev[key]) return;
+    QA.get('/api/v1/runs/' + run + '/steps/' + i).then((p) => { QA.S.stepPrev[key] = p; QA.render(); }).catch(QA.fail);
+  };
+  QA.on('step-pick', (t) => pickStep(t.dataset.run, +t.dataset.i));
+  QA.on('step-move', (t) => { const p = QA.S.ui.stepPick; if (p) pickStep(p.run, p.i + +t.dataset.d); });
+  QA.on('step-close', () => { QA.S.ui.stepPick = null; QA.render(); });
   plot.addEventListener('mouseleave', () => { QA.S.ui.cur = null; QA.render(); });
   document.addEventListener('mousedown', (e) => {
     const h = e.target.closest('.handle');

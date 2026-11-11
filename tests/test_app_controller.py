@@ -301,3 +301,20 @@ def test_live_peak_hold_accumulates_and_resets(ctl):
     ctl.live_stop()
     with pytest.raises(ApiError):
         ctl.live_peak_reset()
+
+
+def test_a_stepped_sweep_previews_each_step(ctl):
+    confirm(ctl)
+    j = finish(ctl, ctl.run("tvf"))
+    rid = j["runIds"][0]
+    n = len(ctl.results("tvf")["results"]["steps"])
+    p = ctl.step_preview(rid, n - 1)
+    assert p["i"] == n - 1 and p["n"] == n and p["f"] > 0 and not p["overloaded"]
+    assert len(p["spectrum"]["Lmx"]) == p["spectrum"]["cols"] and p["waveform"]["trigger"]
+    with pytest.raises(ApiError) as e:
+        ctl.step_preview(rid, n)
+    assert e.value.status == 404
+    thd = finish(ctl, ctl.run("thd"))["runIds"][0]
+    with pytest.raises(ApiError) as e:
+        ctl.step_preview(thd, 0)
+    assert e.value.status == 400

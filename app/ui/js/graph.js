@@ -831,7 +831,7 @@
 
   // -- drawing ------------------------------------------------------------------------------------------------------------------
   let lastKey = null, M = null, box = { w: 0, h: 0 };
-  function draw(cv, M) {
+  function draw(cv, M, mini) {
     const dpr = window.devicePixelRatio || 1;
     const w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
@@ -839,7 +839,7 @@
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    box = { w, h };
+    if (!mini) box = { w, h };                      // the main graph's size, for its markers and cursor
     if (!M) return;
     const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
     const X = (v) => PAD.l + M.x.map(v) * pw;
@@ -1138,6 +1138,25 @@
     return 'This view has nothing to show for the run on show. Press Run.';
   }
 
+  // -- a step's preview: its spectrum and its triggered waveform, small -------------------------------------------------------------
+  let lastPreview = null;
+  function previewModels(p) {
+    const sp = p.spectrum, fAt = (i) => sp.fmin * Math.pow(sp.fmax / sp.fmin, (i + 0.5) / sp.cols);
+    let peak = -999;
+    ['L', 'R'].forEach((c) => sp[c + 'mx'].forEach((v, i) => { if (fAt(i) >= 20 && v / 10 > peak) peak = v / 10; }));
+    const top = Math.ceil((peak + 4) / 20) * 20;
+    const S = { kind: 'spectrum', x: logAxis(sp.fmin, sp.fmax), y: linAxis(top - 160, top, 40), xUnit: 'Hz', yUnit: 'dBV', series: [], markers: [] };
+    ['R', 'L'].forEach((c) => { if (chOn(c)) S.series.push({ type: 'cols', g: sp, c, color: chColor(c), width: 1, off: 0 }); });
+    const w = p.waveform;
+    let mx = 0;
+    ['L', 'R'].forEach((c) => w[c].forEach((v) => { mx = Math.max(mx, Math.abs(v)); }));
+    const sc = mx >= 0.5 ? [1, 'V'] : mx >= 5e-4 ? [1e3, 'mV'] : [1e6, 'µV'];
+    const A = Math.max(mx * sc[0], 1e-9), st = niceStep(2 * A * 1.1, 4), tp = Math.max(st, Math.ceil(A * 1.04 / st) * st);
+    const W = { kind: 'wave', x: linAxis(0, w.ms, niceStep(w.ms, 5)), y: linAxis(-tp, tp, st, sgFmt), xUnit: 'ms', yUnit: sc[1], series: [], markers: [] };
+    ['R', 'L'].forEach((c) => { if (chOn(c)) W.series.push({ type: 'line', pts: w[c].map((v, i) => [i * w.dt * 1000, v * sc[0]]), color: chColor(c), width: 1.3 }); });
+    return [S, W];
+  }
+
   // -- the public part -------------------------------------------------------------------------------------------------------------
   QA.graph = {
     PAD,
@@ -1163,6 +1182,15 @@
         : QA.S.results[page] ? needs(page) : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
     },
     invalidate() { lastKey = null; },
+    drawPreview(p) {
+      const a = document.getElementById('prevSpec');
+      const key = JSON.stringify([p.i, p.f, p.dbv, QA.S.ui.showL, QA.S.ui.showR, QA.S.ui.theme, a.clientWidth, a.clientHeight, a.width]);
+      if (key === lastPreview) return;               // the render loop runs on every mouse move: draw only when it changed
+      lastPreview = key;
+      const ms = previewModels(p);
+      draw(document.getElementById('prevSpec'), ms[0], true);
+      draw(document.getElementById('prevWave'), ms[1], true);
+    },
     // The pointer: x in the plot as 0..1, or null outside.
     pointer(ev) {
       const cv = document.getElementById('plot');

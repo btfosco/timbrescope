@@ -76,7 +76,8 @@
   "steps_table": {
    "title": "The steps table",
    "paras": [
-    "Every step of the sweep: what was played, the input range it used, and each channel’s level, gain, THD and THD+N. In the app it copies straight into a spreadsheet, and a click on a row puts the cursor on that step."
+    "Every step of the sweep: what was played, the input range it used, and each channel’s level, gain, THD and THD+N. In the app it copies straight into a spreadsheet, and a click on a row puts the cursor on that step.",
+    "Click a step for its own spectrum and waveform under the table, as it was recorded: the harmonics at that frequency or level, and the waveform triggered on the tone with its residual, so you can watch clipping arrive step by step. Previous and Next walk through them; a step that clipped says so in red."
    ]
   },
   "session": {

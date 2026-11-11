@@ -262,6 +262,13 @@
       await until('settings', () => QA.settings().tvf.fft === 8192 && QA.settings().tvf.settle === null && QA.settings().tvf.pts === '1');
       const r = await runOnce('tvf', 120000);
       await until('the steps table', () => $$('#steps .table-row').length === r.results.steps.length);
+      // a step's preview: click the first, then Next, then close it
+      await click('#steps [data-act="step-pick"][data-i="0"]');
+      await until('step 1 previewed', () => QA.S.stepPrev[r.runId + ':0'] && $('#prevSpec') && $('#prevSpec').width > 0);
+      await click('#steps [data-act="step-move"][data-d="1"]');
+      await until('step 2 previewed', () => QA.S.stepPrev[r.runId + ':1'] && QA.S.ui.stepPick.i === 1);
+      await click('#steps [data-act="step-close"]');
+      await until('the preview closed', () => !$('#prevSpec'));
       for (const v of ['Phase', 'Harmonics', 'THD+N']) { await choose('select[data-set="tvf.show"]', v); await until(v, () => QA.settings().tvf.show === v); }
       // drag the limit handle up 40 px: the limit follows, then put it back
       const h = await until('the limit handle', () => $('.handle[data-page="tvf"]'));

@@ -19,7 +19,7 @@ THEMES = {
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
-         "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
+         "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "thdnorm"), "tvl": ("thdn", "output", "gain", "harmonics"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
 
 
@@ -29,7 +29,8 @@ def default_view(m: str, settings: dict) -> str:
     if m == "fr":
         return FR_VIEWS.get(settings["fr"]["view"], "gain")
     if m == "tvf":
-        return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics"}[settings["tvf"]["show"]]
+        return {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
+                "THD, normalised": "thdnorm"}.get(settings["tvf"]["show"], "thdn")
     if m in ("imd", "xtalk"):
         return m
     if m == "imp":
@@ -38,7 +39,7 @@ def default_view(m: str, settings: dict) -> str:
         return {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"}[settings["wave"]["view"]]
     if m == "zout":
         return {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx"}[settings["zout"]["show"]]
-    return {"THD+N": "thdn", "Output level": "output", "Gain": "gain"}[settings["tvl"]["show"]]
+    return {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics"}.get(settings["tvl"]["show"], "thdn")
 
 
 def _style(ax, t):
@@ -148,7 +149,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         steps = results["steps"]
         f = [st["f"] for st in steps]
         key, dash, unit = {"thdn": ("thdn", "thd", "dB"), "level": ("level", None, "dBV"), "gain": ("gain", None, "dB"),
-                           "phase": ("phase", None, "degrees"), "snr": ("snr", None, "dB"), "harmonics": ("h0", "h1", "dBc")}[view]
+                           "phase": ("phase", None, "degrees"), "snr": ("snr", None, "dB"), "harmonics": ("h0", "h1", "dBc"),
+                           "thdnorm": ("thdNorm", "thd", "dB")}[view]
         for c in "RL":
             rows = [st for st in steps if st[c] is not None]
             if not rows:
@@ -158,7 +160,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                     h = st[c]["h"]
                     i = int(k[1])
                     return h[i] if len(h) > i else None
-                return st[c][k]
+                return st[c].get(k)
             ys = [val(st, key) for st in rows]
             ax.plot([st["f"] for st in rows], [np.nan if v is None else v for v in ys], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
             if dash:
@@ -169,7 +171,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         if view == "thdn" and show_lim:
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "level": "level", "gain": "gain",
-                                                "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)"}[view]
+                                                "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)",
+                                                "thdnorm": "THD normalised to the response (solid), as measured (dashed)"}[view]
     elif m == "imp":
         g = results["graph"]
         f = g["f"]
@@ -277,6 +280,11 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 ax.plot(x, [np.nan if st[c]["thd"] is None else st[c]["thd"] for st in rows], color=t[c], linestyle="dashed", linewidth=1)
             elif view == "output":
                 ax.plot(x, [st[c]["level"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+            elif view == "harmonics":
+                for k, style in ((0, "solid"), (1, "dashed")):
+                    ax.plot(x, [st[c]["h"][k] if st[c].get("h") and len(st[c]["h"]) > k and st[c]["h"][k] is not None else np.nan
+                                for st in rows], color=t[c], marker="o" if k == 0 else None, markersize=3, linewidth=1.3 if k == 0 else 1,
+                            linestyle=style, label="IN " + c if k == 0 else None)
             else:
                 ax.plot(x, [st[c]["gain"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
         xs = [st["dbv"] for st in steps]
@@ -292,8 +300,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvl"], -20, max(xs), colors=t["limit"], linestyles="dashed", linewidth=1)
         if not by_out:
             ax.set_xlabel("dBV at the device")
-        ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB"}[view])
-        title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain"}[view]
+        ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB", "harmonics": "dBc"}[view])
+        title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain",
+                                            "harmonics": "H2 (solid) and H3 (dashed)"}[view]
     if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend
         leg = ax.legend(loc="upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)
         for txt in leg.get_texts():

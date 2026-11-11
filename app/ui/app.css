@@ -234,3 +234,10 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 .hb-table { display: flex; flex-direction: column; margin-top: 8px; border-top: 1px solid var(--line); }
 .hb-row { display: grid; grid-template-columns: 1.1fr 1fr 1.1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.35; }
 .hb-row.head { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.table-row.pick { cursor: pointer; }
+.table-row.pick:hover { background: var(--panel-2); }
+.table-row.pick.on { background: var(--accent-weak); }
+.step-prev { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 6px 12px 12px 4px; }
+/* a fixed height: drawing sizes the canvas from what it shows, so a height taken from its content would grow each time */
+.step-prev canvas { width: 100%; height: 220px; display: block; min-width: 0; }
+@media (max-width: 760px) { .step-prev { grid-template-columns: minmax(0, 1fr); } }

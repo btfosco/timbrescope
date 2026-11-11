@@ -457,9 +457,15 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `GET /api/v1/runs/{id}/results`: the same run analysed with the current analysis settings (what an overlay draws).
 - `POST /api/v1/runs/{id}/open`: put it on show (its page opens in the window). `DELETE /api/v1/runs/{id}`.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
-- `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib), `?view=` (thd and
-  noise: `spectrum`, `waveform`; fr: `gain`, `phase`, `gd`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
-  `harmonics`; tvl: `thdn`, `output`, `gain`), `&width=&height=` in pixels, `&theme=light|dark`.
+- `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib), `?view=` (thd:
+  `spectrum`, `waveform`, `residual`; noise: `spectrum`, `waveform`, `spectrogram`; fr: `gain`, `phase`, `gd`, `pd`,
+  `impulse`, `step`, `waterfall`, `harmonics`, `nyquist`, `nichols`, `coherence`; tvf: `thdn`, `level`, `gain`,
+  `phase`, `snr`, `harmonics`, `thdnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`; zout: `impedance`, `df`,
+  `phase`, `rx`; wave: `period`, `rise`, `fall`; imd: `imd`; xtalk: `xtalk`; imp: `impedance`, `phase`, `rx`;
+  without it, the view the run's settings show), `&width=&height=` in pixels, `&theme=light|dark`.
+- `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,
+  inputRange, overloaded, window, fundamentalHz, spectrum, waveform}`, the spectrum as `graph.spectrum` and the
+  waveform triggered on the tone with each channel's residual, as Level & distortion's.
 - `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds?: [...]}` (default: the runs on show) →
   `{dir, files}`: a PDF with a page per run (graph, readings, checks, settings) and a CSV per run, in the project's
   `reports/` folder. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
