@@ -514,6 +514,30 @@ def level_list(g: dict, unit: str) -> List[float]:
     return sorted(set(vals))
 
 
+def nest_plan(meas: str, s: dict) -> List[Tuple[str, dict]]:
+    """A family of sweeps from one run: [(label, the settings each one changes)], the listed values first and the one
+    in the settings last. The frequency sweep nests levels, in the unit its level is set by; the level sweep nests
+    frequencies. One entry, changing nothing, without a list."""
+    g = s.get(meas) or {}
+    text = str(g.get("nest") or "").strip() if meas in ("tvf", "tvl") else ""
+    if not text:
+        return [("", {})]
+    if meas == "tvl":
+        key, unit, lo, hi, fmt = "freq", "Hz", 1.0, 96000.0, lambda v: f"{v:g} Hz"
+    else:
+        by = g.get("drive", "Generator")
+        key, unit, lo, hi, fmt = (("level", "dBV at the device", -120.0, CEILING_DBV, lambda v: f"{v:+g} dBV") if by == "Generator" else
+                                  ("outV", "V", 1e-4, 100.0, lambda v: f"{v:g} V") if by == "Output volts" else
+                                  ("outW", "W", 1e-5, 1000.0, lambda v: f"{v:g} W"))
+    try:
+        vals = ST.parse_list(text, lo, hi, unit, ST.NEST_MOST)
+    except ValueError as e:
+        raise MeasureError(f"{ST.SCHEMA[meas]['nest'].label}: {e}.") from None
+    main = float(g[key])
+    vals = [v for v in dict.fromkeys(vals) if abs(v - main) > 1e-9]
+    return [(fmt(v), {key: v}) for v in vals] + [(fmt(main), {})]
+
+
 def _out_dbv(x: float, by: str, load: float) -> float:
     return 20 * math.log10(x) if by == "Output volts" else 10 * math.log10(x * load)
 

@@ -87,7 +87,8 @@ def T(default, label, topic="", kind="label", relevant=None):
 MAX_LIST = 400
 
 
-def parse_list(text: str, lo: Optional[float] = None, hi: Optional[float] = None, unit: str = "") -> List[float]:
+def parse_list(text: str, lo: Optional[float] = None, hi: Optional[float] = None, unit: str = "",
+               most: int = 400) -> List[float]:
     """Numbers typed as a list: "20, 50, 100, 1k, 2.5k" (commas, semicolons or spaces between them; k for thousands,
     m for thousandths). Raises ValueError with what is wrong."""
     out = []
@@ -101,14 +102,16 @@ def parse_list(text: str, lo: Optional[float] = None, hi: Optional[float] = None
         if (lo is not None and v < lo) or (hi is not None and v > hi):
             raise ValueError(f"{tok} is outside {lo:g} to {hi:g}{(' ' + unit) if unit else ''}")
         out.append(v)
-    if len(out) > MAX_LIST:
-        raise ValueError(f"{len(out)} values: at most {MAX_LIST}")
+    if len(out) > most:
+        raise ValueError(f"{len(out)} values: at most {most}")
     return out
 
 
 # Text settings that hold a list of numbers: (lowest, highest, unit); checked when they are set.
-LISTS: Dict[Tuple[str, str], Tuple[Optional[float], Optional[float], str]] = {
-    ("tvf", "list"): (1.0, 96000.0, "Hz"), ("tvl", "list"): (-120.0, 1000.0, "")}
+NEST_MOST = 4                   # a family of sweeps: this many besides the one in the settings (four overlays)
+LISTS: Dict[Tuple[str, str], tuple] = {
+    ("tvf", "list"): (1.0, 96000.0, "Hz"), ("tvl", "list"): (-120.0, 1000.0, ""),
+    ("tvf", "nest"): (-120.0, 1000.0, "", NEST_MOST), ("tvl", "nest"): (1.0, 96000.0, "Hz", NEST_MOST)}
 
 
 def B(kind, default, label, topic=""):
@@ -257,6 +260,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "count": N("run", 50.0, "Points", 2.0, 400.0, "", "points", relevant=cond('pts == "N"', lambda g: g["pts"] == "N")),
         "list": T("20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k", "Frequencies", "points", "run",
                   cond('pts == "Custom"', lambda g: g["pts"] == "Custom")),
+        "nest": T("", "Also at these levels", "st_nest", "run"),
         "spacing": E("run", "Log", "Spacing", ("Log", "Linear"), "spacing", relevant=lambda g: g["pts"] not in ("ISO", "ISO3")),
         "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
         **drive_fields(),
@@ -289,6 +293,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "step": N("run", 2.0, "Step", 0.1, 20.0, "dB", "st_step"),
         "plan": E("run", "Steps", "Levels", ("Steps", "Custom"), "st_levels"),
         "list": T("-40, -30, -20, -10, -6, -3, 0", "Levels", "st_levels", "run", cond('plan == "Custom"', lambda g: g.get("plan") == "Custom")),
+        "nest": T("", "Also at these frequencies", "st_nest", "run"),
         "stopAt": E("run", "Off", "Stop when THD+N exceeds", ("Off", 1, 3, 10), "st_stop", "%"),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),

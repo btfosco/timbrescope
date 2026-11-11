@@ -130,7 +130,7 @@ class Session:
                 "verdict": None if verdict is None else verdict.get("pass"), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", "")}
         if extra:
-            info.update({k: v for k, v in extra.items() if k in ("live", "sequence")})
+            info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest")})
         self.data["runs"].append(info)
         self._raw_cache[rid] = raw
         self._trim()

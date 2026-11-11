@@ -907,6 +907,10 @@ class Controller:
             self._need_idle_analyzer("start another")
             for m in ms:
                 self._need_tone_ok(m)
+                try:
+                    E.nest_plan(m, self.settings)
+                except E.MeasureError as e:
+                    raise ApiError(400, "bad_nest", str(e)) from None
             self._stop_live_and_idle()
             self.job_count += 1
             job = Job(f"j{self.job_count:04d}", kind, ms)
@@ -932,7 +936,8 @@ class Controller:
 
                 def progress(k, n, msg, m=m, i=i):
                     with self.lock:
-                        job.step = {"measurement": m, "index": i, "of": len(job.measurements), "k": int(k), "n": int(n), "message": msg}
+                        job.step = {"measurement": m, "index": i, "of": len(job.measurements), "k": int(k), "n": int(n),
+                                    "message": getattr(job, "nest", "") + msg}
                         self._bump()
 
                 if qa.clock_settling() > 0:
@@ -941,38 +946,53 @@ class Controller:
                                       cancelled=job.cancel.is_set)
                     if job.cancel.is_set():
                         raise E.Cancelled("cancelled")
-                w = ST.wiring(snap["path"])
-                qa.input_wiring = w["in"]
-                qa.ext_db = E.ext_db(snap)
-                if E.needs_tone(m, snap):
-                    qa.arm(ST.CEILING_DBV, output=w["out"])
+                # A nested sweep: the same measurement once per listed value (levels for the frequency sweep, frequencies
+                # for the level sweep), the value in the settings last, the earlier runs overlaid on its graph.
+                variants = E.nest_plan(m, snap)
+                base, nested = snap, []
+                for vi, (vlabel, patch) in enumerate(variants):
+                    if job.cancel.is_set():
+                        raise E.Cancelled("cancelled")
+                    snap = ST.validate_patch(base, {m: patch}) if patch else base
+                    job.nest = f"{vlabel}, {vi + 1} of {len(variants)}: " if len(variants) > 1 else ""
+                    w = ST.wiring(snap["path"])
+                    qa.input_wiring = w["in"]
+                    qa.ext_db = E.ext_db(snap)
+                    if E.needs_tone(m, snap):
+                        qa.arm(ST.CEILING_DBV, output=w["out"])
 
-                def pause(text, info, w=w):
-                    self._pause(job, qa, w["out"], text, info)
-                try:
-                    raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause))
-                finally:
-                    qa.disarm()
-                raw.meta["analyzer"] = self.analyzer_record(qa)
-                results = E.ANALYSE[m](raw, snap)
-                verdict = E.verdict(m, results, snap["limits"])
-                with self.lock:
-                    extra = {"analyzer": raw.meta["analyzer"]}
-                    if job.kind == "sequence":
-                        extra["sequence"] = job.id
-                    info = self.session.add_run(m, snap, raw, results, verdict, extra)
-                    self.current[m] = info["id"]
-                    self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
-                    job.run_ids.append(info["id"])
-                    if _clipped(results):
-                        self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
-                    job.results.append({"measurement": m, "runId": info["id"], "summary": results.get("summary"),
-                                        "verdict": verdict, "checks": results.get("checks", [])})
-                    self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
-                                     verdict=None if verdict is None else verdict["pass"])
-                    self._bump()
-                if raw.meta.get("cancelled"):            # a sweep cancelled part-way: its steps are kept, the job ends
-                    raise E.Cancelled("cancelled")
+                    def pause(text, info, w=w):
+                        self._pause(job, qa, w["out"], text, info)
+                    try:
+                        raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause))
+                    finally:
+                        qa.disarm()
+                    raw.meta["analyzer"] = self.analyzer_record(qa)
+                    results = E.ANALYSE[m](raw, snap)
+                    verdict = E.verdict(m, results, snap["limits"])
+                    with self.lock:
+                        extra = {"analyzer": raw.meta["analyzer"]}
+                        if job.kind == "sequence":
+                            extra["sequence"] = job.id
+                        if len(variants) > 1:
+                            extra["nest"] = {"label": vlabel, "index": vi, "of": len(variants)}
+                        info = self.session.add_run(m, snap, raw, results, verdict, extra)
+                        if len(variants) > 1:
+                            nested.append(info["id"])
+                            self.overlays[m] = nested[:-1][-4:]
+                        self.current[m] = info["id"]
+                        self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
+                        job.run_ids.append(info["id"])
+                        if _clipped(results):
+                            self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
+                        job.results.append({"measurement": m, "runId": info["id"],
+                                            "summary": (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
+                                            "verdict": verdict, "checks": results.get("checks", [])})
+                        self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
+                                         verdict=None if verdict is None else verdict["pass"])
+                        self._bump()
+                    if raw.meta.get("cancelled"):            # a sweep cancelled part-way: its steps are kept, the job ends
+                        raise E.Cancelled("cancelled")
             with self.lock:
                 job.state = "done"
         except E.Cancelled:

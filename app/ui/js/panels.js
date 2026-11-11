@@ -521,7 +521,7 @@
     const dr = QA.drive(kind);
     const top = dr ? NaN : n ? Math.max.apply(null, tvf ? [F.level] : plan) : NaN;
     const sig = dr ? dr.targetDbv : top;
-    const time = '≈ ' + QA.secs(QA.sweepTime(kind, F, plan));
+    const time = '≈ ' + QA.secs(QA.estimate(kind));
     const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }, { v: '10', label: '10 points' }, { v: '31', label: '31 points' },
       { v: 'PPO', label: 'Any number per octave…' }, { v: 'N', label: 'Any number of points…' }, { v: 'Custom', label: 'Your own list…' }];
     const ownPts = tvf && F.pts === 'Custom';
@@ -545,7 +545,12 @@
     const showOpts = ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: v === 'THD+N' ? 'THD+N and THD' : v }));
     const showHint = { 'THD+N': 'Solid THD+N, dashed THD, per channel.', Level: 'The level at each input, per step.', Gain: 'Each step’s level against the generator, in dB.', 'Output level': 'Output against input: a straight line until the device compresses.', Phase: 'How far each frequency is shifted, the analyzer’s own delay removed.', SNR: 'The tone against the noise in the band, harmonics left out.', Harmonics: 'H2 to H5 one by one, H6 and up together, and the noise: which one rises first.', 'Even and odd': 'The even harmonics together and the odd ones together: asymmetry against symmetric bending.', 'Harmonics, normalised': 'H2 to H5, each corrected for the device’s own gain at its frequency.', 'THD, normalised': 'THD with each harmonic corrected for the device’s own gain at its frequency: a roll-off above the band no longer hides distortion.' }[F.show];
     return [
-      panel('Sweep', 'stepped', sweepRows.concat(c.outRows(top)), [time]),
+      panel('Sweep', 'stepped', sweepRows.concat([(() => {
+        const l = QA.parseList(F.nest), k = l ? l.length : 0, unit = tvf ? (dr ? dr.unit : 'dBV') : 'Hz';
+        return R.inp(kind, 'nest', tvf ? 'Also at these levels' : 'Also at these frequencies', unit, 'st_nest',
+          !l ? 'Something in the list isn’t a number.' : k > 4 ? 'Four at most.' : k ? (k + 1) + ' sweeps from one Run: ' + (k > 1 ? 'these' : 'this one') + ' first, then the one above; the earlier ones are overlaid on the last.' : 'Empty: one sweep. A list (' + (tvf ? (dr ? (dr.unit === 'W' ? '1, 10, 50' : '1, 2.83, 10') : '-20, -10') : '100, 10k') + ') runs a family of them.',
+          !l || k > 4 ? 'bad' : '', !l || k > 4);
+      })()], c.outRows(top)), [time]),
       panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.dwellRow(kind), c.settleRow(kind),
         R.seg(kind, 'floor', 'Noise-floor trace', ['On', 'Off'], 'sweep_floor', F.floor === 'On' ? 'After the sweep the generator goes silent and the noise is read on each range used: the grey dots.' : 'Skipped.'),
         R.sel(kind, 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),

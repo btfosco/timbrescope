@@ -238,6 +238,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `perOct` | Points per octave | 1 … 96 | `24.0` |  | run | pts == "PPO" |
 | `count` | Points | 2 … 400 | `50.0` |  | run | pts == "N" |
 | `list` | Frequencies | text, up to 500 characters | `"20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k"` |  | run | pts == "Custom" |
+| `nest` | Also at these levels | text, up to 500 characters | `""` |  | run | always |
 | `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | pts not in ("ISO", "ISO3") |
 | `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
@@ -274,6 +275,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `step` | Step | 0.1 … 20 | `2.0` | dB | run | always |
 | `plan` | Levels | "Steps", "Custom" | `"Steps"` |  | run | always |
 | `list` | Levels | text, up to 500 characters | `"-40, -30, -20, -10, -6, -3, 0"` |  | run | plan == "Custom" |
+| `nest` | Also at these frequencies | text, up to 500 characters | `""` |  | run | always |
 | `stopAt` | Stop when THD+N exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | always |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |

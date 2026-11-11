@@ -1556,6 +1556,13 @@
     "Even steps: from one level to another, a fixed number of dB apart.",
     "Your own list: exactly the levels you type, in the unit the levels are set by: dBV at the device (−40, −20, −10, 0), volts at its output (0.1, 1, 2.83, 10) or watts (0.1, 1, 10, 50). They are played from the lowest up, whatever order you type them in, so the input range and the stops work as in any level sweep. Use it for the powers a specification names, or to crowd points around the knee."
    ]
+  },
+  "st_nest": {
+   "title": "Also at: a family of sweeps",
+   "paras": [
+    "One press of Run, several sweeps: the frequency sweep at each level you list, or the level sweep at each frequency. Distortion against frequency at 1, 10 and 50 W; distortion against power at 100 Hz, 1 kHz and 10 kHz: the families of curves an amplifier’s data sheet shows.",
+    "Type up to four values, in the unit the level is set by (dBV at the device, or volts or watts at the output) or in hertz. The listed ones run first and the one in the settings last; each is saved as its own run, and the earlier ones are overlaid on the last one’s graph, so the family shows at once. Leave it empty for a single sweep."
+   ]
   }
  },
  "guides": {

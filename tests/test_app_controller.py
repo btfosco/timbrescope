@@ -641,3 +641,23 @@ def test_a_cancelled_sweep_keeps_its_steps(ctl):
     assert r["stopped"].startswith("cancelled") and 2 <= len(r["steps"]) < 121
     assert r["floors"] is None                              # no silent pass after a cancel
     assert any("cancelled" in c["text"] for c in r["checks"])
+
+
+def test_a_family_of_sweeps_from_one_run(ctl):
+    confirm(ctl)
+    with pytest.raises(ApiError):
+        ctl.patch_settings({"tvf": {"nest": "-20, x"}})
+    with pytest.raises(ApiError):
+        ctl.patch_settings({"tvf": {"nest": "-50, -40, -30, -20, -15"}})         # four at most
+    ctl.patch_settings({"tvf": {"pts": "1", "fft": 8192, "level": -10.0, "nest": "-30, -20, -10", "floor": "Off"}})
+    j = finish(ctl, ctl.run("tvf"))
+    assert len(j["runIds"]) == 3 and [r["summary"].split(":")[0] for r in j["results"]] == ["-30 dBV", "-20 dBV", "-10 dBV"]
+    assert ctl.state()["overlays"]["tvf"] == j["runIds"][:2] and ctl.state()["current"]["tvf"] == j["runIds"][2]
+    levels = [ctl.run_results(rid)["results"]["level"] for rid in j["runIds"]]
+    assert levels == [-30.0, -20.0, -10.0]
+    assert ctl.run_record(j["runIds"][0])["nest"] == {"label": "-30 dBV", "index": 0, "of": 3}
+    assert ctl.runs()[0]["nest"]["label"] == "-30 dBV"
+    assert not ctl.all_changes()["tvf"]["run"]                                    # the last run is the one in the settings
+    ctl.patch_settings({"tvf": {"nest": ""}, "tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192, "nest": "100", "floor": "Off"}})
+    j = finish(ctl, ctl.run("tvl"))
+    assert [ctl.run_results(rid)["results"]["freq"] for rid in j["runIds"]] == pytest.approx([100.0, 1000.0], rel=0.01)

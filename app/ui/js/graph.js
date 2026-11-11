@@ -88,7 +88,7 @@
   const playedOf = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
   const limitsShown = () => { const s = QA.S.server; return !!s && (s.settings.limits.on || s.view.mode === 'sequence'); };
   const limitValue = (page) => (QA.S.ui.drag && QA.S.ui.drag.page === page && ok(QA.S.ui.drag.value) ? QA.S.ui.drag.value : QA.settings().limits[page]);
-  const ovLabel = (o) => o.id + ' · ' + (o.created || '').slice(11, 16);
+  const ovLabel = (o) => (o.nest && o.nest.label ? o.nest.label + ' · ' + o.id : o.id + ' · ' + (o.created || '').slice(11, 16));
 
   // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
   function spectrumModel(page, res, S, ovs) {
