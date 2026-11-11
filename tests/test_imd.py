@@ -34,11 +34,19 @@ def test_second_order_sidebands_match_theory():
     peak = math.sqrt(2) * 10 ** (level / 20)
     r, _ = run(qa, std="SMPTE", level=level)
     a_low = peak * 0.8
-    expect = math.sqrt(2) * a2 * a_low                    # two sidebands, each a2 A1 A2, against A2
-    assert 10 ** (r["channels"]["L"]["imd"] / 20) == pytest.approx(expect, rel=0.01)
+    expect = 2 * a2 * a_low                               # two sidebands, each a2 A1 A2, added as voltages, against A2:
+    assert 10 ** (r["channels"]["L"]["imd"] / 20) == pytest.approx(expect, rel=0.01)     # the modulation depth
     assert r["channels"]["L"]["d2"] == pytest.approx(r["channels"]["L"]["imd"], abs=0.01)
-    r, _ = run(qa, std="CCIF", level=level)
-    assert 10 ** (r["channels"]["L"]["d2"] / 20) == pytest.approx(a2 * peak / 2, rel=0.01)   # the 1 kHz tone, against one tone
+    assert r["summing"].startswith("an order's products added as voltages") and r["reference"] == "the upper tone"
+    old, _ = run(qa, std="SMPTE", level=level, sum="Powers")              # every product as a power: 3.01 dB lower for a pair
+    assert 10 ** (old["channels"]["L"]["imd"] / 20) == pytest.approx(math.sqrt(2) * a2 * a_low, rel=0.01)
+    assert old["summing"] == "every product added as a power"
+    r, _ = run(qa, std="CCIF", level=level)                               # the 1 kHz tone against both tones' RMS sum
+    assert 10 ** (r["channels"]["L"]["d2"] / 20) == pytest.approx(a2 * peak / 2 / math.sqrt(2), rel=0.01)
+    assert r["reference"] == "both tones, their RMS sum"
+    one, _ = run(qa, std="CCIF", level=level, ccifRef="One tone")
+    assert 10 ** (one["channels"]["L"]["d2"] / 20) == pytest.approx(a2 * peak / 2, rel=0.01)
+    assert one["channels"]["L"]["d2"] == pytest.approx(r["channels"]["L"]["d2"] + 3.01, abs=0.02)
 
 
 def test_third_order_and_a_clean_loopback():
@@ -142,7 +150,7 @@ def test_a_sweep_reads_the_floor_with_the_generator_off():
 def test_your_own_pair_the_orders_and_the_dfd_reference():
     # two close tones through a square law and a cube law: d2 at f2 - f1, d3 beside the pair, as CCIF has them
     qa = qa_with(distortion=(0.02, 0.05))
-    r, s = run(qa, std="Custom", f1=9000.0, f2=10000.0, ratio=1.0, kind="Difference", level=-6.0)
+    r, s = run(qa, std="Custom", f1=9000.0, f2=10000.0, ratio=1.0, kind="Difference", level=-6.0, ccifRef="One tone", sum="Powers")
     L = r["channels"]["L"]
     assert r["kind"] == "Difference" and r["reference"] == "one tone" and r["maxOrder"] == 3
     assert [p["name"] for p in L["products"]] == ["d2", "d3 low", "d3 high"]
@@ -151,11 +159,17 @@ def test_your_own_pair_the_orders_and_the_dfd_reference():
     assert L["d2"] == pytest.approx(20 * math.log10(0.02 * a), abs=0.3)                       # a2 A^2 over A
     assert L["d3"] == pytest.approx(20 * math.log10(0.75 * 0.05 * a * a * math.sqrt(2)), abs=0.3)   # two of 3/4 a3 A^3, as power
     assert set(L["orders"]) == {"2", "3"} and L["orders"]["2"] == L["d2"]
-    # IEC 60268-3 (DFD): against both tones' voltages, the two d3 products added as voltages
-    r2 = I.analyse(I.acquire(E.Ctx(qa, s)), ST.validate_patch(s, {"imd": {"ccifRef": "Both tones", "maxOrder": 5}}))
+    # against both tones' voltages summed, the two d3 products added as voltages (Audio Precision's CCIF, REW)
+    r2 = I.analyse(I.acquire(E.Ctx(qa, s)), ST.validate_patch(s, {"imd": {"ccifRef": "Both tones", "sum": "Voltages", "maxOrder": 5}}))
     L2 = r2["channels"]["L"]
-    assert r2["reference"] == "both tones" and L2["d2"] == pytest.approx(L["d2"] - 6.02, abs=0.1)
+    assert r2["reference"] == "both tones, their voltages summed" and L2["d2"] == pytest.approx(L["d2"] - 6.02, abs=0.1)
     assert L2["d3"] == pytest.approx(L["d3"] - 6.02 + 3.01, abs=0.15)
+    # the defaults, as QuantAsylum's ITU test: against the tones' RMS sum, an order's pair added as voltages
+    r4 = I.analyse(I.acquire(E.Ctx(qa, s)), ST.validate_patch(s, {"imd": {"ccifRef": "Both, RMS", "sum": "Voltages"}}))
+    L4 = r4["channels"]["L"]
+    assert ST.defaults()["imd"]["ccifRef"] == "Both, RMS" and ST.defaults()["imd"]["sum"] == "Voltages"
+    assert L4["d2"] == pytest.approx(L["d2"] - 3.01, abs=0.1) and L4["d3"] == pytest.approx(L["d3"] - 3.01 + 3.01, abs=0.15)
+    assert L4["imd"] == pytest.approx(10 * math.log10(10 ** (L4["d2"] / 10) + 10 ** (L4["d3"] / 10)), abs=0.05)    # orders add as powers
     assert set(L2["orders"]) == {"2", "3", "4", "5"} and [p["name"] for p in L2["products"]][-2:] == ["d5 low", "d5 high"]
     # the same pair read as sidebands is another measurement: 10 kHz +/- n x 9 kHz
     r3, _ = run(qa, std="Custom", f1=100.0, f2=5000.0, ratio=4.0, kind="Sidebands", level=-6.0)
@@ -247,3 +261,12 @@ def test_multitone_crosstalk_and_snr():
     assert "qL" not in raw.arrays and E.ANALYSE["imd"](raw, s)["crosstalk"] is None
     r = E.ANALYSE["imd"](E.ACQUIRE["imd"](E.Ctx(qa_with(), s)), s)
     assert all(r["crosstalk"][d]["worst"] is None for d in ("LR", "RL"))
+
+
+def test_a_project_saved_before_the_conventions_were_settings_takes_the_new_defaults():
+    from app.controller import Controller
+    old = Controller._merge_defaults({"imd": {"std": "CCIF", "ccifRef": "One tone"}})         # no `sum`: saved before
+    assert old["imd"]["ccifRef"] == "Both, RMS" and old["imd"]["sum"] == "Voltages" and old["imd"]["std"] == "CCIF"
+    chosen = Controller._merge_defaults({"imd": {"std": "CCIF", "ccifRef": "One tone", "sum": "Voltages"}})
+    assert chosen["imd"]["ccifRef"] == "One tone"                                         # chosen since: it stays
+    assert Controller._merge_defaults({"imd": {"ccifRef": "Both tones"}})["imd"]["ccifRef"] == "Both tones"

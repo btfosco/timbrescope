@@ -3,11 +3,20 @@ single tone's harmonics can miss (they fall where nothing else does, often insid
 
   SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz, n = 1..4, against the 7 kHz tone
   DIN (45403)    250 Hz + 8 kHz, 4:1   the same, around 8 kHz
-  CCIF (ITU-R)   19 + 20 kHz, 1:1      d2 at 1 kHz (f2 - f1) and d3 at 18 and 21 kHz (2f1 - f2, 2f2 - f1), against one tone
+  CCIF (ITU-R)   19 + 20 kHz, 1:1      d2 at 1 kHz (f2 - f1) and d3 at 18 and 21 kHz (2f1 - f2, 2f2 - f1), against both
+                                       tones' RMS sum
+
+Analyzers differ in two conventions, so both are settings, stored with every run and named in its results. How an
+order's products add (imd.sum): "Voltages", the default, adds an order's two products as voltages and the orders as
+powers: the modulation depth RP120 describes, what QuantAsylum's application does from release 1.198 and what a
+demodulating analyzer reads; "Powers" adds every product as a power (3.01 dB lower for an equal pair; this app before
+November 2026, QuantAsylum before 1.198). What difference products are read against (imd.ccifRef): "Both, RMS", the
+default, sqrt(V1^2 + V2^2), as QuantAsylum's ITU test has it; "Both tones", V1 + V2, as Audio Precision's CCIF and REW
+have it (3.01 dB lower); "One tone" (3.01 dB higher). The nine products of DIM always add as powers.
 
 The level is the composite's peak, given as the sine with the same peak (as the APx500 sets it): the ceiling is a
 peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every product is read like a harmonic, its lobe's
-power less the noise beside it, and none is claimed within 3 dB of the floor. IMD is the products' RMS sum against the
+power less the noise beside it, and none is claimed within 3 dB of the floor. IMD is the products' sum against the
 reference tone (each counted only 6 dB clear of its floor, so a clean device reads "under" the floor's own sum); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
 A sweep steps the level (by the generator, or at the device's output from a probe of the gain) and can stop at an IMD
 limit, as the level sweep does at THD+N.
@@ -200,14 +209,22 @@ def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None) -> dict
     """How a two-tone recording is read: {kind, max_order, ref}. kind: "Sidebands" (a low tone modulating a high one:
     products at f2 +/- n f1, against f2) or "Difference" (two close tones: products at multiples of f2 - f1 and beside
     the pair). max_order: the standard's own (5 for sidebands, 3 for difference tones) unless the settings say more or
-    fewer. ref: "one" tone, or "both" (their voltages summed: IEC 60268-3 DFD), for difference tones."""
+    fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
+    summed) or "one" tone. sum: "volts" (an order's products add as voltages, the orders as powers) or "power" (all as
+    powers)."""
     g = g or {}
     if std in DIM:
-        return {"kind": "DIM", "max_order": DIM_PRODUCTS + 1, "ref": "one"}
+        return {"kind": "DIM", "max_order": DIM_PRODUCTS + 1, "ref": "one", "sum": "power"}
     kind = kind or ("Difference" if std == "CCIF" else g.get("kind", "Sidebands") if std == "Custom" else "Sidebands")
     mo = g.get("maxOrder", "Standard")
     return {"kind": kind, "max_order": (3 if kind == "Difference" else SIDEBANDS + 1) if mo in ("Standard", None) else int(mo),
-            "ref": "both" if kind == "Difference" and g.get("ccifRef") == "Both tones" else "one"}
+            "ref": "one" if kind != "Difference" else REFS.get(g.get("ccifRef", "Both, RMS"), "rms"),
+            "sum": "power" if g.get("sum", "Voltages") == "Powers" else "volts"}
+
+
+REFS = {"Both, RMS": "rms", "Both tones": "both", "One tone": "one"}
+REF_TEXT = {"rms": "both tones, their RMS sum", "both": "both tones, their voltages summed", "one": "one tone"}
+SUM_TEXT = {"volts": "an order's products added as voltages, the orders as powers", "power": "every product added as a power"}
 
 
 def dim_unit(fs: int, n: int, f1: float, f2: float, corner: float) -> Tuple[np.ndarray, float]:
@@ -267,15 +284,16 @@ def _read(sp: M.Spectrum, f: float) -> Tuple[float, float]:
 
 
 def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: Optional[str] = None,
-                  max_order: Optional[int] = None, ref: str = "one", peak_over_tone2_db: Optional[float] = None) -> dict:
+                  max_order: Optional[int] = None, ref: str = "one", peak_over_tone2_db: Optional[float] = None,
+                  summing: str = "volts") -> dict:
     how = spec(std, None, kind)
     kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
     p1, _ = _read(sp, f1)
     p2, _ = _read(sp, f2)
-    both = ref == "both" and kind == "Difference"
-    # against the high tone (sidebands), one of the pair (difference tones), or the pair's voltages summed (IEC DFD)
-    ref = (math.sqrt(p1) + math.sqrt(p2)) ** 2 if both else p2 if kind != "Difference" else p1
+    # against the high tone (sidebands and DIM), or for difference tones: both tones' RMS sum, their voltages summed,
+    # or one of the pair
+    ref = (p2 if kind != "Difference" else p1 + p2 if ref == "rms" else (math.sqrt(p1) + math.sqrt(p2)) ** 2 if ref == "both" else p1)
     rows, total, by_order, floor, amps = [], 0.0, {}, 0.0, {}
     for name, f, order in products(std, f1, f2, fs, kind, max_order):
         p, noise = _read(sp, f)
@@ -290,7 +308,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
                      "dbv": E.num(M.db_power(p), 2) if seen else None,
                      "floorDbc": E.num(M.db_power(noise / ref), 1) if ref > 0 and noise > 0 else None})
 
-    if both:                                          # IEC 60268-3: an order's two products add as voltages
+    if summing == "volts" and kind != "DIM":          # an order's two products add as voltages, the orders as powers
         by_order = {o: a * a for o, a in amps.items()}
         total = sum(by_order.values())
 
@@ -335,7 +353,8 @@ def read_block(x, fs, std, f1, f2, pplan, played_rms, crest, how: Optional[dict]
     if std in PERIODIC:
         return analyse_periodic(x, fs, std, pplan, played_rms, crest)
     how = how or {}
-    return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"), how.get("peak_db"))
+    return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"), how.get("peak_db"),
+                         how.get("sum", "volts"))
 
 
 def plan(s: dict) -> Tuple[Optional[dict], List[float], List[Optional[float]]]:
@@ -583,8 +602,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"],
             "crosstalk": extras.get("crosstalk"),
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
-            "reference": None if std in PERIODIC else ("both tones" if how["ref"] == "both" else "one tone" if how["kind"] == "Difference"
+            "reference": None if std in PERIODIC else (REF_TEXT[how["ref"]] if how["kind"] == "Difference"
                                                        else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),
+            "summing": None if std in PERIODIC else SUM_TEXT[how["sum"]],
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,

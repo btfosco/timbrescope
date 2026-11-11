@@ -580,10 +580,20 @@ No verdict.
 read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
 against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9) sets how far up products are read:
 the standards' own figures stop at the 5th order for sidebands and the 3rd for difference tones. Each step and channel
-carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`. `imd.ccifRef` (analysis: `One tone`, `Both tones`) picks
-what difference products are read against: one of the tones, or the two tones' voltages summed with each order's two
-products added as voltages, which is IEC 60268-3's DFD (d2 then reads 6.02 dB lower). The results say `kind`,
-`maxOrder` and `reference`.
+carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`.
+
+Two conventions differ between analyzers, so both are analysis settings, stored with the run and named in its results
+(`reference`, `summing`); a run can be read again under another.
+- `imd.sum`: how an order's products add. `Voltages` (the default): an order's two products as voltages, the orders
+  as powers. For sidebands that is the modulation depth SMPTE RP 120 describes, what QuantAsylum's application does
+  from its release 1.198, and what a demodulating analyzer (Audio Precision) reads. `Powers`: every product as a power,
+  3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). DIM's nine products
+  always add as powers.
+- `imd.ccifRef`: what difference products are read against. `Both, RMS` (the default): √(V1² + V2²), as QuantAsylum's
+  ITU test (two tones at −3.01 dBV count as 0 dBV). `Both tones`: V1 + V2, as Audio Precision's CCIF and REW (3.01 dB
+  lower). `One tone`: V1 (3.01 dB higher; this app's default before November 2026).
+
+The results also say `kind` and `maxOrder`.
 
 **Multitone crosstalk and SNR**: with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
@@ -606,7 +616,7 @@ Each step then carries `f` (where it is drawn), `f1`, `f2`; the results' `mode` 
 
 **Intermodulation (`imd`)**: `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
-one tone). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
+both tones' RMS sum unless `imd.ccifRef` says otherwise). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
 `level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %,
 and the +29 dBV input stop). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
 window and count only 6 dB clear of their floor. Results: `std`, `f1`, `f2` (bin-centred), `ratio`, `mode`, `level`,

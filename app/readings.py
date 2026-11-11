@@ -254,6 +254,10 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         else:
             both("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), "imd", 2, "dB"); both("  the floor under it", "floor", 1, "dB")
             both("d2", "d2", 1, "dB"); both("d3", "d3", 1, "dB")
+            if r.get("reference"):
+                rows.append(["  read against", str(r["reference"]), ""])
+            if r.get("summing"):
+                rows.append(["  summed", str(r["summing"]), ""])
             both(f"Tone 1, {r.get('f1', 0):g} Hz", "tone1", 2, "dBV"); both(f"Tone 2, {r.get('f2', 0):g} Hz", "tone2", 2, "dBV")
         both("Level, peak as a sine", "level", 2, "dBV")
         if r.get("loadOhms"):

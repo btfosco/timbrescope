@@ -1210,7 +1210,7 @@
   "imd_ratio": {
    "title": "IMD",
    "paras": [
-    "The products’ RMS sum against the reference tone (SMPTE and DIN: the high tone; CCIF: either), in dB and per cent. −40 dB is 1 %, −60 dB 0.1 %. Valve amplifiers often read 1 to 5 % SMPTE near full power; good solid-state well under 0.01 %."
+    "The products against the reference tone, in dB and per cent: SMPTE and DIN against the high tone, CCIF against both tones (RMS) unless another reference is chosen. An order’s two products add as voltages and the orders as powers, unless Analysis says otherwise; the IMD tile says how a result was read. −40 dB is 1 %, −60 dB 0.1 %. Valve amplifiers often read 1 to 5 % SMPTE near full power; good solid-state well under 0.01 %."
    ]
   },
   "imd_orders": {
@@ -1729,8 +1729,9 @@
   "imd_ref": {
    "title": "What difference products are read against",
    "paras": [
-    "Two equal tones leave a choice of reference. One tone: each product against the level of one of the two tones, the older CCIF practice and this app’s default. Both tones: against the sum of the two tones’ voltages, as IEC 60268-3 defines difference-frequency distortion (DFD), with the two third-order products’ voltages added before the ratio is taken. The second reads 6 dB lower for d2 and the same for d3 when the two third-order products are equal; quote the one a specification asks for.",
-    "It is an analysis choice: the recording is the same either way."
+    "Two equal tones leave a choice of reference, and analyzers differ. This app’s default is both tones, RMS: the root of the sum of the two tones’ squares, √(V1² + V2²). It is what QuantAsylum’s own application uses for its ITU test (two tones at −3.01 dBV count as 0 dBV), so figures compare directly with it.",
+    "Both tones, summed: the two tones’ voltages added, V1 + V2. Audio Precision’s CCIF figure and REW’s difference-frequency figures are against this; it reads 3.01 dB lower than the RMS reference. One tone: each product against one of the two, the older practice; it reads 3.01 dB higher than the RMS reference.",
+    "The result says which was used, and it is an analysis choice: the recording is the same either way, so a run can be read again under another. Quote the one a specification asks for."
    ]
   },
   "imd_dim": {
@@ -1898,6 +1899,14 @@
     "The QA403’s converters can capture at 384 kHz, which reaches 192 kHz: for switching residue from a class-D stage or a power supply, or an oscillation well above the audio band. It is capture only: the generator stays silent at this rate, so only the measurements that listen can run (Noise & hum, Level & distortion with the signal off, Switching transients, Readings over time with no signal); the others say so and don’t start.",
     "It is off until you turn it on here, and marked experimental: it has been built and tested against the simulated analyzer only. The first time it is used on a real QA403, treat the readings as unverified until a known signal has been checked at this rate. As with any change of rate the outputs click and the clock takes most of a minute to re-lock.",
     "Turning it off again while the rate is 384 kHz goes back to 192 kHz."
+   ]
+  },
+  "imd_sum": {
+   "title": "How an order’s products add",
+   "paras": [
+    "Most orders have two products: the sidebands either side of the high tone (7 kHz ± 60 Hz), or the third-order pair either side of two close tones (18 and 21 kHz for 19 + 20 kHz). As voltages: the two are added as voltages, since they come from the same curvature and move together, and the orders are then added as powers. For a low tone modulating a high one this is the modulation depth that SMPTE RP 120 describes, and it is how QuantAsylum’s application has summed since its release 1.198 and how a demodulating analyzer such as Audio Precision’s reads. It is this app’s default.",
+    "As powers: every product added as a power, order or no. It reads 3.01 dB lower for an order whose two products are equal, and is what this app did before, and QuantAsylum before 1.198.",
+    "The result says which was used. It is an analysis choice: a run can be read again the other way. The nine products of a DIM test are always added as powers, as that test defines."
    ]
   }
  },

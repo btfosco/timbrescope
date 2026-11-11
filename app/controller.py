@@ -519,6 +519,11 @@ class Controller:
                 for k, v in kv.items():
                     if k in s[g]:
                         s[g][k] = v
+        imd = saved.get("imd")
+        if isinstance(imd, dict) and "sum" not in imd and imd.get("ccifRef") == "One tone":
+            # Saved before the IMD conventions became settings (November 2026), when "One tone" was simply the default:
+            # it takes today's default with the rest. A choice of "One tone" made since is saved beside `sum`, and stays.
+            s["imd"]["ccifRef"] = ST.SCHEMA["imd"]["ccifRef"].default
         if isinstance(saved.get("userWeighting"), dict):     # the project's own weighting curve, beside the settings
             s["userWeighting"] = saved["userWeighting"]
         if isinstance(saved.get("frCorrection"), dict):      # and its response calibration and correction curve
