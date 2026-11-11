@@ -182,3 +182,22 @@ def test_harmonics_too_close_to_the_fundamental_are_not_counted():
         else:
             assert r.thd_db == float("-inf") and r.harmonics_dbc == []
         assert r.thdn_db < -75
+
+
+@pytest.mark.parametrize("name,side_db", [("kaiser5", -36), ("kaiser7", -50), ("kaiser14", -100)])
+def test_kaiser_windows_read_level_distortion_and_noise_true(name, side_db):
+    fs, n = 48000, 32768
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(4)
+    f0 = 1000.3                                                 # between bins: the window has to cope
+    x = 0.5 * np.sin(2 * np.pi * f0 * t) + 0.5e-3 * np.sin(2 * np.pi * 2 * f0 * t) + 1e-6 * rng.standard_normal(n)
+    r = M.analyse_tone(x, fs, f0, window_name=name)
+    assert r.level_dbv == pytest.approx(20 * np.log10(0.5 / np.sqrt(2)), abs=0.02)
+    assert dict(r.harmonics_dbc)[2] == pytest.approx(-60.0, abs=0.1)
+    # white noise of 1 uV RMS per sample over 24 kHz: 20 Hz - 20 kHz holds 19980/24000 of its power
+    noise = M.analyse_tone(1e-6 * rng.standard_normal(n) + 1e-9 * np.sin(2 * np.pi * 1000 * t), fs, 1000.0, window_name=name)
+    assert M.db_power(M.band_power(M.spectrum(1e-6 * rng.standard_normal(n), fs, name))) == pytest.approx(-120 + 10 * np.log10(19980 / 24000), abs=0.3)
+    # the first sidelobe is where the theory puts it, and the leakage model follows the window
+    lobe = M._LOBE[name]
+    assert 20 * np.log10(np.max(M.leakage(name, np.linspace(lobe + 0.6, lobe + 6, 200)))) < side_db + 4
+    assert 1.0 < M.enbw(name) < 2.6 and noise is not None

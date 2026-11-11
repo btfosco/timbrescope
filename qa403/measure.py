@@ -11,7 +11,9 @@ from typing import List, Optional, Tuple
 import numpy as np
 
 # Half-width, in bins, of a bin-centred tone's main lobe per window; harmonics and the fundamental are summed over it.
-_LOBE = {"rect": 1, "bartlett": 2, "hamming": 2, "hann": 2, "blackmanharris": 4, "flattop": 5}
+_LOBE = {"rect": 1, "bartlett": 2, "hamming": 2, "hann": 2, "blackmanharris": 4, "flattop": 5,
+         "kaiser5": 2, "kaiser7": 3, "kaiser14": 5}      # Kaiser: the main lobe's null is at sqrt(1 + (beta/pi)^2) bins
+_KAISER_BETA = {"kaiser5": 5.0, "kaiser7": 7.0, "kaiser14": 14.0}
 # The cosine-sum windows' coefficients (Bartlett, the triangle, is the one that isn't), for their leakage shape.
 _COSINE_SUMS = {"rect": (1.0,), "hann": (0.5, 0.5), "hamming": (0.54, 0.46),
                 "blackmanharris": (0.35875, 0.48829, 0.14128, 0.01168),
@@ -35,6 +37,8 @@ def window(name: str, n: int) -> np.ndarray:
         return 0.54 - 0.46 * np.cos(k)
     if name == "blackmanharris":
         return 0.35875 - 0.48829 * np.cos(k) + 0.14128 * np.cos(2 * k) - 0.01168 * np.cos(3 * k)
+    if name in _KAISER_BETA:
+        return np.kaiser(n + 1, _KAISER_BETA[name])[:n]          # periodic, as the others
     raise ValueError(f"window {name!r}: choose one of {WINDOWS}")
 
 
@@ -161,6 +165,9 @@ def leakage(window_name: str, nu) -> np.ndarray:
     nu = np.asarray(nu, dtype=float)
     if window_name == "bartlett":
         return np.sinc(nu / 2) ** 2
+    if window_name in _KAISER_BETA:
+        grid, w = _kaiser_leakage(window_name)
+        return np.interp(np.abs(nu), grid, w, right=0.0)
     a = _COSINE_SUMS[window_name]
     w = a[0] * np.sinc(nu)
     for m in range(1, len(a)):
@@ -168,10 +175,25 @@ def leakage(window_name: str, nu) -> np.ndarray:
     return np.abs(w) / a[0]
 
 
+_KAISER_CACHE: dict = {}
+
+
+def _kaiser_leakage(name: str):
+    """(offsets in bins, |W| / W(0)) of a Kaiser window, from a zero-padded FFT: no closed form as the cosine sums have."""
+    if name not in _KAISER_CACHE:
+        n, pad = 1024, 64
+        W = np.abs(np.fft.rfft(window(name, n), n * pad))
+        _KAISER_CACHE[name] = (np.arange(len(W)) / pad, W / W[0])
+    return _KAISER_CACHE[name]
+
+
 def enbw(window_name: str) -> float:
     """Equivalent noise bandwidth in bins: a bin-centred tone puts 1/enbw of its power in its own bin."""
     if window_name == "bartlett":
         return 4.0 / 3.0
+    if window_name in _KAISER_BETA:
+        w = window(window_name, 4096)
+        return float(len(w) * np.sum(w ** 2) / np.sum(w) ** 2)
     a = _COSINE_SUMS[window_name]
     return (a[0] ** 2 + sum(x * x for x in a[1:]) / 2) / a[0] ** 2
 
