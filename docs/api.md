@@ -338,7 +338,9 @@ for `Noise` `noise` (`Pink`, `White`) and `nfft` (the block) with per channel `c
 coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (Welch: Hann blocks
 overlapping by half, H1 = Gxy / Gxx against the noise played, the analyzer's delay taken out first; the noise's
 peaks reach a sine's at `level`, its RMS about 10 dB lower),
-`graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off: the response against the generator with the phase
+`gate` (`{ms, lowHz}` with `fr.gate` `On`, log sweep only: the response is then worked out from the first `fr.gateMs` of
+the impulse response, opened a tenth of its length before time 0 and tapered over its last quarter, and starts at `lowHz`, 1 / the gate;
+else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off: the response against the generator with the phase
 unwrapped, which the `Nyquist` and `Nichols` views draw; with `ref` `Right input`, one entry, L over R; the `Bode` view
 draws `gain` and `phase` on one graph),
 `refHz` (the reference frequency, `fr.normHz`, 1 kHz unless changed: with `fr.norm` `1 kHz`, which reads "relative", the

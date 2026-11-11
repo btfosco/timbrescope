@@ -1403,6 +1403,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     stepped = meta["method"] == "Stepped"
     per = {}
+    gate = None
     if stepped:
         steps = analyse_steps(raw, {"win": "Hann", "band": "10-24k", "weight": "None"}, "fr")
         for c in "LR":
@@ -1428,6 +1429,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                       sweep=sweep)
             per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
                       "fitted": fr.fitted_delay_frames, "gated": fr.gated}
+            if g.get("gate") == "On":             # the response from the first gateMs of the impulse response alone
+                h = M.impulse_response(stim, raw.arrays[c].astype(float), fs, fr.delay_frames or 0.0, sweep, taper=0.0)
+                gf, gg, gp = M.gated_response(h, fs, float(g["gateMs"]) / 1000.0, lo, hi, n_oct)
+                if len(gf) >= 3:
+                    per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist())
+                    gate = {"ms": float(g["gateMs"]), "lowHz": num(float(gf[0]), 3)}
     chans = {}
     played = meta.get("channels") or "LR"
     ref_hz = float(g.get("normHz") or 1000.0)          # flatness, the graph and the readings at chosen frequencies: against here
@@ -1549,7 +1556,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                                 "nothing to read against."})
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
-            "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None,
+            "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"),
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,

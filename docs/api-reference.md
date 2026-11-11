@@ -199,6 +199,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `ref` | Reference | "Generator", "Right input" | `"Generator"` |  | analysis | always |
 | `loop` | Loop gain | "Off", "On" | `"Off"` |  | analysis | always |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
+| `gate` | Impulse gate | "Off", "On" | `"Off"` |  | analysis | method == "Chirp" |
+| `gateMs` | Gate length | 0.2 … 1000 | `10.0` | ms | analysis | method == "Chirp" and gate == "On" |
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
 | `normHz` | Relative to | 5 … 96000 | `1000.0` | Hz | analysis | always |
 | `marks` | Read at | text, up to 500 characters | `"20, 100, 1k, 10k, 20k"` |  | analysis | always |

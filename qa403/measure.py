@@ -548,6 +548,38 @@ def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_
     return np.fft.irfft(H, n)
 
 
+def gated_response(h: np.ndarray, fs: int, gate_s: float, f_lo: float = 20.0, f_hi: float = 20000.0,
+                   per_octave: int = 24) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(f, gain dB, phase degrees) from the first gate_s of an impulse response (time 0 at index 0, negative times
+    wrapped to the end), averaged over 1/per_octave-octave bands: what arrives later (a reflection, an echo, a room)
+    is left out. The gate opens a tenth of its length (48 frames at least) before time 0 with a raised-cosine rise, and closes over its last
+    quarter. Nothing is read below 1/gate_s: a gate that long can't tell lower frequencies apart."""
+    n = len(h)
+    post = max(8, min(int(round(gate_s * fs)), n // 2))
+    pre = min(max(48, post // 10), n // 4)        # room for a band-limited click's ringing before time 0
+    w = np.zeros(n)
+    w[:post] = 1.0
+    fall = max(2, post // 4)
+    w[post - fall:post] = 0.5 + 0.5 * np.cos(np.pi * (np.arange(fall) + 1) / (fall + 1))
+    w[n - pre:] = 0.5 - 0.5 * np.cos(np.pi * (np.arange(pre) + 1) / (pre + 1))
+    H = np.fft.rfft(h * w)
+    f = np.fft.rfftfreq(n, 1 / fs)
+    f_lo = max(f_lo, 1.0 / (post / fs))
+    edges = f_lo * 2 ** (np.arange(int(np.log2(max(f_hi / f_lo, 1.0001)) * per_octave) + 2) / per_octave)
+    centres, gain, phase = [], [], []
+    for a, b in zip(edges[:-1], edges[1:]):
+        m = (f >= a) & (f < b)
+        if m.sum() == 0:
+            continue
+        v = H[m].mean()
+        if abs(v) <= 0:
+            continue
+        centres.append(float(f[m].mean()))
+        gain.append(20 * np.log10(np.abs(v)))
+        phase.append(np.degrees(np.angle(v)))
+    return np.array(centres), np.array(gain), np.array(phase)
+
+
 def _gate_harmonics(H: np.ndarray, n: int, fs: int, f1: float, f2: float, length: float) -> Optional[np.ndarray]:
     """Gate the impulse response around its peak to drop an exponential sweep's harmonic echoes, which land before it
     (order k at length*ln(k)/ln(f2/f1) frames earlier, wrapped round to the end): keep from half-way to the H2 echo

@@ -6,6 +6,7 @@ import pytest
 from app import engine as E
 from app import settings as ST
 from qa403 import QA403
+from qa403 import measure as M
 from qa403 import sweep as SW
 from qa403.fake import FakeAnalyzer
 
@@ -664,3 +665,25 @@ def test_bode_nyquist_and_nichols_of_a_plain_response(qa, monkeypatch):
         if view == "bode":
             assert len(fig.axes) == 2 and fig.axes[1].get_ylabel().startswith("degrees")
         plt.close(fig)
+
+
+def test_the_impulse_gate_leaves_a_late_echo_out():
+    fs, n = 48000, 1 << 16
+    h = np.zeros(n)
+    h[0] = 1.0
+    h[int(0.020 * fs)] = 0.5                               # an echo 20 ms late, 6 dB down: a comb 9.5 dB peak to peak
+    f, g, p = M.gated_response(h, fs, 0.010, 20.0, 20000.0, 24)
+    assert f[0] >= 100.0 and np.max(np.abs(g)) < 0.02 and np.max(np.abs(p)) < 0.2       # gated at 10 ms: flat, from 100 Hz
+    f, g, p = M.gated_response(h, fs, 0.100, 20.0, 20000.0, 96)
+    assert f[0] < 25 and np.ptp(g[f < 2000]) > 6                                         # a gate that lets it in: the comb
+    # through the app: a loopback reads the same gated or not, where the gate reaches
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect(); qa.arm(0.0, output="balanced")
+    s = cfg(fr={"level": -10.0})
+    raw, r = run(qa, "fr", s)
+    assert r["gate"] is None
+    r2 = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"gate": "On", "gateMs": 5.0}}))
+    assert r2["gate"] == {"ms": 5.0, "lowHz": pytest.approx(200.0, rel=0.05)}
+    assert r2["graph"]["L"]["f"][0] >= 200.0 and abs(r2["channels"]["L"]["gain1k"] - r["channels"]["L"]["gain1k"]) < 0.01
+    assert r2["channels"]["L"]["flatMax"] - r2["channels"]["L"]["flatMin"] < 0.02

@@ -1580,6 +1580,14 @@
    "paras": [
     "The gain and phase at the frequencies you list, in the table under the graph: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash."
    ]
+  },
+  "fr_gate": {
+   "title": "Gating the impulse response",
+   "paras": [
+    "The log sweep gives the device’s impulse response: what comes out for a single click. With the gate on, only the first so many milliseconds of it are kept, and the response is worked out from that alone. Whatever arrives later is left out: a reflection down a long cable, an echo in a delay line or reverb tank, a loudspeaker’s room, mains hum and slow drift.",
+    "The price is the low end. A gate T long can’t tell frequencies under 1/T apart: a 10 ms gate reads nothing below 100 Hz, and the curve starts there. The gate opens just before time 0 and closes with a smooth taper over its last quarter, so it adds no ripple of its own.",
+    "Leave it off for amplifiers and line stages: their whole response is the device, and the full impulse reads the bass properly."
+   ]
   }
  },
  "guides": {
