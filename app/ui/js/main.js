@@ -492,6 +492,13 @@
   QA.on('peak-reset', () => QA.api('POST', '/api/v1/live/peak/reset', {}).catch(QA.fail));
   QA.on('record', (t) => { const det = t.closest('details'); if (det) det.open = false; call(() => QA.post('/api/v1/live/record', { seconds: +t.dataset.s })); });
   QA.on('record-stop', () => call(() => QA.post('/api/v1/live/record/stop', {})));
+  QA.on('weight-import', async () => {
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Curves (*.txt;*.csv;*.frd)'], start: QA.S.server.app.dataDir }));
+    if (!d || !d.path) return;
+    const r = await call(() => QA.api('PUT', '/api/v1/weighting', { path: d.path }));
+    if (r && r.userWeighting) QA.toast('Weighting curve ' + r.userWeighting.name + ': ' + r.userWeighting.points.length + ' points. Choose User to apply it.');
+  });
+  QA.on('weight-clear', () => call(() => QA.api('PUT', '/api/v1/weighting', { points: null })));
   QA.on('lt-import', async () => {
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['LTspice exports (*.txt)'], start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;

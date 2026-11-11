@@ -79,8 +79,16 @@ def band_of(g: dict, fs: int) -> Tuple[float, float]:
     return float(lo), float(hi)
 
 
-def weighting_of(g: dict) -> str:
-    return {"None": "none", "A": "A", "C": "C", "468": "468", "ARM": "ARM"}.get(g.get("weight", "None"), "none")
+def weighting_of(g: dict, s: Optional[dict] = None) -> str:
+    """The weighting's name for qa403.measure; "User" registers the project's own curve (carried in the settings, so a
+    run is analysed again with the curve it was measured with)."""
+    w = g.get("weight", "None")
+    if w == "User":
+        uw = (s or {}).get("userWeighting") or g.get("_userWeighting")
+        if not uw or not uw.get("points"):
+            raise MeasureError("The User weighting has no curve: import one under Band & weighting first.")
+        return M.register_weighting(uw["points"])
+    return {"None": "none", "A": "A", "C": "C", "468": "468", "ARM": "ARM"}.get(w, "none")
 
 
 def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: float = FMIN) -> Tuple[list, list]:
@@ -677,7 +685,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
-    wt = weighting_of(g)
+    wt = weighting_of(g, s)
     maxh = {"H5": 5, "H10": 10}.get(g["harm"])
     harm_hi = hi if g["harm"] == "Band" else None      # H5 / H10: as far as the analyzer captures, not just the band
     tone = meta["tone"]
@@ -830,7 +838,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     fs = raw.fs
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
-    wt = weighting_of(g)
+    wt = weighting_of(g, s)
     sps, chans = {}, {}
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
@@ -1499,7 +1507,7 @@ def normalise_thd(steps: List[dict], c: str) -> None:
 
 def analyse_tvf(raw: Raw, s: dict) -> dict:
     g = s["tvf"]
-    steps = analyse_steps(raw, g, "tvf")
+    steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvf")
     played = raw.meta.get("channels") or "LR"
     for c in played:
         normalise_thd(steps, c)
@@ -1557,7 +1565,7 @@ def _at_output(rows: List[dict], c: str, x_dbv: float) -> Optional[float]:
 
 def analyse_tvl(raw: Raw, s: dict) -> dict:
     g = s["tvl"]
-    steps = analyse_steps(raw, g, "tvl")
+    steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvl")
     played = raw.meta.get("channels") or "LR"
     drive = raw.meta.get("drive")
     load = float(raw.meta.get("load_ohms") or 0.0)

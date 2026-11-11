@@ -78,7 +78,8 @@
   const runOnce = async (page, ms) => {
     const runs0 = QA.S.server.session.runs;
     const before = QA.S.server.job ? QA.S.server.job.id : null;
-    const btn = $('[data-act="single"]') || $('[data-act="run"]');
+    // on a page that can go live, Run starts live mode: wait for Once (it may be a frame behind a page change)
+    const btn = page === 'thd' || page === 'noise' ? await until('the Once button', () => $('[data-act="single"]:not([disabled])')) : $('[data-act="run"]');
     btn.click();
     // either the hookup sheet opens, or a new job starts
     await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);

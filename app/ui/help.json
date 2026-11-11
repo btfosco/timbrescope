@@ -267,7 +267,8 @@
     "A: the ear at low levels. Deep bass and the top octave count much less; on the analyzer’s own floor A reads about 2 dB below unweighted. The usual for noise specs.",
     "C: nearly flat from 31.5 Hz to 8 kHz, falling at both ends. Unlike A, it keeps hum in the reading.",
     "User curve: a response from a file, for example inverse RIAA for a phono stage. Planned; QuantAsylum has two user slots.",
-    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter; here it is RMS, a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz and read as an average, as here: 5.6 dB below 468."
+    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter; here it is RMS, a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz and read as an average, as here: 5.6 dB below 468.",
+    "User: your own curve, imported from a text file of two columns, frequency in Hz and gain in dB (a microphone’s correction, a filter you want the readings through, a house curve); straight lines between the points in log frequency, the end values beyond. Make it 0 dB at 1 kHz, as the standard ones are, so readings stay comparable. It belongs to the project and goes with each run, so a run is always worked out with the curve it was measured with."
    ]
   },
   "analysis": {

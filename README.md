@@ -64,7 +64,8 @@ Set up once, with Homebrew's Python (`brew install python@3.13`):
 Then:
 
     .venv/bin/python -m app               # the window, on the QA403 (outputs off until Run and the hookup check)
-    .venv/bin/python -m app --demo        # on a simulated QA403: no hardware
+    .venv/bin/python -m app --demo        # on a simulated QA403: no hardware (Analyzer page: a loopback, a line
+                                          # stage, an EL84 or 300B amp, or a feedback loop on its outputs)
     .venv/bin/python -m app --headless    # no window: the API only, for scripts and Claude Code
     .venv/bin/python scripts/make_app.py  # QA403.app in ~/Applications: double-click to open the window
 
@@ -78,7 +79,11 @@ new one (it can open the last project instead: the "At start" choice). A project
 default in `~/Documents/QA403`, holding everything about one device: its settings and limits, what's connected, every
 run's settings, results and raw recordings (so any analysis setting can be applied again later), its reports and its
 log. Everything is written as it happens; "Save a copy" makes another project, with or without the runs (a template).
-The analyzer connects without a project, but measuring needs one.
+The analyzer connects without a project, but measuring needs one. A project's setup (every setting and the device's
+design, not the unit's identity) can be saved as a template that new projects start from, or exported and imported as
+a `.qa403setup.json`; a whole project travels as a `.zip`. Deleted runs go to the project's trash, with Undo and
+Restore; runs take notes, graphs take notes pinned to a point, and reports are built from the runs and sections chosen.
+LTspice AC exports draw over the measured response.
 
 **On a Mac.** The QA403 is a USB device that this app drives directly through libusb, not an audio device: nothing goes
 through Core Audio, so the things a sound-card analyzer has to watch for on macOS (Core Audio resampling a card that
@@ -97,7 +102,12 @@ lets it click through every page and measurement by itself (about a minute and a
 `--smoke-hw` does the same on the QA403 with the outputs off. `scripts/app_api_check.py --by "who confirmed the
 hookup" --out captures/...` runs everything through the API on a loopback and writes a summary to compare;
 `scripts/drive_check.py` does the same for levels set at the output, `scripts/wave_check.py` for square and triangle
-waves.
+waves, and `imd_check.py`, `xtalk_check.py`, `ir_check.py`, `analysis_check.py`, `peaks_noise_check.py`,
+`live_overlap_check.py` and `glitch_check.py` for the rest; their summaries are in `captures/`.
+
+**When something misbehaves.** Sticky warnings stay up for a clipped input, data lost in live mode and glitches caught
+in live mode (a crackle, a dropout); live mode can record what the inputs hear to a WAV file; and the Analyzer page
+makes a diagnostics bundle (logs, settings, recent runs, the analyzer's status and calibration, versions) in one zip.
 
 ## Credits
 

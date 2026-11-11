@@ -15,6 +15,7 @@ import copy
 import datetime as _dt
 import json
 import math
+import re
 import threading
 import time
 import traceback
@@ -491,6 +492,8 @@ class Controller:
                 for k, v in kv.items():
                     if k in s[g]:
                         s[g][k] = v
+        if isinstance(saved.get("userWeighting"), dict):     # the project's own weighting curve, beside the settings
+            s["userWeighting"] = saved["userWeighting"]
         return s
 
     # -- revisions ------------------------------------------------------------------------------------------------------
@@ -1473,6 +1476,40 @@ class Controller:
             self._bump()
             return {"deleted": rid}
 
+    def set_user_weighting(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
+        """The project's own weighting curve: [[Hz, dB], ...], or a text file of two columns (Hz, dB; anything else on
+        a line, commas, tabs and headers, is ignored). None clears it."""
+        if path:
+            p = Path(str(path)).expanduser()
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")
+            except OSError as e:
+                raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
+            points = []
+            for ln in text.splitlines():
+                nums = re.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", ln)
+                if len(nums) >= 2 and not ln.lstrip().startswith(("#", ";", "*")):
+                    points.append([float(nums[0]), float(nums[1])])
+            name = name or p.stem
+        with self.lock:
+            self._need_project("set a weighting curve")
+            if points is None:
+                self.settings.pop("userWeighting", None)
+            else:
+                try:
+                    pts = sorted([float(f), float(db)] for f, db in points if float(f) > 0)
+                except (TypeError, ValueError):
+                    raise ApiError(400, "bad_curve", "points is a list of [Hz, dB].")
+                if len(pts) < 2 or len(pts) > 2000 or not all(math.isfinite(v) for p in pts for v in p):
+                    raise ApiError(400, "bad_curve", "A weighting curve needs 2 to 2000 points, [Hz, dB], all finite.")
+                self.settings["userWeighting"] = {"name": (str(name or "User").strip() or "User")[:60], "points": pts}
+            for m in ("thd", "noise"):
+                if self.current[m] and self.settings[m].get("weight") == "User":
+                    self._reanalyse(m)
+            self._save_settings()
+            self._bump()
+            return {"userWeighting": self.settings.get("userWeighting")}
+
     def set_note(self, rid: str, note) -> dict:
         """A run's note: free text, 2000 characters at most; empty removes it."""
         text = str(note or "").strip()[:2000]
@@ -1542,7 +1579,8 @@ class Controller:
             return {"format": "qa403-setup", "version": 1, "app": APP_VERSION, "made": _now(),
                     "from": self.settings["session"].get("name", ""),
                     "settings": {g: {k: copy.deepcopy(v) for k, v in grp.items() if (g, k) not in self.SETUP_SKIP}
-                                 for g, grp in self.settings.items() if g in ST.SCHEMA}}
+                                 for g, grp in self.settings.items() if g in ST.SCHEMA},
+                    "userWeighting": copy.deepcopy(self.settings.get("userWeighting"))}
 
     def apply_setup(self, setup) -> dict:
         """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied."""
@@ -1565,8 +1603,11 @@ class Controller:
                         applied += 1
                     except ST.SettingsError as e:
                         ignored.append(f"{g}.{k}: {e}")
-            patch = {g: {k: new[g][k] for k in new[g] if new[g][k] != self.settings[g].get(k)} for g in new}
+            patch = {g: {k: new[g][k] for k in new[g] if new[g][k] != self.settings[g].get(k)} for g in new if g in ST.SCHEMA}
             patch = {g: kv for g, kv in patch.items() if kv}
+            uw = setup.get("userWeighting")
+            if isinstance(uw, dict) and uw.get("points"):
+                self.settings["userWeighting"] = {"name": str(uw.get("name") or "User")[:60], "points": uw["points"]}
             if patch:
                 self.patch_settings(patch)
             self._log("project", f"Setup applied from {setup.get('from') or 'a file'}: {applied} settings"

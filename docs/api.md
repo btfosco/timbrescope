@@ -466,6 +466,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/runs/{id}/open`: put it on show (its page opens in the window). `DELETE /api/v1/runs/{id}` moves it
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
+- `PUT /api/v1/weighting` `{name?, points: [[Hz, dB], ...]}` or `{path}` (a text file, two columns) sets the project's
+  own weighting curve, used where a weighting setting is `User` (Level & distortion, Noise & hum, the stepped sweeps);
+  `{points: null}` removes it. It is kept in `settings.userWeighting`, saved with each run and carried by setups.
 - LTspice: `POST /api/v1/references` `{path}` (or `{text}`), `name?` imports an AC analysis exported as text (polar dB
   and degrees, or Cartesian; `.step` runs; UTF-16 or 8-bit) → `{id, name, source, made, shown, traces: [{name, step,
   points}]}`; `state.references` lists them. `GET /api/v1/references/{id}` returns the curves (`traces: [{name, step,

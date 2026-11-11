@@ -101,7 +101,27 @@ def itu468_weighting(f: np.ndarray, at: float = 1000.0) -> np.ndarray:
     return 10 ** ((_itu468_db(f) - _468_AT[at]) / 10)
 
 
+_USER_WEIGHTINGS: dict = {}          # "user:<hash>" -> (log10 Hz, dB): curves registered by register_weighting
+
+
+def register_weighting(points) -> str:
+    """A user's weighting curve, [[Hz, dB], ...] (straight lines between, in log frequency; the end values beyond),
+    under a name made from its points, for weighting_gain."""
+    import hashlib
+    import json as _json
+    pts = sorted({(float(f), float(db)) for f, db in points if float(f) > 0})
+    if len(pts) < 2:
+        raise ValueError("a weighting curve needs two points or more")
+    key = "user:" + hashlib.sha1(_json.dumps(pts).encode()).hexdigest()[:12]
+    _USER_WEIGHTINGS[key] = (np.log10([p[0] for p in pts]), np.array([p[1] for p in pts]))
+    return key
+
+
 def weighting_gain(name: str, f: np.ndarray) -> np.ndarray:
+    if name.startswith("user:"):
+        lf, db = _USER_WEIGHTINGS[name]
+        x = np.log10(np.maximum(np.asarray(f, dtype=float), 1e-6))
+        return 10 ** (np.interp(x, lf, db) / 10)                 # a power gain, as the others
     if name == "none":
         return np.ones_like(np.asarray(f, dtype=float))
     if name == "A":

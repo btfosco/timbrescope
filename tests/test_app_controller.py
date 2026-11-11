@@ -563,3 +563,36 @@ def test_live_glitches_the_recorder_and_the_diagnostics_bundle(tmp_path):
         assert n in names
     ctl.shutdown()
 
+
+def test_a_user_weighting_curve(ctl, tmp_path):
+    import numpy as np
+    from qa403 import measure as M
+    ctl.patch_settings({"noise": {"fft": 16384, "avg": 2, "weight": "None"}})
+    finish(ctl, ctl.run("noise"))
+    flat = ctl.results("noise")["results"]["channels"]["L"]["rms"]
+    ctl.patch_settings({"noise": {"weight": "User"}})
+    j = ctl.wait_job(ctl.run("noise")["id"], 60)                           # no curve yet: the run says so
+    assert j["state"] == "failed" and "no curve" in j["error"]
+    ctl.set_user_weighting("minus 20", [[10, -20.0], [30000, -20.0]])
+    finish(ctl, ctl.run("noise"))
+    r = ctl.results("noise")["results"]
+    assert r["channels"]["L"]["rms"] == pytest.approx(flat - 20, abs=0.6) and r["weighting"] == "User"
+    # the A curve as a table reads as A-weighting does
+    f = np.geomspace(10, 24000, 400)
+    a_tab = [[float(x), float(10 * np.log10(M.a_weighting(np.array([x]))[0]))] for x in f]
+    (tmp_path / "a.txt").write_text("Hz\tdB\n" + "\n".join(f"{x:.3f}\t{g:.4f}" for x, g in a_tab))
+    assert len(ctl.set_user_weighting(path=str(tmp_path / "a.txt"))["userWeighting"]["points"]) == 400
+    finish(ctl, ctl.run("noise"))
+    L = ctl.results("noise")["results"]["channels"]["L"]
+    assert L["rms"] == pytest.approx(L["a"], abs=0.1)
+    rid = ctl.current["noise"]
+    assert ctl.run_record(rid)["settings"]["userWeighting"]["name"] == "a"   # the run keeps the curve it was made with
+    assert ctl.setup()["userWeighting"]["name"] == "a"
+    path = ctl.session.path
+    ctl.close_project()
+    ctl.open_project(str(path))
+    assert ctl.get_settings()["userWeighting"]["name"] == "a"                # saved with the project
+    assert ctl.set_user_weighting(points=None)["userWeighting"] is None
+    with pytest.raises(ApiError):
+        ctl.set_user_weighting("bad", [[1000, 0]])
+

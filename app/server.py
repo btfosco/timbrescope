@@ -506,6 +506,14 @@ class Handler(BaseHTTPRequestHandler):
     def delete_reference(self, rid):
         self._json(200, self.ctl.delete_reference(rid))
 
+    @route("PUT", r"/api/v1/weighting", "The project's own weighting curve (Weighting: User): {name?, points: [[Hz, dB], ...]}, {path: a two-column text file} or {points: null} to clear it.")
+    def put_weighting(self):
+        b = self._body()
+        if "points" in b and b["points"] is None and not b.get("path"):
+            self._json(200, self.ctl.set_user_weighting(points=None))
+        else:
+            self._json(200, self.ctl.set_user_weighting(str(b.get("name") or ""), b.get("points"), b.get("path")))
+
     @route("GET", r"/api/v1/setup", "The open project's setup: every setting but the device's name, serial, operator and notes.")
     def get_setup(self):
         self._json(200, self.ctl.setup())

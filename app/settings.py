@@ -24,7 +24,7 @@ WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat 
 WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming", "Hann": "hann",
                "Blackman-Harris": "blackmanharris", "Flat top": "flattop"}
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
-WEIGHTS = ("None", "A", "C", "468", "ARM")
+WEIGHTS = ("None", "A", "C", "468", "ARM", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
