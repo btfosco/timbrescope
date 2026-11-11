@@ -25,6 +25,7 @@ from .measure import analyse_tone, analyse_tone_spectrum, average_spectra, windo
 # 46.3035 / 46.3037 at 48 kHz. Another rate reads phase None unless the caller passes delay_frames.
 LOOPBACK_DELAY_FRAMES = {48000: 46.3036, 96000: 46.4913, 192000: 46.8366}
 RANGE_HEADROOM_DB = 3.0          # auto-ranging keeps the expected level this far below the input range
+STOP_FALLING_DB = 0.5            # a level sweep's THD+N stop lets a step pass that reads this much under the step before
 
 
 def points(start: float, stop: float, n: Optional[int] = None, per_octave: Optional[float] = None,
@@ -196,6 +197,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     steps: List[Step] = []
     stopped = reason = None
     expected = None
+    worst_before = None
     for k, (set_value, freq, lvl) in enumerate(plan):
         if should_stop is not None and should_stop():
             stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
@@ -258,10 +260,16 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             break
         if stop_thdn_db is not None:
             worst = max(r.thdn_db for r in readings.values())
-            if worst > stop_thdn_db:
+            # Above the limit ends the sweep, unless it is on its way down: a sweep that starts in a device's hum and
+            # hiss reads high at first and falls as the level rises (10 mW into 8 ohms with 3 mV of hum is 1 %), and
+            # used to end at its first step. The first step may be over, and so may any step at least STOP_FALLING_DB
+            # under the one before; distortion that is level or rising over the limit is the device's, and stops it.
+            falling = len(steps) == 1 or (worst_before is not None and worst < worst_before - STOP_FALLING_DB)
+            if worst > stop_thdn_db and not (variable == "level" and falling):
                 stopped, reason = (f"THD+N reached {worst:.1f} dB ({100 * 10 ** (worst / 20):.2g} %), above the "
                                    f"{stop_thdn_db:.1f} dB stop limit, at step {len(steps)}"), "thdn"
                 break
+            worst_before = worst
         if stop_level_dbv is not None and expected > stop_level_dbv + 1e-9:
             stopped, reason = (f"the inputs reached {expected:+.1f} dBV at step {len(steps)}, above the "
                                f"{stop_level_dbv:+.1f} dBV this sweep may reach"), "level"

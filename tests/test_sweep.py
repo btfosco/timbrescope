@@ -156,3 +156,25 @@ def test_a_log_sweep_without_a_fade():
     from qa403 import signals
     full, block = signals.log_sweep(20, 20000, -10.0, 48000, 65536, fade_s=0.0)
     assert np.isfinite(block).all() and abs(block).max() > 0
+
+
+def test_the_thdn_stop_lets_a_sweep_climb_out_of_the_hum_and_still_catches_clipping():
+    # An amplifier with 5 mV of hiss: at 10 mV out THD+N is half the signal, and falls as the level rises. The stop at
+    # 1 % used to end the sweep at its first step; it must wait for the reading to stop falling.
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9, dut_noise=0.005)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    res = S.level_sweep(qa, S.points(-60, 0, step=4, spacing="linear"), 1000.0, n=8192, channels="LR", input_range="auto",
+                        gain_guess_db=20.0, stop_thdn_db=-40.0)
+    worst = [max(r.thdn_db for r in st.readings.values()) for st in res.steps]
+    assert worst[0] > -40.0 and min(worst) < -40.0                    # over the limit at first, under it in the middle
+    assert res.stop_reason == "thdn" and len(res.steps) > 8           # and stopped where the amplifier clips, not at step 1
+    assert worst[-1] > -40.0 and worst[-2] <= -40.0 and res.steps[-1].level_dbv > -12.0
+    # distortion that is the device's own, over the limit and not falling: one more step to see which way it goes, then stop
+    fake2 = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.3, 0.0))
+    qa2 = QA403(fake2, relock_s=0)
+    qa2.connect()
+    qa2.arm(0.0, output="balanced")
+    res2 = S.level_sweep(qa2, S.points(-20, 0, step=4, spacing="linear"), 1000.0, n=8192, channels="LR", stop_thdn_db=-40.0)
+    assert res2.stop_reason == "thdn" and len(res2.steps) == 2
