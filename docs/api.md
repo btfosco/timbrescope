@@ -512,6 +512,13 @@ what difference products are read against: one of the tones, or the two tones' v
 products added as voltages, which is IEC 60268-3's DFD (d2 then reads 6.02 dB lower). The results say `kind`,
 `maxOrder` and `reference`.
 
+**DIM (dynamic intermodulation)**: `imd.std` `DIM30` or `DIM100` plays a 3.15 kHz square wave, rolled off by one pole at
+30 or 100 kHz and built from its odd harmonics below 0.45 × the rate, with a 15 kHz sine a quarter of its size (4:1
+peak to peak), and reads the nine products `|15 kHz − k × 3.15 kHz|`, k = 1..9 (0.75 to 13.35 kHz), summed, against the
+15 kHz sine (IEC 60268-3). It needs a sample rate of 96 kHz or more and refuses otherwise. `kind` reads `DIM`,
+`reference` `the 15 kHz sine`; `tone1` is the square's fundamental, `tone2` the sine; `orders` holds the products one by
+one, keyed k + 1. At one level or against level, not against frequency.
+
 **Intermodulation against frequency**: `imd.mode` `Frequency` holds the level (`level`, or `outV`/`outW`) and moves the
 tones through `imd.fStart`..`imd.fStop` (`imd.fPts`): a difference pair keeps its spacing and steps its centre, a
 sideband pair keeps its low tone and steps the upper one; points whose tones or products leave the band are left out.

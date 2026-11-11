@@ -378,12 +378,12 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `std` | Standard | "SMPTE", "DIN", "CCIF", "Custom", "Multitone", "NPR" | `"SMPTE"` |  | run | always |
+| `std` | Standard | "SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR" | `"SMPTE"` |  | run | always |
 | `f1` | Lower tone | 10 … 96000 | `60.0` | Hz | run | std == "Custom" |
 | `f2` | Upper tone | 20 … 96000 | `7000.0` | Hz | run | std == "Custom" |
 | `ratio` | Lower tone to upper | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
 | `kind` | Products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
-| `maxOrder` | Read up to order | "Standard", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std not in ("Multitone", "NPR") |
+| `maxOrder` | Read up to order | "Standard", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | Difference products against | "One tone", "Both tones" | `"One tone"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
 | `mode` | Measure | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
 | `fStart` | From | 20 … 96000 | `1000.0` | Hz | run | mode == "Frequency" |

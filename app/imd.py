@@ -40,7 +40,11 @@ from qa403 import sweep as SW
 from . import engine as E
 from .settings import CEILING_DBV, wiring
 
-STANDARDS = {"SMPTE": (60.0, 7000.0, 4.0), "DIN": (250.0, 8000.0, 4.0), "CCIF": (19000.0, 20000.0, 1.0)}
+STANDARDS = {"SMPTE": (60.0, 7000.0, 4.0), "DIN": (250.0, 8000.0, 4.0), "CCIF": (19000.0, 20000.0, 1.0),
+             "DIM30": (3150.0, 15000.0, 4.0), "DIM100": (3150.0, 15000.0, 4.0)}     # a square and a sine, 4:1 peak to peak
+DIM = {"DIM30": 30000.0, "DIM100": 100000.0}     # the square's single-pole roll-off
+DIM_PRODUCTS = 9                                 # the sine against the square's 1st to 9th harmonic: 0.75 to 13.35 kHz
+DIM_MIN_RATE = 96000
 PERIODIC = ("Multitone", "NPR")      # signals that repeat once per block, read with a rectangular window
 BAND = (20.0, 20000.0)
 MULTI_TONES = 31
@@ -154,10 +158,29 @@ def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None) -> dict
     the pair). max_order: the standard's own (5 for sidebands, 3 for difference tones) unless the settings say more or
     fewer. ref: "one" tone, or "both" (their voltages summed: IEC 60268-3 DFD), for difference tones."""
     g = g or {}
+    if std in DIM:
+        return {"kind": "DIM", "max_order": DIM_PRODUCTS + 1, "ref": "one"}
     kind = kind or ("Difference" if std == "CCIF" else g.get("kind", "Sidebands") if std == "Custom" else "Sidebands")
     mo = g.get("maxOrder", "Standard")
     return {"kind": kind, "max_order": (3 if kind == "Difference" else SIDEBANDS + 1) if mo in ("Standard", None) else int(mo),
             "ref": "both" if kind == "Difference" and g.get("ccifRef") == "Both tones" else "one"}
+
+
+def dim_unit(fs: int, n: int, f1: float, f2: float, corner: float) -> Tuple[np.ndarray, float]:
+    """(one block of the DIM signal with its peak at 1, the composite's peak over the sine's peak in dB): a square at
+    f1 through a single-pole low-pass at `corner`, built from its odd harmonics below 0.45 x the rate, and a sine at f2
+    a quarter of the square's size (4:1 peak to peak, the square before its roll-off). Both bin-centred, so the block
+    repeats."""
+    t = np.arange(n) / fs
+    sq = np.zeros(n)
+    k = 1
+    while k * f1 < 0.45 * fs:
+        x = k * f1 / corner
+        sq += 4 / (np.pi * k) * np.sin(2 * np.pi * k * f1 * t - math.atan(x)) / math.sqrt(1 + x * x)
+        k += 2
+    x = sq + 0.25 * np.sin(2 * np.pi * f2 * t)
+    peak = float(np.max(np.abs(x)))
+    return x / peak, 20 * math.log10(peak / 0.25)
 
 
 def amplitudes(level_dbv: float, ratio: float) -> Tuple[float, float]:
@@ -171,7 +194,10 @@ def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None
     sp = spec(std, None, kind)
     kind, top = sp["kind"], int(max_order or sp["max_order"])
     out = []
-    if kind == "Difference":
+    if kind == "DIM":                             # the 15 kHz sine against the square's k-th harmonic
+        for k in range(1, DIM_PRODUCTS + 1):
+            out.append((f"sine − {k}× square" if k * f1 < f2 else f"{k}× square − sine", abs(f2 - k * f1), k + 1))
+    elif kind == "Difference":
         for m in range(2, top + 1):
             k = m // 2
             if m % 2 == 0:                        # even: k (f2 - f1)
@@ -197,7 +223,7 @@ def _read(sp: M.Spectrum, f: float) -> Tuple[float, float]:
 
 
 def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: Optional[str] = None,
-                  max_order: Optional[int] = None, ref: str = "one") -> dict:
+                  max_order: Optional[int] = None, ref: str = "one", peak_over_tone2_db: Optional[float] = None) -> dict:
     how = spec(std, None, kind)
     kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
@@ -227,6 +253,8 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     def db(p):
         return E.num(M.db_power(p / ref), 3) if ref > 0 and p > 0 else None
     level = M.dbv(math.sqrt(2 * p1) + math.sqrt(2 * p2)) - M.dbv(math.sqrt(2)) if p1 > 0 and p2 > 0 else None
+    if peak_over_tone2_db is not None:                # a composite that isn't two sines: its peak from the sine's level
+        level = M.db_power(p2) + peak_over_tone2_db if p2 > 0 else None
     return {"imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor),
             "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
@@ -263,7 +291,7 @@ def read_block(x, fs, std, f1, f2, pplan, played_rms, crest, how: Optional[dict]
     if std in PERIODIC:
         return analyse_periodic(x, fs, std, pplan, played_rms, crest)
     how = how or {}
-    return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"))
+    return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"), how.get("peak_db"))
 
 
 def plan(s: dict) -> Tuple[Optional[dict], List[float], List[Optional[float]]]:
@@ -315,6 +343,13 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
     if std == "CCIF" and len(products(std, f1, f2, fs)) < 3:
         raise E.MeasureError(f"CCIF's 21 kHz product needs a higher sample rate than {fs // 1000} kHz.")
+    dim_db = None
+    if std in DIM:
+        if fs < DIM_MIN_RATE:
+            raise E.MeasureError(f"DIM's square wave needs harmonics far above the audio band: a sample rate of {DIM_MIN_RATE // 1000} kHz or "
+                                 f"more, not {fs // 1000} kHz. Change it on the Analyzer page.")
+        unit, dim_db = dim_unit(fs, n, f1, f2, DIM[std])
+        how = dict(how, peak_db=dim_db)
     if std == "Custom" and not products(std, f1, f2, fs, how["kind"], how["max_order"]):
         raise E.MeasureError("None of this pair's products can be read: they fall on the tones themselves or above the band. "
                              "Move the tones apart, or choose the other kind of product.")
@@ -365,7 +400,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         if want != rng:
             E._set_range(ctx, want)
             rng = want
-        if pplan is not None:                                 # one block repeated: its peak where a sine's at lv is
+        if pplan is not None or dim_db is not None:           # one block repeated: its peak where a sine's at lv is
             x = np.resize(unit * math.sqrt(2) * 10 ** (lv / 20), len(t))
         else:
             a1, a2 = amplitudes(lv, ratio)
@@ -395,7 +430,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError(stopped or "nothing measured")
     raw = E.Raw("imd", fs, {"L": np.stack(blocks_l), "R": np.stack(blocks_r)},
                 {"std": std, "f1": f1, "f2": f2, "ratio": ratio, "kind": how["kind"], "mode": g["mode"], "steps": steps, "channels": chans,
-                 "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest,
+                 "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest, "dimPeakDb": dim_db,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
                  "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled})
     if across:
@@ -407,6 +442,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     meta, fs = raw.meta, raw.fs
     std, f1, f2 = meta["std"], meta["f1"], meta["f2"]
     how = spec(std, s["imd"], meta.get("kind"))          # the kind as measured; the order and reference as set now
+    if meta.get("dimPeakDb") is not None:
+        how["peak_db"] = float(meta["dimPeakDb"])
     played = meta.get("channels") or "LR"
     load = float(meta.get("load_ohms") or 0.0)
     franges = [int(r) for r in meta.get("floor_ranges") or []]
@@ -484,7 +521,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"],
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
-            "reference": None if std in PERIODIC else ("both tones" if how["ref"] == "both" else "one tone" if how["kind"] == "Difference" else "the upper tone"),
+            "reference": None if std in PERIODIC else ("both tones" if how["ref"] == "both" else "one tone" if how["kind"] == "Difference"
+                                                       else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,

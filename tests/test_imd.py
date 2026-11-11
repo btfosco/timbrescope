@@ -189,3 +189,33 @@ def test_intermodulation_against_frequency():
     pytest.importorskip("matplotlib")
     from app import plots
     assert plots.render_png("imd", r, s, width=500, height=260)[:4] == b"\x89PNG"
+
+
+def test_dim_a_square_and_a_sine():
+    fs, n = 96000, 65536
+    f1, f2, ratio = I.tones("DIM30", fs, n)
+    unit, peak_db = I.dim_unit(fs, n, f1, f2, 30000.0)
+    assert np.max(np.abs(unit)) == pytest.approx(1.0) and 12 < peak_db < 16          # the square's top and a quarter of it more
+    names = I.products("DIM30", 3150.0, 15000.0, fs)
+    assert [round(p[1]) for p in names] == [11850, 8700, 5550, 2400, 750, 3900, 7050, 10200, 13350]
+    # the clean signal has nothing at the nine product frequencies; a cubic law puts something there
+    clean = I.analyse_block(np.tile(unit, 1) * 0.5, fs, "DIM30", f1, f2, "DIM", 10, "one", peak_db)
+    assert (clean["imd"] is None or clean["imd"] < -150) and clean["level"] == pytest.approx(20 * math.log10(0.5 / math.sqrt(2)), abs=0.05)
+    bent = 0.5 * unit + 0.3 * (0.5 * unit) ** 3
+    dirty = I.analyse_block(bent, fs, "DIM30", f1, f2, "DIM", 10, "one", peak_db)
+    assert dirty["imd"] is not None and -60 < dirty["imd"] < -10 and len(dirty["orders"]) == 9
+    # through the app: refused at 48 kHz, measured at 96 kHz
+    qa = qa_with(distortion=(0.0, 0.05))
+    with pytest.raises(E.MeasureError, match="96 kHz"):
+        run(qa, std="DIM30", level=-6.0)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.0, 0.05))
+    qa = QA403(fake, sample_rate=96000, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    r, s = run(qa, std="DIM30", level=-6.0)
+    L = r["channels"]["L"]
+    assert r["kind"] == "DIM" and r["reference"] == "the 15 kHz sine" and len(L["products"]) == 9
+    assert L["imd"] is not None and L["level"] == pytest.approx(-6.0, abs=0.5)     # the cubic law lifts the sine a little
+    assert L["tone1"] > L["tone2"] + 10                                              # the square's fundamental over the sine
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(ST.defaults(), {"imd": {"std": "DIM30", "mode": "Frequency"}})

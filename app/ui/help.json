@@ -1183,7 +1183,8 @@
     "DIN (45403): 250 Hz and 8 kHz at 4:1, read the same way: a higher low tone, kinder to transformers.",
     "CCIF (ITU-R): 19 and 20 kHz, equal. The second-order product falls at 1 kHz (d2), the third-order ones at 18 and 21 kHz (d3), against one tone. It shows what a device does near the top of the band, where its feedback is weakest.",
     "Multitone and NPR fill the band at once, closer to music than two tones: every product of every pair lands somewhere, as it does with a real signal. Both repeat exactly once per FFT block, read with a rectangular window, so each bin holds only its own frequency.",
-    "Your own pair: any two frequencies and any ratio between them, read either as sidebands round the upper tone (the SMPTE way: a low tone modulating a high one) or as difference tones (the CCIF way: two close tones, products at multiples of their difference and beside the pair)."
+    "Your own pair: any two frequencies and any ratio between them, read either as sidebands round the upper tone (the SMPTE way: a low tone modulating a high one) or as difference tones (the CCIF way: two close tones, products at multiples of their difference and beside the pair).",
+    "DIM 30 and DIM 100: a square wave and a sine, for transient intermodulation. They have their own note."
    ]
   },
   "imd_mode": {
@@ -1718,6 +1719,14 @@
    "paras": [
     "Two equal tones leave a choice of reference. One tone: each product against the level of one of the two tones, the older CCIF practice and this app’s default. Both tones: against the sum of the two tones’ voltages, as IEC 60268-3 defines difference-frequency distortion (DFD), with the two third-order products’ voltages added before the ratio is taken. The second reads 6 dB lower for d2 and the same for d3 when the two third-order products are equal; quote the one a specification asks for.",
     "It is an analysis choice: the recording is the same either way."
+   ]
+  },
+  "imd_dim": {
+   "title": "DIM: dynamic intermodulation",
+   "paras": [
+    "A 3.15 kHz square wave with a 15 kHz sine riding on it, a quarter of its size. The square’s edges ask the amplifier to slew; if a stage inside it runs out of speed for that instant, the feedback loop is open and the 15 kHz tone is modulated: transient intermodulation, the distortion Otala, Leinonen and Curl proposed the test for in the 1970s. It shows as nine products between 750 Hz and 13.35 kHz, where the sine beats with the square’s harmonics; DIM is their sum against the 15 kHz tone (IEC 60268-3).",
+    "DIM 30 rolls the square off at 30 kHz first, as a source confined to the audio band would be; DIM 100 at 100 kHz, a harder test. The square needs harmonics well above the audio band to be a square at all, so the test needs a sample rate of 96 kHz or more (192 kHz for DIM 100 to mean much): set it on the Analyzer page.",
+    "The level is the sine with the composite’s peak, as for the other standards. Amplifiers with ample slew rate and modest feedback read far under 0.01 %; a slow input stage inside a lot of feedback is what it catches."
    ]
   }
  },

@@ -377,13 +377,13 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "view": E("view", "One period", "Graph", ("One period", "Rising edge", "Falling edge"), "wave_view"),
     },
     "imd": {
-        "std": E("run", "SMPTE", "Standard", ("SMPTE", "DIN", "CCIF", "Custom", "Multitone", "NPR"), "imd_std"),
+        "std": E("run", "SMPTE", "Standard", ("SMPTE", "DIN", "CCIF", "DIM30", "DIM100", "Custom", "Multitone", "NPR"), "imd_std"),
         "f1": N("run", 60.0, "Lower tone", 10.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "f2": N("run", 7000.0, "Upper tone", 20.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "ratio": N("run", 4.0, "Lower tone to upper", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "kind": E("run", "Sidebands", "Products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", 2, 3, 5, 7, 9), "imd_orders",
-                      relevant=cond('std not in ("Multitone", "NPR")', lambda g: g["std"] not in ("Multitone", "NPR"))),
+                      relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
         "ccifRef": E("analysis", "One tone", "Difference products against", ("One tone", "Both tones"), "imd_ref",
                      relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
                                    lambda g: g["std"] == "CCIF" or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
@@ -605,6 +605,8 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
     if m["mode"] == "Frequency":
         if m["std"] in ("Multitone", "NPR"):
             raise SettingsError("imd", "mode", "Multitone and NPR fill the band already: against frequency is for two tones")
+        if m["std"] in ("DIM30", "DIM100"):
+            raise SettingsError("imd", "mode", "DIM's two frequencies are fixed: at one level, or against level")
         if not m["fStart"] < m["fStop"]:
             raise SettingsError("imd", "fStop", "'To' must be above 'From'")
     if m["std"] == "Custom":
