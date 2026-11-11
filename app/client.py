@@ -144,9 +144,41 @@ class Client:
     def cancel(self, jid: str):
         return self.request("POST", f"/api/v1/jobs/{jid}/cancel", {})
 
-    def continue_job(self, jid: str, by: str):
-        """A waiting job (a load swap): carry on. Only once the person at the bench has done what its prompt asks."""
-        return self.request("POST", f"/api/v1/jobs/{jid}/continue", {"by": by})
+    def recipes(self):
+        """Every recipe: built in, your own, and planned."""
+        return self.get("/api/v1/recipes")["recipes"]
+
+    def recipe(self, recipe_id: str):
+        return self.get(f"/api/v1/recipes/{recipe_id}")
+
+    def save_recipe(self, recipe: dict, recipe_id: Optional[str] = None):
+        """Keep a recipe of your own (recipe_id: replace that one)."""
+        if recipe_id:
+            return self.request("PUT", f"/api/v1/recipes/{recipe_id}", recipe)
+        return self.request("POST", "/api/v1/recipes", recipe)
+
+    def copy_recipe(self, recipe_id: str, name: Optional[str] = None):
+        return self.request("POST", f"/api/v1/recipes/{recipe_id}/copy", {"name": name} if name else {})
+
+    def delete_recipe(self, recipe_id: str):
+        return self.request("DELETE", f"/api/v1/recipes/{recipe_id}")
+
+    def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600):
+        """Run a recipe. It waits wherever a step asks something (state waiting): continue_job, once the person at the
+        bench has done it. wait: until it ends or waits."""
+        job = self.request("POST", f"/api/v1/recipes/{recipe_id}/run", {})
+        return self.wait(job["id"], timeout) if wait else job
+
+    def recipe_runs(self):
+        return self.get("/api/v1/recipe-runs")["recipeRuns"]
+
+    def continue_job(self, jid: str, by: str, answer: Optional[str] = None):
+        """A waiting job: carry on, only once the person at the bench has done what its prompt asks. answer: what they
+        typed, where the prompt asks for something to note down."""
+        body = {"by": by}
+        if answer is not None:
+            body["answer"] = answer
+        return self.request("POST", f"/api/v1/jobs/{jid}/continue", body)
 
     def live_start(self, measurement: str):
         return self.request("POST", "/api/v1/live/start", {"measurement": measurement}, timeout=60)

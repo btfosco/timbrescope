@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import APP_VERSION
+from . import recipes as RC
 from . import settings as ST
 from .controller import ApiError, Controller
 
@@ -312,9 +313,42 @@ class Handler(BaseHTTPRequestHandler):
     def post_job_cancel(self, jid):
         self._json(200, self.ctl.cancel_job(jid))
 
-    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by}. Only once the person at the bench has done it.")
+    @route("GET", r"/api/v1/recipes", "Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run).")
+    def get_recipes(self):
+        self._json(200, {"recipes": self.ctl.recipes()})
+
+    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own: {name, about?, needs?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}]}.")
+    def post_recipes(self):
+        self._json(200, self.ctl.save_recipe(self._body()))
+
+    @route("GET", r"/api/v1/recipe-runs", "The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome.")
+    def get_recipe_runs(self):
+        self._json(200, {"recipeRuns": self.ctl.recipe_runs()})
+
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One recipe, with its steps.")
+    def get_recipe(self, rid):
+        self._json(200, RC.public(self.ctl.recipe(rid)))
+
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own recipes (a built-in one can't be changed: copy it).")
+    def put_recipe(self, rid):
+        self._json(200, self.ctl.save_recipe(self._body(), rid))
+
+    @route("DELETE", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Delete one of your own recipes.")
+    def delete_recipe(self, rid):
+        self._json(200, self.ctl.delete_recipe(rid))
+
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/copy", "A copy of any recipe as one of your own, to change: {name?}.")
+    def post_recipe_copy(self, rid):
+        self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
+
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue.")
+    def post_recipe_run(self, rid):
+        self._json(202, self.ctl.run_recipe(rid))
+
+    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it.")
     def post_job_continue(self, jid):
-        self._json(200, self.ctl.continue_job(jid, str(self._body().get("by", ""))))
+        body = self._body()
+        self._json(200, self.ctl.continue_job(jid, str(body.get("by", "")), body.get("answer")))
 
     @route("POST", r"/api/v1/live/start", "Bench live mode: {measurement: thd|noise}.")
     def post_live_start(self):

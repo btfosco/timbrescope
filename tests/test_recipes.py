@@ -1,0 +1,169 @@
+"""Recipes: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must, and
+are graded; the built-in ones, copies and recipes of one's own."""
+import time
+
+import pytest
+
+from app import recipes as RC
+from app import settings as ST
+from app.controller import ApiError, Controller
+from app.store import Store
+from qa403.fake import FakeAnalyzer
+
+
+def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
+    built = RC.builtin()
+    assert [r["id"] for r in built] == ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone", "quick"]
+    for r in built:
+        clean = RC.check(r)                                              # each passes the check a user's recipe gets
+        assert clean["steps"] and all(st["meas"] in ST.MEASUREMENTS for st in clean["steps"])
+        for st in clean["steps"]:                                        # and every setting it names exists, with a value that is allowed
+            s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": 8.0}})
+            ST.validate_patch(s, RC.step_patch(st, s))
+        if r["id"] != "quick":
+            assert clean["steps"][0]["meas"] == "noise"                  # built up slowly: noise first
+    valve = next(r for r in built if r["id"] == "amp-valve")
+    assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10]    # the same measurement three times
+    assert any(st["note"] for st in valve["steps"]) and "never" in valve["steps"][0]["ask"]
+    assert RC.PLANNED[0]["id"] == "phono" and RC.PLANNED[0]["kind"] == "planned"
+
+
+def test_a_recipe_of_one_s_own_is_checked():
+    ok = {"name": "Mine", "steps": [{"meas": "thd"}, {"meas": "thd", "settings": {"thd": {"freq": 50.0}}, "limit": -60, "onFail": "stop"},
+                                    {"meas": "tvl", "limit": False, "load": 4, "ask": "Swap", "note": "Bias, mA"}]}
+    c = RC.check(ok)
+    assert [st["name"] for st in c["steps"]] == ["Level & distortion", "Level & distortion", "Stepped level sweep"]
+    assert c["steps"][1]["limit"] == -60.0 and c["steps"][2]["limit"] is False and c["steps"][2]["load"] == 4.0
+    for bad, why in (({"name": "", "steps": [{"meas": "thd"}]}, "name"), ({"name": "x", "steps": []}, "at least one step"),
+                     ({"name": "x", "steps": [{"meas": "nope"}]}, "no measurement"),
+                     ({"name": "x", "steps": [{"meas": "thd", "settings": {"thd": {"nope": 1}}}]}, "no setting thd.nope"),
+                     ({"name": "x", "steps": [{"meas": "thd", "settings": {"session": {"load": 4}}}]}, "can't set"),
+                     ({"name": "x", "steps": [{"meas": "thd", "load": "big"}]}, "ohms"),
+                     ({"name": "x", "steps": [{"meas": "zout", "limit": -3}]}, "no limit to set"),
+                     ({"name": "x", "steps": [{"meas": "thd", "onFail": "explode"}]}, "onFail"),
+                     ({"name": "x", "steps": [{"meas": "imp"}]}, "jig"),
+                     ({"name": "x", "steps": [{"meas": "thd", "wrong": 1}]}, "no such field")):
+        with pytest.raises(RC.RecipeError) as e:
+            RC.check(bad)
+        assert why in str(e.value)
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": 8.0, "ceiling": 6.0}})
+    assert RC.resolve({"timesLoad": 0.5}, s) == 4.0 and RC.resolve({"ceiling": True}, s) == 6.0 and RC.resolve(3, s) == 3
+
+
+def controller(tmp_path, **fake_kw):
+    make = (lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **fake_kw)) if fake_kw else None
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False, fake_factory=make)
+    c.new_project("Recipes")
+    c.patch_settings({"analyzer": {"settle": 0.1}})
+    c.connect()
+    return c
+
+
+def confirm(c, by="test"):
+    return c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by=by)
+
+
+def through(c, job, answers=None, limit=40):
+    """See a recipe's job through, pressing Continue at each stop; returns (the job, the prompts it showed)."""
+    asked = []
+    for _ in range(limit):
+        j = c.wait_job(job["id"], 60)
+        if j["state"] != "waiting":
+            return j, asked
+        asked.append(dict(j["prompt"]))
+        c.continue_job(j["id"], by="the test", answer=(answers or {}).get(j["prompt"].get("note")))
+    raise AssertionError("the recipe never ended")
+
+
+def test_the_analyzer_s_own_recipe_runs_through_on_a_loopback(tmp_path):
+    c = controller(tmp_path)
+    listed = c.recipes()
+    assert [r["kind"] for r in listed].count("builtin") == 7 and listed[-1]["kind"] == "planned"
+    with pytest.raises(ApiError) as e:
+        c.run_recipe("analyzer")
+    assert e.value.code == "hookup_not_confirmed"
+    confirm(c)
+    j, asked = through(c, c.run_recipe("analyzer"))
+    assert j["state"] == "done" and not asked and j["kind"] == "recipe" and j["recipe"]["id"] == "analyzer"
+    assert [r["measurement"] for r in j["results"]] == ["noise", "thd", "fr", "xtalk"] and len(j["runIds"]) == 4
+    assert all(r["verdict"] and r["verdict"]["pass"] for r in j["results"]), [(r["name"], r["verdict"]) for r in j["results"]]
+    assert [r["verdict"]["limit"] for r in j["results"]] == [-108.0, -100.0, 0.1, -100.0]
+    s = c.get_settings()
+    assert s["thd"]["fft"] == 131072 and s["limits"]["thd"] == -100.0 and s["limits"]["noise"] == -108.0     # the steps set the pages
+    rec = c.run_record(j["runIds"][1])
+    assert rec["recipe"] == {"id": "analyzer", "name": "Check the analyzer", "run": "q0001", "step": 1, "stepName": "Level and distortion at 0 dBV"}
+    kept = c.recipe_runs()
+    assert len(kept) == 1 and kept[0]["id"] == "q0001" and kept[0]["state"] == "done" and kept[0]["passed"] == 4 and kept[0]["failed"] == 0
+    assert [s["runId"] for s in kept[0]["steps"]] == j["runIds"] and c.state()["recipeRuns"][-1]["id"] == "q0001"
+    assert c.hookup_info()["confirmed"]                                  # nothing was asked: the bench is as it was
+    c.patch_settings({"session": {"dut": "device", "device": "An amplifier", "load": 8.0}})
+    confirm(c)
+    with pytest.raises(ApiError) as e:
+        c.run_recipe("analyzer")                                         # cables only: not with a device declared
+    assert e.value.code == "wrong_bench" and "cables only" in str(e.value)
+    c.shutdown()
+
+
+def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a_fail(tmp_path):
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
+    for bad in ("analyzer", "phono"):
+        with pytest.raises(ApiError):
+            c.save_recipe({"name": "x", "steps": [{"meas": "thd"}]}, bad)        # the built-in and the planned can't be replaced
+    mine = c.save_recipe({"name": "My amplifier", "about": "A test", "steps": [
+        {"meas": "thd", "name": "At 1 W", "settings": {"thd": {"drive": "Output watts", "outW": 1.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}},
+         "limit": -40, "ask": "Connect the generator", "note": "Mains volts"},
+        {"meas": "maxout", "name": "Power at 1 %", "settings": {"maxout": {"target": 1, "fft": 8192, "startLevel": -20.0}}},
+        {"meas": "maxout", "name": "Power at 10 %", "settings": {"maxout": {"target": 10, "fft": 8192, "startLevel": -20.0}}},
+        {"meas": "tvl", "name": "Into 4 Ω, to clipping", "load": 4,
+         "settings": {"tvl": {"drive": "Output watts", "fromW": 0.1, "toW": 30.0, "step": 3.0, "stopAt": 10, "fft": 8192}}, "limit": False},
+        {"meas": "thd", "name": "Asked the impossible", "settings": {"thd": {"outW": 0.5}}, "limit": -150, "onFail": "stop"},
+        {"meas": "noise", "name": "Never reached"}]})
+    assert mine["id"] == "my-amplifier" and mine["kind"] == "user" and len(mine["steps"]) == 6
+    confirm(c)
+    j, asked = through(c, c.run_recipe(mine["id"]), answers={"Mains volts": "121 V"})
+    assert j["state"] == "done" and "Stopped after step 5" in j["recipe"]["note"]
+    # it asked first for the generator and the mains voltage, then for the 4 ohm load
+    assert asked[0]["text"].startswith("Connect the generator") and "mains volts" in asked[0]["text"] and asked[0]["note"] == "Mains volts"
+    assert asked[1]["step"] == "load" and asked[1]["load"] == 4.0 and "4 Ω load" in asked[1]["text"] and len(asked) == 2
+    res = j["results"]
+    assert [r["name"] for r in res] == ["At 1 W", "Power at 1 %", "Power at 10 %", "Into 4 Ω, to clipping", "Asked the impossible"]
+    assert res[0]["verdict"]["pass"] and res[0]["answers"] == {"Mains volts": "121 V"}
+    assert res[1]["verdict"] is None and res[3]["verdict"] is None and res[4]["verdict"]["pass"] is False      # ungraded; and the fail that ended it
+    one, ten = (c.run_record(r["runId"]) for r in res[1:3])
+    assert one["settings"]["maxout"]["target"] == 1 and ten["settings"]["maxout"]["target"] == 10          # the same measurement, set two ways
+    assert c.results("maxout")["results"]["channels"]["L"]["volts"] > 0
+    w1, w10 = (rr["results"]["channels"]["L"]["watts"] for rr in (one, ten))
+    assert 1.0 < w1 < w10 < 12.0
+    assert c.run_record(res[0]["runId"])["answers"] == {"Mains volts": "121 V"}
+    assert [r["load"] for r in res] == [8.0, 8.0, 8.0, 4.0, 4.0]
+    assert c.get_settings()["session"]["load"] == 4.0                    # the Project page follows the bench
+    assert not c.hookup_info()["confirmed"]                              # it stopped to ask: confirm the bench again
+    assert any("Load changed to 4 Ω" in e["text"] for e in c.log())
+    kept = c.recipe_runs()[-1]
+    assert kept["name"] == "My amplifier" and kept["passed"] == 1 and kept["failed"] == 1 and kept["answers"] == {"Mains volts": "121 V"}
+    assert [s["state"] for s in kept["steps"]] == ["done"] * 5 + ["not run"] and kept["steps"][3]["graded"] is False
+    # a copy of a built-in is one's own to change; the built-in stays
+    copy_ = c.copy_recipe("amp-valve", "EL84, my bench")
+    assert copy_["kind"] == "user" and copy_["id"] == "el84-my-bench" and copy_["from"] == "Valve power amplifier" and len(copy_["steps"]) == 10
+    copy_["steps"] = copy_["steps"][:3]
+    assert len(c.save_recipe(copy_, copy_["id"])["steps"]) == 3 and len(c.recipe("amp-valve")["steps"]) == 10
+    with pytest.raises(ApiError) as e:
+        c.delete_recipe("amp-valve")
+    assert e.value.code == "builtin_recipe"
+    assert c.delete_recipe(copy_["id"]) == {"deleted": "el84-my-bench"} and all(r["id"] != "el84-my-bench" for r in c.recipes())
+    c.shutdown()
+
+
+def test_a_step_that_cannot_run_ends_the_recipe_saying_which_and_why(tmp_path):
+    c = controller(tmp_path, dut_gain_db=20.0)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
+    r = c.save_recipe({"name": "Too much", "steps": [{"meas": "noise"}, {"meas": "thd", "name": "A kilowatt", "settings": {"thd": {"drive": "Output watts", "outW": 1000.0}}},
+                                                   {"meas": "fr"}]})
+    confirm(c)
+    j, _ = through(c, c.run_recipe(r["id"]))
+    assert j["state"] == "failed" and "Step 2, A kilowatt" in j["error"] and len(j["runIds"]) == 1
+    kept = c.recipe_runs()[-1]
+    assert kept["state"] == "failed" and [s["state"] for s in kept["steps"]] == ["done", "failed", "not run"]
+    assert not c.status()["armed"]
+    c.shutdown()

@@ -16,7 +16,7 @@ from app import settings as ST  # noqa: E402
 from app.server import ROUTES  # noqa: E402
 
 OUT = ROOT / "docs" / "api-reference.md"
-PARAMS = [("(" + "|".join(ST.MEASUREMENTS) + ")", "{measurement}"), (r"(r[0-9]+)", "{runId}"), (r"(x[0-9]+)", "{refId}"), (r"([A-Za-z0-9]+)", "{jobId}"),
+PARAMS = [("([A-Za-z0-9_-]+)", "{id}"), ("(" + "|".join(ST.MEASUREMENTS) + ")", "{measurement}"), (r"(r[0-9]+)", "{runId}"), (r"(x[0-9]+)", "{refId}"), (r"([A-Za-z0-9]+)", "{jobId}"),
           (r"([A-Za-z0-9_.\-]+)", "{sessionId}"), (r"(.+)", "{name}")]
 
 

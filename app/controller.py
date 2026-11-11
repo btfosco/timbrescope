@@ -33,6 +33,7 @@ from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
 from . import APP_VERSION
 from . import engine as E
+from . import recipes as RC
 from . import settings as ST
 from .store import ProjectExists, Session, SessionUnreadable, Store, project_folder_name
 
@@ -76,11 +77,20 @@ class Job:
         self.error: Optional[str] = None
         self.thread: Optional[threading.Thread] = None
         self.cycle = 0                                 # a repeat job: passes finished so far
+        self.recipe: Optional[dict] = None             # a recipe job: the recipe as it stood when it started
+        self.answer: Optional[str] = None              # what the person typed with the last Continue
+        self.answers: Dict[str, str] = {}              # a recipe's typed answers so far, by what was asked for
+        self.note: Optional[str] = None                # how a recipe ended, when not at its last step
+        self.recipe_run: Optional[str] = None          # the id the recipe's run is kept under in the project
 
     def public(self) -> dict:
-        return {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
-                "created": self.created, "finished": self.finished, "progress": dict(self.step),
-                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
+        out = {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
+               "created": self.created, "finished": self.finished, "progress": dict(self.step),
+               "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
+        if self.recipe is not None:
+            out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.note,
+                             "steps": [{"name": st["name"], "meas": st["meas"], "load": st["load"]} for st in self.recipe["steps"]]}
+        return out
 
 
 def _wav_header(fs: int, frames: int) -> bytes:
@@ -1155,6 +1165,192 @@ class Controller:
             self._bump()
             return job.public()
 
+    # -- recipes ---------------------------------------------------------------------------------------------------------
+    def recipes(self) -> List[dict]:
+        """Every recipe on offer: the built-in ones, the user's own (kept with the app, for every project), and what is
+        planned (greyed out)."""
+        with self.lock:
+            own = self.store.recipes()
+        return ([RC.public(r) for r in RC.builtin()]
+                + [RC.public(dict(r, id=rid, kind="user")) for rid, r in sorted(own.items(), key=lambda kv: kv[1].get("name", "").lower())]
+                + [RC.public(r) for r in RC.PLANNED])
+
+    def recipe(self, rid: str) -> dict:
+        for r in RC.builtin():
+            if r["id"] == rid:
+                return r
+        with self.lock:
+            own = self.store.recipes().get(str(rid))
+        if own is None:
+            raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
+        return dict(own, id=str(rid), kind="user")
+
+    def save_recipe(self, recipe: dict, rid: Optional[str] = None) -> dict:
+        """Keep a recipe of the user's own: a new one (its id made from its name), or one of theirs replaced. The built-in
+        ones can't be changed: copy one and change the copy."""
+        try:
+            clean = RC.check(recipe)
+        except RC.RecipeError as e:
+            raise ApiError(400, "bad_recipe", str(e)) from None
+        with self.lock:
+            own = self.store.recipes()
+            builtin_ids = {r["id"] for r in RC.builtin()} | {r["id"] for r in RC.PLANNED}
+            if rid is not None:
+                if rid in builtin_ids:
+                    raise ApiError(409, "builtin_recipe", "A built-in recipe can't be changed: copy it, and change the copy.")
+                if rid not in own:
+                    raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
+            else:
+                rid = RC.slug(clean["name"], set(own) | builtin_ids)
+            clean["made"] = (own.get(rid) or {}).get("made") or _now()
+            clean["changed"] = _now()
+            if isinstance(recipe.get("from"), str):
+                clean["from"] = recipe["from"][:80]
+            elif rid in own and own[rid].get("from"):
+                clean["from"] = own[rid]["from"]
+            own[rid] = clean
+            self.store.save_recipes(own)
+            self._bump()
+            return RC.public(dict(clean, id=rid, kind="user"))
+
+    def copy_recipe(self, rid: str, name: Optional[str] = None) -> dict:
+        """A copy of any recipe, as one of the user's own, to change."""
+        src = self.recipe(rid)
+        copy_ = {k: copy.deepcopy(src.get(k)) for k in ("about", "needs", "device", "session", "steps")}
+        copy_["name"] = str(name or "").strip() or src["name"] + ", copy"
+        copy_["from"] = src["name"]
+        return self.save_recipe(copy_)
+
+    def delete_recipe(self, rid: str) -> dict:
+        with self.lock:
+            own = self.store.recipes()
+            if rid not in own:
+                if any(r["id"] == rid for r in RC.builtin()):
+                    raise ApiError(409, "builtin_recipe", "A built-in recipe can't be deleted.")
+                raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
+            del own[rid]
+            self.store.save_recipes(own)
+            self._bump()
+            return {"deleted": rid}
+
+    def recipe_runs(self) -> List[dict]:
+        """The open project's runs of recipes, oldest first: {id, recipe, name, started, finished, state, steps: [...]}."""
+        with self.lock:
+            return copy.deepcopy(self.session.data.get("recipeRuns") or []) if self.session else []
+
+    def run_recipe(self, rid: str) -> dict:
+        """Run a recipe as one job. It stops for each thing it has to ask (state waiting, see continue_job); every step's
+        run is kept in the project, and the whole run under an id of its own (recipe_runs)."""
+        recipe = copy.deepcopy(self.recipe(rid))
+        try:
+            recipe = dict(RC.check(recipe), id=recipe["id"], kind=recipe.get("kind", "user"))
+        except RC.RecipeError as e:
+            raise ApiError(400, "bad_recipe", str(e)) from None
+        with self.lock:
+            self._need_project("run a recipe")
+            self._need_qa()
+            self._need_idle_analyzer("start another")
+            want = (recipe.get("session") or {}).get("dut")
+            have = self.settings["session"]["dut"]
+            if want and want != have:
+                raise ApiError(409, "wrong_bench", f"{recipe['name']} is for " + ("cables only, with nothing between the outputs and the inputs"
+                               if want == "none" else "a device") + ": the Project page says " + ("a device is connected."
+                               if have == "device" else "the impedance jig is connected." if have == "jig" else "nothing is (a loopback).")
+                               + " Change what's connected there first.")
+            if any(st["meas"] not in ("noise", "pop") for st in recipe["steps"]) and (self.hookup is None or self.hookup["key"] != self._hookup_key()):
+                raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
+            if int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
+                raise ApiError(409, "capture_only", "384 kHz is capture only: a recipe plays signals. Choose 192 kHz or lower.")
+            self._stop_live_and_idle()
+            self.job_count += 1
+            job = Job(f"j{self.job_count:04d}", "recipe", [st["meas"] for st in recipe["steps"]])
+            job.recipe = recipe
+            job.hookup_key = self._hookup_key() if self.hookup is not None else None
+            n = int(self.session.data.get("recipeRunCount", 0)) + 1
+            self.session.data["recipeRunCount"] = n
+            job.recipe_run = f"q{n:04d}"
+            self.job, self.jobs[job.id] = job, job
+            self.error = None
+            self._log("job", f"Recipe started: {recipe['name']}, {len(recipe['steps'])} steps", job=job.id, recipe=recipe["id"])
+            job.thread = threading.Thread(target=self._job_main, args=(job,), name="qa403-app-job", daemon=True)
+            job.thread.start()
+            self._bump()
+            return job.public()
+
+    def _recipe_step_setup(self, job: Job, qa, i: int, st: dict) -> None:
+        """Before a recipe's step runs: its load connected (the person's Continue is their word for it, and the Project
+        page's load follows), whatever it asks asked and whatever is to be noted down typed, then its saved setup and its
+        settings put on the project as if set on the measurement's page, and its limit. Anything that doesn't fit ends
+        the recipe at this step, saying which and why."""
+        m, where = st["meas"], f"Step {i + 1}, {st['name']}"
+        out = ST.wiring(self.settings["path"])["out"]
+        with self.lock:
+            now = float(self.settings["session"].get("load") or 0.0)
+        if st["load"] is not None and abs(st["load"] - now) > 1e-9:
+            if self.settings["session"]["dut"] != "device":
+                raise E.MeasureError(f"{where}: a load of {st['load']:g} Ω is for a device, and the Project page says none is connected.")
+            self._pause(job, qa, out, f"Connect the {st['load']:g} Ω load across each measured output, rated for the power this step "
+                                      f"reaches, in place of the {now:g} Ω one. Then Continue.",
+                        {"measurement": m, "step": "load", "load": st["load"], "recipeStep": i}, rearm=False)
+            with self.lock:
+                try:
+                    self.patch_settings({"session": {"load": st["load"]}})
+                except ApiError as e:
+                    raise E.MeasureError(f"{where}: {e}") from None
+                by = getattr(job, "continued_by", "the window")
+                # Continue was the person's word that the load is on: the hookup they confirmed, with that one line changed
+                self.hookup = {"key": self._hookup_key(), "at": _now(), "by": f"{by} (the {st['load']:g} Ω load connected, in {job.recipe['name']})"}
+                job.hookup_key = self.hookup["key"]
+                self._log("hookup", f"Load changed to {st['load']:g} Ω during {job.recipe['name']}: confirmed by Continue ({by})", job=job.id)
+                self._save_settings()
+                stage = getattr(self, "_demo_stage", None)
+                if stage is not None and self.settings["analyzer"]["demo"]:        # demo mode: the simulation swaps its own
+                    if getattr(job, "demo_restore", None) is None:
+                        job.demo_restore = (stage, now or None)
+                    stage.load_ohm = st["load"]
+        if st["ask"] or st["note"]:
+            text = st["ask"] or ""
+            if st["note"]:
+                text = (text + " " if text else "") + f"Type {st['note'][0].lower() + st['note'][1:]} to keep with the run, then Continue."
+            job.answer = None
+            self._pause(job, qa, out, text, {"measurement": m, "step": "prompt", "note": st["note"] or None, "recipeStep": i}, rearm=False)
+            if st["note"] and job.answer:
+                with self.lock:
+                    job.answers[st["note"]] = job.answer
+        with self.lock:
+            try:
+                if st["preset"]:
+                    self.apply_preset(m, st["preset"])
+                patch = RC.step_patch(st, self.settings)
+                if st["limit"] not in (None, False):
+                    patch = dict(patch, limits={m: st["limit"], "on": True})
+                if patch:
+                    self.patch_settings(patch)
+                    self._save_settings()
+                self._need_tone_ok(m)
+            except (ApiError, RC.RecipeError) as e:
+                raise E.MeasureError(f"{where}: {e}") from None
+            self._bump()
+
+    def _keep_recipe_run(self, job: Job) -> None:
+        """A recipe's run, kept in the project (the lock held): which recipe, when, how it ended, and each step's outcome."""
+        steps = []
+        for i, st in enumerate(job.recipe["steps"]):
+            rows = [r for r in job.results if r.get("step") == i]
+            r = rows[-1] if rows else None
+            v = (r or {}).get("verdict")
+            steps.append({"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": (r or {}).get("summary"),
+                          "pass": None if v is None else bool(v["pass"]), "graded": st["limit"] is not False,
+                          "load": (r or {}).get("load"), "state": "done" if r else "failed" if job.state == "failed" and job.step.get("index") == i
+                          else "not run"})
+        entry = {"id": job.recipe_run, "recipe": job.recipe["id"], "name": job.recipe["name"], "job": job.id, "started": job.created,
+                 "finished": job.finished, "state": job.state, "note": job.note or job.error, "answers": dict(job.answers), "steps": steps,
+                 "passed": sum(1 for s in steps if s["pass"] is True), "failed": sum(1 for s in steps if s["pass"] is False)}
+        runs = self.session.data.setdefault("recipeRuns", [])
+        runs.append(entry)
+        del runs[:-200]
+        self.session.save()
+
     def sequence_loads(self) -> List[float]:
         """The loads a ticked run goes through: the ones listed on the Project page, the named one last; one load (or
         none) when nothing is listed."""
@@ -1177,15 +1373,23 @@ class Controller:
                 # every measurement into every load: (measurement, the load or None for the one named, what to ask first)
                 units = [(m, (load if len(loads) > 1 else None), (li, load) if len(loads) > 1 and mi == 0 else None)
                          for li, load in enumerate(loads) for mi, m in enumerate(job.measurements)]
+                if job.kind == "recipe":               # a recipe's steps: each sets the project up for itself first
+                    units = [(st["meas"], None, None) for st in job.recipe["steps"]]
             for i, (m, load, swap) in enumerate(units):
                 if job.cancel.is_set():
                     raise E.Cancelled("cancelled")
+                rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
+                with self.lock:
+                    job.step = {"measurement": m, "index": i, "of": len(units), "k": 0, "n": 1, "message": "Starting"}
+                    self._bump()
+                if rstep is not None:
+                    self._recipe_step_setup(job, qa, i, rstep)
                 with self.lock:
                     snap = copy.deepcopy(self.settings)
                     if load is not None:
                         snap["session"]["load"] = load
-                    job.step = {"measurement": m, "index": i, "of": len(units), "k": 0, "n": 1, "message": "Starting"}
-                    self._bump()
+                    if rstep is not None and rstep["limit"] is False:
+                        snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
 
                 def progress(k, n, msg, m=m, i=i):
                     with self.lock:
@@ -1251,6 +1455,11 @@ class Controller:
                             extra["nest"] = {"label": vlabel, "index": vi, "of": len(variants)}
                         if load is not None:
                             extra["load"] = load
+                        if rstep is not None:
+                            extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
+                                               "stepName": rstep["name"]}
+                            if job.answers:
+                                extra["answers"] = dict(job.answers)
                         info = self.session.add_run(m, snap, raw, results, verdict, extra)
                         if len(variants) > 1:
                             nested.append(info["id"])
@@ -1262,12 +1471,19 @@ class Controller:
                             self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
                         job.results.append({"measurement": m, "runId": info["id"],
                                             "summary": (f"{load:g} Ω: " if load is not None else "") + (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
-                                            "verdict": verdict, "checks": results.get("checks", []), "load": load})
+                                            "verdict": verdict, "checks": results.get("checks", []), "load": load,
+                                            **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
+                                                "answers": dict(job.answers)} if rstep is not None else {})})
                         self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                          verdict=None if verdict is None else verdict["pass"])
                         self._bump()
                     if raw.meta.get("cancelled"):            # a sweep cancelled part-way: its steps are kept, the job ends
                         raise E.Cancelled("cancelled")
+                if rstep is not None and rstep["onFail"] == "stop" and verdict is not None and not verdict["pass"]:
+                    with self.lock:
+                        job.note = f"Stopped after step {i + 1}, {rstep['name']}: it failed its limit, and the recipe says to stop there."
+                        self._log("job", job.note, job=job.id)
+                    break
             with self.lock:
                 job.state = "done"
         except E.Cancelled:
@@ -1289,6 +1505,8 @@ class Controller:
             with self.lock:
                 job.finished = _now()
                 job.prompt = None
+                if job.kind == "recipe" and self.session is not None:
+                    self._keep_recipe_run(job)
                 restore = getattr(job, "demo_restore", None)
                 if restore is not None:                # demo mode: the first load back on the simulated stage
                     restore[0].load_ohm = restore[1]
@@ -1300,7 +1518,7 @@ class Controller:
                     self._log("hookup", "Hookup withdrawn: the input was rewired during the run. Put it back as it was, then confirm "
                                         "the hookup again." if "cmrr" in (job.measurements or []) else
                               "Hookup withdrawn: the run stopped for the bench to be changed. See that it is as the Project page says, "
-                              "then confirm the hookup again." if job.kind == "sequence" else
+                              "then confirm the hookup again." if job.kind in ("sequence", "recipe") else
                               "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
                               "then confirm the hookup again.", job=job.id)
                 job.done.set()
@@ -1334,15 +1552,19 @@ class Controller:
         if rearm:
             qa.arm(armed_to, output=out_wiring)
 
-    def continue_job(self, jid: str, by: str = "") -> dict:
-        """The person at the bench did what the waiting job asked (only they can say so)."""
+    def continue_job(self, jid: str, by: str = "", answer: Optional[str] = None) -> dict:
+        """The person at the bench did what the waiting job asked (only they can say so). answer: what they typed, where
+        the prompt asked for something to note down (a recipe step's `note`)."""
         with self.lock:
             job = self.jobs.get(jid)
             if job is None:
                 raise ApiError(404, "no_such_job", f"No job {jid}.")
             if job.state != "waiting":
                 raise ApiError(409, "not_waiting", f"Job {jid} isn't waiting for anything (it is {job.state}).")
-            self._log("job", f"Continued by {(by or 'the window')[:200]}: " + (job.prompt or {}).get("text", ""), job=job.id)
+            job.answer = None if answer is None else str(answer).strip()[:200]
+            job.continued_by = (by or "the window")[:200]
+            self._log("job", f"Continued by {(by or 'the window')[:200]}: " + (job.prompt or {}).get("text", "")
+                             + (f" Noted: {job.answer}" if job.answer else ""), job=job.id)
             stage = getattr(self, "_demo_stage", None)
             if stage is not None and self.settings["analyzer"]["demo"] and "zout" in (job.measurements or []):
                 # demo mode: nobody can swap a simulated load, so the simulation does it
@@ -2241,8 +2463,8 @@ class Controller:
             mode = view.get("mode", self.view["mode"])
             if page == "project":
                 page = "session"                            # the Project page (its old name stays in the API)
-            if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal"):
-                raise ApiError(400, "bad_page", "page is " + ", ".join(ST.MEASUREMENTS) + ", project (or session), analyzer or signal")
+            if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal", "recipes"):
+                raise ApiError(400, "bad_page", "page is " + ", ".join(ST.MEASUREMENTS) + ", project (or session), recipes, analyzer or signal")
             if mode not in ("bench", "sequence"):
                 raise ApiError(400, "bad_mode", "mode is bench or sequence")
             self.view = {"page": page, "mode": mode}       # mode is kept for old callers; what is reported is _view()
@@ -2598,6 +2820,7 @@ class Controller:
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
+                    "recipes": self.recipes(), "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]

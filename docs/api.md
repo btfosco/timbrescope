@@ -20,6 +20,7 @@ This page says how to use them.
 - [Settings](#settings)
 - [The hookup check](#the-hookup-check)
 - [Runs and jobs](#runs-and-jobs)
+- [Recipes](#recipes)
 - [Results](#results)
 - [Live mode](#live-mode)
 - [Runs on file, overlays, plots and reports](#runs-on-file-overlays-plots-and-reports)
@@ -289,6 +290,43 @@ saved with the project (settings, results, verdict and the raw recordings) and g
 Typical times at 48 kHz: Level & distortion at 128k with crosstalk 9 s; Noise & hum with floors 3 s; a log sweep 3 s;
 the stepped response at ISO third-octaves 26 s; the stepped frequency sweep with settling 52 s; the level sweep, 21
 levels, 19 s.
+
+## Recipes
+
+A recipe measures a kind of device whole: a list of steps run in order as one job. `GET /api/v1/recipes` lists them:
+`kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
+headphone amplifier, a quick check), `user` (your own, kept with the app for every project) and `planned` (shown, not
+to be run: the phono stage). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
+for a device) and `steps`.
+
+A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}`:
+- `meas`: the measurement (any but `imp`); the same one may appear as often as wanted.
+- `settings`: `{group: {key: value}}` for the measurement's own group (and `path`), applied to the project before the
+  step runs, as if set on its page, so the page shows what was measured. A value may be `{"timesLoad": 2}` (twice the
+  load named on the Project page) or `{"ceiling": true}` (the project's ceiling). `preset`: a saved setup of that
+  measurement by name, applied first. Neither: the page as it stands.
+- `load`: ohms. If it differs from the project's load the job waits (`prompt.step` `load`) with the outputs off; the
+  Continue is the person's word that it is connected, the project's `session.load` follows, and the hookup's
+  confirmation moves to the new load.
+- `ask`: a line shown before the step (the job waits). `note`: something for the person to type, sent as `answer`
+  with the Continue and kept on the step's run as `answers {note: answer}` (`prompt.note` says what is asked for).
+- `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
+  measurement); left out: the project's limit as it is; `false`: not graded. `onFail`: `continue` (default) or `stop`.
+
+- `POST /api/v1/recipes/{id}/run`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run, note, steps}`. Its
+  `results` have one row per step run: `{step, name, measurement, runId, summary, verdict, load, answers}`. It needs
+  the hookup confirmed if any step plays, a recipe for cables only refuses when the Project page names a device (and
+  the other way round) with 409 `wrong_bench`, and a step that can't run (a setting that doesn't fit, a target out of
+  reach) ends the job `failed`, its error saying which step and why. A recipe that stopped to ask anything ends with
+  the hookup withdrawn.
+- `POST /api/v1/jobs/{id}/continue` `{by, answer?}` carries a waiting recipe on, as any waiting job.
+- `GET /api/v1/recipe-runs`: the project's runs of recipes, `{id, recipe, name, started, finished, state, note, answers,
+  passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state}]}`; the state carries the last
+  twelve as `recipeRuns`, and each step's run record says `recipe {id, name, run, step, stepName}`.
+- `POST /api/v1/recipes` `{name, about?, needs?, steps}` keeps a new recipe of your own (its `id` is made from its
+  name); `GET`, `PUT` and `DELETE /api/v1/recipes/{id}` read, replace and delete one; `POST /api/v1/recipes/{id}/copy`
+  `{name?}` copies any recipe, a built-in one too, as yours to change. A built-in recipe can't be changed or deleted
+  (409 `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
 
 ## Results
 

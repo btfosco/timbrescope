@@ -448,7 +448,7 @@ class Store:
         self.root = Path(root) if root else DEFAULT_ROOT
         self.root.mkdir(parents=True, exist_ok=True)
         self.config_dir = Path(config_dir) if config_dir else None     # None: recent list and preferences in memory
-        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}, "presets": {}}
+        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}, "presets": {}, "recipes": {}}
 
     # -- projects -----------------------------------------------------------------------------------------------------
     def default_location(self, name: str) -> Path:
@@ -603,6 +603,14 @@ class Store:
 
     def save_presets(self, presets: Dict[str, dict]) -> None:
         self._write("presets", presets)
+
+    # -- recipes of the user's own: {id: recipe}, kept with the app, for every project -----------------------------------
+    def recipes(self) -> Dict[str, dict]:
+        t = self._read("recipes")
+        return t if isinstance(t, dict) else {}
+
+    def save_recipes(self, recipes: Dict[str, dict]) -> None:
+        self._write("recipes", recipes)
 
     # -- a whole project as one file -------------------------------------------------------------------------------------
     def export_project(self, sess: "Session", dest: Path) -> Path:

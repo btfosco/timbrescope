@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 98 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 106 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -29,7 +29,15 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
 | POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
-| POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by}. Only once the person at the bench has done it. |
+| GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run). |
+| POST | `/api/v1/recipes` | Keep a recipe of your own: {name, about?, needs?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}]}. |
+| GET | `/api/v1/recipe-runs` | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
+| GET | `/api/v1/recipes/{id}` | One recipe, with its steps. |
+| PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes (a built-in one can't be changed: copy it). |
+| DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
+| POST | `/api/v1/recipes/{id}/copy` | A copy of any recipe as one of your own, to change: {name?}. |
+| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. |
+| POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
 | POST | `/api/v1/live/start` | Bench live mode: {measurement: thd/noise}. |
 | POST | `/api/v1/live/peak/reset` | Start live mode's peak hold again from the next block. |
 | POST | `/api/v1/live/record` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
