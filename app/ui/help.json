@@ -46,7 +46,8 @@
    "title": "The graph",
    "paras": [
     "Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. Spectrum and Waveform switch views on the level and noise measurements; Gain, Phase and Group delay on the response.",
-    "Waveform is triggered on the tone: it starts where the fundamental rises through zero, so it stands still from run to run and live block to live block, and both channels start on the same frame. Residual shows each channel less its own fitted fundamental: the harmonics, crossover spikes, hum and noise that THD+N sums, in time."
+    "Waveform is triggered on the tone: it starts where the fundamental rises through zero, so it stands still from run to run and live block to live block, and both channels start on the same frame. Residual shows each channel less its own fitted fundamental: the harmonics, crossover spikes, hum and noise that THD+N sums, in time.",
+    "Bands adds the spectrum up into third-octave bars (or octaves, sixths, twelfths), as a real-time analyzer shows it."
    ]
   },
   "film": {
@@ -1628,6 +1629,14 @@
    "paras": [
     "Stepped: a steady tone at each frequency, the listening channel read at that tone alone. The most sensitive way, down to the analyzer’s own −130 dB, and it takes a second or so a point each way.",
     "Log sweep: one sweep on the left output and one on the right, a few seconds in all, with every frequency read from the same two recordings, 6 points to the octave. The listening channel’s share of the sweep is found the way a frequency response is, and only the part of it that arrives with the sweep counts (a 50 ms gate), which keeps most of the noise out; the same gate moved away from the sweep reads the floor. A log sweep spends less energy on each hertz the higher it goes, so its floor rises 3 dB an octave: in loopback, about −130 dB at 1 kHz and −120 dB at 10 kHz at the default length, 3 dB lower for each doubling. Right for a quick look, and for most devices; the stepped tones read just as far down at the top of the band as at the bottom."
+   ]
+  },
+  "rta": {
+   "title": "Bands: the spectrum in fractions of an octave",
+   "paras": [
+    "The same recording as the spectrum, added up into bands a third of an octave wide (or a whole octave, a sixth, a twelfth), centred on the standard frequencies either side of 1 kHz: what a real-time analyzer shows. Each bar is the level of everything in its band, in the units chosen.",
+    "A spectrum’s noise floor depends on the FFT size (finer bins hold less noise each); a band’s level does not, so bands are the way to compare noise between runs, or against a specification given per third octave. White noise climbs 3 dB an octave in bands of constant fraction; pink noise reads flat. A tone stands in one band at its full level.",
+    "Left and right stand side by side in each band. A band too narrow to hold a single FFT bin (the lowest ones, with a short FFT) is left out."
    ]
   }
  },

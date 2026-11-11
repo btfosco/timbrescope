@@ -314,7 +314,9 @@ How these are worked out:
   the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 
 plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL}` dB (when both channels play and
-`thd.xtalk` is On), and `graph.spectrum {fmin, fmax, cols, Lmx, Lmn, Rmx, Rmn}` (per log-spaced column the largest and
+`thd.xtalk` is On), `graph.bands {perOctave, f, lo, hi, L, R}` (the spectrum added up into bands 1 / `rta` of an octave
+wide, `rta` 1, 3, 6 or 12, centred 1000 × 2^(k/rta) Hz from 20 Hz to 20 kHz: each band's level in dBV; the `Bands` view;
+Noise & hum has the same), and `graph.spectrum {fmin, fmax, cols, Lmx, Lmn, Rmx, Rmn}` (per log-spaced column the largest and
 smallest bin, in tenths of a dB) and `graph.waveform {ms, dt, L, R}` (volts). With a tone the waveform is triggered:
 it starts at the fundamental's first rising zero crossing (both channels from the same frame), runs at least two
 periods (`ms` ≥ 10), and adds `trigger: true`, `rL`, `rR` (each channel less its own least-squares fitted fundamental

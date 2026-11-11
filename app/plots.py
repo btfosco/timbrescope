@@ -20,15 +20,15 @@ THEMES = {
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall", "Burst decay": "burst",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
-VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
+VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
-VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Waveform": "waveform", "Residual": "residual"},
-            "noise": {"Spectrum": "spectrum", "Waveform": "waveform", "Spectrogram": "spectrogram"},
+VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual"},
+            "noise": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Spectrogram": "spectrogram"},
             "fr": FR_VIEWS,
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
@@ -121,6 +121,23 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             _freq_axis(ax, sg["fmin"], sg["fmax"])
             ax.set_ylabel("seconds")
         title += " · spectrogram, left channel (dBV per bin, dark to yellow over 90 dB)"
+    elif m in ("thd", "noise") and view == "bands":
+        b = g.get("bands") or {"f": []}
+        if not b["f"]:
+            ax.text(0.5, 0.5, "No band holds an FFT bin: a larger FFT", transform=ax.transAxes, ha="center", va="center", color=t["muted"])
+        else:
+            vals = [v for c in "LR" for v in b[c] if v is not None]
+            bot = math.floor((min(vals) - 6) / 10) * 10
+            lo, hi = np.log(np.array(b["lo"])), np.log(np.array(b["hi"]))
+            for j, c in enumerate("LR"):
+                x0 = np.exp(lo + j * (hi - lo) / 2)
+                x1 = np.exp(lo + (j + 1) * (hi - lo) / 2)
+                ax.bar(x0, [np.nan if v is None else v - bot for v in b[c]], width=(x1 - x0) * 0.9, bottom=bot, align="edge", color=t[c],
+                       label="IN " + c, hatch="//" if theme == "bw" and c == "R" else None)
+            _freq_axis(ax, b["lo"][0], b["hi"][-1])
+            ax.set_ylim(bot, math.ceil((max(vals) + 3) / 10) * 10)
+        ax.set_ylabel("dBV")
+        title += " · " + ("octave" if b.get("perOctave") == 1 else f"1/{b.get('perOctave', 3)}-octave") + " bands"
     elif m in ("thd", "noise") and view == "spectrum":
         sp = g["spectrum"]
         n = sp["cols"]

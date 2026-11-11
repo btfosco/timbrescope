@@ -119,6 +119,32 @@ def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: 
     return np.round(mx * 10).astype(int).tolist(), np.round(mn * 10).astype(int).tolist()
 
 
+def band_graph(sps: Dict[str, M.Spectrum], fs: int, per_octave: int = 3) -> dict:
+    """The spectra added up into bands 1/per_octave of an octave wide, centred 1000 x 2^(k/per_octave) Hz, from 20 Hz to
+    20 kHz or 0.45 x the rate: {perOctave, f, lo, hi, L, R} with each band's level in dBV. A band that holds no FFT
+    bin is left out."""
+    n = int(per_octave)
+    top = min(20000.0, 0.45 * fs)
+    half = 2 ** (1 / (2 * n))
+    # centres from a sixth of an octave under 20 Hz to a sixth over the top: 20 Hz to 20 kHz in thirds, 31.5 Hz to 16 kHz in octaves
+    ks = range(int(math.ceil(n * (math.log2(20.0 / 1000.0) - 1 / 6) - 1e-9)), int(math.floor(n * (math.log2(top / 1000.0) + 1 / 6) + 1e-9)) + 1)
+    out = {"perOctave": n, "f": [], "lo": [], "hi": [], "L": [], "R": []}
+    for k in ks:
+        fc = 1000.0 * 2 ** (k / n)
+        a, b = fc / half, fc * half
+        row = {}
+        for c, sp in sps.items():
+            m = (sp.f >= a) & (sp.f < b)
+            if not m.any():
+                break
+            row[c] = num(M.db_power(float(sp.pwr[m].sum())), 2)
+        else:
+            out["f"].append(num(fc, 3)); out["lo"].append(num(a, 3)); out["hi"].append(num(b, 3))
+            for c in row:
+                out[c].append(row[c])
+    return out
+
+
 def spectrum_graph(sps: Dict[str, M.Spectrum], fs: int) -> dict:
     out = {"fmin": FMIN, "fmax": fs / 2, "cols": COLS}
     for c, sp in sps.items():
@@ -932,7 +958,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channels": chans, "match": match, "crosstalk": xtalk,
-            "graph": {"spectrum": spectrum_graph(sps, fs),
+            "graph": {"spectrum": spectrum_graph(sps, fs), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": scope_graph(first, fs, f0 if tone else None, (meta.get("channels") or "L")[0])},
             "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
             "checks": checks}
@@ -1059,7 +1085,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "channels": chans, "floors": floors, "mains": g["mains"],
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
-            "graph": {"spectrum": spectrum_graph(sps, fs), "waveform": waveform_graph(first, fs, dc_removed=True),
+            "graph": {"spectrum": spectrum_graph(sps, fs), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
+                      "waveform": waveform_graph(first, fs, dc_removed=True),
                       "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
             "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV",
             "checks": [{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else []}

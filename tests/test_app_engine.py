@@ -714,3 +714,27 @@ def test_waterfall_settings_and_burst_decay():
     assert len(csd8["db"]) == 24 and csd8["f"][0] == pytest.approx(250.0, rel=0.01) and csd8["windowMs"] == 8.0
     last = np.array(csd["db"][-1]); fc = np.array(csd["f"])
     assert abs(fc[int(np.argmax(last))] - f0) < 0.1 * f0
+
+
+def test_bands_add_the_spectrum_up(qa):
+    s = cfg(thd={"freq": 1000.0, "level": -10.0, "fft": 32768})
+    raw, r = run(qa, "thd", s)
+    b = r["graph"]["bands"]
+    assert b["perOctave"] == 3 and b["f"][0] == pytest.approx(19.69, abs=0.05) and b["f"][-1] == pytest.approx(20158.7, rel=1e-3)
+    assert len(b["f"]) == 31 and 1000.0 in b["f"]
+    i = b["f"].index(1000.0)
+    assert b["L"][i] == pytest.approx(-10.0, abs=0.05)                      # the tone, whole, in its band
+    assert max(v for k, v in enumerate(b["L"]) if abs(k - i) > 1) < -80     # and nothing like it elsewhere
+    total = 10 * np.log10(sum(10 ** (v / 10) for v in b["L"]))
+    assert total == pytest.approx(r["channels"]["L"]["level"], abs=0.05)    # the bands add up to the level, 20 Hz to 20 kHz
+    r1 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"rta": "1"}}))
+    assert r1["graph"]["bands"]["perOctave"] == 1 and len(r1["graph"]["bands"]["f"]) == 10
+    # white noise climbs 3 dB an octave in bands of constant fraction
+    rng = np.random.default_rng(5)
+    sp = M.spectrum(rng.standard_normal(1 << 17) * 1e-3, 48000, "hann")
+    bn = E.band_graph({"L": sp, "R": sp}, 48000, 1)
+    slope = np.polyfit(np.log2(bn["f"]), bn["L"], 1)[0]
+    assert slope == pytest.approx(3.01, abs=0.25)
+    plots = pytest.importorskip("app.plots")
+    pytest.importorskip("matplotlib")
+    assert plots.render_png("thd", r, s, view="bands", width=500, height=260)[:4] == b"\x89PNG"

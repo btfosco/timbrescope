@@ -205,7 +205,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "markers": E("view", "On", "Harmonic markers", ("On", "Off"), "markers"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
-        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform", "Residual"), "graph"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual"), "graph"),
+        "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
     },
     "fr": {
         "method": E("run", "Chirp", "Method", ("Chirp", "Stepped", "Noise"), "fr_method"),
@@ -262,7 +263,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "W"), "units"),
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
-        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform", "Spectrogram"), "graph"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Spectrogram"), "graph"),
+        "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
     },
     "tvf": {

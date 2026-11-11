@@ -179,7 +179,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Waveform", "Residual" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual" | `"Spectrum"` |  | view | always |
+| `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 
 ### `fr`
 
@@ -240,7 +241,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `units` | Units | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Waveform", "Spectrogram" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Spectrogram" | `"Spectrum"` |  | view | always |
+| `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
 
 ### `tvf`

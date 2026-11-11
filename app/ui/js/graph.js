@@ -91,6 +91,37 @@
   const ovLabel = (o) => (o.nest && o.nest.label ? o.nest.label + ' · ' + o.id : o.id + ' · ' + (o.created || '').slice(11, 16));
 
   // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
+  // Bands: the spectrum added up into fractions of an octave, left and right side by side in each band.
+  function bandsModel(page, res, S) {
+    const B = res.graph.bands;
+    if (!B || !B.f.length) return null;
+    const watts = S.units === 'W' && QA.loadOhms() > 0;
+    const off = S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page);
+    const unit = S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units;
+    const chans = ['L', 'R'].filter((c) => B[c] && B[c].length && chOn(c));
+    const vals = [];
+    chans.forEach((c) => B[c].forEach((v) => { if (ok(v)) vals.push(v + off); }));
+    const y = fitAxis(vals, 30, { n: 7 });
+    const M = { kind: 'bands', x: logAxis(B.lo[0], B.hi[B.hi.length - 1]), y, xUnit: 'Hz', yUnit: unit, series: [], markers: [] };
+    chans.forEach((c, j) => {
+      // each channel takes its own half of the band (the whole of it when the other is hidden), a hair apart
+      const bars = B.f.map((f, i) => { const a = Math.log(B.lo[i]), w = (Math.log(B.hi[i]) - a) / chans.length; return [Math.exp(a + j * w + w * 0.06), Math.exp(a + (j + 1) * w - w * 0.06), ok(B[c][i]) ? B[c][i] + off : null]; });
+      M.series.push({ type: 'bars', bars, color: chColor(c), alpha: 0.85 });
+    });
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let i = 0;
+      B.f.forEach((f, q) => { if (Math.abs(Math.log(f / fx)) < Math.abs(Math.log(B.f[i] / fx))) i = q; });
+      const parts = [{ t: QA.hzShort(B.f[i]) + ' band · ' + QA.hzShort(B.lo[i]) + ' to ' + QA.hzShort(B.hi[i]), head: true }];
+      chans.forEach((c) => parts.push({ t: c + ' ' + m(B[c][i] + off, 1) + ' ' + unit, color: chColor(c) }));
+      return { x: B.f[i], parts };
+    };
+    M.title = (B.perOctave === 1 ? 'Octave' : '1/' + B.perOctave + '-octave') + ' bands';
+    M.hint = unit + ', everything in each band added up · log frequency';
+    M.chip = B.f.length + ' bands, ' + QA.hzShort(B.f[0]) + ' to ' + QA.hzShort(B.f[B.f.length - 1]) + ' · a band’s level doesn’t depend on the FFT size, as a spectrum’s floor does';
+    return M;
+  }
+
   function spectrumModel(page, res, S, ovs) {
     const sp = res.graph.spectrum;
     const live0 = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
@@ -902,6 +933,7 @@
     const S = settings[page];
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
+    if ((page === 'thd' || page === 'noise') && S.view === 'Bands') return res.graph.bands ? bandsModel(page, res, S) : null;
     if ((page === 'thd' || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, page === 'thd' && S.view === 'Residual');
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
     if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
@@ -995,6 +1027,16 @@
         c2.putImageData(img, 0, 0);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(cv, X(H.fmin), Y(H.rows * H.dt), X(H.fmax) - X(H.fmin), Y(0) - Y(H.rows * H.dt));
+        return;
+      }
+      if (s.type === 'bars') {
+        // filled bars from the bottom of the plot up to each value, across [x0, x1]
+        ctx.fillStyle = css(s.color);
+        s.bars.forEach((b) => {
+          if (!ok(b[2])) return;
+          const x0 = X(b[0]), x1 = X(b[1]), yy = Y(Math.min(b[2], M.y.hi));
+          if (yy < PAD.t + ph) ctx.fillRect(x0, yy, Math.max(1, x1 - x0), PAD.t + ph - yy);
+        });
         return;
       }
       if (s.type === 'cols') {
@@ -1223,8 +1265,8 @@
     });
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
-    if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
-    else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform', 'Spectrogram']);
+    if (page === 'thd') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual']);
+    else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Spectrogram']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
