@@ -1662,9 +1662,10 @@ class Controller:
                 raise ApiError(409, "no_spectrum", "This run has no spectrum (an intermodulation sweep has one per level, not one).")
             return {"measurement": m, "runId": rid, "spectrum": sp}
 
-    def runs(self) -> List[dict]:
+    def runs(self, suspect: bool = False) -> List[dict]:
+        """The open project's runs; suspect: only those marked suspect (flags)."""
         with self.lock:
-            return list(self.session.runs) if self.session else []
+            return [r for r in (self.session.runs if self.session else []) if not suspect or r.get("flags")]
 
     def run_record(self, rid: str) -> dict:
         with self.lock:

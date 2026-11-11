@@ -42,7 +42,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/results/{measurement}/spectrum` | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run. |
 | GET | `/api/v1/results/{measurement}/readings` | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
 | GET | `/api/v1/results/{measurement}/plot.png` | A PNG of the run on show: ?view=&width=&height=&theme=. |
-| GET | `/api/v1/runs` | The open project's runs (the film strip). |
+| GET | `/api/v1/runs` | The open project's runs (the film strip); ?suspect=1: only those marked suspect (flags). |
 | GET | `/api/v1/runs/{runId}/audio.wav` | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1. |
 | POST | `/api/v1/runs/{runId}/audio` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}. |
 | GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |

@@ -2144,6 +2144,44 @@ def limit_band(f, gain, ref_hz: float, lim: float) -> Optional[dict]:
     return {"lo": walk(-1), "hi": walk(+1)}
 
 
+def run_flags(meas: str, results: dict) -> List[dict]:
+    """What makes a run suspect, [{level: bad|warn, code, text}]: the checks its analysis raised (clipping, unsettled
+    steps, a stop, a loopback where a device is named...) and, for a tone, a channel that reads none, channels more
+    than 1 dB apart, or a level within 1 dB of clipping. Empty: nothing stands out."""
+    out: List[dict] = []
+
+    def add(level, code, text):
+        if not any(f["text"] == text for f in out):
+            out.append({"level": level, "code": code, "text": text})
+
+    for chk in results.get("checks") or []:
+        text = str(chk.get("text", ""))
+        if chk.get("level") in ("bad", "warn"):
+            low = text.lower()
+            code = ("clipped" if "clipped" in low else "stopped" if "stopped" in low else "unsettled" if "settled" in low
+                    else "loopback" if "loopback" in low or "nothing is connected" in low else "check")
+            add(chk["level"], code, text)
+    if results.get("overloaded") and not any(f["code"] == "clipped" for f in out):
+        add("bad", "clipped", "The input clipped: choose a higher input range.")
+    ch = results.get("channels") or {}
+    if meas in ("thd", "gen") and results.get("tone") and isinstance(ch.get("L"), dict):
+        played = results.get("channelsPlayed") or (results.get("tone") or {}).get("channels") or "LR"
+        levels = {c: ch[c].get("fundamental") for c in "LR" if c in played and isinstance(ch.get(c), dict)}
+        for c, v in levels.items():
+            if v is None or v < -80.0:
+                add("warn", "no-signal", f"IN {c} reads no tone: is it connected?")
+        vals = [v for v in levels.values() if v is not None and v >= -80.0]
+        if len(vals) == 2 and abs(vals[0] - vals[1]) > 1.0:
+            add("warn", "imbalance", f"The channels differ by {abs(vals[0] - vals[1]):.1f} dB: a cable, a contact or a balance control?")
+        rng = results.get("inputRange")
+        if isinstance(rng, (int, float)) and not results.get("overloaded"):
+            for c in levels:
+                pk = ch[c].get("peakV")
+                if pk and 20 * math.log10(abs(pk)) > rng + 3.01 - 1.0:
+                    add("warn", "near-clip", f"IN {c} is within 1 dB of clipping on the {rng:+g} dBV range.")
+    return out[:6]
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)

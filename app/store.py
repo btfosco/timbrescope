@@ -257,12 +257,18 @@ class Session:
                   "results": results, "verdict": verdict}
         if extra:
             record.update(extra)
+        from .engine import run_flags
+        flags = run_flags(meas, results)
+        if flags:                                      # what makes the run suspect: with it wherever it is listed
+            record["flags"] = flags
         _dump(runs_dir / f"{rid}.json", record)
         info = {"id": rid, "meas": meas, "created": record["created"], "summary": results.get("summary", ""),
                 "verdict": None if verdict is None else verdict.get("pass"), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", "")}
         if extra:
             info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat")})
+        if flags:
+            info["flags"] = flags
         self.data["runs"].append(info)
         self._raw_cache[rid] = raw
         self._trim()
@@ -285,7 +291,7 @@ class Session:
                 "verdict": None if verdict is None else verdict.get("pass"), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
                 "importedFrom": origin}
-        info.update({k: rec[k] for k in ("live", "sequence", "nest", "load", "repeat", "name", "note") if rec.get(k)})
+        info.update({k: rec[k] for k in ("live", "sequence", "nest", "load", "repeat", "name", "note", "flags") if rec.get(k)})
         self.data["runs"].append(info)
         self.save()
         return info

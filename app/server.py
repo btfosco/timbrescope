@@ -376,9 +376,9 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(404, "nothing_on_show", f"No {ST.TITLES[m]} run on show yet.")
         self._png(m, res["results"], res.get("annotations"))
 
-    @route("GET", r"/api/v1/runs", "The open project's runs (the film strip).")
+    @route("GET", r"/api/v1/runs", "The open project's runs (the film strip); ?suspect=1: only those marked suspect (flags).")
     def get_runs(self):
-        self._json(200, {"runs": self.ctl.runs()})
+        self._json(200, {"runs": self.ctl.runs(self.query.get("suspect", "") not in ("", "0", "false"))})
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1.")
     def get_run_audio(self, rid):

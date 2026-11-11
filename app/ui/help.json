@@ -1868,6 +1868,13 @@
     "For the simulation to be worth comparing, give it a small maximum timestep (a thousandth of a cycle or less), turn waveform compression off (.options plotwinsize=0), and run long enough for the start-up to die away; otherwise the simulator’s own interpolation shows as distortion around −60 to −80 dB. Label the output net ‘out’, or the first voltage in the file is taken."
    ]
   },
+  "suspect": {
+   "title": "Suspect runs",
+   "paras": [
+    "A run is marked Suspect when something about it says its numbers may not be the device’s: the input clipped, steps of a sweep never settled, it was stopped early, one channel reads no tone or the two differ by more than a decibel, the level sat within a decibel of clipping, or the result reads like a bare loopback while a device is named. Hover over the mark for the reasons; they are in the run’s record and its report too.",
+    "Red is for what spoils the reading outright (clipping); amber for what deserves a look. A suspect run is kept like any other: nothing is thrown away, and the mark never changes a pass or a fail."
+   ]
+  },
   "run_wav": {
    "title": "A run’s recording as a WAV file",
    "paras": [

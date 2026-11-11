@@ -324,8 +324,9 @@ class Client:
             Path(out).write_bytes(png)
         return png
 
-    def runs(self):
-        return self.get("/api/v1/runs")["runs"]
+    def runs(self, suspect: bool = False):
+        """The project's runs; suspect: only those marked suspect (each run's `flags` says why)."""
+        return self.get("/api/v1/runs", **({"suspect": 1} if suspect else {}))["runs"]
 
     def run_audio(self, run_id: str, out: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> bytes:
         """A run's recording as WAV bytes (2 channels, 32-bit float, 1.0 = 1 V at the input); out: also written there."""

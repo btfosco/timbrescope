@@ -766,12 +766,21 @@
       await until('the copy on show, with its graph', () => QA.S.server.current[got.meas] === got.id && QA.S.results[got.meas] && QA.S.results[got.meas].runId === got.id && QA.graph.model());
       return ids.join(', ') + ' out; ' + got.importedFrom.id + ' back in as ' + got.id;
     });
-    await step('a run’s recording as a WAV file', async () => {
+    await step('a run’s recording as a WAV file; a run with nothing to spare is marked suspect', async () => {
       await nav('thd');
       await click('#graph [data-set="thd.view"][data-v="Spectrum"]');
       await click('[data-act="run-wav"]');
       await until('the WAV saved', () => QA.S.ui.toast && /^Saved r\d+_thd\.wav: /.test(QA.S.ui.toast.text), 20000);
-      return QA.S.ui.toast.text.slice(0, 60);
+      const saved = QA.S.ui.toast.text;
+      const was = { range: QA.settings().thd.range, level: QA.settings().thd.level };
+      await QA.set('thd', 'level', 0);
+      await QA.set('thd', 'range', 0);                              // 0 dBV on the 0 dBV range: within 1 dB of clipping
+      const res = await runOnce('thd', 60000);
+      const run = await until('the run, flagged', () => { const r = QA.S.server.runs.find((x) => x.id === res.runId); return r && (r.flags || []).length ? r : null; });
+      await until('the mark on its card and in the title', () => $('.fcard .fv.suspect') && /clipping/.test($('.fcard .fv.suspect').title) && /suspect/.test($('#titlebar').textContent));
+      await QA.set('thd', 'range', was.range);
+      await QA.set('thd', 'level', was.level);
+      return saved.slice(0, 40) + '… · ' + run.flags[0].code;
     });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');

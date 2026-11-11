@@ -244,7 +244,8 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         for rec in recs:
             v = rec.get("verdict")
             verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + f" ({v['metric']} limit {v['limit']:g})"
-            lines.append(f"{_run_name(rec)}  {ST.TITLES[rec['meas']]}  {rec['created'].replace('T', ' ')}  ·  {rec['results'].get('summary', '')}{verdict}")
+            lines.append(f"{_run_name(rec)}  {ST.TITLES[rec['meas']]}  {rec['created'].replace('T', ' ')}  ·  {rec['results'].get('summary', '')}{verdict}"
+                         + ("".join("  ⚠ " + f["text"] for f in rec["flags"][:2]) if rec.get("flags") else ""))
         lines.append(None)
     if sec["grades"] and job["grades"]:
         gs = job["grades"]

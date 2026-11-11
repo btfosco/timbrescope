@@ -966,6 +966,34 @@ def test_a_picture_s_stamp_names_the_project(ctl, monkeypatch):
     assert seen["stamp"].endswith(f"· {rid} · Test")
 
 
+def test_suspect_runs_are_flagged_and_listed(ctl):
+    from app import engine as E
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192, "level": 0.0, "range": 6}})
+    clean = finish(ctl, ctl.run("thd"))["runIds"][0]
+    assert "flags" not in ctl.run_record(clean) and "flags" not in ctl.state()["runs"][-1] and ctl.runs(suspect=True) == []
+    ctl.patch_settings({"thd": {"range": 0}})                        # 0 dBV on the 0 dBV range: nothing to spare
+    tight = finish(ctl, ctl.run("thd"))["runIds"][0]
+    flags = ctl.run_record(tight)["flags"]
+    assert [f["code"] for f in flags] == ["near-clip", "near-clip"] and flags[0]["level"] == "warn" and "0 dBV range" in flags[0]["text"]
+    assert ctl.state()["runs"][-1]["flags"] == flags and [r["id"] for r in ctl.runs(suspect=True)] == [tight]
+    # the rules, on results made up for the purpose
+    base = {"tone": {"channels": "LR"}, "inputRange": 6, "overloaded": False, "checks": [],
+            "channels": {"L": {"fundamental": 0.0, "peakV": 1.414}, "R": {"fundamental": 0.0, "peakV": 1.414}}}
+    assert E.run_flags("thd", base) == []
+    quiet = dict(base, channels={"L": {"fundamental": 0.0, "peakV": 1.414}, "R": {"fundamental": -120.0, "peakV": 1e-6}})
+    assert [f["code"] for f in E.run_flags("thd", quiet)] == ["no-signal"] and "IN R" in E.run_flags("thd", quiet)[0]["text"]
+    apart = dict(base, channels={"L": {"fundamental": 0.0, "peakV": 1.414}, "R": {"fundamental": -2.5, "peakV": 1.06}})
+    assert [f["code"] for f in E.run_flags("thd", apart)] == ["imbalance"] and "2.5 dB" in E.run_flags("thd", apart)[0]["text"]
+    assert E.run_flags("thd", dict(base, tone={"channels": "L"}, channels=quiet["channels"])) == []        # the right isn't playing
+    clipped = dict(base, overloaded=True, checks=[{"level": "bad", "text": "The input clipped: choose a higher input range."}])
+    assert [(f["level"], f["code"]) for f in E.run_flags("thd", clipped)] == [("bad", "clipped")]
+    swept = {"checks": [{"level": "ok", "text": "fine"}, {"level": "warn", "text": "3 step(s) never settled."},
+                        {"level": "warn", "text": "The sweep stopped early: cancelled."}]}
+    assert [f["code"] for f in E.run_flags("tvf", swept)] == ["unsettled", "stopped"]
+    assert [f["code"] for f in E.run_flags("fr", {"checks": [{"level": "warn", "text": "A device is named, but this reads like a bare loopback (gain +0.000 dB): is the device in the loop?"}]})] == ["loopback"]
+
+
 def test_a_run_s_recording_as_a_wav_file(ctl):
     import struct
     from pathlib import Path

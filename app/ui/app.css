@@ -123,6 +123,8 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px 11px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .tile.fail { border-color: var(--danger); }
 .sim-col { color: var(--ov3); }
+.fv.suspect { background: var(--warn-weak, rgba(240, 180, 60, 0.16)); color: var(--warn); cursor: help; }
+.fv.suspect.bad { background: var(--danger-weak); color: var(--danger); }
 .tile.off { opacity: 0.5; border-style: dashed; }
 .tile-eye { border: 1px solid var(--line-strong); background: none; color: var(--text-2); border-radius: 8px; font: inherit; font-size: 10.5px; padding: 1px 7px; cursor: pointer; white-space: nowrap; }
 .tile-eye.on { background: var(--accent-weak); color: var(--accent); border-color: transparent; }

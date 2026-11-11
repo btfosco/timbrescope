@@ -698,6 +698,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   and in the runs list; nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
   source holds: `{path, from, runs: [{id, meas, created, summary, name, note, verdict, device}]}`. Everything is read
   and checked before anything is written; only files named `runs/rNNNN.json|npz` are read from a source.
+- Suspect runs: a run's record and its entry in the runs list carry `flags: [{level: "bad"|"warn", code, text}]` when
+  something says its numbers may not be the device's (absent otherwise): every `bad` or `warn` check of its analysis
+  (`clipped`, `unsettled`, `stopped`, `loopback`, `check`), and for a tone `no-signal` (a played channel under
+  −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
+  limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the
   run's rate, 1.0 for 1 V at the analyzer's input (`?normalise=1`: 1.0 for the recording's peak), the blocks or steps
   of a run one after another. `?part=`: `main` (the default), or another pair the run kept (a `thd` run's `n` noise
