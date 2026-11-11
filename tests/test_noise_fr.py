@@ -75,7 +75,9 @@ def test_a_loopback_by_noise_with_hum_in_it(qa_loop):
         assert np.all(np.abs(np.array(g["gain"])[band]) < 20 * np.log10(1 + 4 * eps) + 0.01)
         assert (coh[band] > 0.99).sum() > 0.9 * band.sum()
         assert coh[(f > 200) & (f < 20000)].min() > 0.99
-        assert coh[(f > 55) & (f < 65)].min() < 0.8                        # the hum is not the noise's doing
+        # the hum is not the noise's doing (how far it pulls the coherence down varies with the noise drawn: 0.6 to
+        # 0.85 here, against 0.99 and more everywhere else)
+        assert coh[(f > 55) & (f < 65)].min() < 0.95
         assert 55 < ch["cohMinAt"] < 65
     assert "ir" not in r["graph"] and "harm" not in r["graph"]             # those need the log sweep
     rows = readings_rows("fr", r)
