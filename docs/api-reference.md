@@ -234,7 +234,10 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
-| `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31" | `"ISO3"` |  | run | always |
+| `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | always |
+| `perOct` | Points per octave | 1 … 96 | `24.0` |  | run | pts == "PPO" |
+| `count` | Points | 2 … 400 | `50.0` |  | run | pts == "N" |
+| `list` | Frequencies | text, up to 500 characters | `"20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k"` |  | run | pts == "Custom" |
 | `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | pts not in ("ISO", "ISO3") |
 | `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |

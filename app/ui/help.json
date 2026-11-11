@@ -396,7 +396,9 @@
   "points": {
    "title": "Points",
    "paras": [
-    "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies (20, 31.5, 50, 80, 125 Hz and on, every 2/3 octave). More points, more detail and more time."
+    "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies (20, 31.5, 50, 80, 125 Hz and on, every 2/3 octave). More points, more detail and more time.",
+    "Any number per octave and Any number of points take your own figure: 24 per octave for a fine curve, 200 points across a narrow span to follow a resonance.",
+    "Your own list plays exactly the frequencies you type, in the order typed, From and To aside: 20, 50, 100, 1k, 10k, 20k. Separate them with commas or spaces; k means thousands. Use it for a specification’s test frequencies, or to put points where a device does something."
    ]
   },
   "spacing": {

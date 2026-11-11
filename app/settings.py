@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -79,8 +80,34 @@ def N(kind, default, label, lo=None, hi=None, unit="", topic="", relevant=None):
     return Field(kind, "number", default, label, topic, lo=lo, hi=hi, unit=unit, relevant=relevant)
 
 
-def T(default, label, topic=""):
-    return Field("label", "text", default, label, topic)
+def T(default, label, topic="", kind="label", relevant=None):
+    return Field(kind, "text", default, label, topic, relevant=relevant)
+
+
+MAX_LIST = 400
+
+
+def parse_list(text: str, lo: Optional[float] = None, hi: Optional[float] = None, unit: str = "") -> List[float]:
+    """Numbers typed as a list: "20, 50, 100, 1k, 2.5k" (commas, semicolons or spaces between them; k for thousands,
+    m for thousandths). Raises ValueError with what is wrong."""
+    out = []
+    for tok in re.split(r"[,;\s]+", str(text or "").strip()):
+        if not tok:
+            continue
+        m = re.fullmatch(r"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)([km]?)", tok.replace("−", "-"))
+        if not m:
+            raise ValueError(f"{tok!r} isn't a number")
+        v = float(m.group(1)) * {"k": 1e3, "m": 1e-3, "": 1.0}[m.group(2)]
+        if (lo is not None and v < lo) or (hi is not None and v > hi):
+            raise ValueError(f"{tok} is outside {lo:g} to {hi:g}{(' ' + unit) if unit else ''}")
+        out.append(v)
+    if len(out) > MAX_LIST:
+        raise ValueError(f"{len(out)} values: at most {MAX_LIST}")
+    return out
+
+
+# Text settings that hold a list of numbers: (lowest, highest, unit); checked when they are set.
+LISTS: Dict[Tuple[str, str], Tuple[Optional[float], Optional[float], str]] = {("tvf", "list"): (1.0, 96000.0, "Hz")}
 
 
 def B(kind, default, label, topic=""):
@@ -224,7 +251,11 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     "tvf": {
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
-        "pts": E("run", "ISO3", "Points", ("ISO3", "ISO", "1", "3", "6", "12", "10", "31"), "points"),
+        "pts": E("run", "ISO3", "Points", ("ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom"), "points"),
+        "perOct": N("run", 24.0, "Points per octave", 1.0, 96.0, "", "points", relevant=cond('pts == "PPO"', lambda g: g["pts"] == "PPO")),
+        "count": N("run", 50.0, "Points", 2.0, 400.0, "", "points", relevant=cond('pts == "N"', lambda g: g["pts"] == "N")),
+        "list": T("20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k", "Frequencies", "points", "run",
+                  cond('pts == "Custom"', lambda g: g["pts"] == "Custom")),
         "spacing": E("run", "Log", "Spacing", ("Log", "Linear"), "spacing", relevant=lambda g: g["pts"] not in ("ISO", "ISO3")),
         "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
         **drive_fields(),
@@ -388,8 +419,13 @@ def _coerce(group: str, key: str, f: Field, value):
             value = ""
         if not isinstance(value, str):
             raise SettingsError(group, key, "expected text")
-        if len(value) > 500:
-            raise SettingsError(group, key, "longer than 500 characters")
+        if len(value) > (4000 if (group, key) in LISTS else 500):
+            raise SettingsError(group, key, "too long")
+        if (group, key) in LISTS:
+            try:
+                parse_list(value, *LISTS[(group, key)])
+            except ValueError as e:
+                raise SettingsError(group, key, str(e)) from None
         return value
     if f.type == "bool":
         if isinstance(value, bool):

@@ -18,6 +18,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
 
+from . import settings as ST
 from .settings import CEILING_DBV, DRIVEN, WINDOW_KEYS, wiring
 
 COLS = 960                         # spectrum display columns, log-spaced from FMIN to fs/2
@@ -384,9 +385,16 @@ def step_points(g: dict, kind: str) -> List[float]:
     if pts in ("ISO3", "ISO"):
         iso = ISO3 if pts == "ISO3" else ISO3[::2]
         return [f for f in iso if lo * 0.999 <= f <= hi * 1.001]
-    per = {"1": 1, "3": 3, "6": 6, "12": 12}.get(pts)
+    if pts == "Custom":                          # your own list, as typed, From and To aside
+        try:
+            return ST.parse_list(g.get("list", ""), 1.0, 96000.0, "Hz")
+        except ValueError as e:
+            raise MeasureError(f"The list of frequencies: {e}.") from None
+    per = float(g["perOct"]) if pts == "PPO" else {"1": 1, "3": 3, "6": 6, "12": 12}.get(pts)
     linear = kind == "tvf" and g.get("spacing") == "Linear"
-    n = max(2, int(round(math.log2(hi / lo) * per)) + 1) if per else int(pts)
+    n = max(2, int(round(math.log2(hi / lo) * per)) + 1) if per else int(g["count"]) if pts == "N" else int(pts)
+    if n > MAX_STEPS:
+        raise MeasureError(f"{n} points: at most {MAX_STEPS}. Fewer per octave, or a narrower span.")
     if linear:
         return list(np.linspace(lo, hi, n))
     return list(np.geomspace(lo, hi, n))
@@ -1579,9 +1587,11 @@ def step_block(raw: Raw, c: str, i: int) -> np.ndarray:
 def acquire_tvf(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["tvf"], wiring(s["path"])
-    pts, ns = sweep_sizes(step_points(g, "tvf"), qa.sample_rate, int(g["fft"]), g.get("fftMode") == "Adaptive")
+    top = qa.sample_rate * 0.45
+    pts, ns = sweep_sizes([f for f in step_points(g, "tvf") if f <= top], qa.sample_rate, int(g["fft"]), g.get("fftMode") == "Adaptive")
     if not pts:
-        raise MeasureError("no frequencies between From and To")
+        raise MeasureError("no frequencies between From and To" if g["pts"] != "Custom" else
+                           f"the list holds no frequency up to {top / 1000:g} kHz, the top at this sample rate")
     rng = g["range"]
     drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"])
     res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"], averages=int(g.get("avg") or 1), ns=ns,

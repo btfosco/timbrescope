@@ -362,7 +362,9 @@ each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and
 ±180° crossing and its gain margin in dB, `null` when the sweep doesn't reach them; `endDb` the loop gain at the sweep's
 end); `graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the band outward. Band frequencies are the mean of the FFT bins each band averages.
 
-**Stepped sweeps (`tvf`, `tvl`)**: `avg` (1 to 16) records that many blocks per step and averages their spectra's
+**Stepped sweeps (`tvf`, `tvl`)**: `tvf.pts` is `ISO3`, `ISO`, `1`, `3`, `6`, `12` (per octave), `10`, `31` (points),
+`PPO` (`tvf.perOct` per octave, 1 to 96), `N` (`tvf.count` points, 2 to 400) or `Custom` (`tvf.list`, text: the
+frequencies as typed, `"20, 50, 100, 1k, 10k"`, played in that order; `start` and `stop` don't apply). `avg` (1 to 16) records that many blocks per step and averages their spectra's
 power; `tvf.fftMode` `Adaptive` doubles the FFT size for the low steps until the tone sits on bin 32 or higher (256k at
 most). `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, overloaded, target, fft,
 averages, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], h6p

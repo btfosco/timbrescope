@@ -589,3 +589,24 @@ def test_sweep_averages_and_adaptive_fft(qa, monkeypatch):
         assert raw.arrays["L"].shape[1] == 8192 * avg
         return float(np.std(v))
     assert scatter(8) < scatter(1) * 0.7
+
+
+def test_sweep_points_any_number_and_your_own_list(qa, monkeypatch):
+    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+    assert ST.parse_list("20, 50  100;1k 2.5k, 100m") == [20, 50, 100, 1000, 2500, 0.1]
+    for bad in ("20, abc", "1k2", "20,, x"):
+        with pytest.raises(ValueError):
+            ST.parse_list(bad)
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(ST.defaults(), {"tvf": {"list": "20, fifty"}})
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(ST.defaults(), {"tvf": {"list": "0.5, 100"}})          # under 1 Hz
+    g = dict(ST.defaults()["tvf"], start=100.0, stop=1600.0)
+    assert len(E.step_points(dict(g, pts="PPO", perOct=24.0), "tvf")) == 97
+    assert len(E.step_points(dict(g, pts="N", count=7.0), "tvf")) == 7
+    assert E.step_points(dict(g, pts="Custom", list="1k, 100, 30000"), "tvf") == [1000.0, 100.0, 30000.0]
+    with pytest.raises(E.MeasureError):
+        E.step_points(dict(g, pts="PPO", perOct=96.0, start=20.0, stop=20000.0), "tvf")       # 958 points
+    s = cfg(tvf={"pts": "Custom", "list": "1k, 100, 30000, 5k", "fft": 8192, "level": -10.0, "settle": None, "floor": "Off"})
+    raw, r = run(qa, "tvf", s)
+    assert [round(st["set"]) for st in r["steps"]] == [1000, 100, 5000]            # as typed; 30 kHz is above 0.45 x 48 kHz

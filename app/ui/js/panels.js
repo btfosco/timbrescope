@@ -6,6 +6,17 @@
   const ISO3 = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000];
 
   // The set points a stepped sweep will play (the same rule as app/engine.py step_points).
+  // A typed list of numbers ("20, 50, 1k"): the numbers, or null when something in it isn't one.
+  QA.parseList = (text) => {
+    const out = [];
+    for (const tok of String(text || '').trim().split(/[,;\s]+/)) {
+      if (!tok) continue;
+      const x = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)([km]?)$/.exec(tok.replace('−', '-'));
+      if (!x) return null;
+      out.push(parseFloat(x[1]) * (x[2] === 'k' ? 1e3 : x[2] === 'm' ? 1e-3 : 1));
+    }
+    return out;
+  };
   QA.stepPoints = (g, kind, meas) => {
     if (kind === 'tvl') {
       let a = g.from, b = g.to;
@@ -30,9 +41,11 @@
       const iso = pts === 'ISO3' ? ISO3 : ISO3.filter((f, i) => i % 2 === 0);
       return iso.filter((f) => f >= lo * 0.999 && f <= hi * 1.001);
     }
-    const per = { '1': 1, '3': 3, '6': 6, '12': 12 }[pts];
+    if (pts === 'Custom') { const l = QA.parseList(g.list); return l ? l.filter((f) => f >= 1 && f <= QA.rate() * 0.45) : []; }
+    const per = pts === 'PPO' ? +g.perOct : { '1': 1, '3': 3, '6': 6, '12': 12 }[pts];
     const lin = kind === 'tvf' && g.spacing === 'Linear';
-    const n = per ? Math.max(2, Math.round(Math.log2(hi / lo) * per) + 1) : parseInt(pts, 10);
+    const n = per ? Math.max(2, Math.round(Math.log2(hi / lo) * per) + 1) : pts === 'N' ? Math.round(+g.count) : parseInt(pts, 10);
+    if (!(n >= 2) || n > 400) return [];
     const out = [];
     for (let i = 0; i < n; i++) out.push(lin ? lo + (hi - lo) * i / (n - 1) : lo * Math.pow(hi / lo, i / (n - 1)));
     return out;
@@ -501,13 +514,18 @@
     const dr = QA.drive(kind);
     const top = dr ? NaN : n ? Math.max.apply(null, tvf ? [F.level] : plan) : NaN;
     const sig = dr ? dr.targetDbv : top;
-    const time = '≈ ' + QA.secs(QA.stepTime(n, F.fft, F.dwell, F.settle));
-    const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }, { v: '10', label: '10 points' }, { v: '31', label: '31 points' }];
+    const time = '≈ ' + QA.secs(QA.sweepTime(kind, F, plan));
+    const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }, { v: '10', label: '10 points' }, { v: '31', label: '31 points' },
+      { v: 'PPO', label: 'Any number per octave…' }, { v: 'N', label: 'Any number of points…' }, { v: 'Custom', label: 'Your own list…' }];
+    const ownPts = tvf && F.pts === 'Custom';
     const lh = c.levelHint(top);
-    const sweepRows = tvf ? [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range'),
-      R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + ' …' : 'Check From and To.', n ? '' : 'bad'),
-      R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.'),
-      ...c.driveRows('tvf')].concat(dr ? [] : [R.inp('tvf', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
+    const sweepRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range')]).concat([
+      R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 points at most.' : '.'), n ? '' : 'bad')],
+      F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
+      F.pts === 'N' ? [R.inp('tvf', 'count', 'Points', '', 'points', 'From 2 to 400.')] : [],
+      ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
+      R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')], [
+      ...c.driveRows('tvf')]).concat(dr ? [] : [R.inp('tvf', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], top > 0, (v) => m(v, 1))])
       : [R.inp('tvl', 'freq', 'Frequency', 'Hz', 'st_freq', 'Every step at ' + QA.hzShort(F.freq) + '.'), ...c.driveRows('tvl')].concat(dr ? [] : [
         R.inp('tvl', 'from', 'From, at the device', 'dBV', 'gen_level', '', '', false, (v) => m(v, 1)),
         R.inp('tvl', 'to', 'To, at the device', 'dBV', 'gen_level', top > 0 ? 'Above the 0 dBV ceiling: the app won’t play it.' : isFinite(top) ? 'Up to ' + vt(top) + ' RMS at the device.' : '', top > 0 ? 'bad' : '', top > 0, (v) => m(v, 1))], [
