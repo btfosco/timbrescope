@@ -382,9 +382,26 @@ class Handler(BaseHTTPRequestHandler):
     def post_run_open(self, rid):
         self._json(200, self.ctl.open_run(rid))
 
-    @route("DELETE", r"/api/v1/runs/(r[0-9]+)", "Delete a run and its recordings.")
+    @route("DELETE", r"/api/v1/runs/(r[0-9]+)", "Move a run and its recordings to the project's trash (it can be restored).")
     def delete_run(self, rid):
         self._json(200, self.ctl.delete_run(rid))
+
+    @route("PUT", r"/api/v1/runs/(r[0-9]+)/note", "A run's note: {note} (free text; empty removes it).")
+    def put_run_note(self, rid):
+        self._json(200, self.ctl.set_note(rid, self._body().get("note")))
+
+    @route("GET", r"/api/v1/trash", "The project's trash: runs deleted, newest last.")
+    def get_trash(self):
+        with self.ctl.lock:
+            self._json(200, {"runs": list(self.ctl.session.trash) if self.ctl.session else []})
+
+    @route("POST", r"/api/v1/trash/(r[0-9]+)/restore", "Bring a run back from the trash.")
+    def post_trash_restore(self, rid):
+        self._json(200, self.ctl.restore_run(rid))
+
+    @route("DELETE", r"/api/v1/trash", "Empty the trash: its runs are deleted for good.")
+    def delete_trash(self):
+        self._json(200, self.ctl.empty_trash())
 
     @route("PUT", r"/api/v1/overlays/(thd|fr|noise|tvf|tvl|xtalk|zout|wave|imd|imp)", "Overlay earlier runs on a graph: {runIds: [...]} (at most 4).")
     def put_overlays(self, m):

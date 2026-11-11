@@ -279,12 +279,27 @@
     await call(() => QA.put('/api/v1/overlays/' + page, { runIds: (QA.S.server.overlays[page] || []).filter((x) => x !== t.dataset.id) }));
   });
   let delTimer = null;
-  QA.on('film-delete', async (t) => {
+  QA.on('film-delete', async (t) => {                          // into the trash, with Undo: no need to ask first
     const id = t.dataset.id;
-    if (QA.S.ui.del !== id) { QA.S.ui.del = id; QA.render(); clearTimeout(delTimer); delTimer = setTimeout(() => { QA.S.ui.del = null; QA.render(); }, 4000); return; }
-    QA.S.ui.del = null;
     const r = await call(() => QA.del('/api/v1/runs/' + id));
-    if (r) QA.toast('Deleted ' + id + '.');
+    if (r) QA.toast(id + ' moved to the trash.', 8000, [{ label: 'Undo', fn: () => call(() => QA.post('/api/v1/trash/' + id + '/restore', {})) }]);
+  });
+  QA.on('trash-toggle', () => { QA.S.ui.trashOpen = !QA.S.ui.trashOpen; QA.S.ui.emptyAsk = false; QA.render(); });
+  QA.on('trash-restore', (t) => call(() => QA.post('/api/v1/trash/' + t.dataset.id + '/restore', {})));
+  QA.on('trash-empty', async () => {
+    if (!QA.S.ui.emptyAsk) { QA.S.ui.emptyAsk = true; QA.render(); clearTimeout(delTimer); delTimer = setTimeout(() => { QA.S.ui.emptyAsk = false; QA.render(); }, 5000); return; }
+    QA.S.ui.emptyAsk = false;
+    const r = await call(() => QA.del('/api/v1/trash'));
+    if (r) { QA.S.ui.trashOpen = false; QA.toast(r.deleted + ' run' + (r.deleted === 1 ? '' : 's') + ' deleted for good.'); }
+  });
+  // A run's note, written on its card
+  QA.on('note-edit', (t) => { const r = (QA.S.server.runs || []).find((x) => x.id === t.dataset.id); QA.S.ui.noteEdit = { id: t.dataset.id, text: (r && r.note) || '' }; QA.render(); setTimeout(() => { const el = $('noteInput'); if (el) el.focus(); }, 0); });
+  QA.on('note-cancel', () => { QA.S.ui.noteEdit = null; QA.render(); });
+  QA.on('note-save', async (t) => {
+    const el = $('noteInput'), text = el ? el.value : '';
+    QA.S.ui.noteEdit = null;
+    await call(() => QA.api('PUT', '/api/v1/runs/' + t.dataset.id + '/note', { note: text }));
+    QA.render();
   });
   QA.on('film-all', () => { QA.S.ui.filmAll = !QA.S.ui.filmAll; QA.render(); });
   QA.on('marker', (t) => { QA.S.ui.mk = QA.S.ui.mk === t.dataset.id ? null : t.dataset.id; QA.render(); });

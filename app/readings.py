@@ -198,7 +198,7 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
         w.writerow(["run", rec["id"], ST.TITLES[m], rec["created"]])
         a = rec.get("analyzer") or {}
         g = (rec.get("settings") or {}).get(m) or {}
-        for key, value in (("created (UTC)", rec.get("createdUtc")),
+        for key, value in (("created (UTC)", rec.get("createdUtc")), ("note", rec.get("note")),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),
                            ("FFT size", g.get("fft") or g.get("len")), ("window", g.get("win")),

@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 59 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 63 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -45,7 +45,11 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/runs/{runId}/steps/([0-9]+)` | A stepped sweep's step (from 0): its spectrum and triggered waveform. |
 | GET | `/api/v1/runs/{runId}/results` | One run analysed with the current analysis settings (as an overlay shows it). |
 | POST | `/api/v1/runs/{runId}/open` | Put a run on show (its page opens in the window). |
-| DELETE | `/api/v1/runs/{runId}` | Delete a run and its recordings. |
+| DELETE | `/api/v1/runs/{runId}` | Move a run and its recordings to the project's trash (it can be restored). |
+| PUT | `/api/v1/runs/{runId}/note` | A run's note: {note} (free text; empty removes it). |
+| GET | `/api/v1/trash` | The project's trash: runs deleted, newest last. |
+| POST | `/api/v1/trash/{runId}/restore` | Bring a run back from the trash. |
+| DELETE | `/api/v1/trash` | Empty the trash: its runs are deleted for good. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` | What the window shows: {page, mode}. |
 | PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/wave/imd/imp/project/analyzer/signal, mode?: bench/sequence}. |

@@ -1185,6 +1185,7 @@ class Controller:
                 sess.delete_run(rid)
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
+            self._log("run", f"{rid} ({ST.TITLES[rec['meas']]}) moved to the trash", run=rid)
             m = rec["meas"]
             if self.current[m] == rid:
                 left = [r["id"] for r in self.session.runs if r["meas"] == m]
@@ -1193,7 +1194,42 @@ class Controller:
             for k in self.overlays:
                 self.overlays[k] = [x for x in self.overlays[k] if x != rid]
             self._bump()
-            return {"deleted": rid}
+            return {"deleted": rid, "trash": True}
+
+    def restore_run(self, rid: str) -> dict:
+        with self.lock:
+            sess = self._need_project("restore a run")
+            try:
+                info = sess.restore_run(rid)
+            except KeyError:
+                raise ApiError(404, "not_in_trash", f"{rid} isn't in the trash.")
+            if not self.current[info["meas"]]:
+                self.current[info["meas"]] = rid
+                self._results[info["meas"]] = None
+            self._log("run", f"{rid} ({ST.TITLES[info['meas']]}) restored from the trash", run=rid)
+            self._bump()
+            return info
+
+    def empty_trash(self) -> dict:
+        with self.lock:
+            sess = self._need_project("empty the trash")
+            n = sess.empty_trash()
+            if n:
+                self._log("run", f"The trash emptied: {n} run{'' if n == 1 else 's'} deleted for good")
+            self._bump()
+            return {"deleted": n}
+
+    def set_note(self, rid: str, note) -> dict:
+        """A run's note: free text, 2000 characters at most; empty removes it."""
+        text = str(note or "").strip()[:2000]
+        with self.lock:
+            self._need_project("write a note")
+            try:
+                self.session.update_run(rid, note=text)
+            except KeyError:
+                raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
+            self._bump()
+            return {"id": rid, "note": text}
 
     def set_overlays(self, m: str, run_ids: List[str]) -> dict:
         with self.lock:
@@ -1360,6 +1396,8 @@ class Controller:
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "alerts": copy.deepcopy(self.alerts),
+                    "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]
+                    if self.session else [],
                     "error": self.error}
 
     def shutdown(self) -> None:

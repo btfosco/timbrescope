@@ -51,7 +51,8 @@
   "film": {
    "title": "The film strip",
    "paras": [
-    "Every run is kept with its time, wiring and project. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one tube against another."
+    "Every run is kept with its time, wiring and project. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one tube against another.",
+    "✎ writes a note on a run, on its card: what you changed before it, what you heard, why it matters. Notes go into the report and the run’s CSV. ✕ moves a run to the trash, with Undo for a few seconds; Trash, above the strip, lists what you deleted, and Restore puts one back where it was, notes and all. Only Empty the trash deletes them for good, and it asks twice."
    ]
   },
   "limits": {

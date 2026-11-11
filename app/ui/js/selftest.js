@@ -494,12 +494,32 @@
       return done.length + ' views';
     });
     await projectRoundTrip();
-    await step('delete a run', async () => {
+    await step('a note on a run, delete it, Undo, delete, restore from the trash, empty it', async () => {
       const n = QA.S.server.session.runs;
-      await click('[data-act="film-delete"]');
-      await click('[data-act="film-delete"]');
-      await until('one run fewer', () => QA.S.server.session.runs === n - 1);
-      return (n - 1) + ' runs left';
+      const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';
+      await nav(page);                                         // the film strip shows on measurement pages only
+      const id = (await until('a card', () => $('#film:not(.hidden) [data-act="note-edit"]'))).dataset.id;
+      await click('[data-act="note-edit"][data-id="' + id + '"]');
+      const ta = await until('the note box', () => $('#noteInput'));
+      ta.value = 'self-test: a note';
+      await click('[data-act="note-save"]');
+      await until('the note on its card', () => (QA.S.server.runs.find((r) => r.id === id) || {}).note === 'self-test: a note' && $('.fnote'));
+      await click('[data-act="film-delete"][data-id="' + id + '"]');
+      await until('one run fewer', () => QA.S.server.session.runs === n - 1 && (QA.S.server.trash || []).some((r) => r.id === id));
+      await click('[data-act="toast-act"]');                    // Undo
+      await until('back', () => QA.S.server.session.runs === n && !(QA.S.server.trash || []).some((r) => r.id === id));
+      await click('[data-act="film-delete"][data-id="' + id + '"]');
+      await until('in the trash again', () => (QA.S.server.trash || []).some((r) => r.id === id));
+      await click('[data-act="trash-toggle"]');
+      await click('[data-act="trash-restore"][data-id="' + id + '"]');
+      await until('restored, its note kept', () => (QA.S.server.runs.find((r) => r.id === id) || {}).note === 'self-test: a note');
+      await click('[data-act="film-delete"][data-id="' + id + '"]');
+      await until('in the trash', () => (QA.S.server.trash || []).length >= 1);
+      if (!QA.S.ui.trashOpen) await click('[data-act="trash-toggle"]');
+      await click('[data-act="trash-empty"]');
+      await click('[data-act="trash-empty"]');
+      await until('the trash empty', () => !(QA.S.server.trash || []).length);
+      return (n - 1) + ' runs left; the note, Undo, restore and emptying all work';
     });
   }
 

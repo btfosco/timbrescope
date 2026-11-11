@@ -373,3 +373,33 @@ def test_the_report_builder_picks_runs_and_sections(ctl):
         with pytest.raises(ApiError):
             make_report(ctl, **dict({"fmt": "pdf"}, **kw))
 
+
+def test_notes_and_the_trash(ctl, tmp_path):
+    confirm(ctl)
+    a = finish(ctl, ctl.run("thd"))["runIds"][0]
+    b = finish(ctl, ctl.run("thd"))["runIds"][0]
+    assert ctl.set_note(a, "  swapped V2 for a Mullard  ")["note"] == "swapped V2 for a Mullard"
+    assert next(r for r in ctl.runs() if r["id"] == a)["note"] == "swapped V2 for a Mullard"
+    assert ctl.run_record(a)["note"] == "swapped V2 for a Mullard"
+    path = ctl.session.path
+    ctl.delete_run(a)                                                   # to the trash: files moved, not gone
+    assert not (path / "runs" / f"{a}.npz").exists() and (path / "trash" / f"{a}.npz").exists()
+    assert [r["id"] for r in ctl.runs()] == [b] and [r["id"] for r in ctl.state()["trash"]] == [a]
+    with pytest.raises(ApiError):
+        ctl.run_record(a)
+    info = ctl.restore_run(a)
+    assert [r["id"] for r in ctl.runs()] == [a, b] and info["note"] == "swapped V2 for a Mullard"   # in order, note kept
+    assert ctl.state()["trash"] == [] and ctl.run_results(a)["results"]["meas"] == "thd"            # analysable again
+    ctl.delete_run(b)
+    ctl.delete_run(a)
+    assert ctl.current["thd"] is None
+    ctl.restore_run(b)
+    assert ctl.current["thd"] == b                                      # nothing was on show: the restored run is
+    assert ctl.empty_trash() == {"deleted": 1}
+    assert not (path / "trash" / f"{a}.json").exists() and ctl.state()["trash"] == []
+    with pytest.raises(ApiError):
+        ctl.restore_run(a)
+    assert ctl.set_note(b, "")["note"] == ""
+    with pytest.raises(ApiError):
+        ctl.set_note("r9999", "x")
+

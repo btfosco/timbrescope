@@ -174,17 +174,55 @@ class Session:
         self._trim()
         return raw
 
-    def delete_run(self, rid: str) -> None:
-        before = len(self.data["runs"])
-        self.data["runs"] = [r for r in self.data["runs"] if r["id"] != rid]
-        if len(self.data["runs"]) == before:
+    def delete_run(self, rid: str) -> dict:
+        """Into the trash: the run's files move to trash/, its line in the index to the trash's, ready to come back."""
+        info = next((r for r in self.data["runs"] if r["id"] == rid), None)
+        if info is None:
             raise KeyError(rid)
+        self.data["runs"] = [r for r in self.data["runs"] if r["id"] != rid]
+        trash = self.path / "trash"
+        trash.mkdir(exist_ok=True)
         for ext in ("json", "npz"):
             p = self.path / "runs" / f"{rid}.{ext}"
             if p.exists():
-                p.unlink()
+                p.replace(trash / p.name)
         self._raw_cache.pop(rid, None)
+        entry = dict(info, deletedAt=_now())
+        self.data.setdefault("trash", []).append(entry)
         self.save()
+        return entry
+
+    @property
+    def trash(self) -> List[dict]:
+        return self.data.get("trash", [])
+
+    def restore_run(self, rid: str) -> dict:
+        """Out of the trash, back where it was among the runs (in order of its number)."""
+        entry = next((r for r in self.trash if r["id"] == rid), None)
+        if entry is None:
+            raise KeyError(rid)
+        for ext in ("json", "npz"):
+            p = self.path / "trash" / f"{rid}.{ext}"
+            if p.exists():
+                p.replace(self.path / "runs" / p.name)
+        self.data["trash"] = [r for r in self.trash if r["id"] != rid]
+        info = {k: v for k, v in entry.items() if k != "deletedAt"}
+        self.data["runs"].append(info)
+        self.data["runs"].sort(key=lambda r: int(r["id"][1:]))
+        self.save()
+        return info
+
+    def empty_trash(self) -> int:
+        """Delete what's in the trash for good."""
+        n = len(self.trash)
+        for entry in self.trash:
+            for ext in ("json", "npz"):
+                p = self.path / "trash" / f"{entry['id']}.{ext}"
+                if p.exists():
+                    p.unlink()
+        self.data["trash"] = []
+        self.save()
+        return n
 
     def reports_dir(self) -> Path:
         d = self.path / "reports"
@@ -270,7 +308,7 @@ class Store:
                     old.unlink()
         else:
             (dest / "runs").mkdir(parents=True)
-            data.update(runs=[], runCount=0, log=[], logCount=0)
+            data.update(runs=[], runCount=0, log=[], logCount=0, trash=[])   # a template starts with an empty trash too
         new = Session(dest, data)
         new.log("project", f"Saved as a copy of {sess.name} ({sess.path})" + ("" if include_runs else ", without its runs"))
         self.remember(new)

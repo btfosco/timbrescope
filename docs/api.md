@@ -455,7 +455,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is
   connected later).
 - `GET /api/v1/runs/{id}/results`: the same run analysed with the current analysis settings (what an overlay draws).
-- `POST /api/v1/runs/{id}/open`: put it on show (its page opens in the window). `DELETE /api/v1/runs/{id}`.
+- `POST /api/v1/runs/{id}/open`: put it on show (its page opens in the window). `DELETE /api/v1/runs/{id}` moves it
+  and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
+  puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
+- `PUT /api/v1/runs/{id}/note` `{note}`: a run's note (free text, 2000 characters; empty removes it), in its record,
+  the runs list, the report and its CSV.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
 - `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib), `?view=` (thd:
   `spectrum`, `waveform`, `residual`; noise: `spectrum`, `waveform`, `spectrogram`; fr: `gain`, `phase`, `gd`, `pd`,

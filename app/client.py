@@ -148,6 +148,18 @@ class Client:
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
+    def set_note(self, run_id: str, note: str):
+        return self.request("PUT", f"/api/v1/runs/{run_id}/note", {"note": note})
+
+    def trash(self):
+        return self.request("GET", "/api/v1/trash")
+
+    def restore_run(self, run_id: str):
+        return self.request("POST", f"/api/v1/trash/{run_id}/restore", {})
+
+    def empty_trash(self):
+        return self.request("DELETE", "/api/v1/trash")
+
     def set_annotations(self, run_id: str, annotations: list):
         return self.request("PUT", f"/api/v1/runs/{run_id}/annotations", {"annotations": annotations})
 
