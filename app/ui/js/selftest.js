@@ -849,6 +849,21 @@
       await until('the ceiling back at 0 dBV', () => QA.ceiling() === 0);
       return 'searched to ' + top.toFixed(1) + ' dBV under a +6 dBV ceiling';
     });
+    await step('the tone kept between runs: the output light stops it, and so does its setting', async () => {
+      const was = QA.settings().analyzer.idle;
+      await QA.set('analyzer', 'idle', 'Keep playing');
+      await nav('thd');
+      await runOnce('thd', 60000);
+      const pill = await until('the output light on, as a button', () => $('button.pill.on[data-act="outputs-off"]'), 15000);
+      pill.click();
+      await until('the outputs off', () => !QA.S.server.analyzer.outputOn && !$('button.pill.on'), 15000);
+      await runOnce('thd', 60000);
+      await until('playing again after the next run', () => QA.S.server.analyzer.outputOn, 15000);
+      await QA.set('analyzer', 'idle', 'Off');
+      await until('off with the setting', () => !QA.S.server.analyzer.outputOn, 15000);
+      if (was !== 'Off') await QA.set('analyzer', 'idle', was);
+      return 'stopped by the light, and by the setting';
+    });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');
       const n0 = $$('#tiles .tile').length;

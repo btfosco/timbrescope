@@ -25,7 +25,8 @@
    "title": "Run and the output light",
    "paras": [
     "Run starts the ticked measurements, in order; with none ticked, the page on show. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
-    "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once."
+    "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once.",
+    "The output light is also the way to silence the analyzer at any moment: while anything plays (a run, live, the tone kept between runs) pressing it stops that and turns the outputs off."
    ]
   },
   "settings": {
@@ -530,7 +531,8 @@
   "idle": {
    "title": "Generator between runs",
    "paras": [
-    "Off: the outputs are silent whenever nothing is being measured; the safe choice. Keep playing: the last tone carries on between readings, for adjusting a device by ear or on a scope (QuantAsylum’s idle tone). The output pill stays red while it plays."
+    "Off: the outputs are silent whenever nothing is being measured; the safe choice. Keep playing: the last tone carries on between readings, for adjusting a device by ear or on a scope (QuantAsylum’s idle tone). The output pill stays red while it plays.",
+    "To silence it: the Outputs pill beside Run (it turns into a Stop when anything is playing), or set this back to Outputs off. Either stops the tone at once."
    ]
   },
   "settle": {

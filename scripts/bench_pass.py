@@ -382,6 +382,13 @@ def main() -> int:
         expect(bool(b) and b.get("inputRange") == 0 and abs(b["channels"]["L"]["level"] + 20.0) < 0.05, "lowered to -20 dBV it comes back down to 0 dBV after a moment")
         c.live_stop()
         c.set(thd={"level": -6.0, "range": 6})
+        # the tone kept between runs, and Outputs off (it had no way to be stopped short of withdrawing the hookup)
+        c.set(analyzer={"idle": "Keep playing"})
+        run("thd", "Level & distortion with the tone kept playing afterwards", quiet=True)
+        on = c.status().get("outputOn")
+        off = c.outputs_off()
+        expect(bool(on) and off.get("idle") and not c.status().get("outputOn") and not c.status()["armed"], f"the tone between runs plays ({on}) until Outputs off stops it: {off}")
+        c.set(analyzer={"idle": "Off"})
 
     # ------------------------------------------------------------------------------------------------ the raised ceiling
     if "raised" in want:

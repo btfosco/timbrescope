@@ -1167,3 +1167,25 @@ def test_live_with_the_range_on_auto_follows_the_signal(tmp_path):
     assert reading(24)["inputRange"] == 24
     ctl.live_stop()
     ctl.shutdown()
+
+
+def test_outputs_off_silences_whatever_plays(ctl):
+    confirm(ctl)
+    ctl.patch_settings({"analyzer": {"idle": "Keep playing"}, "thd": {"xtalk": "Off"}})
+    finish(ctl, ctl.run("thd"))
+    assert ctl.idle is not None and ctl.status()["outputOn"]             # the tone carries on between runs
+    out = ctl.outputs_off()
+    assert out["idle"] and not out["live"] and out["job"] is None
+    assert ctl.idle is None and not ctl.status()["outputOn"] and not ctl.status()["armed"]
+    assert any(e.get("kind") == "outputs" for e in ctl.log())
+    finish(ctl, ctl.run("thd"))
+    assert ctl.idle is not None
+    ctl.patch_settings({"analyzer": {"idle": "Off"}})                    # the setting itself, turned off: at once
+    assert ctl.idle is None and not ctl.status()["outputOn"]
+    ctl.live_start("thd")
+    assert ctl.outputs_off()["live"] and ctl.live is None
+    job = ctl.repeat("fr")                                               # and a job that is running
+    time.sleep(0.3)
+    assert ctl.outputs_off()["job"] == job["id"]
+    assert ctl.wait_job(job["id"], 60)["state"] in ("done", "cancelled") and not ctl.status()["armed"]
+    assert ctl.outputs_off() == {"job": None, "live": False, "idle": False, "outputOn": ctl.status()["outputOn"]}   # nothing to stop: no harm

@@ -336,6 +336,10 @@ class Handler(BaseHTTPRequestHandler):
     def post_diagnostics_bundle(self):
         self._json(200, self.ctl.diagnostics_bundle(self.app.request_trace))
 
+    @route("POST", r"/api/v1/outputs/off", "Silence the analyzer now: cancels a running job, stops live and the tone kept between runs.")
+    def post_outputs_off(self):
+        self._json(200, self.ctl.outputs_off())
+
     @route("POST", r"/api/v1/live/stop", "Stop live mode (the outputs go silent).")
     def post_live_stop(self):
         self._json(200, self.ctl.live_stop())

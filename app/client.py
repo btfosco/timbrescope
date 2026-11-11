@@ -154,6 +154,10 @@ class Client:
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
+    def outputs_off(self):
+        """Silence the analyzer now, whatever is playing: a running job is cancelled, live and the tone between runs stop."""
+        return self.request("POST", "/api/v1/outputs/off", {}, timeout=60)
+
     def import_ltspice(self, path=None, text=None, name=None, traces=None, f0=None, cycles=None):
         """A simulation from LTspice: an AC analysis or a transient, as a text export or the .raw file. traces: names to
         take from a .raw; f0, cycles: a transient's fundamental and how many of its last cycles to analyse."""

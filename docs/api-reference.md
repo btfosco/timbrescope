@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 97 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 98 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -35,6 +35,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | POST | `/api/v1/live/record` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
 | POST | `/api/v1/live/record/stop` | Stop the recording now (it keeps what it has). |
 | POST | `/api/v1/diagnostics/bundle` | One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping. |
+| POST | `/api/v1/outputs/off` | Silence the analyzer now: cancels a running job, stops live and the tone kept between runs. |
 | POST | `/api/v1/live/stop` | Stop live mode (the outputs go silent). |
 | GET | `/api/v1/live/latest` | The newest live result: ?after=SEQ (null when nothing newer). |
 | POST | `/api/v1/live/keep` | Keep the live view (its average) as a run. |
@@ -189,8 +190,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Generator"` |  | analysis | always |
 | `fundHz` | Fundamental at | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
 | `harm` | Harmonics counted | "H10", "H5", "Band" | `"H10"` |  | analysis | always |
-| `hFrom` | Harmonic group, from | 2 … 50 | `2` |  | analysis | always |
-| `hTo` | Harmonic group, to | 2 … 50 | `5` |  | analysis | always |
+| `hFrom` | Harmonic group, from | 2 … 20 | `2` |  | analysis | always |
+| `hTo` | Harmonic group, to | 2 … 20 | `5` |  | analysis | always |
 | `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
 | `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
 | `dbrRef` | 0 dBr is | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
@@ -559,8 +560,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Strongest peak"` |  | analysis | always |
 | `fundHz` | Fundamental at | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
 | `harm` | Harmonics counted | "H10", "H5", "Band" | `"H10"` |  | analysis | always |
-| `hFrom` | Harmonic group, from | 2 … 50 | `2` |  | analysis | always |
-| `hTo` | Harmonic group, to | 2 … 50 | `5` |  | analysis | always |
+| `hFrom` | Harmonic group, from | 2 … 20 | `2` |  | analysis | always |
+| `hTo` | Harmonic group, to | 2 … 20 | `5` |  | analysis | always |
 | `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
 | `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
 | `dbrRef` | 0 dBr is | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |

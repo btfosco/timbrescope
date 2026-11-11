@@ -659,6 +659,10 @@ continuously, and every block is analysed as a run would be, averaged over the l
   `SEQ`. Each result is a full `thd` or `noise` result plus `live {seq, index, averaged, of, segment}` and `verdict`.
 - `POST /api/v1/live/keep`: keep the current average as a run (film strip, on show).
 - `POST /api/v1/live/stop`.
+- `POST /api/v1/outputs/off`: silence the analyzer now, whatever is playing. A running job is cancelled, live stops, and
+  so does the tone kept between runs (`analyzer.idle` `Keep playing`), which nothing else stops short of withdrawing the
+  hookup; setting `analyzer.idle` back to `Off` stops that tone at once too. Returns `{job, live, idle, outputOn}`: what
+  it stopped. Safe to call when nothing plays.
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
 pauses the stream for a moment, an analysis setting is applied to the next result (or at once, under a new `seq`).

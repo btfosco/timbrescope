@@ -790,6 +790,8 @@ class Controller:
                     self._stop_live_and_idle()
                     self.error = "Live stopped: " + stop_reason
             self.settings = new
+            if self.idle is not None and a1.get("idle") != "Keep playing":
+                self._stop_live_and_idle()            # "Between runs: outputs off" means now, not after the next run
             if self.qa is not None and a0["settle"] != a1["settle"]:
                 self.qa.settle_s = float(a1["settle"])
             if self.qa is not None and a0.get("outRange") != a1.get("outRange"):
@@ -1401,6 +1403,22 @@ class Controller:
             self._log("live", f"Live: {ST.TITLES[meas]}")
             self._bump()
             return self.live.public()
+
+    def outputs_off(self) -> dict:
+        """Silence the analyzer, whatever is playing: a running job is cancelled, live stops, and so does the tone kept
+        between runs. Nothing else had a way to stop that last one short of withdrawing the hookup."""
+        with self.lock:
+            job = self.job if self.job is not None and self.job.state in ("running", "waiting") else None
+            if job is not None:
+                job.cancel.set()
+                job.resume.set()
+            was_live, was_idle = self.live is not None, self.idle is not None
+            self._stop_live_and_idle()
+            if was_live or was_idle or job is not None:
+                self._log("outputs", "Outputs off: " + ", ".join(x for x, on in (("the run cancelled", job is not None), ("live stopped", was_live),
+                                                                                ("the tone between runs stopped", was_idle)) if on))
+            self._bump()
+            return {"job": job.id if job is not None else None, "live": was_live, "idle": was_idle, "outputOn": self._output_on()}
 
     def live_stop(self) -> dict:
         with self.lock:

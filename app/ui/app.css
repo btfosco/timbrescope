@@ -34,6 +34,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .tool.on { background: var(--accent-weak); color: var(--accent); }
 .pill { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); color: var(--text-3); font-size: 12px; font-weight: 500; white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
 .pill.on { border-color: var(--danger); background: var(--danger-weak); color: var(--danger); }
+button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .pill.on .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
 .run { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent); color: #FFF; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .run.stop { background: var(--danger); }

@@ -246,7 +246,9 @@
     const st = QA.S.server;
     if (QA.jobActive(st.job)) await call(() => QA.post('/api/v1/jobs/' + st.job.id + '/cancel', {}));
     else if (st.live) await call(() => QA.post('/api/v1/live/stop', {}));
+    else await call(() => QA.post('/api/v1/outputs/off', {}));          // the tone kept between runs
   });
+  QA.on('outputs-off', () => call(() => QA.post('/api/v1/outputs/off', {})));
   QA.on('keep', async () => { const r = await call(() => QA.post('/api/v1/live/keep', {})); if (r) QA.toast('Kept as ' + r.id + ' in the film strip.'); });
   QA.on('connect', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: false })); QA.S.ui.connecting = false; QA.render(); });
   QA.on('connect-demo', async () => { QA.S.ui.connecting = true; QA.render(); await call(() => QA.post('/api/v1/connect', { demo: true })); QA.S.ui.connecting = false; QA.render(); });
