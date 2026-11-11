@@ -473,9 +473,13 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,
   inputRange, overloaded, window, fundamentalHz, spectrum, waveform}`, the spectrum as `graph.spectrum` and the
   waveform triggered on the tone with each channel's residual, as Level & distortion's.
-- `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds?: [...]}` (default: the runs on show) →
-  `{dir, files}`: a PDF with a page per run (graph, readings, checks, settings) and a CSV per run, in the project's
-  `reports/` folder. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
+- `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all", sections?, theme?:
+  "light"|"bw", title?}` → `{dir, files, runs}`: a PDF and/or a CSV per run, in a new folder under the project's
+  `reports/` (never written over: two in the same second get `-2`). The runs: `runIds`, or `scope` (the runs on show, the
+  default; the latest of each measurement; every run). `sections` turns parts of the PDF on or off: `cover` (the
+  session, the device, the analyzer), `summary` (the runs and their verdicts), and per run `graph`, `readings` (those
+  that don't fit continue on a page of their own), `checks`, `settings`, `notes` (the run's note and the notes on its
+  graph), and `log` (the project's log; off by default). `theme` `bw`: black and white, the right channel dashed. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
 
 ## Projects and the log
 

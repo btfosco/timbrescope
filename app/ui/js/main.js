@@ -166,7 +166,8 @@
     const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
     if (show('guide', g) && g) QA.setHTML($('guide'), QA.guide());
     QA.setHTML($('foot'), QA.pages.foot());
-    if (show('sheet', !!QA.S.ui.sheet) && QA.S.ui.sheet) QA.setHTML($('sheet'), QA.pages.sheet());
+    const sheetOn = !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open);
+    if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), QA.pages.sheet());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
     document.title = 'QA403 · ' + st.project.name + ' · ' + (QA.titles[page] || '');
@@ -243,6 +244,27 @@
     if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
   });
   QA.on('reveal', (t) => call(() => QA.post('/api/v1/reveal', { path: t.dataset.path })));
+  // The report builder: the last choices are kept for next time (in this window)
+  QA.on('report-open', () => {
+    const prev = QA.S.ui.report || {};
+    QA.S.ui.report = { scope: prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', title: prev.title || '',
+      sections: Object.assign({ cover: true, summary: true, graph: true, readings: true, checks: true, settings: true, notes: true, log: false }, prev.sections || {}), open: true };
+    QA.render();
+  });
+  QA.on('rs-set', (t) => { QA.S.ui.report[t.dataset.k] = t.dataset.v; QA.render(); });
+  QA.on('rs-sec', (t) => { const s = QA.S.ui.report.sections; s[t.dataset.k] = !s[t.dataset.k]; QA.render(); });
+  QA.on('rs-pick', (t) => { const p = QA.S.ui.report.pick; p[t.dataset.id] = !p[t.dataset.id]; QA.render(); });
+  QA.on('rs-cancel', () => { QA.S.ui.report.open = false; QA.render(); });
+  QA.on('rs-make', async () => {
+    const rs = QA.S.ui.report, el = document.querySelector('[data-rs-title]');
+    if (el) rs.title = el.value;
+    const body = { format: rs.format, theme: rs.theme, sections: rs.sections, title: rs.title };
+    if (rs.scope === 'pick') body.runIds = Object.keys(rs.pick).filter((k) => rs.pick[k]); else body.scope = rs.scope;
+    rs.open = false;
+    QA.toast('Making the report…', 60000);
+    const r = await call(() => QA.post('/api/v1/report', body));
+    if (r) QA.toast('Saved ' + r.files.length + ' file' + (r.files.length === 1 ? '' : 's') + ' (' + r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's') + ') in ' + r.dir.split('/').slice(-3).join('/'), 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.files[r.files.length - 1] })) }]);
+  });
   QA.on('toast-act', (t) => { const a = QA.S.ui.toast && QA.S.ui.toast.actions[+t.dataset.i]; if (a && a.fn) a.fn(); QA.S.ui.toast = null; QA.render(); });
   QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', {})));
   QA.on('film-overlay', async (t) => {
@@ -344,6 +366,7 @@
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }
+    if (t.dataset && t.dataset.rsTitle && QA.S.ui.report) { QA.S.ui.report.title = t.value; return; }
     if (!t.dataset || !t.dataset.set) return;
     const [g, k] = t.dataset.set.split('.');
     QA.set(g, k, t.type === 'checkbox' ? t.checked : t.value);
@@ -353,7 +376,8 @@
     if (QA.notesKey && QA.notesKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.target.blur(); return; }
     if (e.key === 'Escape') {
-      if (QA.S.ui.sheet) QA.S.ui.sheet = null;
+      if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
+      else if (QA.S.ui.sheet) QA.S.ui.sheet = null;
       else if (QA.S.ui.mk) QA.S.ui.mk = null;
       else if (QA.S.ui.topic) QA.S.ui.topic = null;
       else if (QA.S.ui.explain) QA.S.ui.explain = false;

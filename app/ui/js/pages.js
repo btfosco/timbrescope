@@ -204,6 +204,7 @@
       const hk = st.hookup;
       if (hk.confirmed && QA.needsTone(page)) notes.push(`<span class="note plain" title="Confirmed by ${esc(hk.confirmedBy || '')}">Hookup confirmed ${esc(time(hk.confirmedAt))}<button type="button" class="undo" data-act="hookup-revoke" title="Withdraw it: the next tone asks again">Withdraw</button></span>`);
       notes.push(`<button type="button" class="toggle${st.settings.limits.on ? ' on' : ''}" data-set="limits.on" data-v="${!st.settings.limits.on}" aria-pressed="${st.settings.limits.on}" title="Show pass/fail against the limits">Limits</button>`);
+      notes.push(`<button type="button" class="toggle" data-act="report-open" title="A PDF of this project’s runs: choose which, and what goes in">Report…</button>`);
     } else if (page === 'session') {
       const s = st.settings.session;
       sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' runs';
@@ -274,7 +275,7 @@
     });
     const doneAll = job && job.state !== 'running';
     const verdict = doneAll && (pass || fail) ? `<span class="verdict ${fail ? 'fail' : 'pass'}">${fail ? fail + ' of ' + (pass + fail) + ' fail' : 'All ' + pass + ' pass'}</span>` : '';
-    return `<div class="card-head"><b>Sequence</b>${QA.infoBtn('seq', 'About the sequence')}<span class="muted num" style="font-size: 12px">${ms.length} measurement${ms.length === 1 ? '' : 's'} · about ${QA.secs(total)}${job ? ' · ' + job.id + ' ' + job.state : ''}</span><span class="grow"></span>${verdict}<button type="button" class="small-btn" data-act="report" data-fmt="pdf" ${st.runs.length ? '' : 'disabled'}>Report (PDF)</button><button type="button" class="small-btn" data-act="report" data-fmt="csv" ${st.runs.length ? '' : 'disabled'}>Data (CSV)</button></div>`
+    return `<div class="card-head"><b>Sequence</b>${QA.infoBtn('seq', 'About the sequence')}<span class="muted num" style="font-size: 12px">${ms.length} measurement${ms.length === 1 ? '' : 's'} · about ${QA.secs(total)}${job ? ' · ' + job.id + ' ' + job.state : ''}</span><span class="grow"></span>${verdict}<button type="button" class="small-btn" data-act="report-open" ${st.runs.length ? '' : 'disabled'}>Report…</button><button type="button" class="small-btn" data-act="report" data-fmt="csv" ${st.runs.length ? '' : 'disabled'}>Data (CSV)</button></div>`
       + `<div class="table-head num" style="${grid}"><span>Status</span><span>Measurement</span><span>Result, L / R</span><span>Limit</span><span>Time</span></div>`
       + (rows.length ? rows.join('') : '<div class="table-row muted">Tick measurements in the navigator to put them in the sequence.</div>');
   }
@@ -392,7 +393,31 @@
   }
 
   // -- the hookup sheet -------------------------------------------------------------------------------------------------------------
+  // -- the report builder: which runs, which sections, colour or black and white ------------------------------------------------------
+  const RS_SECTIONS = [['cover', 'A cover: the session, the device, the analyzer'], ['summary', 'A summary of the runs and their verdicts'],
+    ['graph', 'Each run’s graph'], ['readings', 'Its readings'], ['checks', 'Its checks'], ['settings', 'Its settings and wiring'],
+    ['notes', 'Its note, and the notes on its graph'], ['log', 'The project’s log']];
+  function reportSheet() {
+    const rs = QA.S.ui.report, st = QA.S.server, runs = st.runs || [];
+    const shown = QA.MEAS.filter((m) => st.current[m]).length;
+    const latest = QA.MEAS.filter((m) => runs.some((r) => r.meas === m)).length;
+    const picked = Object.keys(rs.pick).filter((k) => rs.pick[k]).length;
+    const n = { shown, latest, all: st.project ? st.project.runs : runs.length, pick: picked }[rs.scope];
+    const radio = (k, v, label, extra) => `<label class="check"><input type="radio" name="rs-${k}" data-act="rs-set" data-k="${k}" data-v="${v}" ${rs[k] === v ? 'checked' : ''}><span>${esc(label)}${extra ? ' <span class="muted num">' + esc(extra) + '</span>' : ''}</span></label>`;
+    const pick = rs.scope === 'pick' ? `<div class="rs-pick">${runs.slice().reverse().map((r) => `<label class="check"><input type="checkbox" data-act="rs-pick" data-id="${esc(r.id)}" ${rs.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc((r.created || '').slice(5, 16).replace('T', ' '))} · ${esc(r.summary || '')}</span></label>`).join('')}</div>` : '';
+    const pdf = rs.format !== 'csv', anySec = RS_SECTIONS.some((s) => rs.sections[s[0]]);
+    const ok = n > 0 && (!pdf || anySec);
+    return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report</h2>`
+      + `<div class="row"><label class="rl" for="rsTitle">Title</label><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
+      + `<div class="rs-grid"><div><h3>Runs</h3>${radio('scope', 'shown', 'The runs on show', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
+      + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}</div>`
+      + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}</span></label>`).join('')}`
+      + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`
+      + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} run${n === 1 ? '' : 's'} · saved in the project’s reports folder</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'}>Make the report</button></div></div>`;
+  }
+
   function sheet() {
+    if (QA.S.ui.report && QA.S.ui.report.open) return reportSheet();
     const sh = QA.S.ui.sheet;
     if (!sh) return '';
     const hk = QA.S.server.hookup;

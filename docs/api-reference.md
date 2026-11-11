@@ -61,7 +61,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | PATCH | `/api/v1/prefs` | App preferences: {openLastAtStart?: bool}. |
 | POST | `/api/v1/dialog` | Ask the person at the window to choose a folder: {start?} -> {path} (null if cancelled). Window only. |
 | GET | `/api/v1/log` | The open project's event log (the app's own on the welcome screen): ?after=N. |
-| POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds?: [...]} (default: the runs on show). |
+| POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all, sections?: {cover, summary, graph, readings, checks, settings, notes, log}, theme?: light/bw, title?}. |
 | GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the data directory). |
 | POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the data directory). |
 | POST | `/api/v1/selftest` | The window posts its self-test result here (python -m app --smoke). |

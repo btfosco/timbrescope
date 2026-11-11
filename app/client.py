@@ -248,8 +248,13 @@ class Client:
     def log(self, after: int = 0):
         return self.get("/api/v1/log", after=after)["log"]
 
-    def report(self, fmt: str = "both", run_ids: Optional[List[str]] = None):
-        return self.request("POST", "/api/v1/report", {"format": fmt, "runIds": run_ids} if run_ids else {"format": fmt}, timeout=180)
+    def report(self, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
+               sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None):
+        body = {"format": fmt, "theme": theme}
+        for k, v in (("runIds", run_ids), ("scope", scope), ("sections", sections), ("title", title)):
+            if v:
+                body[k] = v
+        return self.request("POST", "/api/v1/report", body, timeout=300)
 
     def help(self):
         return self.get("/api/v1/help")

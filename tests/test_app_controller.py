@@ -349,3 +349,27 @@ def test_notes_on_a_graph_and_png_export(ctl):
     assert Path(rep["files"][0]).stat().st_size > 10000
     assert ctl.set_annotations(rid, []) == [] and ctl.results("thd")["annotations"] == []
 
+
+def test_the_report_builder_picks_runs_and_sections(ctl):
+    pytest.importorskip("matplotlib")
+    from pathlib import Path
+    from app.report import make_report
+    confirm(ctl)
+    a = finish(ctl, ctl.run("thd"))["runIds"][0]
+    b = finish(ctl, ctl.run("thd"))["runIds"][0]
+    c = finish(ctl, ctl.run("fr"))["runIds"][0]
+    assert make_report(ctl, "pdf", scope="all")["runs"] == [a, b, c]
+    assert make_report(ctl, "pdf", scope="latest")["runs"] == [b, c]           # the newest of each measurement
+    assert make_report(ctl, "pdf")["runs"] == [b, c]                            # the runs on show
+    assert make_report(ctl, "pdf", [a])["runs"] == [a]
+    full = make_report(ctl, "pdf", scope="all", sections={"log": True}, theme="bw", title="PX4, unit 1")
+    bare = make_report(ctl, "pdf", scope="all", sections={"graph": False, "settings": False, "cover": False})
+    assert Path(full["files"][0]).stat().st_size > Path(bare["files"][0]).stat().st_size
+    pages = lambda p: Path(p).read_bytes().count(b"/Type /Page\n") or Path(p).read_bytes().count(b"/Type /Page")  # noqa: E731
+    assert pages(full["files"][0]) >= 5                                         # cover, 3 runs, the log
+    both = make_report(ctl, "both", scope="latest")
+    assert sum(f.endswith(".csv") for f in both["files"]) == 2 and both["files"][-1].endswith(".pdf")
+    for kw in ({"fmt": "doc"}, {"scope": "some"}, {"theme": "sepia"}, {"sections": {"poems": True}}):
+        with pytest.raises(ApiError):
+            make_report(ctl, **dict({"fmt": "pdf"}, **kw))
+

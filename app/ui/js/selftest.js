@@ -434,11 +434,28 @@
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       const j = await jobDone(90000, before);
       await until('statuses', () => $$('#sequence .status-cell').every((e) => /Pass|Fail|Done/.test(e.textContent)));
-      await click('[data-act="report"][data-fmt="pdf"]');
+      await click('#sequence [data-act="report-open"]');
+      await click('[data-act="rs-make"]');
       await until('the report', () => QA.S.ui.toast && /^Saved/.test(QA.S.ui.toast.text), 60000);
       for (const x of ['fr', 'tvf', 'tvl']) await QA.set('sequence', x, true);
       await click('[data-act="mode"][data-mode="bench"]');
       return j.runIds.join(', ');
+    });
+    await step('the report builder: every run, black and white, with the log', async () => {
+      await click('[data-act="report-open"]');
+      await click('[data-act="rs-set"][data-k="scope"][data-v="all"]');
+      await click('[data-act="rs-set"][data-k="theme"][data-v="bw"]');
+      await click('[data-act="rs-sec"][data-k="log"]');
+      await until('the choices', () => QA.S.ui.report.scope === 'all' && QA.S.ui.report.theme === 'bw' && QA.S.ui.report.sections.log);
+      QA.S.ui.toast = null;
+      await click('[data-act="rs-make"]');
+      await until('the report', () => QA.S.ui.toast && /^Saved/.test(QA.S.ui.toast.text), 120000);
+      const text = QA.S.ui.toast.text;
+      await click('[data-act="report-open"]');
+      await until('the last choices kept', () => QA.S.ui.report.open && QA.S.ui.report.scope === 'all' && QA.S.ui.report.sections.log);
+      QA.S.ui.report.scope = 'shown'; QA.S.ui.report.theme = 'light'; QA.S.ui.report.sections.log = false;
+      await click('[data-act="rs-cancel"]');
+      return text;
     });
     await step('Explain, the guide and a topic', async () => {
       await click('[data-act="explain"]');
