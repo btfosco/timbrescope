@@ -1,0 +1,4330 @@
+{
+ "by": "Brian, in chat 11 Nov 2026: \"still connected full differential stereo loopback\"",
+ "project": {
+  "id": "Bench pass 11 Nov 13.20.qa403",
+  "name": "Bench pass 11 Nov 13.20",
+  "path": "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/Bench pass 11 Nov 13.20.qa403",
+  "created": "2026-11-11T13:20:46",
+  "fields": {
+   "name": "Bench pass 11 Nov 13.20",
+   "dut": "none",
+   "device": "",
+   "model": "",
+   "serial": "",
+   "tubes": "",
+   "load": 0.0,
+   "ceiling": 0.0,
+   "loadList": "",
+   "rs": 1000.0,
+   "operator": "",
+   "notes": "scripts/bench_pass.py: Brian, in chat 11 Nov 2026: \"still connected full differential stereo loopback\""
+  },
+  "runs": 0
+ },
+ "failed": [],
+ "data": {
+  "thd": [
+   {
+    "label": "Level & distortion, 1.9 V out (the generator at about +5.6 dBV)",
+    "runId": "r0001",
+    "seconds": 38.92,
+    "results": {
+     "meas": "thd",
+     "fs": 48000,
+     "tone": {
+      "hz": 1000.4883,
+      "dbv": 5.5754,
+      "channels": "LR"
+     },
+     "fundamentalHz": 1000.4883,
+     "band": [
+      20.0,
+      20000.0
+     ],
+     "weighting": "None",
+     "window": "Hann",
+     "harmonicGroup": [
+      2,
+      5
+     ],
+     "averages": 1,
+     "averaging": "Power",
+     "inputRange": 12,
+     "outputRange": 8,
+     "overloaded": false,
+     "drive": {
+      "by": "Output volts",
+      "unit": "V",
+      "loadOhms": null,
+      "target": 1.9,
+      "from": null,
+      "targetDbv": 5.5751,
+      "fromDbv": 5.5751,
+      "ceilingDbv": 6.0,
+      "probeHz": 1000.48828125,
+      "text": "1.9 V RMS",
+      "key": "Output volts|0.0|LR|balanced|balanced|none||48000|1.9|1000.0",
+      "probeDbv": -34.4249,
+      "probeRange": 0,
+      "gainDb": {
+       "L": -0.0003,
+       "R": -0.0091
+      },
+      "probeOutDbv": {
+       "L": -34.4252,
+       "R": -34.434
+      },
+      "generatorDbv": 5.5754,
+      "trimDb": 0.0
+     },
+     "loadOhms": null,
+     "channels": {
+      "L": {
+       "spurs": [],
+       "level": 5.5743,
+       "fundamental": 5.5743,
+       "thd": -123.667,
+       "thdn": -107.132,
+       "snr": 107.23,
+       "peakHz": 1000.488,
+       "harmonics": [
+        {
+         "n": 2,
+         "hz": 2000.977,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -141.4,
+         "phase": null
+        },
+        {
+         "n": 3,
+         "hz": 3001.465,
+         "dbc": -124.38,
+         "dbv": -118.8,
+         "floorDbc": -142.7,
+         "phase": 176.03
+        },
+        {
+         "n": 4,
+         "hz": 4001.953,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -142.0,
+         "phase": null
+        },
+        {
+         "n": 5,
+         "hz": 5002.441,
+         "dbc": -135.52,
+         "dbv": -129.95,
+         "floorDbc": -141.2,
+         "phase": -10.39
+        },
+        {
+         "n": 6,
+         "hz": 6002.93,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -141.5,
+         "phase": null
+        },
+        {
+         "n": 7,
+         "hz": 7003.418,
+         "dbc": -139.61,
+         "dbv": -134.04,
+         "floorDbc": -143.3,
+         "phase": 163.36
+        },
+        {
+         "n": 8,
+         "hz": 8003.906,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -141.0,
+         "phase": null
+        },
+        {
+         "n": 9,
+         "hz": 9004.395,
+         "dbc": -135.9,
+         "dbv": -130.32,
+         "floorDbc": -142.0,
+         "phase": -2.74
+        },
+        {
+         "n": 10,
+         "hz": 10004.883,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -144.3,
+         "phase": null
+        },
+        {
+         "n": 11,
+         "hz": 11005.371,
+         "dbc": -140.91,
+         "dbv": -135.33,
+         "floorDbc": -142.4,
+         "phase": 4.18
+        },
+        {
+         "n": 12,
+         "hz": 12005.859,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -143.4,
+         "phase": null
+        },
+        {
+         "n": 13,
+         "hz": 13006.348,
+         "dbc": -130.51,
+         "dbv": -124.94,
+         "floorDbc": -141.3,
+         "phase": 3.33
+        },
+        {
+         "n": 14,
+         "hz": 14006.836,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -143.3,
+         "phase": null
+        },
+        {
+         "n": 15,
+         "hz": 15007.324,
+         "dbc": -132.8,
+         "dbv": -127.22,
+         "floorDbc": -143.4,
+         "phase": 178.39
+        },
+        {
+         "n": 16,
+         "hz": 16007.812,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -143.5,
+         "phase": null
+        },
+        {
+         "n": 17,
+         "hz": 17008.301,
+         "dbc": -132.63,
+         "dbv": -127.06,
+         "floorDbc": -141.6,
+         "phase": 3.12
+        },
+        {
+         "n": 18,
+         "hz": 18008.789,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -141.3,
+         "phase": null
+        },
+        {
+         "n": 19,
+         "hz": 19009.277,
+         "dbc": -133.22,
+         "dbv": -127.65,
+         "floorDbc": -143.0,
+         "phase": -178.62
+        },
+        {
+         "n": 20,
+         "hz": 20009.766,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -141.5,
+         "phase": null
+        }
+       ],
+       "phase": 0.0141,
+       "sinad": 107.132,
+       "enob": 17.504,
+       "thdnLevel": -101.558,
+       "thdLevel": -118.093,
+       "noiseLevel": -101.655,
+       "density": {
+        "at": {
+         "100": 80.022,
+         "1000": 174.354,
+         "10000": 53.035
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       },
+       "thdEven": null,
+       "thdOdd": -121.665,
+       "thdGroup": -124.054,
+       "rmsWide": 5.574,
+       "peakV": 2.68691,
+       "crest": 3.011,
+       "gain": -0.0011,
+       "volts": 1.899834,
+       "watts": null
+      },
+      "R": {
+       "spurs": [],
+       "level": 5.5677,
+       "fundamental": 5.5677,
+       "thd": -118.256,
+       "thdn": -107.494,
+       "snr": 107.875,
+       "peakHz": 1000.488,
+       "harmonics": [
+        {
+         "n": 2,
+         "hz": 2000.977,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -141.6,
+         "phase": null
+        },
+        {
+         "n": 3,
+         "hz": 3001.465,
+         "dbc": -119.7,
+         "dbv": -114.13,
+         "floorDbc": -143.1,
+         "phase": 176.75
+        },
+        {
+         "n": 4,
+         "hz": 4001.953,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -143.6,
+         "phase": null
+        },
+        {
+         "n": 5,
+         "hz": 5002.441,
+         "dbc": -127.55,
+         "dbv": -121.98,
+         "floorDbc": -142.0,
+         "phase": -1.88
+        },
+        {
+         "n": 6,
+         "hz": 6002.93,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -142.5,
+         "phase": null
+        },
+        {
+         "n": 7,
+         "hz": 7003.418,
+         "dbc": -128.78,
+         "dbv": -123.21,
+         "floorDbc": -142.9,
+         "phase": -178.67
+        },
+        {
+         "n": 8,
+         "hz": 8003.906,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -143.1,
+         "phase": null
+        },
+        {
+         "n": 9,
+         "hz": 9004.395,
+         "dbc": -129.82,
+         "dbv": -124.25,
+         "floorDbc": -144.2,
+         "phase": 4.01
+        },
+        {
+         "n": 10,
+         "hz": 10004.883,
+         "dbc": -140.28,
+         "dbv": -134.71,
+         "floorDbc": -141.2,
+         "phase": -46.57
+        },
+        {
+         "n": 11,
+         "hz": 11005.371,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -141.6,
+         "phase": null
+        },
+        {
+         "n": 12,
+         "hz": 12005.859,
+         "dbc": -139.11,
+         "dbv": -133.55,
+         "floorDbc": -144.6,
+         "phase": 87.95
+        },
+        {
+         "n": 13,
+         "hz": 13006.348,
+         "dbc": -126.55,
+         "dbv": -120.98,
+         "floorDbc": -142.1,
+         "phase": 0.78
+        },
+        {
+         "n": 14,
+         "hz": 14006.836,
+         "dbc": -136.73,
+         "dbv": -131.16,
+         "floorDbc": -141.7,
+         "phase": -84.32
+        },
+        {
+         "n": 15,
+         "hz": 15007.324,
+         "dbc": -126.56,
+         "dbv": -120.99,
+         "floorDbc": -140.4,
+         "phase": -179.85
+        },
+        {
+         "n": 16,
+         "hz": 16007.812,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -144.2,
+         "phase": null
+        },
+        {
+         "n": 17,
+         "hz": 17008.301,
+         "dbc": -126.61,
+         "dbv": -121.04,
+         "floorDbc": -142.1,
+         "phase": 2.46
+        },
+        {
+         "n": 18,
+         "hz": 18008.789,
+         "dbc": -144.17,
+         "dbv": -138.6,
+         "floorDbc": -146.7,
+         "phase": 82.03
+        },
+        {
+         "n": 19,
+         "hz": 19009.277,
+         "dbc": -128.74,
+         "dbv": -123.17,
+         "floorDbc": -144.5,
+         "phase": 178.98
+        },
+        {
+         "n": 20,
+         "hz": 20009.766,
+         "dbc": -139.84,
+         "dbv": -134.27,
+         "floorDbc": -142.4,
+         "phase": -49.04
+        }
+       ],
+       "phase": 0.0122,
+       "sinad": 107.494,
+       "enob": 17.564,
+       "thdnLevel": -101.927,
+       "thdLevel": -112.689,
+       "noiseLevel": -102.307,
+       "density": {
+        "at": {
+         "100": 78.347,
+         "1000": 171.363,
+         "10000": 48.986
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       },
+       "thdEven": -132.435,
+       "thdOdd": -116.423,
+       "thdGroup": -119.039,
+       "rmsWide": 5.568,
+       "peakV": 2.68491,
+       "crest": 3.011,
+       "gain": -0.0077,
+       "volts": 1.898381,
+       "watts": null
+      }
+     },
+     "match": {
+      "db": -0.0066,
+      "deg": -0.0019
+     },
+     "crosstalk": null,
+     "summary": "THD+N -107.1 / -107.5 dB",
+     "checks": [
+      {
+       "level": "ok",
+       "text": "Reads like a straight loopback: gain -0.004 dB."
+      }
+     ]
+    }
+   },
+   {
+    "label": "Level & distortion, 3.9 V out (the generator at about +11.8 dBV)",
+    "runId": "r0002",
+    "seconds": 4.05,
+    "results": {
+     "meas": "thd",
+     "fs": 48000,
+     "tone": {
+      "hz": 1000.4883,
+      "dbv": 11.8216,
+      "channels": "LR"
+     },
+     "fundamentalHz": 1000.4883,
+     "band": [
+      20.0,
+      20000.0
+     ],
+     "weighting": "None",
+     "window": "Hann",
+     "harmonicGroup": [
+      2,
+      5
+     ],
+     "averages": 1,
+     "averaging": "Power",
+     "inputRange": 18,
+     "outputRange": 8,
+     "overloaded": false,
+     "drive": {
+      "by": "Output volts",
+      "unit": "V",
+      "loadOhms": null,
+      "target": 3.9,
+      "from": null,
+      "targetDbv": 11.8213,
+      "fromDbv": 11.8213,
+      "ceilingDbv": 12.0,
+      "probeHz": 1000.48828125,
+      "text": "3.9 V RMS",
+      "key": "Output volts|0.0|LR|balanced|balanced|none||48000|3.9|1000.0",
+      "probeDbv": -28.1787,
+      "probeRange": 0,
+      "gainDb": {
+       "L": -0.0003,
+       "R": -0.0091
+      },
+      "probeOutDbv": {
+       "L": -28.179,
+       "R": -28.1878
+      },
+      "generatorDbv": 11.8216,
+      "trimDb": 0.0
+     },
+     "loadOhms": null,
+     "channels": {
+      "L": {
+       "spurs": [],
+       "level": 11.8205,
+       "fundamental": 11.8205,
+       "thd": -114.949,
+       "thdn": -108.597,
+       "snr": 109.741,
+       "peakHz": 1000.488,
+       "harmonics": [
+        {
+         "n": 2,
+         "hz": 2000.977,
+         "dbc": -140.4,
+         "dbv": -128.58,
+         "floorDbc": -146.1,
+         "phase": 27.13
+        },
+        {
+         "n": 3,
+         "hz": 3001.465,
+         "dbc": -115.4,
+         "dbv": -103.58,
+         "floorDbc": -144.8,
+         "phase": 177.14
+        },
+        {
+         "n": 4,
+         "hz": 4001.953,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -145.6,
+         "phase": null
+        },
+        {
+         "n": 5,
+         "hz": 5002.441,
+         "dbc": -129.11,
+         "dbv": -117.29,
+         "floorDbc": -141.7,
+         "phase": -0.86
+        },
+        {
+         "n": 6,
+         "hz": 6002.93,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -145.6,
+         "phase": null
+        },
+        {
+         "n": 7,
+         "hz": 7003.418,
+         "dbc": -131.44,
+         "dbv": -119.62,
+         "floorDbc": -145.6,
+         "phase": 169.37
+        },
+        {
+         "n": 8,
+         "hz": 8003.906,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -147.4,
+         "phase": null
+        },
+        {
+         "n": 9,
+         "hz": 9004.395,
+         "dbc": -129.5,
+         "dbv": -117.68,
+         "floorDbc": -146.2,
+         "phase": -2.54
+        },
+        {
+         "n": 10,
+         "hz": 10004.883,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -145.3,
+         "phase": null
+        },
+        {
+         "n": 11,
+         "hz": 11005.371,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -144.8,
+         "phase": null
+        },
+        {
+         "n": 12,
+         "hz": 12005.859,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -144.4,
+         "phase": null
+        },
+        {
+         "n": 13,
+         "hz": 13006.348,
+         "dbc": -130.11,
+         "dbv": -118.29,
+         "floorDbc": -147.2,
+         "phase": 0.96
+        },
+        {
+         "n": 14,
+         "hz": 14006.836,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -145.4,
+         "phase": null
+        },
+        {
+         "n": 15,
+         "hz": 15007.324,
+         "dbc": -130.74,
+         "dbv": -118.92,
+         "floorDbc": -147.6,
+         "phase": -176.3
+        },
+        {
+         "n": 16,
+         "hz": 16007.812,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -145.5,
+         "phase": null
+        },
+        {
+         "n": 17,
+         "hz": 17008.301,
+         "dbc": -130.47,
+         "dbv": -118.65,
+         "floorDbc": -149.1,
+         "phase": -1.97
+        },
+        {
+         "n": 18,
+         "hz": 18008.789,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -145.7,
+         "phase": null
+        },
+        {
+         "n": 19,
+         "hz": 19009.277,
+         "dbc": -135.42,
+         "dbv": -123.6,
+         "floorDbc": -146.6,
+         "phase": 179.49
+        },
+        {
+         "n": 20,
+         "hz": 20009.766,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -147.8,
+         "phase": null
+        }
+       ],
+       "phase": 0.0193,
+       "sinad": 108.597,
+       "enob": 17.747,
+       "thdnLevel": -96.777,
+       "thdLevel": -103.129,
+       "noiseLevel": -97.921,
+       "density": {
+        "at": {
+         "100": 117.655,
+         "1000": 241.765,
+         "10000": 76.701
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       },
+       "thdEven": -140.398,
+       "thdOdd": -114.571,
+       "thdGroup": -115.206,
+       "rmsWide": 11.82,
+       "peakV": 5.515095,
+       "crest": 3.011,
+       "gain": -0.0011,
+       "volts": 3.899622,
+       "watts": null
+      },
+      "R": {
+       "spurs": [],
+       "level": 11.8136,
+       "fundamental": 11.8136,
+       "thd": -111.079,
+       "thdn": -107.41,
+       "snr": 109.848,
+       "peakHz": 1000.488,
+       "harmonics": [
+        {
+         "n": 2,
+         "hz": 2000.977,
+         "dbc": -134.27,
+         "dbv": -122.46,
+         "floorDbc": -147.5,
+         "phase": 73.36
+        },
+        {
+         "n": 3,
+         "hz": 3001.465,
+         "dbc": -111.96,
+         "dbv": -100.14,
+         "floorDbc": -146.3,
+         "phase": 179.49
+        },
+        {
+         "n": 4,
+         "hz": 4001.953,
+         "dbc": -143.23,
+         "dbv": -131.42,
+         "floorDbc": -146.7,
+         "phase": -44.97
+        },
+        {
+         "n": 5,
+         "hz": 5002.441,
+         "dbc": -122.18,
+         "dbv": -110.37,
+         "floorDbc": -146.3,
+         "phase": 5.75
+        },
+        {
+         "n": 6,
+         "hz": 6002.93,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -146.6,
+         "phase": null
+        },
+        {
+         "n": 7,
+         "hz": 7003.418,
+         "dbc": -123.63,
+         "dbv": -111.81,
+         "floorDbc": -144.9,
+         "phase": -179.76
+        },
+        {
+         "n": 8,
+         "hz": 8003.906,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -143.9,
+         "phase": null
+        },
+        {
+         "n": 9,
+         "hz": 9004.395,
+         "dbc": -124.63,
+         "dbv": -112.82,
+         "floorDbc": -147.2,
+         "phase": 0.94
+        },
+        {
+         "n": 10,
+         "hz": 10004.883,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -145.6,
+         "phase": null
+        },
+        {
+         "n": 11,
+         "hz": 11005.371,
+         "dbc": -132.55,
+         "dbv": -120.73,
+         "floorDbc": -146.1,
+         "phase": -176.04
+        },
+        {
+         "n": 12,
+         "hz": 12005.859,
+         "dbc": -147.33,
+         "dbv": -135.52,
+         "floorDbc": -147.4,
+         "phase": 71.34
+        },
+        {
+         "n": 13,
+         "hz": 13006.348,
+         "dbc": -124.4,
+         "dbv": -112.59,
+         "floorDbc": -147.1,
+         "phase": 1.96
+        },
+        {
+         "n": 14,
+         "hz": 14006.836,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -147.1,
+         "phase": null
+        },
+        {
+         "n": 15,
+         "hz": 15007.324,
+         "dbc": -124.57,
+         "dbv": -112.76,
+         "floorDbc": -145.7,
+         "phase": 177.02
+        },
+        {
+         "n": 16,
+         "hz": 16007.812,
+         "dbc": -147.2,
+         "dbv": -135.38,
+         "floorDbc": -148.6,
+         "phase": -28.7
+        },
+        {
+         "n": 17,
+         "hz": 17008.301,
+         "dbc": -126.58,
+         "dbv": -114.77,
+         "floorDbc": -145.9,
+         "phase": -0.19
+        },
+        {
+         "n": 18,
+         "hz": 18008.789,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -144.8,
+         "phase": null
+        },
+        {
+         "n": 19,
+         "hz": 19009.277,
+         "dbc": -132.25,
+         "dbv": -120.44,
+         "floorDbc": -145.2,
+         "phase": 175.53
+        },
+        {
+         "n": 20,
+         "hz": 20009.766,
+         "dbc": -143.2,
+         "dbv": -131.39,
+         "floorDbc": -148.2,
+         "phase": -97.39
+        }
+       ],
+       "phase": 0.0173,
+       "sinad": 107.41,
+       "enob": 17.55,
+       "thdnLevel": -95.596,
+       "thdLevel": -99.266,
+       "noiseLevel": -98.034,
+       "density": {
+        "at": {
+         "100": 99.962,
+         "1000": 259.836,
+         "10000": 70.1
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       },
+       "thdEven": -132.948,
+       "thdOdd": -110.553,
+       "thdGroup": -111.536,
+       "rmsWide": 11.814,
+       "peakV": 5.510808,
+       "crest": 3.011,
+       "gain": -0.008,
+       "volts": 3.896548,
+       "watts": null
+      }
+     },
+     "match": {
+      "db": -0.0068,
+      "deg": -0.002
+     },
+     "crosstalk": null,
+     "summary": "THD+N -108.6 / -107.4 dB",
+     "checks": [
+      {
+       "level": "ok",
+       "text": "Reads like a straight loopback: gain -0.005 dB."
+      }
+     ]
+    }
+   },
+   {
+    "label": "Level & distortion, 7.4 V out (the generator at about +17.4 dBV)",
+    "runId": "r0003",
+    "seconds": 4.01,
+    "results": {
+     "meas": "thd",
+     "fs": 48000,
+     "tone": {
+      "hz": 1000.4883,
+      "dbv": 17.3848,
+      "channels": "LR"
+     },
+     "fundamentalHz": 1000.4883,
+     "band": [
+      20.0,
+      20000.0
+     ],
+     "weighting": "None",
+     "window": "Hann",
+     "harmonicGroup": [
+      2,
+      5
+     ],
+     "averages": 1,
+     "averaging": "Power",
+     "inputRange": 24,
+     "outputRange": 18,
+     "overloaded": false,
+     "drive": {
+      "by": "Output volts",
+      "unit": "V",
+      "loadOhms": null,
+      "target": 7.4,
+      "from": null,
+      "targetDbv": 17.3846,
+      "fromDbv": 17.3846,
+      "ceilingDbv": 17.5,
+      "probeHz": 1000.48828125,
+      "text": "7.4 V RMS",
+      "key": "Output volts|0.0|LR|balanced|balanced|none||48000|7.4|1000.0",
+      "probeDbv": -22.6154,
+      "probeRange": 0,
+      "gainDb": {
+       "L": -0.0002,
+       "R": -0.009
+      },
+      "probeOutDbv": {
+       "L": -22.6156,
+       "R": -22.6244
+      },
+      "generatorDbv": 17.3848,
+      "trimDb": 0.0
+     },
+     "loadOhms": null,
+     "channels": {
+      "L": {
+       "spurs": [],
+       "level": 17.383,
+       "fundamental": 17.383,
+       "thd": -118.869,
+       "thdn": -99.211,
+       "snr": 99.259,
+       "peakHz": 1000.488,
+       "harmonics": [
+        {
+         "n": 2,
+         "hz": 2000.977,
+         "dbc": -130.0,
+         "dbv": -112.61,
+         "floorDbc": -134.8,
+         "phase": -99.91
+        },
+        {
+         "n": 3,
+         "hz": 3001.465,
+         "dbc": -120.94,
+         "dbv": -103.55,
+         "floorDbc": -135.6,
+         "phase": -177.07
+        },
+        {
+         "n": 4,
+         "hz": 4001.953,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -131.7,
+         "phase": null
+        },
+        {
+         "n": 5,
+         "hz": 5002.441,
+         "dbc": -127.2,
+         "dbv": -109.81,
+         "floorDbc": -131.8,
+         "phase": 24.46
+        },
+        {
+         "n": 6,
+         "hz": 6002.93,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -134.6,
+         "phase": null
+        },
+        {
+         "n": 7,
+         "hz": 7003.418,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.8,
+         "phase": null
+        },
+        {
+         "n": 8,
+         "hz": 8003.906,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.9,
+         "phase": null
+        },
+        {
+         "n": 9,
+         "hz": 9004.395,
+         "dbc": -126.97,
+         "dbv": -109.59,
+         "floorDbc": -135.8,
+         "phase": 19.76
+        },
+        {
+         "n": 10,
+         "hz": 10004.883,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.6,
+         "phase": null
+        },
+        {
+         "n": 11,
+         "hz": 11005.371,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.3,
+         "phase": null
+        },
+        {
+         "n": 12,
+         "hz": 12005.859,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.5,
+         "phase": null
+        },
+        {
+         "n": 13,
+         "hz": 13006.348,
+         "dbc": -132.48,
+         "dbv": -115.09,
+         "floorDbc": -135.5,
+         "phase": 106.97
+        },
+        {
+         "n": 14,
+         "hz": 14006.836,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -135.4,
+         "phase": null
+        },
+        {
+         "n": 15,
+         "hz": 15007.324,
+         "dbc": -132.35,
+         "dbv": -114.97,
+         "floorDbc": -133.7,
+         "phase": -57.13
+        },
+        {
+         "n": 16,
+         "hz": 16007.812,
+         "dbc": -132.49,
+         "dbv": -115.11,
+         "floorDbc": -133.4,
+         "phase": -89.99
+        },
+        {
+         "n": 17,
+         "hz": 17008.301,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.6,
+         "phase": null
+        },
+        {
+         "n": 18,
+         "hz": 18008.789,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.8,
+         "phase": null
+        },
+        {
+         "n": 19,
+         "hz": 19009.277,
+         "dbc": -133.15,
+         "dbv": -115.77,
+         "floorDbc": -133.7,
+         "phase": -21.69
+        },
+        {
+         "n": 20,
+         "hz": 20009.766,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -134.3,
+         "phase": null
+        }
+       ],
+       "phase": 0.0037,
+       "sinad": 99.211,
+       "enob": 16.188,
+       "thdnLevel": -81.828,
+       "thdLevel": -101.486,
+       "noiseLevel": -81.876,
+       "density": {
+        "at": {
+         "100": 374.982,
+         "1000": 811.77,
+         "10000": 553.652
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       },
+       "thdEven": -128.059,
+       "thdOdd": -118.662,
+       "thdGroup": -119.599,
+       "rmsWide": 17.383,
+       "peakV": 10.463996,
+       "crest": 3.011,
+       "gain": -0.0018,
+       "volts": 7.398629,
+       "watts": null
+      },
+      "R": {
+       "spurs": [],
+       "level": 17.3763,
+       "fundamental": 17.3763,
+       "thd": -113.679,
+       "thdn": -98.682,
+       "snr": 98.822,
+       "peakHz": 1000.488,
+       "harmonics": [
+        {
+         "n": 2,
+         "hz": 2000.977,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.5,
+         "phase": null
+        },
+        {
+         "n": 3,
+         "hz": 3001.465,
+         "dbc": -115.29,
+         "dbv": -97.91,
+         "floorDbc": -132.9,
+         "phase": -179.9
+        },
+        {
+         "n": 4,
+         "hz": 4001.953,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.9,
+         "phase": null
+        },
+        {
+         "n": 5,
+         "hz": 5002.441,
+         "dbc": -123.69,
+         "dbv": -106.31,
+         "floorDbc": -132.1,
+         "phase": 4.78
+        },
+        {
+         "n": 6,
+         "hz": 6002.93,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -135.8,
+         "phase": null
+        },
+        {
+         "n": 7,
+         "hz": 7003.418,
+         "dbc": -124.32,
+         "dbv": -106.94,
+         "floorDbc": -133.1,
+         "phase": -176.48
+        },
+        {
+         "n": 8,
+         "hz": 8003.906,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -134.2,
+         "phase": null
+        },
+        {
+         "n": 9,
+         "hz": 9004.395,
+         "dbc": -122.76,
+         "dbv": -105.38,
+         "floorDbc": -132.2,
+         "phase": 2.92
+        },
+        {
+         "n": 10,
+         "hz": 10004.883,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.2,
+         "phase": null
+        },
+        {
+         "n": 11,
+         "hz": 11005.371,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.3,
+         "phase": null
+        },
+        {
+         "n": 12,
+         "hz": 12005.859,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.6,
+         "phase": null
+        },
+        {
+         "n": 13,
+         "hz": 13006.348,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.2,
+         "phase": null
+        },
+        {
+         "n": 14,
+         "hz": 14006.836,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.0,
+         "phase": null
+        },
+        {
+         "n": 15,
+         "hz": 15007.324,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -131.3,
+         "phase": null
+        },
+        {
+         "n": 16,
+         "hz": 16007.812,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.6,
+         "phase": null
+        },
+        {
+         "n": 17,
+         "hz": 17008.301,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.4,
+         "phase": null
+        },
+        {
+         "n": 18,
+         "hz": 18008.789,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.1,
+         "phase": null
+        },
+        {
+         "n": 19,
+         "hz": 19009.277,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -132.4,
+         "phase": null
+        },
+        {
+         "n": 20,
+         "hz": 20009.766,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -133.0,
+         "phase": null
+        }
+       ],
+       "phase": 0.0015,
+       "sinad": 98.682,
+       "enob": 16.1,
+       "thdnLevel": -81.306,
+       "thdLevel": -96.303,
+       "noiseLevel": -81.446,
+       "density": {
+        "at": {
+         "100": 677.804,
+         "1000": 684.174,
+         "10000": 592.6
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       },
+       "thdEven": null,
+       "thdOdd": -113.679,
+       "thdGroup": -114.702,
+       "rmsWide": 17.376,
+       "peakV": 10.45607,
+       "crest": 3.011,
+       "gain": -0.0085,
+       "volts": 7.392869,
+       "watts": null
+      }
+     },
+     "match": {
+      "db": -0.0068,
+      "deg": -0.0022
+     },
+     "crosstalk": null,
+     "summary": "THD+N -99.2 / -98.7 dB",
+     "checks": [
+      {
+       "level": "ok",
+       "text": "Reads like a straight loopback: gain -0.005 dB."
+      }
+     ]
+    }
+   }
+  ],
+  "tvl": [
+   {
+    "label": "Level sweep set at the output, 0.5 to 7 V",
+    "runId": "r0004",
+    "seconds": 12.34,
+    "results": {
+     "meas": "tvl",
+     "fs": 48000,
+     "freq": 1000.0,
+     "channelsPlayed": "LR",
+     "steps": [
+      {
+       "set": -6.0204,
+       "f": 999.0234,
+       "dbv": -6.0204,
+       "inputRange": 0,
+       "outputRange": -2,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": -6.0206,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": -6.021,
+        "fundamental": -6.021,
+        "gain": -0.0006,
+        "phase": 0.0182,
+        "thd": -122.185,
+        "thdn": -103.534,
+        "snr": 103.594,
+        "h": [
+         null,
+         -123.02,
+         null,
+         -131.69
+        ],
+        "h6p": -134.17,
+        "noise": -103.59,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -123.02
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -131.69
+         ],
+         [
+          6,
+          -134.17
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.499977,
+        "watts": null,
+        "even": -134.166,
+        "odd": -122.47,
+        "floor": -105.16,
+        "floorLevel": -111.18
+       },
+       "R": {
+        "level": -6.0294,
+        "fundamental": -6.0294,
+        "gain": -0.00902,
+        "phase": 0.0164,
+        "thd": -117.44,
+        "thdn": -103.563,
+        "snr": 103.745,
+        "h": [
+         null,
+         -118.74,
+         -133.77,
+         -124.89
+        ],
+        "h6p": -129.99,
+        "noise": -103.74,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -118.74
+         ],
+         [
+          4,
+          -133.77
+         ],
+         [
+          5,
+          -124.89
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          -131.65
+         ],
+         [
+          9,
+          -134.98
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.499493,
+        "watts": null,
+        "even": -129.57,
+        "odd": -117.714,
+        "floor": -105.17,
+        "floorLevel": -111.19
+       }
+      },
+      {
+       "set": -3.0204,
+       "f": 999.0234,
+       "dbv": -3.0204,
+       "inputRange": 0,
+       "outputRange": -2,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": -3.0206,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": -3.0212,
+        "fundamental": -3.0212,
+        "gain": -0.00079,
+        "phase": 0.0182,
+        "thd": -116.589,
+        "thdn": -106.078,
+        "snr": 106.483,
+        "h": [
+         null,
+         -116.68,
+         null,
+         -133.48
+        ],
+        "h6p": null,
+        "noise": -106.48,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -116.68
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -133.48
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.706221,
+        "watts": null,
+        "even": null,
+        "odd": -116.589,
+        "floor": -108.16,
+        "floorLevel": -111.18
+       },
+       "R": {
+        "level": -3.0296,
+        "fundamental": -3.0296,
+        "gain": -0.0092,
+        "phase": 0.0164,
+        "thd": -113.112,
+        "thdn": -105.756,
+        "snr": 106.639,
+        "h": [
+         null,
+         -113.53,
+         null,
+         -126.05
+        ],
+        "h6p": -126.98,
+        "noise": -106.64,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -113.53
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -126.05
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -133.56
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -128.06
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.705537,
+        "watts": null,
+        "even": null,
+        "odd": -113.112,
+        "floor": -108.17,
+        "floorLevel": -111.19
+       }
+      },
+      {
+       "set": -0.0204,
+       "f": 999.0234,
+       "dbv": -0.0204,
+       "inputRange": 6,
+       "outputRange": -2,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": -0.0206,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": -0.022,
+        "fundamental": -0.022,
+        "gain": -0.00157,
+        "phase": 0.0202,
+        "thd": -117.265,
+        "thdn": -107.392,
+        "snr": 107.864,
+        "h": [
+         -137.5,
+         -117.31,
+         null,
+         null
+        ],
+        "h6p": null,
+        "noise": -107.86,
+        "hAll": [
+         [
+          2,
+          -137.5
+         ],
+         [
+          3,
+          -117.31
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          null
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.997474,
+        "watts": null,
+        "even": -137.504,
+        "odd": -117.307,
+        "floor": -108.92,
+        "floorLevel": -108.94
+       },
+       "R": {
+        "level": -0.0297,
+        "fundamental": -0.0297,
+        "gain": -0.00928,
+        "phase": 0.0184,
+        "thd": -114.486,
+        "thdn": -107.204,
+        "snr": 108.103,
+        "h": [
+         -139.5,
+         -115.05,
+         -135.91,
+         -128.12
+        ],
+        "h6p": -126.12,
+        "noise": -108.1,
+        "hAll": [
+         [
+          2,
+          -139.5
+         ],
+         [
+          3,
+          -115.05
+         ],
+         [
+          4,
+          -135.91
+         ],
+         [
+          5,
+          -128.12
+         ],
+         [
+          6,
+          -132.6
+         ],
+         [
+          7,
+          -137.33
+         ],
+         [
+          8,
+          -131.68
+         ],
+         [
+          9,
+          -131.27
+         ],
+         [
+          10,
+          -135.53
+         ]
+        ],
+        "volts": 0.996589,
+        "watts": null,
+        "even": -127.263,
+        "odd": -114.721,
+        "floor": -109.16,
+        "floorLevel": -109.19
+       }
+      },
+      {
+       "set": 2.9796,
+       "f": 999.0234,
+       "dbv": 2.9796,
+       "inputRange": 6,
+       "outputRange": -2,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": 2.9794,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 2.9781,
+        "fundamental": 2.9781,
+        "gain": -0.00154,
+        "phase": 0.0202,
+        "thd": -110.593,
+        "thdn": -107.297,
+        "snr": 110.039,
+        "h": [
+         -131.98,
+         -110.66,
+         -140.14,
+         -133.18
+        ],
+        "h6p": -138.17,
+        "noise": -110.04,
+        "hAll": [
+         [
+          2,
+          -131.98
+         ],
+         [
+          3,
+          -110.66
+         ],
+         [
+          4,
+          -140.14
+         ],
+         [
+          5,
+          -133.18
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -140.08
+         ],
+         [
+          8,
+          -142.65
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 1.408974,
+        "watts": null,
+        "even": -131.048,
+        "odd": -110.632,
+        "floor": -111.92,
+        "floorLevel": -108.94
+       },
+       "R": {
+        "level": 2.9704,
+        "fundamental": 2.9704,
+        "gain": -0.00923,
+        "phase": 0.0184,
+        "thd": -108.656,
+        "thdn": -106.37,
+        "snr": 110.25,
+        "h": [
+         -131.97,
+         -108.77,
+         null,
+         -125.97
+        ],
+        "h6p": -136.55,
+        "noise": -110.25,
+        "hAll": [
+         [
+          2,
+          -131.97
+         ],
+         [
+          3,
+          -108.77
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -125.97
+         ],
+         [
+          6,
+          -138.45
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -141.06
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 1.407726,
+        "watts": null,
+        "even": -131.085,
+        "odd": -108.681,
+        "floor": -112.16,
+        "floorLevel": -109.19
+       }
+      },
+      {
+       "set": 5.9796,
+       "f": 999.0234,
+       "dbv": 5.9796,
+       "inputRange": 12,
+       "outputRange": 8,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": 5.9794,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 5.9787,
+        "fundamental": 5.9787,
+        "gain": -0.00092,
+        "phase": 0.0214,
+        "thd": -119.362,
+        "thdn": -107.692,
+        "snr": 107.998,
+        "h": [
+         -140.44,
+         -120.71,
+         -140.67,
+         -128.71
+        ],
+        "h6p": -128.07,
+        "noise": -108.0,
+        "hAll": [
+         [
+          2,
+          -140.44
+         ],
+         [
+          3,
+          -120.71
+         ],
+         [
+          4,
+          -140.67
+         ],
+         [
+          5,
+          -128.71
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -131.53
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -130.67
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 1.990371,
+        "watts": null,
+        "even": -137.54,
+        "odd": -119.429,
+        "floor": -112.34,
+        "floorLevel": -106.36
+       },
+       "R": {
+        "level": 5.972,
+        "fundamental": 5.972,
+        "gain": -0.00757,
+        "phase": 0.0195,
+        "thd": -113.975,
+        "thdn": -107.655,
+        "snr": 108.809,
+        "h": [
+         -137.13,
+         -116.03,
+         null,
+         -121.57
+        ],
+        "h6p": -121.02,
+        "noise": -108.81,
+        "hAll": [
+         [
+          2,
+          -137.13
+         ],
+         [
+          3,
+          -116.03
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -121.57
+         ],
+         [
+          6,
+          -134.59
+         ],
+         [
+          7,
+          -123.08
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -125.77
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 1.988848,
+        "watts": null,
+        "even": -132.67,
+        "odd": -114.034,
+        "floor": -112.68,
+        "floorLevel": -106.7
+       }
+      },
+      {
+       "set": 8.9796,
+       "f": 999.0234,
+       "dbv": 8.9796,
+       "inputRange": 12,
+       "outputRange": 8,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": 8.9794,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 8.9785,
+        "fundamental": 8.9785,
+        "gain": -0.00108,
+        "phase": 0.0214,
+        "thd": -116.32,
+        "thdn": -109.373,
+        "snr": 110.353,
+        "h": [
+         -144.53,
+         -116.49,
+         null,
+         -131.4
+        ],
+        "h6p": -139.19,
+        "noise": -110.35,
+        "hAll": [
+         [
+          2,
+          -144.53
+         ],
+         [
+          3,
+          -116.49
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -131.4
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          -139.19
+         ]
+        ],
+        "volts": 2.81142,
+        "watts": null,
+        "even": -138.076,
+        "odd": -116.349,
+        "floor": -115.34,
+        "floorLevel": -106.36
+       },
+       "R": {
+        "level": 8.9719,
+        "fundamental": 8.9719,
+        "gain": -0.00774,
+        "phase": 0.0196,
+        "thd": -112.786,
+        "thdn": -108.846,
+        "snr": 111.091,
+        "h": [
+         -141.91,
+         -112.98,
+         null,
+         -127.18
+        ],
+        "h6p": -135.21,
+        "noise": -111.09,
+        "hAll": [
+         [
+          2,
+          -141.91
+         ],
+         [
+          3,
+          -112.98
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -127.18
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -143.5
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -136.9
+         ],
+         [
+          10,
+          -142.78
+         ]
+        ],
+        "volts": 2.809268,
+        "watts": null,
+        "even": -139.312,
+        "odd": -112.796,
+        "floor": -115.68,
+        "floorLevel": -106.7
+       }
+      },
+      {
+       "set": 11.9796,
+       "f": 999.0234,
+       "dbv": 11.9796,
+       "inputRange": 18,
+       "outputRange": 8,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": 11.9794,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 11.9785,
+        "fundamental": 11.9785,
+        "gain": -0.00112,
+        "phase": 0.0268,
+        "thd": -115.413,
+        "thdn": -108.835,
+        "snr": 109.913,
+        "h": [
+         null,
+         -115.69,
+         null,
+         -131.4
+        ],
+        "h6p": -129.8,
+        "noise": -109.91,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -115.69
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -131.4
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -132.63
+         ],
+         [
+          8,
+          -141.32
+         ],
+         [
+          9,
+          -133.69
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 3.971219,
+        "watts": null,
+        "even": -141.322,
+        "odd": -115.424,
+        "floor": -113.81,
+        "floorLevel": -101.83
+       },
+       "R": {
+        "level": 11.9716,
+        "fundamental": 11.9716,
+        "gain": -0.00798,
+        "phase": 0.0248,
+        "thd": -112.096,
+        "thdn": -108.054,
+        "snr": 110.231,
+        "h": [
+         -134.84,
+         -112.5,
+         -138.87,
+         -125.81
+        ],
+        "h6p": -126.25,
+        "noise": -110.23,
+        "hAll": [
+         [
+          2,
+          -134.84
+         ],
+         [
+          3,
+          -112.5
+         ],
+         [
+          4,
+          -138.87
+         ],
+         [
+          5,
+          -125.81
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -128.85
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -129.7
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 3.968087,
+        "watts": null,
+        "even": -133.393,
+        "odd": -112.128,
+        "floor": -114.26,
+        "floorLevel": -102.29
+       }
+      },
+      {
+       "set": 14.9796,
+       "f": 999.0234,
+       "dbv": 14.9796,
+       "inputRange": 18,
+       "outputRange": 18,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": 14.9794,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 14.9786,
+        "fundamental": 14.9786,
+        "gain": -0.00103,
+        "phase": 0.0283,
+        "thd": -117.56,
+        "thdn": -107.307,
+        "snr": 107.738,
+        "h": [
+         -136.95,
+         -118.08,
+         -138.98,
+         -128.95
+        ],
+        "h6p": -134.18,
+        "noise": -107.74,
+        "hAll": [
+         [
+          2,
+          -136.95
+         ],
+         [
+          3,
+          -118.08
+         ],
+         [
+          4,
+          -138.98
+         ],
+         [
+          5,
+          -128.95
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -136.07
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          -138.7
+         ]
+        ],
+        "volts": 5.609554,
+        "watts": null,
+        "even": -133.344,
+        "odd": -117.676,
+        "floor": -116.81,
+        "floorLevel": -101.83
+       },
+       "R": {
+        "level": 14.972,
+        "fundamental": 14.972,
+        "gain": -0.00761,
+        "phase": 0.0263,
+        "thd": -113.147,
+        "thdn": -107.619,
+        "snr": 109.045,
+        "h": [
+         null,
+         -114.08,
+         -140.43,
+         -122.49
+        ],
+        "h6p": -124.39,
+        "noise": -109.05,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -114.08
+         ],
+         [
+          4,
+          -140.43
+         ],
+         [
+          5,
+          -122.49
+         ],
+         [
+          6,
+          -138.45
+         ],
+         [
+          7,
+          -125.83
+         ],
+         [
+          8,
+          -135.63
+         ],
+         [
+          9,
+          -137.17
+         ],
+         [
+          10,
+          -133.79
+         ]
+        ],
+        "volts": 5.60531,
+        "watts": null,
+        "even": -130.337,
+        "odd": -113.231,
+        "floor": -117.26,
+        "floorLevel": -102.29
+       }
+      },
+      {
+       "set": 16.9022,
+       "f": 999.0234,
+       "dbv": 16.9022,
+       "inputRange": 24,
+       "outputRange": 18,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": 16.902,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 16.9004,
+        "fundamental": 16.9004,
+        "gain": -0.00177,
+        "phase": 0.0038,
+        "thd": -124.86,
+        "thdn": -98.698,
+        "snr": 98.708,
+        "h": [
+         null,
+         -126.58,
+         null,
+         null
+        ],
+        "h6p": -129.72,
+        "noise": -98.71,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -126.58
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          null
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -129.72
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 6.99877,
+        "watts": null,
+        "even": null,
+        "odd": -124.86,
+        "floor": -99.03,
+        "floorLevel": -82.13
+       },
+       "R": {
+        "level": 16.8937,
+        "fundamental": 16.8937,
+        "gain": -0.00854,
+        "phase": 0.0016,
+        "thd": -119.372,
+        "thdn": -98.384,
+        "snr": 98.418,
+        "h": [
+         null,
+         -119.92,
+         null,
+         null
+        ],
+        "h6p": -128.64,
+        "noise": -98.42,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -119.92
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          null
+         ],
+         [
+          6,
+          -128.64
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 6.993312,
+        "watts": null,
+        "even": -128.636,
+        "odd": -119.92,
+        "floor": -98.48,
+        "floorLevel": -81.59
+       }
+      }
+     ],
+     "channels": {
+      "L": {
+       "outAt": {
+        "1": null,
+        "3": null,
+        "10": null
+       },
+       "thdnAtOne": -107.391,
+       "maxOut": 6.99877,
+       "worstTopThdn": -98.698,
+       "gainDeparture": -0.00117,
+       "gainFirst": -0.0006
+      },
+      "R": {
+       "outAt": {
+        "1": null,
+        "3": null,
+        "10": null
+       },
+       "thdnAtOne": -107.196,
+       "maxOut": 6.993312,
+       "worstTopThdn": -98.384,
+       "gainDeparture": 0.00145,
+       "gainFirst": -0.00902
+      }
+     },
+     "stopped": null,
+     "stopReason": null,
+     "window": "Hann",
+     "band": [
+      20.0,
+      20000.0
+     ],
+     "weighting": "None",
+     "drive": {
+      "by": "Output volts",
+      "unit": "V",
+      "loadOhms": null,
+      "target": 7.0,
+      "from": 0.5,
+      "targetDbv": 16.902,
+      "fromDbv": -6.0206,
+      "ceilingDbv": 17.5,
+      "probeHz": 1000.48828125,
+      "text": "7 V RMS",
+      "key": "Output volts|0.0|LR|balanced|balanced|none||48000|0.5|7.0|3.0|1000.0",
+      "probeDbv": -23.098,
+      "probeRange": 0,
+      "gainDb": {
+       "L": -0.0002,
+       "R": -0.009
+      },
+      "probeOutDbv": {
+       "L": -23.0982,
+       "R": -23.107
+      },
+      "generatorDbv": 16.9022,
+      "generatorFrom": -6.0204,
+      "endsAtCeiling": false
+     },
+     "loadOhms": null,
+     "floors": [
+      {
+       "range": 0,
+       "L": -111.18,
+       "R": -111.19
+      },
+      {
+       "range": 6,
+       "L": -108.94,
+       "R": -109.19
+      },
+      {
+       "range": 12,
+       "L": -106.36,
+       "R": -106.7
+      },
+      {
+       "range": 18,
+       "L": -101.83,
+       "R": -102.29
+      },
+      {
+       "range": 24,
+       "L": -82.13,
+       "R": -81.59
+      }
+     ],
+     "summary": "9 levels \u00b7 largest output 7 / 6.99 V",
+     "checks": []
+    }
+   }
+  ],
+  "maxout": [
+   {
+    "label": "Maximum output with the search allowed to +17.5 dBV",
+    "runId": "r0005",
+    "seconds": 7.16,
+    "results": {
+     "meas": "maxout",
+     "fs": 48000,
+     "mode": "One frequency",
+     "metric": "THD+N",
+     "target": 1.0,
+     "targetDb": -40.0,
+     "channelsPlayed": "LR",
+     "loadOhms": null,
+     "freq": 1000.0,
+     "points": [
+      {
+       "f": 1000.0,
+       "played": 999.0234,
+       "L": {
+        "reached": false,
+        "dbv": 17.498,
+        "volts": 7.497388,
+        "watts": null,
+        "genDbv": 17.5,
+        "gain": -0.002,
+        "at": -99.33,
+        "why": "the generator's limit"
+       },
+       "R": {
+        "reached": false,
+        "dbv": 17.491,
+        "volts": 7.491521,
+        "watts": null,
+        "genDbv": 17.5,
+        "gain": -0.009,
+        "at": -98.78,
+        "why": "the generator's limit"
+       }
+      }
+     ],
+     "steps": [
+      {
+       "set": -12.0,
+       "f": 999.0234,
+       "dbv": -12.0,
+       "inputRange": 0,
+       "outputRange": -12,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": -12.0002,
+        "fundamental": -12.0002,
+        "gain": -0.00025,
+        "phase": 0.0245,
+        "thd": -118.502,
+        "thdn": -99.217,
+        "snr": 99.268,
+        "h": [
+         null,
+         -122.06,
+         null,
+         -122.1
+        ],
+        "h6p": -127.64,
+        "noise": -99.27,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -122.06
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -122.1
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -127.64
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.251181,
+        "watts": null,
+        "even": null,
+        "odd": -118.502
+       },
+       "R": {
+        "level": -12.009,
+        "fundamental": -12.009,
+        "gain": -0.00903,
+        "phase": 0.0228,
+        "thd": -113.224,
+        "thdn": -98.46,
+        "snr": 98.608,
+        "h": [
+         null,
+         -117.16,
+         null,
+         -118.49
+        ],
+        "h6p": -118.48,
+        "noise": -98.61,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -117.16
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -118.49
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -126.77
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -119.54
+         ],
+         [
+          10,
+          -130.08
+         ]
+        ],
+        "volts": 0.250928,
+        "watts": null,
+        "even": -130.078,
+        "odd": -113.315
+       },
+       "grp": 0
+      },
+      {
+       "set": -9.0,
+       "f": 999.0234,
+       "dbv": -9.0,
+       "inputRange": 0,
+       "outputRange": -12,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": -9.0003,
+        "fundamental": -9.0003,
+        "gain": -0.00027,
+        "phase": 0.0245,
+        "thd": -115.332,
+        "thdn": -102.114,
+        "snr": 102.326,
+        "h": [
+         -128.16,
+         -115.94,
+         null,
+         -126.36
+        ],
+        "h6p": null,
+        "noise": -102.33,
+        "hAll": [
+         [
+          2,
+          -128.16
+         ],
+         [
+          3,
+          -115.94
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -126.36
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.354803,
+        "watts": null,
+        "even": -128.162,
+        "odd": -115.564
+       },
+       "R": {
+        "level": -9.009,
+        "fundamental": -9.009,
+        "gain": -0.00904,
+        "phase": 0.0228,
+        "thd": -112.53,
+        "thdn": -102.063,
+        "snr": 102.472,
+        "h": [
+         null,
+         -113.46,
+         null,
+         -120.19
+        ],
+        "h6p": -129.2,
+        "noise": -102.47,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -113.46
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -120.19
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -132.82
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -131.68
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.354444,
+        "watts": null,
+        "even": null,
+        "odd": -112.53
+       },
+       "grp": 0
+      },
+      {
+       "set": -6.0,
+       "f": 999.0234,
+       "dbv": -6.0,
+       "inputRange": 0,
+       "outputRange": -2,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": -6.0006,
+        "fundamental": -6.0006,
+        "gain": -0.00058,
+        "phase": 0.0255,
+        "thd": -122.034,
+        "thdn": -104.112,
+        "snr": 104.183,
+        "h": [
+         null,
+         -122.85,
+         null,
+         -131.83
+        ],
+        "h6p": -133.79,
+        "noise": -104.18,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -122.85
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -131.83
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -136.1
+         ],
+         [
+          10,
+          -137.64
+         ]
+        ],
+        "volts": 0.501154,
+        "watts": null,
+        "even": -137.644,
+        "odd": -122.155
+       },
+       "R": {
+        "level": -6.009,
+        "fundamental": -6.009,
+        "gain": -0.009,
+        "phase": 0.0237,
+        "thd": -117.967,
+        "thdn": -104.147,
+        "snr": 104.331,
+        "h": [
+         null,
+         -119.81,
+         null,
+         -123.28
+        ],
+        "h6p": -130.87,
+        "noise": -104.33,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -119.81
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -123.28
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -134.85
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -136.34
+         ],
+         [
+          10,
+          -135.86
+         ]
+        ],
+        "volts": 0.500668,
+        "watts": null,
+        "even": -135.855,
+        "odd": -118.039
+       },
+       "grp": 0
+      },
+      {
+       "set": -3.0,
+       "f": 999.0234,
+       "dbv": -3.0,
+       "inputRange": 0,
+       "outputRange": -2,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": -3.0007,
+        "fundamental": -3.0007,
+        "gain": -0.00068,
+        "phase": 0.0255,
+        "thd": -117.01,
+        "thdn": -106.112,
+        "snr": 106.481,
+        "h": [
+         null,
+         -117.1,
+         null,
+         -135.21
+        ],
+        "h6p": -139.2,
+        "noise": -106.48,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -117.1
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -135.21
+         ],
+         [
+          6,
+          -139.2
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.70789,
+        "watts": null,
+        "even": -139.196,
+        "odd": -117.036
+       },
+       "R": {
+        "level": -3.0091,
+        "fundamental": -3.0091,
+        "gain": -0.0091,
+        "phase": 0.0237,
+        "thd": -113.085,
+        "thdn": -105.766,
+        "snr": 106.657,
+        "h": [
+         -136.77,
+         -113.64,
+         null,
+         -126.0
+        ],
+        "h6p": -125.0,
+        "noise": -106.66,
+        "hAll": [
+         [
+          2,
+          -136.77
+         ],
+         [
+          3,
+          -113.64
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -126.0
+         ],
+         [
+          6,
+          -137.83
+         ],
+         [
+          7,
+          -134.39
+         ],
+         [
+          8,
+          -136.97
+         ],
+         [
+          9,
+          -126.14
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.707204,
+        "watts": null,
+        "even": -132.395,
+        "odd": -113.136
+       },
+       "grp": 0
+      },
+      {
+       "set": 0.0,
+       "f": 999.0234,
+       "dbv": 0.0,
+       "inputRange": 6,
+       "outputRange": -2,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": -0.0017,
+        "fundamental": -0.0017,
+        "gain": -0.00166,
+        "phase": 0.0275,
+        "thd": -116.85,
+        "thdn": -107.077,
+        "snr": 107.561,
+        "h": [
+         -136.41,
+         -117.04,
+         null,
+         -137.77
+        ],
+        "h6p": -133.0,
+        "noise": -107.56,
+        "hAll": [
+         [
+          2,
+          -136.41
+         ],
+         [
+          3,
+          -117.04
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -137.77
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -133.0
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 0.999809,
+        "watts": null,
+        "even": -136.405,
+        "odd": -116.898
+       },
+       "R": {
+        "level": -0.0094,
+        "fundamental": -0.0094,
+        "gain": -0.00937,
+        "phase": 0.0257,
+        "thd": -114.401,
+        "thdn": -107.012,
+        "snr": 107.887,
+        "h": [
+         -136.03,
+         -115.0,
+         -132.26,
+         -129.01
+        ],
+        "h6p": -125.89,
+        "noise": -107.89,
+        "hAll": [
+         [
+          2,
+          -136.03
+         ],
+         [
+          3,
+          -115.0
+         ],
+         [
+          4,
+          -132.26
+         ],
+         [
+          5,
+          -129.01
+         ],
+         [
+          6,
+          -131.6
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          -131.37
+         ],
+         [
+          9,
+          -130.32
+         ],
+         [
+          10,
+          -136.46
+         ]
+        ],
+        "volts": 0.998922,
+        "watts": null,
+        "even": -126.037,
+        "odd": -114.709
+       },
+       "grp": 0
+      },
+      {
+       "set": 3.0,
+       "f": 999.0234,
+       "dbv": 3.0,
+       "inputRange": 6,
+       "outputRange": -2,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 2.9984,
+        "fundamental": 2.9984,
+        "gain": -0.00158,
+        "phase": 0.0275,
+        "thd": -110.816,
+        "thdn": -107.14,
+        "snr": 109.572,
+        "h": [
+         -134.51,
+         -110.85,
+         null,
+         -135.5
+        ],
+        "h6p": -143.17,
+        "noise": -109.57,
+        "hAll": [
+         [
+          2,
+          -134.51
+         ],
+         [
+          3,
+          -110.85
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -135.5
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -143.17
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 1.41228,
+        "watts": null,
+        "even": -134.506,
+        "odd": -110.835
+       },
+       "R": {
+        "level": 2.9907,
+        "fundamental": 2.9907,
+        "gain": -0.00927,
+        "phase": 0.0257,
+        "thd": -108.799,
+        "thdn": -106.208,
+        "snr": 109.681,
+        "h": [
+         -132.02,
+         -108.89,
+         -138.25,
+         -128.24
+        ],
+        "h6p": -132.64,
+        "noise": -109.68,
+        "hAll": [
+         [
+          2,
+          -132.02
+         ],
+         [
+          3,
+          -108.89
+         ],
+         [
+          4,
+          -138.25
+         ],
+         [
+          5,
+          -128.24
+         ],
+         [
+          6,
+          -140.71
+         ],
+         [
+          7,
+          -139.66
+         ],
+         [
+          8,
+          -141.05
+         ],
+         [
+          9,
+          -137.81
+         ],
+         [
+          10,
+          -139.71
+         ]
+        ],
+        "volts": 1.41103,
+        "watts": null,
+        "even": -129.794,
+        "odd": -108.834
+       },
+       "grp": 0
+      },
+      {
+       "set": 6.0,
+       "f": 999.0234,
+       "dbv": 6.0,
+       "inputRange": 12,
+       "outputRange": 8,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 5.9991,
+        "fundamental": 5.9991,
+        "gain": -0.00088,
+        "phase": 0.0287,
+        "thd": -120.267,
+        "thdn": -107.775,
+        "snr": 108.027,
+        "h": [
+         null,
+         -121.73,
+         null,
+         -128.84
+        ],
+        "h6p": -128.59,
+        "noise": -108.03,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -121.73
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -128.84
+         ],
+         [
+          6,
+          -139.39
+         ],
+         [
+          7,
+          -131.52
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -132.48
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 1.99506,
+        "watts": null,
+        "even": -139.386,
+        "odd": -120.321
+       },
+       "R": {
+        "level": 5.9925,
+        "fundamental": 5.9925,
+        "gain": -0.00753,
+        "phase": 0.0269,
+        "thd": -113.817,
+        "thdn": -107.536,
+        "snr": 108.702,
+        "h": [
+         -135.77,
+         -116.09,
+         null,
+         -121.14
+        ],
+        "h6p": -120.46,
+        "noise": -108.7,
+        "hAll": [
+         [
+          2,
+          -135.77
+         ],
+         [
+          3,
+          -116.09
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -121.14
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -122.71
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -124.39
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 1.993533,
+        "watts": null,
+        "even": -135.774,
+        "odd": -113.845
+       },
+       "grp": 0
+      },
+      {
+       "set": 9.0,
+       "f": 999.0234,
+       "dbv": 9.0,
+       "inputRange": 12,
+       "outputRange": 8,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 8.999,
+        "fundamental": 8.999,
+        "gain": -0.00102,
+        "phase": 0.0287,
+        "thd": -116.677,
+        "thdn": -108.876,
+        "snr": 109.664,
+        "h": [
+         -139.64,
+         -116.81,
+         -141.2,
+         -134.25
+        ],
+        "h6p": -141.23,
+        "noise": -109.66,
+        "hAll": [
+         [
+          2,
+          -139.64
+         ],
+         [
+          3,
+          -116.81
+         ],
+         [
+          4,
+          -141.2
+         ],
+         [
+          5,
+          -134.25
+         ],
+         [
+          6,
+          -145.82
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          -143.09
+         ]
+        ],
+        "volts": 2.818052,
+        "watts": null,
+        "even": -135.853,
+        "odd": -116.73
+       },
+       "R": {
+        "level": 8.9923,
+        "fundamental": 8.9923,
+        "gain": -0.00767,
+        "phase": 0.0269,
+        "thd": -113.057,
+        "thdn": -108.374,
+        "snr": 110.18,
+        "h": [
+         -140.59,
+         -113.29,
+         -140.42,
+         -126.43
+        ],
+        "h6p": -139.96,
+        "noise": -110.18,
+        "hAll": [
+         [
+          2,
+          -140.59
+         ],
+         [
+          3,
+          -113.29
+         ],
+         [
+          4,
+          -140.42
+         ],
+         [
+          5,
+          -126.43
+         ],
+         [
+          6,
+          -139.96
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 2.815894,
+        "watts": null,
+        "even": -135.544,
+        "odd": -113.082
+       },
+       "grp": 0
+      },
+      {
+       "set": 12.0,
+       "f": 999.0234,
+       "dbv": 12.0,
+       "inputRange": 18,
+       "outputRange": 8,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 11.9989,
+        "fundamental": 11.9989,
+        "gain": -0.00108,
+        "phase": 0.034,
+        "thd": -115.262,
+        "thdn": -109.267,
+        "snr": 110.525,
+        "h": [
+         null,
+         -115.39,
+         null,
+         -132.74
+        ],
+        "h6p": -134.59,
+        "noise": -110.53,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -115.39
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -132.74
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -140.19
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -135.99
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 3.980578,
+        "watts": null,
+        "even": null,
+        "odd": -115.262
+       },
+       "R": {
+        "level": 11.9921,
+        "fundamental": 11.9921,
+        "gain": -0.00793,
+        "phase": 0.032,
+        "thd": -112.417,
+        "thdn": -108.523,
+        "snr": 110.8,
+        "h": [
+         null,
+         -112.72,
+         null,
+         -127.14
+        ],
+        "h6p": -127.21,
+        "noise": -110.8,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -112.72
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -127.14
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -129.11
+         ],
+         [
+          8,
+          -140.04
+         ],
+         [
+          9,
+          -132.39
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 3.977438,
+        "watts": null,
+        "even": -140.036,
+        "odd": -112.425
+       },
+       "grp": 0
+      },
+      {
+       "set": 15.0,
+       "f": 999.0234,
+       "dbv": 15.0,
+       "inputRange": 18,
+       "outputRange": 18,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 14.9988,
+        "fundamental": 14.9988,
+        "gain": -0.00121,
+        "phase": 0.0356,
+        "thd": -118.326,
+        "thdn": -107.294,
+        "snr": 107.651,
+        "h": [
+         -136.49,
+         -118.75,
+         null,
+         -131.35
+        ],
+        "h6p": -133.76,
+        "noise": -107.65,
+        "hAll": [
+         [
+          2,
+          -136.49
+         ],
+         [
+          3,
+          -118.75
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -131.35
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          -136.08
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          -137.6
+         ]
+        ],
+        "volts": 5.622633,
+        "watts": null,
+        "even": -131.906,
+        "odd": -118.52
+       },
+       "R": {
+        "level": 14.9922,
+        "fundamental": 14.9922,
+        "gain": -0.00778,
+        "phase": 0.0335,
+        "thd": -113.563,
+        "thdn": -107.623,
+        "snr": 108.9,
+        "h": [
+         null,
+         -114.36,
+         null,
+         -123.1
+        ],
+        "h6p": -126.04,
+        "noise": -108.9,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -114.36
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          -123.1
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -128.4
+         ],
+         [
+          8,
+          -133.76
+         ],
+         [
+          9,
+          -138.65
+         ],
+         [
+          10,
+          -133.14
+         ]
+        ],
+        "volts": 5.61838,
+        "watts": null,
+        "even": -130.426,
+        "odd": -113.653
+       },
+       "grp": 0
+      },
+      {
+       "set": 17.5,
+       "f": 999.0234,
+       "dbv": 17.5,
+       "inputRange": 24,
+       "outputRange": 18,
+       "tries": 1,
+       "settled": null,
+       "overloaded": false,
+       "target": null,
+       "fft": 16384,
+       "averages": 1,
+       "L": {
+        "level": 17.4982,
+        "fundamental": 17.4982,
+        "gain": -0.00178,
+        "phase": 0.011,
+        "thd": -120.188,
+        "thdn": -99.328,
+        "snr": 99.363,
+        "h": [
+         null,
+         -120.68,
+         null,
+         null
+        ],
+        "h6p": -129.88,
+        "noise": -99.36,
+        "hAll": [
+         [
+          2,
+          null
+         ],
+         [
+          3,
+          -120.68
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          null
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          -129.88
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          null
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 7.497406,
+        "watts": null,
+        "even": null,
+        "odd": -120.188
+       },
+       "R": {
+        "level": 17.4914,
+        "fundamental": 17.4914,
+        "gain": -0.00856,
+        "phase": 0.0088,
+        "thd": -116.387,
+        "thdn": -98.778,
+        "snr": 98.854,
+        "h": [
+         -130.52,
+         -116.85,
+         null,
+         null
+        ],
+        "h6p": -128.41,
+        "noise": -98.85,
+        "hAll": [
+         [
+          2,
+          -130.52
+         ],
+         [
+          3,
+          -116.85
+         ],
+         [
+          4,
+          null
+         ],
+         [
+          5,
+          null
+         ],
+         [
+          6,
+          null
+         ],
+         [
+          7,
+          null
+         ],
+         [
+          8,
+          null
+         ],
+         [
+          9,
+          -128.41
+         ],
+         [
+          10,
+          null
+         ]
+        ],
+        "volts": 7.491556,
+        "watts": null,
+        "even": -130.519,
+        "odd": -116.558
+       },
+       "grp": 0
+      }
+     ],
+     "channels": {
+      "L": {
+       "reached": false,
+       "dbv": 17.498,
+       "volts": 7.497388,
+       "watts": null,
+       "genDbv": 17.5,
+       "gain": -0.002,
+       "at": -99.33,
+       "why": "the generator's limit",
+       "hz": 1000.0
+      },
+      "R": {
+       "reached": false,
+       "dbv": 17.491,
+       "volts": 7.491521,
+       "watts": null,
+       "genDbv": 17.5,
+       "gain": -0.009,
+       "at": -98.78,
+       "why": "the generator's limit",
+       "hz": 1000.0
+      }
+     },
+     "burst": null,
+     "window": "Hann",
+     "band": [
+      20.0,
+      20000.0
+     ],
+     "weighting": "None",
+     "summary": "Maximum output at 1 % THD+N: more than 7.497 V / more than 7.492 V",
+     "checks": [
+      {
+       "level": "warn",
+       "text": "IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.00108 % at the last level)."
+      },
+      {
+       "level": "warn",
+       "text": "IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.00115 % at the last level)."
+      }
+     ]
+    }
+   }
+  ],
+  "wave": [
+   {
+    "label": "Square set at the output, 10 V peak to peak",
+    "runId": "r0006",
+    "seconds": 8.57,
+    "results": {
+     "meas": "wave",
+     "fs": 48000,
+     "shape": "Square",
+     "freq": 999.755859375,
+     "vpp": 10.000460527622558,
+     "channelsPlayed": "LR",
+     "drive": {
+      "probeDbv": -29.0309,
+      "probeHz": 999.0234375,
+      "probeRange": 0,
+      "gainDb": {
+       "L": -0.0004,
+       "R": -0.0092
+      },
+      "probeOutDbv": {
+       "L": -29.0313,
+       "R": -29.0401
+      },
+      "by": "Output volts",
+      "unit": "Vpp",
+      "target": 10.0,
+      "targetDbv": 10.9691,
+      "generatorVpp": 10.000461,
+      "text": "10 V peak to peak"
+     },
+     "loadOhms": null,
+     "inputRange": 18,
+     "overloaded": false,
+     "averages": 4,
+     "stimulus": {
+      "slewRiseVus": 0.21543,
+      "slewFallVus": 0.21543,
+      "vpp": 9.99242,
+      "riseUs": 47.07238,
+      "fallUs": 47.07238,
+      "overshootPct": 0.02517,
+      "undershootPct": 0.02517,
+      "ringKhz": null,
+      "settleUs": 43.22344,
+      "tiltPct": 0.10325,
+      "lfCornerHz": null,
+      "slewVus": 0.21543
+     },
+     "channels": {
+      "L": {
+       "slewRiseVus": 0.21523,
+       "slewFallVus": 0.21523,
+       "vpp": 9.99108,
+       "riseUs": 47.04821,
+       "fallUs": 47.0482,
+       "overshootPct": 0.03664,
+       "undershootPct": 0.03664,
+       "ringKhz": null,
+       "settleUs": 42.93631,
+       "tiltPct": 0.09604,
+       "lfCornerHz": null,
+       "slewVus": 0.21523,
+       "gainDb": -0.00117
+      },
+      "R": {
+       "slewRiseVus": 0.21506,
+       "slewFallVus": 0.21506,
+       "vpp": 9.98324,
+       "riseUs": 47.04899,
+       "fallUs": 47.04901,
+       "overshootPct": 0.03654,
+       "undershootPct": 0.03654,
+       "ringKhz": null,
+       "settleUs": 42.93095,
+       "tiltPct": 0.09576,
+       "lfCornerHz": null,
+       "slewVus": 0.21506,
+       "gainDb": -0.00799
+      }
+     },
+     "summary": "Square 1000 Hz \u00b7 rise 47.0 / 47.0 \u00b5s \u00b7 overshoot 0.0 / 0.0 % \u00b7 tilt 0.10 / 0.10 %",
+     "checks": [
+      {
+       "level": "ok",
+       "text": "The stimulus's own edges rise in 47.1 \u00b5s at 48 kHz: the device can't read faster than that. 192 kHz gives edges four times faster."
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "thd": {
+  "blocks": 234,
+  "dropped": 0,
+  "glitches": [],
+  "alert": null,
+  "recording": {
+   "path": "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/Glitch check 11 Nov 12.46.qa403/recordings/2026-11-11_124635_thd.wav",
+   "seconds": 5.0,
+   "of": 5.0,
+   "done": true
+  }
+ },
+ "noise": {
+  "blocks": 235,
+  "dropped": 0,
+  "glitches": [],
+  "alert": null,
+  "recording": null
+ }
+}

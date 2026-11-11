@@ -1,0 +1,4032 @@
+[
+ {
+  "std": "SMPTE",
+  "level": -12.0,
+  "results": {
+   "meas": "imd",
+   "fs": 48000,
+   "std": "SMPTE",
+   "f1": 60.0586,
+   "f2": 6999.7559,
+   "ratio": 4.0,
+   "crosstalk": null,
+   "kind": "Sidebands",
+   "maxOrder": 5,
+   "reference": "the upper tone",
+   "summing": "an order's products added as voltages, the orders as powers",
+   "crestDb": null,
+   "tonesN": null,
+   "mode": "Single",
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "level": -12.0,
+   "steps": [
+    {
+     "dbv": -12.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": -116.781,
+      "d2": null,
+      "d3": null,
+      "floor": -111.15,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": -116.781
+      },
+      "tone1": -13.938,
+      "tone2": -25.978,
+      "level": -12.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6939.697,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.6
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7059.814,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -119.9
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6879.639,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -123.1
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7119.873,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.0
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6819.58,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.9
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7179.932,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -119.3
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6759.521,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.4
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7239.99,
+        "order": 5,
+        "dbc": -116.78,
+        "dbv": -142.76,
+        "floorDbc": -122.4
+       }
+      ],
+      "volts": 0.251189,
+      "watts": null
+     },
+     "R": {
+      "imd": -114.536,
+      "d2": null,
+      "d3": null,
+      "floor": -112.563,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": -114.536
+      },
+      "tone1": -13.947,
+      "tone2": -25.987,
+      "level": -12.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6939.697,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.5
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7059.814,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.1
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6879.639,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -123.8
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7119.873,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.8
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6819.58,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.9
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7179.932,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.3
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6759.521,
+        "order": 5,
+        "dbc": -114.54,
+        "dbv": -140.52,
+        "floorDbc": -120.7
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7239.99,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.8
+       }
+      ],
+      "volts": 0.250929,
+      "watts": null
+     }
+    }
+   ],
+   "channels": {
+    "L": {
+     "orders": {
+      "2": null,
+      "3": null,
+      "4": null,
+      "5": -116.781
+     },
+     "imd": -116.781,
+     "floor": -111.15,
+     "d2": null,
+     "d3": null,
+     "tone1": -13.938,
+     "tone2": -25.978,
+     "level": -12.0,
+     "volts": 0.251189,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 6939.697,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -118.6
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 7059.814,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -119.9
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 6879.639,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -123.1
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 7119.873,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.0
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 6819.58,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -120.9
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 7179.932,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -119.3
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 6759.521,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -118.4
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 7239.99,
+       "order": 5,
+       "dbc": -116.78,
+       "dbv": -142.76,
+       "floorDbc": -122.4
+      }
+     ],
+     "worst": -116.781,
+     "best": -116.781,
+     "levelAt1pct": null
+    },
+    "R": {
+     "orders": {
+      "2": null,
+      "3": null,
+      "4": null,
+      "5": -114.536
+     },
+     "imd": -114.536,
+     "floor": -112.563,
+     "d2": null,
+     "d3": null,
+     "tone1": -13.947,
+     "tone2": -25.987,
+     "level": -12.009,
+     "volts": 0.250929,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 6939.697,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -120.5
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 7059.814,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.1
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 6879.639,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -123.8
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 7119.873,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -120.8
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 6819.58,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -122.9
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 7179.932,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.3
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 6759.521,
+       "order": 5,
+       "dbc": -114.54,
+       "dbv": -140.52,
+       "floorDbc": -120.7
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 7239.99,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -122.8
+      }
+     ],
+     "worst": -114.536,
+     "best": -114.536,
+     "levelAt1pct": null
+    }
+   },
+   "stopped": null,
+   "summary": "SMPTE IMD 0.000145 % / 0.000188 %",
+   "checks": []
+  }
+ },
+ {
+  "std": "SMPTE",
+  "level": -1.0,
+  "results": {
+   "meas": "imd",
+   "fs": 48000,
+   "std": "SMPTE",
+   "f1": 60.0586,
+   "f2": 6999.7559,
+   "ratio": 4.0,
+   "crosstalk": null,
+   "kind": "Sidebands",
+   "maxOrder": 5,
+   "reference": "the upper tone",
+   "summing": "an order's products added as voltages, the orders as powers",
+   "crestDb": null,
+   "tonesN": null,
+   "mode": "Single",
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "level": -1.0,
+   "steps": [
+    {
+     "dbv": -1.0,
+     "target": null,
+     "inputRange": 6,
+     "overloaded": false,
+     "L": {
+      "imd": -108.583,
+      "d2": null,
+      "d3": -108.583,
+      "floor": -117.713,
+      "orders": {
+       "2": null,
+       "3": -108.583,
+       "4": null,
+       "5": null
+      },
+      "tone1": -2.94,
+      "tone2": -14.98,
+      "level": -1.001,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6939.697,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -126.7
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7059.814,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -130.8
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6879.639,
+        "order": 3,
+        "dbc": -114.78,
+        "dbv": -129.76,
+        "floorDbc": -127.0
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7119.873,
+        "order": 3,
+        "dbc": -114.43,
+        "dbv": -129.41,
+        "floorDbc": -128.8
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6819.58,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -124.5
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7179.932,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -126.8
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6759.521,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -126.2
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7239.99,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -125.9
+       }
+      ],
+      "volts": 0.891148,
+      "watts": null
+     },
+     "R": {
+      "imd": -108.393,
+      "d2": null,
+      "d3": -108.393,
+      "floor": -118.568,
+      "orders": {
+       "2": null,
+       "3": -108.393,
+       "4": null,
+       "5": null
+      },
+      "tone1": -2.947,
+      "tone2": -14.987,
+      "level": -1.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6939.697,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -127.6
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7059.814,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.1
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6879.639,
+        "order": 3,
+        "dbc": -114.92,
+        "dbv": -129.91,
+        "floorDbc": -127.9
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7119.873,
+        "order": 3,
+        "dbc": -113.94,
+        "dbv": -128.92,
+        "floorDbc": -126.7
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6819.58,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -125.4
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7179.932,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.6
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6759.521,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -129.5
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7239.99,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.4
+       }
+      ],
+      "volts": 0.890328,
+      "watts": null
+     }
+    }
+   ],
+   "channels": {
+    "L": {
+     "orders": {
+      "2": null,
+      "3": -108.583,
+      "4": null,
+      "5": null
+     },
+     "imd": -108.583,
+     "floor": -117.713,
+     "d2": null,
+     "d3": -108.583,
+     "tone1": -2.94,
+     "tone2": -14.98,
+     "level": -1.001,
+     "volts": 0.891148,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 6939.697,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -126.7
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 7059.814,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -130.8
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 6879.639,
+       "order": 3,
+       "dbc": -114.78,
+       "dbv": -129.76,
+       "floorDbc": -127.0
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 7119.873,
+       "order": 3,
+       "dbc": -114.43,
+       "dbv": -129.41,
+       "floorDbc": -128.8
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 6819.58,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -124.5
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 7179.932,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -126.8
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 6759.521,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -126.2
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 7239.99,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -125.9
+      }
+     ],
+     "worst": -108.583,
+     "best": -108.583,
+     "levelAt1pct": null
+    },
+    "R": {
+     "orders": {
+      "2": null,
+      "3": -108.393,
+      "4": null,
+      "5": null
+     },
+     "imd": -108.393,
+     "floor": -118.568,
+     "d2": null,
+     "d3": -108.393,
+     "tone1": -2.947,
+     "tone2": -14.987,
+     "level": -1.009,
+     "volts": 0.890328,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 6939.697,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -127.6
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 7059.814,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -128.1
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 6879.639,
+       "order": 3,
+       "dbc": -114.92,
+       "dbv": -129.91,
+       "floorDbc": -127.9
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 7119.873,
+       "order": 3,
+       "dbc": -113.94,
+       "dbv": -128.92,
+       "floorDbc": -126.7
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 6819.58,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -125.4
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 7179.932,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -128.6
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 6759.521,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -129.5
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 7239.99,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -128.4
+      }
+     ],
+     "worst": -108.393,
+     "best": -108.393,
+     "levelAt1pct": null
+    }
+   },
+   "stopped": null,
+   "summary": "SMPTE IMD 0.000372 % / 0.00038 %",
+   "checks": []
+  }
+ },
+ {
+  "std": "DIN",
+  "level": -12.0,
+  "results": {
+   "meas": "imd",
+   "fs": 48000,
+   "std": "DIN",
+   "f1": 249.7559,
+   "f2": 8000.2441,
+   "ratio": 4.0,
+   "crosstalk": null,
+   "kind": "Sidebands",
+   "maxOrder": 5,
+   "reference": "the upper tone",
+   "summing": "an order's products added as voltages, the orders as powers",
+   "crestDb": null,
+   "tonesN": null,
+   "mode": "Single",
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "level": -12.0,
+   "steps": [
+    {
+     "dbv": -12.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": -113.429,
+      "d2": -115.727,
+      "d3": -117.292,
+      "floor": -112.846,
+      "orders": {
+       "2": -115.727,
+       "3": -117.292,
+       "4": null,
+       "5": null
+      },
+      "tone1": -13.937,
+      "tone2": -25.977,
+      "level": -11.999,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 7750.488,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -124.7
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 8250.0,
+        "order": 2,
+        "dbc": -115.73,
+        "dbv": -141.7,
+        "floorDbc": -120.7
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 7500.732,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -123.6
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 8499.756,
+        "order": 3,
+        "dbc": -117.29,
+        "dbv": -143.27,
+        "floorDbc": -124.3
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 7250.977,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.6
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 8749.512,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.3
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 7001.221,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.3
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 8999.268,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.0
+       }
+      ],
+      "volts": 0.251218,
+      "watts": null
+     },
+     "R": {
+      "imd": -115.558,
+      "d2": null,
+      "d3": null,
+      "floor": -112.403,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": -115.558
+      },
+      "tone1": -13.946,
+      "tone2": -25.986,
+      "level": -12.008,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 7750.488,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.5
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 8250.0,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.8
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 7500.732,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.3
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 8499.756,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.8
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 7250.977,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.3
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 8749.512,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.8
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 7001.221,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.3
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 8999.268,
+        "order": 5,
+        "dbc": -115.56,
+        "dbv": -141.54,
+        "floorDbc": -121.0
+       }
+      ],
+      "volts": 0.250957,
+      "watts": null
+     }
+    }
+   ],
+   "channels": {
+    "L": {
+     "orders": {
+      "2": -115.727,
+      "3": -117.292,
+      "4": null,
+      "5": null
+     },
+     "imd": -113.429,
+     "floor": -112.846,
+     "d2": -115.727,
+     "d3": -117.292,
+     "tone1": -13.937,
+     "tone2": -25.977,
+     "level": -11.999,
+     "volts": 0.251218,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 7750.488,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -124.7
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 8250.0,
+       "order": 2,
+       "dbc": -115.73,
+       "dbv": -141.7,
+       "floorDbc": -120.7
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 7500.732,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -123.6
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 8499.756,
+       "order": 3,
+       "dbc": -117.29,
+       "dbv": -143.27,
+       "floorDbc": -124.3
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 7250.977,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.6
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 8749.512,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -120.3
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 7001.221,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -120.3
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 8999.268,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -122.0
+      }
+     ],
+     "worst": -113.429,
+     "best": -113.429,
+     "levelAt1pct": null
+    },
+    "R": {
+     "orders": {
+      "2": null,
+      "3": null,
+      "4": null,
+      "5": -115.558
+     },
+     "imd": -115.558,
+     "floor": -112.403,
+     "d2": null,
+     "d3": null,
+     "tone1": -13.946,
+     "tone2": -25.986,
+     "level": -12.008,
+     "volts": 0.250957,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 7750.488,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.5
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 8250.0,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.8
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 7500.732,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -120.3
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 8499.756,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.8
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 7250.977,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.3
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 8749.512,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -122.8
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 7001.221,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -121.3
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 8999.268,
+       "order": 5,
+       "dbc": -115.56,
+       "dbv": -141.54,
+       "floorDbc": -121.0
+      }
+     ],
+     "worst": -115.558,
+     "best": -115.558,
+     "levelAt1pct": null
+    }
+   },
+   "stopped": null,
+   "summary": "DIN IMD 0.000213 % / 0.000167 %",
+   "checks": []
+  }
+ },
+ {
+  "std": "DIN",
+  "level": -1.0,
+  "results": {
+   "meas": "imd",
+   "fs": 48000,
+   "std": "DIN",
+   "f1": 249.7559,
+   "f2": 8000.2441,
+   "ratio": 4.0,
+   "crosstalk": null,
+   "kind": "Sidebands",
+   "maxOrder": 5,
+   "reference": "the upper tone",
+   "summing": "an order's products added as voltages, the orders as powers",
+   "crestDb": null,
+   "tonesN": null,
+   "mode": "Single",
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "level": -1.0,
+   "steps": [
+    {
+     "dbv": -1.0,
+     "target": null,
+     "inputRange": 6,
+     "overloaded": false,
+     "L": {
+      "imd": -108.946,
+      "d2": null,
+      "d3": -108.946,
+      "floor": -120.276,
+      "orders": {
+       "2": null,
+       "3": -108.946,
+       "4": null,
+       "5": null
+      },
+      "tone1": -2.939,
+      "tone2": -14.979,
+      "level": -1.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 7750.488,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -131.5
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 8250.0,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -132.3
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 7500.732,
+        "order": 3,
+        "dbc": -115.42,
+        "dbv": -130.39,
+        "floorDbc": -128.7
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 8499.756,
+        "order": 3,
+        "dbc": -114.54,
+        "dbv": -129.52,
+        "floorDbc": -127.9
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 7250.977,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -129.6
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 8749.512,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -130.3
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 7001.221,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.1
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 8999.268,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.2
+       }
+      ],
+      "volts": 0.891251,
+      "watts": null
+     },
+     "R": {
+      "imd": -108.884,
+      "d2": -122.006,
+      "d3": -109.101,
+      "floor": -119.644,
+      "orders": {
+       "2": -122.006,
+       "3": -109.101,
+       "4": null,
+       "5": null
+      },
+      "tone1": -2.946,
+      "tone2": -14.987,
+      "level": -1.008,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 7750.488,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.0
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 8250.0,
+        "order": 2,
+        "dbc": -122.01,
+        "dbv": -136.99,
+        "floorDbc": -127.4
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 7500.732,
+        "order": 3,
+        "dbc": -118.32,
+        "dbv": -133.31,
+        "floorDbc": -129.2
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 8499.756,
+        "order": 3,
+        "dbc": -112.79,
+        "dbv": -127.77,
+        "floorDbc": -128.3
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 7250.977,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.7
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 8749.512,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -127.6
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 7001.221,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -130.1
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 8999.268,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -131.3
+       }
+      ],
+      "volts": 0.89043,
+      "watts": null
+     }
+    }
+   ],
+   "channels": {
+    "L": {
+     "orders": {
+      "2": null,
+      "3": -108.946,
+      "4": null,
+      "5": null
+     },
+     "imd": -108.946,
+     "floor": -120.276,
+     "d2": null,
+     "d3": -108.946,
+     "tone1": -2.939,
+     "tone2": -14.979,
+     "level": -1.0,
+     "volts": 0.891251,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 7750.488,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -131.5
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 8250.0,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -132.3
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 7500.732,
+       "order": 3,
+       "dbc": -115.42,
+       "dbv": -130.39,
+       "floorDbc": -128.7
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 8499.756,
+       "order": 3,
+       "dbc": -114.54,
+       "dbv": -129.52,
+       "floorDbc": -127.9
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 7250.977,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -129.6
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 8749.512,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -130.3
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 7001.221,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -128.1
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 8999.268,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -128.2
+      }
+     ],
+     "worst": -108.946,
+     "best": -108.946,
+     "levelAt1pct": null
+    },
+    "R": {
+     "orders": {
+      "2": -122.006,
+      "3": -109.101,
+      "4": null,
+      "5": null
+     },
+     "imd": -108.884,
+     "floor": -119.644,
+     "d2": -122.006,
+     "d3": -109.101,
+     "tone1": -2.946,
+     "tone2": -14.987,
+     "level": -1.008,
+     "volts": 0.89043,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 7750.488,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -128.0
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 8250.0,
+       "order": 2,
+       "dbc": -122.01,
+       "dbv": -136.99,
+       "floorDbc": -127.4
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 7500.732,
+       "order": 3,
+       "dbc": -118.32,
+       "dbv": -133.31,
+       "floorDbc": -129.2
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 8499.756,
+       "order": 3,
+       "dbc": -112.79,
+       "dbv": -127.77,
+       "floorDbc": -128.3
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 7250.977,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -128.7
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 8749.512,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -127.6
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 7001.221,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -130.1
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 8999.268,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -131.3
+      }
+     ],
+     "worst": -108.884,
+     "best": -108.884,
+     "levelAt1pct": null
+    }
+   },
+   "stopped": null,
+   "summary": "DIN IMD 0.000357 % / 0.00036 %",
+   "checks": []
+  }
+ },
+ {
+  "std": "CCIF",
+  "level": -12.0,
+  "results": {
+   "meas": "imd",
+   "fs": 48000,
+   "std": "CCIF",
+   "f1": 18999.7559,
+   "f2": 20000.2441,
+   "ratio": 1.0,
+   "crosstalk": null,
+   "kind": "Difference",
+   "maxOrder": 3,
+   "reference": "both tones, their RMS sum",
+   "summing": "an order's products added as voltages, the orders as powers",
+   "crestDb": null,
+   "tonesN": null,
+   "mode": "Single",
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "level": -12.0,
+   "steps": [
+    {
+     "dbv": -12.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -125.374,
+      "orders": {
+       "2": null,
+       "3": null
+      },
+      "tone1": -18.008,
+      "tone2": -18.007,
+      "level": -11.987,
+      "products": [
+       {
+        "name": "d2",
+        "hz": 1000.488,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -131.1
+       },
+       {
+        "name": "d3 low",
+        "hz": 17999.268,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -131.3
+       },
+       {
+        "name": "d3 high",
+        "hz": 21000.732,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.6
+       }
+      ],
+      "volts": 0.251565,
+      "watts": null
+     },
+     "R": {
+      "imd": -125.578,
+      "d2": null,
+      "d3": -125.578,
+      "floor": -128.239,
+      "orders": {
+       "2": null,
+       "3": -125.578
+      },
+      "tone1": -18.017,
+      "tone2": -18.016,
+      "level": -11.996,
+      "products": [
+       {
+        "name": "d2",
+        "hz": 1000.488,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -132.4
+       },
+       {
+        "name": "d3 low",
+        "hz": 17999.268,
+        "order": 3,
+        "dbc": -125.58,
+        "dbv": -140.58,
+        "floorDbc": -134.3
+       },
+       {
+        "name": "d3 high",
+        "hz": 21000.732,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -132.6
+       }
+      ],
+      "volts": 0.251304,
+      "watts": null
+     }
+    }
+   ],
+   "channels": {
+    "L": {
+     "orders": {
+      "2": null,
+      "3": null
+     },
+     "imd": null,
+     "floor": -125.374,
+     "d2": null,
+     "d3": null,
+     "tone1": -18.008,
+     "tone2": -18.007,
+     "level": -11.987,
+     "volts": 0.251565,
+     "watts": null,
+     "products": [
+      {
+       "name": "d2",
+       "hz": 1000.488,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -131.1
+      },
+      {
+       "name": "d3 low",
+       "hz": 17999.268,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -131.3
+      },
+      {
+       "name": "d3 high",
+       "hz": 21000.732,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -128.6
+      }
+     ],
+     "worst": null,
+     "best": null,
+     "levelAt1pct": null
+    },
+    "R": {
+     "orders": {
+      "2": null,
+      "3": -125.578
+     },
+     "imd": -125.578,
+     "floor": -128.239,
+     "d2": null,
+     "d3": -125.578,
+     "tone1": -18.017,
+     "tone2": -18.016,
+     "level": -11.996,
+     "volts": 0.251304,
+     "watts": null,
+     "products": [
+      {
+       "name": "d2",
+       "hz": 1000.488,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -132.4
+      },
+      {
+       "name": "d3 low",
+       "hz": 17999.268,
+       "order": 3,
+       "dbc": -125.58,
+       "dbv": -140.58,
+       "floorDbc": -134.3
+      },
+      {
+       "name": "d3 high",
+       "hz": 21000.732,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -132.6
+      }
+     ],
+     "worst": -125.578,
+     "best": -125.578,
+     "levelAt1pct": null
+    }
+   },
+   "stopped": null,
+   "summary": "CCIF IMD under 5.4e-05 % / 5.26e-05 %",
+   "checks": []
+  }
+ },
+ {
+  "std": "CCIF",
+  "level": -1.0,
+  "results": {
+   "meas": "imd",
+   "fs": 48000,
+   "std": "CCIF",
+   "f1": 18999.7559,
+   "f2": 20000.2441,
+   "ratio": 1.0,
+   "crosstalk": null,
+   "kind": "Difference",
+   "maxOrder": 3,
+   "reference": "both tones, their RMS sum",
+   "summing": "an order's products added as voltages, the orders as powers",
+   "crestDb": null,
+   "tonesN": null,
+   "mode": "Single",
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "level": -1.0,
+   "steps": [
+    {
+     "dbv": -1.0,
+     "target": null,
+     "inputRange": 6,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -128.394,
+      "orders": {
+       "2": null,
+       "3": null
+      },
+      "tone1": -7.009,
+      "tone2": -7.008,
+      "level": -0.988,
+      "products": [
+       {
+        "name": "d2",
+        "hz": 1000.488,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -136.6
+       },
+       {
+        "name": "d3 low",
+        "hz": 17999.268,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -133.9
+       },
+       {
+        "name": "d3 high",
+        "hz": 21000.732,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -130.9
+       }
+      ],
+      "volts": 0.892483,
+      "watts": null
+     },
+     "R": {
+      "imd": -126.219,
+      "d2": -129.707,
+      "d3": -128.799,
+      "floor": -130.196,
+      "orders": {
+       "2": -129.707,
+       "3": -128.799
+      },
+      "tone1": -7.017,
+      "tone2": -7.016,
+      "level": -0.996,
+      "products": [
+       {
+        "name": "d2",
+        "hz": 1000.488,
+        "order": 2,
+        "dbc": -129.71,
+        "dbv": -133.71,
+        "floorDbc": -141.6
+       },
+       {
+        "name": "d3 low",
+        "hz": 17999.268,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -132.9
+       },
+       {
+        "name": "d3 high",
+        "hz": 21000.732,
+        "order": 3,
+        "dbc": -128.8,
+        "dbv": -132.8,
+        "floorDbc": -134.3
+       }
+      ],
+      "volts": 0.891661,
+      "watts": null
+     }
+    }
+   ],
+   "channels": {
+    "L": {
+     "orders": {
+      "2": null,
+      "3": null
+     },
+     "imd": null,
+     "floor": -128.394,
+     "d2": null,
+     "d3": null,
+     "tone1": -7.009,
+     "tone2": -7.008,
+     "level": -0.988,
+     "volts": 0.892483,
+     "watts": null,
+     "products": [
+      {
+       "name": "d2",
+       "hz": 1000.488,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -136.6
+      },
+      {
+       "name": "d3 low",
+       "hz": 17999.268,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -133.9
+      },
+      {
+       "name": "d3 high",
+       "hz": 21000.732,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -130.9
+      }
+     ],
+     "worst": null,
+     "best": null,
+     "levelAt1pct": null
+    },
+    "R": {
+     "orders": {
+      "2": -129.707,
+      "3": -128.799
+     },
+     "imd": -126.219,
+     "floor": -130.196,
+     "d2": -129.707,
+     "d3": -128.799,
+     "tone1": -7.017,
+     "tone2": -7.016,
+     "level": -0.996,
+     "volts": 0.891661,
+     "watts": null,
+     "products": [
+      {
+       "name": "d2",
+       "hz": 1000.488,
+       "order": 2,
+       "dbc": -129.71,
+       "dbv": -133.71,
+       "floorDbc": -141.6
+      },
+      {
+       "name": "d3 low",
+       "hz": 17999.268,
+       "order": 3,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -132.9
+      },
+      {
+       "name": "d3 high",
+       "hz": 21000.732,
+       "order": 3,
+       "dbc": -128.8,
+       "dbv": -132.8,
+       "floorDbc": -134.3
+      }
+     ],
+     "worst": -126.219,
+     "best": -126.219,
+     "levelAt1pct": null
+    }
+   },
+   "stopped": null,
+   "summary": "CCIF IMD under 3.8e-05 % / 4.89e-05 %",
+   "checks": []
+  }
+ },
+ {
+  "std": "SMPTE sweep",
+  "results": {
+   "meas": "imd",
+   "fs": 48000,
+   "std": "SMPTE",
+   "f1": 60.0586,
+   "f2": 7000.4883,
+   "ratio": 4.0,
+   "crosstalk": null,
+   "kind": "Sidebands",
+   "maxOrder": 5,
+   "reference": "the upper tone",
+   "summing": "an order's products added as voltages, the orders as powers",
+   "crestDb": null,
+   "tonesN": null,
+   "mode": "Sweep",
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "level": -40.0,
+   "steps": [
+    {
+     "dbv": -40.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -81.461,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -41.938,
+      "tone2": -53.978,
+      "level": -40.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -90.0
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -91.1
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -88.4
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -92.1
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -89.2
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -91.6
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -91.8
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -91.3
+       }
+      ],
+      "volts": 0.01,
+      "watts": null,
+      "floorOff": -80.0
+     },
+     "R": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -81.796,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -41.947,
+      "tone2": -53.987,
+      "level": -40.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -89.7
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -90.6
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -90.8
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -91.5
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -89.2
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -91.6
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -93.9
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -90.8
+       }
+      ],
+      "volts": 0.00999,
+      "watts": null,
+      "floorOff": -80.05
+     }
+    },
+    {
+     "dbv": -36.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -83.972,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -37.938,
+      "tone2": -49.978,
+      "level": -36.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -93.9
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -95.6
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -95.0
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -94.6
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -91.1
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -93.8
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -91.9
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -90.8
+       }
+      ],
+      "volts": 0.015849,
+      "watts": null,
+      "floorOff": -84.0
+     },
+     "R": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -84.598,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -37.947,
+      "tone2": -49.987,
+      "level": -36.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -94.4
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -94.1
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -94.1
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -92.2
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -94.8
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -94.4
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -92.0
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -93.8
+       }
+      ],
+      "volts": 0.015833,
+      "watts": null,
+      "floorOff": -84.05
+     }
+    },
+    {
+     "dbv": -32.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -87.73,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -33.938,
+      "tone2": -45.978,
+      "level": -32.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -98.1
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -95.2
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -98.4
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -94.6
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -96.4
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -96.7
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -97.1
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -100.1
+       }
+      ],
+      "volts": 0.025119,
+      "watts": null,
+      "floorOff": -88.0
+     },
+     "R": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -89.468,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -33.947,
+      "tone2": -45.987,
+      "level": -32.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -103.2
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -95.7
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -98.9
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -97.7
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -99.7
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -97.9
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -99.9
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -98.6
+       }
+      ],
+      "volts": 0.025093,
+      "watts": null,
+      "floorOff": -88.05
+     }
+    },
+    {
+     "dbv": -28.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -92.461,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -29.938,
+      "tone2": -41.978,
+      "level": -28.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -100.0
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -103.8
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -100.7
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -103.4
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -101.5
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -102.2
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -101.2
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -100.5
+       }
+      ],
+      "volts": 0.039811,
+      "watts": null,
+      "floorOff": -92.0
+     },
+     "R": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -91.935,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -29.947,
+      "tone2": -41.987,
+      "level": -28.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -101.3
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -99.6
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -97.8
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -101.7
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -101.1
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -103.5
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -101.7
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -104.4
+       }
+      ],
+      "volts": 0.039769,
+      "watts": null,
+      "floorOff": -92.05
+     }
+    },
+    {
+     "dbv": -24.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -97.479,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -25.938,
+      "tone2": -37.978,
+      "level": -24.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -105.7
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -106.7
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -109.5
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -106.9
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -106.7
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -104.7
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -105.3
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -108.6
+       }
+      ],
+      "volts": 0.063096,
+      "watts": null,
+      "floorOff": -96.0
+     },
+     "R": {
+      "imd": -103.048,
+      "d2": null,
+      "d3": null,
+      "floor": -96.929,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": -103.048,
+       "5": null
+      },
+      "tone1": -25.947,
+      "tone2": -37.987,
+      "level": -24.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -104.1
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -109.1
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -107.9
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -104.3
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": -103.05,
+        "dbv": -141.04,
+        "floorDbc": -107.9
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -106.9
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -107.5
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -103.6
+       }
+      ],
+      "volts": 0.06303,
+      "watts": null,
+      "floorOff": -96.05
+     }
+    },
+    {
+     "dbv": -20.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -100.469,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -21.938,
+      "tone2": -33.978,
+      "level": -20.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -108.0
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -110.5
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -110.3
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -110.9
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -106.0
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -113.6
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -110.7
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -110.3
+       }
+      ],
+      "volts": 0.1,
+      "watts": null,
+      "floorOff": -100.0
+     },
+     "R": {
+      "imd": -107.433,
+      "d2": null,
+      "d3": -107.433,
+      "floor": -100.618,
+      "orders": {
+       "2": null,
+       "3": -107.433,
+       "4": null,
+       "5": null
+      },
+      "tone1": -21.947,
+      "tone2": -33.987,
+      "level": -20.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -109.3
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -111.8
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -107.1
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": -107.43,
+        "dbv": -141.42,
+        "floorDbc": -114.6
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -109.5
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -110.5
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -109.5
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -108.5
+       }
+      ],
+      "volts": 0.099896,
+      "watts": null,
+      "floorOff": -100.05
+     }
+    },
+    {
+     "dbv": -16.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -104.481,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -17.938,
+      "tone2": -29.978,
+      "level": -16.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -111.7
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -111.1
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -112.9
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -113.6
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -114.7
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -116.0
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -116.4
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -114.5
+       }
+      ],
+      "volts": 0.158489,
+      "watts": null,
+      "floorOff": -104.0
+     },
+     "R": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -105.357,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -17.947,
+      "tone2": -29.987,
+      "level": -16.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -114.7
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -113.1
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -115.4
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -114.7
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -113.6
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -114.8
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -114.5
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -114.7
+       }
+      ],
+      "volts": 0.158325,
+      "watts": null,
+      "floorOff": -104.05
+     }
+    },
+    {
+     "dbv": -12.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -108.467,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -13.938,
+      "tone2": -25.978,
+      "level": -12.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.8
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -117.3
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -117.0
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.1
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -116.8
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.3
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -116.3
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.1
+       }
+      ],
+      "volts": 0.251189,
+      "watts": null,
+      "floorOff": -108.0
+     },
+     "R": {
+      "imd": null,
+      "d2": null,
+      "d3": null,
+      "floor": -109.171,
+      "orders": {
+       "2": null,
+       "3": null,
+       "4": null,
+       "5": null
+      },
+      "tone1": -13.947,
+      "tone2": -25.987,
+      "level": -12.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -119.3
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -117.4
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -119.0
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.9
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -116.6
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.2
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -119.3
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -117.7
+       }
+      ],
+      "volts": 0.250929,
+      "watts": null,
+      "floorOff": -108.05
+     }
+    },
+    {
+     "dbv": -8.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": -106.579,
+      "d2": null,
+      "d3": -106.579,
+      "floor": -111.333,
+      "orders": {
+       "2": null,
+       "3": -106.579,
+       "4": null,
+       "5": null
+      },
+      "tone1": -9.938,
+      "tone2": -21.978,
+      "level": -8.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.6
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -119.4
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": -112.96,
+        "dbv": -134.94,
+        "floorDbc": -122.1
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": -112.25,
+        "dbv": -134.23,
+        "floorDbc": -121.3
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.4
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.9
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -117.6
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.6
+       }
+      ],
+      "volts": 0.398107,
+      "watts": null,
+      "floorOff": -112.0
+     },
+     "R": {
+      "imd": -105.053,
+      "d2": -112.64,
+      "d3": -105.885,
+      "floor": -112.496,
+      "orders": {
+       "2": -112.64,
+       "3": -105.885,
+       "4": null,
+       "5": null
+      },
+      "tone1": -9.947,
+      "tone2": -21.987,
+      "level": -8.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -118.6
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": -112.64,
+        "dbv": -134.63,
+        "floorDbc": -123.3
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": -111.54,
+        "dbv": -133.53,
+        "floorDbc": -122.2
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": -112.28,
+        "dbv": -134.27,
+        "floorDbc": -121.1
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.8
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -124.0
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.7
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.9
+       }
+      ],
+      "volts": 0.397695,
+      "watts": null,
+      "floorOff": -112.05
+     }
+    },
+    {
+     "dbv": -4.0,
+     "target": null,
+     "inputRange": 0,
+     "overloaded": false,
+     "L": {
+      "imd": -117.886,
+      "d2": null,
+      "d3": -117.886,
+      "floor": -113.783,
+      "orders": {
+       "2": null,
+       "3": -117.886,
+       "4": null,
+       "5": null
+      },
+      "tone1": -5.939,
+      "tone2": -17.978,
+      "level": -4.0,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -120.5
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.6
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.3
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": -117.89,
+        "dbv": -135.86,
+        "floorDbc": -124.9
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -125.2
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -123.6
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -121.8
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -125.3
+       }
+      ],
+      "volts": 0.630957,
+      "watts": null,
+      "floorOff": -116.0
+     },
+     "R": {
+      "imd": -109.4,
+      "d2": null,
+      "d3": -109.4,
+      "floor": -115.367,
+      "orders": {
+       "2": null,
+       "3": -109.4,
+       "4": null,
+       "5": null
+      },
+      "tone1": -5.947,
+      "tone2": -17.987,
+      "level": -4.008,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.5
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -122.7
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": -113.34,
+        "dbv": -131.32,
+        "floorDbc": -123.6
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": -118.17,
+        "dbv": -136.16,
+        "floorDbc": -125.7
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -124.7
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -125.7
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -124.7
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -128.4
+       }
+      ],
+      "volts": 0.630376,
+      "watts": null,
+      "floorOff": -116.05
+     }
+    },
+    {
+     "dbv": 0.0,
+     "target": null,
+     "inputRange": 6,
+     "overloaded": false,
+     "L": {
+      "imd": -108.208,
+      "d2": null,
+      "d3": -108.208,
+      "floor": -117.125,
+      "orders": {
+       "2": null,
+       "3": -108.208,
+       "4": null,
+       "5": null
+      },
+      "tone1": -1.939,
+      "tone2": -13.979,
+      "level": -0.001,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -126.8
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -125.8
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": -115.19,
+        "dbv": -129.17,
+        "floorDbc": -128.0
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": -113.36,
+        "dbv": -127.34,
+        "floorDbc": -127.8
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -126.0
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -123.5
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -129.1
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -125.0
+       }
+      ],
+      "volts": 0.999885,
+      "watts": null,
+      "floorOff": -118.25
+     },
+     "R": {
+      "imd": -109.385,
+      "d2": null,
+      "d3": -109.601,
+      "floor": -117.007,
+      "orders": {
+       "2": null,
+       "3": -109.601,
+       "4": null,
+       "5": -122.528
+      },
+      "tone1": -1.947,
+      "tone2": -13.987,
+      "level": -0.009,
+      "products": [
+       {
+        "name": "2, \u22121\u00d7",
+        "hz": 6940.43,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -126.4
+       },
+       {
+        "name": "2, +1\u00d7",
+        "hz": 7060.547,
+        "order": 2,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -123.2
+       },
+       {
+        "name": "3, \u22122\u00d7",
+        "hz": 6880.371,
+        "order": 3,
+        "dbc": -116.04,
+        "dbv": -130.03,
+        "floorDbc": -128.0
+       },
+       {
+        "name": "3, +2\u00d7",
+        "hz": 7120.605,
+        "order": 3,
+        "dbc": -115.22,
+        "dbv": -129.21,
+        "floorDbc": -128.1
+       },
+       {
+        "name": "4, \u22123\u00d7",
+        "hz": 6820.312,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -126.9
+       },
+       {
+        "name": "4, +3\u00d7",
+        "hz": 7180.664,
+        "order": 4,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -127.1
+       },
+       {
+        "name": "5, \u22124\u00d7",
+        "hz": 6760.254,
+        "order": 5,
+        "dbc": null,
+        "dbv": null,
+        "floorDbc": -124.0
+       },
+       {
+        "name": "5, +4\u00d7",
+        "hz": 7240.723,
+        "order": 5,
+        "dbc": -122.53,
+        "dbv": -136.52,
+        "floorDbc": -127.5
+       }
+      ],
+      "volts": 0.998964,
+      "watts": null,
+      "floorOff": -118.57
+     }
+    }
+   ],
+   "channels": {
+    "L": {
+     "orders": {
+      "2": null,
+      "3": -108.208,
+      "4": null,
+      "5": null
+     },
+     "imd": -108.208,
+     "floor": -117.125,
+     "d2": null,
+     "d3": -108.208,
+     "tone1": -1.939,
+     "tone2": -13.979,
+     "level": -0.001,
+     "volts": 0.999885,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 6940.43,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -126.8
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 7060.547,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -125.8
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 6880.371,
+       "order": 3,
+       "dbc": -115.19,
+       "dbv": -129.17,
+       "floorDbc": -128.0
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 7120.605,
+       "order": 3,
+       "dbc": -113.36,
+       "dbv": -127.34,
+       "floorDbc": -127.8
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 6820.312,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -126.0
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 7180.664,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -123.5
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 6760.254,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -129.1
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 7240.723,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -125.0
+      }
+     ],
+     "worst": -106.579,
+     "best": -117.886,
+     "levelAt1pct": null
+    },
+    "R": {
+     "orders": {
+      "2": null,
+      "3": -109.601,
+      "4": null,
+      "5": -122.528
+     },
+     "imd": -109.385,
+     "floor": -117.007,
+     "d2": null,
+     "d3": -109.601,
+     "tone1": -1.947,
+     "tone2": -13.987,
+     "level": -0.009,
+     "volts": 0.998964,
+     "watts": null,
+     "products": [
+      {
+       "name": "2, \u22121\u00d7",
+       "hz": 6940.43,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -126.4
+      },
+      {
+       "name": "2, +1\u00d7",
+       "hz": 7060.547,
+       "order": 2,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -123.2
+      },
+      {
+       "name": "3, \u22122\u00d7",
+       "hz": 6880.371,
+       "order": 3,
+       "dbc": -116.04,
+       "dbv": -130.03,
+       "floorDbc": -128.0
+      },
+      {
+       "name": "3, +2\u00d7",
+       "hz": 7120.605,
+       "order": 3,
+       "dbc": -115.22,
+       "dbv": -129.21,
+       "floorDbc": -128.1
+      },
+      {
+       "name": "4, \u22123\u00d7",
+       "hz": 6820.312,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -126.9
+      },
+      {
+       "name": "4, +3\u00d7",
+       "hz": 7180.664,
+       "order": 4,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -127.1
+      },
+      {
+       "name": "5, \u22124\u00d7",
+       "hz": 6760.254,
+       "order": 5,
+       "dbc": null,
+       "dbv": null,
+       "floorDbc": -124.0
+      },
+      {
+       "name": "5, +4\u00d7",
+       "hz": 7240.723,
+       "order": 5,
+       "dbc": -122.53,
+       "dbv": -136.52,
+       "floorDbc": -127.5
+      }
+     ],
+     "worst": -103.048,
+     "best": -109.4,
+     "levelAt1pct": null
+    }
+   },
+   "stopped": null,
+   "summary": "SMPTE IMD 0.000469 % / 0.000704 % at worst",
+   "checks": []
+  }
+ }
+]

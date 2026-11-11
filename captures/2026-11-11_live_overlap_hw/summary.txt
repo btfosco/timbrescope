@@ -1,0 +1,4 @@
+Every block: 4 readings in 25 s · every 5.47 s (median)
+    THD+N L -104.06 dB (spread 0.04) · level -6.0004 dBV
+Faster: 29 readings in 25 s · every 0.68 s (median)
+    THD+N L -104.05 dB (spread 0.11) · level -6.0006 dBV

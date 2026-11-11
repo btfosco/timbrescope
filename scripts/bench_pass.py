@@ -1,0 +1,411 @@
+"""A bench pass of everything that had only run on the simulated analyzer: the measurements added after the first
+bench checks (crosstalk, squares, every kind of intermodulation, maximum output, readings over time, switching
+transients, the signal generator), live and repeat modes, a ticked run that stops to ask, the higher sample rates, and
+everything a run gives back afterwards (record, CSV, every view, the recording, a report, copies between projects). With
+--raised it also takes a project's raised ceiling above 0 dBV, a step at a time, on the loopback.
+
+Start the app first (python -m app --headless). It plays on both channels, so it runs only with --by saying who
+confirmed the hookup at the bench, and how; the hookup must be a loopback (cables only):
+
+    python scripts/bench_pass.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-11_bench_pass
+
+Not here, because a loopback can't do them: output impedance and ticked runs into several loads (a device with loads),
+common-mode rejection (the inputs rewired between passes), impedance (the jig). Writes summary.txt and results.json;
+every expectation that didn't hold is listed at the end."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app import plots  # noqa: E402
+from app.client import Client, ClientError  # noqa: E402
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--by", required=True, help="who confirmed the hookup at the bench, and how")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--wiring", default="Balanced", choices=("Balanced", "Unbalanced"))
+    ap.add_argument("--raised", action="store_true", help="also take the ceiling above 0 dBV, a step at a time (loopback only)")
+    ap.add_argument("--only", default="", help="sections to run, comma-separated: new,modes,rates,data,found,raised (default: all but raised)")
+    a = ap.parse_args()
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    c = Client()
+    lines, data, failed = [], {}, []
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "found"} | ({"raised"} if a.raised else set())
+
+    def say(text=""):
+        print(text, flush=True)
+        lines.append(text)
+
+    def expect(ok, text):
+        say(f"    {'ok  ' if ok else 'NOT '} {text}")
+        if not ok:
+            failed.append(text)
+        return ok
+
+    def finish(job, label):
+        """See a job through, answering what it stops to ask (nothing on a loopback changes: Continue)."""
+        for _ in range(8):
+            job = c.wait(job["id"], 900)
+            if job["state"] != "waiting":
+                break
+            say(f"    asked: {job['prompt']['text'][:150]}")
+            c.continue_job(job["id"], by="scripts/bench_pass.py: nothing to change on a loopback")
+        if job["state"] != "done":
+            failed.append(f"{label}: job {job['state']}: {job.get('error')}")
+            say(f"\n{label} · NOT DONE: {job['state']}: {job.get('error')}")
+            return None
+        return job
+
+    def run(m, label=None, quiet=False):
+        label = label or m
+        t0 = time.monotonic()
+        try:
+            job = c.run(m)
+        except ClientError as e:
+            failed.append(f"{label}: refused: {e.message}")
+            say(f"\n{label} · REFUSED: {e.message}")
+            return None
+        job = finish(job, label)
+        if job is None:
+            return None
+        dt = time.monotonic() - t0
+        res = c.results(m, graph=False)
+        rd = c.readings(m)
+        say(f"\n{label} · {job['runIds'][-1]} · {dt:.1f} s · {res['results']['summary']}")
+        if not quiet:
+            for row in rd["rows"]:
+                say(f"    {row[0]:<38} {row[1]:>18} {row[2]:>18}")
+        for chk in rd["checks"]:
+            say(f"    [{chk['level']}] {chk['text']}")
+            if chk["level"] == "bad":
+                failed.append(f"{label}: {chk['text']}")
+        flags = next((r.get("flags") for r in c.runs() if r["id"] == job["runIds"][-1]), None)
+        if flags:
+            say(f"    suspect: {'; '.join(f['text'] for f in flags)}")
+        data.setdefault(m, []).append({"label": label, "runId": job["runIds"][-1], "seconds": round(dt, 2), "results": res["results"]})
+        return dict(res["results"], _run=job["runIds"][-1])
+
+    def ch(res, key):
+        return [(res["channels"].get(k) or {}).get(key) for k in "LR"]
+
+    st = c.status()
+    if not st["connected"]:
+        st = c.connect(demo=False)
+    say(f"QA403 bench pass · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403 ' + st.get('serial', '')} · sections: {', '.join(sorted(want))}")
+    proj = c.new_project(f"Bench pass {time.strftime('%d %b %H.%M')}", dut="none", notes="scripts/bench_pass.py: " + a.by)
+    c.set(path={"mode": a.wiring, "chan": "Both"}, analyzer={"rate": 48000, "idle": "Off"}, session={"ceiling": 0.0})
+    h = c.confirm_hookup(by=a.by)
+    say(f"Hookup confirmed by: {h['confirmedBy']}")
+    for chk in h["checks"]:
+        say("  - " + chk)
+
+    # ------------------------------------------------------------------------------------------------ the newer measurements
+    if "new" in want:
+        say("\n== The measurements added after the first bench checks ==")
+        c.set(xtalk={"pts": "1", "level": 0.0, "fft": 32768})
+        r = run("xtalk", "Crosstalk, stepped, one point an octave, 0 dBV")
+        c.set(xtalk={"method": "Sweep"})
+        run("xtalk", "Crosstalk, swept", quiet=True)
+        c.set(xtalk={"method": "Stepped"})
+
+        c.set(wave={"shape": "Square", "freq": 1000.0, "vpp": 1.0, "fft": 65536, "avg": 4})
+        run("wave", "Square, 1 kHz, 1 V peak to peak")
+        c.set(wave={"shape": "Triangle"})
+        run("wave", "Triangle, 1 kHz, 1 V peak to peak", quiet=True)
+        c.set(wave={"shape": "Square"})
+
+        c.set(imd={"std": "SMPTE", "mode": "Single", "level": -6.0, "fft": 65536, "sum": "Voltages", "ccifRef": "Both, RMS"})
+        r = run("imd", "Intermodulation, SMPTE, -6 dBV")
+        if r:
+            say(f"    read against {r.get('reference')}; {r.get('summing')}")
+            expect(all(v is None or v < -85 for v in ch(r, "imd")), f"SMPTE IMD under -85 dB on a loopback: {ch(r, 'imd')}, floors {ch(r, 'floor')}")
+            c.set(imd={"sum": "Powers"})
+            p = c.results("imd", graph=False)["results"]
+            say(f"    the same recording, every product as a power: {ch(p, 'imd')} ({p.get('summing')})")
+            c.set(imd={"sum": "Voltages"})
+        for std in ("DIN", "CCIF"):
+            c.set(imd={"std": std})
+            r = run("imd", f"Intermodulation, {std}, -6 dBV", quiet=True)
+            if r and std == "CCIF":
+                for ref in ("Both, RMS", "Both tones", "One tone"):
+                    c.set(imd={"ccifRef": ref})
+                    p = c.results("imd", graph=False)["results"]
+                    say(f"    against {p.get('reference')}: d2 {ch(p, 'd2')}, d3 {ch(p, 'd3')}, IMD {ch(p, 'imd')}, floor {ch(p, 'floor')}")
+                c.set(imd={"ccifRef": "Both, RMS"})
+        c.set(imd={"std": "Custom", "f1": 9000.0, "f2": 10000.0, "ratio": 1.0, "kind": "Difference", "maxOrder": 5})
+        run("imd", "Intermodulation, your own pair 9 + 10 kHz, to the 5th order", quiet=True)
+        c.set(imd={"std": "Multitone", "maxOrder": "Standard"})
+        run("imd", "Multitone, 31 tones, -6 dBV peak")
+        c.set(imd={"std": "NPR"})
+        run("imd", "Noise power ratio, three notches")
+        c.set(imd={"std": "SMPTE", "mode": "Sweep", "from": -30.0, "to": 0.0, "step": 6.0, "floor": "On"})
+        run("imd", "SMPTE against level, -30 to 0 dBV", quiet=True)
+        c.set(imd={"std": "CCIF", "mode": "Frequency", "fStart": 2000.0, "fStop": 20000.0, "fPts": "1", "level": -6.0})
+        run("imd", "CCIF pair moved across frequency", quiet=True)
+        c.set(imd={"std": "SMPTE", "mode": "Single"})
+
+        c.set(maxout={"mode": "One frequency", "freq": 1000.0, "startLevel": -12.0, "top": 0.0, "target": 1, "fft": 16384})
+        r = run("maxout", "Maximum output, 1 % THD+N: a loopback never gets there, the search ends at the ceiling")
+        if r:
+            top = max(s["dbv"] for s in r["steps"])
+            expect(abs(top) < 1e-6, f"the search's highest level is the ceiling, 0 dBV: {top}")
+            expect(not any((r["channels"].get(k) or {}).get("reached") for k in "LR"), "neither channel reached 1 %")
+        c.set(maxout={"mode": "Burst"})
+        run("maxout", "Maximum output with the burst after it", quiet=True)
+        c.set(maxout={"mode": "Across frequency", "start": 100.0, "stop": 10000.0, "pts": "1"})
+        run("maxout", "Maximum output across frequency", quiet=True)
+        c.set(maxout={"mode": "One frequency"})
+
+        c.set(trend={"signal": "Tone", "freq": 1000.0, "level": -10.0, "duration": 12.0, "fft": 32768})
+        run("trend", "Readings over time, 1 kHz at -10 dBV for 12 s")
+        c.set(trend={"signal": "Listen", "duration": 5.0})
+        run("trend", "Readings over time, listening for 5 s", quiet=True)
+        c.set(trend={"signal": "Tone"})
+
+        c.set(pop={"duration": 5.0, "range": 42})
+        run("pop", "Switching transients, listening for 5 s on +42 dBV (nothing is switched: the peak is the noise)")
+
+        for sig, extra in (("Sine", {}), ("Square", {}), ("Triangle", {}), ("Sawtooth", {}), ("Two tones", {"f2": 7000.0, "ratio": 1.0}),
+                           ("White noise", {}), ("Pink noise", {}), ("Burst", {"on": 10.0, "period": 100.0, "down": 20}),
+                           ("AM", {"modHz": 100.0, "depth": 50.0}), ("FM", {"modHz": 100.0, "deviation": 100.0})):
+            c.set(gen=dict({"signal": sig, "freq": 1000.0, "level": -10.0, "duration": 3.0, "fft": 32768}, **extra))
+            run("gen", f"Signal generator: {sig}, -10 dBV (peak as a sine), 3 s", quiet=sig not in ("Sine", "White noise"))
+
+    # ------------------------------------------------------------------------------------------------ live, repeat, a ticked run
+    if "modes" in want:
+        say("\n== Live, Repeat and a ticked run that stops to ask ==")
+        c.set(thd={"wave": "Sine", "freq": 1000.0, "level": -6.0, "drive": "Generator", "range": 6, "fft": 32768, "avg": 1, "xtalk": "Off"},
+              noise={"range": 0, "fft": 32768, "avg": 1}, fr={"method": "Chirp", "level": -6.0, "range": 6, "len": 131072})
+        c.live_start("thd")
+        seen, t0 = [], time.monotonic()
+        while len(seen) < 8 and time.monotonic() - t0 < 30:
+            b = c.live_latest()
+            if b and (b.get("channels") or {}).get("L", {}).get("level") is not None:
+                seen.append(b["channels"]["L"]["level"])
+            time.sleep(0.4)
+        kept = c.live_keep()
+        c.live_stop()
+        say(f"\nLive Level & distortion: {len(seen)} readings in {time.monotonic() - t0:.1f} s, left level {min(seen or [0]):.3f} to {max(seen or [0]):.3f} dBV; kept as {kept['id']}")
+        expect(len(seen) >= 8 and max(seen) - min(seen) < 0.02 and abs(seen[-1] + 6.0) < 0.05, "live levels steady, within 0.05 dB of -6 dBV")
+        st = c.status()
+        expect(not st["armed"], "outputs disarmed after live stops")
+        c.live_start("noise")
+        time.sleep(2.5)
+        b = c.live_latest()
+        c.live_stop()
+        say(f"Live Noise & hum: {(b or {}).get('summary')}")
+        expect(bool(b and b.get("summary")), "live noise readings arrive")
+        rep = c.repeat("fr")
+        time.sleep(9.0)
+        c.cancel(rep["id"])
+        j = c.wait(rep["id"], 60)
+        say(f"Repeat of Frequency response: {j['state']}, passes {j.get('passes', j.get('pass'))}, kept {j.get('runIds')}")
+        expect(j["state"] in ("cancelled", "done"), "Repeat stops when told")
+        c.set(prompts={"noise": "Bench pass: nothing to do, press Continue"})
+        t0 = time.monotonic()
+        seq = c.sequence(["thd", "fr", "noise", "wave", "imd"])
+        seq = finish(seq, "A ticked run of five")
+        if seq:
+            say(f"\nA ticked run of five, asking before Noise & hum · {seq['runIds']} · {time.monotonic() - t0:.1f} s")
+            for rj in seq.get("results", []):
+                say(f"    {rj.get('measurement')}: {rj.get('summary')} · {'pass' if (rj.get('verdict') or {}).get('pass') else 'no limit' if not rj.get('verdict') else 'FAIL'}")
+            expect(len(seq["runIds"]) == 5, "five runs kept")
+        c.set(prompts={"noise": ""})
+        c.confirm_hookup(by=a.by)                       # a run that stopped to ask withdraws the hookup: nothing changed
+
+    # ------------------------------------------------------------------------------------------------ 96 and 192 kHz
+    if "rates" in want:
+        for rate in (96000, 192000):
+            say(f"\n== {rate // 1000} kHz ==")
+            c.set(analyzer={"rate": rate})
+            c.confirm_hookup(by=a.by)
+            c.set(imd={"std": "DIM30", "mode": "Single", "level": -6.0})
+            r = run("imd", f"DIM 30 at {rate // 1000} kHz")
+            if rate == 192000:
+                c.set(imd={"std": "DIM100"})
+                run("imd", "DIM 100 at 192 kHz", quiet=True)
+            c.set(imd={"std": "CCIF"})
+            run("imd", f"CCIF at {rate // 1000} kHz", quiet=True)
+            c.set(wave={"shape": "Square", "freq": 1000.0, "vpp": 1.0})
+            run("wave", f"Square at {rate // 1000} kHz")
+            c.set(xtalk={"pts": "1", "stop": 40000.0 if rate == 96000 else 80000.0})
+            run("xtalk", f"Crosstalk to {'40' if rate == 96000 else '80'} kHz", quiet=True)
+            c.set(gen={"signal": "White noise", "level": -10.0, "duration": 3.0, "band": "20-20k"})
+            run("gen", f"Generator, white noise at {rate // 1000} kHz", quiet=True)
+            c.set(trend={"signal": "Tone", "duration": 6.0, "level": -10.0})
+            run("trend", f"Readings over time at {rate // 1000} kHz", quiet=True)
+            c.set(maxout={"mode": "One frequency", "startLevel": -12.0, "top": 0.0})
+            run("maxout", f"Maximum output at {rate // 1000} kHz", quiet=True)
+        c.set(analyzer={"rate": 48000}, imd={"std": "SMPTE"}, xtalk={"stop": 20000.0})
+        c.confirm_hookup(by=a.by)
+
+    # ------------------------------------------------------------------------------------------------ what a run gives back
+    if "data" in want:
+        say("\n== What every run gives back ==")
+        runs = c.runs()
+        by_meas = {}
+        for r in runs:
+            by_meas.setdefault(r["meas"], r)
+        if "thd" not in by_meas:
+            c.set(thd={"wave": "Sine", "level": -6.0, "drive": "Generator", "range": 6, "fft": 32768})
+            run("thd", "Level & distortion, for the data checks", quiet=True)
+            runs = c.runs()
+            for r in runs:
+                by_meas.setdefault(r["meas"], r)
+        for m, r in sorted(by_meas.items()):
+            rid, got = r["id"], []
+            try:
+                rec = c.run_record(rid)
+                got.append("record")
+                csv = c.run_csv(rid)
+                got.append(f"CSV {csv.count(chr(10))} lines")
+                c.run_results(rid)
+                got.append("re-analysis")
+                views = 0
+                for v in plots.VIEWS[m]:
+                    png = c.plot(run=rid, view=v, width=900, height=420)
+                    views += png[:4] == b"\x89PNG"
+                got.append(f"{views}/{len(plots.VIEWS[m])} views")
+                try:
+                    wav = c.run_audio(rid)
+                    got.append(f"WAV {len(wav) // 1024} kB")
+                except ClientError as e:
+                    got.append(f"no WAV ({e.code})")
+                expect(rec["meas"] == m and views == len(plots.VIEWS[m]), f"{m} {rid}: " + ", ".join(got))
+            except ClientError as e:
+                expect(False, f"{m} {rid}: {e.code}: {e.message} (after {', '.join(got)})")
+        ids = [r["id"] for r in runs]
+        c.set_run_name(ids[0], "bench pass, first")
+        c.set_note(ids[0], "A note from scripts/bench_pass.py")
+        rep = c.report("both", run_ids=ids[:12], views="all", sections={"contents": True, "harmonics": True, "grades": True, "combined": True})
+        pdf = c.download(rep["files"][-1])
+        (out / "report.pdf").write_bytes(pdf)
+        expect(pdf[:4] == b"%PDF" and rep.get("pages", 0) >= len(ids[:12]), f"a report of {len(ids[:12])} runs: {rep.get('pages')} pages, graded {rep.get('grades')}")
+        arch = str(out / "runs.qa403runs")
+        ex = c.export_runs(ids[:3], arch)
+        arch = ex.get("path", arch)                     # the archive takes its own extension
+        inside = c.runs_in(arch)
+        imp = c.import_runs(arch, run_ids=[inside["runs"][0]["id"]])
+        expect(len(inside["runs"]) == len(ids[:3]) and len(c.runs()) == len(runs) + 1, f"{len(ids[:3])} runs out to a file ({ex.get('bytes', 0) // 1024} kB), one back in as {imp.get('runIds') or imp.get('imported')}")
+        c.save_preset("thd", "bench pass setup")
+        c.set(thd={"level": -20.0})
+        c.apply_preset("thd", "bench pass setup")
+        expect(c.settings()["thd"]["level"] == -6.0, "a saved setup brings its settings back")
+        c.delete_preset("thd", "bench pass setup")
+        sus = c.runs(suspect=True)
+        say(f"    suspect runs: {[(r['id'], [f['code'] for f in r['flags']]) for r in sus]}")
+        c.delete_run(ids[-1])
+        tr = c.trash()
+        c.restore_run(ids[-1])
+        expect(ids[-1] in json.dumps(tr) and any(r["id"] == ids[-1] for r in c.runs()), "a run to the trash and back")
+        log = c.log(everything=True)
+        say(f"    project log: {len(log)} entries, last: {log[-1].get('text', '')[:90]}")
+
+    # ------------------------------------------------------------------------------------------------ what the bench found
+    if "found" in want:
+        say("\n== What bench passes found and what was fixed, checked again ==")
+        c.set(analyzer={"rate": 48000}, imd={"std": "Multitone", "mode": "Single", "level": -6.0, "fft": 65536})
+        c.confirm_hookup(by=a.by)
+        r = run("imd", "Multitone (read -72 dB on 11 Nov 2026: the inputs' coupling still settling)", quiet=True)
+        if r:
+            expect(all(v is not None and v < -88 for v in ch(r, "imd")), f"multitone TD+N under -88 dB through cables: {ch(r, 'imd')}")
+        c.set(imd={"std": "NPR"})
+        r = run("imd", "Noise power ratio (read 72 dB for the same reason)", quiet=True)
+        if r:
+            expect(all(v is not None and v > 85 for v in ch(r, "npr")), f"NPR over 85 dB: {ch(r, 'npr')}")
+        c.set(imd={"std": "SMPTE"}, xtalk={"method": "Stepped", "pts": "1", "level": 0.0})
+        run("xtalk", "Crosstalk, stepped (so that both inputs have just been driven)", quiet=True)
+        c.set(xtalk={"method": "Sweep"})
+        r = run("xtalk", "Crosstalk, swept (read -83 dB at 31 Hz: the listening input had just been driven)", quiet=True)
+        if r:
+            worst = {k: r["directions"][k]["worst"] for k in ("LR", "RL")}
+            expect(all(not w or (w["hz"] > 1000 and w["db"] < -100) for w in worst.values()), f"the worst swept crosstalk is the coupling at the top of the band: {worst}")
+        c.set(xtalk={"method": "Stepped"}, trend={"signal": "Tone", "duration": 14.0, "level": -10.0, "fft": 32768})
+        r = run("trend", "Readings over time, 14 s (16 readings or more came out as a 196-byte WAV)", quiet=True)
+        if r:
+            try:
+                wav = c.run_audio(r["_run"])
+                expect(False, f"a trend run gave a recording of {len(wav)} bytes")
+            except ClientError as e:
+                expect(e.status == 409, f"a trend run has no recording to give: {e.message}")
+        c.set(tvl={"freq": 1000.0, "drive": "Generator", "from": -100.0, "to": -40.0, "step": 10.0, "range": "Auto", "fft": 16384, "stopAt": 1, "settle": None})
+        r = run("tvl", "Level sweep from -100 dBV with the stop at 1 %: it starts in the noise (the stop used to end it at step 1)", quiet=True)
+        if r:
+            expect(len(r["steps"]) == 7 and not r.get("stopped"), f"all 7 levels measured, THD+N from {r['steps'][0]['L']['thdn']} to {r['steps'][-1]['L']['thdn']} dB: {r.get('stopped')}")
+        c.set(tvl={"from": -40.0, "to": 0.0, "step": 2.0, "stopAt": "Off"})
+        for rate, freq in ((96000, 10000.0), (192000, 10000.0)):
+            c.set(analyzer={"rate": rate})
+            c.confirm_hookup(by=a.by)
+            c.set(thd={"wave": "Sine", "freq": freq, "level": -6.0, "drive": "Generator", "range": 6, "fft": 32768, "avg": 1, "xtalk": "Off", "harm": "H10", "band": "20-20k"})
+            r = run("thd", f"Level & distortion, 10 kHz at {rate // 1000} kHz, harmonics to H10 (the SNR read 300 dB with a harmonic above the band)", quiet=True)
+            if r:
+                say(f"    THD {ch(r, 'thd')}, THD+N {ch(r, 'thdn')}, SNR {ch(r, 'snr')}")
+                expect(all(v is not None and 85 < v < 125 for v in ch(r, "snr")), f"the SNR is a real figure: {ch(r, 'snr')}")
+            c.set(fr={"method": "Chirp", "start": 10.0, "stop": 23000.0, "level": -6.0, "range": 6, "len": 65536})
+            r = run("fr", f"Response sweep, 65536 frames at {rate // 1000} kHz (read THD -55 dB at 23 Hz from its own ringing)", quiet=True)
+            if r:
+                worst = [(r["channels"][k].get("sweepThdMax") or {}) for k in "LR"]
+                expect(all(not w or w["db"] < -95 for w in worst), f"the sweep's worst THD is the analyzer's: {worst}")
+        c.set(analyzer={"rate": 48000}, thd={"freq": 1000.0}, fr={"len": 131072})
+        c.confirm_hookup(by=a.by)
+
+    # ------------------------------------------------------------------------------------------------ the raised ceiling
+    if "raised" in want:
+        say("\n== A raised ceiling, a step at a time (the analyzer's own inputs are what the outputs drive) ==")
+        c.set(analyzer={"rate": 48000}, thd={"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto", "fft": 32768, "avg": 1, "xtalk": "Off"})
+        ok = True
+        for ceiling, volts in ((6.0, 1.9), (12.0, 3.9), (17.5, 7.4)):
+            if not ok:
+                say(f"    stopped before +{ceiling:g} dBV: the step before didn't read as expected")
+                break
+            c.set(session={"ceiling": ceiling}, thd={"outV": volts})
+            h = c.hookup()
+            say(f"\n  ceiling +{ceiling:g} dBV: {h['checks'][-1]}")
+            c.confirm_hookup(by=a.by + " (the outputs drive only the analyzer's own inputs, 200 kΩ, which take 40 V RMS)")
+            r = run("thd", f"Level & distortion, {volts:g} V out (the generator at about {20 * __import__('math').log10(volts):+.1f} dBV)")
+            if not r:
+                ok = False
+                break
+            lv = ch(r, "level")
+            want_dbv = 20 * __import__("math").log10(volts)
+            ok = expect(all(v is not None and abs(v - want_dbv) < 0.1 for v in lv), f"level within 0.1 dB of {want_dbv:+.2f} dBV: {lv}") and ok
+            ok = expect(all(v is not None and v < -90 for v in ch(r, "thdn")), f"THD+N under -90 dB: {ch(r, 'thdn')}") and ok
+            say(f"    input range {r.get('inputRange')} dBV, generator {(r.get('drive') or {}).get('generatorDbv')} dBV, analyzer output range {c.status().get('outputRange')}")
+        if ok:
+            c.set(tvl={"freq": 1000.0, "drive": "Output volts", "fromV": 0.5, "toV": 7.0, "step": 3.0, "range": "Auto", "fft": 16384, "stopAt": "Off", "settle": None})
+            run("tvl", "Level sweep set at the output, 0.5 to 7 V")
+            c.set(maxout={"mode": "One frequency", "startLevel": -12.0, "top": 17.5, "target": 1, "fft": 16384})
+            r = run("maxout", "Maximum output with the search allowed to +17.5 dBV")
+            if r:
+                expect(abs(max(s["dbv"] for s in r["steps"]) - 17.5) < 1e-6, "the search climbed to +17.5 dBV and no further")
+            c.set(wave={"shape": "Square", "drive": "Output volts", "outVpp": 10.0, "freq": 1000.0})
+            run("wave", "Square set at the output, 10 V peak to peak")
+            c.set(wave={"drive": "Generator", "vpp": 1.0})
+        try:
+            c.set(thd={"drive": "Generator", "level": 3.0})
+            expect(False, "a level of +3 dBV typed at the generator was taken")
+        except ClientError as e:
+            expect("ceiling" in e.message, f"a level typed at the generator still stops at 0 dBV: {e.message}")
+        c.set(session={"ceiling": 0.0}, thd={"drive": "Generator", "level": -6.0, "range": 6}, tvl={"drive": "Generator"}, maxout={"top": 0.0})
+
+    c.revoke_hookup()
+    st = c.status()
+    say(f"\nHookup confirmation withdrawn; outputs off: {not st['armed']} · input range {st['inputRange']} dBV, output range {st['outputRange']} dBV")
+    say(f"\n{len(failed)} expectation{'s' if len(failed) != 1 else ''} not met" + (":" if failed else "."))
+    for f in failed:
+        say("  - " + f)
+    (out / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out / "results.json").write_text(json.dumps({"by": a.by, "project": proj, "failed": failed, "data": data}, indent=1, default=str), encoding="utf-8")
+    print(f"\nWrote {out}/summary.txt and results.json")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

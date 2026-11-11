@@ -1,0 +1,530 @@
+[
+ {
+  "rate": 48000,
+  "shape": "Square",
+  "f": 1000,
+  "results": {
+   "meas": "wave",
+   "fs": 48000,
+   "shape": "Square",
+   "freq": 999.755859375,
+   "vpp": 2.0,
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "inputRange": 6,
+   "overloaded": false,
+   "averages": 4,
+   "stimulus": {
+    "slewRiseVus": 0.04308,
+    "slewFallVus": 0.04308,
+    "vpp": 1.99839,
+    "riseUs": 47.07238,
+    "fallUs": 47.07238,
+    "overshootPct": 0.02517,
+    "undershootPct": 0.02517,
+    "ringKhz": null,
+    "settleUs": 43.22344,
+    "tiltPct": 0.10325,
+    "lfCornerHz": null,
+    "slewVus": 0.04308
+   },
+   "channels": {
+    "L": {
+     "slewRiseVus": 0.04305,
+     "slewFallVus": 0.04305,
+     "vpp": 1.99814,
+     "riseUs": 47.04795,
+     "fallUs": 47.04799,
+     "overshootPct": 0.03686,
+     "undershootPct": 0.03687,
+     "ringKhz": null,
+     "settleUs": 42.91817,
+     "tiltPct": 0.09576,
+     "lfCornerHz": null,
+     "slewVus": 0.04305,
+     "gainDb": -0.00108
+    },
+    "R": {
+     "slewRiseVus": 0.04301,
+     "slewFallVus": 0.04301,
+     "vpp": 1.99637,
+     "riseUs": 47.04863,
+     "fallUs": 47.04873,
+     "overshootPct": 0.03677,
+     "undershootPct": 0.03676,
+     "ringKhz": null,
+     "settleUs": 42.91332,
+     "tiltPct": 0.09552,
+     "lfCornerHz": null,
+     "slewVus": 0.04301,
+     "gainDb": -0.0088
+    }
+   },
+   "summary": "Square 1000 Hz \u00b7 rise 47.0 / 47.0 \u00b5s \u00b7 overshoot 0.0 / 0.0 % \u00b7 tilt 0.10 / 0.10 %",
+   "checks": [
+    {
+     "level": "ok",
+     "text": "The stimulus's own edges rise in 47.1 \u00b5s at 48 kHz: the device can't read faster than that. 192 kHz gives edges four times faster."
+    }
+   ]
+  }
+ },
+ {
+  "rate": 48000,
+  "shape": "Square",
+  "f": 50,
+  "results": {
+   "meas": "wave",
+   "fs": 48000,
+   "shape": "Square",
+   "freq": 50.1708984375,
+   "vpp": 2.0,
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "inputRange": 6,
+   "overloaded": false,
+   "averages": 4,
+   "stimulus": {
+    "slewRiseVus": 0.0429,
+    "slewFallVus": 0.0429,
+    "vpp": 1.99791,
+    "riseUs": 47.15006,
+    "fallUs": 47.15006,
+    "overshootPct": 0.05156,
+    "undershootPct": 0.05156,
+    "ringKhz": null,
+    "settleUs": 41.36253,
+    "tiltPct": -1e-05,
+    "lfCornerHz": null,
+    "slewVus": 0.0429
+   },
+   "channels": {
+    "L": {
+     "slewRiseVus": 0.04297,
+     "slewFallVus": 0.04297,
+     "vpp": 1.99746,
+     "riseUs": 47.12019,
+     "fallUs": 47.12026,
+     "overshootPct": 0.07677,
+     "undershootPct": 0.07677,
+     "ringKhz": null,
+     "settleUs": 42.86253,
+     "tiltPct": 1.91294,
+     "lfCornerHz": 0.30549,
+     "slewVus": 0.04297,
+     "gainDb": -0.00195
+    },
+    "R": {
+     "slewRiseVus": 0.04294,
+     "slewFallVus": 0.04294,
+     "vpp": 1.9957,
+     "riseUs": 47.12089,
+     "fallUs": 47.12103,
+     "overshootPct": 0.07599,
+     "undershootPct": 0.07595,
+     "ringKhz": null,
+     "settleUs": 42.85735,
+     "tiltPct": 1.91218,
+     "lfCornerHz": 0.30537,
+     "slewVus": 0.04294,
+     "gainDb": -0.00961
+    }
+   },
+   "summary": "Square 50 Hz \u00b7 rise 47.1 / 47.1 \u00b5s \u00b7 overshoot 0.1 / 0.1 % \u00b7 tilt 1.91 / 1.91 %",
+   "checks": [
+    {
+     "level": "ok",
+     "text": "The stimulus's own edges rise in 47.2 \u00b5s at 48 kHz: the device can't read faster than that. 192 kHz gives edges four times faster."
+    }
+   ]
+  }
+ },
+ {
+  "rate": 48000,
+  "shape": "Square",
+  "f": 2400.0,
+  "results": {
+   "meas": "wave",
+   "fs": 48000,
+   "shape": "Square",
+   "freq": 2400.146484375,
+   "vpp": 2.0,
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "inputRange": 6,
+   "overloaded": false,
+   "averages": 4,
+   "stimulus": {
+    "slewRiseVus": 0.0431,
+    "slewFallVus": 0.0431,
+    "vpp": 1.99315,
+    "riseUs": 46.87043,
+    "fallUs": 46.87043,
+    "overshootPct": 0.0,
+    "undershootPct": 0.0,
+    "ringKhz": null,
+    "settleUs": 62.35378,
+    "tiltPct": 16.39784,
+    "lfCornerHz": 125.27793,
+    "slewVus": 0.0431
+   },
+   "channels": {
+    "L": {
+     "slewRiseVus": 0.04311,
+     "slewFallVus": 0.04311,
+     "vpp": 1.99277,
+     "riseUs": 46.85353,
+     "fallUs": 46.85357,
+     "overshootPct": 0.0,
+     "undershootPct": 0.0,
+     "ringKhz": null,
+     "settleUs": 62.29605,
+     "tiltPct": null,
+     "lfCornerHz": null,
+     "slewVus": 0.04311,
+     "gainDb": -0.00164
+    },
+    "R": {
+     "slewRiseVus": 0.04307,
+     "slewFallVus": 0.04307,
+     "vpp": 1.991,
+     "riseUs": 46.8542,
+     "fallUs": 46.85432,
+     "overshootPct": 0.0,
+     "undershootPct": 0.0,
+     "ringKhz": null,
+     "settleUs": 62.29122,
+     "tiltPct": null,
+     "lfCornerHz": null,
+     "slewVus": 0.04307,
+     "gainDb": -0.00935
+    }
+   },
+   "summary": "Square 2400 Hz \u00b7 rise 46.9 / 46.9 \u00b5s \u00b7 overshoot 0.0 / 0.0 % \u00b7 tilt \u2014 / \u2014 %",
+   "checks": [
+    {
+     "level": "ok",
+     "text": "The stimulus's own edges rise in 46.9 \u00b5s at 48 kHz: the device can't read faster than that. 192 kHz gives edges four times faster."
+    }
+   ]
+  }
+ },
+ {
+  "rate": 48000,
+  "shape": "Triangle",
+  "f": 1000,
+  "results": {
+   "meas": "wave",
+   "fs": 48000,
+   "shape": "Triangle",
+   "freq": 999.755859375,
+   "vpp": 2.0,
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "inputRange": 6,
+   "overloaded": false,
+   "averages": 4,
+   "stimulus": {
+    "slewRiseVus": 0.00425,
+    "slewFallVus": 0.00425,
+    "vpp": 2.0,
+    "linearityPct": 0.00714,
+    "symmetryPct": 0.0,
+    "flatPct": 4.24805,
+    "slewVus": 0.00425
+   },
+   "channels": {
+    "L": {
+     "slewRiseVus": 0.00425,
+     "slewFallVus": 0.00425,
+     "vpp": 1.99978,
+     "linearityPct": 0.01176,
+     "symmetryPct": 0.0,
+     "flatPct": 4.24805,
+     "slewVus": 0.00425,
+     "gainDb": -0.00095
+    },
+    "R": {
+     "slewRiseVus": 0.00425,
+     "slewFallVus": 0.00425,
+     "vpp": 1.998,
+     "linearityPct": 0.01172,
+     "symmetryPct": 0.0,
+     "flatPct": 4.24805,
+     "slewVus": 0.00425,
+     "gainDb": -0.00868
+    }
+   },
+   "summary": "Triangle 1000 Hz \u00b7 linearity 0.01 / 0.01 %",
+   "checks": []
+  }
+ },
+ {
+  "rate": 192000,
+  "shape": "Square",
+  "f": 1000,
+  "results": {
+   "meas": "wave",
+   "fs": 192000,
+   "shape": "Square",
+   "freq": 999.0234375,
+   "vpp": 2.0,
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "inputRange": 6,
+   "overloaded": false,
+   "averages": 4,
+   "stimulus": {
+    "slewRiseVus": 0.17201,
+    "slewFallVus": 0.17201,
+    "vpp": 1.99791,
+    "riseUs": 11.76623,
+    "fallUs": 11.76623,
+    "overshootPct": 0.05158,
+    "undershootPct": 0.05158,
+    "ringKhz": null,
+    "settleUs": 10.75269,
+    "tiltPct": 0.00304,
+    "lfCornerHz": null,
+    "slewVus": 0.17201
+   },
+   "channels": {
+    "L": {
+     "slewRiseVus": 0.16977,
+     "slewFallVus": 0.16977,
+     "vpp": 1.99783,
+     "riseUs": 11.93029,
+     "fallUs": 11.93032,
+     "overshootPct": 0.04236,
+     "undershootPct": 0.04237,
+     "ringKhz": null,
+     "settleUs": 10.74338,
+     "tiltPct": 0.12359,
+     "lfCornerHz": null,
+     "slewVus": 0.16977,
+     "gainDb": -0.00035
+    },
+    "R": {
+     "slewRiseVus": 0.16961,
+     "slewFallVus": 0.16961,
+     "vpp": 1.99604,
+     "riseUs": 11.93136,
+     "fallUs": 11.93146,
+     "overshootPct": 0.04206,
+     "undershootPct": 0.04219,
+     "ringKhz": null,
+     "settleUs": 10.73857,
+     "tiltPct": 0.12303,
+     "lfCornerHz": null,
+     "slewVus": 0.16961,
+     "gainDb": -0.00813
+    }
+   },
+   "summary": "Square 999 Hz \u00b7 rise 11.9 / 11.9 \u00b5s \u00b7 overshoot 0.0 / 0.0 % \u00b7 tilt 0.12 / 0.12 %",
+   "checks": [
+    {
+     "level": "ok",
+     "text": "The stimulus's own edges rise in 11.8 \u00b5s at 192 kHz: the device can't read faster than that."
+    }
+   ]
+  }
+ },
+ {
+  "rate": 192000,
+  "shape": "Square",
+  "f": 50,
+  "results": {
+   "meas": "wave",
+   "fs": 192000,
+   "shape": "Square",
+   "freq": 49.8046875,
+   "vpp": 2.0,
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "inputRange": 6,
+   "overloaded": false,
+   "averages": 4,
+   "stimulus": {
+    "slewRiseVus": 0.17162,
+    "slewFallVus": 0.17162,
+    "vpp": 1.99794,
+    "riseUs": 11.79021,
+    "fallUs": 11.79021,
+    "overshootPct": 0.05076,
+    "undershootPct": 0.05076,
+    "ringKhz": null,
+    "settleUs": 10.41667,
+    "tiltPct": 0.0,
+    "lfCornerHz": null,
+    "slewVus": 0.17162
+   },
+   "channels": {
+    "L": {
+     "slewRiseVus": 0.16945,
+     "slewFallVus": 0.16945,
+     "vpp": 1.99735,
+     "riseUs": 11.94285,
+     "fallUs": 11.9429,
+     "overshootPct": 0.07076,
+     "undershootPct": 0.0708,
+     "ringKhz": null,
+     "settleUs": 10.44424,
+     "tiltPct": 1.92622,
+     "lfCornerHz": 0.30537,
+     "slewVus": 0.16945,
+     "gainDb": -0.00257
+    },
+    "R": {
+     "slewRiseVus": 0.16929,
+     "slewFallVus": 0.16929,
+     "vpp": 1.99556,
+     "riseUs": 11.94418,
+     "fallUs": 11.94425,
+     "overshootPct": 0.06982,
+     "undershootPct": 0.06976,
+     "ringKhz": null,
+     "settleUs": 10.43929,
+     "tiltPct": 1.92549,
+     "lfCornerHz": 0.30525,
+     "slewVus": 0.16929,
+     "gainDb": -0.01034
+    }
+   },
+   "summary": "Square 50 Hz \u00b7 rise 11.9 / 11.9 \u00b5s \u00b7 overshoot 0.1 / 0.1 % \u00b7 tilt 1.93 / 1.93 %",
+   "checks": [
+    {
+     "level": "ok",
+     "text": "The stimulus's own edges rise in 11.8 \u00b5s at 192 kHz: the device can't read faster than that."
+    }
+   ]
+  }
+ },
+ {
+  "rate": 192000,
+  "shape": "Square",
+  "f": 9600.0,
+  "results": {
+   "meas": "wave",
+   "fs": 192000,
+   "shape": "Square",
+   "freq": 9600.5859375,
+   "vpp": 2.0,
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "inputRange": 0,
+   "overloaded": false,
+   "averages": 4,
+   "stimulus": {
+    "slewRiseVus": 0.1724,
+    "slewFallVus": 0.1724,
+    "vpp": 1.99315,
+    "riseUs": 11.71761,
+    "fallUs": 11.71761,
+    "overshootPct": 0.0,
+    "undershootPct": 0.0,
+    "ringKhz": null,
+    "settleUs": 15.58844,
+    "tiltPct": 16.39784,
+    "lfCornerHz": 501.11173,
+    "slewVus": 0.1724
+   },
+   "channels": {
+    "L": {
+     "slewRiseVus": 0.1702,
+     "slewFallVus": 0.1702,
+     "vpp": 1.99255,
+     "riseUs": 11.87364,
+     "fallUs": 11.87372,
+     "overshootPct": 0.0,
+     "undershootPct": 0.0,
+     "ringKhz": null,
+     "settleUs": 15.5766,
+     "tiltPct": null,
+     "lfCornerHz": null,
+     "slewVus": 0.1702,
+     "gainDb": -0.0026
+    },
+    "R": {
+     "slewRiseVus": 0.17002,
+     "slewFallVus": 0.17002,
+     "vpp": 1.99061,
+     "riseUs": 11.87471,
+     "fallUs": 11.87487,
+     "overshootPct": 0.0,
+     "undershootPct": 0.0,
+     "ringKhz": null,
+     "settleUs": 15.57197,
+     "tiltPct": null,
+     "lfCornerHz": null,
+     "slewVus": 0.17002,
+     "gainDb": -0.01106
+    }
+   },
+   "summary": "Square 9601 Hz \u00b7 rise 11.9 / 11.9 \u00b5s \u00b7 overshoot 0.0 / 0.0 % \u00b7 tilt \u2014 / \u2014 %",
+   "checks": [
+    {
+     "level": "ok",
+     "text": "The stimulus's own edges rise in 11.7 \u00b5s at 192 kHz: the device can't read faster than that."
+    }
+   ]
+  }
+ },
+ {
+  "rate": 192000,
+  "shape": "Triangle",
+  "f": 1000,
+  "results": {
+   "meas": "wave",
+   "fs": 192000,
+   "shape": "Triangle",
+   "freq": 999.0234375,
+   "vpp": 2.0,
+   "channelsPlayed": "LR",
+   "drive": null,
+   "loadOhms": null,
+   "inputRange": 0,
+   "overloaded": false,
+   "averages": 4,
+   "stimulus": {
+    "slewRiseVus": 0.00406,
+    "slewFallVus": 0.00406,
+    "vpp": 2.0,
+    "linearityPct": 0.00017,
+    "symmetryPct": 0.0,
+    "flatPct": 2.29492,
+    "slewVus": 0.00406
+   },
+   "channels": {
+    "L": {
+     "slewRiseVus": 0.00406,
+     "slewFallVus": 0.00406,
+     "vpp": 1.9996,
+     "linearityPct": 0.00649,
+     "symmetryPct": 0.0,
+     "flatPct": 2.29492,
+     "slewVus": 0.00406,
+     "gainDb": -0.00174
+    },
+    "R": {
+     "slewRiseVus": 0.00406,
+     "slewFallVus": 0.00406,
+     "vpp": 1.99764,
+     "linearityPct": 0.00651,
+     "symmetryPct": 0.0,
+     "flatPct": 2.29492,
+     "slewVus": 0.00406,
+     "gainDb": -0.01025
+    }
+   },
+   "summary": "Triangle 999 Hz \u00b7 linearity 0.01 / 0.01 %",
+   "checks": []
+  }
+ }
+]

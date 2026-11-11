@@ -1,0 +1,142 @@
+QA403 bench pass · 2026-11-11 13:20 · QA403 1234_ABCD · sections: raised
+Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
+  - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
+  - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
+  - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
+  - An input pair with nothing on it is terminated; nothing but the device is connected to an output.
+  - Nothing connected to the analyzer is above +/-50 V.
+
+== A raised ceiling, a step at a time (the analyzer's own inputs are what the outputs drive) ==
+
+  ceiling +6 dBV: This project's ceiling is raised to +6 dBV: whatever the outputs drive takes 2.00 V RMS at its input without harm, each output sees 200 ohms or more, and no terminator or shorting cap is on an output.
+
+Level & distortion, 1.9 V out (the generator at about +5.6 dBV) · r0001 · 38.9 s · THD+N -107.1 / -107.5 dB
+    Gain at the probe                                0.000 dB          -0.009 dB
+    Level                                           5.574 dBV          5.568 dBV
+    Output, volts RMS                                1.8998 V           1.8984 V
+    Fundamental                                     5.574 dBV          5.568 dBV
+    Gain                                           -0.0011 dB         -0.0077 dB
+    THD                                             -123.7 dB          -118.3 dB
+    THD+N                                           -107.1 dB          -107.5 dB
+    SNR                                              107.2 dB           107.9 dB
+    SINAD                                            107.1 dB           107.5 dB
+    ENOB                                           17.50 bits         17.56 bits
+    Phase                                             0.014 °            0.012 °
+    THD, even harmonics                                     —          -132.4 dB
+    THD, odd harmonics                              -121.7 dB          -116.4 dB
+    THD, H2 to H5                                   -124.1 dB          -119.0 dB
+    THD+N as a level                              -101.56 dBV        -101.93 dBV
+    THD as a level                                -118.09 dBV        -112.69 dBV
+    Noise alone                                   -101.66 dBV        -102.31 dBV
+    Noise density at 1 kHz, tone on             174.35 nV/√Hz      171.36 nV/√Hz
+    Wideband RMS                                    5.574 dBV          5.568 dBV
+    Peak                                            2.68691 V          2.68491 V
+    Crest factor                                      3.01 dB            3.01 dB
+    Channel match, R−L                             -0.0066 dB           -0.002 °
+    [ok] Reads like a straight loopback: gain -0.004 dB.
+    ok   level within 0.1 dB of +5.58 dBV: [5.5743, 5.5677]
+    ok   THD+N under -90 dB: [-107.132, -107.494]
+    input range 12 dBV, generator 5.5754 dBV, analyzer output range 8
+
+  ceiling +12 dBV: This project's ceiling is raised to +12 dBV: whatever the outputs drive takes 3.98 V RMS at its input without harm, each output sees 200 ohms or more, and no terminator or shorting cap is on an output.
+
+Level & distortion, 3.9 V out (the generator at about +11.8 dBV) · r0002 · 4.0 s · THD+N -108.6 / -107.4 dB
+    Gain at the probe                                0.000 dB          -0.009 dB
+    Level                                          11.820 dBV         11.814 dBV
+    Output, volts RMS                                3.8996 V           3.8965 V
+    Fundamental                                    11.820 dBV         11.814 dBV
+    Gain                                           -0.0011 dB         -0.0080 dB
+    THD                                             -114.9 dB          -111.1 dB
+    THD+N                                           -108.6 dB          -107.4 dB
+    SNR                                              109.7 dB           109.8 dB
+    SINAD                                            108.6 dB           107.4 dB
+    ENOB                                           17.75 bits         17.55 bits
+    Phase                                             0.019 °            0.017 °
+    THD, even harmonics                             -140.4 dB          -132.9 dB
+    THD, odd harmonics                              -114.6 dB          -110.6 dB
+    THD, H2 to H5                                   -115.2 dB          -111.5 dB
+    THD+N as a level                               -96.78 dBV         -95.60 dBV
+    THD as a level                                -103.13 dBV         -99.27 dBV
+    Noise alone                                    -97.92 dBV         -98.03 dBV
+    Noise density at 1 kHz, tone on             241.76 nV/√Hz      259.84 nV/√Hz
+    Wideband RMS                                   11.820 dBV         11.814 dBV
+    Peak                                            5.51509 V          5.51081 V
+    Crest factor                                      3.01 dB            3.01 dB
+    Channel match, R−L                             -0.0068 dB           -0.002 °
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    ok   level within 0.1 dB of +11.82 dBV: [11.8205, 11.8136]
+    ok   THD+N under -90 dB: [-108.597, -107.41]
+    input range 18 dBV, generator 11.8216 dBV, analyzer output range 8
+
+  ceiling +17.5 dBV: This project's ceiling is raised to +17.5 dBV: whatever the outputs drive takes 7.50 V RMS at its input without harm, each output sees 200 ohms or more, and no terminator or shorting cap is on an output.
+
+Level & distortion, 7.4 V out (the generator at about +17.4 dBV) · r0003 · 4.0 s · THD+N -99.2 / -98.7 dB
+    Gain at the probe                                0.000 dB          -0.009 dB
+    Level                                          17.383 dBV         17.376 dBV
+    Output, volts RMS                                7.3986 V           7.3929 V
+    Fundamental                                    17.383 dBV         17.376 dBV
+    Gain                                           -0.0018 dB         -0.0085 dB
+    THD                                             -118.9 dB          -113.7 dB
+    THD+N                                            -99.2 dB           -98.7 dB
+    SNR                                               99.3 dB            98.8 dB
+    SINAD                                             99.2 dB            98.7 dB
+    ENOB                                           16.19 bits         16.10 bits
+    Phase                                             0.004 °            0.002 °
+    THD, even harmonics                             -128.1 dB                  —
+    THD, odd harmonics                              -118.7 dB          -113.7 dB
+    THD, H2 to H5                                   -119.6 dB          -114.7 dB
+    THD+N as a level                               -81.83 dBV         -81.31 dBV
+    THD as a level                                -101.49 dBV         -96.30 dBV
+    Noise alone                                    -81.88 dBV         -81.45 dBV
+    Noise density at 1 kHz, tone on             811.77 nV/√Hz      684.17 nV/√Hz
+    Wideband RMS                                   17.383 dBV         17.376 dBV
+    Peak                                           10.46400 V         10.45607 V
+    Crest factor                                      3.01 dB            3.01 dB
+    Channel match, R−L                             -0.0068 dB           -0.002 °
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    ok   level within 0.1 dB of +17.38 dBV: [17.383, 17.3763]
+    ok   THD+N under -90 dB: [-99.211, -98.682]
+    input range 24 dBV, generator 17.3848 dBV, analyzer output range 18
+
+Level sweep set at the output, 0.5 to 7 V · r0004 · 12.3 s · 9 levels · largest output 7 / 6.99 V
+    Gain at the probe                                0.000 dB          -0.009 dB
+    Output at 1 % THD+N                                     —                  —
+    Output at 3 % THD+N                                     —                  —
+    Output at 10 % THD+N                                    —                  —
+    Largest output                                   6.9988 V           6.9933 V
+    THD+N at 1 V                                    -107.4 dB          -107.2 dB
+    Worst THD+N, short of the stop                   -98.7 dB           -98.4 dB
+    Gain, largest change from the first step         -0.0012 dB          0.0014 dB
+
+Maximum output with the search allowed to +17.5 dBV · r0005 · 7.2 s · Maximum output at 1 % THD+N: more than 7.497 V / more than 7.492 V
+    Maximum output at 1 % THD+N, 1 kHz     more than 7.4974 V more than 7.4915 V
+      as a level                                    17.50 dBV          17.49 dBV
+    Input for it                                    17.50 dBV          17.50 dBV
+    Gain there                                        0.00 dB           -0.01 dB
+    [warn] IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.00108 % at the last level).
+    [warn] IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.00115 % at the last level).
+    suspect: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.00108 % at the last level).; IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.00115 % at the last level).
+    ok   the search climbed to +17.5 dBV and no further
+
+Square set at the output, 10 V peak to peak · r0006 · 8.6 s · Square 1000 Hz · rise 47.0 / 47.0 µs · overshoot 0.0 / 0.0 % · tilt 0.10 / 0.10 %
+    Gain at the probe                                0.000 dB          -0.009 dB
+    Level, peak to peak                              9.9911 V           9.9832 V
+    Gain                                            -0.001 dB          -0.008 dB
+    Rise time, 10-90 %                               47.05 µs           47.05 µs
+    Fall time                                        47.05 µs           47.05 µs
+      the stimulus's own                             47.07 µs           47.07 µs
+    Overshoot                                          0.04 %             0.04 %
+    Undershoot                                         0.04 %             0.04 %
+    Ringing                                                 —                  —
+    Settling to 1 %                                   42.9 µs            42.9 µs
+    Tilt                                              0.096 %            0.096 %
+      a low corner near                                     —                  —
+    Slew rate                                      0.215 V/µs         0.215 V/µs
+      rising                                       0.215 V/µs         0.215 V/µs
+      falling                                      0.215 V/µs         0.215 V/µs
+    [ok] The stimulus's own edges rise in 47.1 µs at 48 kHz: the device can't read faster than that. 192 kHz gives edges four times faster.
+    ok   a level typed at the generator still stops at 0 dBV: thd.level: at most 0 dBV (the ceiling at the device)
+
+Hookup confirmation withdrawn; outputs off: True · input range 18 dBV, output range 8 dBV
+
+0 expectations not met.

@@ -45,14 +45,20 @@ says where it knowingly departs.
 To do, and not done:
 
 - Impedance through the jig has been checked on the simulated analyzer only: its bench checks are still to come.
-- A project's raised ceiling (levels above 0 dBV at the device, and with them the analyzer's +18 dBV output range)
-  has run on the simulated analyzer only: nothing above 0 dBV has been played on a real QA403 by this app yet.
+- Still needing a device on the bench, so run on the simulated analyzer only: output impedance and ticked runs into
+  several loads (a device with loads), common-mode rejection (the inputs rewired between passes), and any level set
+  at the output of something with gain.
 - 384 kHz capture is built (capture only) and tested on the simulated analyzer, but greyed out in the app: QuantAsylum's
   own application shows that rate greyed out for this QA403, and whether the unit supports it is a question still
   with them. Until then the app refuses it and never writes the register that selects it
   (`CAPTURE_384_AVAILABLE` in `app/settings.py` brings the switch back).
-- The additions of 10–11 Nov 2026 (everything in the list above beyond the measurements named in the capture) have
-  been tested on the simulated analyzer and in the window's self-test; a pass on the bench with a loopback is due.
+- Bench pass of 11 Nov 2026 (balanced stereo loopback, `captures/2026-11-11_*`): everything that runs on a loopback
+  has now run on the QA403, at 48, 96 and 192 kHz, with every run's record, CSV, views, recording and a report
+  fetched; and a project's raised ceiling was taken to +17.4 dBV (the +18 dBV output range). It found and fixed:
+  distortion read from a short response sweep at the bottom of the band (the sweep's own ringing), the multitone and
+  noise power ratio read before the inputs' coupling had settled, swept crosstalk reading an input still settling
+  from the sweep before, a readings-over-time run exporting a 196-byte "recording". `scripts/bench_pass.py` repeats
+  the pass and re-checks each of those.
 - Left out on purpose: simulated devices beyond the demo ones, pushed updates to the window, manual axis ranges,
   microphones, phono, and the QA451.
 
@@ -146,7 +152,10 @@ lets it click through every page and measurement by itself (six or seven minutes
 hookup" --out captures/...` runs everything through the API on a loopback and writes a summary to compare;
 `scripts/drive_check.py` does the same for levels set at the output, `scripts/wave_check.py` for square and triangle
 waves, and `imd_check.py`, `xtalk_check.py`, `ir_check.py`, `analysis_check.py`, `peaks_noise_check.py`,
-`live_overlap_check.py` and `glitch_check.py` for the rest; their summaries are in `captures/`.
+`live_overlap_check.py` and `glitch_check.py` for the rest; `scripts/bench_pass.py` covers the measurements added
+since (every kind of intermodulation, maximum output, readings over time, transients, the generator, live and repeat,
+a ticked run that asks, the higher rates, what a run gives back) and, with `--raised`, a raised ceiling. Their
+summaries are in `captures/`.
 
 **When something misbehaves.** Sticky warnings stay up for a clipped input, data lost in live mode and glitches caught
 in live mode (a crackle, a dropout); a run whose numbers may not be the device's is marked Suspect, with the reasons;

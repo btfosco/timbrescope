@@ -1,0 +1,378 @@
+[
+ {
+  "rate": 48000,
+  "channels": {
+   "L": {
+    "playing": true,
+    "gain1k": -0.0005,
+    "gainRef": -0.0005,
+    "at": [
+     {
+      "hz": 20.0,
+      "gain": -0.004,
+      "abs": -0.0045,
+      "phase": 0.866
+     },
+     {
+      "hz": 100.0,
+      "gain": 0.0007,
+      "abs": 0.0002,
+      "phase": 0.181
+     },
+     {
+      "hz": 1000.0,
+      "gain": 0.0,
+      "abs": -0.0005,
+      "phase": 0.026
+     },
+     {
+      "hz": 10000.0,
+      "gain": 0.0024,
+      "abs": 0.002,
+      "phase": -0.078
+     },
+     {
+      "hz": 20000.0,
+      "gain": 0.014,
+      "abs": 0.0135,
+      "phase": -1.166
+     }
+    ],
+    "flatMin": -0.004,
+    "flatMax": 0.0146,
+    "phase20": 0.866,
+    "phase20k": -1.166,
+    "gd20us": 116.91,
+    "pd20kUs": 0.162,
+    "delayFrames": 46.3036,
+    "delayMs": 0.96466,
+    "fittedDelayFrames": 46.3038,
+    "gated": true,
+    "extraDelayUs": 0.004,
+    "corners": {
+     "ref": 0.0003,
+     "against": "Passband median",
+     "lo3": {
+      "hz": 10.7117,
+      "beyond": true
+     },
+     "hi3": {
+      "hz": 20594.5129,
+      "beyond": true
+     },
+     "lo1": {
+      "hz": 10.7117,
+      "beyond": true
+     },
+     "hi1": {
+      "hz": 20594.5129,
+      "beyond": true
+     }
+    },
+    "peakMs": 0.0,
+    "stepRiseUs": 50.83,
+    "stepOvershootPct": 0.56,
+    "sweepThd1k": -115.83,
+    "sweepH2_1k": -118.58,
+    "sweepH3_1k": -117.98,
+    "sweepThdMax": {
+     "hz": 6302.2156,
+     "db": -106.26
+    }
+   },
+   "R": {
+    "playing": true,
+    "gain1k": -0.0089,
+    "gainRef": -0.0089,
+    "at": [
+     {
+      "hz": 20.0,
+      "gain": -0.0039,
+      "abs": -0.0128,
+      "phase": 0.866
+     },
+     {
+      "hz": 100.0,
+      "gain": 0.0007,
+      "abs": -0.0081,
+      "phase": 0.181
+     },
+     {
+      "hz": 1000.0,
+      "gain": 0.0,
+      "abs": -0.0089,
+      "phase": 0.024
+     },
+     {
+      "hz": 10000.0,
+      "gain": 0.0023,
+      "abs": -0.0065,
+      "phase": -0.095
+     },
+     {
+      "hz": 20000.0,
+      "gain": 0.0137,
+      "abs": 0.0049,
+      "phase": -1.199
+     }
+    ],
+    "flatMin": -0.0039,
+    "flatMax": 0.0144,
+    "phase20": 0.866,
+    "phase20k": -1.199,
+    "gd20us": 117.09,
+    "pd20kUs": 0.167,
+    "delayFrames": 46.3036,
+    "delayMs": 0.96466,
+    "fittedDelayFrames": 46.304,
+    "gated": true,
+    "extraDelayUs": 0.009,
+    "corners": {
+     "ref": -0.0081,
+     "against": "Passband median",
+     "lo3": {
+      "hz": 10.7117,
+      "beyond": true
+     },
+     "hi3": {
+      "hz": 20594.5129,
+      "beyond": true
+     },
+     "lo1": {
+      "hz": 10.7117,
+      "beyond": true
+     },
+     "hi1": {
+      "hz": 20594.5129,
+      "beyond": true
+     }
+    },
+    "peakMs": 0.0,
+    "stepRiseUs": 50.83,
+    "stepOvershootPct": 0.56,
+    "sweepThd1k": -113.88,
+    "sweepH2_1k": -118.49,
+    "sweepH3_1k": -116.75,
+    "sweepThdMax": {
+     "hz": 6302.2156,
+     "db": -107.13
+    }
+   }
+  },
+  "stepRiseFloorUs": 51.06,
+  "csdPeaks": [
+   0.0,
+   -11.57,
+   -17.3,
+   -23.51,
+   -26.68,
+   -35.54,
+   -38.52,
+   -47.94,
+   -47.41,
+   -47.12,
+   -49.93,
+   -52.06,
+   -55.14,
+   -55.12,
+   -55.26,
+   -55.38,
+   -55.6,
+   -55.84,
+   -55.81,
+   -55.77,
+   -55.83,
+   -55.88,
+   -56.05,
+   -56.22
+  ]
+ },
+ {
+  "rate": 192000,
+  "channels": {
+   "L": {
+    "playing": true,
+    "gain1k": -0.0002,
+    "gainRef": -0.0002,
+    "at": [
+     {
+      "hz": 20.0,
+      "gain": -0.0076,
+      "abs": -0.0078,
+      "phase": 0.843
+     },
+     {
+      "hz": 100.0,
+      "gain": -0.0005,
+      "abs": -0.0006,
+      "phase": 0.181
+     },
+     {
+      "hz": 1000.0,
+      "gain": 0.0,
+      "abs": -0.0002,
+      "phase": 0.032
+     },
+     {
+      "hz": 10000.0,
+      "gain": -0.0107,
+      "abs": -0.0109,
+      "phase": 0.129
+     },
+     {
+      "hz": 20000.0,
+      "gain": -0.0406,
+      "abs": -0.0408,
+      "phase": 0.247
+     }
+    ],
+    "flatMin": -0.0378,
+    "flatMax": 0.0012,
+    "phase20": 0.843,
+    "phase20k": 0.247,
+    "gd20us": 148.16,
+    "pd20kUs": -0.034,
+    "delayFrames": 46.8366,
+    "delayMs": 0.24394,
+    "fittedDelayFrames": 46.8294,
+    "gated": false,
+    "extraDelayUs": -0.037,
+    "corners": {
+     "ref": -0.0005,
+     "against": "Passband median",
+     "lo3": {
+      "hz": 10.9863,
+      "beyond": true
+     },
+     "hi3": {
+      "hz": 82378.0518,
+      "beyond": true
+     },
+     "lo1": {
+      "hz": 10.9863,
+      "beyond": true
+     },
+     "hi1": {
+      "hz": 82378.0518,
+      "beyond": true
+     }
+    },
+    "peakMs": 0.0,
+    "stepRiseUs": 12.81,
+    "stepOvershootPct": 0.58,
+    "sweepThd1k": -114.47,
+    "sweepH2_1k": -116.63,
+    "sweepH3_1k": -119.69,
+    "sweepThdMax": {
+     "hz": 17824.9512,
+     "db": -102.05
+    }
+   },
+   "R": {
+    "playing": true,
+    "gain1k": -0.0087,
+    "gainRef": -0.0087,
+    "at": [
+     {
+      "hz": 20.0,
+      "gain": -0.0029,
+      "abs": -0.0116,
+      "phase": 0.886
+     },
+     {
+      "hz": 100.0,
+      "gain": -0.0004,
+      "abs": -0.0091,
+      "phase": 0.182
+     },
+     {
+      "hz": 1000.0,
+      "gain": 0.0,
+      "abs": -0.0087,
+      "phase": 0.03
+     },
+     {
+      "hz": 10000.0,
+      "gain": -0.0108,
+      "abs": -0.0195,
+      "phase": 0.113
+     },
+     {
+      "hz": 20000.0,
+      "gain": -0.0409,
+      "abs": -0.0496,
+      "phase": 0.213
+     }
+    ],
+    "flatMin": -0.0381,
+    "flatMax": 0.0005,
+    "phase20": 0.886,
+    "phase20k": 0.213,
+    "gd20us": 90.27,
+    "pd20kUs": -0.03,
+    "delayFrames": 46.8366,
+    "delayMs": 0.24394,
+    "fittedDelayFrames": 46.8303,
+    "gated": false,
+    "extraDelayUs": -0.033,
+    "corners": {
+     "ref": -0.009,
+     "against": "Passband median",
+     "lo3": {
+      "hz": 10.9863,
+      "beyond": true
+     },
+     "hi3": {
+      "hz": 82378.0518,
+      "beyond": true
+     },
+     "lo1": {
+      "hz": 10.9863,
+      "beyond": true
+     },
+     "hi1": {
+      "hz": 82378.0518,
+      "beyond": true
+     }
+    },
+    "peakMs": 0.0,
+    "stepRiseUs": 12.8,
+    "stepOvershootPct": 0.61,
+    "sweepThd1k": -112.6,
+    "sweepH2_1k": -116.11,
+    "sweepH3_1k": -117.34,
+    "sweepThdMax": {
+     "hz": 17824.9512,
+     "db": -103.68
+    }
+   }
+  },
+  "stepRiseFloorUs": 12.74,
+  "csdPeaks": [
+   0.0,
+   -27.26,
+   -47.2,
+   -53.31,
+   -53.67,
+   -53.74,
+   -53.89,
+   -54.05,
+   -54.29,
+   -54.43,
+   -54.37,
+   -54.35,
+   -54.37,
+   -54.44,
+   -54.55,
+   -54.72,
+   -54.91,
+   -55.13,
+   -55.06,
+   -55.05,
+   -55.09,
+   -55.17,
+   -55.31,
+   -55.51
+  ]
+ }
+]

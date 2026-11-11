@@ -1,0 +1,46 @@
+Project /private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/Drive check 11 Nov 12.37.qa403
+Analyzer: QA403 1234_ABCD at 48000 Hz, firmware 60
+
+Level & distortion, 0.5 V out
+  3.4 s · probe -46.02 dBV on +0 · gain L +0.0006 R -0.0082 dB · generator -6.0212 dBV · trim +0.000 dB · input +0 · out L 0.49996 R 0.49948 V · THD+N -104.1 / -104.4 dB
+  ok    the generator is set within 0.05 dB of -6.02 dBV (a loopback's gain is 0)
+  ok    both outputs read 0.5 V within 0.02 dB
+  ok    the probe stayed at least 40 dB under the target
+
+Level & distortion, 2 V out: above the ceiling, refused after the probe
+  job failed: 2 V RMS (+6.02 dBV) takes +6.0 dBV at the device, as the gain reads +0.00 dB: above the +0.0 dBV ceiling. Only the probe played, at -34.0 dBV.
+  ok    refused, nothing louder than the probe played
+
+Stepped level sweep, 10 mV to 0.9 V out, 4 dB steps
+  9.9 s · 11 levels · largest output 0.9 / 0.899 V · gain at the probe {'L': 0.0006, 'R': -0.0084} · largest miss 0.0015 dB
+    target   0.0100 V · generator  -40.001 dBV · out L 0.01000 R 0.00999 V · THD+N  -72.1  -72.2 dB · in +0
+    target   0.0158 V · generator  -36.001 dBV · out L 0.01585 R 0.01583 V · THD+N  -75.8  -76.1 dB · in +0
+    target   0.0251 V · generator  -32.001 dBV · out L 0.02512 R 0.02509 V · THD+N  -79.7  -80.2 dB · in +0
+    target   0.0398 V · generator  -28.001 dBV · out L 0.03981 R 0.03977 V · THD+N  -84.0  -84.1 dB · in +0
+    target   0.0631 V · generator  -24.001 dBV · out L 0.06309 R 0.06303 V · THD+N  -87.9  -88.3 dB · in +0
+    target   0.1000 V · generator  -20.001 dBV · out L 0.10000 R 0.09990 V · THD+N  -92.0  -92.1 dB · in +0
+    target   0.1585 V · generator  -16.001 dBV · out L 0.15848 R 0.15832 V · THD+N  -95.8  -96.1 dB · in +0
+    target   0.2512 V · generator  -12.001 dBV · out L 0.25118 R 0.25092 V · THD+N  -99.8  -99.7 dB · in +0
+    target   0.3981 V · generator   -8.001 dBV · out L 0.39809 R 0.39769 V · THD+N -103.6 -103.5 dB · in +0
+    target   0.6310 V · generator   -4.001 dBV · out L 0.63090 R 0.63029 V · THD+N -105.9 -106.0 dB · in +0
+    target   0.9000 V · generator   -0.916 dBV · out L 0.89985 R 0.89905 V · THD+N -106.7 -106.2 dB · in +6
+  ok    every step lands within 0.05 dB of its target
+  ok    a loopback never reaches 1 % THD+N
+
+Frequency response, log sweep, 0.5 V out
+  6.1 s · Flat within ±0.015 dB, 20 Hz – 20 kHz · generator -6.0213 dBV · input +0
+  ok    the sweep plays the generator level the probe set
+
+Stepped frequency sweep, 0.5 V out, 1 per octave
+  8.9 s · 11 steps · worst THD+N -101.2 dB · output -6.025 to -6.008 dBV
+  ok    every tone is 0.5 V out within 0.05 dB
+
+Live, 0.5 V out, then 0.25 V
+  probing: ['Probing the gain: -46.0 dBV at the device', 'Probing the gain: -46.0 dBV at the device, input +0 dBV', 'Probing the gain: -66.0 dBV at the device', 'Probing the gain: -86.0 dBV at the device', 'Setting the level: -6.02 dBV at the device for 0.5 V RMS']
+  first result after 3.5 s: generator -6.0210 dBV, out 0.49997 / 0.49949 V
+  ok    live streams at 0.5 V out
+  after the change, 3.6 s: generator -12.0417 dBV, out 0.24999 V
+  ok    a new target probes again and streams at 0.25 V
+  ok    outputs silent and disarmed afterwards
+
+All checks passed

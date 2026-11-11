@@ -1,0 +1,26 @@
+QA403 app 0.1.0 · API http://127.0.0.1:59978/api/v1 · data /var/folders/1_/m2swcxy53532gxxp68536b8w0000gn/T/qa403-smoke-fc7f5aqi
+Connected: QA403 1234_ABCD at 48 kHz
+Self-test window: inactive scheduling none, no hidden-page timer throttling, no growing throttling, no process suppression
+  ok   a new project from the welcome screen                      0.4 s  Self-test (QA403).qa403
+  ok   connect (QA403)                                            0.1 s  serial 1234_ABCD
+  ok   page session                                               0.2 s  7 panels
+  ok   page analyzer                                              0.2 s  8 panels
+  ok   page signal                                                0.3 s  6 panels
+  ok   page thd                                                   0.5 s  7 panels
+  ok   page fr                                                    0.5 s  6 panels
+  ok   page noise                                                 0.4 s  6 panels
+  ok   page tvf                                                   0.4 s  5 panels
+  ok   page tvl                                                   0.6 s  5 panels
+  ok   page xtalk                                                 0.6 s  4 panels
+  ok   page zout                                                  0.6 s  5 panels
+  ok   page cmrr                                                  0.5 s  4 panels
+  ok   page wave                                                  0.5 s  5 panels
+  ok   page imd                                                   0.4 s  4 panels
+  ok   page maxout                                                0.5 s  4 panels
+  ok   page trend                                                 0.4 s  5 panels
+  ok   page pop                                                   0.4 s  3 panels
+  ok   page gen                                                   0.4 s  6 panels
+  ok   page imp                                                   0.5 s  5 panels
+  ok   Level & distortion, listening only (outputs off)           2.8 s  THD+N 21.7 / 20.0 dB
+  ok   Noise & hum (outputs off)                                  2.1 s  Noise -111.5 / -111.7 dBV
+Self-test passed (hw)

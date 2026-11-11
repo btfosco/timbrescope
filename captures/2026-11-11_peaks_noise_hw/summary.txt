@@ -1,0 +1,23 @@
+Level & distortion, 1 kHz at -6 dBV, 64k · THD+N -104.0 / -104.3 dB · done
+    L: none
+    R: none
+
+Noise & hum, 0 dBV range, 64k x 8 · Noise -111.9 / -112.2 dBV · done
+    L: 60.0 Hz -140.6 dBV +12 (mains × 1)
+    R: 59.9 Hz -139.6 dBV +14 (mains × 1), 180.0 Hz -143.2 dBV +11 (mains × 3)
+
+Frequency response, sweep at -6 dBV · Flat within ±0.015 dB, 20 Hz – 20 kHz · done
+    L: gain 1 kHz -0.0003 dB · flat -0.0041 / +0.0146 dB · phase 20k -1.17°
+    R: gain 1 kHz -0.0088 dB · flat -0.0041 / +0.0144 dB · phase 20k -1.20°
+
+Frequency response, pink at -6 dBV · Flat within ±0.015 dB, 20 Hz – 20 kHz · done
+    L: gain 1 kHz -0.0003 dB · flat -0.0037 / +0.0145 dB · phase 20k -1.17° · coherence mean 1.0000, lowest 1.0000 at 21 Hz
+    R: gain 1 kHz -0.0088 dB · flat -0.0036 / +0.0143 dB · phase 20k -1.20° · coherence mean 1.0000, lowest 1.0000 at 21 Hz
+
+Frequency response, white at -6 dBV · Flat within ±0.015 dB, 20 Hz – 20 kHz · done
+    L: gain 1 kHz -0.0003 dB · flat -0.0038 / +0.0145 dB · phase 20k -1.17° · coherence mean 1.0000, lowest 1.0000 at 21 Hz
+    R: gain 1 kHz -0.0088 dB · flat -0.0036 / +0.0143 dB · phase 20k -1.20° · coherence mean 1.0000, lowest 1.0000 at 21 Hz
+    pink against the sweep, L: gain within 0.0010 dB, phase within 0.004° (20 Hz – 20 kHz)
+    pink against the sweep, R: gain within 0.0009 dB, phase within 0.004° (20 Hz – 20 kHz)
+    white against the sweep, L: gain within 0.0005 dB, phase within 0.007° (20 Hz – 20 kHz)
+    white against the sweep, R: gain within 0.0006 dB, phase within 0.006° (20 Hz – 20 kHz)
