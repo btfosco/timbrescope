@@ -779,7 +779,7 @@ class Controller:
     def revert(self, meas: str, kind: str) -> dict:
         with self.lock:
             if meas not in ST.MEASUREMENTS or kind not in ("run", "applied"):
-                raise ApiError(400, "bad_request", "measurement is one of thd, fr, noise, tvf, tvl, xtalk, zout, wave, imd, imp; kind is run or applied")
+                raise ApiError(400, "bad_request", "measurement is one of " + ", ".join(ST.MEASUREMENTS) + "; kind is run or applied")
             snap = self._snapshot(meas)
             if not snap:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
@@ -911,7 +911,7 @@ class Controller:
         with self.lock:
             for m in ms:
                 if m not in ST.MEASUREMENTS:
-                    raise ApiError(400, "bad_measurement", f"No measurement {m!r}: thd, fr, noise, tvf, tvl, zout or wave.")
+                    raise ApiError(400, "bad_measurement", f"No measurement {m!r}: " + ", ".join(ST.MEASUREMENTS) + ".")
             self._need_project("measure")
             self._need_qa()
             self._need_idle_analyzer("start another")
@@ -1681,7 +1681,7 @@ class Controller:
             if page == "project":
                 page = "session"                            # the Project page (its old name stays in the API)
             if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal"):
-                raise ApiError(400, "bad_page", "page is thd, fr, noise, tvf, tvl, xtalk, zout, wave, imd, imp, project (or session), analyzer or signal")
+                raise ApiError(400, "bad_page", "page is " + ", ".join(ST.MEASUREMENTS) + ", project (or session), analyzer or signal")
             if mode not in ("bench", "sequence"):
                 raise ApiError(400, "bad_mode", "mode is bench or sequence")
             self.view = {"page": page, "mode": mode}       # mode is kept for old callers; what is reported is _view()
