@@ -1,0 +1,98 @@
+"""Common-mode rejection: two passes with a rewiring between, against a simulated input that rejects 80 dB at low
+frequencies and 6 dB an octave less above 1 kHz."""
+import math
+import time
+
+import pytest
+
+from app import engine as E
+from app import cmrr as CM  # noqa: I100  (the engine first: it registers the measurement modules)
+from app import settings as ST
+from app.controller import ApiError, Controller
+from app.readings import readings_rows
+from app.store import Store
+from qa403 import QA403
+from qa403.fake import FakeAnalyzer
+
+
+def run(cmrr_db=80.0, **g):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    fake.cmrr_db_1k = cmrr_db
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"cmrr": dict({"pts": "1", "fft": 16384, "level": -6.0}, **g)})
+    asked = []
+
+    def pause(text, info):
+        asked.append((text, info))
+        fake.cm_wired = True                       # the person at the bench rewires the input
+        qa.arm(ST.CEILING_DBV, output="balanced")
+    raw = CM.acquire(E.Ctx(qa, s, pause=pause))
+    return raw, CM.analyse(raw, s), asked, s
+
+
+def test_the_rejection_and_its_fall_with_frequency():
+    raw, r, asked, s = run()
+    assert len(asked) == 1 and "Tie the two legs" in asked[0][0] and "OUT+" in asked[0][0] and asked[0][1]["measurement"] == "cmrr"
+    assert r["cmDriveDb"] == pytest.approx(-6.02, abs=0.01)
+    L = r["channels"]["L"]
+    # the simulated input lets a voltage on both legs through 80 dB down at low frequencies
+    assert L["at60"]["db"] == pytest.approx(80.0, abs=0.5)
+    wt = 2 * math.pi * 10000 / 48000
+    at10k = 80.0 - 20 * math.log10(math.hypot(1.0, 10.0 * math.sin(wt) / wt))
+    assert L["at10k"]["db"] == pytest.approx(at10k, abs=0.7)
+    assert L["worst"]["hz"] > 8000 and L["worst"]["db"] < L["at1k"]["db"] < L["at60"]["db"]
+    g = r["graph"]
+    assert len(g["f"]) == len(g["L"]["cmrr"]) == len(g["L"]["floor"]) and all(abs(v) < 0.05 for v in g["L"]["gainDiff"])
+    rows = readings_rows("cmrr", r)
+    assert rows[0][0] == "CMRR, lowest" and " at " in rows[0][1] and any(row[0] == "At 1 kHz" for row in rows)
+    assert E.verdict("cmrr", r, {}) is None
+    pytest.importorskip("matplotlib")
+    from app import plots
+    assert plots.render_png("cmrr", r, s, width=500, height=260)[:4] == b"\x89PNG"
+
+
+def test_a_rejection_under_the_floor_reads_more_than():
+    raw, r, asked, s = run(cmrr_db=160.0)
+    L = r["channels"]["L"]
+    assert L["worst"] is None and L["floorWorst"] > 100 and L["at1k"]["db"] is None and L["at1k"]["floor"] > 100
+    assert "more than" in r["summary"] and readings_rows("cmrr", r)[0][1].startswith("more than")
+
+
+def test_not_rewired_says_so():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"cmrr": {"pts": "1", "fft": 8192}})
+    r = CM.analyse(CM.acquire(E.Ctx(qa, s, pause=lambda text, info: qa.arm(ST.CEILING_DBV, output="balanced"))), s)
+    assert r["channels"]["L"]["worst"]["db"] == pytest.approx(-6.0, abs=0.2)
+    assert any("was the input rewired" in c["text"] for c in r["checks"])
+    with pytest.raises(E.MeasureError):
+        CM.acquire(E.Ctx(qa, s))                    # nobody to ask
+
+
+def test_through_the_app_it_waits_then_withdraws_the_hookup(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Test")
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        c.patch_settings({"cmrr": {"pts": "1", "fft": 8192}})
+        with pytest.raises(ApiError):
+            c.run_sequence(["thd", "cmrr"])          # it stops for a rewiring: on its own
+        job = c.run("cmrr")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and c.job_info(job["id"])["state"] != "waiting":
+            time.sleep(0.01)
+        j = c.job_info(job["id"])
+        assert j["state"] == "waiting" and "Tie the two legs" in j["prompt"]["text"] and not c.status()["armed"]
+        c.continue_job(job["id"], by="test: rewired")
+        j = c.wait_job(job["id"], 60)
+        assert j["state"] == "done", j
+        r = c.results("cmrr")["results"]
+        assert r["channels"]["L"]["at1k"]["db"] > 70                 # the demo rewired itself
+        assert c.hookup is None and not c.qa.transport.cm_wired       # the wiring changed: confirm again; the demo put back
+    finally:
+        c.shutdown()

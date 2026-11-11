@@ -903,7 +903,7 @@ class Controller:
                 raise ApiError(400, "bad_measurement", f"No measurement {m!r}: " + ", ".join(ST.MEASUREMENTS) + ".")
         bad = [m for m in ms if m not in ST.SEQUENCED]
         if bad:
-            why = "stops for a load swap" if bad[0] == "zout" else "needs the impedance jig"
+            why = "stops for a load swap" if bad[0] == "zout" else "stops for a rewiring" if bad[0] == "cmrr" else "needs the impedance jig"
             raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own.")
         return self._start_job("sequence", ms)
 
@@ -1027,11 +1027,15 @@ class Controller:
                 restore = getattr(job, "demo_restore", None)
                 if restore is not None:                # demo mode: the first load back on the simulated stage
                     restore[0].load_ohm = restore[1]
+                if getattr(job, "demo_cm", None) is not None:
+                    job.demo_cm.cm_wired = False
                 if job.asked and self.hookup is not None:
                     # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
                     self.hookup = None
-                    self._log("hookup", "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
-                                        "then confirm the hookup again.", job=job.id)
+                    self._log("hookup", "Hookup withdrawn: the input was rewired during the run. Put it back as it was, then confirm "
+                                        "the hookup again." if "cmrr" in (job.measurements or []) else
+                              "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
+                              "then confirm the hookup again.", job=job.id)
                 job.done.set()
                 if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked:
                     self._start_idle()
@@ -1074,6 +1078,10 @@ class Controller:
                 load2 = float(self.settings["zout"]["load2"])
                 stage.load_ohm = load2 if load2 > 0 else None
                 job.demo_restore = (stage, float(self.settings["session"].get("load") or 0) or None)
+            fake = getattr(self.qa, "transport", None)
+            if self.settings["analyzer"]["demo"] and "cmrr" in (job.measurements or []) and hasattr(fake, "cm_wired"):
+                fake.cm_wired = True                 # demo mode: the simulation rewires its own input for common mode
+                job.demo_cm = fake
             job.resume.set()
             return job.public()
 

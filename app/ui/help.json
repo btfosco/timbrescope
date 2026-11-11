@@ -1683,6 +1683,15 @@
    "paras": [
     "Level: the RMS in the band, in dBV. THD+N and THD: against the tone, in dB (with a tone playing). Frequency: of the largest tone in the band, interpolated between FFT bins to a small fraction of a bin: with Listen, a device’s own oscillator or a player’s clock drifting shows here. DC: the average voltage at the input, in millivolts; the analyzer’s inputs are AC-coupled, so only a changing DC gets through, as a slow wander."
    ]
+  },
+  "cmrr": {
+   "title": "Common-mode rejection",
+   "paras": [
+    "A balanced input is meant to respond to the difference between its two legs and ignore what they have in common: hum picked up along a cable arrives on both alike, and a good input cancels it. Common-mode rejection (CMRR) says how well: 60 dB means a voltage on both legs together comes out a thousand times smaller than the same voltage across them.",
+    "It takes two passes. The first is wired as usual: tones across the two legs, and the output’s level at each. Then the app stops and asks you to tie the two legs of the device’s input together and feed both from one generator leg, the device’s ground to the analyzer’s. The second pass plays the same tones into both legs at once, and reads what little comes out. CMRR is the first pass’s gain over the second’s. With the outputs wired balanced, one leg carries half the voltage, and that 6 dB is allowed for.",
+    "Transformer inputs hold their rejection to high frequencies; electronically balanced ones usually fall 6 dB an octave above a few hundred hertz, as their resistors’ mismatch and stray capacitance take over. The figure that matters for hum is the one at the mains frequency and its first few harmonics.",
+    "A reading within 6 dB of the floor shows as ‘more than’ the floor’s figure: raise the level or the FFT size to read deeper. The standard’s stricter test (IEC 60268-3) puts 10 Ω in series with one leg for the second pass, as a real source’s imbalance would: add the resistor yourself to measure that. Afterwards the app withdraws the hookup, since the wiring has changed: put it back and confirm again."
+   ]
   }
  },
  "guides": {

@@ -472,6 +472,16 @@ beyond}}` (where maximum output is 3 dB under its value at 1 kHz) and `reachedAt
 cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
+**Common-mode rejection (`cmrr`)**: two passes of stepped tones (`cmrr.start`, `stop`, `pts`, `level`), with a wait
+between them, as Output impedance has: after the first (the hookup as confirmed: differential) the job is `waiting`
+with `prompt.text` asking for both legs of the device's input to be tied together and fed from one generator leg;
+`POST /api/v1/jobs/{id}/continue {by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
+common-mode pass's drive against the first's: −6.02 with balanced outputs, where one leg carries half), `graph {f, L, R:
+{cmrr, floor, gainDiff, gainCm}}` (per tone: the rejection in dB, null within 6 dB of the floor; `floor`, the most the
+noise lets that step read; the gain across the legs and on both together) and per channel `worst {db, hz}` (the lowest
+rejection; null when nothing came through), `floorWorst`, and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
+floor}`, the nearest tone). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
+
 **Readings over time (`trend`)**: a data logger: the analyzer streams without a break for `trend.duration` seconds, its
 tone (`signal` `Tone`: `freq`, `level`) playing throughout or nothing (`Listen`), and one block of `fft` frames is read
 every `every` seconds (0: every block). Only the readings are kept, so `win`, `band` and `weight` are run settings here.

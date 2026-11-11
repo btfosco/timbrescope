@@ -223,6 +223,18 @@
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
       ];
     },
+    cmrr(res, S, v, all) {
+      const C = res ? res.channels : null, pl = played(res);
+      const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? ['>' + m(x.floor, 0), 'dB', 'under the floor'] : [m(x.db, 1), 'dB', '']);
+      const rowsAt = (key) => ['L', 'R'].map((c) => { const p = C && C[c] ? val(C[c][key]) : [DASH, '', C && pl.indexOf(c) < 0 ? 'not playing' : '']; return row(c, p[0], p[1], p[2]); });
+      const mains = all && all.noise ? all.noise.mains : 60;
+      return [
+        tile('Lowest', 'cmrr', ['L', 'R'].map((c) => { const x = C && C[c]; return !x ? row(c, DASH, '', C ? 'not playing' : '') : x.worst ? row(c, m(x.worst.db, 1), 'dB', 'at ' + QA.hzShort(x.worst.hz)) : row(c, '>' + m(x.floorWorst, 0), 'dB', 'under the floor'); }), res ? 'The least the input rejects, anywhere in the sweep' : 'Run to measure'),
+        tile('At ' + mains + ' Hz', 'cmrr', rowsAt(mains === 50 ? 'at50' : 'at60'), 'The mains frequency: what hum on the cable meets'),
+        tile('At 1 kHz', 'cmrr', rowsAt('at1k')),
+        tile('At 10 kHz', 'cmrr', rowsAt('at10k'), res ? 'Electronically balanced inputs fall 6 dB an octave up here' : ''),
+      ];
+    },
     trend(res, S, v) {
       const C = res ? res.channels : null;
       const st = (c, k) => (C && C[c] ? C[c][k] : null);

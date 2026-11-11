@@ -43,6 +43,7 @@ class FakeAnalyzer(Transport):
         self.crosstalk = None if crosstalk_db_1k is None else 10 ** (crosstalk_db_1k / 20)
         # qa403.dut.Jig: an impedance jig on OUT L, IN L at the generator side, IN R at the node (wiring ignored)
         self.jig = jig
+        self.cm_wired, self.cmrr_db_1k = False, 80.0     # set cm_wired for a common-mode pass (app/cmrr.py)
         self.hum = list(hum or [])          # [(Hz, volts RMS)]: pickup added at the inputs, hum or a supply's whine
         self.dut_hp = dut_hp                # qa403.dut.HighPass: the device's low-frequency corner (None: DC-coupled)
         self.dut_noise = float(dut_noise)   # the device's own output noise, volts RMS in 20 Hz - 20 kHz (white)
@@ -163,6 +164,11 @@ class FakeAnalyzer(Transport):
             src = self.wiring.get(name)
             if src is None:
                 return np.zeros(n)
+            if src.endswith("±") and self.cm_wired:
+                # both legs of the device's input tied to one generator leg: only what its common-mode rejection lets
+                # through, cmrr_db_1k down at low frequencies and rising 6 dB an octave from 1 kHz
+                leg = outputs[src[:-1]]
+                return 10 ** (-self.cmrr_db_1k / 20) * (leg + np.gradient(leg) * fs / (2 * np.pi * 1000.0))
             if src.endswith("±"):                 # "OUT L±": both legs into IN+ and IN-, which read twice one leg
                 return 2 * outputs[src[:-1]]
             return outputs[src].copy()

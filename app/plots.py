@@ -23,7 +23,7 @@ FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
-         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc")}
+         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc"), "cmrr": ("cmrr",)}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
@@ -33,7 +33,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd"},
-            "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
+            "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
             "trend": {"Level": "level", "THD+N": "thdn", "THD": "thd", "Frequency": "hz", "DC": "dc"},
             "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
@@ -43,7 +43,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
 def view_setting(m: str, settings: dict) -> str:
     """The label the run's view (or show) setting holds: "" for a page with one view."""
     g = settings.get(m) or {}
-    return str(g.get("view") or g.get("show") or "") if m not in ("imd", "xtalk") else ""
+    return str(g.get("view") or g.get("show") or "") if m not in ("imd", "xtalk", "cmrr") else ""
 
 
 def default_view(m: str, settings: dict) -> str:
@@ -261,6 +261,15 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.set_yscale("log")
         ax.set_ylabel({"impedance": "Ω", "phase": "degrees", "rx": "Ω"}[view])
         title = f"Impedance of {results.get('part') or 'the part'} through {results['rs']:g} Ω"
+    elif m == "cmrr":
+        f = g["f"] or [20, 20000]
+        for c in "RL":
+            if g.get(c):
+                ax.plot(f, [np.nan if v is None else v for v in g[c]["cmrr"]], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+                ax.plot(f, [np.nan if v is None else v for v in g[c]["floor"]], color=t[c], linestyle="dotted", linewidth=0.8)
+        _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
+        ax.set_ylabel("dB")
+        title = "Common-mode rejection against frequency (dotted: the most the floor lets it read)"
     elif m == "trend":
         tt = np.array(g["t"])
         mins = tt[-1] > 300

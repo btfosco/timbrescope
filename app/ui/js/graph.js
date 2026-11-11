@@ -769,6 +769,32 @@
   }
 
   // Crosstalk against frequency: L→R and R→L, and the floor under each, dotted
+  // Common-mode rejection against frequency: solid per channel, dotted the most the floor lets it read.
+  function cmrrModel(res) {
+    const g = res.graph, chans = ['L', 'R'].filter((c) => g[c]);
+    const vals = [];
+    chans.forEach((c) => g[c].cmrr.concat(g[c].floor).forEach((v) => { if (ok(v)) vals.push(v); }));
+    const f = g.f;
+    const M = { kind: 'cmrr', x: logAxis(f[0] / 1.15, f[f.length - 1] * 1.15), y: fitAxis(vals, 20), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
+    chans.slice().reverse().forEach((c) => {
+      if (!chOn(c)) return;
+      M.series.push({ type: 'line', pts: f.map((x, i) => [x, g[c].floor[i]]), color: chColor(c), width: 1, dash: [2, 3] });
+      M.series.push({ type: 'line', pts: f.map((x, i) => [x, g[c].cmrr[i]]), color: chColor(c), width: 1.9, dots: true });
+    });
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let i = 0;
+      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
+      const parts = [{ t: QA.hz(f[i]), head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + (ok(g[c].cmrr[i]) ? m(g[c].cmrr[i], 1) + ' dB' : 'more than ' + m(g[c].floor[i], 0) + ' dB') + ' · gain ' + sg(g[c].gainDiff[i], 2) + ' dB across the legs', color: chColor(c) }); });
+      return { x: f[i], parts };
+    };
+    M.title = 'Common-mode rejection against frequency';
+    M.hint = 'dB: how much less comes out for a voltage on both legs than for the same across them · higher is better · log frequency';
+    M.chip = 'Solid: CMRR · dotted: the most the floor lets it read' + (res.cmDriveDb ? ' · one generator leg carries ' + m(-res.cmDriveDb, 0) + ' dB less than the pair: allowed for' : '');
+    return M;
+  }
+
   // Readings over time: one reading per channel against seconds or minutes.
   function trendModel(res, S) {
     const g = res.graph, key = { Level: 'level', 'THD+N': 'thdn', THD: 'thd', Frequency: 'hz', DC: 'dc' }[S.show] || 'level';
@@ -1038,6 +1064,7 @@
     if (page === 'xtalk') return xtalkModel(res);
     if (page === 'maxout') return maxoutModel(res, S);
     if (page === 'trend') return trendModel(res, S);
+    if (page === 'cmrr') return cmrrModel(res);
     if (page === 'imp') return impModel(res, S);
     if (page === 'imd') return res.mode === 'Sweep' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return steppedModel(page, res, S, ovs);
@@ -1361,7 +1388,7 @@
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Frequency', 'DC']));
     else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
-    else if (page === 'imd' || page === 'xtalk') views = '';
+    else if (page === 'imd' || page === 'xtalk' || page === 'cmrr') views = '';
     else if (page === 'imp') views = seg('view', ['Impedance', 'Phase', 'R and X']);
     else {
       const sch = QA.S.schema && QA.S.schema.groups[page] && QA.S.schema.groups[page].show;

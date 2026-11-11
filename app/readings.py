@@ -148,6 +148,17 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         one("Highest |Z|", _fmt((Z.get("max") or {}).get("ohm"), 4, "Ω") + " at " + _fmt((Z.get("max") or {}).get("hz"), 0, "Hz"))
         one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))
         one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
+    elif m == "cmrr":
+        def cm(c, key):
+            x = (ch.get(c) or {}).get(key)
+            if not x:
+                return "—"
+            return _fmt(x.get("db"), 1, "dB") if x.get("db") is not None else "more than " + _fmt(x.get("floor") if key != "worst" else None, 0, "dB")
+        rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])) if x.get("worst")
+                                         else "more than " + _fmt(x.get("floorWorst"), 0, "dB"))(ch.get(c)) for c in "LR"])
+        for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
+            if any((ch.get(c) or {}).get(key) for c in "LR"):
+                rows.append([label, cm("L", key), cm("R", key)])
     elif m == "trend":
         rows.append(["Readings", str(r.get("points")), f"over {r.get('duration'):g} s"])
         for key, label, dp, unit, scale in (("level", "Level", 3, "dBV", 1), ("thdn", "THD+N", 1, "dB", 1), ("thd", "THD", 1, "dB", 1),
@@ -301,6 +312,11 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
             for i, fq in enumerate(D["LR"]["f"]):
                 w.writerow([fq, D["LR"]["db"][i], D["LR"]["floor"][i], D["RL"]["db"][i] if i < len(D["RL"]["db"]) else "",
                             D["RL"]["floor"][i] if i < len(D["RL"]["floor"]) else ""])
+        elif m == "cmrr":
+            g = r["graph"]
+            w.writerow(["frequency Hz"] + [f"{c} {k}" for c in "LR" for k in ("CMRR dB", "floor dB", "differential gain dB", "common-mode gain dB")])
+            for i, fq in enumerate(g["f"]):
+                w.writerow([fq] + [(g[c][k][i] if g.get(c) else None) for c in "LR" for k in ("cmrr", "floor", "gainDiff", "gainCm")])
         elif m == "trend":
             g = r["graph"]
             w.writerow(["seconds"] + [f"{c} {k}" for c in "LR" for k in ("level dBV", "fundamental dBV", "THD+N dB", "THD dB", "frequency Hz", "DC V")])

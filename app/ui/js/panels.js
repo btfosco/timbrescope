@@ -367,6 +367,20 @@
           R.seg('imp', 'rin', 'The analyzer’s input across the part', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin', 'IN R+ to ground: 100 kΩ, taken off the reading.')]),
       ];
     },
+    cmrr(c) {
+      const X = S.cmrr, lh = c.levelHint(X.level);
+      const np = QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length;
+      return [
+        panel('Sweep', 'cmrr', [R.inp('cmrr', 'start', 'From', 'Hz', 'fr_range'), R.inp('cmrr', 'stop', 'To', 'Hz', 'fr_range'),
+          R.sel('cmrr', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones, twice: across the legs, then on both together.'),
+          R.inp('cmrr', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))].concat(c.outRows(X.level)), ['≈ ' + QA.secs(QA.estimate('cmrr')) + ' and your rewiring']),
+        panel('Each step', 'stepped', [c.rangeRow('cmrr', X.level), c.dwellRow('cmrr'),
+          R.sel('cmrr', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft) + ' Larger reads deeper rejection: the floor falls 3 dB each doubling.')]),
+        panel('The two passes', 'cmrr', [R.txt('First', 'Wired as usual: the tones across the two legs of the device’s input', 'var(--text)', 'cmrr'),
+          R.txt('Then', 'The app waits while you tie both legs together and feed them from ' + (c.w.out === 'balanced' ? 'OUT+' : 'the output') + ', ground to ground', 'var(--text)', 'cmrr'),
+          R.txt('Afterwards', 'Put the wiring back and confirm the hookup again: the app withdraws it', 'var(--text-2)', 'cmrr')]),
+      ];
+    },
     trend(c) {
       const X = S.trend, tone = X.signal === 'Tone', lh = c.levelHint(X.level);
       const per = Math.max(X.every, X.fft / c.rate), n = Math.floor(X.duration / per) + 1;

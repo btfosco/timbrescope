@@ -44,9 +44,9 @@ window.QA = (() => {
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
   QA.num = (s) => parseFloat(String(s).replace('−', '-'));
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time',
+  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
-  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'wave', 'imd', 'maxout', 'trend', 'imp'];
+  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'imp'];
   QA.si = (v, unit) => { if (v === null || v === undefined || !isFinite(v)) return '—'; for (const [k, p] of [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']]) if (Math.abs(v) >= k) return +(v / k).toPrecision(3) + ' ' + p + unit; return +v.toPrecision(3) + ' ' + unit; };
   QA.SEQ = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'wave', 'imd', 'maxout', 'trend'];
   QA.clock = (s) => { s = Math.round(s); const mm = String(Math.floor(s % 3600 / 60)).padStart(s >= 3600 ? 2 : 1, '0'), ss = String(s % 60).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + mm + ':' + ss; };
@@ -134,7 +134,7 @@ window.QA = (() => {
   QA.on = (name, fn) => { QA.actions[name] = fn; };
   QA.errors = [];
   // The label a page's view setting holds (as annotations are kept): "" for a page with one view
-  QA.viewLabel = (page) => { const g = QA.settings()[page] || {}; return page === 'imd' || page === 'xtalk' ? '' : String(g.view || g.show || ''); };
+  QA.viewLabel = (page) => { const g = QA.settings()[page] || {}; return page === 'imd' || page === 'xtalk' || page === 'cmrr' ? '' : String(g.view || g.show || ''); };
   QA.report = (where, e) => { QA.errors.push(where + ': ' + (e && e.message ? e.message : e && e.code ? e.code + ' ' + e.message : e)); };
   window.addEventListener('error', (e) => QA.report('error', (e.message || 'script error') + ' at ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
   window.addEventListener('unhandledrejection', (e) => QA.report('promise', e.reason));
