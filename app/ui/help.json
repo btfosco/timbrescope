@@ -1526,6 +1526,13 @@
     "A choice for the graph, made before or after the run: nothing is measured again. Generator level: dBV at the device’s input, each step as it was set. Output level: dBV at the device’s output, each channel’s own. Output volts and Output watts: the same on a log axis, watts into the load named on the Project page.",
     "As set draws the sweep the way its levels were set: against the generator, or against watts or volts when the levels were set at the output. Output level against the generator (the Graph shows choice) always stays against the generator: that is its point."
    ]
+  },
+  "st_dist": {
+   "title": "Distortion in dB or in percent",
+   "paras": [
+    "The same curves on the same scale, labelled either way: −40 dB is 1 %, −60 dB is 0.1 %, −80 dB is 0.01 %. In percent the axis is logarithmic, a decade every 20 dB, as amplifier data sheets draw THD against power.",
+    "It applies to the distortion views (THD+N, harmonics, even and odd, the normalised ones) and to IMD against level; level, gain, phase and SNR keep their own units. Reports follow the choice."
+   ]
   }
  },
  "guides": {

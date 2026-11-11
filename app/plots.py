@@ -63,6 +63,17 @@ def tvl_axis(results: dict, choice: Optional[str]) -> str:
     return "V" if x == "W" and not results.get("loadOhms") else x
 
 
+DIST_VIEWS = ("thdn", "harmonics", "evenodd", "thdnorm", "hnorm")
+
+
+def _pct_axis(ax):
+    """The dB scale labelled in percent: a log axis, a decade every 20 dB."""
+    from matplotlib.ticker import FuncFormatter, MultipleLocator
+    ax.yaxis.set_major_locator(MultipleLocator(20))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{100 * 10 ** (v / 20):g}"))
+    ax.set_ylabel("%")
+
+
 def _style(ax, t):
     ax.set_facecolor(t["bg"])
     for sp in ax.spines.values():
@@ -343,6 +354,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB", "harmonics": "dBc", "evenodd": "dB"}[view])
         title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain",
                                             "harmonics": "H2 (solid) and H3 (dashed)", "evenodd": "even harmonics (solid) and odd (dashed)"}[view]
+    if (settings.get(m) or {}).get("dist") == "%" and ((m in ("tvf", "tvl") and view in DIST_VIEWS)
+                                                       or (m == "imd" and results.get("mode") == "Sweep")):
+        _pct_axis(ax)
     if theme == "bw":                                  # the right channel dashed, the left solid: no colour needed
         for ln in ax.get_lines():
             if str(ln.get_color()).upper() == t["R"].upper() and ln.get_linestyle() == "-":

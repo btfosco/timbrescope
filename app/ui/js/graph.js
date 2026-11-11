@@ -48,6 +48,23 @@
     }
     return { lo, hi, log: true, ticks, fmt, map: (v) => (Math.log(v) - L0) / (L1 - L0), inv: (t) => Math.exp(L0 + t * (L1 - L0)) };
   };
+  // Distortion in percent: the dB scale kept, labelled in percent, so the axis is logarithmic: a decade every 20 dB,
+  // lines at 1, 2 and 5.
+  const pctLabel = (db) => String(+(100 * Math.pow(10, db / 20)).toPrecision(2));
+  const pctAxis = (lo, hi) => {
+    const ticks = [];
+    for (let d = Math.floor(lo / 20) * 20; d <= hi + 1e-9; d += 20) {
+      [0, 6.0206, 13.9794].forEach((o, i) => { const v = d + o; if (v >= lo - 1e-9 && v <= hi + 1e-9) ticks.push({ v, major: true, strong: i === 0, label: i === 0 || hi - lo <= 70 ? pctLabel(v) : '' }); });
+    }
+    return { lo, hi, log: false, pct: true, step: 20, dp: 0, ticks, map: (v) => (v - lo) / (hi - lo), inv: (t) => lo + t * (hi - lo) };
+  };
+  const pctFit = (vals, include) => {
+    let lo = Infinity, hi = -Infinity;
+    vals.concat(include || []).forEach((v) => { if (ok(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+    if (!isFinite(lo)) { lo = -100; hi = -40; }
+    return pctAxis(Math.floor((lo - 2) / 20) * 20, Math.ceil((hi + 2) / 20) * 20);
+  };
+  const DIST_VIEWS = ['THD+N', 'Harmonics', 'Even and odd', 'Harmonics, normalised', 'THD, normalised'];
   const sgFmt = (v, dp) => (Math.abs(v) < 1e-9 ? m(0, dp) : sg(v, dp));
   const degFmt = (v, dp) => sgFmt(v, dp) + '°';
 
@@ -580,7 +597,9 @@
     chans.forEach((c) => rows.forEach((r) => { if (r[c]) { vals.push(sh.key(r, c)); if (sh.dash) vals.push(sh.dash(r, c)); (sh.more || []).forEach((x) => vals.push(x.key(r, c))); } }));
     const lim = limitValue(page);
     const showLim = S.show === 'THD+N' && limitsShown() && ok(lim);
-    const M = { kind: page, x, y: fitAxis(vals, sh.min, { fmt: sh.fmt, include: showLim ? [lim] : [] }), xUnit: tvf ? 'Hz' : drv ? (drv.unit === 'W' ? 'W into ' + drv.loadOhms + ' Ω' : 'V RMS out') : okey ? 'dBV at the output' : 'dBV at the device', yUnit: sh.unit, series: [], markers: [] };
+    const pct = S.dist === '%' && DIST_VIEWS.indexOf(S.show) >= 0;
+    const dv = (v, dp) => (pct ? QA.pct(v) : m(v, dp));
+    const M = { kind: page, x, y: pct ? pctFit(vals, showLim ? [lim] : []) : fitAxis(vals, sh.min, { fmt: sh.fmt, include: showLim ? [lim] : [] }), xUnit: tvf ? 'Hz' : drv ? (drv.unit === 'W' ? 'W into ' + drv.loadOhms + ' Ω' : 'V RMS out') : okey ? 'dBV at the output' : 'dBV at the device', yUnit: pct ? '%' : sh.unit, series: [], markers: [] };
     ovs.forEach((o, k) => {
       if (!ovOk(o)) return;
       const orows = o.res.steps || [];
@@ -601,19 +620,20 @@
       const x1 = tvf || okey ? x.lo : Math.max(-20, x.lo), x2 = tvf || okey ? x.hi : Math.min(0, x.hi);
       if (x2 > x1) {
         M.series.push({ type: 'line', pts: [[x1, lim], [x2, lim]], color: '--danger', width: 1.2, dash: [6, 4] });
-        M.limit = { page, x: x2, y: lim, sym: false, text: 'THD+N ≤ ' + m(lim, 1) + ' dB' };
+        M.limit = { page, x: x2, y: lim, sym: false, text: 'THD+N ≤ ' + (pct ? QA.pct(lim) : m(lim, 1) + ' dB') };
       }
     }
     const one = (r, c) => {
       const o = r[c];
       if (!o) return c + ' not playing';
-      if (S.show === 'THD+N') return c + ' THD+N ' + m(o.thdn, 1) + ', ' + (ok(o.thd) ? 'THD ' + m(o.thd, 1) : 'no harmonic in the band');
+      if (S.show === 'THD+N') return c + ' THD+N ' + dv(o.thdn, 1) + ', ' + (ok(o.thd) ? 'THD ' + dv(o.thd, 1) : 'no harmonic in the band') + (ok(o.floor) ? ', floor ' + dv(o.floor, 1) : '');
+      if (S.show === 'Even and odd') return c + ' even ' + (ok(o.even) ? dv(o.even, 1) : '—') + ', odd ' + (ok(o.odd) ? dv(o.odd, 1) : '—');
       if (S.show === 'Level' || S.show === 'Output level') return c + ' ' + sg(o.level, 4) + ' dBV';
       if (S.show === 'Gain') return c + ' ' + sg(o.gain, 4) + ' dB';
       if (S.show === 'Phase') return c + ' ' + sg(o.phase, 3) + '°';
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
-      if (S.show === 'THD, normalised') return c + ' THD ' + m(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? m(o.thdNorm, 1) : '—');
-      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? m(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6+ ' + m(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + m(o.noise, 1) : '') : 'no harmonic in the band');
+      if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—');
+      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6+ ' + dv(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + dv(o.noise, 1) : '') : 'no harmonic in the band');
     };
     M.cursor = (t) => {
       if (!rows.length) return null;
@@ -628,7 +648,7 @@
       return { x: okey ? xOf(r, c0) : r[xkey], parts };
     };
     M.title = sh.title + ' against ' + (tvf ? 'frequency' : drv ? (drv.unit === 'W' ? 'output power' : 'output level') : okey ? 'output level' : 'level');
-    M.hint = sh.hint + (tvf ? ' · log frequency · ' + (res.drive ? res.drive.text + ' at 1 kHz' : m(res.level, 1) + ' dBV') : ' · ' + QA.hzShort(res.freq) + (drv ? ' · log ' + (drv.unit === 'W' ? 'watts' : 'volts') : ''));
+    M.hint = (pct ? 'percent of the tone, log' : sh.hint) + (tvf ? ' · log frequency · ' + (res.drive ? res.drive.text + ' at 1 kHz' : m(res.level, 1) + ' dBV') : ' · ' + QA.hzShort(res.freq) + (drv ? ' · log ' + (drv.unit === 'W' ? 'watts' : 'volts') : ''));
     M.chip = (sh.chip ? sh.chip + ' · ' : '') + rows.length + ' steps' + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
   }
@@ -749,7 +769,9 @@
       : fitAxis(xs, 4, { fmt: sgFmt });
     const vals = [];
     rows.forEach((r) => chans.forEach((c) => { if (r[c]) ['imd', 'd2', 'd3', 'floorOff'].forEach((k) => { if (ok(r[c][k])) vals.push(r[c][k]); }); }));
-    const M = { kind: 'imdsweep', x, y: fitAxis(vals, 20), xUnit: d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: 'dB', series: [], markers: [] };
+    const pct = (QA.settings().imd || {}).dist === '%';
+    const dv = (v, dp) => (pct ? QA.pct(v) : m(v, dp));
+    const M = { kind: 'imdsweep', x, y: pct ? pctFit(vals) : fitAxis(vals, 20), xUnit: d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: pct ? '%' : 'dB', series: [], markers: [] };
     chans.slice().reverse().forEach((c) => {
       if (!chOn(c)) return;
       const pts = (k) => rows.filter((r) => r[c] && ok(r[c][k]) && ok(xOf(r, c))).map((r) => [xOf(r, c), r[c][k]]);
@@ -764,11 +786,11 @@
       let best = rows[0];
       rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d ? Math.log(v / xv) : v - xv)) < Math.abs((d ? Math.log(b / xv) : b - xv)))) best = r; });
       const parts = [{ t: (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
-      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? m(o.imd, 1) : 'under') + ' · d2 ' + (ok(o.d2) ? m(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? m(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + m(o.floorOff, 1) : ''), color: chColor(c) }); });
+      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? dv(o.imd, 1) : 'under') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
       return { x: xOf(best, c0), parts };
     };
     M.title = res.std + ' IMD against ' + (d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
-    M.hint = 'dB against the reference tone' + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
+    M.hint = (pct ? 'percent of the reference tone, log' : 'dB against the reference tone') + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
     M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise floor, generator off · ' : '') + rows.length + ' levels' + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
   }
@@ -820,7 +842,7 @@
     const st = QA.zoom.stack(page, M), z = st[st.length - 1];
     M.zoomDepth = st.length;
     if (!z) return M;
-    const axis = (a, lo, hi) => (a.log ? logAxis(lo, hi, a.fmt) : linAxis(lo, hi, niceStep(hi - lo, 7), a.fmt));
+    const axis = (a, lo, hi) => (a.log ? logAxis(lo, hi, a.fmt) : a.pct ? pctAxis(lo, hi) : linAxis(lo, hi, niceStep(hi - lo, 7), a.fmt));
     M.x = axis(M.x, z.x0, z.x1);
     if (z.y0 !== null && z.y0 !== undefined) M.y = axis(M.y, z.y0, z.y1);
     M.limit = null;                                  // the limit handle only on the full view
@@ -886,7 +908,7 @@
     });
     M.y.ticks.forEach((t, i) => {
       const yy = Math.round(Y(t.v)) + 0.5;
-      ctx.strokeStyle = css(Math.abs(t.v) < 1e-12 ? '--grid-major' : '--grid');
+      ctx.strokeStyle = css(Math.abs(t.v) < 1e-12 || t.strong ? '--grid-major' : '--grid');
       ctx.beginPath(); ctx.moveTo(PAD.l, yy); ctx.lineTo(PAD.l + pw, yy); ctx.stroke();
       ctx.fillStyle = css('--text-3'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(t.label, PAD.l - 8, yy);
     });

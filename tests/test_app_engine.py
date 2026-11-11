@@ -543,3 +543,20 @@ def test_a_level_sweep_is_drawn_against_what_you_choose(qa):
         plots.draw(ax, "tvl", r, ST.validate_patch(s, {"tvl": {"xAxis": choice}}), "thdn")
         assert ax.get_xlabel() == label and abs(ax.lines[0].get_xdata()[0] - x0) < 1e-6
         plt.close(fig)
+
+
+def test_distortion_axis_in_percent(qa):
+    plots = pytest.importorskip("app.plots")
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+    s = cfg(tvl={"from": -30, "to": -10, "step": 10, "fft": 8192, "dist": "%"})
+    raw, r = run(qa, "tvl", s)
+    fig, ax = plt.subplots()
+    plots.draw(ax, "tvl", r, s, "thdn")
+    fig.canvas.draw()
+    assert ax.get_ylabel() == "%" and ax.yaxis.get_major_formatter()(-40, 0) == "1" and ax.yaxis.get_major_formatter()(-100, 0) == "0.001"
+    plt.close(fig)
+    fig, ax = plt.subplots()
+    plots.draw(ax, "tvl", r, s, "gain")
+    assert ax.get_ylabel() == "dB"                     # gain keeps its own unit
+    plt.close(fig)

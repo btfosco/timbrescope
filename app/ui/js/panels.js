@@ -360,7 +360,8 @@
       return [
         panel('Signal', 'imd', rows.concat(c.outRows(d ? NaN : top)), [I.std]),
         c.inputPanel('imd', sig),
-        panel('Analysis', 'analysis', [R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + (periodic ? ' Rectangular: the signal repeats exactly once a block, so each bin holds only its own frequency.' : ' Blackman-Harris: the products sit close to strong tones.'))]),
+        panel('Analysis', 'analysis', [R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + (periodic ? ' Rectangular: the signal repeats exactly once a block, so each bin holds only its own frequency.' : ' Blackman-Harris: the products sit close to strong tones.'))]
+          .concat(sweep ? [R.seg('imd', 'dist', 'Distortion in', ['dB', '%'], 'st_dist', I.dist === '%' ? 'Percent on a log axis: a decade every 20 dB.' : 'dB against the reference tone.')] : [])),
       ];
     },
     wave(c) {
@@ -518,7 +519,8 @@
         R.sel(kind, 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
         R.sel(kind, 'win', 'Window', c.winOpts, 'win', c.winHint(F.win)), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
       c.bandPanel(kind),
-      panel('Readings', 'st_show', [R.sel(kind, 'show', 'Graph shows', showOpts, 'st_show', showHint)].concat(tvf ? [] : [
+      panel('Readings', 'st_show', [R.sel(kind, 'show', 'Graph shows', showOpts, 'st_show', showHint),
+        R.seg(kind, 'dist', 'Distortion in', ['dB', '%'], 'st_dist', F.dist === '%' ? 'Percent on a log axis: a decade every 20 dB.' : 'dB against the tone.')].concat(tvf ? [] : [
         R.sel('tvl', 'xAxis', 'Drawn against', ['As set', 'Generator level', 'Output level', 'Output volts', 'Output watts'], 'st_xaxis',
           F.show === 'Output level' ? 'Output level is always drawn against the generator.' : F.xAxis === 'Output watts' && !(S.session.load > 0) ? 'Watts need the load, named on the Project page: volts until then.' : { 'As set': 'The way the levels were set.', 'Generator level': 'dBV at the device’s input.', 'Output level': 'dBV at the device’s output, each channel’s own.', 'Output volts': 'Volts RMS at the output, log.', 'Output watts': 'Watts into the load, log.' }[F.xAxis])]).concat([R.txt('Every step', 'In the table under the graph, both channels', 'var(--text-2)', 'steps_table')])),
     ];

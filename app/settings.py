@@ -239,6 +239,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "sweep_floor"),
+        "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised",
                                                    "Harmonics, normalised"), "st_show"),
     },
@@ -265,6 +266,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "sweep_floor"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain", "Harmonics", "Even and odd"), "st_show"),
+        "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist"),
         "xAxis": E("view", "As set", "Drawn against", ("As set", "Generator level", "Output level", "Output volts", "Output watts"), "st_xaxis"),
     },
     "imp": {
@@ -337,6 +339,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "imd_mode", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 65536, "FFT size", (32768, 65536, 131072, 262144), "fft"),
+        "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
     },
     "limits": {
         "on": B("view", True, "Show limits", "limits"),
