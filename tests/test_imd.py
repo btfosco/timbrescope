@@ -3,6 +3,7 @@ loopback under the floor, and a sweep in watts on an amplifier that clips."""
 import csv
 import math
 
+import numpy as np
 import pytest
 
 from app import engine as E
@@ -77,3 +78,45 @@ def test_a_sweep_in_watts_stops_at_its_limit(tmp_path):
     fig, ax = plt.subplots()
     plots.draw(ax, "imd", r, s)
     plt.close(fig)
+
+
+def _periodic(std, distortion=(0.0, 0.0), level=-10.0, fft=65536):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=distortion)
+    qa = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": std, "level": level, "fft": fft, "range": "Auto"}})
+    return E.ANALYSE["imd"](E.ACQUIRE["imd"](E.Ctx(qa, s)), s)
+
+
+def test_multitone_separates_the_orders_and_reads_the_response():
+    from app import imd as I
+    plan = I.periodic_plan("Multitone", 48000, 65536)
+    assert len(plan["bins"]) == 31 and all(k % 2 for k in plan["bins"]) and plan["bins"] == sorted(set(plan["bins"]))
+    x, rms = I.periodic_wave("Multitone", plan, 65536)
+    assert np.max(np.abs(x)) == pytest.approx(1.0) and np.allclose(rms, rms[0])           # equal tones, peak 1 V
+    clean = _periodic("Multitone")
+    L = clean["channels"]["L"]
+    assert L["imd"] < -95 and abs(L["even"] - L["odd"]) < 1.0                                 # just the floor, both kinds
+    assert abs(L["flatMin"]) < 0.01 and abs(L["flatMax"]) < 0.01 and abs(L["gain1k"]) < 0.01
+    assert L["level"] == pytest.approx(-10.0, abs=0.05) and clean["crestDb"] == pytest.approx(11.9, abs=0.5)
+    assert len(L["tones"]) == 31 and clean["tonesN"] == 31
+    even = _periodic("Multitone", (0.01, 0.0))["channels"]["L"]                              # second order only
+    assert even["even"] > L["even"] + 30 and abs(even["odd"] - L["odd"]) < 1.0
+    odd = _periodic("Multitone", (0.0, 0.01))["channels"]["L"]                                # third order only
+    assert odd["odd"] > L["odd"] + 20 and abs(odd["even"] - L["even"]) < 1.0
+    assert "TD+N" in clean["summary"]
+
+
+def test_npr_notches_fill_with_distortion():
+    clean = _periodic("NPR")
+    L = clean["channels"]["L"]
+    assert len(L["notches"]) == 3 and L["npr"] > 90 and L["imd"] == pytest.approx(-L["npr"], abs=0.01)
+    dirty = _periodic("NPR", (0.0, 0.01))["channels"]["L"]
+    assert dirty["npr"] < L["npr"] - 20
+    assert clean["summary"].startswith("NPR")
+    rows = readings_rows("imd", clean)
+    assert any(r[0].startswith("NPR") for r in rows) and sum(r[0].startswith("  notch at") for r in rows) == 3
+    from app import imd as I
+    with pytest.raises(E.MeasureError):                                    # a notch narrower than two bins
+        I.periodic_plan("NPR", 48000, 2048)

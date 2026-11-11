@@ -246,6 +246,23 @@
           tile('At the last step', 'imd_ratio', lr((c) => val(C[c].imd, C[c].floor), (c) => 'd2 ' + (C[c].d2 === null ? '—' : m(C[c].d2, 1)) + ' · d3 ' + (C[c].d3 === null ? '—' : m(C[c].d3, 1))), res && res.stopped ? 'Stopped early' : ''),
         ];
       }
+      const std = res ? res.std : S.std;
+      const lvTile = () => tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].rms !== undefined && C[c].rms !== null ? 'RMS ' + m(C[c].rms, 1) + ' dBV' : QA.volts(C[c].level))), res && res.crestDb ? 'Crest factor ' + m(res.crestDb, 1) + ' dB' + (res.loadOhms ? ' · into ' + res.loadOhms + ' Ω' : '') : '');
+      if (std === 'Multitone') {
+        return [
+          tile('TD+N', 'imd_multi', lr((c) => val(C[c].imd), (c) => pctOf(C[c].imd), v), res ? res.tonesN + ' tones, ' + QA.hzShort(res.f1) + ' – ' + QA.hzShort(res.f2) + ': the gaps against the tones' : 'Run to measure', { verdict: v }),
+          tile('Even and odd gaps', 'imd_multi', lr((c) => [m(C[c].even, 1) + ' / ' + m(C[c].odd, 1), 'dB']), 'Even: second-order products · odd: third · both hold the noise'),
+          tile('Response across the tones', 'imd_multi', lr((c) => [m(C[c].flatMin, 1) + ' / ' + sg(C[c].flatMax, 1), 'dB']), 'Lowest / highest against the tone nearest 1 kHz; there the gain is ' + (C && (C.L || C.R) ? sg((C.L || C.R).gain1k, 2) + ' dB' : '—')),
+          lvTile(),
+        ];
+      }
+      if (std === 'NPR') {
+        return [
+          tile('NPR, worst notch', 'imd_npr', lr((c) => (C[c].npr === null || C[c].npr === undefined ? [DASH, ''] : [m(C[c].npr, 1), 'dB']), (c) => { const w = (C[c].notches || []).reduce((a, b) => (b.npr !== null && (a === null || b.npr < a.npr) ? b : a), null); return w ? 'at ' + QA.hzShort(w.hz) : ''; }, v), res ? 'Pink noise, three notches · higher is cleaner' : 'Run to measure', { verdict: v }),
+          tile('Each notch', 'imd_npr', lr((c) => [(C[c].notches || []).map((x) => (x.npr === null ? '—' : m(x.npr, 0))).join(' · '), 'dB']), res && C.L && C.L.notches ? C.L.notches.map((x) => QA.hzShort(x.hz)).join(' · ') : ''),
+          lvTile(),
+        ];
+      }
       return [
         tile('IMD', 'imd_ratio', lr((c) => val(C[c].imd, C[c].floor), (c) => pctOf(C[c].imd), v), res ? res.std + ' · ' + QA.hzShort(res.f1) + ' + ' + QA.hzShort(res.f2) : 'Run to measure', { verdict: v }),
         tile('Second order, d2', 'imd_orders', lr((c) => (C[c].d2 === null ? ['under', ''] : [m(C[c].d2, 1), 'dB']), (c) => pctOf(C[c].d2)), res ? (res.std === 'CCIF' ? 'The 1 kHz difference tone' : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),

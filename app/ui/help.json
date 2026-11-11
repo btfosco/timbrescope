@@ -1163,7 +1163,8 @@
    "paras": [
     "SMPTE (RP120): 60 Hz and 7 kHz at 4:1. The low tone sweeps the device through its transfer curve and modulates the high one: the sidebands 7 kHz ± 60, 120, 180, 240 Hz, summed, against the 7 kHz tone. Sensitive to everything that changes with the signal’s level: an output transformer’s core, a stage’s operating point, a power supply that sags.",
     "DIN (45403): 250 Hz and 8 kHz at 4:1, read the same way: a higher low tone, kinder to transformers.",
-    "CCIF (ITU-R): 19 and 20 kHz, equal. The second-order product falls at 1 kHz (d2), the third-order ones at 18 and 21 kHz (d3), against one tone. It shows what a device does near the top of the band, where its feedback is weakest."
+    "CCIF (ITU-R): 19 and 20 kHz, equal. The second-order product falls at 1 kHz (d2), the third-order ones at 18 and 21 kHz (d3), against one tone. It shows what a device does near the top of the band, where its feedback is weakest.",
+    "Multitone and NPR fill the band at once, closer to music than two tones: every product of every pair lands somewhere, as it does with a real signal. Both repeat exactly once per FFT block, read with a rectangular window, so each bin holds only its own frequency."
    ]
   },
   "imd_mode": {
@@ -1339,6 +1340,21 @@
    "title": "Coherence against frequency",
    "paras": [
     "The coherence of each input against the noise played, per band: 1 where the output is all response to the input, lower where noise, hum or distortion make up part of it. Trust the gain and phase where this is near 1."
+   ]
+  },
+  "imd_multi": {
+   "title": "Multitone: TD+N and the gaps",
+   "paras": [
+    "31 tones a third of an octave apart from 20 Hz to 20 kHz, equal in level, each on an odd FFT bin. A nonlinear device makes products of every pair; the sum, difference and second harmonic of two odd bins are all even, so second-order distortion lands only in the even gaps between the tones, third-order in the odd ones. Noise falls in both.",
+    "TD+N (total distortion plus noise) is the gaps’ average power spread over the whole band, against the tones’ total: comparable to THD+N with a sine, but with a signal that exercises the whole band at once. Even and odd give the same figure for each kind of gap: if one stands well above the other, that order dominates; if both are equal, it is the noise floor.",
+    "Each tone’s own level, against what was played, gives the device’s response at 31 points in one reading: the response tile. The level is set by the peak, as a sine with the same peak; the RMS is about 9 dB lower (a crest factor near 12 dB)."
+   ]
+  },
+  "imd_npr": {
+   "title": "Noise power ratio (NPR)",
+   "paras": [
+    "Pink noise across the band with three notches cut out of it, a sixth of an octave wide at 250 Hz, 1 kHz and 4 kHz. A linear device leaves the notches empty; a nonlinear one fills them with products of everything else in the band, all orders at once. The NPR is the noise’s density beside a notch over what is inside it: higher is cleaner. The worst notch is the headline.",
+    "It comes from telephone and radio links, where many channels share one amplifier; for audio it is a demanding, music-like test. A clean loopback reads about 96 dB here. In a level sweep, the IMD curve is −NPR."
    ]
   }
  },

@@ -77,9 +77,11 @@
   function spectrumModel(page, res, S, ovs) {
     const sp = res.graph.spectrum;
     const dens = page === 'noise' && S.density === 'On' && ok(res.densityOffsetDb);
-    const watts = S.units === 'W' && QA.loadOhms() > 0;
-    const off = (S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
-    const unit = (S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units) + (dens ? '/√Hz' : '');
+    const imd = page === 'imd';                                   // IMD has no units or window settings: dBV, its own window
+    const watts = !imd && S.units === 'W' && QA.loadOhms() > 0;
+    const off = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
+    const unit = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units) + (dens ? '/√Hz' : '');
+    const win = imd ? (res.std === 'Multitone' || res.std === 'NPR' ? 'rectangular' : 'Blackman-Harris') : S.win;
     const fAt = (i, g) => g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols);
     let peak = -Infinity;
     const mins = [];
@@ -116,7 +118,13 @@
     if (page === 'imd') {
       // The two tones, and every product clear of the floor on either channel
       const ch = C.L || C.R;
-      if (ch) {
+      if (ch && res.std === 'NPR') {
+        // each notch, at the floor inside it
+        (ch.notches || []).forEach((x, i) => {
+          const j = Math.floor(Math.log(x.hz / sp.fmin) / Math.log(sp.fmax / sp.fmin) * sp.cols);
+          if (j >= 0 && j < sp.cols) M.markers.push({ id: 'n' + i, x: x.hz, y: sp.Lmn[j] / 10 + off, name: 'NPR ' + m(x.npr, 0), prio: 2 });
+        });
+      } else if (ch && res.std !== 'Multitone') {
         M.markers.push({ id: 't1', x: res.f1, y: ch.tone1 + off, name: QA.hzShort(res.f1), prio: 2 }, { id: 't2', x: res.f2, y: ch.tone2 + off, name: QA.hzShort(res.f2), prio: 2 });
         (ch.products || []).forEach((p, i) => {
           const pr = C.R && C.R.products ? C.R.products[i] : null;
@@ -145,8 +153,11 @@
     };
     const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
     M.title = 'Spectrum';
-    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOhms() + ' Ω' : '') + ' · log frequency · ' + S.win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + res.averaging.toLowerCase() : '');
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOhms() + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + res.averaging.toLowerCase() : '');
     M.chip = page === 'thd' ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
+      : imd && res.std === 'Multitone' ? res.tonesN + ' tones on odd bins: the gaps between them hold the distortion and noise'
+      : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
+      : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
       : 'Hum lines at ' + S.mains + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them';
     return M;
   }
@@ -874,6 +885,27 @@
         note = (n % 2 === 0 ? 'An even harmonic: it comes from asymmetry, the two halves of the wave treated differently, as in a single-ended triode stage. Usually the mildest to the ear.'
           : 'An odd harmonic: it comes from symmetric bending, both halves alike, as in push-pull stages, transformer cores and clipping on both sides. Higher odd orders sound harsher.')
           + (n <= topH ? '' : ' Not counted in THD with the band and Harmonics setting in use.');
+      }
+    } else if (page === 'imd') {
+      const k = parseInt(mk.id.slice(1), 10);
+      if (mk.id === 't1' || mk.id === 't2') {
+        const one = mk.id === 't1';
+        title = one ? 'The lower tone' : 'The upper tone';
+        sub = QA.hz(one ? res.f1 : res.f2);
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: m(one ? C[c].tone1 : C[c].tone2, 2) + ' dBV' }));
+        note = res.std === 'CCIF' ? 'Equal tones; the products are read against one of them.' : 'The ' + res.ratio + ':1 pair: the products are read against the upper tone.';
+      } else if (mk.id[0] === 'p') {
+        const p0 = (C.L || C.R).products[k];
+        title = 'Product ' + p0.name + ', order ' + p0.order;
+        sub = QA.hz(p0.hz);
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k]; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + m(p.dbv, 1) + ' dBV' : 'under the floor, ' + (p && ok(p.floorDbc) ? m(p.floorDbc, 0) + ' dBc' : '—') }; });
+        note = p0.order === 2 ? 'Second order: from asymmetry, as single-ended stages make. It rises 1 dB per dB of level.' : 'Order ' + p0.order + ': from symmetric bending, as push-pull stages and transformer cores make. It rises ' + (p0.order - 1) + ' dB per dB of level.';
+      } else if (mk.id[0] === 'n') {
+        const n0 = (C.L || C.R).notches[k];
+        title = 'The notch at ' + QA.hzShort(n0.hz);
+        sub = 'a sixth of an octave wide';
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + m(C[c].notches[k].npr, 1) + ' dB' }));
+        note = 'The noise’s density beside the notch over what fills it. A linear device leaves it empty; distortion of every order fills it.';
       }
     } else if (page === 'fr' && mk.id.indexOf('loop:') === 0) {
       const parts = mk.id.split(':'), c = parts[1], kind = parts[2];

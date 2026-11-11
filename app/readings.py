@@ -140,9 +140,21 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if r.get("mode") == "Sweep":
             both("Worst IMD", "worst", 1, "dB"); both("Best IMD", "best", 1, "dB")
             rows.append(["Where IMD reaches 1 %"] + [_fmt((((ch.get(c) or {}).get("levelAt1pct")) or {}).get("dbv"), 2, "dBV") for c in "LR"])
-        both("IMD" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB"); both("  the floor under it", "floor", 1, "dB")
-        both("d2", "d2", 1, "dB"); both("d3", "d3", 1, "dB")
-        both(f"Tone 1, {r.get('f1', 0):g} Hz", "tone1", 2, "dBV"); both(f"Tone 2, {r.get('f2', 0):g} Hz", "tone2", 2, "dBV")
+        std = r.get("std")
+        if std == "Multitone":
+            both("TD+N" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB")
+            both("  in the even gaps", "even", 1, "dB"); both("  in the odd gaps", "odd", 1, "dB")
+            both("Response, lowest against 1 kHz", "flatMin", 3, "dB"); both("Response, highest", "flatMax", 3, "dB")
+            both("RMS level", "rms", 2, "dBV")
+        elif std == "NPR":
+            both("NPR, worst notch", "npr", 2, "dB")
+            for i, nt in enumerate(((ch.get("L") or ch.get("R") or {}).get("notches")) or []):
+                rows.append([f"  notch at {nt['hz']:g} Hz"] + [_fmt((((ch.get(c) or {}).get("notches") or [{}] * 3)[i] or {}).get("npr"), 1, "dB") for c in "LR"])
+            both("RMS level", "rms", 2, "dBV")
+        else:
+            both("IMD" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB"); both("  the floor under it", "floor", 1, "dB")
+            both("d2", "d2", 1, "dB"); both("d3", "d3", 1, "dB")
+            both(f"Tone 1, {r.get('f1', 0):g} Hz", "tone1", 2, "dBV"); both(f"Tone 2, {r.get('f2', 0):g} Hz", "tone2", 2, "dBV")
         both("Level, peak as a sine", "level", 2, "dBV")
         if r.get("loadOhms"):
             both("  as watts", "watts", 4, "W")

@@ -167,8 +167,8 @@
       const fr = T.round === 'On' ? Math.max(1, Math.round(f / (c.rate / nfft))) * c.rate / nfft : f;
       const hTop = Math.min(23, Math.floor(20000 / fr));
       const listen = T.wave !== 'Sine';
-      const gen = [R.sel('thd', 'wave', 'Signal', [{ v: 'Sine', label: 'Sine' }, { v: 'Off: listen only', label: 'Off: listen only' }, { v: 'tt', label: 'Two-tone IMD (planned)', disabled: true }, { v: 'mt', label: 'Multitone (planned)', disabled: true }, { v: 'wn', label: 'White noise (planned)', disabled: true }], 'gen_signal',
-        listen ? 'The outputs stay off: for a device making its own signal, such as a DAC playing a test file.' : 'One pure tone: level, THD, THD+N and SNR.')];
+      const gen = [R.sel('thd', 'wave', 'Signal', [{ v: 'Sine', label: 'Sine' }, { v: 'Off: listen only', label: 'Off: listen only' }], 'gen_signal',
+        listen ? 'The outputs stay off: for a device making its own signal, such as a DAC playing a test file.' : 'One pure tone: level, THD, THD+N and SNR. Two tones, multitone and notched noise are under Intermodulation; noise also drives Frequency response.')];
       if (!listen) {
         gen.push(R.inp('thd', 'freq', 'Frequency', 'Hz', 'gen_freq', (T.round === 'On' ? 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz, rounded to the ' + QA.kpts(nfft) + ' FFT.' : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + (hTop >= 2 ? 'H2 to H' + hTop : 'nothing: H2 is above 20 kHz') + '.', hTop < 2 ? 'warn' : ''),
           R.seg('thd', 'round', 'Round to the FFT', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: no leakage, whatever the window.' : 'Exactly as typed: the window has to hide the leakage, and Rectangle can’t.'),
@@ -326,9 +326,12 @@
       const plan = sweep ? QA.stepPoints(I, 'tvl', 'imd') : [];
       const top = d ? NaN : sweep ? (plan.length ? Math.max.apply(null, plan) : NaN) : I.level;
       const sig = d ? d.targetDbv : top;
-      const stdTip = { SMPTE: '60 Hz and 7 kHz, 4:1: the sidebands round 7 kHz. The classic test for amplifiers.', DIN: '250 Hz and 8 kHz, 4:1: the same idea with a higher low tone.', CCIF: '19 and 20 kHz, equal: the 1 kHz difference tone and 18 and 21 kHz. Shows high-frequency nonlinearity in the audio band.' }[I.std];
+      const stdTip = { SMPTE: '60 Hz and 7 kHz, 4:1: the sidebands round 7 kHz. The classic test for amplifiers.', DIN: '250 Hz and 8 kHz, 4:1: the same idea with a higher low tone.', CCIF: '19 and 20 kHz, equal: the 1 kHz difference tone and 18 and 21 kHz. Shows high-frequency nonlinearity in the audio band.',
+        Multitone: '31 tones across the band at once, like music: the distortion fills the gaps between them (TD+N), and each tone’s level gives the response. Crest factor about 12 dB.',
+        NPR: 'Pink noise with three notches (250 Hz, 1 and 4 kHz): how far the distortion fills them, the noise power ratio. Crest factor about 13 dB.' }[I.std];
+      const periodic = I.std === 'Multitone' || I.std === 'NPR';
       const lh = c.levelHint(top);
-      const rows = [R.seg('imd', 'std', 'Standard', ['SMPTE', 'DIN', 'CCIF'], 'imd_std', stdTip),
+      const rows = [R.seg('imd', 'std', 'Standard', ['SMPTE', 'DIN', 'CCIF', 'Multitone', 'NPR'], 'imd_std', stdTip),
         R.seg('imd', 'mode', 'Measure', [{ v: 'Single', label: 'At one level' }, { v: 'Sweep', label: 'Against level' }], 'imd_mode', sweep ? (plan.length ? plan.length + ' levels, ' + I.step + ' dB apart.' : 'Check the levels.') : 'One reading, with the spectrum and every product marked.'),
         ...c.driveRows('imd')];
       if (!d && !sweep) rows.push(R.inp('imd', 'level', 'Level at the device, peak as a sine', 'dBV', 'imd_level', lh[0], lh[1], I.level > 0, (v) => m(v, 1)));
@@ -337,7 +340,7 @@
       return [
         panel('Signal', 'imd', rows.concat(c.outRows(d ? NaN : top)), [I.std]),
         c.inputPanel('imd', sig),
-        panel('Analysis', 'analysis', [R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + ' Blackman-Harris: the products sit close to strong tones.')]),
+        panel('Analysis', 'analysis', [R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + (periodic ? ' Rectangular: the signal repeats exactly once a block, so each bin holds only its own frequency.' : ' Blackman-Harris: the products sit close to strong tones.'))]),
       ];
     },
     wave(c) {

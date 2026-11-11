@@ -292,7 +292,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "view": E("view", "One period", "Graph", ("One period", "Rising edge", "Falling edge"), "wave_view"),
     },
     "imd": {
-        "std": E("run", "SMPTE", "Standard", ("SMPTE", "DIN", "CCIF"), "imd_std"),
+        "std": E("run", "SMPTE", "Standard", ("SMPTE", "DIN", "CCIF", "Multitone", "NPR"), "imd_std"),
         "mode": E("run", "Single", "Measure", ("Single", "Sweep"), "imd_mode"),
         "drive": E("run", "Generator", "Set the level by", DRIVES, "drive"),
         "level": N("run", -6.0, "Level at the device, peak as a sine", -120.0, CEILING_DBV, "dBV", "imd_level",

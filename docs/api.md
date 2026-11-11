@@ -405,6 +405,14 @@ tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` 
 `null` under the floor, with `floor` the floor's own sum), per channel the last step's readings plus `worst`, `best`
 and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`.
+`Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on an odd bin, Newman phases, crest factor
+about 12 dB) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
+block and are read with a rectangular window; results add `crestDb` and, for Multitone, `tonesN`. Per channel,
+Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `even` and `odd`
+the same for the even gaps (second-order products and noise) and odd ones (third-order and noise), `tones [{hz, dbv,
+gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV);
+NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
+distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 
 **Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to

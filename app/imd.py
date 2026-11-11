@@ -10,7 +10,22 @@ peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every prod
 power less the noise beside it, and none is claimed within 3 dB of the floor. IMD is the products' RMS sum against the
 reference tone (each counted only 6 dB clear of its floor, so a clean device reads "under" the floor's own sum); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
 A sweep steps the level (by the generator, or at the device's output from a probe of the gain) and can stop at an IMD
-limit, as the level sweep does at THD+N."""
+limit, as the level sweep does at THD+N.
+
+Two more signals fill the band, more like music than two tones:
+
+  Multitone      31 tones a third of an octave apart, 20 Hz to 20 kHz, each on an odd FFT bin, equal in level, their
+                 phases by Newman's rule (crest factor 12 dB). Every product of two tones (sum, difference, second harmonic)
+                 lands on an even bin, so the empty bins between the tones hold the distortion: TD+N is their mean
+                 power spread over the whole band, against the tones' total, and the even and odd bins split it by
+                 order (noise falls in both). Each tone's own level gives the response at a glance.
+  NPR            pink noise across the band with three notches a sixth of an octave wide (250 Hz, 1 and 4 kHz): what a
+                 nonlinear device puts back into them is distortion, all orders at once. The noise power ratio is the
+                 noise's density beside the notch over the density inside it.
+
+Both repeat exactly once per FFT block, and the analyzer's converters share a clock, so a rectangular window puts each
+frequency in its own bin: nothing leaks from the signal into the gaps. In a sweep, "IMD" is TD+N, or -NPR at the
+worst notch."""
 from __future__ import annotations
 
 import math
@@ -26,13 +41,109 @@ from . import engine as E
 from .settings import CEILING_DBV, wiring
 
 STANDARDS = {"SMPTE": (60.0, 7000.0, 4.0), "DIN": (250.0, 8000.0, 4.0), "CCIF": (19000.0, 20000.0, 1.0)}
+PERIODIC = ("Multitone", "NPR")      # signals that repeat once per block, read with a rectangular window
+BAND = (20.0, 20000.0)
+MULTI_TONES = 31
+NPR_NOTCHES = (250.0, 1000.0, 4000.0)
+NPR_WIDTH = 1 / 6                    # octaves
 WINDOW = "blackmanharris"
 SIDEBANDS = 4                  # SMPTE and DIN: 7 kHz +/- n x 60 Hz up to n = 4 (2nd to 5th order)
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is 3 x the floor's (6 dB above):
                                # with eight products to read, 3 dB lets the noise pass for one too often
 
 
+def _top(fs: int) -> float:
+    return min(BAND[1], 0.45 * fs)
+
+
+def periodic_plan(std: str, fs: int, n: int) -> dict:
+    """The bins the signal fills, and for NPR the notches: {"bins", "notches": [[centre Hz, first bin, last bin]]}."""
+    hz = fs / n
+    if std == "Multitone":
+        ks = []
+        for f in np.geomspace(BAND[0], _top(fs), MULTI_TONES):
+            k = int(round(f / hz)) | 1                    # odd: two tones' products land on even bins
+            k = max(k, 3)
+            if not ks or k > ks[-1]:
+                ks.append(k)
+            else:
+                ks.append(ks[-1] + 2)
+        return {"bins": ks, "notches": []}
+    k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
+    notches = []
+    out = np.ones(k1 + 1, dtype=bool)
+    out[:k0] = False
+    for fc in NPR_NOTCHES:
+        a, b = int(math.ceil(fc * 2 ** (-NPR_WIDTH / 2) / hz)), int(math.floor(fc * 2 ** (NPR_WIDTH / 2) / hz))
+        if b - a < 2:
+            raise E.MeasureError(f"the FFT is too short for NPR's notch at {fc:g} Hz: choose a larger FFT size")
+        notches.append([fc, a, b])
+        out[a:b + 1] = False
+    return {"bins": [int(k) for k in np.nonzero(out)[0]], "notches": notches}
+
+
+def periodic_wave(std: str, plan: dict, n: int, seed: int = 7) -> Tuple[np.ndarray, np.ndarray]:
+    """One block of the signal, peaking at 1 V, and the RMS volts each of its bins carries at that scale. Multitone:
+    equal tones, phases from Newman's rule (pi k^2 / N): a crest factor near 12 dB, like music's; clip-and-restore
+    rounds don't lower it for tones spread over three decades. NPR: pink noise (1/sqrt f), random phases."""
+    ks = np.asarray(plan["bins"])
+    mag = np.ones(len(ks)) if std == "Multitone" else 1 / np.sqrt(ks.astype(float))
+    if std == "Multitone":
+        i = np.arange(len(ks))
+        ph = np.pi * i ** 2 / len(ks)
+    else:
+        ph = np.random.default_rng(seed).uniform(0, 2 * np.pi, len(ks))
+    spec = np.zeros(n // 2 + 1, dtype=complex)
+    spec[ks] = mag * np.exp(1j * ph)
+    x = np.fft.irfft(spec, n)
+    peak = float(np.max(np.abs(x)))
+    x = x / peak
+    rms_bins = np.abs(np.fft.rfft(x)[ks]) / (n / 2) / np.sqrt(2)
+    return x, rms_bins
+
+
+def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float) -> dict:
+    """TD+N and the tones' levels (Multitone), or the NPR in each notch, from one block of a signal that repeats once
+    per block: a rectangular window, so each bin holds only what is at its own frequency."""
+    x = np.asarray(x, dtype=float)
+    n = len(x)
+    hz = fs / n
+    p = np.abs(np.fft.rfft(x - x.mean()) / (n / 2)) ** 2 / 2          # volts squared per bin
+    ks = np.asarray(plan["bins"])
+    k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
+    sig = float(p[ks].sum())
+    out = {"d2": None, "d3": None, "floor": None, "tone1": None, "tone2": None, "products": [],
+           "rms": E.num(M.db_power(sig), 3) if sig > 0 else None,
+           "level": E.num(M.db_power(sig) + crest_db - 10 * math.log10(2), 3) if sig > 0 else None}
+    if std == "Multitone":
+        band = np.arange(k0, k1 + 1)
+        gap = band[~np.isin(band, ks)]
+        even, odd = gap[gap % 2 == 0], gap[gap % 2 == 1]
+        nb = len(band)
+
+        def tdn(bins):
+            return E.num(M.db_power(float(p[bins].mean()) * nb / sig), 3) if len(bins) and sig > 0 else None
+        gains = [M.db_power(float(p[k]) / float(r) ** 2) if p[k] > 0 else None for k, r in zip(ks, played_rms)]
+        ref = gains[int(np.argmin(np.abs(ks * hz - 1000.0)))]
+        rel = [g - ref for g in gains if g is not None and ref is not None]
+        out.update(imd=tdn(gap), even=tdn(even), odd=tdn(odd),
+                   tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
+                           "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
+                   gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
+    else:
+        dens = float(p[ks].mean())
+        rows = []
+        for fc, a, b in plan["notches"]:
+            inside = float(p[a:b + 1].mean())
+            rows.append({"hz": E.num(fc, 4), "npr": E.num(10 * math.log10(dens / inside), 2) if inside > 0 and dens > 0 else None})
+        nprs = [r["npr"] for r in rows if r["npr"] is not None]
+        out.update(imd=E.num(-min(nprs), 3) if nprs else None, npr=E.num(min(nprs), 2) if nprs else None, notches=rows)
+    return out
+
+
 def tones(std: str, fs: int, n: int) -> Tuple[float, float, float]:
+    if std in PERIODIC:
+        return BAND[0], _top(fs), 1.0
     f1, f2, ratio = STANDARDS[std]
     return signals.bin_centred(f1, fs, n), signals.bin_centred(f2, fs, n), ratio
 
@@ -91,6 +202,10 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float) -> dic
             "level": E.num(level, 3), "products": rows}
 
 
+def read_block(x, fs, std, f1, f2, pplan, played_rms, crest) -> dict:
+    return analyse_periodic(x, fs, std, pplan, played_rms, crest) if std in PERIODIC else analyse_block(x, fs, std, f1, f2)
+
+
 def plan(s: dict) -> Tuple[Optional[dict], List[float], List[Optional[float]]]:
     """(drive, generator levels, output targets) before the probe: levels for the generator, targets for the output."""
     g = s["imd"]
@@ -109,6 +224,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     chans = w["channels"]
     std = g["std"]
     f1, f2, ratio = tones(std, fs, n)
+    pplan, unit, unit_rms, crest = None, None, None, None
+    if std in PERIODIC:
+        pplan = periodic_plan(std, fs, n)
+        unit, unit_rms = periodic_wave(std, pplan, n)
+        crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
     if std == "CCIF" and len(products(std, f1, f2, fs)) < 3:
         raise E.MeasureError(f"CCIF's 21 kHz product needs a higher sample rate than {fs // 1000} kHz.")
     drive, levels, targets = plan(s)
@@ -142,8 +262,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         if want != rng:
             E._set_range(ctx, want)
             rng = want
-        a1, a2 = amplitudes(lv, ratio)
-        x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
+        if pplan is not None:                                 # one block repeated: its peak where a sine's at lv is
+            x = np.resize(unit * math.sqrt(2) * 10 ** (lv / 20), len(t))
+        else:
+            a1, a2 = amplitudes(lv, ratio)
+            x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
         while True:
             rec = qa.record_waveform(n, left=x if "L" in chans else None, right=x if "R" in chans else None)
             if not (rec.overloaded and g["range"] == "Auto" and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]):
@@ -154,7 +277,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         blocks_r.append(rec.right.astype(np.float32))
         steps.append({"dbv": lv, "target": targets[i] if drive else None, "input_range": qa.input_range,
                       "overloaded": rec.overloaded})
-        reads = [analyse_block(b, fs, std, f1, f2) for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
+        reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest)
+                 for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
         expect = max(levels_seen) if levels_seen else ahead
         if rec.overloaded:
@@ -168,6 +292,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError(stopped or "nothing measured")
     return E.Raw("imd", fs, {"L": np.stack(blocks_l), "R": np.stack(blocks_r)},
                  {"std": std, "f1": f1, "f2": f2, "ratio": ratio, "mode": g["mode"], "steps": steps, "channels": chans,
+                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest,
                   "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
                   "out_wiring": w["out"], "in_wiring": w["in"]})
 
@@ -184,7 +309,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             if c not in played:
                 row[c] = None
                 continue
-            r = analyse_block(raw.arrays[c][i].astype(float), fs, std, f1, f2)
+            pp = meta.get("plan")
+            r = read_block(raw.arrays[c][i].astype(float), fs, std, f1, f2, pp,
+                           np.asarray(meta["unitRms"]) * math.sqrt(2) * 10 ** (st["dbv"] / 20) if pp else None, meta.get("crestDb"))
             r["volts"], r["watts"] = E.output_power(r["level"], load)
             row[c] = r
         steps.append(row)
@@ -196,7 +323,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             continue
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
-        chans[c] = {"imd": last["imd"], "floor": last["floor"], "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
+        extra = {k: last[k] for k in ("even", "odd", "tones", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms") if k in last}
+        chans[c] = {**extra, "imd": last["imd"], "floor": last["floor"], "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}
@@ -208,19 +336,23 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     single = meta["mode"] == "Single" or len(steps) == 1
     graph = {}
     if single and steps:
-        sps = {c: M.spectrum(raw.arrays[c][0].astype(float), fs, WINDOW) for c in "LR"}
+        sps = {c: M.spectrum(raw.arrays[c][0].astype(float), fs, "rect" if std in PERIODIC else WINDOW) for c in "LR"}
         graph["spectrum"] = E.spectrum_graph(sps, fs)
     on = [c for c in played if chans.get(c)]
     def pct(v, floor=None):
         if v is None:
             return "under " + (f"{100 * 10 ** (floor / 20):.2g} %" if floor is not None else "the floor")
         return f"{100 * 10 ** (v / 20):.3g} %"
-    summary = (f"{std} IMD " + " / ".join(pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["floor"]) for c in on)
-               + ("" if single else " at worst"))
+    if std == "NPR" and single:
+        summary = "NPR " + " / ".join(f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
+    else:
+        summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["floor"]) for c in on)
+                   + ("" if single else " at worst"))
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"],
+            "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
             "mode": "Single" if single else "Sweep", "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,
             "stopped": meta.get("stopped"), "graph": graph, "summary": summary, "checks": checks}

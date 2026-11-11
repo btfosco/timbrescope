@@ -303,7 +303,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `std` | Standard | "SMPTE", "DIN", "CCIF" | `"SMPTE"` |  | run | always |
+| `std` | Standard | "SMPTE", "DIN", "CCIF", "Multitone", "NPR" | `"SMPTE"` |  | run | always |
 | `mode` | Measure | "Single", "Sweep" | `"Single"` |  | run | always |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `level` | Level at the device, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode == "Single" and drive == "Generator" |

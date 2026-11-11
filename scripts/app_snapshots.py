@@ -97,7 +97,7 @@ def main() -> int:
         import json as _json
         ctl.patch_settings(_json.loads(a.before))
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
-    for m in ("thd", "noise", "fr", "tvf", "tvl", "wave") + (("zout",) if a.amp else ()):
+    for m in ("thd", "noise", "fr", "tvf", "tvl", "wave", "imd") + (("zout",) if a.amp else ()):
         job = ctl.run(m)
         if m == "zout":                       # the load swap: the simulated stage's load changes, then Continue
             while ctl.job_info(job["id"])["state"] == "running":
