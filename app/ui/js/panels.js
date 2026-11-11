@@ -367,6 +367,17 @@
           R.seg('imp', 'rin', 'The analyzer’s input across the part', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin', 'IN R+ to ground: 100 kΩ, taken off the reading.')]),
       ];
     },
+    pop(c) {
+      const X = S.pop, pk = Math.SQRT2 * Math.pow(10, X.range / 20);
+      return [
+        panel('Listen', 'pop', [R.inp('pop', 'duration', 'Listen for', 's', 'pop', 'Press Run, then switch the device on or off within this time.'),
+          R.seg('pop', 'range', 'Range, dBV: the largest sine before clipping', [0, 6, 12, 18, 24, 30, 36, 42].map((r) => ({ v: r, label: r === 0 ? '0' : '+' + r })), 'range',
+            'Peaks up to ±' + (pk >= 10 ? m(pk, 0) : m(pk, 1)) + ' V. Fixed for the run: start on +42 and come down if the pop is small.', '', 'repeat(4, minmax(0, 1fr))'),
+          R.txt('Plays', 'Nothing: the outputs stay off', 'var(--text-2)', 'pop')].concat(c.wiringRows())),
+        panel('Graph', 'pop_view', [R.seg('pop', 'view', 'Graph', ['The pop', 'Whole recording'], 'pop_view', X.view === 'The pop' ? '50 ms before the largest peak to 250 ms after, sample by sample.' : 'Everything recorded, as an envelope.'),
+          R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
+      ];
+    },
     cmrr(c) {
       const X = S.cmrr, lh = c.levelHint(X.level);
       const np = QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length;

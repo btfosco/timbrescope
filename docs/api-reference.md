@@ -23,7 +23,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
 | POST | `/api/v1/alerts/clear` | Clear the sticky warnings: {kind?: clipped/dropped} (none: both). |
 | POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
-| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/imp}. Returns the job. |
+| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/imp}. Returns the job. |
 | POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job. |
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
@@ -55,7 +55,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/trash` | Empty the trash: its runs are deleted for good. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` | What the window shows: {page, mode} (mode follows the ticks: sequence while any measurement is ticked). |
-| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/imp/project/analyzer/signal, mode?: bench/sequence}. |
+| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/imp/project/analyzer/signal, mode?: bench/sequence}. |
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
 | GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |
@@ -432,6 +432,14 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 
+### `pop`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `duration` | Listen for | 2 … 120 | `10.0` | s | run | always |
+| `range` | Input range | 0, 6, 12, 18, 24, 30, 36, 42 | `42` | dBV | run | always |
+| `view` | Graph | "The pop", "Whole recording" | `"The pop"` |  | view | always |
+
 ### `trend`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
@@ -464,6 +472,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `wave` | Square overshoot at most | 0 … 100 | `10.0` | % | view | always |
 | `imd` | IMD at most | -200 … 0 | `-50.0` | dB | view | always |
 | `xtalk` | Worst crosstalk at most | -200 … 0 | `-60.0` | dB | view | always |
+| `pop` | Pop peak at most | 0.0001 … 200 | `1.0` | V | view | always |
 
 ### `sequence`
 
@@ -479,3 +488,4 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `imd` | Include Intermodulation | true, false | `false` |  | view | always |
 | `maxout` | Include Maximum output | true, false | `false` |  | view | always |
 | `trend` | Include Readings over time | true, false | `false` |  | view | always |
+| `pop` | Include Switching transients | true, false | `false` |  | view | always |

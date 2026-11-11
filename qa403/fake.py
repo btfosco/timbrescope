@@ -51,6 +51,7 @@ class FakeAnalyzer(Transport):
         # runs out of swing (None: a tanh from the start, which compresses even quiet signals a little)
         self.dut_knee = dut_knee
         self.pops: list = []                # [(input frame of a stream, volts)]: one-sample spikes, a glitch to catch
+        self.thumps: list = []              # [(input frame of a stream, volts, seconds)]: decaying steps (app/pop.py)
         self.noise = noise
         self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
         self.rng = np.random.default_rng(seed)
@@ -214,6 +215,11 @@ class FakeAnalyzer(Transport):
             for frame, volts in self.pops:
                 if frames_before <= frame < frames_before + n:
                     v[frame - frames_before] += volts
+            for frame, volts, tau in self.thumps:      # a switch-on thump: a step that decays with time constant tau
+                k = frames_before + np.arange(n) - frame
+                on = (k >= 0) & (k < 12 * tau * fs)
+                if on.any():
+                    v[on] += volts * np.exp(-k[on] / (tau * fs)) * (-1.0 if name == "IN R" else 1.0)
             result.append(P.volts_to_adc(v, in_range, adc_db))
         return P.interleave_in(result[0], result[1])
 

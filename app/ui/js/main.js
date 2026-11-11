@@ -586,7 +586,7 @@
     if (!d) return;
     const v = QA.graph.valueAt(e.clientY);
     if (v === null) return;
-    d.value = d.page === 'fr' ? Math.max(0.001, Math.round(Math.abs(v) * 1000) / 1000) : Math.min(0, Math.round(v * 2) / 2);
+    d.value = d.page === 'fr' ? Math.max(0.001, Math.round(Math.abs(v) * 1000) / 1000) : d.page === 'pop' ? Math.max(0.0001, +Math.abs(v).toPrecision(3)) : Math.min(0, Math.round(v * 2) / 2);
     QA.render();
   });
   window.addEventListener('mouseup', () => {

@@ -60,7 +60,8 @@
   "limits": {
    "title": "Limits",
    "paras": [
-    "A limit is the line a result must stay on the right side of, on both channels. Drag the handle on the graph, or type a value in the sequence table: PASS turns to FAIL the moment either channel crosses it."
+    "A limit is the line a result must stay on the right side of, on both channels. Drag the handle on the graph, or type a value in the sequence table: PASS turns to FAIL the moment either channel crosses it.",
+    "Switching transients pass when the largest peak, either way, is no more than the limit in volts."
    ]
   },
   "seq": {
@@ -1691,6 +1692,22 @@
     "It takes two passes. The first is wired as usual: tones across the two legs, and the output’s level at each. Then the app stops and asks you to tie the two legs of the device’s input together and feed both from one generator leg, the device’s ground to the analyzer’s. The second pass plays the same tones into both legs at once, and reads what little comes out. CMRR is the first pass’s gain over the second’s. With the outputs wired balanced, one leg carries half the voltage, and that 6 dB is allowed for.",
     "Transformer inputs hold their rejection to high frequencies; electronically balanced ones usually fall 6 dB an octave above a few hundred hertz, as their resistors’ mismatch and stray capacitance take over. The figure that matters for hum is the one at the mains frequency and its first few harmonics.",
     "A reading within 6 dB of the floor shows as ‘more than’ the floor’s figure: raise the level or the FFT size to read deeper. The standard’s stricter test (IEC 60268-3) puts 10 Ω in series with one leg for the second pass, as a real source’s imbalance would: add the resistor yourself to measure that. Afterwards the app withdraws the hookup, since the wiring has changed: put it back and confirm again."
+   ]
+  },
+  "pop": {
+   "title": "Switching transients: pops and thumps",
+   "paras": [
+    "What a device puts out when it is switched on or off, when a relay closes or a mute lifts. Nothing plays: press Run, throw the switch while the app listens, and it finds the largest excursion in the recording.",
+    "The peak is in volts, with its sign: it is what a loudspeaker’s cone or the next stage’s input has to take. Lasts is the time from the first sample to the last that stands over a tenth of the peak. With a load named on the Project page, the energy the pop put into it is worked out too: a few millijoules is a click, tens of millijoules is a thump you would not want through a tweeter.",
+    "The analyzer’s inputs are AC-coupled, so a steady DC offset doesn’t show; its arrival does, as a step that decays over a fraction of a second.",
+    "The input range is fixed for the run, since a pop can’t be tried twice: start on +42 dBV, which takes the largest peaks (about 178 V), and come down if the pop turns out small. If the input clips, the app says so. Keep within what the analyzer’s inputs may take."
+   ]
+  },
+  "pop_view": {
+   "title": "The pop, or the whole recording",
+   "paras": [
+    "The pop: from 50 ms before the largest peak to 250 ms after it, sample by sample, both channels. Whole recording: everything the app listened to, as the largest and smallest sample in each slice of time, to see when things happened: a relay a second after the switch, a second thump as a supply collapses.",
+    "The dashed lines are the limit, either side of zero: drag one to set the largest peak you accept."
    ]
   }
  },

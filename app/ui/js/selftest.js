@@ -381,6 +381,19 @@
       await until('the crosstalk graph', () => QA.graph.model() && QA.graph.model().kind === 'xtalk');
       return r.results.summary;
     });
+    await step('switching transients: the demo thumps while the app listens', async () => {
+      await nav('pop');
+      await QA.set('pop', 'duration', 3);
+      await click('[data-set="pop.range"][data-v="0"]');
+      await until('settings', () => QA.settings().pop.range === 0 && QA.settings().pop.duration === 3);
+      const r = await runOnce('pop', 90000);
+      await until('the pop on the graph', () => QA.graph.model() && QA.graph.model().kind === 'pop');
+      if (!r.results.channels.L.found) throw new Error('no pop found');
+      await click('#graph [data-set="pop.view"][data-v="Whole recording"]');
+      await until('the whole recording', () => QA.graph.model() && QA.graph.model().kind === 'popwhole');
+      await click('#graph [data-set="pop.view"][data-v="The pop"]');
+      return r.results.summary;
+    });
     await step('readings over time: a tone logged for three seconds', async () => {
       await nav('trend');
       await QA.set('trend', 'duration', 3);

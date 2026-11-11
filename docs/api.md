@@ -482,6 +482,16 @@ noise lets that step read; the gain across the legs and on both together) and pe
 rejection; null when nothing came through), `floorWorst`, and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
 floor}`, the nearest tone). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
 
+**Switching transients (`pop`)**: nothing plays; the analyzer listens for `pop.duration` seconds on the fixed input
+range `pop.range` (no Auto: the default is +42 dBV) while the person at the bench switches the device. Results:
+`duration`, `inputRange`, `overloaded`, and per channel `found` (something stood ten times clear of the quietest
+quarter second), `peakV` (the largest excursion, signed, volts), `peakPos`, `peakNeg`, `atS` (when), `startS`,
+`widthMs` (from the first sample to the last over a tenth of the peak, round the peak), `energyJ` (into the load named
+on the Project page, over that time; null with none), `quietRms`, `quietDbv`. `graph` holds the whole recording as an
+envelope (`dt`, `n`, `L`/`R` `{min, max}` per slice) and `zoom {t0, dt, peakS, L, R}`: 50 ms before the larger channel's
+peak to 250 ms after, in volts. Verdict: the largest |peak| against `limits.pop` (volts). Stopped early, what was
+recorded is kept.
+
 **Readings over time (`trend`)**: a data logger: the analyzer streams without a break for `trend.duration` seconds, its
 tone (`signal` `Tone`: `freq`, `level`) playing throughout or nothing (`Listen`), and one block of `fft` frames is read
 every `every` seconds (0: every block). Only the readings are kept, so `win`, `band` and `weight` are run settings here.

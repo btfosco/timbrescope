@@ -223,6 +223,17 @@
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
       ];
     },
+    pop(res, S, v) {
+      const C = res ? res.channels : null;
+      const two = (fn) => ['L', 'R'].map((c) => { const x = C && C[c]; const p = x ? fn(x) : [DASH, '', '']; return row(c, p[0], p[1], p[2], x && p[3]); });
+      const tiles = [
+        tile('Largest peak', 'pop', two((x) => { if (!x.found) return ['none', '', 'nothing over the noise']; const p = QA.vParts(Math.abs(x.peakV)); return [(x.peakV < 0 ? '−' : '+') + p[0], p[1], m(x.atS, 2) + ' s in', failOf(v, x === C.L ? 'L' : 'R')]; }), res ? 'In ' + m(res.duration, 1) + ' s of listening on ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' : 'Run, then switch the device', { verdict: v }),
+        tile('Lasts', 'pop', two((x) => (x.found && x.widthMs !== null ? [m(x.widthMs, x.widthMs < 10 ? 2 : 1), 'ms', ''] : [DASH, '', ''])), 'From the first sample to the last over a tenth of the peak'),
+      ];
+      if (res && res.loadOhms) tiles.push(tile('Energy', 'pop', two((x) => (x.found && x.energyJ !== null ? QA.si(x.energyJ, 'J').split(' ').concat(['']) : [DASH, '', ''])), 'Into the ' + res.loadOhms + ' Ω load, over the time it lasts'));
+      tiles.push(tile('Quietest quarter second', 'pop', two((x) => [m(x.quietDbv, 1), 'dBV', QA.vParts(x.quietRms).join(' ')]), 'What the pop stands out of'));
+      return tiles;
+    },
     cmrr(res, S, v, all) {
       const C = res ? res.channels : null, pl = played(res);
       const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? ['>' + m(x.floor, 0), 'dB', 'under the floor'] : [m(x.db, 1), 'dB', '']);

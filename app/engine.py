@@ -2037,6 +2037,7 @@ from . import imp as _imp  # noqa: E402
 from . import maxout as _maxout  # noqa: E402
 from . import trend as _trend  # noqa: E402
 from . import cmrr as _cmrr  # noqa: E402
+from . import pop as _pop  # noqa: E402
 ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
 ACQUIRE["imd"], ANALYSE["imd"] = _imd.acquire, _imd.analyse
 ACQUIRE["xtalk"], ANALYSE["xtalk"] = _xtalk.acquire, _xtalk.analyse
@@ -2045,10 +2046,11 @@ ACQUIRE["wave"], ANALYSE["wave"] = _wave.acquire, _wave.analyse
 ACQUIRE["maxout"], ANALYSE["maxout"] = _maxout.acquire, _maxout.analyse
 ACQUIRE["trend"], ANALYSE["trend"] = _trend.acquire, _trend.analyse
 ACQUIRE["cmrr"], ANALYSE["cmrr"] = _cmrr.acquire, _cmrr.analyse
+ACQUIRE["pop"], ANALYSE["pop"] = _pop.acquire, _pop.analyse
 
 
 def needs_tone(meas: str, settings: dict) -> bool:
-    if meas == "noise":
+    if meas in ("noise", "pop"):
         return False
     if meas == "thd":
         return settings["thd"]["wave"] == "Sine"
@@ -2111,7 +2113,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     vals = {}
     for c in "LR":
         r = ch.get(c)
-        if r is None or (meas != "noise" and c not in played):
+        if r is None or (meas not in ("noise", "pop") and c not in played):
             continue
         if meas == "thd":
             v = r.get("thdn")
@@ -2127,6 +2129,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v = r.get("imd") if results.get("mode") == "Single" else r.get("worst")
         elif meas == "xtalk":
             v = r.get("worst")
+        elif meas == "pop":
+            v = abs(r["peakV"]) if r.get("peakV") is not None else None
         else:
             v = r.get("worstTopThdn")
         if v is not None:
@@ -2136,7 +2140,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     ref_hz = float(results.get("refHz") or 1000.0)
     metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from " + (f"{ref_hz / 1000:g} kHz" if ref_hz >= 1000 else f"{ref_hz:g} Hz"),
               "tvf": "Worst THD+N", "wave": "Overshoot",
-              "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk",
+              "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk", "pop": "Pop, peak",
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
     passes = {c: v <= lim for c, v in vals.items()}
     out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}

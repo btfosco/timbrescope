@@ -23,7 +23,7 @@ FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
-         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc"), "cmrr": ("cmrr",)}
+         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
@@ -34,6 +34,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd"},
             "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
+            "pop": {"The pop": "pop", "Whole recording": "whole"},
             "trend": {"Level": "level", "THD+N": "thdn", "THD": "thd", "Frequency": "hz", "DC": "dc"},
             "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
@@ -261,6 +262,22 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.set_yscale("log")
         ax.set_ylabel({"impedance": "Ω", "phase": "degrees", "rx": "Ω"}[view])
         title = f"Impedance of {results.get('part') or 'the part'} through {results['rs']:g} Ω"
+    elif m == "pop":
+        if view == "whole":
+            tt = np.arange(g["n"]) * g["dt"]
+            for c in "RL":
+                ax.fill_between(tt, g[c]["min"], g[c]["max"], color=t[c], alpha=0.8, linewidth=0.5, label="IN " + c)
+            ax.set_xlabel("seconds")
+        else:
+            z = g["zoom"]
+            for c in "RL":
+                ax.plot((z["t0"] + np.arange(len(z[c])) * z["dt"] - z["peakS"]) * 1000, z[c], color=t[c], linewidth=0.9, label="IN " + c)
+            ax.set_xlabel("ms from the largest peak")
+        if show_lim:
+            for sgn in (1, -1):
+                ax.axhline(sgn * lim["pop"], color=t["limit"], linestyle="dashed", linewidth=1)
+        ax.set_ylabel("V")
+        title = "Switching transients · " + ("the whole recording" if view == "whole" else "the pop")
     elif m == "cmrr":
         f = g["f"] or [20, 20000]
         for c in "RL":

@@ -30,15 +30,15 @@ WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "imp")
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend")   # zout pauses for a load swap: on its own
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "imp")
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop")   # zout pauses for a load swap: on its own
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
           "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
-          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection"}
+          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "pop": "Switching transients"}
 
 
 class SettingsError(ValueError):
@@ -430,6 +430,11 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
     },
+    "pop": {
+        "duration": N("run", 10.0, "Listen for", 2.0, 120.0, "s", "pop"),
+        "range": E("run", 42, "Input range", RANGES, "range", "dBV"),
+        "view": E("view", "The pop", "Graph", ("The pop", "Whole recording"), "pop_view"),
+    },
     "trend": {
         "signal": E("run", "Tone", "Signal", ("Tone", "Listen"), "trend"),
         "freq": N("run", 1000.0, "Frequency", 10.0, 96000.0, "Hz", "st_freq", relevant=cond('signal == "Tone"', lambda g: g["signal"] == "Tone")),
@@ -456,6 +461,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "wave": N("view", 10.0, "Square overshoot at most", 0.0, 100.0, "%", "limits"),
         "imd": N("view", -50.0, "IMD at most", -200.0, 0.0, "dB", "limits"),
         "xtalk": N("view", -60.0, "Worst crosstalk at most", -200.0, 0.0, "dB", "limits"),
+        "pop": N("view", 1.0, "Pop peak at most", 0.0001, 200.0, "V", "limits"),
     },
     # Ticked measurements: Run runs them in order. None ticked (the default): Run runs the page on show.
     "sequence": {m: B("view", False, "Include " + TITLES[m], "seq") for m in SEQUENCED},
@@ -476,6 +482,7 @@ SHARED_RUN_KEYS = {
     "maxout": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "trend": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
     "cmrr": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
+    "pop": [("path", "mode"), ("path", "in"), ("analyzer", "rate"), ("session", "load")],
 }
 
 

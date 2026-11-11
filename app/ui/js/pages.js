@@ -25,6 +25,7 @@
     const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above 0 dBV at the device)');
     const atLv = (lv) => (dr ? out(dr) : at(lv));
     if (meas === 'noise') return 'nothing: the outputs stay off';
+    if (meas === 'pop') return 'nothing: it listens for ' + S.pop.duration + ' s while you switch the device';
     if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones ' + (S.tvf.pts === 'Custom' ? 'from your list' : 'from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop)) + ' at ' + atLv(S.tvf.level) + ' ' + where;
     if (meas === 'cmrr') return QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(S.cmrr.start) + ' to ' + QA.hzShort(S.cmrr.stop) + ' at ' + at(S.cmrr.level) + ' ' + where + ', then, after you rewire the input for common mode, the same again';
@@ -66,6 +67,7 @@
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? S.fr.nfft * (S.fr.navg + 1) / 2 / rate + 0.5 : (S.fr.len / rate + 0.5) * (S.fr.sweeps || 1);
     if (meas === 'imp') return S.imp.len / rate + 0.6;
     if (meas === 'trend') return S.trend.duration + S.trend.fft / rate + 1.5;
+    if (meas === 'pop') return S.pop.duration + 1;
     if (meas === 'cmrr') return 2 * QA.stepTime(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length, S.cmrr.fft, S.cmrr.dwell) + 3;
     if (meas === 'maxout') return (S.maxout.mode === 'Across frequency' ? Math.max(1, QA.stepPoints({ start: S.maxout.start, stop: S.maxout.stop, pts: S.maxout.pts, spacing: 'Log' }, 'tvf').length) * 9 : S.maxout.mode === 'Burst' ? 24 : 16) * (S.maxout.fft / rate + 0.15);
     if (meas === 'xtalk' && S.xtalk.method === 'Sweep') return 2 * (S.xtalk.len / rate + 0.5);
@@ -169,6 +171,7 @@
       + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('maxout', 'Maximum output', S.maxout.target + ' % ' + S.maxout.metric + ' · ' + (S.maxout.mode === 'Across frequency' ? 'across frequency' : QA.hzShort(S.maxout.freq) + (S.maxout.mode === 'Burst' ? ' · burst' : '')))
       + meas('trend', 'Readings over time', (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + QA.clock(S.trend.duration))
+      + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
       + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig')
       + later('later_more', 'More tests', 'LTspice import …')
       + `</div>`;
@@ -196,6 +199,7 @@
     if (page === 'tvf') parts.push(res.steps.length + ' tones at ' + lvText(res.level));
     if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
     if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');
+    if (page === 'pop') parts.push('listened for ' + m(res.duration, 1) + ' s');
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
     if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');
@@ -278,8 +282,8 @@
     const st = QA.S.server, S = st.settings;
     const ms = QA.MEAS.filter((x) => S.sequence[x]);
     const job = st.job && st.job.kind === 'sequence' ? st.job : null;
-    const unit = { thd: 'dB', fr: 'dB', noise: 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB' };
-    const limLabel = { thd: 'THD+N ≤', fr: 'Within ±', noise: 'Noise ≤', tvf: 'Worst ≤', tvl: '−20 to 0 dBV ≤', wave: 'Overshoot ≤', imd: 'IMD ≤', xtalk: 'Worst ≤' };
+    const unit = { thd: 'dB', fr: 'dB', noise: 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V' };
+    const limLabel = { thd: 'THD+N ≤', fr: 'Within ±', noise: 'Noise ≤', tvf: 'Worst ≤', tvl: '−20 to 0 dBV ≤', wave: 'Overshoot ≤', imd: 'IMD ≤', xtalk: 'Worst ≤', pop: 'Peak ≤' };
     const grid = 'grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.8fr) minmax(0, 1.5fr) 70px';
     const total = ms.reduce((a, x) => a + QA.estimate(x), 0);
     let pass = 0, fail = 0;

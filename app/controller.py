@@ -973,10 +973,16 @@ class Controller:
 
                     def pause(text, info, w=w):
                         self._pause(job, qa, w["out"], text, info)
+                    demo_fake = getattr(qa, "transport", None) if snap["analyzer"]["demo"] else None
+                    if m == "pop" and hasattr(demo_fake, "thumps"):
+                        # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in
+                        demo_fake.thumps = [(int(1.5 * qa.sample_rate), 0.35, 0.02)]
                     try:
                         raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause))
                     finally:
                         qa.disarm()
+                        if m == "pop" and hasattr(demo_fake, "thumps"):
+                            demo_fake.thumps = []
                     raw.meta["analyzer"] = self.analyzer_record(qa)
                     results = E.ANALYSE[m](raw, snap)
                     verdict = E.verdict(m, results, snap["limits"])

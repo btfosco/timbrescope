@@ -1,0 +1,132 @@
+"""Switching transients: the pop or thump a device puts out when it is switched on or off, a relay closes or an input
+is changed.
+
+Nothing plays. The analyzer listens for as long as asked, on a fixed input range, while the person at the bench throws
+the switch; afterwards the recording is searched for its largest excursion. The readings are that peak (in volts: it
+is what a loudspeaker's cone, or the next stage's input, has to take), when it came, how long the disturbance lasted,
+and, with a load named, the energy it put into it.
+
+The inputs are AC-coupled, so a steady DC offset doesn't show: only its arrival does, as a step that decays over a
+fraction of a second. The input range is fixed (nothing can be tried twice): start on the least sensitive, +42 dBV,
+which takes the largest peaks, and come down if the pop turns out small.
+"""
+from __future__ import annotations
+
+import math
+from typing import Dict, Optional
+
+import numpy as np
+
+from . import engine as E
+from .settings import wiring
+
+BLOCK = 8192
+ENVELOPE_POINTS = 1500             # the whole recording, as the largest and smallest sample in each of this many slices
+ZOOM_S = (0.05, 0.25)              # around the peak: this long before it and after it, sample by sample
+WIDTH_FRACTION = 0.1               # the pop lasts from the first to the last sample over a tenth of its peak
+QUIET_S = 0.25                     # the baseline: the quietest stretch this long
+
+
+def acquire(ctx: E.Ctx) -> E.Raw:
+    s, qa = ctx.settings, ctx.qa
+    g, w = s["pop"], wiring(s["path"])
+    fs = qa.sample_rate
+    dur = float(g["duration"])
+    E._set_range(ctx, int(g["range"]))
+    need = int(math.ceil(dur * fs / BLOCK)) * BLOCK
+    ls, rs, got, peak, over, cancelled = [], [], 0, 0.0, False, False
+    ctx.progress(0, need, "Listening: switch the device now")
+    with qa.live(block=BLOCK, queue_blocks=8) as sess:
+        while got < need:
+            if ctx.should_stop():
+                cancelled = True
+                break
+            blk = sess.next_block()
+            if blk is None:
+                break
+            ls.append(blk.left.astype(np.float32))
+            rs.append(blk.right.astype(np.float32))
+            got += BLOCK
+            over = over or bool(blk.overloaded)
+            peak = max(peak, float(np.max(np.abs(blk.left))), float(np.max(np.abs(blk.right))))
+            ctx.progress(min(got, need), need, f"Listening, {got / fs:.0f} of {dur:.0f} s · the largest so far {_volts(peak)}")
+    if got < fs // 2:
+        if cancelled:
+            raise E.Cancelled("cancelled")
+        raise E.MeasureError("less than half a second recorded")
+    return E.Raw("pop", fs, {"L": np.concatenate(ls), "R": np.concatenate(rs)},
+                 {"input_range": qa.input_range, "overloaded": over, "cancelled": cancelled, "asked": dur,
+                  "in_wiring": w["in"], "load_ohms": E.load_ohms(s)})
+
+
+def _volts(v: float) -> str:
+    a = abs(v)
+    return f"{v:.2f} V" if a >= 1 else f"{v * 1e3:.1f} mV" if a >= 1e-3 else f"{v * 1e6:.0f} µV"
+
+
+def _channel(x: np.ndarray, fs: int, load: float) -> dict:
+    x = np.asarray(x, dtype=float)
+    n = len(x)
+    i = int(np.argmax(np.abs(x)))
+    pk = float(x[i])
+    q = max(8, int(QUIET_S * fs))
+    # the baseline: the quietest stretch of the recording (its RMS), which the pop has to stand clear of
+    m = n // q
+    seg = x[:m * q].reshape(m, q) if m else x.reshape(1, -1)
+    rms = np.sqrt(np.mean((seg - seg.mean(axis=1, keepdims=True)) ** 2, axis=1))
+    quiet = float(rms.min())
+    out = {"peakV": E.num(pk, 6), "peakPos": E.num(float(x.max()), 6), "peakNeg": E.num(float(x.min()), 6),
+           "atS": E.num(i / fs, 4), "quietRms": E.num(quiet, 9), "quietDbv": E.num(20 * math.log10(max(quiet, 1e-12)), 2),
+           "found": bool(abs(pk) > max(10 * quiet, 2e-5))}
+    if not out["found"]:
+        out.update(widthMs=None, energyJ=None, startS=None)
+        return out
+    over = np.flatnonzero(np.abs(x) > max(WIDTH_FRACTION * abs(pk), 5 * quiet))
+    # the burst around the peak: the samples over the threshold with no gap longer than 50 ms between them
+    gap = int(0.05 * fs)
+    k = int(np.searchsorted(over, i))
+    a = b = min(k, len(over) - 1)
+    while a > 0 and over[a] - over[a - 1] <= gap:
+        a -= 1
+    while b < len(over) - 1 and over[b + 1] - over[b] <= gap:
+        b += 1
+    i0, i1 = int(over[a]), int(over[b])
+    out.update(startS=E.num(i0 / fs, 4), widthMs=E.num((i1 - i0 + 1) / fs * 1000, 3),
+               energyJ=E.num(float(np.sum(x[i0:i1 + 1] ** 2)) / fs / load, 9) if load > 0 else None)
+    return out
+
+
+def analyse(raw: E.Raw, s: dict) -> dict:
+    meta, fs = raw.meta, raw.fs
+    load = float(meta.get("load_ohms") or 0.0)
+    xs = {c: raw.arrays[c].astype(float) for c in "LR"}
+    n = len(xs["L"])
+    chans = {c: _channel(xs[c], fs, load) for c in "LR"}
+    # the whole recording as an envelope, and the stretch around the larger channel's peak sample by sample
+    k = max(1, n // ENVELOPE_POINTS)
+    m = n // k
+    graph: Dict[str, object] = {"dt": k / fs, "n": m}
+    for c in "LR":
+        seg = xs[c][:m * k].reshape(m, k)
+        graph[c] = {"min": [E.num(v, 6) for v in seg.min(axis=1)], "max": [E.num(v, 6) for v in seg.max(axis=1)]}
+    big = max("LR", key=lambda c: abs(chans[c]["peakV"]))
+    i = int(round(chans[big]["atS"] * fs))
+    a, b = max(0, i - int(ZOOM_S[0] * fs)), min(n, i + int(ZOOM_S[1] * fs))
+    step = max(1, (b - a) // 6000)
+    graph["zoom"] = {"t0": a / fs, "dt": step / fs, "peakS": i / fs,
+                     **{c: [E.num(v, 6) for v in xs[c][a:b:step]] for c in "LR"}}
+    found = [c for c in "LR" if chans[c]["found"]]
+    summary = ("Pop " + " / ".join(_volts(chans[c]["peakV"]) if chans[c]["found"] else "none" for c in "LR")
+               + (f" peak, {chans[big]['atS']:.2f} s in" if found else " in " + f"{n / fs:.0f} s"))
+    checks = []
+    if meta.get("overloaded"):
+        checks.append({"level": "bad", "text": "The input clipped: the peak is larger than this range reads. Choose a higher input "
+                                               "range and switch again."})
+    if not found:
+        checks.append({"level": "warn", "text": "Nothing stood out of the noise: was the device switched while the app listened? "
+                                                "A small pop may need a more sensitive input range."})
+    if meta.get("cancelled"):
+        checks.append({"level": "warn", "text": "Stopped early: what was recorded is kept."})
+    return {"meas": "pop", "fs": fs, "duration": E.num(n / fs, 3), "asked": meta.get("asked"), "inputRange": meta["input_range"],
+            "overloaded": bool(meta.get("overloaded")), "loadOhms": load or None, "channels": chans, "graph": graph,
+            "stopped": "cancelled" if meta.get("cancelled") else None, "summary": summary, "checks": checks}

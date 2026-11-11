@@ -769,6 +769,46 @@
   }
 
   // Crosstalk against frequency: L→R and R→L, and the floor under each, dotted
+  // Switching transients: the stretch round the largest peak sample by sample, or the whole recording as an envelope.
+  function popModel(res, S) {
+    const g = res.graph, whole = S.view === 'Whole recording', lim = limitValue('pop'), showLim = limitsShown() && ok(lim);
+    const vals = [];
+    let M;
+    if (whole) {
+      ['L', 'R'].forEach((c) => { g[c].min.forEach((v) => vals.push(v)); g[c].max.forEach((v) => vals.push(v)); });
+      const T = g.n * g.dt;
+      M = { kind: 'popwhole', x: linAxis(0, T, niceStep(T, 8)), y: fitAxis(vals, 2e-4, { fmt: sgFmt, include: showLim ? [lim, -lim] : [] }), xUnit: 'seconds', yUnit: 'V', series: [], markers: [] };
+      ['R', 'L'].forEach((c) => {
+        if (!chOn(c)) return;
+        // the envelope: up the largest samples and back down the smallest, as one outline
+        const up = g[c].max.map((v, i) => [i * g.dt, v]), down = g[c].min.map((v, i) => [i * g.dt, v]);
+        M.series.push({ type: 'line', pts: up, color: chColor(c), width: 1.2 }, { type: 'line', pts: down, color: chColor(c), width: 1.2 });
+      });
+      M.title = 'The whole recording';
+      M.hint = 'volts, the largest and smallest sample in each ' + m(g.dt * 1000, 1) + ' ms · ' + m(T, 1) + ' s';
+    } else {
+      const z = g.zoom, tOf = (i) => (z.t0 + i * z.dt - z.peakS) * 1000;
+      ['L', 'R'].forEach((c) => z[c].forEach((v) => vals.push(v)));
+      const n = z.L.length;
+      M = { kind: 'pop', x: fitAxis([tOf(0), tOf(n - 1)], 10, { fmt: sgFmt, n: 8 }), y: fitAxis(vals, 2e-4, { fmt: sgFmt, include: showLim ? [lim, -lim] : [] }), xUnit: 'ms', yUnit: 'V', series: [], markers: [] };
+      ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: z[c].map((v, i) => [tOf(i), v]), color: chColor(c), width: 1.5 }); });
+      M.cursor = (t) => {
+        const tx = M.x.inv(t), i = Math.max(0, Math.min(n - 1, Math.round((tx / 1000 + z.peakS - z.t0) / z.dt)));
+        const parts = [{ t: sg(tOf(i), 2) + ' ms from the peak', head: true }];
+        ['L', 'R'].forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + QA.vParts(z[c][i]).join(' '), color: chColor(c) }); });
+        return { x: tOf(i), parts };
+      };
+      M.title = 'The pop';
+      M.hint = 'volts against time from the largest peak, ' + m(z.peakS, 2) + ' s into the recording';
+    }
+    if (showLim) {
+      [lim, -lim].forEach((v) => M.series.push({ type: 'line', pts: [[M.x.lo, v], [M.x.hi, v]], color: '--danger', width: 1.2, dash: [6, 4] }));
+      M.limit = { page: 'pop', x: M.x.hi, y: lim, sym: true, text: 'peak ≤ ' + QA.vParts(lim).join(' ') };
+    }
+    M.chip = 'Nothing played · input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' + (res.overloaded ? ' · the input clipped' : '') + (res.stopped ? ' · stopped early' : '');
+    return M;
+  }
+
   // Common-mode rejection against frequency: solid per channel, dotted the most the floor lets it read.
   function cmrrModel(res) {
     const g = res.graph, chans = ['L', 'R'].filter((c) => g[c]);
@@ -1065,6 +1105,7 @@
     if (page === 'maxout') return maxoutModel(res, S);
     if (page === 'trend') return trendModel(res, S);
     if (page === 'cmrr') return cmrrModel(res);
+    if (page === 'pop') return popModel(res, S);
     if (page === 'imp') return impModel(res, S);
     if (page === 'imd') return res.mode === 'Sweep' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return steppedModel(page, res, S, ovs);
@@ -1386,6 +1427,7 @@
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
+    else if (page === 'pop') views = seg('view', ['The pop', 'Whole recording']);
     else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Frequency', 'DC']));
     else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
     else if (page === 'imd' || page === 'xtalk' || page === 'cmrr') views = '';

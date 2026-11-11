@@ -148,6 +148,20 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         one("Highest |Z|", _fmt((Z.get("max") or {}).get("ohm"), 4, "Ω") + " at " + _fmt((Z.get("max") or {}).get("hz"), 0, "Hz"))
         one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))
         one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
+    elif m == "pop":
+        def pk(c, key, unit="V", dp=4, scale=1.0):
+            x = (ch.get(c) or {})
+            if not x.get("found") and key != "quietDbv":
+                return "none"
+            v = x.get(key)
+            return _fmt(None if v is None else v * scale, dp, unit)
+        rows.append(["Pop, largest peak", pk("L", "peakV"), pk("R", "peakV")])
+        rows.append(["  at", pk("L", "atS", "s", 3), pk("R", "atS", "s", 3)])
+        rows.append(["  lasts", pk("L", "widthMs", "ms", 2), pk("R", "widthMs", "ms", 2)])
+        if r.get("loadOhms"):
+            rows.append([f"  energy into {r['loadOhms']:g} Ω", pk("L", "energyJ", "mJ", 4, 1000.0), pk("R", "energyJ", "mJ", 4, 1000.0)])
+        rows.append(["Quietest quarter second", pk("L", "quietDbv", "dBV", 1), pk("R", "quietDbv", "dBV", 1)])
+        rows.append(["Listened for", f"{r.get('duration'):g} s", f"input +{r.get('inputRange')} dBV"])
     elif m == "cmrr":
         def cm(c, key):
             x = (ch.get(c) or {}).get(key)
@@ -312,6 +326,11 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
             for i, fq in enumerate(D["LR"]["f"]):
                 w.writerow([fq, D["LR"]["db"][i], D["LR"]["floor"][i], D["RL"]["db"][i] if i < len(D["RL"]["db"]) else "",
                             D["RL"]["floor"][i] if i < len(D["RL"]["floor"]) else ""])
+        elif m == "pop":
+            z = r["graph"]["zoom"]
+            w.writerow(["seconds", "L volts", "R volts"])
+            for i in range(len(z["L"])):
+                w.writerow([round(z["t0"] + i * z["dt"], 6), z["L"][i], z["R"][i]])
         elif m == "cmrr":
             g = r["graph"]
             w.writerow(["frequency Hz"] + [f"{c} {k}" for c in "LR" for k in ("CMRR dB", "floor dB", "differential gain dB", "common-mode gain dB")])
