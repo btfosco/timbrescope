@@ -420,6 +420,10 @@ class Handler(BaseHTTPRequestHandler):
     def put_run_note(self, rid):
         self._json(200, self.ctl.set_note(rid, self._body().get("note")))
 
+    @route("PUT", r"/api/v1/runs/(r[0-9]+)/name", "A run's own name beside its number: {name} (60 characters; empty removes it).")
+    def put_run_name(self, rid):
+        self._json(200, self.ctl.set_run_name(rid, self._body().get("name")))
+
     @route("GET", r"/api/v1/trash", "The project's trash: runs deleted, newest last.")
     def get_trash(self):
         with self.ctl.lock:

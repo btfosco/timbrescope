@@ -701,6 +701,26 @@
       await until('the template gone', () => !(QA.S.server.templates || []).some((t) => t.name === 'Self-test design'));
       return 'saved, applied (' + QA.S.ui.toast.text + '), deleted';
     });
+    await step('a name for a run: on its card, in the title, and off again', async () => {
+      const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';
+      await nav(page);
+      const id = QA.S.server.current[page] || (await until('a card', () => $('#film:not(.hidden) [data-act="note-edit"]'))).dataset.id;
+      await click('[data-act="note-edit"][data-id="' + id + '"]');
+      const nb = await until('the name box', () => $('#nameInput'));
+      nb.value = 'self-test run';
+      nb.dispatchEvent(new Event('input', { bubbles: true }));
+      await click('[data-act="note-save"]');
+      await until('the name on its card', () => (QA.S.server.runs.find((r) => r.id === id) || {}).name === 'self-test run' && $('.fcard .fname') && !$('#nameInput'));
+      if (QA.S.server.current[page] === id) await until('and in the title', () => /“self-test run”/.test($('#titlebar').textContent));
+      await click('[data-act="note-edit"][data-id="' + id + '"]');
+      const nb2 = await until('the name box again', () => $('#nameInput'));
+      if (nb2.value !== 'self-test run') throw new Error('the box shows ' + JSON.stringify(nb2.value));
+      nb2.value = '';
+      nb2.dispatchEvent(new Event('input', { bubbles: true }));
+      await click('[data-act="note-save"]');
+      await until('the name gone', () => !(QA.S.server.runs.find((r) => r.id === id) || {}).name && !$('.fcard .fname') && !$('#nameInput'));
+      return id;
+    });
     await step('a note on a run, delete it, Undo, delete, restore from the trash, empty it', async () => {
       const n = QA.S.server.session.runs;
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';

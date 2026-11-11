@@ -1482,7 +1482,8 @@ class Controller:
                 orec = self.run_record(oid)
                 if orec["meas"] != meas:
                     raise ApiError(400, "wrong_measurement", f"Run {oid} isn't a {ST.TITLES[meas]} run.")
-                ovs.append((oid + (" · " + orec["nest"]["label"] if orec.get("nest") else ""), self.run_results(oid)["results"]))
+                ovs.append((oid + (" · " + orec["name"] if orec.get("name") else "") + (" · " + orec["nest"]["label"] if orec.get("nest") else ""),
+                            self.run_results(oid)["results"]))
             if stamp is True:
                 stamp = (f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}" + ("".join(" + " + o[0] for o in ovs))
                          + f" · {self.session.data.get('name', '')}")
@@ -1868,6 +1869,18 @@ class Controller:
             except (TypeError, ValueError):
                 raise ApiError(400, "bad_level", "dbv is a number.")
             return {"genRef": self.settings["path"]["genRef"], "from": rid}
+
+    def set_run_name(self, rid: str, name) -> dict:
+        """A run's own name beside its number: 60 characters at most, one line; empty removes it."""
+        text = " ".join(str(name or "").split())[:60]
+        with self.lock:
+            self._need_project("name a run")
+            try:
+                self.session.update_run(rid, name=text)
+            except KeyError:
+                raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
+            self._bump()
+            return {"id": rid, "name": text}
 
     def set_note(self, rid: str, note) -> dict:
         """A run's note: free text, 2000 characters at most; empty removes it."""

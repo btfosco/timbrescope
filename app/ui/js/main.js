@@ -365,14 +365,16 @@
     if (r) { QA.S.ui.trashOpen = false; QA.toast(r.deleted + ' run' + (r.deleted === 1 ? '' : 's') + ' deleted for good.'); }
   });
   // A run's note, written on its card
-  QA.on('note-edit', (t) => { const r = (QA.S.server.runs || []).find((x) => x.id === t.dataset.id); QA.S.ui.noteEdit = { id: t.dataset.id, text: (r && r.note) || '' }; QA.render(); setTimeout(() => { const el = $('noteInput'); if (el) el.focus(); }, 0); });
+  QA.on('note-edit', (t) => { const r = (QA.S.server.runs || []).find((x) => x.id === t.dataset.id); QA.S.ui.noteEdit = { id: t.dataset.id, text: (r && r.note) || '', name: (r && r.name) || '', name0: (r && r.name) || '', text0: (r && r.note) || '' }; QA.render(); setTimeout(() => { const el = $('noteInput'); if (el) el.focus(); }, 0); });
   // (the film strip isn't redrawn while a box in it has the focus, so the note box gives it up before it goes)
-  const leaveNote = () => { const el = $('noteInput'); if (el && document.activeElement === el) el.blur(); QA.S.ui.noteEdit = null; };
+  const leaveNote = () => { for (const id of ['noteInput', 'nameInput']) { const el = $(id); if (el && document.activeElement === el) el.blur(); } QA.S.ui.noteEdit = null; };
   QA.on('note-cancel', () => { leaveNote(); QA.render(); });
   QA.on('note-save', async (t) => {
-    const el = $('noteInput'), text = el ? el.value : (QA.S.ui.noteEdit || {}).text || '';
+    const ed = QA.S.ui.noteEdit || {}, el = $('noteInput'), text = el ? el.value : ed.text || '';
+    const nel = $('nameInput'), name = (nel ? nel.value : ed.name || '').trim();
     leaveNote();
-    await call(() => QA.api('PUT', '/api/v1/runs/' + t.dataset.id + '/note', { note: text }));
+    if (name !== (ed.name0 || '')) await call(() => QA.api('PUT', '/api/v1/runs/' + t.dataset.id + '/name', { name }));
+    if (text !== (ed.text0 || '') || name === (ed.name0 || '')) await call(() => QA.api('PUT', '/api/v1/runs/' + t.dataset.id + '/note', { note: text }));
     QA.render();
   });
   QA.on('film-all', () => { QA.S.ui.filmAll = !QA.S.ui.filmAll; QA.render(); });
@@ -456,6 +458,7 @@
     if (t.dataset && t.dataset.ui) { QA.S.ui[t.dataset.ui] = t.value; QA.render(); }
     // a note being typed: kept as it grows, so a redraw of the film strip (a run arriving, a job ending) doesn't lose it
     if (t.id === 'noteInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.text = t.value;
+    if (t.id === 'nameInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.name = t.value;
   });
   document.addEventListener('change', (e) => {
     const t = e.target;

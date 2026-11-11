@@ -867,3 +867,14 @@ def test_a_report_with_every_view_graded_results_contents_and_the_runs_together(
     assert RP.grade("wave", {"metric": "Overshoot", "limit": 10.0, "values": {"L": 5.0}})["byDb"] == pytest.approx(6.02, abs=0.01)
     assert RP.grade("pop", {"metric": "Pop, peak", "limit": 0.1, "values": {"L": 0.2, "R": 0.05}})["grade"] == "fail"
     assert RP.grade("thd", {"metric": "THD+N", "limit": -80.0, "values": {"L": -81.0}})["grade"] == "marginal" and RP.grade("thd", None) is None
+
+
+def test_runs_take_names(ctl):
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192}})
+    rid = finish(ctl, ctl.run("thd"))["runIds"][0]
+    assert ctl.set_run_name(rid, "  before the   bypass cap ") == {"id": rid, "name": "before the bypass cap"}
+    assert ctl.run_record(rid)["name"] == "before the bypass cap" and ctl.state()["runs"][-1]["name"] == "before the bypass cap"
+    assert ctl.set_run_name(rid, "")["name"] == "" and ctl.state()["runs"][-1]["name"] == ""
+    with pytest.raises(ApiError):
+        ctl.set_run_name("r9999", "x")

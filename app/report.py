@@ -138,7 +138,7 @@ def _run_name(rec: dict) -> str:
     """A run as a report names it: its id, with its own name, its load and its place in a nested sweep, if any."""
     bits = [rec["id"]]
     if rec.get("name"):
-        bits.append(str(rec["name"]))
+        bits.append("“" + str(rec["name"]) + "”")
     if rec.get("load"):
         bits.append(f"{rec['load']:g} Ω")
     if rec.get("nest"):

@@ -204,3 +204,13 @@ def test_readings_overlays_selftest_and_quit(app):
     srv.on_quit = lambda: called.append(True)
     assert c.quit() == {"quitting": True}
     assert srv.quit_event.wait(3) and called == [True]
+
+
+def test_run_names_over_http(app):
+    c, ctl, srv, tmp = app
+    c.connect()
+    c.confirm_hookup(by="pytest")
+    rid = c.run("thd", wait=True)["runIds"][0]
+    assert c.set_run_name(rid, "unit 2, left")["name"] == "unit 2, left" and c.state()["runs"][-1]["name"] == "unit 2, left"
+    with pytest.raises(ClientError):
+        c.set_run_name("r9999", "x")

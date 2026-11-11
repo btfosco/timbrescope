@@ -220,6 +220,9 @@ class Client:
     def set_note(self, run_id: str, note: str):
         return self.request("PUT", f"/api/v1/runs/{run_id}/note", {"note": note})
 
+    def set_run_name(self, run_id: str, name: str):
+        return self.request("PUT", f"/api/v1/runs/{run_id}/name", {"name": name})
+
     def trash(self):
         return self.request("GET", "/api/v1/trash")
 

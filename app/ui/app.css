@@ -264,6 +264,8 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 .annot-dot { min-width: 15px; height: 15px; border-radius: 8px; background: var(--accent); border: 1.5px solid var(--panel); flex: none; color: #FFF; font-size: 9.5px; font-weight: 700; line-height: 12px; text-align: center; padding: 0 3px; transform: translate(-4px, -4px); }
 .annot-box { position: absolute; border: 1px dashed var(--accent); background: var(--accent-weak); border-radius: 3px; pointer-events: none; z-index: 2; }
 .annot-text.drag { cursor: grabbing; border-color: var(--accent); } .annot-text { cursor: grab; }
+.fname-input { width: 100%; margin-bottom: 4px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--field, transparent); color: var(--text); font: inherit; font-size: 12px; }
+.fcard .fname { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seq-asks { margin-top: 8px; } .seq-asks summary { cursor: pointer; font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 6px; padding: 6px 16px; }
 .note-list { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
 .note-list span b { display: inline-block; min-width: 18px; color: var(--accent); }

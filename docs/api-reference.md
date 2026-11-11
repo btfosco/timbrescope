@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 86 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 87 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -52,6 +52,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | POST | `/api/v1/runs/{runId}/open` | Put a run on show (its page opens in the window). |
 | DELETE | `/api/v1/runs/{runId}` | Move a run and its recordings to the project's trash (it can be restored). |
 | PUT | `/api/v1/runs/{runId}/note` | A run's note: {note} (free text; empty removes it). |
+| PUT | `/api/v1/runs/{runId}/name` | A run's own name beside its number: {name} (60 characters; empty removes it). |
 | GET | `/api/v1/trash` | The project's trash: runs deleted, newest last. |
 | POST | `/api/v1/trash/{runId}/restore` | Bring a run back from the trash. |
 | DELETE | `/api/v1/trash` | Empty the trash: its runs are deleted for good. |

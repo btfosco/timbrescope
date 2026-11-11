@@ -89,7 +89,7 @@
   const playedOf = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
   const limitsShown = () => { const s = QA.S.server; return !!s && (s.settings.limits.on || s.view.mode === 'sequence'); };
   const limitValue = (page) => (QA.S.ui.drag && QA.S.ui.drag.page === page && ok(QA.S.ui.drag.value) ? QA.S.ui.drag.value : QA.settings().limits[page]);
-  const ovLabel = (o) => (o.nest && o.nest.label ? o.nest.label + ' · ' + o.id : o.id + ' · ' + (o.created || '').slice(11, 16));
+  const ovLabel = (o) => (o.name ? o.name + ' · ' + o.id : o.nest && o.nest.label ? o.nest.label + ' · ' + o.id : o.id + ' · ' + (o.created || '').slice(11, 16));
 
   // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
   // Bands: the spectrum added up into fractions of an octave, left and right side by side in each band.

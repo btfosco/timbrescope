@@ -302,7 +302,7 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
         g = (rec.get("settings") or {}).get(m) or {}
         pth = (rec.get("settings") or {}).get("path") or {}
         ext = f"{pth.get('extL') or 0:g} / {pth.get('extR') or 0:g}" if pth.get("extL") or pth.get("extR") else None
-        for key, value in (("created (UTC)", rec.get("createdUtc")), ("note", rec.get("note")), ("gain before IN L / IN R dB", ext),
+        for key, value in (("created (UTC)", rec.get("createdUtc")), ("name", rec.get("name")), ("note", rec.get("note")), ("gain before IN L / IN R dB", ext),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),
                            ("FFT size", g.get("fft") or g.get("len")), ("window", g.get("win")),

@@ -197,7 +197,7 @@
     const res = r && r.results;
     if (!res) return 'Not run yet · will play ' + QA.playText(page);
     const run = (st.runs || []).find((x) => x.id === r.runId) || {};
-    const parts = ['Run ' + r.runId + ' · ' + day(run.created) + ' ' + time(run.created)];
+    const parts = ['Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + ' · ' + day(run.created) + ' ' + time(run.created)];
     parts.push(run.dut === 'device' ? (run.device || 'device') : 'loopback check');
     if (run.wiring) parts.push(run.wiring);
     const rd = res.drive;
@@ -432,12 +432,12 @@
       const ovOn = ovs.indexOf(r.id) >= 0;
       const k = ovs.indexOf(r.id);
       const noteOn = QA.S.ui.noteEdit && QA.S.ui.noteEdit.id === r.id;
-      const note = noteOn ? `<div class="fnote-edit"><textarea id="noteInput" rows="3" maxlength="2000" placeholder="What you changed, what you heard, why it matters" aria-label="Note on ${esc(r.id)}">${esc(QA.S.ui.noteEdit.text)}</textarea><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn" data-act="note-cancel">Cancel</button><button type="button" class="fbtn on" data-act="note-save" data-id="${esc(r.id)}">Save</button></div></div>`
+      const note = noteOn ? `<div class="fnote-edit"><input type="text" id="nameInput" class="fname-input" maxlength="60" value="${esc(QA.S.ui.noteEdit.name || '')}" placeholder="A name for this run (optional)" aria-label="Name of ${esc(r.id)}" autocomplete="off" spellcheck="false"><textarea id="noteInput" rows="3" maxlength="2000" placeholder="What you changed, what you heard, why it matters" aria-label="Note on ${esc(r.id)}">${esc(QA.S.ui.noteEdit.text)}</textarea><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn" data-act="note-cancel">Cancel</button><button type="button" class="fbtn on" data-act="note-save" data-id="${esc(r.id)}">Save</button></div></div>`
         : r.note ? `<small class="fnote" title="${esc(r.note)}">${esc(r.note)}</small>` : '';
-      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}${r.live ? ' · live' : ''}${r.sequence ? ' · sequence' : ''}</small><small class="num">${esc(r.dut === 'device' ? (r.device || 'device') : 'loopback')} · ${esc(r.wiring || '')}</small><small class="num" style="color: var(--text-2)">${esc(r.summary || '')}</small></button>${note}`
+      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}${r.live ? ' · live' : ''}${r.sequence ? ' · sequence' : ''}</small><small class="num">${esc(r.dut === 'device' ? (r.device || 'device') : 'loopback')} · ${esc(r.wiring || '')}</small><small class="num" style="color: var(--text-2)">${esc(r.summary || '')}</small></button>${note}`
         + `<div class="fbtns">${r.verdict === true ? '<span class="fv pass">PASS</span>' : r.verdict === false ? '<span class="fv fail">FAIL</span>' : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
-        + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note ? 'Change its note' : 'Write a note on this run'}">✎</button>`
+        + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="Move it to the trash (it can come back)">✕</button></div></div>`;
     });
     // the trash: runs deleted, with Restore; emptying it is for good, so it asks twice
