@@ -249,3 +249,27 @@ def test_snr_with_a_counted_harmonic_above_the_band():
     y = np.sqrt(2) * np.sin(2 * np.pi * f1 * t) + np.sqrt(2) * 1e-3 * np.sin(2 * np.pi * 3 * f1 * t) + sigma * rng.standard_normal(n)
     q = M.analyse_tone(y, fs, f1, lo=20.0, hi=20000.0)
     assert q.snr_db == pytest.approx(true_snr, abs=0.6) and q.thdn_db == pytest.approx(-60.0, abs=0.3)
+
+
+@pytest.mark.parametrize("delay_ms", [0.02, 0.1, 1.0, 12.0])
+def test_a_device_s_own_delay_doesn_t_lower_the_smoothed_response(delay_ms):
+    # a flat device that adds delay: the gain is 0 dB everywhere. With only the analyzer's delay taken out before the
+    # bands were averaged, 1 ms read 5.4 dB low at 20 kHz in 1/24-octave bands.
+    from qa403 import signals
+    fs, n = 48000, 131072
+    full, stim = signals.log_sweep(10.0, 23000.0, 0.0, fs, n)
+    d = int(round(delay_ms * 1e-3 * fs))
+    analyzer = 46
+    y = np.roll(stim, analyzer + d)
+    for per in (24, 3):
+        r = M.frequency_response(stim, y, fs, 20.0, 20000.0, per, delay_frames=float(analyzer))
+        assert np.max(np.abs(r.gain_db)) < 0.02, (per, float(np.min(r.gain_db)))
+        # the phase still shows the device's delay, since only the analyzer's was asked to be removed
+        k = int(np.argmin(np.abs(r.f - 1000.0)))
+        want = (-360.0 * r.f[k] * d / fs + 180.0) % 360.0 - 180.0
+        assert abs((r.phase_deg[k] - want + 180.0) % 360.0 - 180.0) < 1.5
+    rng = np.random.default_rng(5)
+    x = rng.standard_normal(fs * 6)
+    yn = np.roll(x, analyzer + d)
+    rn = M.noise_response(x, yn, fs, 8192, 20.0, 20000.0, 24, delay_frames=float(analyzer))
+    assert np.max(np.abs(rn.gain_db[(rn.f > 100)])) < 0.5, float(np.min(rn.gain_db))

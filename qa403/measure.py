@@ -417,6 +417,10 @@ class FrequencyResponse:
     coherence: Optional[np.ndarray] = None      # noise_response: 0 to 1 per band, how much of the output the input explains
 
 
+def _wrap_deg(deg: float) -> float:
+    return float((deg + 180.0) % 360.0 - 180.0)
+
+
 def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0,
                        f_hi: float = 20000.0, per_octave: int = 24, delay_frames: Optional[float] = None,
                        sweep: Optional[Tuple[float, float, float]] = None) -> FrequencyResponse:
@@ -457,7 +461,11 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
         if abs(frac) < 1:
             fitted = whole + frac
     removed = float(delay_frames) if delay_frames is not None else fitted
-    H = H * np.exp(2j * np.pi * f * removed / fs)
+    # The bands are averaged with the response's own delay (the fit) taken out, whatever is to be removed from the
+    # phase: a device that adds delay of its own (a DSP stage, a long filter) leaves a phase that turns across each
+    # band, and a complex mean of that reads low (1 ms: 5 dB low at 20 kHz in 1/24-octave bands). The phase of what is
+    # left to remove is put back afterwards, at each band's own frequency.
+    H = H * np.exp(2j * np.pi * f * fitted / fs)
     edges = f_lo * 2 ** (np.arange(int(np.log2(f_hi / f_lo) * per_octave) + 2) / per_octave)
     centres, gain, phase = [], [], []
     for a, b in zip(edges[:-1], edges[1:]):
@@ -465,9 +473,10 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
         if m.sum() == 0:
             continue
         h = H[m].mean()
-        centres.append(float(f[m].mean()))       # where the averaged bins are, not the band's nominal centre
+        fc = float(f[m].mean())                  # where the averaged bins are, not the band's nominal centre
+        centres.append(fc)
         gain.append(20 * np.log10(np.abs(h)))
-        phase.append(np.degrees(np.angle(h)))
+        phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * (fitted - removed) / fs))
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), removed, fitted, gated is not None)
 
 
@@ -532,17 +541,46 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
         raise ValueError(f"{n} frames is shorter than one {nfft}-frame block")
     w = np.hanning(nfft + 1)[:-1]
     hop = nfft // 2
-    m = 1 + (n - nfft) // hop
     nb = nfft // 2 + 1
-    gxx, gyy, gxy = np.zeros(nb), np.zeros(nb), np.zeros(nb, dtype=complex)
-    for k in range(m):
-        X = np.fft.rfft(x[k * hop: k * hop + nfft] * w)
-        Y = np.fft.rfft(y[k * hop: k * hop + nfft] * w)
-        gxx += np.abs(X) ** 2
-        gyy += np.abs(Y) ** 2
-        gxy += np.conj(X) * Y
     f = np.fft.rfftfreq(nfft, 1 / fs)
-    gxy = gxy * np.exp(2j * np.pi * f * frac / fs)
+
+    def spectra(lag: int):
+        """Gxx, Gyy, Gxy with the response read `lag` frames later than the stimulus (blocks lined up on it)."""
+        xs, ys = (x[: len(x) - lag], y[lag:]) if lag > 0 else (x, y)
+        count = 1 + (min(len(xs), len(ys)) - nfft) // hop
+        gxx, gyy, gxy = np.zeros(nb), np.zeros(nb), np.zeros(nb, dtype=complex)
+        for k in range(max(count, 0)):
+            X = np.fft.rfft(xs[k * hop: k * hop + nfft] * w)
+            Y = np.fft.rfft(ys[k * hop: k * hop + nfft] * w)
+            gxx += np.abs(X) ** 2
+            gyy += np.abs(Y) ** 2
+            gxy += np.conj(X) * Y
+        return gxx, gyy, gxy * np.exp(2j * np.pi * f * frac / fs)
+
+    def slope(gxx, gxy) -> float:
+        """The delay left in Gxy, frames, from its phase slope between 100 Hz and 10 kHz (0 if it can't be told)."""
+        fit = (gxx > gxx.max() * 1e-6) & (f >= 100) & (f <= min(10000, 0.4 * fs))
+        if fit.sum() <= 10:
+            return 0.0
+        ph = np.unwrap(np.angle(gxy[fit]))
+        ph = ph - 2 * np.pi * round(float(ph[0]) / (2 * np.pi))
+        d = -float(np.sum(ph * f[fit]) / (2 * np.pi * np.sum(f[fit] ** 2))) * fs
+        return d if np.isfinite(d) else 0.0
+    gxx, gyy, gxy = spectra(0)
+    # A device's own delay turns the phase across each band, and the band's summed cross-spectrum then reads low (as in
+    # frequency_response); a long one also slides the response out of the block its stimulus is in. So the delay left
+    # after the analyzer's is fitted from the phase slope: whole frames of it are taken out by lining the blocks up
+    # again, the rest in the phase, and the phase of all of it is put back at each band's frequency afterwards.
+    own = slope(gxx, gxy)
+    lag = int(round(own)) if 1.0 <= own < (n - nfft) else 0
+    if lag:
+        gxx, gyy, gxy = spectra(lag)
+        own = lag + slope(gxx, gxy * np.exp(0j))
+        gxy = gxy * np.exp(2j * np.pi * f * (own - lag) / fs)
+    else:
+        if abs(own) > nfft / 8:
+            own = 0.0
+        gxy = gxy * np.exp(2j * np.pi * f * own / fs)
     strong = gxx > gxx.max() * 1e-6
     with np.errstate(divide="ignore", invalid="ignore"):
         coh = np.where(strong, np.abs(gxy) ** 2 / np.maximum(gxx * gyy, 1e-300), 0.0)
@@ -553,9 +591,10 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
         if sel.sum() == 0:
             continue
         h = gxy[sel].sum() / gxx[sel].sum()
-        centres.append(float(f[sel].mean()))
+        fc = float(f[sel].mean())
+        centres.append(fc)
         gain.append(20 * np.log10(max(abs(h), 1e-30)))
-        phase.append(np.degrees(np.angle(h)))
+        phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float("nan"), False,
                              np.clip(np.array(cohs), 0.0, 1.0))
