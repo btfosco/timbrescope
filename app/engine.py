@@ -165,6 +165,47 @@ def fit_fundamental(x: np.ndarray, f: float, fs: int) -> Tuple[float, float, flo
     return float(a), float(b), float(dc)
 
 
+GLITCH_K = 12.0                    # a step this many times the residual's typical step (from its median deviation)...
+GLITCH_MAX_CLUSTERS = 3            # ...in at most this many places in a block: more is the device's own, every cycle
+GLITCH_FLOOR_V = 1e-5              # and above 10 uV, so the analyzer's own grass never counts
+
+
+def glitches(x: np.ndarray, fs: int, f0: Optional[float]) -> Optional[dict]:
+    """A glitch in one block: what's left once the tone and DC are fitted out (or DC alone, with no tone) holding one
+    to GLITCH_MAX_CLUSTERS spikes GLITCH_K times its typical size and above GLITCH_FLOOR_V: a crackle, a dropout, a
+    valve's intermittent contact. Spikes in every cycle (crossover distortion, a rectifier's buzz) are the device's own
+    and don't count. Returns {at (seconds into the block), peakV, times (the spike against the typical size), snippet
+    (+/-2 ms of the residual, volts)} or None."""
+    x = np.asarray(x, dtype=float)
+    if f0:
+        a, b, dc = fit_fundamental(x, f0, fs)
+        t = np.arange(len(x)) / fs
+        r = x - (a * np.sin(2 * np.pi * f0 * t) + b * np.cos(2 * np.pi * f0 * t) + dc)
+    else:
+        r = x - float(np.median(x))
+    # A crackle is sharp; hum and harmonics are smooth: look for it in the sample-to-sample steps, where a 1 mV pop
+    # stands hundreds of times over the noise even under 100 uV of hum.
+    d = np.diff(r)
+    sigma = 1.4826 * float(np.median(np.abs(d - np.median(d))))
+    if sigma <= 0:
+        return None
+    big = np.abs(d) > max(GLITCH_K * sigma, GLITCH_FLOOR_V)
+    if not big.any():
+        return None
+    idx = np.flatnonzero(big)
+    gap = int(0.002 * fs)                               # spikes within 2 ms are one place
+    clusters = 1 + int(np.sum(np.diff(idx) > gap))
+    if clusters > GLITCH_MAX_CLUSTERS:
+        return None
+    j = int(idx[np.argmax(np.abs(d[idx]))])
+    k = j + int(np.argmax(np.abs(r[j:j + 2])))          # the sample the step leads to or from
+    w = int(0.002 * fs)
+    seg = r[max(0, k - w):k + w]
+    step = max(1, len(seg) // 200)
+    return {"at": num(k / fs, 4), "peakV": num(float(abs(r[k])), 4), "times": num(float(abs(d[j]) / sigma), 1),
+            "clusters": clusters, "snippet": [num(float(v), 7) for v in seg[::step]], "snippetMs": num(len(seg) / fs * 1000, 2)}
+
+
 def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: str = "L") -> dict:
     """A triggered view of a tone: from the fundamental's first rising zero crossing on `ref` (both channels from the
     same frame, so their timing compares), at least two periods; and each channel's residual, the signal less its own

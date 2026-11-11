@@ -223,9 +223,22 @@
       await until('a second live block', () => QA.S.live.seq >= 2, 20000);
       await click('[data-act="keep"]');
       await until('the kept run', () => QA.S.server.session.runs > runs0);
+      // the recorder: start 10 s, stop it early, then it says where the file went
+      await click('#graph details.menu > summary[title^="Record"]');
+      await click('[data-act="record"][data-s="10"]');
+      await until('recording', () => QA.S.server.live && QA.S.server.live.recording && QA.S.server.live.recording.seconds > 0.3, 15000);
+      await click('[data-act="record-stop"]');
+      await until('recorded', () => QA.S.server.live.recording.done && $('#banners [data-act="reveal"]'));
       await click('[data-act="stop"]');
       await until('live stopped', () => !QA.S.server.live && !QA.S.server.analyzer.outputOn, 10000);
-      return 'kept';
+      return 'kept; recorded and stopped';
+    });
+    await step('a diagnostics bundle', async () => {
+      await nav('analyzer');
+      QA.S.ui.toast = null;
+      await click('[data-act="diag-bundle"]');
+      await until('the bundle', () => QA.S.ui.toast && /^Saved .*diagnostics_/.test(QA.S.ui.toast.text), 30000);
+      return QA.S.ui.toast.text;
     });
     await step('Noise & hum, once, averaged', async () => {
       await nav('noise');

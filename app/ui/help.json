@@ -1364,7 +1364,8 @@
    "paras": [
     "These two warnings stay up until you clear them, so a problem that came and went while you were at the bench isn’t missed.",
     "The input clipped: a run’s block (or a step it kept), or a live block, went past the input range’s limit. Everything read from it is wrong: harmonics and noise that the clipping made, a level too low. The run’s own checks say so too. Choose a higher input range, or Auto, and measure again. A device that oscillates or a level set too high are the usual causes.",
-    "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). The average starts again from there, so the readings stay right; single runs move their data in one transfer and aren’t affected."
+    "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). The average starts again from there, so the readings stay right; single runs move their data in one transfer and aren’t affected.",
+    "Live mode caught a glitch: a sharp step that didn’t repeat (see the glitch catcher). The warning says where and how big."
    ]
   },
   "plot_spectrogram": {
@@ -1417,6 +1418,25 @@
    "paras": [
     "Live mode reads the analyzer in blocks of the FFT size. A large FFT sees fine detail, but a block takes a long time to fill: 1M points is 22 s at 48 kHz. Faster starts a new block every eighth of a block (or every quarter second, whichever is longer), each over the last whole block: the readings keep the large FFT’s resolution and come eight times as often. Every block waits for each block to fill and doesn’t overlap them.",
     "Overlapping blocks share most of their samples, so averaging them steadies the readings less per block than separate ones would; the averages count blocks either way. Runs aren’t affected."
+   ]
+  },
+  "glitches": {
+   "title": "The glitch catcher",
+   "paras": [
+    "In live mode, each block’s tone (or, with no tone, its DC) is fitted out, and what is left is watched for sharp steps: one to three places in a block where it jumps twelve times further than it usually does from one sample to the next, by more than 10 µV. That is a crackle, a dropout, a valve or a solder joint making intermittent contact, a switch arcing.",
+    "Distortion doesn’t count: crossover spikes and rectifier buzz repeat every cycle, and the catcher ignores anything that does. Hum and harmonics are smooth and don’t trip it either. Each glitch is counted once (overlapping blocks see it several times), and the warning stays up until you clear it. Tap the valves, the wiring and the chassis while live mode runs to find the culprit."
+   ]
+  },
+  "recorder": {
+   "title": "The recorder",
+   "paras": [
+    "While live mode runs, Record writes what the inputs hear to a WAV file in the project’s recordings folder, for 10 s to 5 min, both channels, 32-bit float, at the sample rate in use. 1.0 in the file is 1 V at the inputs (the analyzer’s calibration applied), so a level read in another program is the level the device put out. The tone keeps playing as it was; nothing changes at the outputs."
+   ]
+  },
+  "diagnostics": {
+   "title": "Diagnostics",
+   "paras": [
+    "A diagnostics bundle is one zip, in the project’s reports folder, of what someone helping would ask for: the app’s log, the project’s log and settings, the last five runs’ readings (not their recordings), the analyzer’s status, telemetry and calibration, the app’s last 40 requests, and the versions of everything. It holds your project’s names and notes: look inside before sending it."
    ]
   }
  },

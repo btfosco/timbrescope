@@ -389,3 +389,25 @@ def test_black_and_white_dashes_the_right_channel_and_notes_draw(qa):
     plt.close(fig)
     assert plots.view_label("fr", "gain") == "Gain" and plots.view_label("imd", "imd") == "" and plots.default_view("imd", s) == "imd"
 
+
+def test_the_glitch_catcher_finds_a_crackle_not_the_noise_or_the_distortion():
+    fs, n = 48000, 32768
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(11)
+    tone = 0.5 * np.sin(2 * np.pi * 1000 * t)
+    for seed in range(20):                                              # a clean tone with noise: never
+        x = tone + 2e-6 * np.random.default_rng(seed).standard_normal(n)
+        assert E.glitches(x, fs, 1000.0) is None
+    x = tone + 2e-6 * rng.standard_normal(n)
+    x[20000] += 0.003                                                   # one 3 mV crackle
+    g = E.glitches(x, fs, 1000.0)
+    assert g is not None and g["at"] == pytest.approx(20000 / fs, abs=1e-4) and g["peakV"] == pytest.approx(0.003, rel=0.1)
+    assert g["clusters"] == 1 and len(g["snippet"]) > 10
+    # crossover distortion: a kink at every zero crossing, every cycle: the device's own, not a glitch
+    xo = np.sign(tone) * np.maximum(np.abs(tone) - 0.002, 0) + 2e-6 * rng.standard_normal(n)
+    assert E.glitches(xo, fs, 1000.0) is None
+    hum = 1e-4 * np.sin(2 * np.pi * 60 * t) + 2e-6 * rng.standard_normal(n)  # no tone: a pop in the noise
+    assert E.glitches(hum, fs, None) is None
+    hum[5000] -= 0.001
+    assert E.glitches(hum, fs, None)["at"] == pytest.approx(5000 / fs, abs=1e-4)
+

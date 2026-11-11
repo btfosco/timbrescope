@@ -479,6 +479,13 @@
   QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('peak-reset', () => QA.api('POST', '/api/v1/live/peak/reset', {}).catch(QA.fail));
+  QA.on('record', (t) => { const det = t.closest('details'); if (det) det.open = false; call(() => QA.post('/api/v1/live/record', { seconds: +t.dataset.s })); });
+  QA.on('record-stop', () => call(() => QA.post('/api/v1/live/record/stop', {})));
+  QA.on('diag-bundle', async () => {
+    QA.toast('Gathering…', 20000);
+    const r = await call(() => QA.post('/api/v1/diagnostics/bundle', {}));
+    if (r) QA.toast('Saved ' + r.path.split('/').slice(-2).join('/') + ' (' + Math.round(r.bytes / 1024) + ' KB)', 12000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+  });
   // Notes on a run's graph: saved with the run, shown here, in its PNGs and in the report
   const saveNotes = async (page, list) => {
     const r = QA.S.results[page];

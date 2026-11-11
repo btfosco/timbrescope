@@ -129,6 +129,14 @@ The app enforces these; a script must also respect them in what it asks for.
 | `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded) and `dropped` (live mode lost blocks or the output ran dry), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one or both |
 | `error` | The last error worth showing, or `null` |
 
+`live` also carries `recording` (`{path, seconds, of, done}` while the recorder runs or after) and `glitches` (the
+last five caught: `{at, peakV, times, clusters, snippet, snippetMs, channel, block, when}`). `alerts.glitch` counts
+them: a sharp step (sample to sample, twelve times the residual's usual step and over 10 µV, the tone and DC fitted out)
+in one to three places of a block, not repeating as distortion does. `POST /api/v1/live/record {seconds}` (0.5 to
+600) records what the inputs hear to a 2-channel 32-bit float WAV (1.0 = 1 V) in the project's `recordings/`;
+`POST /api/v1/live/record/stop` ends it early. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
+logs, settings, the last five runs' records, the analyzer's status and calibration, the recent requests and versions.
+
 To follow changes without polling, pass the last `rev` you saw: `GET /api/v1/state?after=REV&timeout=20` returns as
 soon as something changes, or after `timeout` seconds (at most 60) with the same `rev`. The window works this way.
 

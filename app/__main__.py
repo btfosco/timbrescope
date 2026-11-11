@@ -197,9 +197,9 @@ def main(argv=None) -> int:
     if args.rate:
         ctl.settings = ST.validate_patch(ctl.settings, {"analyzer": {"rate": args.rate}})
     srv = AppServer(ctl, port=0 if smoke else args.port, api_file=None if smoke else API_FILE).start()
+    srv.request_trace = {"inflight": {}, "done": []}           # the last 40 requests: for the diagnostics bundle too
     if smoke:
         srv.selftest_trace = []
-        srv.request_trace = {"inflight": {}, "done": []}
     print(f"QA403 app {APP_VERSION} · API {srv.url}/api/v1 · data {store.root}" + ("" if smoke else f" · token in {API_FILE}"), flush=True)
     if not args.no_connect:
         try:

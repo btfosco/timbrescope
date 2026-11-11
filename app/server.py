@@ -316,6 +316,18 @@ class Handler(BaseHTTPRequestHandler):
     def post_live_peak_reset(self):
         self._json(200, self.ctl.live_peak_reset())
 
+    @route("POST", r"/api/v1/live/record", "Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}.")
+    def post_live_record(self):
+        self._json(200, self.ctl.live_record(self._body().get("seconds", 10)))
+
+    @route("POST", r"/api/v1/live/record/stop", "Stop the recording now (it keeps what it has).")
+    def post_live_record_stop(self):
+        self._json(200, self.ctl.live_record_stop())
+
+    @route("POST", r"/api/v1/diagnostics/bundle", "One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping.")
+    def post_diagnostics_bundle(self):
+        self._json(200, self.ctl.diagnostics_bundle(self.app.request_trace))
+
     @route("POST", r"/api/v1/live/stop", "Stop live mode (the outputs go silent).")
     def post_live_stop(self):
         self._json(200, self.ctl.live_stop())

@@ -512,3 +512,54 @@ def test_a_live_error_stops_the_stream_and_silences_the_outputs(ctl):
         time.sleep(0.02)
     assert not session.running and not ctl.qa.armed     # stopped and disarmed, not left playing until someone clicks
     ctl.live_stop()
+
+
+def test_live_glitches_the_recorder_and_the_diagnostics_bundle(tmp_path):
+    import zipfile
+    import numpy as np
+    from qa403.fake import FakeAnalyzer
+    fakes = []
+
+    def make():
+        # paced as the real analyzer is: unpaced, the simulator outruns the analysis and drops most blocks
+        f = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=True)
+        f.pops = [(100000, 0.004)]                                          # one crackle, on both inputs, 2 s in
+        fakes.append(f)
+        return f
+    ctl = Controller(Store(tmp_path), demo=True, fake_realtime=False, fake_factory=make)
+    ctl.new_project("Diag")
+    ctl.patch_settings(QUICK)
+    ctl.connect()
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 16384, "avg": 1, "liveHop": "Faster", "range": 6}})
+    ctl.live_start("thd")
+    t0 = time.time()
+    while ctl.live_latest(0) is None and time.time() - t0 < 20:
+        time.sleep(0.02)
+    rec = ctl.live_record(1.0)
+    assert rec["path"].endswith("_thd.wav") and not rec["done"]
+    t0 = time.time()
+    while not ctl.live.recording()["done"] and time.time() - t0 < 30:
+        time.sleep(0.02)
+    t0 = time.time()
+    while "glitch" not in ctl.state()["alerts"] and time.time() - t0 < 30:
+        time.sleep(0.02)
+    live = ctl.state()["live"]
+    ctl.live_stop()
+    al = ctl.state()["alerts"]["glitch"]
+    assert al["count"] == 2 and "4 mV" in al["where"]                    # once per input, though eight blocks saw it
+    assert live["glitches"] and live["glitches"][-1]["peakV"] == pytest.approx(0.004, rel=0.15)
+    raw = open(rec["path"], "rb").read()
+    assert raw[:4] == b"RIFF" and raw[8:12] == b"WAVE" and int.from_bytes(raw[20:22], "little") == 3   # float
+    data = np.frombuffer(raw[44:], dtype="<f4").reshape(-1, 2)
+    assert len(data) == 48000 and int.from_bytes(raw[40:44], "little") == len(raw) - 44
+    d = np.abs(np.diff(data[:, 0]))
+    assert d.max() < 2 * np.pi * 1000 / 48000 * np.abs(data[:, 0]).max() * 1.2 + 0.0045   # continuous: no repeats, no gaps
+    with pytest.raises(ApiError):
+        ctl.live_record(1.0)                                                 # not live
+    b = ctl.diagnostics_bundle({"inflight": {}, "done": [("12:00:00", "GET", "/api/v1/state", 0.01)]})
+    names = zipfile.ZipFile(b["path"]).namelist()
+    for n in ("about.json", "status.json", "settings.json", "project.json", "requests.json", "alerts.json"):
+        assert n in names
+    ctl.shutdown()
+

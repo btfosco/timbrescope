@@ -72,6 +72,14 @@ class Job:
                 "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
 
 
+def _wav_header(fs: int, frames: int) -> bytes:
+    """A WAVE header for 2-channel 32-bit float (format 3), `frames` long."""
+    import struct
+    data = frames * 8
+    return (b"RIFF" + struct.pack("<I", 36 + data) + b"WAVE" + b"fmt " + struct.pack("<IHHIIHH", 16, 3, 2, fs, fs * 8, 8, 32)
+            + b"data" + struct.pack("<I", data))
+
+
 def _clipped(results: dict) -> bool:
     """Whether a run's input overloaded: at its one block, or at any step it kept."""
     if results.get("overloaded"):
@@ -92,6 +100,9 @@ class LiveBench:
         self.meta: dict = {}
         self.seq = 0
         self.lost = 0                                  # drops and underruns already counted in the alerts
+        self.glitch_log: List[dict] = []               # the last 20 glitches caught (see engine.glitches)
+        self._glitch_seen: Deque = collections.deque(maxlen=400)   # where glitches were: overlapping blocks see each again
+        self.rec: Optional[dict] = None                # the stream recorder: {path, file, frames, until, done}
         self.peak: Optional[dict] = None               # peak hold since live started: {cols, L, R}
         self.peak_blocks = 0
         self.latest: Optional[dict] = None
@@ -234,6 +245,23 @@ class LiveBench:
                 self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase))
                 if blk.overloaded:
                     self.ctl._alert("clipped", f"live {ST.TITLES[self.meas]}")
+                self._record(blk)
+                if not blk.overloaded:
+                    for c, x in (("L", blk.left), ("R", blk.right)):
+                        if self.meas == "thd" and blk.tone_hz is None:
+                            continue
+                        if blk.channels and self.meas == "thd" and c not in blk.channels:
+                            continue
+                        gl = E.glitches(x, blk.fs, blk.tone_hz)
+                        # where it is in the stream, to 10 ms: overlapping blocks all see the same glitch
+                        where = (blk.segment, c, int((blk.frame_start + gl["at"] * blk.fs) // (blk.fs / 100))) if gl else None
+                        if gl is not None and not any((where[0], where[1], where[2] + d) in self._glitch_seen for d in (-1, 0, 1)):
+                            self._glitch_seen.append(where)
+                            gl.update(channel=c, block=blk.index, when=_now())
+                            self.glitch_log.append(gl)
+                            del self.glitch_log[:-20]
+                            self.ctl._alert("glitch", f"live {ST.TITLES[self.meas]}, {('left', 'right')[c == 'R']} input, "
+                                                      f"{gl['peakV'] * 1e3:.3g} mV, {gl['times']:.0f} x its noise")
                 st = getattr(session, "stats", None)
                 lost = (st.dropped + st.underruns) if st is not None else 0
                 if lost > self.lost:
@@ -272,6 +300,58 @@ class LiveBench:
             cur = np.asarray(sp.get(c + "pk") or sp[c + "mx"])
             self.peak[c] = np.maximum(self.peak[c], cur) if c in self.peak else cur
             sp[c + "pk"] = self.peak[c].tolist()
+
+    # -- the stream recorder: what the inputs hear, to a WAV file --------------------------------------------------------
+    def start_recording(self, path: Path, seconds: float) -> dict:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        f = open(path, "wb")
+        f.write(_wav_header(self.qa.sample_rate, 0))
+        self.rec = {"path": str(path), "file": f, "frames": 0, "want": int(seconds * self.qa.sample_rate), "done": False,
+                    "seconds": float(seconds), "next": None}
+        return self.recording()
+
+    def recording(self) -> Optional[dict]:
+        r = self.rec
+        if r is None:
+            return None
+        return {"path": r["path"], "seconds": round(r["frames"] / self.qa.sample_rate, 2), "of": r["seconds"], "done": r["done"]}
+
+    def _record(self, blk) -> None:
+        """Append the block's frames not yet written (overlapping blocks repeat most of the last); a new segment (after
+        a range change) starts where it starts."""
+        r = self.rec
+        if r is None or r["done"]:
+            return
+        key = (blk.segment, blk.frame_start)
+        nxt = r["next"]
+        if nxt is None or nxt[0] != blk.segment:
+            first = 0
+        else:
+            first = max(0, nxt[1] - blk.frame_start)
+        n = len(blk.left)
+        if first >= n:
+            return
+        take = min(n - first, r["want"] - r["frames"])
+        data = np.empty((take, 2), dtype="<f4")
+        data[:, 0], data[:, 1] = blk.left[first:first + take], blk.right[first:first + take]
+        r["file"].write(data.tobytes())
+        r["frames"] += take
+        r["next"] = (blk.segment, blk.frame_start + first + take)
+        if r["frames"] >= r["want"]:
+            self.stop_recording()
+        del key
+
+    def stop_recording(self) -> Optional[dict]:
+        r = self.rec
+        if r is None or r["done"]:
+            return self.recording()
+        f = r["file"]
+        f.seek(0)
+        f.write(_wav_header(self.qa.sample_rate, r["frames"]))
+        f.close()
+        r["done"] = True
+        self.ctl._log("live", f"Recorded {r['frames'] / self.qa.sample_rate:.1f} s of the inputs to {r['path']}")
+        return self.recording()
 
     def reset_peak(self) -> None:
         self.peak, self.peak_blocks = None, 0
@@ -338,6 +418,8 @@ class LiveBench:
         return None
 
     def stop_session(self) -> None:
+        if self.rec is not None and not self.rec["done"]:
+            self.stop_recording()
         self._cancel.set()
         s, self.session = self.session, None
         if s is not None:
@@ -355,7 +437,8 @@ class LiveBench:
                 "seq": self.seq, "error": self.error, "averaged": len(self.blocks), "of": self.blocks.maxlen,
                 "blocks": st.blocks if st else 0, "dropped": st.dropped if st else 0, "underruns": st.underruns if st else 0,
                 "toneOn": bool(self._tone(self.settings)), "clockSettling": round(self.qa.clock_settling(), 1),
-                "probing": self.probing, "drive": self.drive, "starting": self.probing is not None and self.error is None}
+                "probing": self.probing, "drive": self.drive, "starting": self.probing is not None and self.error is None,
+                "recording": self.recording(), "glitches": self.glitch_log[-5:]}
 
 
 class Controller:
@@ -619,7 +702,7 @@ class Controller:
             self.session.data["settings"] = self.settings
             self.session.save()
 
-    ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data"}
+    ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch"}
 
     def _alert(self, kind: str, where: str, n: int = 1) -> None:
         """Count a clip or a drop (the lock held): the first of a kind goes in the log, every one in the count."""
@@ -1001,6 +1084,75 @@ class Controller:
                 self._log("live", "Live stopped")
             self._bump()
             return {"stopped": was}
+
+    def live_record(self, seconds: float) -> dict:
+        """Record what the inputs hear while live, to a WAV file in the project's recordings folder (32-bit float, two
+        channels, 1.0 = 1 V at the inputs)."""
+        seconds = float(seconds)
+        if not 0.5 <= seconds <= 600:
+            raise ApiError(400, "bad_request", "seconds is from 0.5 to 600.")
+        with self.lock:
+            sess = self._need_project("record")
+            if self.live is None or self.live.session is None:
+                raise ApiError(409, "not_live", "Start live mode first: the recorder takes what it hears.")
+            if self.live.rec is not None and not self.live.rec["done"]:
+                raise ApiError(409, "recording", "Already recording.")
+            path = sess.path / "recordings" / f"{_dt.datetime.now().strftime('%Y-%m-%d_%H%M%S')}_{self.live.meas}.wav"
+            out = self.live.start_recording(path, seconds)
+            self._bump()
+            return out
+
+    def live_record_stop(self) -> dict:
+        with self.lock:
+            if self.live is None or self.live.rec is None:
+                raise ApiError(409, "not_recording", "Nothing is recording.")
+            out = self.live.stop_recording()
+            self._bump()
+            return out
+
+    def diagnostics_bundle(self, request_trace: Optional[dict] = None) -> dict:
+        """One zip of what someone helping would need: the app's log, the project's log and settings, the last runs'
+        records (no recordings), the analyzer's status and calibration, the API's recent requests, and versions."""
+        import platform
+        import sys as _sys
+        import zipfile
+        with self.lock:
+            stamp = _dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+            where = (self.session.reports_dir() if self.session else self.store.root) / f"diagnostics_{stamp}.zip"
+            parts = {
+                "about.json": {"app": APP_VERSION, "python": _sys.version, "platform": platform.platform(),
+                               "machine": platform.machine(), "numpy": np.__version__, "made": _now()},
+                "status.json": self.status(),
+                "settings.json": self.settings,
+                "alerts.json": self.alerts,
+                "live.json": self.live.public() if self.live else None,
+                "app_log.json": self.app_log,
+                "requests.json": {k: (list(v.values()) if isinstance(v, dict) else v) for k, v in (request_trace or {}).items()},
+            }
+            try:
+                parts["calibration.json"] = self.calibration() if self.qa is not None and self.qa.connected else None
+            except Exception as e:
+                parts["calibration.json"] = {"error": str(e)}
+            runs = []
+            if self.session:
+                parts["project.json"] = {k: v for k, v in self.session.data.items()}
+                for info in self.session.runs[-5:]:
+                    try:
+                        runs.append(self.session.run_record(info["id"]))
+                    except KeyError:
+                        pass
+        where.parent.mkdir(parents=True, exist_ok=True)
+        log_file = Path.home() / ".mac-qa403" / "app.log"
+        with zipfile.ZipFile(where, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, obj in parts.items():
+                z.writestr(name, json.dumps(obj, indent=1, default=str))
+            for rec in runs:
+                z.writestr(f"runs/{rec['id']}.json", json.dumps(rec, indent=1, default=str))
+            if log_file.exists():
+                z.writestr("app.log", "\n".join(log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-3000:]))
+        with self.lock:
+            self._log("diagnostics", f"Diagnostics bundle: {where}")
+        return {"path": str(where), "bytes": where.stat().st_size, "runs": len(runs)}
 
     def live_peak_reset(self) -> dict:
         with self.lock:

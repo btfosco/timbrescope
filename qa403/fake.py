@@ -49,6 +49,7 @@ class FakeAnalyzer(Transport):
         # Clipping with a knee: straight up to dut_knee x dut_clip_v, then rounding off to dut_clip_v, as a valve stage
         # runs out of swing (None: a tanh from the start, which compresses even quiet signals a little)
         self.dut_knee = dut_knee
+        self.pops: list = []                # [(input frame of a stream, volts)]: one-sample spikes, a glitch to catch
         self.noise = noise
         self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
         self.rng = np.random.default_rng(seed)
@@ -204,6 +205,9 @@ class FakeAnalyzer(Transport):
                 if -2048 < k < n:
                     seg = np.arange(max(k, 0), min(k + 2048, n))
                     v[seg] += 0.0891 * np.sin(2 * np.pi * 300 * (seg - k) / fs)
+            for frame, volts in self.pops:
+                if frames_before <= frame < frames_before + n:
+                    v[frame - frames_before] += volts
             result.append(P.volts_to_adc(v, in_range, adc_db))
         return P.interleave_in(result[0], result[1])
 

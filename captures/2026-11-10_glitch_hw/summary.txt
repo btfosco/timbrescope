@@ -1,0 +1,3 @@
+Live thd, 60 s: 236 blocks, 0 dropped · glitches: none
+Live noise, 60 s: 234 blocks, 0 dropped · glitches: none
+Recording: 5.00 s, L -6.003 dBV RMS, largest step 92.678 mV (a 1 kHz sine's steepest: 92.928 mV)

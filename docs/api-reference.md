@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 71 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 74 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -31,6 +31,9 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by}. Only once the person at the bench has done it. |
 | POST | `/api/v1/live/start` | Bench live mode: {measurement: thd/noise}. |
 | POST | `/api/v1/live/peak/reset` | Start live mode's peak hold again from the next block. |
+| POST | `/api/v1/live/record` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
+| POST | `/api/v1/live/record/stop` | Stop the recording now (it keeps what it has). |
+| POST | `/api/v1/diagnostics/bundle` | One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping. |
 | POST | `/api/v1/live/stop` | Stop live mode (the outputs go silent). |
 | GET | `/api/v1/live/latest` | The newest live result: ?after=SEQ (null when nothing newer). |
 | POST | `/api/v1/live/keep` | Keep the live view (its average) as a run. |

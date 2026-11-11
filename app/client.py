@@ -194,6 +194,15 @@ class Client:
     def step_preview(self, run_id: str, i: int):
         return self.request("GET", f"/api/v1/runs/{run_id}/steps/{int(i)}")
 
+    def live_record(self, seconds: float = 10.0):
+        return self.request("POST", "/api/v1/live/record", {"seconds": seconds})
+
+    def live_record_stop(self):
+        return self.request("POST", "/api/v1/live/record/stop", {})
+
+    def diagnostics_bundle(self):
+        return self.request("POST", "/api/v1/diagnostics/bundle", {}, timeout=120)
+
     def live_peak_reset(self):
         return self.request("POST", "/api/v1/live/peak/reset", {})
 
