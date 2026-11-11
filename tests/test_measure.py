@@ -201,3 +201,18 @@ def test_kaiser_windows_read_level_distortion_and_noise_true(name, side_db):
     lobe = M._LOBE[name]
     assert 20 * np.log10(np.max(M.leakage(name, np.linspace(lobe + 0.6, lobe + 6, 200)))) < side_db + 4
     assert 1.0 < M.enbw(name) < 2.6 and noise is not None
+
+
+def test_exponential_averaging_weights_the_newest_blocks():
+    fs, n = 48000, 4096
+    rng = np.random.default_rng(9)
+    quiet = [1e-6 * rng.standard_normal(n) for _ in range(12)]
+    loud = [1e-4 * rng.standard_normal(n) for _ in range(4)]            # the last four blocks are 40 dB louder
+    w = (1 - 1 / 4) ** np.arange(15, -1, -1)
+    lin = M.average_spectra(quiet + loud, fs)
+    exp = M.average_spectra(quiet + loud, fs, weights=w)
+    share = w[-4:].sum() / w.sum()                                       # how much of the average the loud blocks are
+    assert M.db_power(M.band_power(exp) / M.band_power(lin)) == pytest.approx(10 * np.log10(share / 0.25), abs=0.4)
+    assert 4 <= exp.averages <= 8 and lin.averages == 16
+    with pytest.raises(ValueError):
+        M.average_spectra(quiet, fs, weights=[1, 2])

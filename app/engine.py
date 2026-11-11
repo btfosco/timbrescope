@@ -703,6 +703,18 @@ def harmonic_groups(pairs, lo: int = 2, hi: int = 5) -> dict:
     return {"even": total(lambda h: h % 2 == 0), "odd": total(lambda h: h % 2 == 1), "group": total(lambda h: lo <= h <= hi)}
 
 
+EXP_KEEP = 4                       # exponential averaging keeps this many time constants of blocks (live mode)
+
+
+def exp_weights(g: dict, n: int):
+    """Weights for the n blocks at hand, oldest first, when the averaging is Exponential: each block back counts
+    (1 - 1/N) as much, N the Averages setting. None otherwise (equal weights)."""
+    if g.get("avgType") != "Exponential" or n < 2:
+        return None
+    a = 1.0 / max(2, int(g.get("avg") or 2))
+    return (1.0 - a) ** np.arange(n - 1, -1, -1)
+
+
 def _wideband(x: np.ndarray) -> dict:
     """The whole signal as a meter sees it, no band and no weighting, DC removed: RMS (dBV), peak (volts), and the
     crest factor, peak over RMS in dB (3.01 for a sine, more with spikes or noise on top)."""
@@ -728,7 +740,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     f0 = None
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
-        sp = M.average_spectra(list(blocks), fs, win, "sync" if sync else "power") if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
+        sp = (M.average_spectra(list(blocks), fs, win, "sync" if sync else "power", None if sync else exp_weights(g, len(blocks)))
+              if len(blocks) > 1 else M.spectrum(blocks[0], fs, win))
         sps[c] = sp
         if f0 is None:
             f0 = _fundamental(g, meta, sp, lo, hi)
@@ -781,7 +794,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],
-            "averages": int(raw.arrays["L"].shape[0]), "averaging": "Synchronous" if sync else "Power",
+            "averages": int(raw.arrays["L"].shape[0]),
+            "averaging": "Synchronous" if sync else "Exponential" if g.get("avgType") == "Exponential" and raw.arrays["L"].shape[0] > 1 else "Power",
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channels": chans, "match": match, "crosstalk": xtalk,
@@ -892,7 +906,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     sps, chans = {}, {}
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
-        sp = M.average_spectra(list(blocks), fs, win, "power") if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
+        sp = M.average_spectra(list(blocks), fs, win, "power", exp_weights(g, len(blocks))) if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
         sps[c] = sp
         rms = _band_rms(sp, lo, hi, wt)
         lines = hum_lines(sp, float(g["mains"]))

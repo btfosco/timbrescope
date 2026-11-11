@@ -434,6 +434,9 @@ gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against 
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 
+**Averaging**: `thd.avgType` and `noise.avgType` `Exponential` weight the blocks (1 − 1/N)^age, N = `avg`: a running
+average; live mode then keeps 4 N blocks. `averages` in the results stays the number of blocks used.
+
 **Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle

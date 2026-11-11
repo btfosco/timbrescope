@@ -469,3 +469,11 @@ def test_the_harmonics_list_goes_to_h20_with_phase_against_the_fundamental():
     assert hs[15]["dbc"] is None and hs[15]["phase"] is None and hs[15]["floorDbc"] is not None
     assert E.harmonic_phase(np.sin(2 * np.pi * 1000 * np.arange(4800) / 48000) + 0.1 * np.sin(2 * np.pi * 3000 * np.arange(4800) / 48000 + 0.5),
                             1000.0, 3, 48000) == pytest.approx(np.degrees(0.5), abs=0.05)
+
+
+def test_exponential_averaging_in_the_engine():
+    assert E.exp_weights({"avgType": "Power", "avg": 4}, 8) is None
+    w = E.exp_weights({"avgType": "Exponential", "avg": 4}, 3)
+    assert list(w) == pytest.approx([0.5625, 0.75, 1.0])
+    from app.controller import LiveBench
+    assert LiveBench._keep({"avg": 8, "fft": 8192, "avgType": "Exponential"}) == 32 and LiveBench._keep({"avg": 8, "fft": 8192}) == 8

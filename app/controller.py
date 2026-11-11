@@ -368,7 +368,8 @@ class LiveBench:
     @staticmethod
     def _keep(g: dict) -> int:
         """Blocks to keep: the averages, but never more than a single run may hold (8M frames: 64 MB a channel)."""
-        return max(1, min(int(g["avg"]), E.MAX_FRAMES // int(g["fft"])))
+        n = int(g["avg"]) * (E.EXP_KEEP if g.get("avgType") == "Exponential" and int(g["avg"]) > 1 else 1)   # the fading tail too
+        return max(1, min(n, E.MAX_FRAMES // int(g["fft"])))
 
     def raw(self) -> E.Raw:
         L = np.stack([b[0] for b in self.blocks])
@@ -400,7 +401,7 @@ class LiveBench:
             except E.MeasureError as e:
                 return str(e)
             return None
-        if g0["avg"] != g1["avg"]:
+        if g0["avg"] != g1["avg"] or g0.get("avgType") != g1.get("avgType"):
             self.blocks = collections.deque(list(self.blocks)[-self._keep(g1):], maxlen=self._keep(g1))
         tone0, tone1 = self._tone(old), self._tone(new)
         if tone1 and tone1 != tone0 and not driven(new) and self.session is not None:

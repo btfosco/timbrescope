@@ -139,7 +139,7 @@ def weighting_gain(name: str, f: np.ndarray) -> np.ndarray:
     raise ValueError(f"weighting {name!r}: choose none, A, C, 468 or ARM")
 
 
-def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "power") -> Spectrum:
+def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "power", weights=None) -> Spectrum:
     """One spectrum from several equal blocks. "power" averages the bins' power: the noise floor keeps its level but
     the grass gets steadier, about sqrt(n) less scatter. "sync" averages the blocks in time first: anything repeating
     with the block (the analyzer's own tone and its harmonics, bin-centred) stays and random noise falls by 10*log10(n)
@@ -155,6 +155,17 @@ def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "pow
     if mode != "power":
         raise ValueError(f"mode {mode!r}: choose power or sync")
     specs = [spectrum(b, fs, window_name) for b in blocks]
+    if weights is not None:
+        # a weighted power average (exponential averaging: the newest blocks count most); as many "averages" for the
+        # noise statistics as equal weights with the same scatter would be, (sum w)^2 / sum w^2
+        w = np.asarray(weights, dtype=float)
+        if len(w) != len(specs) or not np.all(w >= 0) or w.sum() <= 0:
+            raise ValueError("weights: one non-negative weight per block")
+        w = w / w.sum()
+        pwr = np.tensordot(w, np.array([sp.pwr for sp in specs]), axes=1)
+        amp = np.sqrt(np.tensordot(w, np.array([sp.amp ** 2 for sp in specs]), axes=1))
+        eff = max(1, int(round(1.0 / float(np.sum(w ** 2)))))
+        return Spectrum(specs[0].f, amp, pwr, fs, window_name, eff, np.max([sp.amp for sp in specs], axis=0))
     pwr = np.mean([sp.pwr for sp in specs], axis=0)
     amp = np.sqrt(np.mean([sp.amp ** 2 for sp in specs], axis=0))
     return Spectrum(specs[0].f, amp, pwr, fs, window_name, len(specs), np.max([sp.amp for sp in specs], axis=0))
