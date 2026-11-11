@@ -790,3 +790,24 @@ def test_a_short_sweep_claims_no_distortion_where_it_is_only_the_sweep_s_own_rin
     # and a real second harmonic is still read where the sweep can read it
     L, hm = sweep(48000, distortion=(0.01, 0.0))
     assert L["sweepThd1k"] is not None and -50.0 < L["sweepThd1k"] < -35.0
+
+
+def test_thd_above_thdn_is_explained_and_the_snr_stays_true_at_a_high_rate():
+    # a 10 kHz tone at 96 kHz through a device with a third harmonic: H3 is at 30 kHz, counted in THD, outside the band
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.0, 0.02), noise=3e-6)
+    qa = QA403(fake, sample_rate=96000, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"analyzer": {"rate": 96000}, "thd": {"freq": 10000.0, "level": -6.0, "fft": 32768, "range": 6, "xtalk": "Off", "harm": "H10"}})
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)
+    L = r["channels"]["L"]
+    assert L["thd"] > L["thdn"] + 10 and 60 < L["snr"] < 130                 # it read 300 dB before
+    assert any("THD reads above THD+N" in c["text"] and c["level"] == "ok" for c in r["checks"])
+    s2 = ST.validate_patch(s, {"thd": {"harm": "Band"}})
+    r2 = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s2)), s2)
+    assert not any("THD reads above THD+N" in c["text"] for c in r2["checks"]) and r2["channels"]["L"]["snr"] == pytest.approx(L["snr"], abs=1.5)
+    # a stepped sweep's noise figure is the SNR's, not THD+N less a THD that counted more than the band holds
+    s3 = ST.validate_patch(s, {"tvf": {"start": 5000.0, "stop": 12000.0, "pts": "1", "level": -6.0, "fft": 8192, "settle": None}})
+    steps = E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s3)), s3)["steps"]
+    for st in steps:
+        assert st["L"]["noise"] is not None and st["L"]["noise"] == pytest.approx(-st["L"]["snr"], abs=0.01) and st["L"]["noise"] < -60

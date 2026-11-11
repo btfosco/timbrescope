@@ -339,7 +339,12 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         floors.append((h, noise))
         ph += p
         if p > 0:
-            ph_w += lobe_power(sw, kh) * p / raw
+            # What this harmonic put into the band's residual (rest_w below), for the SNR to leave out: only the part of
+            # its lobe that lies in the band. A harmonic counted above the band (H3 of 10 kHz at 96 kHz, with the band
+            # ending at 20 kHz) put nothing there; taking its power off regardless once left less than nothing, and the
+            # SNR read 300 dB.
+            ka, kb = max(kh - lobe, 1), kh + lobe + 1
+            ph_w += float(sw.pwr[ka:kb][band[ka:kb]].sum()) * p / raw
     half = max(10.0, (lobe + 1) * s.bin_hz)
     if off_bin:
         # A tone between bins leaks into its neighbours, as far as its window lets it: notch as far as that leakage

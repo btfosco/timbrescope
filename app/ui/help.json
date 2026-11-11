@@ -323,7 +323,8 @@
   "harm": {
    "title": "Harmonics counted",
    "paras": [
-    "Which harmonics add up to THD. To the top of the band: every harmonic below 20 kHz, H2 to H19 at 1 kHz. To H5 or H10: some datasheets stop there; it reads lower when high harmonics matter, as with crossover distortion. THD+N counts everything in the band either way."
+    "Which harmonics add up to THD. To the top of the band: every harmonic below the band’s upper edge, H2 to H19 at 1 kHz with a 20 kHz band. To H5 or H10: as many datasheets have it; it reads lower when high harmonics matter, as with crossover distortion.",
+    "H5 and H10 count each harmonic wherever it falls, as far up as the analyzer captures at this sample rate, whatever the band. THD+N and the signal to noise ratio count only what is in the band. So with a high tone, or at 96 or 192 kHz, THD can read higher than THD+N: the third harmonic of 10 kHz is at 30 kHz, in THD and outside a 20 kHz band. The result says so when it happens; choose “To the top of the band” to keep both to the band."
    ]
   },
   "thdunit": {

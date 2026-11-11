@@ -1008,6 +1008,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     checks = loopback_check(s, float(np.mean(gains)) if gains else None)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
+            and chans[c]["thd"] > chans[c]["thdn"] + 0.2]
+    if over and harm_hi is None:
+        checks.append({"level": "ok", "text": f"THD reads above THD+N: it counts harmonics to {g['harm']} wherever they fall, as far as "
+                                              f"{0.45 * fs / 1000:g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
+                                              "“Harmonics counted: to the top of the band” keeps both to the band."})
     first = {c: (raw.arrays[c].astype(float).mean(axis=0) if sync else raw.arrays[c][0].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
@@ -1957,10 +1963,9 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
             high = [10 ** (v / 10) for h, v in hs if h >= 6 and v is not None and math.isfinite(v)]
-            noise = None
-            if r.thdn_db is not None and math.isfinite(r.thdn_db):
-                rest = 10 ** (r.thdn_db / 10) - (10 ** (r.thd_db / 10) if r.thd_db is not None and math.isfinite(r.thd_db) else 0.0)
-                noise = 10 * math.log10(rest) if rest > 0 else None
+            # the noise alone, against the tone: the band's residual less the harmonics that lie in it, which is what the
+            # SNR is made of (THD+N less THD went wrong once THD counted harmonics above the band)
+            noise = -r.snr_db if r.snr_db is not None and math.isfinite(r.snr_db) and r.snr_db < 250 else None
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - st["dbv"], 5),
                       "phase": num(ph, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,

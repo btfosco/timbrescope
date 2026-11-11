@@ -226,3 +226,26 @@ def test_riaa_and_combined_weightings():
     user = M.register_weighting([[10, -6.0], [30000, -6.0]])
     both = 10 * np.log10(M.weighting_gain("A+" + user, f))
     assert both == pytest.approx(10 * np.log10(M.a_weighting(f)) - 6.0, abs=1e-9)
+
+
+def test_snr_with_a_counted_harmonic_above_the_band():
+    # 10 kHz at 96 kHz with a third harmonic 60 dB down, at 30 kHz: counted in THD (as far as the analyzer captures),
+    # outside the 20 kHz band. The SNR is the tone over the band's noise; it read 300 dB when the harmonic's power was
+    # taken off a residual it was never part of.
+    fs, n = 96000, 65536
+    f0 = round(10000 * n / fs) * fs / n
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(7)
+    sigma = 1e-4
+    x = np.sqrt(2) * np.sin(2 * np.pi * f0 * t) + np.sqrt(2) * 1e-3 * np.sin(2 * np.pi * 3 * f0 * t) + sigma * rng.standard_normal(n)
+    r = M.analyse_tone(x, fs, f0, lo=20.0, hi=20000.0)
+    true_snr = -20 * np.log10(sigma * np.sqrt(19980 / (fs / 2)))       # white noise: the band's share of it
+    assert r.thd_db == pytest.approx(-60.0, abs=0.2)
+    assert r.snr_db == pytest.approx(true_snr, abs=0.6) and r.snr_db < 100
+    assert r.thdn_db == pytest.approx(-true_snr, abs=0.6)                 # nothing of the harmonic is in the band
+    assert r.thd_db > r.thdn_db                                           # so here THD reads above THD+N, by 24 dB
+    # with the harmonic inside the band nothing changes from before: the SNR leaves it out, THD+N counts it
+    f1 = round(1000 * n / fs) * fs / n
+    y = np.sqrt(2) * np.sin(2 * np.pi * f1 * t) + np.sqrt(2) * 1e-3 * np.sin(2 * np.pi * 3 * f1 * t) + sigma * rng.standard_normal(n)
+    q = M.analyse_tone(y, fs, f1, lo=20.0, hi=20000.0)
+    assert q.snr_db == pytest.approx(true_snr, abs=0.6) and q.thdn_db == pytest.approx(-60.0, abs=0.3)
