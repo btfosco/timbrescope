@@ -466,6 +466,20 @@ class Controller:
         self.settings["analyzer"]["demo"] = bool(demo)
         self.session: Optional[Session] = None          # the open project; None: the welcome screen
         self.app_log: List[dict] = []                   # what happens while no project is open
+        self._file_log = None                           # the app's own log on disk, across projects, turned over as it fills
+        if store.config_dir is not None:
+            import logging
+            import logging.handlers
+            try:
+                store.config_dir.mkdir(parents=True, exist_ok=True)
+                handler = logging.handlers.RotatingFileHandler(store.config_dir / "app.log", maxBytes=self.APP_LOG_BYTES,
+                                                               backupCount=self.APP_LOG_FILES, encoding="utf-8")
+                handler.setFormatter(logging.Formatter("%(message)s"))
+                self._file_log = logging.Logger(f"qa403.app.{id(self)}", logging.INFO)     # its own: nothing else writes here
+                self._file_log.addHandler(handler)
+                self._to_file("app", f"mac-qa403 {APP_VERSION} started" + (" (demo)" if demo else ""))
+            except OSError:
+                self._file_log = None
         if project is None and store.prefs().get("openLastAtStart"):
             last = next((e for e in store.recent() if e["exists"]), None)
             project = last["path"] if last else None
@@ -744,8 +758,21 @@ class Controller:
             self._bump()
             return dict(self.alerts)
 
+    APP_LOG_BYTES, APP_LOG_FILES = 1_000_000, 3       # ~/.mac-qa403/app.log: turned over at this size, this many old ones kept
+
+    def _to_file(self, kind: str, text: str, **extra) -> None:
+        if self._file_log is None:
+            return
+        try:
+            where = self.session.name if getattr(self, "session", None) is not None else "-"
+            tail = (" " + json.dumps(extra, ensure_ascii=False, default=str)) if extra else ""
+            self._file_log.info(f"{_now()} [{where}] {kind}: {text}{tail}")
+        except Exception:                               # noqa: BLE001  (the log must never stop the app)
+            pass
+
     def _log(self, kind: str, text: str, **extra) -> dict:
-        """An event in the open project's log, or the app's own while no project is open."""
+        """An event in the open project's log, or the app's own while no project is open; and in the app's log file."""
+        self._to_file(kind, text, **extra)
         if self.session is not None:
             return self.session.log(kind, text, **extra)
         entry = dict({"n": len(self.app_log) + 1, "at": _now(), "kind": kind, "text": text}, **extra)
@@ -1332,7 +1359,7 @@ class Controller:
                     except KeyError:
                         pass
         where.parent.mkdir(parents=True, exist_ok=True)
-        log_file = Path.home() / ".mac-qa403" / "app.log"
+        log_file = (self.store.config_dir or Path.home() / ".mac-qa403") / "app.log"
         with zipfile.ZipFile(where, "w", zipfile.ZIP_DEFLATED) as z:
             for name, obj in parts.items():
                 z.writestr(name, json.dumps(obj, indent=1, default=str))
@@ -2345,9 +2372,14 @@ class Controller:
 
     session_info = project_info
 
-    def log(self, after: int = 0) -> List[dict]:
+    def log(self, after: int = 0, everything: bool = False) -> List[dict]:
+        """The open project's log (the app's own on the welcome screen), entries after number `after`. everything: with
+        the older entries that were moved out of the project file to log.old.jsonl beside it."""
         with self.lock:
             src = self.session.data["log"] if self.session else self.app_log
+            if everything and self.session is not None:
+                first = src[0]["n"] if src else 1 << 60
+                src = [e for e in self.session.archived_log() if e["n"] < first] + list(src)
             return [e for e in src if e["n"] > after]
 
     # -- the whole state ------------------------------------------------------------------------------------------------------

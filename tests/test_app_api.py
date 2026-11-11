@@ -241,3 +241,9 @@ def test_runs_out_and_in_over_http(app):
     for call in (lambda: c.import_runs(str(tmp / "nope.zip")), lambda: c.export_runs(["r0099"], str(tmp / "x")), lambda: c.import_runs(out["path"], ["r0099"])):
         with pytest.raises(ClientError):
             call()
+
+
+def test_the_whole_log_over_http(app):
+    c, ctl, srv, tmp = app
+    c.connect()
+    assert [e["n"] for e in c.log(everything=True)] == [e["n"] for e in c.log()]              # nothing archived yet

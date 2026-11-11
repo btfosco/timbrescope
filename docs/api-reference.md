@@ -95,7 +95,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/templates/{name}` | Delete a template by name. |
 | POST | `/api/v1/project/export` | Write the open project, runs and all, to a zip: {path}. |
 | POST | `/api/v1/projects/import` | Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}. |
-| GET | `/api/v1/log` | The open project's event log (the app's own on the welcome screen): ?after=N. |
+| GET | `/api/v1/log` | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
 | POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, marginDb?, theme?: light/bw, title?}. |
 | GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the data directory). |
 | POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the data directory). |

@@ -774,6 +774,10 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   for a location. Only with a window (409 `no_window` when headless): from a script, give paths.
 - `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
   live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own.
+  The project file keeps the latest 500; older entries are moved, a line of JSON each, to `log.old.jsonl` beside it
+  (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
+  app's own log across projects is the file `~/.mac-qa403/app.log` (one line an event, with the project's name; turned
+  over at about 1 MB, three old files kept); the diagnostics bundle carries its last 3000 lines.
 
 ## The window: pages, self-test, quitting
 

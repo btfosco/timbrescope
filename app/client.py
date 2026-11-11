@@ -386,8 +386,9 @@ class Client:
     def edit_project(self, **fields):
         return self.request("PATCH", "/api/v1/project", fields)["project"]
 
-    def log(self, after: int = 0):
-        return self.get("/api/v1/log", after=after)["log"]
+    def log(self, after: int = 0, everything: bool = False):
+        """The project's log after entry `after`; everything: with the older entries archived beside the project."""
+        return self.get("/api/v1/log", after=after, **({"all": 1} if everything else {}))["log"]
 
     def report(self, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
                sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None, views=None,

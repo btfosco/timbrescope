@@ -964,3 +964,36 @@ def test_a_picture_s_stamp_names_the_project(ctl, monkeypatch):
     monkeypatch.setattr(plots, "render_png", lambda *a, **kw: seen.update(kw) or real(*a, **kw))
     ctl.export_png(rid, None, None, stamp=True)
     assert seen["stamp"].endswith(f"· {rid} · Test")
+
+
+def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
+    import app.store as store_mod
+    monkeypatch.setattr(Controller, "APP_LOG_BYTES", 2000)
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Logs")
+        n0 = len(c.log())
+        for k in range(620):
+            c._log("test", f"entry {k}")
+        kept = c.log()
+        assert len(kept) <= store_mod.LOG_KEEP and kept[-1]["text"] == "entry 619"
+        every = c.log(everything=True)
+        assert len(every) == n0 + 620 and [e["n"] for e in every] == list(range(every[0]["n"], every[0]["n"] + len(every)))
+        assert (c.session.path / "log.old.jsonl").exists() and c.log(after=every[-1]["n"] - 1, everything=True) == [every[-1]]
+        # the old file is turned over when it is full, and the oldest dropped after four
+        monkeypatch.setattr(store_mod, "LOG_BYTES", 500)
+        for k in range(1200):
+            c._log("test", f"more {k}")
+        files = sorted(p.name for p in c.session.path.glob("log.old*.jsonl"))
+        assert files == ["log.old.1.jsonl", "log.old.2.jsonl", "log.old.3.jsonl", "log.old.jsonl"]
+        assert c.log(everything=True)[-1]["text"] == "more 1199"
+        # the app's own log file, across projects, turned over as well
+        logs = sorted(p.name for p in (tmp_path / "cfg").glob("app.log*"))
+        assert logs == ["app.log", "app.log.1", "app.log.2", "app.log.3"]
+        last = (tmp_path / "cfg" / "app.log").read_text(encoding="utf-8").splitlines()[-1]
+        assert last.endswith("test: more 1199") and "[Logs]" in last
+        import zipfile
+        with zipfile.ZipFile(c.diagnostics_bundle()["path"]) as z:
+            assert "more 1199" in z.read("app.log").decode("utf-8")
+    finally:
+        c.shutdown()

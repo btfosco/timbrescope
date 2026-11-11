@@ -634,9 +634,9 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, {"project": self.ctl.import_project(str(b.get("path", "")), b.get("folder"))})
 
-    @route("GET", r"/api/v1/log", "The open project's event log (the app's own on the welcome screen): ?after=N.")
+    @route("GET", r"/api/v1/log", "The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project.")
     def get_log(self):
-        self._json(200, {"log": self.ctl.log(self._int("after", 0))})
+        self._json(200, {"log": self.ctl.log(self._int("after", 0), self.query.get("all", "") not in ("", "0", "false"))})
 
     @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, marginDb?, theme?: light|bw, title?}.")
     def post_report(self):

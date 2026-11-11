@@ -35,6 +35,9 @@ RECENT_MAX = 10
 DEFAULT_PREFS = {"openLastAtStart": False}
 
 
+LOG_KEEP = 500                  # log entries kept in the project file; older ones go to log.old.jsonl beside it
+LOG_BYTES = 2 * 2 ** 20         # ... which is turned over at this size,
+LOG_FILES = 4                   # keeping this many files in all
 RUNS_FORMAT = "qa403-runs"
 RUN_FILE = re.compile(r"(?:^|/)runs/(r[0-9]{4,})[.](json|npz)$")
 MAX_RECORD, MAX_RECORDING = 60 * 2 ** 20, 600 * 2 ** 20
@@ -199,9 +202,47 @@ class Session:
         entry = dict({"n": self.data.get("logCount", 0) + 1, "at": _now(), "kind": kind, "text": text}, **extra)
         self.data["logCount"] = entry["n"]
         self.data["log"].append(entry)
-        del self.data["log"][:-500]
+        if len(self.data["log"]) > LOG_KEEP:           # the oldest go to a file beside the project, not away
+            cut = len(self.data["log"]) - LOG_KEEP + LOG_KEEP // 5
+            self._archive_log(self.data["log"][:cut])
+            del self.data["log"][:cut]
         self.save()
         return entry
+
+    def _archive_log(self, entries: List[dict]) -> None:
+        """Older log entries, a line of JSON each, in log.old.jsonl; that file turned over (log.old.1.jsonl is the one
+        before, up to LOG_FILES of them) when it passes LOG_BYTES."""
+        p = self.path / "log.old.jsonl"
+        try:
+            if p.exists() and p.stat().st_size > LOG_BYTES:
+                for k in range(LOG_FILES - 1, 0, -1):
+                    older = self.path / f"log.old.{k}.jsonl"
+                    if older.exists():
+                        older.replace(self.path / f"log.old.{k + 1}.jsonl") if k + 1 < LOG_FILES else older.unlink()
+                p.replace(self.path / "log.old.1.jsonl")
+            with open(p, "a", encoding="utf-8") as f:
+                for e in entries:
+                    f.write(json.dumps(e, ensure_ascii=False, default=_json_default) + "\n")
+        except OSError:
+            pass                                       # a log that can't be archived mustn't stop a measurement
+
+    def archived_log(self) -> List[dict]:
+        """The entries moved out of the project file, oldest first."""
+        out: List[dict] = []
+        files = [self.path / f"log.old.{k}.jsonl" for k in range(LOG_FILES - 1, 0, -1)] + [self.path / "log.old.jsonl"]
+        for p in files:
+            try:
+                with open(p, encoding="utf-8") as f:
+                    for ln in f:
+                        try:
+                            e = json.loads(ln)
+                        except ValueError:
+                            continue
+                        if isinstance(e, dict) and "n" in e:
+                            out.append(e)
+            except OSError:
+                continue
+        return out
 
     def add_run(self, meas: str, settings: dict, raw: Raw, results: dict, verdict: Optional[dict], extra: Optional[dict] = None) -> dict:
         n = self.data.get("runCount", 0) + 1

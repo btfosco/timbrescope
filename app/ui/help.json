@@ -1867,6 +1867,13 @@
     "Ticked, a simulation shows on the spectrum as short dashed ticks at each harmonic, at the level it would have beside the measured tone, and as a Simulated column in the harmonics table: the design’s distortion beside the build’s.",
     "For the simulation to be worth comparing, give it a small maximum timestep (a thousandth of a cycle or less), turn waveform compression off (.options plotwinsize=0), and run long enough for the start-up to die away; otherwise the simulator’s own interpolation shows as distortion around −60 to −80 dB. Label the output net ‘out’, or the first voltage in the file is taken."
    ]
+  },
+  "logs": {
+   "title": "Logs, and how they are kept",
+   "paras": [
+    "Each project keeps a log of what happened: connections, hookup confirmations, runs, errors. The window shows the latest; older entries move to a file beside the project (log.old.jsonl, and numbered files as that fills) rather than being dropped.",
+    "The app also writes its own log, across projects, to ~/.mac-qa403/app.log, turning it over at about a megabyte and keeping the last three. A diagnostics bundle includes its recent part."
+   ]
   }
  },
  "guides": {
