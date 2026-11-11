@@ -561,10 +561,10 @@ class Controller:
                         kw, self._demo_stage = demo_fake_kwargs(a.get("demoDevice", "Loopback"))
                         fake = FakeAnalyzer(realtime=self.fake_realtime, **kw)
                     qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=0.0,
-                               keepalive_s=P.KEEPALIVE_S)
+                               keepalive_s=P.KEEPALIVE_S, capture_384=a.get("capture384") == "On")
                 else:
                     qa = QA403(sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=float(a["relock"]),
-                               keepalive_s=P.KEEPALIVE_S)
+                               keepalive_s=P.KEEPALIVE_S, capture_384=a.get("capture384") == "On")
                 qa.output_pin = None if a.get("outRange", "Auto") == "Auto" else int(a["outRange"])
                 qa.on_lost = self._keepalive_lost(qa)
                 qa.connect()
@@ -897,6 +897,9 @@ class Controller:
             return self.hookup_info()
 
     def _need_tone_ok(self, meas: str) -> None:
+        if E.needs_tone(meas, self.settings) and int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
+            raise ApiError(409, "capture_only", f"384 kHz is capture only: {ST.TITLES[meas]} plays a signal, so it can't run at this "
+                                                "sample rate. Choose 192 kHz or lower, or turn its signal off if it has that choice.")
         if E.needs_tone(meas, self.settings):
             if self.hookup is None or self.hookup["key"] != self._hookup_key():
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
@@ -1426,6 +1429,8 @@ class Controller:
     def _start_idle(self) -> None:
         """Generator between runs, Keep playing: the Level & distortion tone carries on."""
         if self.qa is None or self.settings["thd"]["wave"] != "Sine" or self.hookup is None or self.hookup["key"] != self._hookup_key():
+            return
+        if self.qa.capture_only:                        # 384 kHz: nothing plays, between runs either
             return
         g = self.settings["thd"]
         w = ST.wiring(self.settings["path"])

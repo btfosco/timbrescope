@@ -59,6 +59,8 @@ class FakeAnalyzer(Transport):
         self.registers: Dict[int, int] = {}
         self.writes: List[Tuple[int, int]] = []
         self.streams = 0
+        self.voiced_at_384 = 0          # buffers that weren't all zeros while the rate was 384 kHz (there should be none)
+        self.in_flight_asked: Optional[int] = None
         self.unplug_after_streams: Optional[int] = None
         self.is_open = False
         self._cal_word = 0
@@ -127,7 +129,8 @@ class FakeAnalyzer(Transport):
     def is_streaming(self) -> bool:
         return self.streaming
 
-    def stream(self, out: bytes) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None) -> bytes:
+        self.in_flight_asked = in_flight
         with self._io:
             return self._stream(out)
 
@@ -142,7 +145,7 @@ class FakeAnalyzer(Transport):
         started = time.monotonic()
         data = self._process(out, {}, started, 0)
         if self.realtime:
-            fs = P.SAMPLE_RATES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+            fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
             wait = started + len(out) / P.FRAME_BYTES / fs - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
@@ -151,7 +154,9 @@ class FakeAnalyzer(Transport):
     def _process(self, out: bytes, delay: Dict[str, np.ndarray], started: float, frames_before: int) -> bytes:
         """Outputs -> inputs for one buffer. `delay` holds the last `latency` volts at each input from the previous
         buffer of the same stream (empty: silence before), and is updated, so a stream comes back continuous."""
-        fs = P.SAMPLE_RATES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        if fs == P.CAPTURE_RATE and out.count(0) != len(out):          # the driver's promise: only zeros go out at the capture-only rate
+            self.voiced_at_384 += 1
         out_range = P.OUTPUT_RANGES_DBV[self.registers.get(P.REG_OUTPUT_RANGE, 0)]
         in_range = P.INPUT_RANGES_DBV[self.registers.get(P.REG_INPUT_RANGE, 7)]
         frac_l, frac_r = P.deinterleave_out(out)
@@ -265,7 +270,7 @@ class _FakeStream(Stream):
             f.stream_out.append(chunk)
         if f.realtime and self.frames >= self.depth * P.CHUNK_FRAMES:
             # Real time: the queue holds `depth` chunks; each further one waits for a chunk's worth of playing.
-            fs = P.SAMPLE_RATES[f.registers.get(P.REG_SAMPLE_RATE, 0)]
+            fs = P.RATE_CODES[f.registers.get(P.REG_SAMPLE_RATE, 0)]
             wait = self.started + (self.frames - self.depth * P.CHUNK_FRAMES) / fs - time.monotonic()
             if wait > 0:
                 time.sleep(wait)

@@ -56,7 +56,9 @@ CAL_PAGE_BYTES = 4 * CAL_PAGE_WORDS
 INPUT_RANGES_DBV = (0, 6, 12, 18, 24, 30, 36, 42)   # full-scale sine, dBV RMS
 ATTENUATOR_FROM_DBV = 24                            # 24 dBV and up put the input attenuator in (Atten LED)
 OUTPUT_RANGES_DBV = (-12, -2, 8, 18)
-SAMPLE_RATES = (48000, 96000, 192000)
+SAMPLE_RATES = (48000, 96000, 192000)               # the rates the outputs play at: register 9 holds the index
+CAPTURE_RATE = 384000                               # capture only (register 9 = 3): the outputs carry silence
+RATE_CODES = SAMPLE_RATES + (CAPTURE_RATE,)         # every value register 9 takes, by index
 
 FULL_SCALE = 2 ** 31 - 1
 FRAME_BYTES = 8                     # one stereo frame: two int32
@@ -108,7 +110,10 @@ def output_range_index(dbv: int) -> int:
     return OUTPUT_RANGES_DBV.index(dbv)
 
 
-def sample_rate_index(hz: int) -> int:
+def sample_rate_index(hz: int, capture_only: bool = False) -> int:
+    """Register 9's value for a sample rate. 384 kHz only when asked for by name (capture_only): nothing plays at it."""
+    if capture_only and hz == CAPTURE_RATE:
+        return RATE_CODES.index(hz)
     if hz not in SAMPLE_RATES:
         raise ValueError(f"sample rate {hz}: choose one of {SAMPLE_RATES}")
     return SAMPLE_RATES.index(hz)

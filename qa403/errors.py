@@ -30,5 +30,9 @@ class NotArmed(QA403Error):
     """A tone was asked for before the output was armed (arming comes after the hookup is confirmed)."""
 
 
+class CaptureOnly(QA403Error):
+    """Something was to play at 384 kHz, where the analyzer only captures."""
+
+
 class AboveCeiling(QA403Error):
     """A tone would exceed the output ceiling."""

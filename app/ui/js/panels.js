@@ -598,7 +598,7 @@
     },
     analyzer(c) {
       const A = S.analyzer, st = QA.S.server.analyzer;
-      const rateHint = { 48000: 'Captures to 24 kHz: the audio band, with the most resolution per second.', 96000: 'Captures to 48 kHz: harmonics of high tones, ultrasonic junk from class-D and switching supplies.', 192000: 'Captures to 96 kHz: wide-band checks, such as a tube stage to 80 kHz.' }[A.rate] + ' A change clicks the outputs and the inputs’ DC settles for a few seconds.';
+      const rateHint = { 48000: 'Captures to 24 kHz: the audio band, with the most resolution per second.', 96000: 'Captures to 48 kHz: harmonics of high tones, ultrasonic junk from class-D and switching supplies.', 192000: 'Captures to 96 kHz: wide-band checks, such as a tube stage to 80 kHz.', 384000: 'Captures to 192 kHz, and only captures: the generator is silent at this rate, so only the measurements that listen run.' }[A.rate] + ' A change clicks the outputs and the inputs’ DC settles for a few seconds.';
       return [
         panel('Connection', 'analyzer', [R.txt('Analyzer', st.connected ? (st.demo ? 'Simulated QA403 (demo mode)' : 'QuantAsylum QA403 · serial ' + st.serial) : 'Not connected', st.connected ? 'var(--text)' : 'var(--danger)', 'analyzer'),
           R.txt('Link', st.connected ? (st.demo ? 'None: everything is simulated' : 'USB high speed, straight from the Mac' + (st.linkError ? ' · ' + st.linkError : '')) : (st.error || 'Plug in the QA403, then Connect'), st.linkError ? 'var(--warn)' : 'var(--text-2)', 'link'),
@@ -607,7 +607,8 @@
             R.txt('Temperature', st.telemetry ? st.telemetry.temperatureC.toFixed(1) + ' °C' + (st.demo ? ' (simulated)' : '') : '—', st.telemetry && st.telemetry.temperatureC >= 45 ? 'var(--warn)' : 'var(--text-2)', 'telemetry')] : []),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${st.connected ? R.button('Disconnect', 'disconnect') : R.button('Connect', 'connect') + R.button('Use demo mode', 'connect-demo')}</div></div>`],
           [st.connected ? (st.demo ? 'Demo' : 'Live') : 'Offline', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
-        panel('Sample rate', 'rate', [R.seg('analyzer', 'rate', 'Rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' }], 'rate', rateHint),
+        panel('Sample rate', 'rate', [R.seg('analyzer', 'rate', 'Rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' }].concat(A.capture384 === 'On' ? [{ v: 384000, label: '384 kHz' }] : []), 'rate', rateHint, A.rate === 384000 ? 'warn' : ''),
+          R.seg('analyzer', 'capture384', '384 kHz capture', ['Off', 'On'], 'capture384', A.capture384 === 'On' ? 'Experimental, and not yet checked on a real QA403: capture only, to 192 kHz; nothing plays at this rate.' : 'Off. On adds a 384 kHz rate that only captures (to 192 kHz); experimental.', A.capture384 === 'On' ? 'warn' : ''),
           R.sel('analyzer', 'relock', 'Wait after a rate change', [{ v: 0, label: 'Don’t wait' }, { v: 20, label: '20 s' }, { v: 45, label: '45 s' }, { v: 60, label: '60 s' }], 'relock',
             A.relock >= 45 ? 'Measurements wait until the analyzer’s clock has re-locked: THD+N reads up to 15 dB high before then.' : A.relock > 0 ? 'Shorter than the 36 s it took here once: THD+N may still read high.' : 'Measures at once: THD+N can read up to 15 dB high for the first ~40 s.', A.relock >= 45 ? '' : 'warn')]
           .concat(st.connected && st.clockSettling > 0 ? [R.txt('Clock', 'Settling after the rate change: ' + Math.ceil(st.clockSettling) + ' s to go', 'var(--warn)', 'relock')] : [])),

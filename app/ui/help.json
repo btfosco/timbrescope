@@ -1888,6 +1888,14 @@
     "Each project keeps a log of what happened: connections, hookup confirmations, runs, errors. The window shows the latest; older entries move to a file beside the project (log.old.jsonl, and numbered files as that fills) rather than being dropped.",
     "The app also writes its own log, across projects, to ~/.mac-qa403/app.log, turning it over at about a megabyte and keeping the last three. A diagnostics bundle includes its recent part."
    ]
+  },
+  "capture384": {
+   "title": "384 kHz capture",
+   "paras": [
+    "The QA403’s converters can capture at 384 kHz, which reaches 192 kHz: for switching residue from a class-D stage or a power supply, or an oscillation well above the audio band. It is capture only: the generator stays silent at this rate, so only the measurements that listen can run (Noise & hum, Level & distortion with the signal off, Switching transients, Readings over time with no signal); the others say so and don’t start.",
+    "It is off until you turn it on here, and marked experimental: it has been built and tested against the simulated analyzer only. The first time it is used on a real QA403, treat the readings as unverified until a known signal has been checked at this rate. As with any change of rate the outputs click and the clock takes most of a minute to re-lock.",
+    "Turning it off again while the rate is 384 kHz goes back to 192 kHz."
+   ]
   }
  },
  "guides": {

@@ -29,8 +29,8 @@ import numpy as np
 
 from . import protocol as P
 from . import signals
-from .errors import AboveCeiling, NotArmed, NotConnected, QA403Error, TransferError, Unplugged
-from .transport import DeviceInfo, Transport, UsbTransport
+from .errors import AboveCeiling, CaptureOnly, NotArmed, NotConnected, QA403Error, TransferError, Unplugged
+from .transport import DeviceInfo, Transport, UsbTransport, stream_depth
 
 REST_INPUT_DBV = 42
 REST_OUTPUT_DBV = -12
@@ -70,9 +70,12 @@ class QA403:
     def __init__(self, transport: Optional[Transport] = None, *, sample_rate: int = 48000,
                  settle_s: float = 0.3, via6_s: Optional[float] = 0.1, input_wiring: str = "unbalanced",
                  relock_s: float = RELOCK_S, keepalive_s: Optional[float] = None,
-                 on_lost: Optional[Callable[[Exception], None]] = None):
+                 on_lost: Optional[Callable[[Exception], None]] = None, capture_384: bool = False):
         self.transport = transport if transport is not None else UsbTransport()
-        P.sample_rate_index(sample_rate)
+        # 384 kHz is capture only and has to be asked for by name (capture_384): nothing plays at it, the outputs are
+        # sent zeros, and more output chunks are kept in flight (a chunk lasts 5 ms there).
+        self.capture_384 = bool(capture_384)
+        P.sample_rate_index(sample_rate, self.capture_384)
         self.sample_rate = sample_rate
         self.settle_s = settle_s              # wait after an input-range change before recording
         self.via6_s = via6_s                  # minimum time between the attenuator coming out and 0 dBV; None: no wait
@@ -116,7 +119,7 @@ class QA403:
             self._rest()
             # The registers read back what was last written (tested 9 Nov 2026), so the rate is written only when it
             # changes: writing it resets the converters, which clicks the outputs.
-            rate = P.sample_rate_index(self.sample_rate)
+            rate = P.sample_rate_index(self.sample_rate, self.capture_384)
             self.rate_written = self.transport.read_register(P.REG_SAMPLE_RATE) != rate
             if self.rate_written:
                 self.transport.write_register(P.REG_SAMPLE_RATE, rate)
@@ -375,6 +378,15 @@ class QA403:
         return 0.5 if self.output_wiring == "balanced" else 1.0
 
     # -- acquisition ------------------------------------------------------------------------------------------------
+    @property
+    def capture_only(self) -> bool:
+        """At 384 kHz: the inputs capture, the outputs stay silent."""
+        return self.sample_rate == P.CAPTURE_RATE
+
+    def _no_playing(self) -> None:
+        if self.capture_only:
+            raise CaptureOnly("384 kHz is capture only: nothing plays at this sample rate. Choose 192 kHz or lower to play.")
+
     def record_waveform(self, n: int, left: Optional[np.ndarray] = None, right: Optional[np.ndarray] = None,
                         keep_all: bool = False) -> Recording:
         """Play any waveform (volts at the device; lead-in + n + tail frames, see signals.lead_frames; None = silent)
@@ -434,6 +446,7 @@ class QA403:
         lead = signals.lead_frames(fs)
         freq = tone_hz
         if playing:
+            self._no_playing()
             self._check_ceiling(np.concatenate([out_l, out_r]))
             out_l, out_r = out_l * self.leg_scale, out_r * self.leg_scale       # volts on each leg
             self._set_output_range(self.output_range_for(float(max(np.abs(out_l).max(), np.abs(out_r).max()))))
@@ -449,11 +462,14 @@ class QA403:
         self.keepalive_if_due()
         cal = self.calibration
         dac_r_db, dac_l_db = cal.dac_db[self.output_range]          # slot 0 (OUT R) takes the 'left' factor
-        data_out = P.interleave_out(P.volts_to_dac(out_l, self.output_range, dac_l_db),
-                                    P.volts_to_dac(out_r, self.output_range, dac_r_db))
+        if self.capture_only:                          # zeros, whatever the calibration would make of silence
+            data_out = bytes(len(out_l) * P.FRAME_BYTES)
+        else:
+            data_out = P.interleave_out(P.volts_to_dac(out_l, self.output_range, dac_l_db),
+                                        P.volts_to_dac(out_r, self.output_range, dac_r_db))
         t0 = time.monotonic()
         try:
-            data_in = self.transport.stream(data_out)
+            data_in = self.transport.stream(data_out, stream_depth(fs)) if self.capture_only else self.transport.stream(data_out)
         except QA403Error:
             if playing:
                 self._after_failed_tone()
@@ -481,6 +497,8 @@ class QA403:
         one length) plays any waveform round and round instead of a tone, under the same ceiling."""
         self._need()
         self._not_live()
+        if tone_hz is not None or waveform is not None:
+            self._no_playing()
         from .live import LiveSession
         session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full, hop, waveform, waveform_hz)
         self._live = session

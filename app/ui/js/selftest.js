@@ -782,6 +782,30 @@
       await QA.set('thd', 'level', was.level);
       return saved.slice(0, 40) + '… · ' + run.flags[0].code;
     });
+    await step('384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back', async () => {
+      await nav('analyzer');
+      const rate0 = QA.settings().analyzer.rate;
+      if ($('[data-set="analyzer.rate"][data-v="384000"]')) throw new Error('384 kHz is offered before it is turned on');
+      await click('[data-set="analyzer.capture384"][data-v="On"]');
+      await click('[data-set="analyzer.rate"][data-v="384000"]');
+      await until('connected at 384 kHz', () => QA.settings().analyzer.rate === 384000 && QA.S.server.analyzer.connected && QA.S.server.analyzer.rate === 384000, 20000);
+      await nav('noise');
+      const r = await runOnce('noise', 90000);
+      await until('a spectrum to 192 kHz', () => QA.graph.model() && QA.graph.model().kind === 'spectrum' && QA.graph.model().x.hi > 150000);
+      await nav('fr');                                             // a measurement that plays: refused, with the reason
+      QA.S.ui.toast = null;
+      await click('[data-act="run"]');
+      const refused = () => QA.S.ui.toast && /capture only/.test(QA.S.ui.toast.text);
+      await until('the sheet or the refusal', () => $('#sheet:not(.hidden) .dialog') || refused(), 15000);
+      if ($('#sheet:not(.hidden) .dialog')) { await confirmSheet(); await until('the refusal', refused, 15000); }
+      if (QA.S.server.job && QA.S.server.job.state === 'running') throw new Error('a measurement that plays started at 384 kHz');
+      await nav('analyzer');
+      await click('[data-set="analyzer.capture384"][data-v="Off"]');
+      await until('back at 192 kHz, 384 no longer offered', () => QA.settings().analyzer.rate === 192000 && !$('[data-set="analyzer.rate"][data-v="384000"]'));
+      await click('[data-set="analyzer.rate"][data-v="' + rate0 + '"]');
+      await until('the rate it had', () => QA.settings().analyzer.rate === rate0 && QA.S.server.analyzer.connected && QA.S.server.analyzer.rate === rate0, 20000);
+      return 'noise at 384 kHz: ' + r.results.summary;
+    });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');
       const n0 = $$('#tiles .tile').length;

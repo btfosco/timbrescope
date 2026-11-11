@@ -153,6 +153,13 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   - `linkError`: set if the once-a-second link check (the scratch register written and read back, which also keeps
     the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
     within a second or two, even when nothing is measuring.
+- 384 kHz capture (experimental; built and tested against the simulated analyzer only, not yet run on a QA403):
+  `analyzer.capture384` `"On"` allows `analyzer.rate` `384000`, which captures to 192 kHz and only captures. The driver
+  writes register 9 = 3, sends the outputs nothing but zeros, keeps more output chunks in flight (a chunk lasts 5 ms
+  there) and refuses anything that would play (`CaptureOnly`); the app refuses a measurement that plays a signal with
+  409 `capture_only`, so at this rate `noise`, `pop`, `thd` with `wave` `"Off: listen only"`, `trend` with no signal
+  and live listening run. Setting `capture384` back to `"Off"` while the rate is 384000 returns the rate to 192000;
+  setting the rate to 384000 while it is off is a 400.
 - `POST /api/v1/connect` `{demo?: bool, rate?: 48000|96000|192000}`: connects (the app also tries at start). Errors:
   `analyzer_not_found` (unplugged, or the VM has it), `analyzer_busy` (another program has it), `analyzer_error`.
   Each has `demoAvailable: true`.

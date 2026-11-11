@@ -1052,3 +1052,27 @@ def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
             assert "more 1199" in z.read("app.log").decode("utf-8")
     finally:
         c.shutdown()
+
+
+def test_384_khz_capture_listens_and_refuses_to_play(ctl):
+    with pytest.raises(ApiError):
+        ctl.patch_settings({"analyzer": {"rate": 384000}})                       # off until it is turned on
+    ctl.patch_settings({"analyzer": {"capture384": "On"}})
+    ctl.patch_settings({"analyzer": {"rate": 384000}, "noise": {"fft": 16384}})
+    assert ctl.status()["connected"] and ctl.qa.sample_rate == 384000 and ctl.qa.capture_only
+    confirm(ctl)
+    j = finish(ctl, ctl.run("noise"))                                            # a measurement that listens
+    res = ctl.results("noise")["results"]
+    assert ctl.run_record(j["runIds"][0])["analyzer"]["rate"] == 384000 and res["graph"]["spectrum"]["fmax"] > 150000
+    for m in ("thd", "fr", "tvf", "imd"):                                        # ones that play
+        with pytest.raises(ApiError) as e:
+            ctl.run(m)
+        assert e.value.code == "capture_only"
+    with pytest.raises(ApiError):
+        ctl.run_sequence(["noise", "thd"])
+    ctl.patch_settings({"thd": {"wave": "Off: listen only", "fft": 16384}})
+    assert finish(ctl, ctl.run("thd"))["state"] == "done"                        # Level & distortion, listening
+    assert ctl.qa.transport.voiced_at_384 == 0
+    ctl.patch_settings({"analyzer": {"capture384": "Off"}})                      # off while in use: back to 192 kHz
+    assert ctl.get_settings()["analyzer"]["rate"] == 192000 and ctl.qa.sample_rate == 192000 and not ctl.qa.capture_only
+    assert j["runIds"]

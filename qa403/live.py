@@ -408,6 +408,8 @@ class LiveSession:
 
     def _dac(self, vl: np.ndarray, vr: np.ndarray) -> bytes:
         qa = self.qa
+        if qa.capture_only:                              # 384 kHz: zeros, nothing else, ever
+            return bytes(len(vl) * P.FRAME_BYTES)
         rng = qa.output_range
         dac_r_db, dac_l_db = qa.calibration.dac_db[rng]  # slot 0 (OUT R) takes the 'left' factor, as in _play
         s = qa.leg_scale

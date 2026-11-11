@@ -394,3 +394,34 @@ def test_a_pinned_output_range_stays_put_and_refuses_what_does_not_fit():
     qa.output_pin = None
     qa.record(8192, tone_hz=1000, tone_dbv=0.0, channels="L")
     assert qa.output_range == 8
+
+
+def test_384_khz_is_capture_only_and_has_to_be_asked_for():
+    from qa403.errors import CaptureOnly
+    from qa403.transport import stream_depth
+    with pytest.raises(ValueError):
+        QA403(FakeAnalyzer(), sample_rate=384000, relock_s=0)                 # not by accident
+    assert P.sample_rate_index(384000, capture_only=True) == 3 and P.RATE_CODES[3] == 384000
+    with pytest.raises(ValueError):
+        P.sample_rate_index(384000)
+    fake = FakeAnalyzer()
+    with QA403(fake, sample_rate=384000, relock_s=0, capture_384=True) as qa:
+        assert fake.registers[P.REG_SAMPLE_RATE] == 3 and qa.capture_only and qa.rate_written
+        rec = qa.record(16384)
+        assert rec.fs == 384000 and len(rec.left) == 16384 and not rec.overloaded
+        assert fake.in_flight_asked == stream_depth(384000) == 38 and fake.voiced_at_384 == 0
+        qa.arm(0.0)
+        for play in (lambda: qa.record(16384, tone_hz=1000.0, tone_dbv=-20.0),
+                     lambda: qa.record_waveform(16384, left=np.full(16384 + 2 * 2048 * 8, 0.1)),
+                     lambda: qa.live(block=8192, tone_hz=1000.0, tone_dbv=-20.0)):
+            with pytest.raises(CaptureOnly):
+                play()
+        with qa.live(block=8192, queue_blocks=4, wait_when_full=True) as sess:  # listening is fine, and only zeros go out
+            blk = sess.next_block(timeout=5)
+            assert blk is not None and len(blk.left) == 8192
+        assert fake.voiced_at_384 == 0
+    quiet = FakeAnalyzer()
+    with QA403(quiet, sample_rate=192000, relock_s=0, capture_384=True) as qa:   # the flag alone changes nothing below 384 kHz
+        qa.arm(0.0)
+        rec = qa.record(16384, tone_hz=1000.0, tone_dbv=-20.0)
+        assert rec.fs == 192000 and quiet.in_flight_asked is None and not qa.capture_only

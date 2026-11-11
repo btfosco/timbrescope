@@ -71,8 +71,9 @@ class Transport:
     def read_register(self, reg: int) -> int:
         raise NotImplementedError
 
-    def stream(self, out: bytes) -> bytes:
-        """Play `out` (whole CHUNK_BYTES chunks) and return the same number of bytes from the inputs."""
+    def stream(self, out: bytes, in_flight: Optional[int] = None) -> bytes:
+        """Play `out` (whole CHUNK_BYTES chunks) and return the same number of bytes from the inputs. in_flight: how
+        many output chunks to keep queued (OUT_IN_FLIGHT unless given; more at 384 kHz, where a chunk lasts 5 ms)."""
         raise NotImplementedError
 
     def open_stream(self, depth: int) -> Stream:
@@ -236,11 +237,11 @@ class UsbTransport(Transport):
         return self.continuous
 
     # -- streaming --------------------------------------------------------------------------------------------------
-    def stream(self, out: bytes) -> bytes:
+    def stream(self, out: bytes, in_flight: Optional[int] = None) -> bytes:
         with self._io:
-            return self._stream(out)
+            return self._stream(out, max(OUT_IN_FLIGHT, int(in_flight or 0)))
 
-    def _stream(self, out: bytes) -> bytes:
+    def _stream(self, out: bytes, in_flight: int = OUT_IN_FLIGHT) -> bytes:
         usb1 = self._usb1
         h = self._handle()
         if not out or len(out) % P.CHUNK_BYTES:
@@ -248,7 +249,7 @@ class UsbTransport(Transport):
         chunks = [out[i:i + P.CHUNK_BYTES] for i in range(0, len(out), P.CHUNK_BYTES)]
         received: List[Optional[bytes]] = [None] * len(chunks)
         errors: list = []
-        free_out = threading.Semaphore(OUT_IN_FLIGHT)
+        free_out = threading.Semaphore(in_flight)
         cv = threading.Condition()
         remaining = [2 * len(chunks)]       # transfers still to complete before the acquisition is whole
         inflight = [0]                      # submitted and not yet completed (what teardown has to wait for)

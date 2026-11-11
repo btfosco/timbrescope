@@ -151,7 +151,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `rate` | Sample rate | 48000, 96000, 192000 | `48000` | Hz | run | always |
+| `rate` | Sample rate | 48000, 96000, 192000, 384000 | `48000` | Hz | run | always |
+| `capture384` | 384 kHz capture | "Off", "On" | `"Off"` |  | run | always |
 | `demo` | Demo mode | false, true | `false` |  | label | always |
 | `demoDevice` | Demo device | "Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop" | `"Loopback"` |  | label | always |
 | `idle` | Generator between runs | "Off", "Keep playing" | `"Off"` |  | view | always |

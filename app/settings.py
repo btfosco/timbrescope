@@ -171,7 +171,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "genRef": N("view", 0.0, "0 dBrG is", -120.0, CEILING_DBV, "dBV", "gen_ref"),
     },
     "analyzer": {
-        "rate": E("run", 48000, "Sample rate", (48000, 96000, 192000), "rate", "Hz"),
+        "rate": E("run", 48000, "Sample rate", (48000, 96000, 192000, 384000), "rate", "Hz"),
+        "capture384": E("run", "Off", "384 kHz capture", ("Off", "On"), "capture384"),
         "demo": E("label", False, "Demo mode", (False, True), "demo"),
         "demoDevice": E("label", "Loopback", "Demo device", DEMO_DEVICES, "demo_device"),
         "idle": E("view", "Off", "Generator between runs", ("Off", "Keep playing"), "idle"),
@@ -616,11 +617,16 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> d
             if key not in SCHEMA[group]:
                 raise SettingsError(group, key, "no such setting in " + group)
             out[group][key] = _coerce(group, key, SCHEMA[group][key], value)
+    turned_off = isinstance(patch.get("analyzer"), dict) and "capture384" in patch["analyzer"] and "rate" not in patch["analyzer"]
+    if turned_off and out["analyzer"]["capture384"] != "On" and out["analyzer"]["rate"] == 384000:
+        out["analyzer"]["rate"] = 192000               # 384 kHz capture turned off while in use: back to the top rate that plays
     check_consistency(out, rate)
     return out
 
 
 def check_consistency(s: dict, rate: Optional[int] = None) -> None:
+    if s["analyzer"]["rate"] == 384000 and s["analyzer"].get("capture384") != "On":
+        raise SettingsError("analyzer", "rate", "384 kHz is capture only and off until 384 kHz capture is turned on (analyzer.capture384)")
     nyq = (rate or s["analyzer"]["rate"]) / 2
     for g in ("thd", "noise", "tvf", "tvl"):
         if s[g]["band"] == "Custom" and not s[g]["lo"] < s[g]["hi"]:
