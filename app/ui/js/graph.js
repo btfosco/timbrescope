@@ -1549,7 +1549,7 @@
     });
     if (page === 'fr' || page === 'thd') (QA.S.server.references || []).filter((r) => (r.kind === 'tran') === (page === 'thd')).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
     (QA.S.server.overlays[page] || []).forEach((id, k) => {
-      const run = (QA.S.server.runs || []).find((x) => x.id === id) || { id };
+      const run = QA.runs().find((x) => x.id === id) || { id };
       const loaded = QA.S.overlayData[id] && QA.S.overlayData[id].res;
       legend.push(`<button type="button" class="legend on" data-act="overlay-remove" data-id="${esc(id)}" title="Remove this overlay"><span class="swatch" style="border-color: var(${OVC[k % 4]})"></span>${esc(ovLabel(run))}${loaded ? '' : ' …'} ✕</button>`);
     });

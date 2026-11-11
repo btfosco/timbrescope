@@ -18,7 +18,29 @@ window.QA = (() => {
       const err = (data && data.error) || {};
       throw { status: r.status, code: err.code || 'http_' + r.status, message: err.message || r.statusText, detail: err };
     }
+    if (method !== 'GET' && /\/api\/v1\/(runs|trash|project)/.test(path)) QA.S.allRuns = null;     // a run named, noted, deleted, restored, brought in
     return data;
+  };
+  // Every run of the open project, oldest first. The state carries the latest 60 (it is sent whole on every change); once
+  // a project holds more, the rest are fetched from GET /runs, and again when the count or the newest run changes or a
+  // run is changed from this window. Until they arrive, the latest 60 stand in.
+  QA.runs = () => {
+    const st = QA.S.server;
+    if (!st) return [];
+    const latest = st.runs || [], total = (st.session && st.session.runs) || 0;
+    if (total <= latest.length) return latest;
+    const key = [(st.session && st.session.path) || '', total, latest.length ? latest[latest.length - 1].id : ''].join('|');
+    const c = QA.S.allRuns;
+    if (!c || (c.key !== key && c.loading !== key)) {
+      QA.S.allRuns = { key: c ? c.key : null, list: c ? c.list : null, loading: key };
+      QA.get('/api/v1/runs').then((r) => { if (QA.S.allRuns && QA.S.allRuns.loading === key) { QA.S.allRuns = { key, list: r.runs || [] }; QA.render(); } }).catch(() => { QA.S.allRuns = null; });
+    }
+    const have = QA.S.allRuns && QA.S.allRuns.list;
+    if (!have) return latest;
+    const fresh = {};
+    latest.forEach((r) => { fresh[r.id] = r; });                 // the state's copy of a run is the newer one
+    const older = have.filter((r) => !fresh[r.id] && (!latest.length || r.id < latest[0].id));
+    return older.concat(latest);
   };
   QA.get = (p, q) => QA.api('GET', p + (q ? '?' + new URLSearchParams(q).toString() : ''));
   QA.post = (p, b) => QA.api('POST', p, b || {});

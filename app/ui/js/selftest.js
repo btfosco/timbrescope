@@ -941,6 +941,29 @@
       await until('the trash empty', () => !(QA.S.server.trash || []).length);
       return (n - 1) + ' runs left; the note, Undo, restore and emptying all work';
     });
+    await step('more than 60 runs: every one still within reach (the strip, the report, the export)', async () => {
+      // the state carries the latest 60; a project with more used to lose sight of the rest
+      const first = QA.S.server.runs[0].id, n0 = QA.S.server.session.runs;
+      const some = QA.S.server.runs.filter((r) => r.meas === 'noise' || r.meas === 'thd').slice(0, 12).map((r) => r.id);
+      const ex = await QA.post('/api/v1/runs/export', { runIds: some, path: QA.S.server.app.dataDir + '/selftest-many' });
+      let total = n0;
+      while (total <= 75) { await QA.post('/api/v1/runs/import', { path: ex.path }); total += some.length; }
+      await until('the project holding ' + total + ' runs', () => QA.S.server.session.runs === total && QA.S.server.runs.length === 60, 20000);
+      await until('every run fetched', () => QA.runs().length === total && QA.runs()[0].id === first, 20000);
+      await nav('noise');
+      if (!QA.S.ui.filmAll) await click('[data-act="film-all"]');
+      await until('the strip: the newest 60, and a way to the rest', () => $$('#film .fcard:not(.trashed)').length === 60 && $('[data-act="film-more"]') && /newest 60 shown/.test($('#film').textContent));
+      await click('[data-act="film-more"]');
+      await until('the earlier runs on the strip', () => $$('#film .fcard:not(.trashed)').length === total && !$('[data-act="film-more"]'));
+      await click('#film .fcard:last-child [data-act="film-open"]');           // the oldest of all: on show
+      await until('the first run on show', () => Object.values(QA.S.server.current).indexOf(first) >= 0);
+      await click('[data-act="film-all"]');
+      await click('[data-act="report-open"]');
+      await click('[data-act="rs-set"][data-k="scope"][data-v="pick"]');
+      await until('every run in the report’s list', () => $$('[data-act="rs-pick"]').length === total);
+      await click('[data-act="rs-cancel"]');
+      return total + ' runs; the oldest, ' + first + ', opened from the strip';
+    });
   }
 
   async function hw() {

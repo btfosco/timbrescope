@@ -432,7 +432,8 @@
   function film(page) {
     const st = QA.S.server;
     const all = QA.S.ui.filmAll;
-    const runs = (st.runs || []).filter((r) => all || r.meas === page).slice().reverse();
+    const every = QA.runs().filter((r) => all || r.meas === page).slice().reverse();     // newest first, however many the project holds
+    const runs = every.slice(0, QA.S.ui.filmShow || 60);
     const shown = st.current;
     const ovs = st.overlays[page] || [];
     const canOverlay = (r) => r.meas === page && shown[page] !== r.id && !(QA.S.live && QA.S.live.measurement === page) && true;
@@ -455,8 +456,8 @@
     const tCards = tOpen ? trash.slice().reverse().map((r) => `<div class="fcard trashed"><div class="fopen"><b>${esc(QA.titles[r.meas] || r.meas)}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}</small><small class="num" style="color: var(--text-2)">${esc(r.summary || '')}</small><small class="num">deleted ${esc(day(r.deletedAt) + ' ' + time(r.deletedAt))}</small></div><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn on" data-act="trash-restore" data-id="${esc(r.id)}">Restore</button></div></div>`) : [];
     const emptyAsk = QA.S.ui.emptyAsk;
     return badge(7, 'top: -8px; left: -8px')
-      + `<div class="film-head"><b style="font-weight: 600">Film strip</b>${QA.infoBtn('film', 'About the film strip')}<span class="muted num" style="font-size: 12px">${runs.length} run${runs.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
-      + `<div class="film-row">${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the project.</span>'}</div>`
+      + `<div class="film-head"><b style="font-weight: 600">Film strip</b>${QA.infoBtn('film', 'About the film strip')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
+      + `<div class="film-row">${cards.length ? cards.join('') : '<span class="muted" style="font-size: 12px">Runs appear here as you make them, and stay with the project.</span>'}${every.length > runs.length ? `<button type="button" class="tool" data-act="film-more" title="Show the ${Math.min(60, every.length - runs.length)} runs before these">Earlier runs (${every.length - runs.length})…</button>` : ''}</div>`
       + (tOpen ? `<div class="film-head" style="margin-top: 12px"><b style="font-weight: 600">Trash</b><span class="muted" style="font-size: 12px">${trash.length} run${trash.length === 1 ? '' : 's'}: restore one to put it back with the others</span><span class="grow"></span><button type="button" class="toggle" data-act="trash-empty" style="${emptyAsk ? 'color: var(--danger); border-color: var(--danger)' : ''}" title="Delete these for good">${emptyAsk ? 'Delete ' + trash.length + ' for good?' : 'Empty the trash'}</button></div><div class="film-row">${tCards.join('')}</div>` : '');
   }
 
@@ -501,7 +502,7 @@
     ['graph', 'Each run’s graph'], ['harmonics', 'Its harmonics: a chart and the table'], ['readings', 'Its readings'], ['checks', 'Its checks'], ['settings', 'Its settings and wiring'],
     ['notes', 'Its note, and the notes on its graph'], ['combined', 'The runs of a measurement together on one chart'], ['log', 'The project’s log']];
   function reportSheet() {
-    const rs = QA.S.ui.report, st = QA.S.server, runs = st.runs || [];
+    const rs = QA.S.ui.report, st = QA.S.server, runs = QA.runs();
     const shown = QA.MEAS.filter((m) => st.current[m]).length;
     const latest = QA.MEAS.filter((m) => runs.some((r) => r.meas === m)).length;
     const picked = Object.keys(rs.pick).filter((k) => rs.pick[k]).length;
@@ -523,7 +524,7 @@
   // Runs out to a file, or in from one: tick which
   function xferSheet() {
     const x = QA.S.ui.xfer, out = x.mode === 'export';
-    const list = out ? (QA.S.server.runs || []).slice().reverse() : x.list || [];
+    const list = out ? QA.runs().slice().reverse() : x.list || [];
     const n = list.filter((r) => x.pick[r.id]).length;
     const rows = list.map((r) => `<label class="check"><input type="checkbox" data-act="xfer-pick" data-id="${esc(r.id)}" ${x.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)}${r.name ? ' “' + esc(r.name) + '”' : ''} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc(QA.fmtDay(r.created, true) + ' ' + String(r.created || '').slice(11, 16))} · ${esc(r.summary || '')}</span></label>`).join('');
     return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="${out ? 'Export runs' : 'Import runs'}"><h2>${out ? 'Export runs' : 'Import runs from ' + esc(x.from || 'a file')}</h2>`

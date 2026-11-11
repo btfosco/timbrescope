@@ -9,6 +9,8 @@
   QA.S.log = [];
   QA.S.cal = null;
   QA.S.ui.filmAll = false;
+  const FILM_STEP = 60;                 // cards the film strip draws at first, and each time "Earlier runs" is pressed
+  QA.S.ui.filmShow = FILM_STEP;
   QA.S.ui.del = null;
   QA.S.ui.dismissed = null;
 
@@ -343,7 +345,7 @@
   QA.on('xfer-import', async () => { const d = await dialog('open', ['Runs and project archives (*.zip)']); if (d && d.path) await QA.openImport(d.path); });
   QA.on('xfer-import-folder', async () => { const d = await dialog('folder'); if (d && d.path) await QA.openImport(d.path); });
   QA.on('xfer-pick', (t) => { const p = QA.S.ui.xfer.pick; p[t.dataset.id] = !p[t.dataset.id]; QA.render(); });
-  QA.on('xfer-all', (t) => { const x = QA.S.ui.xfer; const list = x.mode === 'export' ? QA.S.server.runs || [] : x.list || []; x.pick = {}; if (t.dataset.v === '1') list.forEach((r) => { x.pick[r.id] = true; }); QA.render(); });
+  QA.on('xfer-all', (t) => { const x = QA.S.ui.xfer; const list = x.mode === 'export' ? QA.runs() : x.list || []; x.pick = {}; if (t.dataset.v === '1') list.forEach((r) => { x.pick[r.id] = true; }); QA.render(); });
   QA.on('xfer-cancel', () => { QA.S.ui.xfer = null; QA.render(); });
   QA.exportRunsTo = async (ids, path) => {
     QA.toast('Exporting…', 60000);
@@ -354,7 +356,7 @@
   QA.on('xfer-go', async () => {
     const x = QA.S.ui.xfer;
     if (x.mode === 'export') {
-      const ids = (QA.S.server.runs || []).map((r) => r.id).filter((id) => x.pick[id]);
+      const ids = QA.runs().map((r) => r.id).filter((id) => x.pick[id]);
       const d = x.path ? { path: x.path } : await dialog('save', ['Runs archives (*.zip)'], QA.S.server.project.name.replace(/[\/:]/g, '-') + ' runs.qa403runs.zip');
       if (!d || !d.path) return;
       QA.S.ui.xfer = null;
@@ -417,7 +419,7 @@
     if (r) { QA.S.ui.trashOpen = false; QA.toast(r.deleted + ' run' + (r.deleted === 1 ? '' : 's') + ' deleted for good.'); }
   });
   // A run's note, written on its card
-  QA.on('note-edit', (t) => { const r = (QA.S.server.runs || []).find((x) => x.id === t.dataset.id); QA.S.ui.noteEdit = { id: t.dataset.id, text: (r && r.note) || '', name: (r && r.name) || '', name0: (r && r.name) || '', text0: (r && r.note) || '' }; QA.render(); setTimeout(() => { const el = $('noteInput'); if (el) el.focus(); }, 0); });
+  QA.on('note-edit', (t) => { const r = QA.runs().find((x) => x.id === t.dataset.id); QA.S.ui.noteEdit = { id: t.dataset.id, text: (r && r.note) || '', name: (r && r.name) || '', name0: (r && r.name) || '', text0: (r && r.note) || '' }; QA.render(); setTimeout(() => { const el = $('noteInput'); if (el) el.focus(); }, 0); });
   // (the film strip isn't redrawn while a box in it has the focus, so the note box gives it up before it goes)
   const leaveNote = () => { for (const id of ['noteInput', 'nameInput']) { const el = $(id); if (el && document.activeElement === el) el.blur(); } QA.S.ui.noteEdit = null; };
   QA.on('note-cancel', () => { leaveNote(); QA.render(); });
@@ -429,7 +431,8 @@
     if (text !== (ed.text0 || '') || name === (ed.name0 || '')) await call(() => QA.api('PUT', '/api/v1/runs/' + t.dataset.id + '/note', { note: text }));
     QA.render();
   });
-  QA.on('film-all', () => { QA.S.ui.filmAll = !QA.S.ui.filmAll; QA.render(); });
+  QA.on('film-all', () => { QA.S.ui.filmAll = !QA.S.ui.filmAll; QA.S.ui.filmShow = FILM_STEP; QA.render(); });
+  QA.on('film-more', () => { QA.S.ui.filmShow = (QA.S.ui.filmShow || FILM_STEP) + FILM_STEP; QA.render(); });
   QA.on('marker', (t) => { QA.S.ui.mk = QA.S.ui.mk === t.dataset.id ? null : t.dataset.id; QA.render(); });
   QA.on('marker-close', () => { QA.S.ui.mk = null; QA.render(); });
   QA.on('alert-clear', (t) => QA.api('POST', '/api/v1/alerts/clear', { kind: t.dataset.kind }).catch((e) => QA.toast(String(e.message || e), 'bad')));
