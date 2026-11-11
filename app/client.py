@@ -313,7 +313,7 @@ class Client:
 
     def readings(self, measurement: str):
         """The run on show's readings as rows of [reading, L, R], with its summary, verdict and checks."""
-        return self.get("/api/v1/results/" + measurement + "/readings")
+        return self.get(f"/api/v1/results/{measurement}/readings")
 
     def plot(self, measurement: Optional[str] = None, run: Optional[str] = None, view: Optional[str] = None,
              width: int = 1200, height: int = 520, theme: str = "light", out: Optional[str] = None) -> bytes:
@@ -340,12 +340,38 @@ class Client:
         """Have the app write a run's recording to a WAV file (the project's recordings folder without a path)."""
         return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (("path", path), ("part", part), ("normalise", normalise)) if v})
 
+    def run_csv(self, run_id: str, out: Optional[str] = None) -> str:
+        """A run's data as CSV text (details, readings, every graph point); out: also written there."""
+        text = self.request("GET", f"/api/v1/runs/{run_id}/data.csv", raw=True, timeout=120).decode("utf-8")
+        if out:
+            Path(out).write_text(text, encoding="utf-8")
+        return text
+
+    def download(self, path: str, out: Optional[str] = None) -> bytes:
+        """A file the app made (a report, a picture, a recording, an archive), by its path inside the data directory."""
+        data = self.request("GET", "/api/v1/files", query={"path": path}, raw=True, timeout=300)
+        if out:
+            Path(out).write_bytes(data)
+        return data
+
+    def set_prefs(self, **prefs):
+        """App preferences, e.g. set_prefs(openLastAtStart=True)."""
+        return self.request("PATCH", "/api/v1/prefs", prefs)
+
+    def forget_recent(self, path: str):
+        """Take a project off the recent list (nothing on disk is touched)."""
+        return self.request("DELETE", "/api/v1/projects/recent", {"path": path})
+
+    def dialog(self, kind: str = "open", types: Optional[List[str]] = None, name: Optional[str] = None, start: Optional[str] = None):
+        """A native dialog in the app's window (kind: folder, open or save); the person at the Mac answers it."""
+        return self.request("POST", "/api/v1/dialog", {k: v for k, v in (("kind", kind), ("types", types), ("name", name), ("start", start)) if v}, timeout=600)
+
     def run_record(self, rid: str):
         return self.get(f"/api/v1/runs/{rid}")
 
     def run_results(self, rid: str, graph: bool = True):
         """A run analysed again with the current analysis settings."""
-        return self.get("/api/v1/runs/" + rid + "/results", **({} if graph else {"graph": 0}))
+        return self.get(f"/api/v1/runs/{rid}/results", **({} if graph else {"graph": 0}))
 
     def reveal(self, path: str):
         return self.request("POST", "/api/v1/reveal", {"path": path})

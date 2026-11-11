@@ -710,6 +710,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   (`clipped`, `unsettled`, `stopped`, `loopback`, `check`), and for a tone `no-signal` (a played channel under
   −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
+- A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details, every
+  reading, then every point of its graphs (the client's `run_csv`). With `GET /api/v1/runs/{id}` (the record: settings,
+  results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
+  can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the
   run's rate, 1.0 for 1 V at the analyzer's input (`?normalise=1`: 1.0 for the recording's peak), the blocks or steps
   of a run one after another. `?part=`: `main` (the default), or another pair the run kept (a `thd` run's `n` noise

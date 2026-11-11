@@ -1681,6 +1681,17 @@ class Controller:
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
 
+    def run_csv(self, rid: str) -> str:
+        """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs."""
+        import tempfile
+        from .readings import write_csv
+        with self.lock:
+            rec = self.run_record(rid)
+        with tempfile.TemporaryDirectory(prefix="qa403-csv-") as d:
+            p = Path(d) / f"{rid}.csv"
+            write_csv(p, rec["meas"], rec)
+            return p.read_text(encoding="utf-8")
+
     def run_results(self, rid: str) -> dict:
         """One run analysed with the current analysis settings: what an overlay of it shows."""
         with self.lock:
