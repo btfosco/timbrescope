@@ -265,7 +265,7 @@
    "title": "Band",
    "paras": [
     "The frequencies that count towards THD+N, SNR and noise. Outside the band nothing counts; the tone itself always counts in full.",
-    "20 Hz – 20 kHz is the audio band (AES17) and the usual for specs. 22 Hz – 22 kHz is IEC’s slightly wider band: it reads a little more noise. 10 Hz – 24 kHz takes everything the 48 kHz rate captures, rumble and the top octave included. Custom: type the edges, for example 400 Hz – 20 kHz to keep hum out of a reading.",
+    "20 Hz – 20 kHz is the audio band, the usual for specs and the one AES17 figures are quoted over. 22 Hz – 22 kHz is the slightly wider band of IEC practice: it reads a little more noise. The edges here are sharp cuts in the spectrum, where a standard’s filter rolls off: a strong line just outside the band is left out entirely. 10 Hz – 24 kHz takes everything the 48 kHz rate captures, rumble and the top octave included. Custom: type the edges, for example 400 Hz – 20 kHz to keep hum out of a reading.",
     "Done in software on the recording already taken: change it and the readings change at once."
    ]
   },
@@ -276,7 +276,7 @@
     "A: the ear at low levels. Deep bass and the top octave count much less; on the analyzer’s own floor A reads about 2 dB below unweighted. The usual for noise specs.",
     "C: nearly flat from 31.5 Hz to 8 kHz, falling at both ends. Unlike A, it keeps hum in the reading.",
     "User curve: a response from a file, for example inverse RIAA for a phono stage. Planned; QuantAsylum has two user slots.",
-    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter; here it is RMS, a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz and read as an average, as here: 5.6 dB below 468.",
+    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter; here it is RMS, a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter; here it is read RMS like every other weighting, about 1 dB higher on hiss than such a meter shows.",
     "User: your own curve, imported from a text file of two columns, frequency in Hz and gain in dB (a microphone’s correction, a filter you want the readings through, a house curve); straight lines between the points in log frequency, the end values beyond. Make it 0 dB at 1 kHz, as the standard ones are, so readings stay comparable. It belongs to the project and goes with each run, so a run is always worked out with the curve it was measured with.",
     "RIAA is the playback curve a phono stage applies (bass up 19 dB at 20 Hz, treble down 20 dB at 20 kHz, 0 dB at 1 kHz; time constants 3180, 318 and 75 µs); RIAA inv is the recording curve, its opposite. Use them to read a flat stage’s noise as it would sound after equalisation, or a phono stage’s output referred back to its input. With the user curve: your own curve applied on top of the standard one chosen, for example A-weighting through a microphone’s correction."
    ]
@@ -1538,7 +1538,7 @@
    "paras": [
     "With SNR set to Measured, a run takes two more acquisitions after the tone. First the generator goes silent (its outputs stay connected, so the device’s input still sees its source) and the noise is read in the same band and weighting, on the most sensitive input range that takes it when the range is Auto. SNR is the tone’s level over that noise: the figure on a specification sheet, where the reading from the tone’s own spectrum also counts whatever the signal stirs up.",
     "The noise, less the gain measured with the tone, is the equivalent input noise (EIN): what the device’s own noise would be as a signal at its input.",
-    "Then the tone plays 60 dB lower and THD+N is read there; the dynamic range is how far the full-level tone stands above that residual (the AES17 method): unlike SNR it keeps a signal present, so noise that only appears with a signal counts. For an amplifier, set the level for 1 W to compare SNR with other amplifiers, or for rated power to quote the larger figure."
+    "Then the tone plays 60 dB lower and THD+N is read there; the dynamic range is how far the full-level tone stands above that residual (after AES17’s dynamic-range method, though with the band, weighting and level chosen here, where the standard fixes its own): unlike SNR it keeps a signal present, so noise that only appears with a signal counts. For an amplifier, set the level for 1 W to compare SNR with other amplifiers, or for rated power to quote the larger figure."
    ]
   },
   "sweep_floor": {
@@ -1663,7 +1663,7 @@
    "paras": [
     "One frequency: the search at a single tone, 1 kHz unless you change it.",
     "Across frequency: the same search at each frequency of a list. The curve is the output the device can give at the target distortion against frequency: its power bandwidth. Output transformers saturate in the bass and amplifiers slew at the top, so maximum output falls at both ends long before the small-signal response does. The half-power points, where it is 3 dB under its 1 kHz value, are read off for you. Each frequency starts a little under where the last one ended, so the whole run is quicker than that many single searches.",
-    "Burst: dynamic power, as CEA-2006 and CEA-490-A measure it. After the search with a steady tone, the app searches again with a tone that is at full level for 20 cycles in every 500 and 20 dB down in between, reading the distortion inside the burst alone. An amplifier whose supply sags under a steady load, as most valve amplifiers’ do, gives more for the 20 ms of a burst. Dynamic headroom is the difference in dB."
+    "Burst: dynamic power, after CEA-2006 and CEA-490-A. After the search with a steady tone, the app searches again with a tone that is at full level for 20 cycles in every 500 and 20 dB down in between, reading the distortion inside the burst alone. An amplifier whose supply sags under a steady load, as most valve amplifiers’ do, gives more for the 20 ms of a burst. Dynamic headroom is the difference in dB: here against this amplifier’s own steady maximum, where the standards set it against rated power, and with one burst read in each acquisition, its distortion taken over the whole spectrum."
    ]
   },
   "maxout_target": {
@@ -1707,7 +1707,7 @@
     "A balanced input is meant to respond to the difference between its two legs and ignore what they have in common: hum picked up along a cable arrives on both alike, and a good input cancels it. Common-mode rejection (CMRR) says how well: 60 dB means a voltage on both legs together comes out a thousand times smaller than the same voltage across them.",
     "It takes two passes. The first is wired as usual: tones across the two legs, and the output’s level at each. Then the app stops and asks you to tie the two legs of the device’s input together and feed both from one generator leg, the device’s ground to the analyzer’s. The second pass plays the same tones into both legs at once, and reads what little comes out. CMRR is the first pass’s gain over the second’s. With the outputs wired balanced, one leg carries half the voltage, and that 6 dB is allowed for.",
     "Transformer inputs hold their rejection to high frequencies; electronically balanced ones usually fall 6 dB an octave above a few hundred hertz, as their resistors’ mismatch and stray capacitance take over. The figure that matters for hum is the one at the mains frequency and its first few harmonics.",
-    "A reading within 6 dB of the floor shows as ‘more than’ the floor’s figure: raise the level or the FFT size to read deeper. The standard’s stricter test (IEC 60268-3) puts 10 Ω in series with one leg for the second pass, as a real source’s imbalance would: add the resistor yourself to measure that. Afterwards the app withdraws the hookup, since the wiring has changed: put it back and confirm again."
+    "A reading within 6 dB of the floor shows as ‘more than’ the floor’s figure: raise the level or the FFT size to read deeper. A stricter test, usually credited to IEC 60268-3, puts 10 Ω in series with one leg for the second pass, as a real source’s imbalance would: add the resistor yourself to measure that. Afterwards the app withdraws the hookup, since the wiring has changed: put it back and confirm again."
    ]
   },
   "pop": {
@@ -1737,7 +1737,7 @@
   "imd_dim": {
    "title": "DIM: dynamic intermodulation",
    "paras": [
-    "A 3.15 kHz square wave with a 15 kHz sine riding on it, a quarter of its size. The square’s edges ask the amplifier to slew; if a stage inside it runs out of speed for that instant, the feedback loop is open and the 15 kHz tone is modulated: transient intermodulation, the distortion Otala, Leinonen and Curl proposed the test for in the 1970s. It shows as nine products between 750 Hz and 13.35 kHz, where the sine beats with the square’s harmonics; DIM is their sum against the 15 kHz tone (IEC 60268-3).",
+    "A 3.15 kHz square wave with a 15 kHz sine riding on it, a quarter of its size. The square’s edges ask the amplifier to slew; if a stage inside it runs out of speed for that instant, the feedback loop is open and the 15 kHz tone is modulated: transient intermodulation, the distortion Otala, Leinonen and Curl proposed the test for in the 1970s. It shows as nine products between 750 Hz and 13.35 kHz, where the sine beats with the square’s harmonics; DIM is their sum, as powers, against the 15 kHz tone (after IEC 60268-3).",
     "DIM 30 rolls the square off at 30 kHz first, as a source confined to the audio band would be; DIM 100 at 100 kHz, a harder test. The square needs harmonics well above the audio band to be a square at all, so the test needs a sample rate of 96 kHz or more (192 kHz for DIM 100 to mean much): set it on the Analyzer page.",
     "The level is the sine with the composite’s peak, as for the other standards. Amplifiers with ample slew rate and modest feedback read far under 0.01 %; a slow input stage inside a lot of feedback is what it catches."
    ]
@@ -1907,6 +1907,13 @@
     "Most orders have two products: the sidebands either side of the high tone (7 kHz ± 60 Hz), or the third-order pair either side of two close tones (18 and 21 kHz for 19 + 20 kHz). As voltages: the two are added as voltages, since they come from the same curvature and move together, and the orders are then added as powers. For a low tone modulating a high one this is the modulation depth that SMPTE RP 120 describes, and it is how QuantAsylum’s application has summed since its release 1.198 and how a demodulating analyzer such as Audio Precision’s reads. It is this app’s default.",
     "As powers: every product added as a power, order or no. It reads 3.01 dB lower for an order whose two products are equal, and is what this app did before, and QuantAsylum before 1.198.",
     "The result says which was used. It is an analysis choice: a run can be read again the other way. The nine products of a DIM test are always added as powers, as that test defines."
+   ]
+  },
+  "standards": {
+   "title": "Standards this app names",
+   "paras": [
+    "Where a setting or a reading names a standard (AES17, IEC 60268-3, CEA-2006, ITU-R 468, SMPTE RP 120, DIN 45403), the app follows the method as it is generally described: in the makers’ application notes, in other analyzers’ manuals, in the published summaries. The standards’ own texts have not been checked against it, most being sold rather than published.",
+    "So a figure here is “after” the standard: made the same way as far as those descriptions go, and comparable with other analyzers’ figures made that way. It is not a claim of compliance. Where the app knowingly departs (a detector read RMS where the standard wants quasi-peak, a band’s sharp edges, one burst instead of a train), the help for that setting says so, and each result carries the conditions it was read under."
    ]
   }
  },

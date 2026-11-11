@@ -25,7 +25,7 @@ What it measures:
 - **Crosstalk** against frequency (stepped or swept), **output impedance** and damping factor (two loads),
   **common-mode rejection**, **square and triangle waves** (rise time, overshoot, ringing, tilt), **intermodulation**
   (SMPTE, DIN, CCIF, DIM, tones of your own, multitone; against level or frequency), **maximum output** (the level
-  for a given distortion, at one frequency, across the band, or with CEA-2006 bursts), **readings over time**,
+  for a given distortion, at one frequency, across the band, or with bursts after CEA-2006), **readings over time**,
   **switching transients**, a **signal generator** (sines, two tones, bursts, AM, FM, noise, a WAV file) and
   **impedance** through a series-resistor jig.
 - **Ticked runs**: several measurements in order against limits, into several loads if wanted, stopping to ask
@@ -36,6 +36,11 @@ graphs, saved setups per measurement, runs copied between projects, reports (PDF
 against limits, a contents page, harmonics, runs together), pictures and WAV files of any run, LTspice simulations
 beside the measurements (AC analyses over the response, a transient's harmonics beside the measured ones), suspect
 runs marked, and logs that are kept as they grow.
+
+Where the app names a standard (AES17, IEC 60268-3, CEA-2006, ITU-R 468, SMPTE RP 120, DIN 45403) it follows the
+method as it is generally described; the standards' own texts have not been checked against it. Its figures are made
+"after" the standard and compare with other analyzers' made the same way; they are not a claim of compliance. The help
+says where it knowingly departs.
 
 To do, and not done:
 

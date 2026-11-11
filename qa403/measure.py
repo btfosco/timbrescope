@@ -101,7 +101,7 @@ _468_AT = {f: float(_itu468_db(np.array([f]))[0]) for f in (1000.0, 2000.0)}
 
 def itu468_weighting(f: np.ndarray, at: float = 1000.0) -> np.ndarray:
     """ITU-R 468 as a power gain, 0 dB at `at`: 1 kHz for the standard curve, 2 kHz for CCIR-ARM (Dolby's: the same
-    curve 5.6 dB lower, read with an average detector, as these readings are)."""
+    curve 5.6 dB lower, meant for an average-responding meter; these readings are RMS, as every weighted reading here is)."""
     return 10 ** ((_itu468_db(f) - _468_AT[at]) / 10)
 
 

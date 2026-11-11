@@ -38,7 +38,7 @@
       parts.push(`<div class="gsec"><div class="ghead">Steps</div><ol class="steps-list">${G.steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></div>`);
       parts.push(`<div class="gsec"><div class="ghead">Reading it</div>${G.reading.map((s) => `<p>${esc(s)}</p>`).join('')}</div>`);
     }
-    parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['hb_safety', 'Safety with valve gear'], ['hb_amp', 'Testing a valve power amplifier'], ['hb_line', 'Testing a line stage'], ['hb_trouble', 'Troubleshooting from the readings']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);
+    parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['hb_safety', 'Safety with valve gear'], ['hb_amp', 'Testing a valve power amplifier'], ['hb_line', 'Testing a line stage'], ['hb_trouble', 'Troubleshooting from the readings'], ['standards', 'Standards this app names']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);
     parts.push(`<div class="hv"><span>⚠</span><span>Over ±50 V only through the HVIF jig. The outputs never play above 0.0 dBV at the device, and only after the hookup check.</span></div>`);
     return parts.join('');
   };

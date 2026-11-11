@@ -150,7 +150,7 @@
         [rv === 'Auto' ? 'Range automatic' : att ? 'Attenuator in' : 'Attenuator out', att ? 'var(--warn-weak)' : 'transparent', att ? 'var(--warn)' : 'var(--text-3)']);
     };
     const bandOpts = [{ v: '20-20k', label: '20 Hz – 20 kHz' }, { v: '22-22k', label: '22 Hz – 22 kHz' }, { v: '10-24k', label: '10 Hz – 24 kHz, all of it' }, { v: 'Custom', label: 'Custom…' }];
-    const bandHint = (meas) => ({ '20-20k': 'The audio band (AES17), the usual for specs.', '22-22k': 'IEC’s slightly wider band: reads a little more noise.', '10-24k': 'Everything the 48 kHz rate captures, rumble and the top octave included.', Custom: 'Now ' + QA.hzShort(S[meas].lo) + ' – ' + QA.hzShort(S[meas].hi) + '.' }[S[meas].band]);
+    const bandHint = (meas) => ({ '20-20k': 'The audio band, the usual for specs (AES17 figures are quoted over it).', '22-22k': 'The slightly wider band of IEC practice: reads a little more noise.', '10-24k': 'Everything the 48 kHz rate captures, rumble and the top octave included.', Custom: 'Now ' + QA.hzShort(S[meas].lo) + ' – ' + QA.hzShort(S[meas].hi) + '.' }[S[meas].band]);
     const weightHint = (meas) => ({ RIAA: 'The phono playback curve: +19 dB at 20 Hz, −20 dB at 20 kHz, 0 dB at 1 kHz.', 'RIAA inv': 'The recording curve, RIAA upside down: refers a phono stage’s output to its input.', None: 'Every frequency counts the same.', A: 'Like the ear at low levels: deep bass and the top octave count less. The usual for noise specs.', C: 'Flat from 31.5 Hz to 8 kHz: unlike A, it keeps hum in the reading.', 468: 'ITU-R 468: peaks 12 dB at 6.3 kHz, where hiss is most annoying; the broadcast and European spec. Read as RMS here (the standard’s meter is quasi-peak).', ARM: 'CCIR-ARM: the 468 curve set 0 dB at 2 kHz, read as an average: Dolby’s, for tape and preamps.' }[S[meas].weight]);
     const bandPanel = (meas) => panel('Band & weighting', 'band', [R.sel(meas, 'band', 'Band', bandOpts, 'band', bandHint(meas))]
       .concat(S[meas].band === 'Custom' ? [R.inp(meas, 'lo', 'From', 'Hz', 'band'), R.inp(meas, 'hi', 'To', 'Hz', 'band')] : [],
@@ -465,7 +465,7 @@
       const X = S.maxout, across = X.mode === 'Across frequency';
       const np = across ? QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length : 1;
       const rows = [R.seg('maxout', 'mode', 'Measure', [{ v: 'One frequency', label: 'One frequency' }, { v: 'Across frequency', label: 'Across frequency' }, { v: 'Burst', label: 'Burst' }], 'maxout_mode',
-        { 'One frequency': 'The most the device gives at one tone.', 'Across frequency': 'The most it gives at each frequency: its power bandwidth.', Burst: 'Steady, then in 20-cycle bursts (CEA-2006): dynamic headroom.' }[X.mode])]
+        { 'One frequency': 'The most the device gives at one tone.', 'Across frequency': 'The most it gives at each frequency: its power bandwidth.', Burst: 'Steady, then in 20-cycle bursts (after CEA-2006): dynamic headroom.' }[X.mode])]
         .concat(across ? [R.inp('maxout', 'start', 'From', 'Hz', 'fr_range'), R.inp('maxout', 'stop', 'To', 'Hz', 'fr_range'),
           R.sel('maxout', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' frequencies, a search at each.')]
           : [R.inp('maxout', 'freq', 'Frequency', 'Hz', 'st_freq')])

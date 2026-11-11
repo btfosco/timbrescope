@@ -307,7 +307,7 @@ hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange
 | `phase` | against the generator, the analyzer's own delay removed, degrees (null at a rate without a known delay) |
 | `thd`, `thdn`, `snr` | dB (THD and THD+N relative to the fundamental) |
 | `peakHz` | the strongest bin's frequency |
-| `snrMeasured`, `noiseOff`, `ein`, `dynamicRange`, `snrRange` | with `thd.snr` `Measured` (two extra acquisitions): the tone over the noise read with the generator off (dB), that noise (dBV, the band and weighting; on input range `snrRange`), the noise less the measured gain (equivalent input noise, dBV), and the tone over the THD+N residual read with it 60 dB lower (AES17 dynamic range, dB) |
+| `snrMeasured`, `noiseOff`, `ein`, `dynamicRange`, `snrRange` | with `thd.snr` `Measured` (two extra acquisitions): the tone over the noise read with the generator off (dB), that noise (dBV, the band and weighting; on input range `snrRange`), the noise less the measured gain (equivalent input noise, dBV), and the tone over the THD+N residual read with it 60 dB lower (dynamic range after AES17, dB) |
 | `thdEven`, `thdOdd`, `thdGroup` | the even harmonics, the odd ones, and orders `thd.hFrom`..`thd.hTo` (top level `harmonicGroup`), each summed, dB against the fundamental; null under the floor |
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N, THD and the noise alone as levels, dBV (the fundamental plus each ratio) |
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone and harmonics don't count) |
@@ -478,7 +478,7 @@ R→L) for the verdict against `limits.xtalk`.
 **Maximum output (`maxout`)**: a search for the output where `maxout.metric` (`THD+N` or `THD`) reaches
 `maxout.target` percent: the generator rises from `startLevel` in 3 dB steps until it is passed (never above `top`, nor above the project's
 ceiling, which `top` equals by default), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
-`pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a CEA-2006 burst, 20
+`pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a burst after CEA-2006, 20
 cycles at full level in every 500 and 20 dB down between, read from 16 whole cycles inside the burst). Results:
 `mode`, `metric`, `target`, `targetDb`, `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
 `grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
@@ -604,7 +604,7 @@ the band with the generator off, dB) and `noiseOff` (dBV).
 **DIM (dynamic intermodulation)**: `imd.std` `DIM30` or `DIM100` plays a 3.15 kHz square wave, rolled off by one pole at
 30 or 100 kHz and built from its odd harmonics below 0.45 × the rate, with a 15 kHz sine a quarter of its size (4:1
 peak to peak), and reads the nine products `|15 kHz − k × 3.15 kHz|`, k = 1..9 (0.75 to 13.35 kHz), summed, against the
-15 kHz sine (IEC 60268-3). It needs a sample rate of 96 kHz or more and refuses otherwise. `kind` reads `DIM`,
+15 kHz sine (after IEC 60268-3). It needs a sample rate of 96 kHz or more and refuses otherwise. `kind` reads `DIM`,
 `reference` `the 15 kHz sine`; `tone1` is the square's fundamental, `tone2` the sine; `orders` holds the products one by
 one, keyed k + 1. At one level or against level, not against frequency.
 
