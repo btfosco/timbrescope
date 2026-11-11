@@ -431,7 +431,8 @@
    "paras": [
     "Gain: how much of each frequency comes through, in dB. Phase: how far each frequency is shifted, in degrees. Group delay: how late each frequency arrives, from the slope of the phase; flat means everything arrives together. The analyzer’s AC-coupled inputs show as about 0.1 ms of extra delay at 20 Hz, 0.26 ms at 10 Hz.",
     "Phase delay: the phase turned into time, −phase ÷ (360° × frequency): how late each frequency’s own cycle arrives. Group delay is how late a burst of that frequency arrives. For a simple roll-off the two agree at low frequencies; they part where the phase bends, and an inverting device reads half a cycle of phase delay at every frequency but no group delay. A loudspeaker crossover’s alignment is usually discussed in phase delay.",
-    "Impulse, Step and Waterfall are worked out from the log sweep (not the stepped method): the device’s response in time, and how each frequency dies away."
+    "Impulse, Step and Waterfall are worked out from the log sweep (not the stepped method): the device’s response in time, and how each frequency dies away.",
+    "Bode: gain and phase on one graph, the gain against the left scale (solid) and the phase against the right (dashed), as filter and feedback texts draw a response. With Loop gain on it is the loop’s, with the margins marked on the gain."
    ]
   },
   "fr_norm": {
@@ -1326,13 +1327,15 @@
    "title": "Nyquist plot",
    "paras": [
     "The loop gain as a point in the complex plane for each frequency: its distance from the centre is its size, its angle its phase. The band is far out to the right (large and in phase), and the curve swings in towards the centre at both ends. The red cross is −1, where the loop would oscillate; the dashed circle is a loop gain of 1.",
-    "Where the curve crosses the circle are the crossovers (phase margin: the angle from there round to −1); where it crosses the real axis on the left is the gain margin (how far inside −1). Encircling −1 means oscillation. The plot is cut off at a few units, so the band itself runs off the right edge."
+    "Where the curve crosses the circle are the crossovers (phase margin: the angle from there round to −1); where it crosses the real axis on the left is the gain margin (how far inside −1). Encircling −1 means oscillation. The plot is cut off at a few units, so the band itself runs off the right edge.",
+    "With Loop gain off, the plot is the device’s own response in the complex plane: its gain as the distance from the centre, its phase as the angle, with the analyzer’s delay removed. The dashed circle is a gain of 1. A flat, non-inverting device is a dot on the right; a roll-off curls in towards the centre."
    ]
   },
   "plot_nichols": {
    "title": "Nichols plot",
    "paras": [
-    "The loop gain in dB up the side against its phase across, one point per frequency. The red crosses at ±180°, 0 dB are where the loop would oscillate: −180° for the top of the band, +180° for the bottom. The phase margin is the horizontal distance from a cross where the curve passes 0 dB; the gain margin the vertical distance under a cross where it passes ±180°."
+    "The loop gain in dB up the side against its phase across, one point per frequency. The red crosses at ±180°, 0 dB are where the loop would oscillate: −180° for the top of the band, +180° for the bottom. The phase margin is the horizontal distance from a cross where the curve passes 0 dB; the gain margin the vertical distance under a cross where it passes ±180°.",
+    "With Loop gain off, it is the device’s own gain in dB against its phase, unwrapped: a low-pass runs down and to the left, 90° for each pole."
    ]
   },
   "fr_noise": {

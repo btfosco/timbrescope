@@ -204,7 +204,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `marks` | Read at | text, up to 500 characters | `"20, 100, 1k, 10k, 20k"` |  | analysis | always |
 | `bwRef` | Corners against | "Passband median", "1 kHz" | `"Passband median"` |  | analysis | always |
 | `delay` | Analyzer delay | "Removed", "Included" | `"Removed"` |  | analysis | view in ("Phase", "Group delay") |
-| `view` | Show | "Gain", "Phase", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
+| `view` | Show | "Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols", "Coherence" | `"Gain"` |  | view | always |
 
 ### `noise`
 

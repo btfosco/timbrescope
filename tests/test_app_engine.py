@@ -643,3 +643,24 @@ def test_response_against_any_frequency_with_limit_crossings_and_marks():
     assert v["metric"] == "Deviation from 1 kHz" and v["within"]["L"]["hi"]["beyond"] and 150 < v["within"]["L"]["lo"]["hz"] < 250
     with pytest.raises(ST.SettingsError):
         ST.validate_patch(s, {"fr": {"marks": "20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140"}})
+
+
+def test_bode_nyquist_and_nichols_of_a_plain_response(qa, monkeypatch):
+    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)    # the simulated analyzer's whole-frame latency
+    s = cfg(fr={"level": -10.0})
+    raw, r = run(qa, "fr", s)
+    p = r["graph"]["plane"]["L"]
+    assert p["label"] == "L" and len(p["f"]) == len(p["gain"]) == len(p["phase"]) > 50
+    i = int(np.argmin(np.abs(np.array(p["f"]) - 1000.0)))
+    assert abs(p["gain"][i]) < 0.05 and abs(p["phase"][i]) < 1.0            # a loopback: 1 at an angle of 0
+    assert "plane" not in E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"loop": "On"}}))["graph"]
+    plots = pytest.importorskip("app.plots")
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+    for view in ("bode", "nyquist", "nichols"):
+        fig, ax = plt.subplots()
+        assert plots.draw(ax, "fr", r, s, view) == view
+        assert len(ax.lines) >= 2
+        if view == "bode":
+            assert len(fig.axes) == 2 and fig.axes[1].get_ylabel().startswith("degrees")
+        plt.close(fig)

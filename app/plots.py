@@ -18,7 +18,7 @@ THEMES = {
     # for a photocopier: everything black or grey; the right channel's lines are dashed instead of coloured
     "bw": {"bg": "#FFFFFF", "grid": "#E6E6E6", "major": "#BDBDBD", "text": "#000000", "muted": "#444444", "L": "#000000", "R": "#4D4D4D", "limit": "#000000", "fail": "#000000"},
 }
-FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
+FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
@@ -157,6 +157,25 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_xlabel("ms" + (", from the fundamental's rising zero crossing" if w.get("trigger") else ""))
         ax.set_ylabel("V" if m == "thd" else "µV")
         title += " · waveform"
+    elif m == "fr" and view == "bode":
+        # gain against the left scale, solid; phase against a second scale on the right, dashed
+        lp = bool(results.get("loop") and g.get("loop"))
+        src = g["loop"] if lp else {"L": g["rel"]} if settings["fr"]["ref"] == "Right input" and "rel" in g else {c: g[c] for c in "RL" if g.get(c)}
+        ax2 = ax.twinx()
+        for c, d in src.items():
+            if d and d["f"]:
+                ax.plot(d["f"], d["gain"], color=t[c], linewidth=1.4, label=((results["loop"].get(c) or {}).get("label", c) if lp else "IN " + c))
+                ax2.plot(d["f"], d["phase"], color=t[c], linewidth=1.0, linestyle="dashed")
+        f = next((d["f"] for d in src.values() if d and d["f"]), [10, 20000])
+        _freq_axis(ax, max(f[0], 10 if not lp else f[0]), f[-1] if lp else min(24000, results.get("fs", 48000) / 2))
+        ax.set_ylabel("dB (solid)")
+        ax2.set_ylabel("degrees (dashed)", color=t["muted"])
+        ax2.tick_params(colors=t["muted"], labelsize=8)
+        for sp in ax2.spines.values():
+            sp.set_color(t["major"])
+        if lp:
+            ax.axhline(0, color=t["fail"], linewidth=0.8, linestyle="dashed")
+        title += " · Bode" + (", loop gain" if lp else "")
     elif m == "fr" and view in ("impulse", "step", "waterfall", "harmonics", "nyquist", "nichols", "coherence") or (
             m == "fr" and view in ("gain", "phase") and results.get("loop") and g.get("loop")):
         title += _draw_fr_more(ax, t, results, g, view)
@@ -442,6 +461,9 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         ax.set_ylabel("dB against the fundamental")
         return " · harmonics from the sweep (solid THD, dashed H2, dotted H3)"
     lp, gl = results.get("loop") or {}, g.get("loop") or {}
+    plain = not gl and view in ("nyquist", "nichols") and bool(g.get("plane"))     # the response itself, not a loop's gain
+    if plain:
+        gl, lp = g["plane"], {c: {"label": d.get("label", c)} for c, d in g["plane"].items()}
     if not gl:
         return missing("Turn on Loop gain under Analysis")
     for c, d in gl.items():
@@ -457,22 +479,24 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
     if view == "nyquist":
         th = np.linspace(0, 2 * np.pi, 181)
         ax.plot(np.cos(th), np.sin(th), color=t["muted"], linewidth=0.8, linestyle="dashed")
-        ax.plot([-1], [0], marker="+", markersize=12, color=t["fail"], markeredgewidth=2)
-        ax.set_xlim(-3, 3)
-        ax.set_ylim(-2.2, 2.2)
+        if not plain:
+            ax.plot([-1], [0], marker="+", markersize=12, color=t["fail"], markeredgewidth=2)
+        big = max(2.0, 1.1 * max(10 ** (max(d["gain"]) / 20) for d in gl.values())) if plain else 2.2
+        ax.set_xlim(-big * 1.4, big * 1.4)
+        ax.set_ylim(-big, big)
         ax.set_aspect("equal", adjustable="datalim")
         ax.set_xlabel("real")
         ax.set_ylabel("imaginary")
-        tail = " · Nyquist: −1 is where the loop oscillates"
+        tail = " · Nyquist: −1 is where the loop oscillates" if not plain else " · Nyquist: the response in the complex plane"
     elif view == "nichols":
-        for x in (-180, 180):
+        for x in (() if plain else (-180, 180)):
             ax.plot([x], [0], marker="+", markersize=12, color=t["fail"], markeredgewidth=2)
         ax.axhline(0, color=t["muted"], linewidth=0.8, linestyle="dashed")
         lo = min(min(d["gain"]) for d in gl.values())
         ax.set_ylim(max(lo, -40) - 3, max(max(d["gain"]) for d in gl.values()) + 5)
         ax.set_xlabel("degrees")
         ax.set_ylabel("dB")
-        tail = " · Nichols: ±180°, 0 dB is where the loop oscillates"
+        tail = " · Nichols: ±180°, 0 dB is where the loop oscillates" if not plain else " · Nichols: gain against phase"
     else:
         f = next(iter(gl.values()))["f"]
         _freq_axis(ax, f[0], f[-1])
@@ -488,7 +512,8 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
     for c, v in lp.items():
         hf, lf = v.get("hf") or {}, v.get("lf") or {}
         pm = lambda s: f"{s['pm']:.0f}°" if s.get("pm") is not None else "beyond the sweep"  # noqa: E731
-        marg.append(f"{v.get('label', c)}: PM {pm(hf)} above, {pm(lf)} below")
+        if not plain:
+            marg.append(f"{v.get('label', c)}: PM {pm(hf)} above, {pm(lf)} below")
     return tail + (" · " + "; ".join(marg) if marg else "")
 
 

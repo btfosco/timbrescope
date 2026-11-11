@@ -1496,8 +1496,14 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                         "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in _group_delay(rel["f"], rel["phase"])],
                         "pd": [round(v, 3) for v in _phase_delay(rel["f"], rel["phase"])]}
     loop = None
+    src = {"L": ("L over R", rel)} if g["ref"] == "Right input" and rel is not None else {c: (c, per[c]) for c in "LR" if c in played}
+    if g.get("loop") != "On":
+        # the response itself for the complex plane (Nyquist) and gain against phase (Nichols): against the generator,
+        # the phase unwrapped
+        graph["plane"] = {c: {"label": label, "f": [round(float(v), 3) for v in p["f"]], "gain": [round(float(v), 4) for v in p["gain"]],
+                              "phase": [round(float(v), 3) for v in np.degrees(np.unwrap(np.radians(np.asarray(p["phase"], dtype=float))))]}
+                          for c, (label, p) in src.items() if len(p["f"])}
     if g.get("loop") == "On":
-        src = {"L": ("L over R", rel)} if g["ref"] == "Right input" and rel is not None else {c: (c, per[c]) for c in "LR" if c in played}
         loop, graph["loop"] = {}, {}
         for c, (label, p) in src.items():
             lm = loop_margins(p["f"], p["gain"], p["phase"])

@@ -230,8 +230,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "bwRef": E("analysis", "Passband median", "Corners against", ("Passband median", "1 kHz"), "fr_corners"),
         "delay": E("analysis", "Removed", "Analyzer delay", ("Removed", "Included"), "fr_delay",
                    relevant=cond('view in ("Phase", "Group delay")', lambda g: g["view"] in ("Phase", "Group delay"))),
-        "view": E("view", "Gain", "Show", ("Gain", "Phase", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist", "Nichols",
-                                           "Coherence"),
+        "view": E("view", "Gain", "Show", ("Gain", "Phase", "Bode", "Group delay", "Phase delay", "Impulse", "Step", "Waterfall", "Harmonics", "Nyquist",
+                                           "Nichols", "Coherence"),
                   "fr_view"),
     },
     "noise": {

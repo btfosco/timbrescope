@@ -487,7 +487,8 @@
   }
 
   function loopPlaneModel(res, S) {
-    const G = res.graph.loop || {}, keys = Object.keys(G).filter((c) => loopVis(res, c));
+    const isLoop = S.loop === 'On' && !!res.graph.loop;          // else the device's own response, not a loop's gain
+    const G = (isLoop ? res.graph.loop : res.graph.plane) || {}, keys = Object.keys(G).filter((c) => (isLoop ? loopVis(res, c) : G[c].label !== c || chOn(c)));
     if (!keys.length) return null;
     const nyq = S.view === 'Nyquist';
     const pts = {};
@@ -505,7 +506,7 @@
       // band itself, far out to the right, runs off the edge
       let big = 0;
       keys.forEach((c) => pts[c].forEach((p) => { big = Math.max(big, Math.hypot(p[0], p[1])); }));
-      const Rr = Math.min(2, Math.max(1.5, big * 1.05));
+      const Rr = isLoop ? Math.min(2, Math.max(1.5, big * 1.05)) : Math.max(1.2, big * 1.1);
       const cv = document.getElementById('plot');
       const pw = Math.max(80, (cv && cv.clientWidth ? cv.clientWidth : 900) - PAD.l - PAD.r), ph = Math.max(80, (cv && cv.clientHeight ? cv.clientHeight : 420) - PAD.t - PAD.b);
       const W = Rr * pw / ph;
@@ -514,27 +515,29 @@
       const circle = [];
       for (let k = 0; k <= 180; k++) circle.push([Math.cos(k * Math.PI / 90), Math.sin(k * Math.PI / 90)]);
       M.series.push({ type: 'line', pts: circle, color: '--text-3', width: 1, dash: [4, 4] });
-      M.series.push({ type: 'line', pts: [[-1.12, 0], [-0.88, 0]], color: '--danger', width: 2 }, { type: 'line', pts: [[-1, -0.12], [-1, 0.12]], color: '--danger', width: 2 });
+      if (isLoop) M.series.push({ type: 'line', pts: [[-1.12, 0], [-0.88, 0]], color: '--danger', width: 2 }, { type: 'line', pts: [[-1, -0.12], [-1, 0.12]], color: '--danger', width: 2 });
     } else {
       let plo = -200, phi = 200, glo = Infinity, ghi = -Infinity;
       keys.forEach((c) => pts[c].forEach((p) => { plo = Math.min(plo, p[0]); phi = Math.max(phi, p[0]); glo = Math.min(glo, p[1]); ghi = Math.max(ghi, p[1]); }));
       plo = Math.max(plo, -540); phi = Math.min(phi, 540);
       const st = phi - plo > 540 ? 90 : 45;
       x = linAxis(Math.floor(plo / st) * st - st / 2, Math.ceil(phi / st) * st + st / 2, st, degFmt);   // no tick at the edges
+      if (!isLoop) { const ps = []; keys.forEach((c) => pts[c].forEach((p) => ps.push(p[0]))); x = fitAxis(ps, 30, { fmt: degFmt, n: 8 }); }
       y = fitAxis([Math.max(glo, -40), ghi, 0], 20, { fmt: sgFmt });
       M.series.push({ type: 'line', pts: [[x.lo, 0], [x.hi, 0]], color: '--text-3', width: 1, dash: [4, 4] });
-      [-180, 180].forEach((v) => {
+      if (isLoop) [-180, 180].forEach((v) => {
         M.series.push({ type: 'line', pts: [[v - 12, 0], [v + 12, 0]], color: '--danger', width: 2 }, { type: 'line', pts: [[v, -2], [v, 2]], color: '--danger', width: 2 });
       });
     }
     M.x = x; M.y = y;
     M.xUnit = nyq ? 'real' : 'degrees'; M.yUnit = nyq ? 'imaginary' : 'dB';
     keys.slice().reverse().forEach((c) => M.series.push({ type: 'line', pts: pts[c], color: chColor(c), width: 1.8 }));
-    loopMarkers(res, M, S.view);
+    if (isLoop) loopMarkers(res, M, S.view);
     M.title = nyq ? 'Nyquist' : 'Nichols';
-    M.hint = nyq ? 'the loop gain in the complex plane · it oscillates if it encircles −1 (the red cross) · dashed: |T| = 1'
-      : 'loop gain in dB against its phase · it oscillates through the red crosses, ±180° at 0 dB';
-    M.chip = loopChip(res);
+    M.hint = !isLoop ? (nyq ? 'the response in the complex plane: gain as the distance from the centre, phase as the angle · dashed: a gain of 1' : 'gain in dB against phase, unwrapped, the analyzer’s delay removed')
+      : nyq ? 'the loop gain in the complex plane · it oscillates if it encircles −1 (the red cross) · dashed: |T| = 1'
+        : 'loop gain in dB against its phase · it oscillates through the red crosses, ±180° at 0 dB';
+    M.chip = isLoop ? loopChip(res) : 'The device’s own response, against the generator' + (keys.some((c) => G[c].label !== c) ? ' (left over right)' : '') + ' · turn on Loop gain to read it as a feedback loop’s';
     return M;
   }
 
@@ -837,6 +840,34 @@
     back(page, M) { const s = QA.zoom.stack(page, M); s.pop(); QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
     reset(page, M) { if (QA.S.ui.zoom) delete QA.S.ui.zoom[zoomKey(page, M)]; QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
   };
+  // A second y scale: `to` maps its values onto the first scale's, `from` back.
+  const secondAxis = (lo, hi, from, to, unit, fmt) => Object.assign(linAxis(lo, hi, niceStep(hi - lo, 6), fmt), { from, to, unit });
+
+  // Bode: the gain model with the phase model's traces laid over it, dashed, against a second scale on the right.
+  function bodeModel(res, S, ovs, page) {
+    const loop = S.loop === 'On' && res.graph.loop;
+    const mk = (view) => { const s2 = Object.assign({}, S, { view }); return loop ? loopBodeModel(res, s2) : frModel(res, s2, ovs, page); };
+    const M = mk('Gain'), P = mk('Phase');
+    if (!M || !P) return M;
+    const a = M.y, b = P.y, k = (a.hi - a.lo) / (b.hi - b.lo);
+    const to = (v) => a.lo + (v - b.lo) * k, from = (y) => b.lo + (y - a.lo) / k;
+    P.series.forEach((s) => {
+      if (s.type !== 'line' || s.color === '--danger' || s.color === '--text-3') return;
+      M.series.push(Object.assign({}, s, { pts: s.pts.map((p) => [p[0], ok(p[1]) ? to(p[1]) : null]), dash: [6, 4], width: Math.max(1.2, (s.width || 1) - 0.5), dots: false }));
+    });
+    M.y2 = secondAxis(b.lo, b.hi, from, to, 'degrees', degFmt);
+    const cg = M.cursor, cp = P.cursor;
+    M.cursor = (t) => {
+      const A = cg && cg(t), B = cp && cp(t);
+      if (!A) return null;
+      if (!loop && B) B.parts.slice(1).forEach((p) => A.parts.push(Object.assign({}, p, { t: p.t + ' phase' })));
+      return A;
+    };
+    M.title = loop ? 'Loop gain, Bode' : 'Bode';
+    M.hint = (loop ? 'loop gain in dB (solid, left) and its phase (dashed, right)' : 'gain in dB (solid, left) and phase in degrees (dashed, right)' + (S.norm === '1 kHz' && S.ref !== 'Right input' ? ' · gain relative to ' + QA.hzShort(res.refHz || 1000) : '')) + ' · log frequency';
+    return M;
+  }
+
   function zoomed(page, M) {
     if (!M) return M;
     const st = QA.zoom.stack(page, M), z = st[st.length - 1];
@@ -844,7 +875,10 @@
     if (!z) return M;
     const axis = (a, lo, hi) => (a.log ? logAxis(lo, hi, a.fmt) : a.pct ? pctAxis(lo, hi) : linAxis(lo, hi, niceStep(hi - lo, 7), a.fmt));
     M.x = axis(M.x, z.x0, z.x1);
-    if (z.y0 !== null && z.y0 !== undefined) M.y = axis(M.y, z.y0, z.y1);
+    if (z.y0 !== null && z.y0 !== undefined) {
+      M.y = axis(M.y, z.y0, z.y1);
+      if (M.y2) M.y2 = secondAxis(M.y2.from(z.y0), M.y2.from(z.y1), M.y2.from, M.y2.to, M.y2.unit, M.y2.fmt);
+    }
     M.limit = null;                                  // the limit handle only on the full view
     M.zoomed = true;
     return M;
@@ -871,7 +905,8 @@
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
     if (page === 'fr' && S.view === 'Coherence' && !(res.graph.L && res.graph.L.coh)) return null;
-    if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return res.graph.loop && S.loop === 'On' ? loopPlaneModel(res, S) : null;
+    if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return (S.loop === 'On' ? res.graph.loop : res.graph.plane) ? loopPlaneModel(res, S) : null;
+    if (page === 'fr' && S.view === 'Bode') return bodeModel(res, S, ovs, page);
     if (page === 'fr' && S.loop === 'On' && res.graph.loop && (S.view === 'Gain' || S.view === 'Phase')) return loopBodeModel(res, S);
     if (page === 'fr') return frModel(res, S, ovs, page);
     if (page === 'zout') return zoutModel(res, S);
@@ -912,6 +947,16 @@
       ctx.beginPath(); ctx.moveTo(PAD.l, yy); ctx.lineTo(PAD.l + pw, yy); ctx.stroke();
       ctx.fillStyle = css('--text-3'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(t.label, PAD.l - 8, yy);
     });
+    if (M.y2) {
+      // a second scale, for the dashed traces: its figures inside the right edge
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      M.y2.ticks.forEach((t) => {
+        const yy = Math.round(Y(M.y2.to(t.v))) + 0.5;
+        if (yy < PAD.t + 8 || yy > PAD.t + ph - 6) return;
+        ctx.fillStyle = css('--text-3'); ctx.fillText(t.label, PAD.l + pw - 7, yy);
+      });
+      ctx.textBaseline = 'top'; ctx.fillStyle = css('--text-3'); ctx.fillText(M.y2.unit + ' (dashed)', PAD.l + pw - 2, 2);
+    }
     ctx.strokeStyle = css('--line-strong');
     ctx.strokeRect(PAD.l + 0.5, PAD.t + 0.5, pw - 1, ph - 1);
     ctx.fillStyle = css('--text-3');
@@ -1175,7 +1220,7 @@
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform', 'Spectrogram']);
-    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics'].concat(S.loop === 'On' ? ['Nyquist', 'Nichols'] : []).concat(S.method === 'Noise' ? ['Coherence'] : []));
+    else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'imd' || page === 'xtalk') views = '';
@@ -1206,7 +1251,7 @@
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method: choose Noise under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
-    if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' needs Loop gain on, under Analysis.';
+    if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';
     return 'This view has nothing to show for the run on show. Press Run.';
   }
 
