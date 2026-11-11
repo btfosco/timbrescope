@@ -138,7 +138,7 @@
     sp.Lmn.forEach((v, i) => { if (fAt(i, sp) >= 20) mins.push(v / 10); });
     mins.sort((a, b) => a - b);
     const floor = mins.length ? mins[Math.floor(mins.length * 0.05)] : peak - 100;
-    const deep = page === 'thd' || page === 'imd';
+    const deep = QA.isThd(page) || page === 'imd';
     const step = deep ? 20 : 10;
     const top = Math.ceil((peak + off + 4) / step) * step;
     let bot = Math.floor((floor + off - 6) / step) * step;
@@ -148,12 +148,12 @@
     const M = { kind: 'spectrum', x: logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
     ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) M.series.push({ type: 'cols', g, c: 'L', maxOnly: true, color: OVC[k % 4], width: 1, off }); });
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
-    if (S.peak === 'On' && (page === 'thd' || page === 'noise')) {
+    if (S.peak === 'On' && (QA.isThd(page) || page === 'noise')) {
       // peak hold: the loudest each column reached in any one block, a thin line over the average
       ['R', 'L'].forEach((c) => { if (chOn(c) && sp[c + 'pk']) M.series.push({ type: 'line', pts: sp[c + 'pk'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 0.8, alpha: 0.55 }); });
     }
     const C = res.channels;
-    if (page === 'thd' && S.markers === 'On' && res.fundamentalHz) {
+    if (QA.isThd(page) && S.markers === 'On' && res.fundamentalHz) {
       const f0 = res.fundamentalHz;
       const fund = Math.max(ok(C.L.fundamental) ? C.L.fundamental : -999, ok(C.R.fundamental) ? C.R.fundamental : -999);
       M.markers.push({ id: 'tone', x: f0, y: fund + off, name: res.tone ? 'Tone ' + QA.hzShort(f0) : 'Fundamental', prio: 2 });
@@ -206,10 +206,10 @@
     };
     const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
     M.title = 'Spectrum';
-    M.peak = S.peak === 'On' && (page === 'thd' || page === 'noise') && !!(sp.Lpk || sp.Rpk);
+    M.peak = S.peak === 'On' && (QA.isThd(page) || page === 'noise') && !!(sp.Lpk || sp.Rpk);
     M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOhms() + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
-    M.chip = (page === 'thd' ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
+    M.chip = (QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones on odd bins: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
@@ -275,7 +275,7 @@
     if (residual && w0.rL) {
       const rr = w0.residualRms || {};
       M.chip = 'The signal less its fitted fundamental: harmonics, crossover spikes and noise · RMS ' + ['L', 'R'].map((c) => (rr[c] !== null && rr[c] !== undefined ? QA.vParts(rr[c]).join(' ') : '—')).join(' / ');
-    } else M.chip = page === 'thd' ? 'Peak ' + m(maxAbs, 3) + ' V on the larger channel (' + m(maxAbs / Math.SQRT2, 3) + ' V RMS for a sine)' + (w0.trigger ? ' · triggered on ' + QA.hzShort(res.fundamentalHz) : '') : 'The noise itself, ' + m(maxAbs * 1e6, 1) + ' µV at its largest here';
+    } else M.chip = QA.isThd(page) ? 'Peak ' + m(maxAbs, 3) + ' V on the larger channel (' + m(maxAbs / Math.SQRT2, 3) + ' V RMS for a sine)' + (w0.trigger ? ' · triggered on ' + QA.hzShort(res.fundamentalHz) : '') : 'The noise itself, ' + m(maxAbs * 1e6, 1) + ' µV at its largest here';
     return M;
   }
 
@@ -1088,10 +1088,10 @@
     const S = settings[page];
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
-    if ((page === 'thd' || page === 'noise') && S.view === 'Bands') return res.graph.bands ? bandsModel(page, res, S) : null;
-    if ((page === 'thd' || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, page === 'thd' && S.view === 'Residual');
+    if ((QA.isThd(page) || page === 'noise') && S.view === 'Bands') return res.graph.bands ? bandsModel(page, res, S) : null;
+    if ((QA.isThd(page) || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, QA.isThd(page) && S.view === 'Residual');
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
-    if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
+    if (QA.isThd(page) || page === 'noise') return spectrumModel(page, res, S, ovs);
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? csdModel(res, true) : null;
@@ -1246,7 +1246,7 @@
     const C = res.channels;
     const rowsHtml = (rows) => rows.map((r) => `<div class="r"><span class="ch ${r.c === 'L' ? 'l' : 'r'}">${r.c}</span><span class="num">${esc(r.t)}</span></div>`).join('');
     let title = '', sub = '', rows = [], note = '';
-    if (page === 'thd') {
+    if (QA.isThd(page)) {
       const lvl = (dbv) => { const t = QA.fmtLevel(dbv, S, res, 'thd'); return t[0] + ' ' + t[1]; };
       const ratio = (db) => { const t = QA.fmtRatio(db, S.thdUnit); return t[0] + (t[1] ? ' ' + t[1] : ''); };
       if (mk.id === 'tone') {
@@ -1424,7 +1424,7 @@
     });
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
-    if (page === 'thd') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual']);
+    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual']);
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Spectrogram']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);

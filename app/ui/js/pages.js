@@ -25,6 +25,7 @@
     const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above 0 dBV at the device)');
     const atLv = (lv) => (dr ? out(dr) : at(lv));
     if (meas === 'noise') return 'nothing: the outputs stay off';
+    if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for ' + QA.clock(S.gen.duration) + ', without a break, ' + where;
     if (meas === 'pop') return 'nothing: it listens for ' + S.pop.duration + ' s while you switch the device';
     if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones ' + (S.tvf.pts === 'Custom' ? 'from your list' : 'from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop)) + ' at ' + atLv(S.tvf.level) + ' ' + where;
@@ -60,6 +61,9 @@
     const vt = (x) => (x >= 1 ? x.toFixed(2) + ' V' : (x * 1000).toFixed(0) + ' mV');
     return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays');
   };
+  QA.genText = (G) => ({ Sine: 'a sine at ' + QA.hzShort(G.freq), 'Two tones': QA.hzShort(G.freq) + ' and ' + QA.hzShort(G.f2) + ', ' + G.ratio + ':1', 'White noise': 'white noise', 'Pink noise': 'pink noise',
+    Burst: 'a ' + QA.hzShort(G.freq) + ' burst, ' + G.on + ' cycles in ' + G.period, AM: QA.hzShort(G.freq) + ' with ' + G.depth + ' % AM at ' + QA.hzShort(G.modHz), FM: QA.hzShort(G.freq) + ' with ±' + G.deviation + ' Hz FM at ' + QA.hzShort(G.modHz),
+    File: (G.file ? String(G.file).split('/').pop() : 'a file') + ', looped' }[G.signal] || 'a ' + G.signal.toLowerCase() + ' wave at ' + QA.hzShort(G.freq));
   QA.needsTone = (meas) => { const S = QA.settings(); return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true; };
   QA.estimate = (meas) => {
     const S = QA.settings(), rate = QA.rate();
@@ -69,6 +73,7 @@
     if (meas === 'imp') return S.imp.len / rate + 0.6;
     if (meas === 'trend') return S.trend.duration + S.trend.fft / rate + 1.5;
     if (meas === 'pop') return S.pop.duration + 1;
+    if (meas === 'gen') return Math.max(S.gen.duration, S.gen.fft * S.gen.avg / rate) + 1.5;
     if (meas === 'cmrr') return 2 * QA.stepTime(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length, S.cmrr.fft, S.cmrr.dwell) + 3;
     if (meas === 'maxout') return (S.maxout.mode === 'Across frequency' ? Math.max(1, QA.stepPoints({ start: S.maxout.start, stop: S.maxout.stop, pts: S.maxout.pts, spacing: 'Log' }, 'tvf').length) * 9 : S.maxout.mode === 'Burst' ? 24 : 16) * (S.maxout.fft / rate + 0.15);
     if (meas === 'xtalk' && S.xtalk.method === 'Sweep') return 2 * (S.xtalk.len / rate + 0.5);
@@ -172,6 +177,7 @@
       + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('maxout', 'Maximum output', S.maxout.target + ' % ' + S.maxout.metric + ' · ' + (S.maxout.mode === 'Across frequency' ? 'across frequency' : QA.hzShort(S.maxout.freq) + (S.maxout.mode === 'Burst' ? ' · burst' : '')))
       + meas('trend', 'Readings over time', (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + QA.clock(S.trend.duration))
+      + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ' + QA.clock(S.gen.duration))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
       + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig')
       + later('later_more', 'More tests', 'LTspice import …')
@@ -200,6 +206,7 @@
     if (page === 'tvf') parts.push(res.steps.length + ' tones at ' + lvText(res.level));
     if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
     if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');
+    if (page === 'gen') parts.push('played ' + res.signal.text + ' at ' + m(res.signal.dbv, 1) + ' dBV for ' + QA.clock(res.signal.playedS));
     if (page === 'pop') parts.push('listened for ' + m(res.duration, 1) + ' s');
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
     if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
@@ -365,7 +372,7 @@
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.S.results[page];
     const res = r && r.results;
-    if (page !== 'thd' || !res || !res.channels || !res.channels.L || !res.channels.L.harmonics) return '';
+    if (!QA.isThd(page) || !res || !res.channels || !res.channels.L || !res.channels.L.harmonics) return '';
     const L = res.channels.L.harmonics, Rr = res.channels.R.harmonics;
     const rows = L.map((h, i) => ({ n: h.n, hz: h.hz, L: h, R: Rr[i] || {} }));
     if (!rows.length) return '';
@@ -397,7 +404,7 @@
     }));
     const big = (x) => Math.max(x.L ? x.L.dbv : -999, x.R ? x.R.dbv : -999);
     rows.sort((a, b) => big(b) - big(a));
-    const thd = page === 'thd' && res.fundamentalHz;
+    const thd = QA.isThd(page) && res.fundamentalHz;
     const grid = 'grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr)';
     const cell = (p) => (p ? m(p.dbv, 1) + ' dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + ' dBc' : '') + ' · +' + m(p.above, 0) : '—');
     const body = rows.slice(0, 10).map((x) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hz(x.hz))}</span><span style="color: var(--trace-l)">${esc(cell(x.L))}</span><span style="color: var(--trace-r)">${esc(cell(x.R))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
@@ -412,7 +419,7 @@
     const runs = (st.runs || []).filter((r) => all || r.meas === page).slice().reverse();
     const shown = st.current;
     const ovs = st.overlays[page] || [];
-    const canOverlay = (r) => r.meas === page && shown[page] !== r.id && !(QA.S.live && QA.S.live.measurement === page) && !((page === 'thd' || page === 'noise') && st.settings[page].view !== 'Spectrum');
+    const canOverlay = (r) => r.meas === page && shown[page] !== r.id && !(QA.S.live && QA.S.live.measurement === page) && !((QA.isThd(page) || page === 'noise') && st.settings[page].view !== 'Spectrum');
     const cards = runs.map((r) => {
       const on = shown[r.meas] === r.id;
       const ovOn = ovs.indexOf(r.id) >= 0;

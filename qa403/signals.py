@@ -3,6 +3,7 @@ and faded in and out inside the lead-in and tail, so the outputs start and end a
 on the output when streaming stops."""
 from __future__ import annotations
 
+import math
 from typing import Optional, Tuple
 
 import numpy as np
@@ -98,3 +99,99 @@ def log_sweep(f1: float, f2: float, dbv: float, fs: int, n: int, margin: int = 2
     block[margin:margin + length] = sweep
     full = np.concatenate([np.zeros(lead), block, np.zeros(lead)])
     return full, block
+
+
+# -- any signal, as one loop to play round and round (QA403.live(waveform=...)) ------------------------------------------------
+LOOP_KINDS = ("Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM")
+
+
+def loop_wave(kind: str, fs: int, n: int, f: float = 1000.0, f2: float = 7000.0, ratio: float = 1.0, on: int = 10,
+              period: int = 100, down_db: Optional[float] = None, mod_hz: float = 100.0, depth: float = 50.0,
+              deviation: float = 100.0, seed: int = 11) -> Tuple[np.ndarray, Optional[float]]:
+    """(one loop of the signal with its peak at 1, its fundamental in Hz or None). Tones are bin-centred for an
+    n-frame block and the loop is n frames, so it repeats exactly once a block; a burst's loop is one burst period
+    (`on` cycles at full level in every `period`, `down_db` lower between, None: silent between), a whole number of
+    frames to the cycle. Square, triangle and sawtooth are built from their harmonics below 0.45 x the rate, so they
+    don't alias. Noise is every bin from 20 Hz to 0.45 x the rate with random phases: white, or pink (3 dB an octave
+    down), the same each time round. AM: `depth` percent at `mod_hz`; FM: `deviation` Hz at `mod_hz`. Two tones: f and
+    f2, the first `ratio` times the second."""
+    t = np.arange(n) / fs
+    fc = bin_centred(f, fs, n)
+    top = 0.45 * fs
+    hz: Optional[float] = fc
+    if kind == "Sine":
+        x = np.sin(2 * np.pi * fc * t)
+    elif kind in ("Square", "Triangle", "Sawtooth"):
+        x = np.zeros(n)
+        k = 1
+        while k * fc < top:
+            if kind == "Square" and k % 2:
+                x += np.sin(2 * np.pi * k * fc * t) / k
+            elif kind == "Triangle" and k % 2:
+                x += (-1) ** ((k - 1) // 2) * np.sin(2 * np.pi * k * fc * t) / (k * k)
+            elif kind == "Sawtooth":
+                x += (-1) ** (k + 1) * np.sin(2 * np.pi * k * fc * t) / k
+            k += 1
+    elif kind == "Two tones":
+        x = ratio * np.sin(2 * np.pi * fc * t) + np.sin(2 * np.pi * bin_centred(f2, fs, n) * t)
+    elif kind in ("White noise", "Pink noise"):
+        rng = np.random.default_rng(seed)
+        ks = np.arange(max(1, int(math.ceil(20.0 * n / fs))), int(top * n / fs) + 1)
+        spec = np.zeros(n // 2 + 1, dtype=complex)
+        spec[ks] = np.exp(2j * np.pi * rng.random(len(ks))) * (1.0 if kind == "White noise" else 1 / np.sqrt(ks))
+        x = np.fft.irfft(spec, n)
+        hz = None
+    elif kind == "Burst":
+        spc = max(4, int(round(fs / f)))           # a whole number of frames to the cycle
+        hz = fs / spc
+        k = np.arange(period * spc)
+        x = np.sin(2 * np.pi * k / spc) * np.where(k < on * spc, 1.0, 0.0 if down_db is None else 10 ** (-abs(down_db) / 20))
+    elif kind == "AM":
+        fm = bin_centred(mod_hz, fs, n)
+        x = (1 + depth / 100.0 * np.sin(2 * np.pi * fm * t)) * np.sin(2 * np.pi * fc * t)
+    elif kind == "FM":
+        fm = bin_centred(mod_hz, fs, n)
+        x = np.sin(2 * np.pi * fc * t - deviation / fm * np.cos(2 * np.pi * fm * t))
+    else:
+        raise ValueError(f"signal {kind!r}: one of {', '.join(LOOP_KINDS)}")
+    peak = float(np.max(np.abs(x)))
+    return (x / peak if peak > 0 else x), hz
+
+
+def read_wav(path, max_seconds: float = 120.0) -> Tuple[np.ndarray, np.ndarray, int]:
+    """(left, right, sample rate) from a WAVE file, as fractions of full scale: PCM 16, 24 or 32 bits, or 32-bit float;
+    one channel goes to both. At most max_seconds of it."""
+    import struct
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise ValueError("not a WAVE file")
+    pos, fmt, body = 12, None, None
+    while pos + 8 <= len(data):
+        tag, size = data[pos:pos + 4], struct.unpack("<I", data[pos + 4:pos + 8])[0]
+        if tag == b"fmt ":
+            fmt = struct.unpack("<HHIIHH", data[pos + 8:pos + 24])
+            if fmt[0] == 0xFFFE and size >= 26:    # extensible: the real format is in the sub-format's first two bytes
+                fmt = (struct.unpack("<H", data[pos + 32:pos + 34])[0],) + fmt[1:]
+        elif tag == b"data":
+            body = data[pos + 8:pos + 8 + size]
+        pos += 8 + size + (size & 1)
+    if fmt is None or body is None:
+        raise ValueError("no fmt or data chunk")
+    code, chans, rate, _, _, bits = fmt
+    if chans < 1 or chans > 8:
+        raise ValueError(f"{chans} channels")
+    if code == 3 and bits == 32:
+        x = np.frombuffer(body[:len(body) // 4 * 4], dtype="<f4").astype(float)
+    elif code == 1 and bits == 16:
+        x = np.frombuffer(body[:len(body) // 2 * 2], dtype="<i2").astype(float) / 32768.0
+    elif code == 1 and bits == 32:
+        x = np.frombuffer(body[:len(body) // 4 * 4], dtype="<i4").astype(float) / 2147483648.0
+    elif code == 1 and bits == 24:
+        b = np.frombuffer(body[:len(body) // 3 * 3], dtype=np.uint8).reshape(-1, 3).astype(np.int32)
+        v = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
+        x = np.where(v >= 1 << 23, v - (1 << 24), v).astype(float) / 8388608.0
+    else:
+        raise ValueError(f"format {code}, {bits} bits: PCM 16, 24 or 32 bits or 32-bit float")
+    x = x[:len(x) // chans * chans].reshape(-1, chans)[:int(max_seconds * rate)]
+    return x[:, 0].copy(), x[:, 1 if chans > 1 else 0].copy(), int(rate)

@@ -381,6 +381,18 @@
       await until('the crosstalk graph', () => QA.graph.model() && QA.graph.model().kind === 'xtalk');
       return r.results.summary;
     });
+    await step('signal generator: a square wave for two seconds, then what came back', async () => {
+      await nav('gen');
+      await choose('select[data-set="gen.signal"]', 'Square');
+      await QA.set('gen', 'duration', 2);
+      await choose('select[data-set="gen.fft"]', 8192);
+      await until('settings', () => QA.settings().gen.signal === 'Square' && QA.settings().gen.duration === 2 && QA.settings().gen.fft === 8192);
+      const r = await runOnce('gen', 90000);
+      await until('the spectrum of what came back', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
+      const h3 = (r.results.channels.L.harmonics || []).find((h) => h.n === 3);
+      if (!h3 || h3.dbc === null || Math.abs(h3.dbc + 9.54) > 1) throw new Error('a square wave’s third harmonic should be 9.5 dB down, not ' + (h3 && h3.dbc));
+      return r.results.summary;
+    });
     await step('switching transients: the demo thumps while the app listens', async () => {
       await nav('pop');
       await QA.set('pop', 'duration', 3);

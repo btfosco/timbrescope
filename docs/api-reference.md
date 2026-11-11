@@ -23,7 +23,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
 | POST | `/api/v1/alerts/clear` | Clear the sticky warnings: {kind?: clipped/dropped} (none: both). |
 | POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
-| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/imp}. Returns the job. |
+| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp}. Returns the job. |
 | POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job. |
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
@@ -55,7 +55,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/trash` | Empty the trash: its runs are deleted for good. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` | What the window shows: {page, mode} (mode follows the ticks: sequence while any measurement is ticked). |
-| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/imp/project/analyzer/signal, mode?: bench/sequence}. |
+| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/project/analyzer/signal, mode?: bench/sequence}. |
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
 | GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |
@@ -499,3 +499,48 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `maxout` | Include Maximum output | true, false | `false` |  | view | always |
 | `trend` | Include Readings over time | true, false | `false` |  | view | always |
 | `pop` | Include Switching transients | true, false | `false` |  | view | always |
+| `gen` | Include Signal generator | true, false | `false` |  | view | always |
+
+### `gen`
+
+| Key | Label | Values | Default | Unit | Kind | Matters when |
+|---|---|---|---|---|---|---|
+| `signal` | Signal | "Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File" | `"Sine"` |  | run | always |
+| `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | signal not in ("White noise", "Pink noise", "File") |
+| `level` | Level at the device, peak as a sine | -120 … 0 | `-10.0` | dBV | run | always |
+| `f2` | Second tone | 1 … 96000 | `7000.0` | Hz | run | signal in ('Two tones',) |
+| `ratio` | First tone to second | 0.01 … 100 | `1.0` | :1 | run | signal in ('Two tones',) |
+| `on` | Cycles on | 1 … 100000 | `10.0` |  | run | signal in ('Burst',) |
+| `period` | In every | 2 … 1e+06 | `100.0` | cycles | run | signal in ('Burst',) |
+| `down` | Between bursts | "Silent", 10, 20, 40 | `"Silent"` | dB | run | signal in ('Burst',) |
+| `modHz` | Modulated at | 0.1 … 20000 | `100.0` | Hz | run | signal in ('AM', 'FM') |
+| `depth` | Depth | 0 … 100 | `50.0` | % | run | signal in ('AM',) |
+| `deviation` | Deviation | 0 … 20000 | `100.0` | Hz | run | signal in ('FM',) |
+| `file` | File | text, up to 500 characters | `""` |  | run | signal in ('File',) |
+| `phaseR` | Right against left | 0 … 360 | `0.0` | ° | run | always |
+| `polR` | Right channel | "Normal", "Inverted" | `"Normal"` |  | run | always |
+| `duration` | Play for | 1 … 3600 | `5.0` | s | run | always |
+| `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
+| `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `32768` |  | run | always |
+| `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
+| `avgType` | Averaging | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
+| `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
+| `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
+| `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
+| `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
+| `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14" | `"Hann"` |  | analysis | always |
+| `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Strongest peak"` |  | analysis | always |
+| `fundHz` | Fundamental at | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
+| `harm` | Harmonics counted | "H10", "H5", "Band" | `"H10"` |  | analysis | always |
+| `hFrom` | Harmonic group, from | 2 … 50 | `2` |  | analysis | always |
+| `hTo` | Harmonic group, to | 2 … 50 | `5` |  | analysis | always |
+| `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
+| `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
+| `dbrRef` | 0 dBr is | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
+| `dbrVal` | Reference | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
+| `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
+| `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
+| `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual" | `"Spectrum"` |  | view | always |
+| `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |

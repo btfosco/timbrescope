@@ -20,7 +20,7 @@ THEMES = {
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall", "Burst decay": "burst",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
-VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
+VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "gen": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
@@ -28,6 +28,7 @@ VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectr
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
 VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual"},
+            "gen": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual"},
             "noise": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Spectrogram": "spectrogram"},
             "fr": FR_VIEWS,
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
@@ -100,6 +101,9 @@ def _freq_axis(ax, lo, hi):
 def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, theme: str = "light",
          annotations: Optional[list] = None) -> str:
     """Draw one measurement's graph on `ax`, with the run's annotations made on this view; returns the view drawn."""
+    if m == "gen":                                 # the generator's page shows what came back as Level & distortion does
+        from . import gen as _gen
+        return draw(ax, "thd", results, _gen.as_thd(settings), view or default_view("gen", settings), theme, annotations)
     t = THEMES.get(theme, THEMES["light"])
     view = view or default_view(m, settings)
     if view not in VIEWS[m]:

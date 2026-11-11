@@ -98,7 +98,7 @@ def main() -> int:
         import json as _json
         ctl.patch_settings(_json.loads(a.before))
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
-    wanted = [p for p in a.pages.split(",") if p in ("xtalk", "maxout", "trend", "pop")]       # slower ones: only when their page is asked for
+    wanted = [p for p in a.pages.split(",") if p in ("xtalk", "maxout", "trend", "pop", "gen")]       # slower ones: only when their page is asked for
     for m in ("thd", "noise", "fr", "tvf", "tvl", "wave", "imd") + tuple(wanted) + (("zout",) if a.amp else ()):
         job = ctl.run(m)
         if m == "zout":                       # the load swap: the simulated stage's load changes, then Continue

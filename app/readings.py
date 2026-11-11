@@ -49,7 +49,10 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     d = r.get("drive")
     if d:
         rows.append(["Gain at the probe"] + [_fmt((d.get("gainDb") or {}).get(c), 3, "dB") for c in "LR"])
-    if m == "thd":
+    if m == "gen":
+        sg = r.get("signal") or {}
+        rows.append(["Played", str(sg.get("text", "")), f"{sg.get('dbv', 0):+.1f} dBV, {sg.get('playedS', 0):g} s"])
+    if m in ("thd", "gen"):
         both("Level", "level", 3, "dBV")
         if r.get("loadOhms"):
             both(f"Output power into {r['loadOhms']:g} Ω", "watts", 4, "W")

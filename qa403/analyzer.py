@@ -472,15 +472,17 @@ class QA403:
                          block_start=0 if keep_all else start)
 
     def live(self, block: int = 32768, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
-             channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None):
+             channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,
+             waveform=None, waveform_hz: Optional[float] = None):
         """Start a live acquisition for Bench mode (qa403.live): the analyzer streams without a break, the generator
         plays continuously (or not at all, tone_hz None), and consecutive `block`-frame blocks come back from
         next_block(). `hop` (frames, up to `block`) starts a block that often: overlapping blocks, sooner. Use it as a
-        context manager so it always stops. A tone needs the output armed."""
+        context manager so it always stops. A tone needs the output armed. `waveform` (left, right: volts at the device,
+        one length) plays any waveform round and round instead of a tone, under the same ceiling."""
         self._need()
         self._not_live()
         from .live import LiveSession
-        session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full, hop)
+        session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full, hop, waveform, waveform_hz)
         self._live = session
         session.start()
         return session

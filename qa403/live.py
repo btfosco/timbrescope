@@ -77,13 +77,16 @@ class _Generator:
         self.ramp_len = max(1, int(FADE_S * fs))
         self.f: Optional[float] = None
         self.phase = 0.0
+        self.loop: Optional[Tuple[np.ndarray, np.ndarray]] = None      # any waveform, played round and round (volts)
+        self.loop_info: Tuple[Optional[float], Optional[float], str] = (None, None, "")
         self.new_segment()
 
     def new_segment(self) -> None:
         self.k = 0                                     # output frames generated in this segment
         self.now = 0                                   # the frame a change made now takes effect at
         self.f, self.dbv, self.chans, self.phase = None, None, "", 0.0
-        self.amp = 0.0                                 # peak volts, steady value
+        self.loop_at = 0                               # the output frame the loop's own frame 0 fell on
+        self.amp = 0.0                                 # peak volts, steady value (a loop: its gain, 0 to 1)
         self.ramp: Optional[List] = None               # [from, to, length, done]
         self.then: Deque = collections.deque()         # what to do when the ramp ends, in order
         self.changes: List[Tuple[int, int]] = []       # output-frame spans of every change, for the settled flag
@@ -106,6 +109,7 @@ class _Generator:
             old = 0.0 if self.f is None else 2 * np.pi * self.f * self.now / self.fs + self.phase
             self.phase = float((old - 2 * np.pi * f * self.now / self.fs) % (2 * np.pi))
         self.f, self.dbv, self.chans = f, dbv, chans
+        self.loop = None                               # a tone, or silence: the loop is over
         self._note()
 
     def _ramp_to(self, a: float) -> None:
@@ -142,6 +146,20 @@ class _Generator:
         elif self.f is not None:
             self._switch(None, None, "")
 
+    def play_loop(self, left: np.ndarray, right: np.ndarray, f: Optional[float], dbv: Optional[float], chans: str) -> None:
+        """Play a waveform round and round (volts at the device, per channel, one length), faded in. f and dbv are
+        what blocks are labelled with (the waveform's fundamental, if it has one, and its level)."""
+        def go():
+            self.loop, self.loop_info, self.loop_at = (np.asarray(left, dtype=float), np.asarray(right, dtype=float)), (f, dbv, chans), self.now
+            self.f, self.dbv, self.chans, self.phase = f, dbv, chans, 0.0
+            self._note()
+            self._ramp_to(1.0)
+        if self.amp > 0 or self.ramp is not None:
+            self.quiet()
+            self.then.append(go)
+        else:
+            go()
+
     @property
     def silent(self) -> bool:
         return self.amp == 0 and self.ramp is None and not self.then
@@ -165,7 +183,11 @@ class _Generator:
             else:
                 m = n - pos
                 env = self.amp
-            if self.f is not None:                     # the channels in force for this part of the chunk
+            if self.loop is not None:                  # a looped waveform, its gain following the ramps
+                idx = (self.k + pos - self.loop_at + np.arange(m)) % len(self.loop[0])
+                left[pos:pos + m] = env * self.loop[0][idx]
+                right[pos:pos + m] = env * self.loop[1][idx]
+            elif self.f is not None:                   # the channels in force for this part of the chunk
                 k = self.k + pos + np.arange(m)
                 x = env * np.sin(2 * np.pi * self.f * k / self.fs + self.phase)
                 if "L" in self.chans:
@@ -182,7 +204,8 @@ class LiveSession:
     """See the module docstring. Made by QA403.live(), which starts it."""
 
     def __init__(self, qa, block: int, tone_hz: Optional[float], tone_dbv: Optional[float], channels: str,
-                 queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None):
+                 queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,
+                 waveform: Optional[Tuple[np.ndarray, np.ndarray]] = None, waveform_hz: Optional[float] = None):
         if block < 256:
             raise ValueError("a live block is at least 256 frames")
         self.qa = qa
@@ -206,7 +229,19 @@ class LiveSession:
         self._thread: Optional[threading.Thread] = None
         self._finished = threading.Event()
         self._index = 0
-        if tone_hz is not None:
+        self._wave = None
+        if waveform is not None:
+            # any waveform, looped (volts at the device per channel): under the ceiling like a tone, on the output
+            # range its peak needs; blocks are labelled with waveform_hz and tone_dbv, if given
+            wl, wr = np.asarray(waveform[0], dtype=float), np.asarray(waveform[1], dtype=float)
+            if len(wl) != len(wr) or len(wl) < 16:
+                raise ValueError("a looped waveform is the same length on both channels, 16 frames or more")
+            qa._check_ceiling(np.concatenate([wl, wr]))
+            peak = float(max(np.abs(wl).max(), np.abs(wr).max()))
+            self._wave = (wl, wr, waveform_hz, tone_dbv, ("L" if np.any(wl) else "") + ("R" if np.any(wr) else ""))
+            self._tone = (waveform_hz or 0.0, tone_dbv if tone_dbv is not None else 0.0, self._wave[4] or "L")   # "something plays"
+            self._out_range = qa.output_range_for(peak * qa.leg_scale)
+        elif tone_hz is not None:
             self._tone = self._checked(tone_hz, tone_dbv, channels)
             self._out_range = qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * qa.leg_scale)
         else:
@@ -352,7 +387,7 @@ class LiveSession:
                 else:
                     g.tone(*t)
             elif c[0] == "silence":
-                self._tone = None
+                self._tone, self._wave = None, None
                 g.quiet()
             elif c[0] == "range":
                 if c[1] != self.qa.input_range:
@@ -383,7 +418,9 @@ class LiveSession:
         g = self._gen
         g.new_segment()
         self._ending = False
-        if self._tone is not None and qa.armed:
+        if self._wave is not None and qa.armed:
+            g.play_loop(*self._wave)                     # a looped waveform, faded in
+        elif self._tone is not None and qa.armed:
             g.tone(*self._tone)                          # fade in from silence
         depth = stream_depth(fs)
         st = qa.transport.open_stream(depth)

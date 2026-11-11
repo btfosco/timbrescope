@@ -75,7 +75,7 @@
       const lr = (fn, unit, subFn) => ['L', 'R'].map((c) => row(c, C ? fn(c) : DASH, unit, C && subFn ? subFn(c) : ''));
       const eg = S.extGain ? ' · input-referred' : '';
       const tiles = [
-        tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : 'Listen only: the strongest line, ' + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
+        tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
         tile('THD', 'thd', lr3((c) => QA.fmtRatio(C[c].thd, S.thdUnit)), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + wtText(res.weighting) : ''),
         tile('THD+N', 'thdn', lr3((c) => QA.fmtRatio(C[c].thdn, S.thdUnit), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
@@ -223,6 +223,7 @@
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
       ];
     },
+    gen(res, S, v, all) { return T.thd(res, S, v, all); },
     pop(res, S, v) {
       const C = res ? res.channels : null;
       const two = (fn) => ['L', 'R'].map((c) => { const x = C && C[c]; const p = x ? fn(x) : [DASH, '', '']; return row(c, p[0], p[1], p[2], x && p[3]); });

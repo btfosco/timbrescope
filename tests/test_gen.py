@@ -1,0 +1,112 @@
+"""The signal generator: every signal as a loop, the live generator playing a loop, and the page playing one."""
+import math
+import struct
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import gen as G  # noqa: I100  (the engine first: it registers the measurement modules)
+from app import settings as ST
+from app.readings import readings_rows
+from qa403 import QA403
+from qa403 import signals
+from qa403.fake import FakeAnalyzer
+
+
+def bench(**kw):
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **kw), relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa
+
+
+def play(qa, **g):
+    s = ST.validate_patch(ST.defaults(), {"gen": dict({"duration": 1.0, "fft": 8192, "level": -10.0}, **g)})
+    raw = G.acquire(E.Ctx(qa, s))
+    return raw, G.analyse(raw, s), s
+
+
+def test_every_signal_is_a_loop_with_its_peak_at_one():
+    fs, n = 48000, 8192
+    for kind in signals.LOOP_KINDS:
+        x, hz = signals.loop_wave(kind, fs, n)
+        assert np.max(np.abs(x)) == pytest.approx(1.0) and len(x) >= 16, kind
+        assert (hz is None) == (kind in ("White noise", "Pink noise")), kind
+    sq, f = signals.loop_wave("Square", fs, n, f=1000.0)
+    sp = np.abs(np.fft.rfft(sq)) / (n / 2)
+    k = int(round(f * n / fs))
+    assert sp[3 * k] / sp[k] == pytest.approx(1 / 3, rel=1e-6) and sp[2 * k] < 1e-9 and sp[int(0.47 * n)] < 1e-9   # odd harmonics, none aliased
+    tri, _ = signals.loop_wave("Triangle", fs, n, f=1000.0)
+    assert np.abs(np.fft.rfft(tri))[3 * k] / np.abs(np.fft.rfft(tri))[k] == pytest.approx(1 / 9, rel=1e-6)
+    pink, _ = signals.loop_wave("Pink noise", fs, 1 << 16)
+    p = np.abs(np.fft.rfft(pink)) ** 2
+    assert 10 * math.log10(p[2000] / p[4000]) == pytest.approx(3.01, abs=0.01)                                    # 3 dB an octave
+    b, hz = signals.loop_wave("Burst", fs, n, f=1000.0, on=5, period=20, down_db=20.0)
+    assert len(b) == 20 * 48 and hz == 1000.0 and np.max(np.abs(b[5 * 48 + 2:])) == pytest.approx(0.1, rel=1e-3)
+    am, _ = signals.loop_wave("AM", fs, n, f=1000.0, mod_hz=100.0, depth=50.0)
+    a = np.abs(np.fft.rfft(am))
+    assert a[k + int(round(100 * n / fs))] / a[k] == pytest.approx(0.25, rel=0.02)                                 # sidebands at depth / 2
+    with pytest.raises(ValueError):
+        signals.loop_wave("Chirp", fs, n)
+
+
+def test_the_live_generator_plays_a_loop_without_a_break():
+    qa = bench()
+    n = 4096
+    x, hz = signals.loop_wave("Square", 48000, n, f=1000.0)
+    peak = math.sqrt(2) * 10 ** (-10 / 20)
+    with qa.live(block=n, waveform=(x * peak, -x * peak), waveform_hz=hz, tone_dbv=-10.0) as sess:
+        blocks = [b for b in (sess.next_block() for _ in range(6)) if b.settled]
+    assert len(blocks) >= 3 and all(b.tone_hz == hz and b.channels == "LR" for b in blocks)
+    a, b = blocks[-2], blocks[-1]
+    assert np.allclose(a.left, b.left, atol=3e-3)                              # the loop is a block long: every block the same
+    assert np.allclose(a.left, -a.right, atol=3e-3)                            # the right channel upside down
+    assert np.max(np.abs(a.left)) == pytest.approx(peak, rel=0.01)
+    from qa403.errors import AboveCeiling
+    with pytest.raises(AboveCeiling):
+        qa.live(block=n, waveform=(x * 3.0, x * 3.0))
+
+
+def test_the_page_plays_a_signal_and_shows_what_came_back(tmp_path):
+    qa = bench()
+    raw, r, s = play(qa, signal="Square", freq=1000.0, fund="Generator")
+    assert r["meas"] == "gen" and r["signal"]["kind"] == "Square" and r["signal"]["playedS"] >= 1.0
+    L = r["channels"]["L"]
+    h = {x["n"]: x["dbc"] for x in L["harmonics"]}
+    assert h[3] == pytest.approx(-9.54, abs=0.1) and h[5] == pytest.approx(-13.98, abs=0.1) and h[2] is None
+    assert L["peakV"] == pytest.approx(math.sqrt(2) * 10 ** (-10 / 20), rel=0.02)    # held to the peak of a sine at the level
+    assert "graph" in r and r["graph"]["bands"]["f"] and r["graph"]["waveform"]
+    assert readings_rows("gen", r)[0][0] == "Played"
+    # the right channel a quarter cycle ahead, and a sine's level is its RMS
+    raw, r, s = play(qa, signal="Sine", freq=1000.0, phaseR=90.0)
+    assert r["channels"]["L"]["level"] == pytest.approx(-10.0, abs=0.05)
+    x, y = raw.arrays["L"][-1].astype(float), raw.arrays["R"][-1].astype(float)
+    k = int(round(raw.meta["f"] * 8192 / 48000))
+    lead = np.angle(np.fft.rfft(y)[k] / np.fft.rfft(x)[k], deg=True)
+    assert lead == pytest.approx(90.0, abs=1.0)
+    # noise has no fundamental; its level reads about 10 dB under a sine's with the same peak
+    raw, r, s = play(qa, signal="Pink noise")
+    assert r["signal"]["hz"] is None and -26 < r["channels"]["L"]["level"] < -16
+    # a file, looped; the wrong rate is refused
+    path = tmp_path / "t.wav"
+    tone = (0.5 * np.sin(2 * np.pi * 440 * np.arange(4800) / 48000) * 32767).astype("<i2")
+    stereo = np.column_stack([tone, tone]).tobytes()
+    def wav(rate):
+        return (b"RIFF" + struct.pack("<I", 36 + len(stereo)) + b"WAVE" + b"fmt " + struct.pack("<IHHIIHH", 16, 1, 2, rate, rate * 4, 4, 16)
+                + b"data" + struct.pack("<I", len(stereo)) + stereo)
+    path.write_bytes(wav(48000))
+    fl, fr, rate = signals.read_wav(path)
+    assert rate == 48000 and len(fl) == 4800 and np.max(np.abs(fl)) == pytest.approx(0.5, rel=1e-3)
+    raw, r, s = play(qa, signal="File", file=str(path), fund="Strongest peak")
+    assert r["channels"]["L"]["peakHz"] == pytest.approx(440.0, abs=6) and "t.wav" in r["signal"]["text"]
+    path.write_bytes(wav(44100))
+    with pytest.raises(E.MeasureError, match="44100 Hz"):
+        play(qa, signal="File", file=str(path))
+    with pytest.raises(E.MeasureError, match="No file"):
+        play(qa, signal="File", file="")
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(ST.defaults(), {"gen": {"signal": "Burst", "on": 50, "period": 20}})
+    pytest.importorskip("matplotlib")
+    from app import plots
+    assert plots.render_png("gen", r, s, view="bands", width=500, height=260)[:4] == b"\x89PNG"

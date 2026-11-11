@@ -1729,6 +1729,15 @@
     "DIM 30 rolls the square off at 30 kHz first, as a source confined to the audio band would be; DIM 100 at 100 kHz, a harder test. The square needs harmonics well above the audio band to be a square at all, so the test needs a sample rate of 96 kHz or more (192 kHz for DIM 100 to mean much): set it on the Analyzer page.",
     "The level is the sine with the composite’s peak, as for the other standards. Amplifiers with ample slew rate and modest feedback read far under 0.01 %; a slow input stage inside a lot of feedback is what it catches."
    ]
+  },
+  "sig_gen": {
+   "title": "Signal generator",
+   "paras": [
+    "Plays any signal for as long as you ask, without a break, and shows what comes back while it does: for driving a device you want to listen to or probe, and for looking at how it treats signals other than a sine. Press Run to play; Stop ends it early and keeps the last blocks. When the time is up the graph and tiles show the spectrum, waveform and levels of what returned, as Level & distortion shows a signal it listens to.",
+    "The signals: a sine, square, triangle or sawtooth (built from their harmonics below 0.45 of the sample rate, so they don’t alias); two tones at any ratio; white or pink noise (every frequency from 20 Hz up with random phases, the same each time round, so its spectrum is steady); a tone burst (so many cycles on in every so many, silent or a fixed amount down between); a tone amplitude- or frequency-modulated by another; or a WAVE file, looped, which must be at the analyzer’s sample rate.",
+    "The level is the RMS of the sine with the same peak, whatever the signal: the ceiling at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, and a square about 3 dB higher (its band-limited edges overshoot, which costs a little more).",
+    "Right against left sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature, 180 with Inverted for a pair in anti-phase); it is rounded to whole samples, exact when a cycle is a whole number of them. It applies to signals that have a fundamental."
+   ]
   }
  },
  "guides": {

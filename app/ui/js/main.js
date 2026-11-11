@@ -167,7 +167,7 @@
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (page === 'fr') loadRefs();
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
-    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : page === 'thd' || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : '';
+    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : QA.isThd(page) || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) {
       QA.setHTML($('steps'), stepsHtml);
       const pk = QA.S.ui.stepPick, pv = pk && QA.S.stepPrev[pk.run + ':' + pk.i];
@@ -519,6 +519,10 @@
   });
   QA.on('fr-curve-clear', () => call(() => QA.api('PUT', '/api/v1/fr/curve', { points: null })));
   QA.on('weight-clear', () => call(() => QA.api('PUT', '/api/v1/weighting', { points: null })));
+  QA.on('gen-file', async () => {
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['WAVE files (*.wav;*.wave)'], start: QA.S.server.app.dataDir }));
+    if (d && d.path) QA.set('gen', 'file', d.path);
+  });
   QA.on('lt-import', async () => {
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['LTspice exports (*.txt)'], start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;

@@ -11,6 +11,7 @@ a setting that doesn't matter is never marked. The API publishes the schema (GET
 from __future__ import annotations
 
 import copy
+import dataclasses
 import math
 import re
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "imp")
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp")
 SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop")   # zout pauses for a load swap: on its own
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
@@ -38,7 +39,7 @@ DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurem
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
           "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
-          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "pop": "Switching transients"}
+          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "pop": "Switching transients", "gen": "Signal generator"}
 
 
 class SettingsError(ValueError):
@@ -481,6 +482,36 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     "sequence": {m: B("view", False, "Include " + TITLES[m], "seq") for m in SEQUENCED},
 }
 
+# The signal generator page: its own signal settings, and Level & distortion's analysis and display settings under the
+# same names (the analysis is that page's, listening).
+_GEN_SHARED = ("range", "fft", "avg", "avgType", "band", "lo", "hi", "weight", "weightUser", "win", "fund", "fundHz", "harm", "hFrom",
+               "hTo", "thdUnit", "units", "dbrRef", "dbrVal", "extGain", "markers", "peak", "view", "rta")
+GEN_SIGNALS = ("Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File")
+_gs = lambda *kinds: cond("signal in " + repr(kinds), lambda g: g["signal"] in kinds)       # noqa: E731
+SCHEMA["gen"] = {
+    "signal": E("run", "Sine", "Signal", GEN_SIGNALS, "sig_gen"),
+    "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "sig_gen", relevant=cond('signal not in ("White noise", "Pink noise", "File")',
+                                                                                         lambda g: g["signal"] not in ("White noise", "Pink noise", "File"))),
+    "level": N("run", -10.0, "Level at the device, peak as a sine", -120.0, CEILING_DBV, "dBV", "sig_gen"),
+    "f2": N("run", 7000.0, "Second tone", 1.0, 96000.0, "Hz", "sig_gen", relevant=_gs("Two tones")),
+    "ratio": N("run", 1.0, "First tone to second", 0.01, 100.0, ":1", "sig_gen", relevant=_gs("Two tones")),
+    "on": N("run", 10.0, "Cycles on", 1.0, 100000.0, "", "sig_gen", relevant=_gs("Burst")),
+    "period": N("run", 100.0, "In every", 2.0, 1000000.0, "cycles", "sig_gen", relevant=_gs("Burst")),
+    "down": E("run", "Silent", "Between bursts", ("Silent", 10, 20, 40), "sig_gen", "dB", relevant=_gs("Burst")),
+    "modHz": N("run", 100.0, "Modulated at", 0.1, 20000.0, "Hz", "sig_gen", relevant=_gs("AM", "FM")),
+    "depth": N("run", 50.0, "Depth", 0.0, 100.0, "%", "sig_gen", relevant=_gs("AM")),
+    "deviation": N("run", 100.0, "Deviation", 0.0, 20000.0, "Hz", "sig_gen", relevant=_gs("FM")),
+    "file": T("", "File", "sig_gen", "run", _gs("File")),
+    "phaseR": N("run", 0.0, "Right against left", 0.0, 360.0, "°", "sig_gen"),
+    "polR": E("run", "Normal", "Right channel", ("Normal", "Inverted"), "sig_gen"),
+    "duration": N("run", 5.0, "Play for", 1.0, 3600.0, "s", "sig_gen"),
+    **{k: SCHEMA["thd"][k] for k in _GEN_SHARED},
+}
+SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=32768)
+SCHEMA["gen"]["range"] = dataclasses.replace(SCHEMA["thd"]["range"], default="Auto")
+SCHEMA["gen"]["fund"] = dataclasses.replace(SCHEMA["thd"]["fund"], default="Strongest peak")
+SCHEMA["sequence"]["gen"] = B("view", False, "Include " + TITLES["gen"], "seq")
+
 # What a measurement's run depends on besides its own group.
 SHARED_RUN_KEYS = {
     "thd": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
@@ -497,6 +528,7 @@ SHARED_RUN_KEYS = {
     "trend": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
     "cmrr": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
     "pop": [("path", "mode"), ("path", "in"), ("analyzer", "rate"), ("session", "load")],
+    "gen": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
 }
 
 
@@ -584,6 +616,11 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
             raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
         raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
+    gn = s["gen"]
+    if gn["signal"] not in ("White noise", "Pink noise", "File") and gn["freq"] >= nyq * 0.9:
+        raise SettingsError("gen", "freq", f"below {nyq * 0.9:g} Hz at this sample rate")
+    if gn["signal"] == "Burst" and not gn["on"] < gn["period"]:
+        raise SettingsError("gen", "period", "more cycles in the period than the burst is on for")
     if s["trend"]["signal"] == "Tone" and s["trend"]["freq"] >= nyq * 0.95:
         raise SettingsError("trend", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
     mo = s["maxout"]

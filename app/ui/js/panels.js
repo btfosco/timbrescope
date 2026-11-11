@@ -367,6 +367,34 @@
           R.seg('imp', 'rin', 'The analyzer’s input across the part', [{ v: 100000, label: '100 kΩ' }, { v: 200000, label: '200 kΩ' }], 'zout_rin', 'IN R+ to ground: 100 kΩ, taken off the reading.')]),
       ];
     },
+    gen(c) {
+      const G = S.gen, k = G.signal, tonal = ['White noise', 'Pink noise', 'File'].indexOf(k) < 0, lh = c.levelHint(G.level);
+      const sig = [R.sel('gen', 'signal', 'Signal', ['Sine', 'Square', 'Triangle', 'Sawtooth', 'Two tones', 'White noise', 'Pink noise', { v: 'Burst', label: 'Tone burst' }, { v: 'AM', label: 'Amplitude modulation' }, { v: 'FM', label: 'Frequency modulation' }, { v: 'File', label: 'A WAVE file…' }], 'sig_gen',
+        { Sine: 'One pure tone.', Square: 'Built from its odd harmonics below 0.45 × the rate.', Triangle: 'Odd harmonics falling fast: nearly a sine with corners.', Sawtooth: 'Every harmonic, falling 6 dB an octave.', 'Two tones': 'Any two, at any ratio.', 'White noise': 'Equal power per hertz: every frequency at once.', 'Pink noise': 'Equal power per octave: closer to music.', Burst: 'So many cycles on in every so many.', AM: 'A tone whose level another tone moves.', FM: 'A tone whose frequency another tone moves.', File: 'Any WAVE file at the analyzer’s sample rate, looped.' }[k])]
+        .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Frequency', 'Hz', 'sig_gen')] : [],
+          k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone', 'Hz', 'sig_gen'), R.inp('gen', 'ratio', 'First tone to second', ':1', 'sig_gen')] : [],
+          k === 'Burst' ? [R.inp('gen', 'on', 'Cycles on', '', 'sig_gen'), R.inp('gen', 'period', 'In every', 'cycles', 'sig_gen', G.on < G.period ? m(G.on / G.freq * 1000, 2) + ' ms on in every ' + m(G.period / G.freq * 1000, 1) + ' ms.' : 'More than the cycles on.', G.on < G.period ? '' : 'bad', !(G.on < G.period)),
+            R.seg('gen', 'down', 'Between bursts', [{ v: 'Silent', label: 'Silent' }, { v: 10, label: '10 dB down' }, { v: 20, label: '20 dB down' }, { v: 40, label: '40 dB down' }], 'sig_gen')] : [],
+          k === 'AM' || k === 'FM' ? [R.inp('gen', 'modHz', 'Modulated at', 'Hz', 'sig_gen'), k === 'AM' ? R.inp('gen', 'depth', 'Depth', '%', 'sig_gen') : R.inp('gen', 'deviation', 'Deviation', 'Hz', 'sig_gen', 'Either side of the carrier.')] : [],
+          k === 'File' ? [R.inp('gen', 'file', 'File', '', 'sig_gen', G.file ? 'Looped; at most two minutes of it. It must be at ' + (c.rate / 1000) + ' kHz.' : 'Choose a WAVE file, or type its path.', G.file ? '' : 'warn'),
+            `<div class="row"><div style="display: flex; gap: 8px">${R.button('Choose a file…', 'gen-file', 'title="A WAVE file: PCM 16, 24 or 32 bits, or 32-bit float"')}</div></div>`] : [],
+          [R.inp('gen', 'level', 'Level at the device, peak as a sine', 'dBV', 'sig_gen', lh[0], lh[1], G.level > 0, (v) => m(v, 1)),
+            R.inp('gen', 'duration', 'Play for', 's', 'sig_gen', QA.clock(G.duration) + ', without a break. Stop ends it early.')]);
+      return [
+        panel('Signal', 'sig_gen', sig),
+        panel('Outputs', 'sig_gen', (tonal ? [R.inp('gen', 'phaseR', 'Right against left', '°', 'sig_gen', G.phaseR ? 'The right channel leads by ' + G.phaseR + '°, to the nearest sample.' : 'In step.')] : [])
+          .concat([R.seg('gen', 'polR', 'Right channel', ['Normal', 'Inverted'], 'sig_gen', G.polR === 'Inverted' ? 'Upside down against the left.' : 'The same way up as the left.')], c.outRows(G.level))),
+        c.inputPanel('gen', NaN),
+        c.bandPanel('gen'),
+        panel('Analysis', 'analysis', [R.sel('gen', 'fft', 'FFT size', c.fftOpts([4096, 8192, 16384, 32768, 65536, 131072, 262144]), 'fft', c.fftHint(G.fft)),
+          R.sel('gen', 'win', 'Window', c.winOpts, 'win', c.winHint(G.win)),
+          R.sel('gen', 'avg', 'Averages', c.avgOpts, 'avg', 'The last ' + G.avg + ' block' + (G.avg > 1 ? 's' : '') + ' played are kept and analysed.'),
+          R.sel('gen', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', G.fund === 'Generator' ? 'The signal’s own frequency, when it has one.' : G.fund === 'Typed' ? 'The frequency you type.' : 'The largest line in the band.')]
+          .concat(G.fund === 'Typed' ? [R.inp('gen', 'fundHz', 'Fundamental at', 'Hz', 'fund')] : [],
+            [R.seg('gen', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units'), R.seg('gen', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers')],
+            G.view === 'Bands' ? [R.seg('gen', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta')] : [])),
+      ];
+    },
     pop(c) {
       const X = S.pop, pk = Math.SQRT2 * Math.pow(10, X.range / 20);
       return [

@@ -482,6 +482,17 @@ noise lets that step read; the gain across the legs and on both together) and pe
 rejection; null when nothing came through), `floorWorst`, and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
 floor}`, the nearest tone). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
 
+**Signal generator (`gen`)**: plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
+(`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise`;
+`Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,
+`deviation`; `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
+peak; `phaseR` leads the right channel by that many degrees of the fundamental (to the nearest sample) and `polR`
+inverts it. The last `avg` blocks of `fft` frames that came back are kept and analysed as Level & distortion analyses a
+signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
+page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics against `fundamentalHz`), with
+`meas` `gen`, `signal {kind, text, hz, dbv, channels, playedS}` and `stopped` (`cancelled` when stopped early: the last
+blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
+
 **Switching transients (`pop`)**: nothing plays; the analyzer listens for `pop.duration` seconds on the fixed input
 range `pop.range` (no Auto: the default is +42 dBV) while the person at the bench switches the device. Results:
 `duration`, `inputRange`, `overloaded`, and per channel `found` (something stood ten times clear of the quietest

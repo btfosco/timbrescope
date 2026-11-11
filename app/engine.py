@@ -2038,6 +2038,7 @@ from . import maxout as _maxout  # noqa: E402
 from . import trend as _trend  # noqa: E402
 from . import cmrr as _cmrr  # noqa: E402
 from . import pop as _pop  # noqa: E402
+from . import gen as _gen  # noqa: E402
 ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
 ACQUIRE["imd"], ANALYSE["imd"] = _imd.acquire, _imd.analyse
 ACQUIRE["xtalk"], ANALYSE["xtalk"] = _xtalk.acquire, _xtalk.analyse
@@ -2047,6 +2048,7 @@ ACQUIRE["maxout"], ANALYSE["maxout"] = _maxout.acquire, _maxout.analyse
 ACQUIRE["trend"], ANALYSE["trend"] = _trend.acquire, _trend.analyse
 ACQUIRE["cmrr"], ANALYSE["cmrr"] = _cmrr.acquire, _cmrr.analyse
 ACQUIRE["pop"], ANALYSE["pop"] = _pop.acquire, _pop.analyse
+ACQUIRE["gen"], ANALYSE["gen"] = _gen.acquire, _gen.analyse
 
 
 def needs_tone(meas: str, settings: dict) -> bool:

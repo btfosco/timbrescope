@@ -1,0 +1,149 @@
+"""Signal generator: play any signal for as long as asked, and show what comes back.
+
+The outputs play one loop of the chosen signal round and round, without a break: a sine, square, triangle or
+sawtooth, two tones, white or pink noise, a tone burst, an amplitude- or frequency-modulated tone, or a WAVE file. The
+right channel can lead or lag the left, or be inverted. While it plays the inputs are read block by block; when the time
+is up (or Stop is pressed) the last blocks are kept and analysed as Level & distortion analyses a signal it listens to:
+spectrum, waveform, bands, level, and distortion against the signal's own fundamental where it has one.
+
+The level is the RMS of the sine with the same peak, as for the intermodulation signals: the ceiling at the device is a
+peak, so every signal is held to it alike.
+"""
+from __future__ import annotations
+
+import collections
+import math
+from pathlib import Path
+from typing import Optional, Tuple
+
+import numpy as np
+
+from qa403 import signals
+
+from . import engine as E
+from . import settings as ST
+from .settings import wiring
+
+MAX_FILE_S = 120.0
+
+
+def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray, Optional[float], str]:
+    """(left, right: one loop in volts at the device, the fundamental or None, what it is in words)."""
+    kind = g["signal"]
+    peak = math.sqrt(2) * 10 ** (float(g["level"]) / 20)
+    if kind == "File":
+        p = Path(str(g.get("file") or "")).expanduser()
+        if not str(g.get("file") or "").strip():
+            raise E.MeasureError("No file chosen: pick a WAVE file to play.")
+        try:
+            fl, fr, rate = signals.read_wav(p, MAX_FILE_S)
+        except (OSError, ValueError) as e:
+            raise E.MeasureError(f"Couldn't read {p.name}: {e}.") from None
+        if rate != fs:
+            raise E.MeasureError(f"{p.name} is at {rate} Hz and the analyzer at {fs} Hz: set the sample rate on the Analyzer page "
+                                 "to the file's, or convert the file.")
+        if len(fl) < 256:
+            raise E.MeasureError(f"{p.name} holds under 256 frames.")
+        top = float(max(np.abs(fl).max(), np.abs(fr).max()))
+        if top <= 0:
+            raise E.MeasureError(f"{p.name} is silent.")
+        left, right, hz = fl / top, fr / top, None
+        text = f"{p.name}, {len(fl) / fs:.1f} s, looped"
+    else:
+        x, hz = signals.loop_wave(kind, fs, n, f=float(g["freq"]), f2=float(g["f2"]), ratio=float(g["ratio"]), on=int(g["on"]),
+                                  period=int(g["period"]), down_db=None if g["down"] == "Silent" else float(g["down"]),
+                                  mod_hz=float(g["modHz"]), depth=float(g["depth"]), deviation=float(g["deviation"]))
+        left = x
+        # the right channel against the left: a whole number of frames of lead (exact for a tone when its period is)
+        shift = 0
+        if float(g["phaseR"]) and hz:
+            shift = int(round(float(g["phaseR"]) / 360.0 * fs / hz))
+        right = np.roll(x, -shift)
+        fz = hz or 0.0
+        text = {"Sine": f"sine, {fz:g} Hz", "Two tones": f"{fz:g} Hz and {float(g['f2']):g} Hz, {float(g['ratio']):g}:1",
+                "Burst": f"{fz:g} Hz burst, {int(g['on'])} cycles in {int(g['period'])}", "AM": f"{fz:g} Hz, AM {float(g['depth']):g} % at {float(g['modHz']):g} Hz",
+                "FM": f"{fz:g} Hz, FM ±{float(g['deviation']):g} Hz at {float(g['modHz']):g} Hz"}.get(
+                    kind, f"{kind.lower()}, {fz:g} Hz" if hz else kind.lower())
+    if g["polR"] == "Inverted":
+        right = -right
+    left = left * peak if "L" in chans else np.zeros(len(left))
+    right = right * peak if "R" in chans else np.zeros(len(right))
+    return left, right, hz, text
+
+
+def acquire(ctx: E.Ctx) -> E.Raw:
+    s, qa = ctx.settings, ctx.qa
+    g, w = s["gen"], wiring(s["path"])
+    fs, n, n_avg, chans = qa.sample_rate, int(g["fft"]), int(g["avg"]), w["channels"]
+    if n * n_avg > E.MAX_FRAMES:
+        raise E.MeasureError(f"averages x FFT size is {n * n_avg} frames; at most {E.MAX_FRAMES}")
+    left, right, hz, text = build(g, fs, n, chans)
+    dur = float(g["duration"])
+    level = float(g["level"])
+    ctx.progress(0, 1, "Setting the input range")
+    if g["range"] == "Auto":
+        # one short play on the least sensitive range to see what comes back, then the range that takes it with room
+        E._set_range(ctx, 42)
+        lead = signals.lead_frames(fs)
+        m = 8192
+        idx = (np.arange(2 * lead + m) - lead) % len(left)
+        rec = qa.record_waveform(m, left=signals.fade_ends(left[idx], fs), right=signals.fade_ends(right[idx], fs))
+        pk = max(float(np.max(np.abs(rec.left))), float(np.max(np.abs(rec.right))), 1e-6)
+        E._set_range(ctx, E.auto_range(qa, 20 * math.log10(pk / math.sqrt(2)) + 3.0))
+    else:
+        E._set_range(ctx, int(g["range"]))
+    blocks = collections.deque(maxlen=n_avg)
+    t0, over, cancelled, el = None, False, False, 0.0
+    with qa.live(block=n, queue_blocks=4, waveform=(left, right), waveform_hz=hz, tone_dbv=level) as sess:
+        while True:
+            if ctx.should_stop():
+                cancelled = True
+                break
+            blk = sess.next_block()
+            if blk is None:
+                break
+            if not blk.settled:
+                continue
+            at = blk.index * n / fs
+            if t0 is None:
+                t0 = at
+            el = at - t0 + n / fs
+            blocks.append(blk)
+            over = over or bool(blk.overloaded)
+            rms = float(np.sqrt(np.mean((blk.left - blk.left.mean()) ** 2)))
+            ctx.progress(min(int(el), int(dur)), max(1, int(dur)), f"Playing {text}: {el:.0f} of {dur:.0f} s · IN L {20 * math.log10(max(rms, 1e-12)):+.1f} dBV")
+            if el >= dur - 1e-9 and len(blocks) >= n_avg:
+                break
+    if not blocks:
+        if cancelled:
+            raise E.Cancelled("cancelled")
+        raise E.MeasureError("nothing came back: the stream ended before a block was complete")
+    arrays = {"L": np.stack([b.left.astype(np.float32) for b in blocks]), "R": np.stack([b.right.astype(np.float32) for b in blocks])}
+    return E.Raw("gen", fs, arrays, {"tone": False, "f": hz, "dbv": level, "channels": chans, "fft": n, "avg": len(blocks),
+                                     "out_wiring": w["out"], "in_wiring": w["in"], "exact": False, "drive": None,
+                                     "load_ohms": E.load_ohms(s), "input_range": qa.input_range, "output_range": blocks[-1].output_range,
+                                     "overloaded": over, "block_starts": [int(b.frame_start) for b in blocks],
+                                     "signal": g["signal"], "text": text, "played_s": round(el, 2), "cancelled": cancelled})
+
+
+def as_thd(s: dict) -> dict:
+    """The settings Level & distortion's analysis reads, taken from this page's: it shares their names."""
+    g = s["gen"]
+    thd = dict(ST.defaults()["thd"])
+    thd.update({k: g[k] for k in thd if k in g})
+    thd["wave"] = "Off: listen only"
+    return dict(s, thd=thd)
+
+
+def analyse(raw: E.Raw, s: dict) -> dict:
+    meta = raw.meta
+    r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, meta), as_thd(s))
+    r["meas"] = "gen"
+    r["signal"] = {"kind": meta["signal"], "text": meta["text"], "hz": E.num(meta.get("f"), 4), "dbv": meta["dbv"],
+                   "channels": meta["channels"], "playedS": meta.get("played_s")}
+    r["stopped"] = "cancelled" if meta.get("cancelled") else None
+    r["summary"] = f"Played {meta['text']} at {meta['dbv']:+.1f} dBV for {meta.get('played_s', 0):g} s · back " + " / ".join(
+        f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
+    if meta.get("cancelled"):
+        r.setdefault("checks", []).append({"level": "warn", "text": "Stopped early: the last blocks are kept."})
+    return r
