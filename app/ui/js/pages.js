@@ -15,7 +15,7 @@
   const chText = (w) => (w.outs.length === 2 ? 'both channels' : w.outs[0] === 'L' ? 'left channel' : 'right channel');
   const rangeText = (r) => (r === 'Auto' ? 'input automatic' : 'input ' + (r ? '+' + r : '0') + ' dBV');
   const time = (iso) => (iso ? iso.slice(11, 16) : '');
-  const day = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso.slice(0, 10) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+  const day = (iso) => QA.fmtDay(iso);
 
   // -- what a measurement will play, in words (the hookup sheet, the navigator, the title bar) ------------------------------
   QA.playText = (meas) => {
@@ -118,7 +118,7 @@
     const projChip = proj ? `<button type="button" class="chip" data-act="nav" data-page="session" title="The open project: ${esc(proj.path)}">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
       : `<span class="chip"><span class="muted">No project open</span></span>`;
     const anaChip = `<button type="button" class="chip num" data-act="nav" data-page="analyzer" title="The analyzer this window uses: open its page"><span class="dot ${conn[0]}"></span><b style="font-weight: 500">${esc(conn[1])}</b><span class="muted">${esc(conn[2])}</span></button>`;
-    const themeBtn = `<button type="button" class="tool" data-act="theme" title="${QA.S.ui.theme === 'dark' ? 'Light appearance' : 'Dark appearance'}" aria-label="Switch appearance">${QA.S.ui.theme === 'dark' ? '☀' : '☾'}</button>`;
+    const themeBtn = `<button type="button" class="tool" data-act="theme" title="${{ dark: 'Dark now: click for light', light: 'Light now: click to follow the Mac’s appearance', auto: 'Following the Mac’s appearance: click for dark' }[QA.S.ui.theme] || 'Appearance'}" aria-label="Switch appearance">${{ dark: '☀', light: '◐', auto: '☾' }[QA.S.ui.theme] || '☀'}</button>`;
     if (!proj) return brand + projChip + anaChip + '<span class="grow"></span>' + themeBtn;    // the welcome screen
     return brand + projChip + anaChip
       + `<span class="grow"></span>`
@@ -526,7 +526,7 @@
     const recent = st.recent || [];
     const folder = st.app.dataDir;
     const others = (P.projects || []).filter((p) => !recent.some((r) => r.path === p.path)).slice(0, 12);
-    const when = (s) => (s || '').replace('T', ' ').slice(0, 16);
+    const when = (s) => (s ? QA.fmtDay(s, true) + ' ' + String(s).slice(11, 16) : '');
     const row = (x, missing) => `<div class="wrow${missing ? ' missing' : ''}">${missing
       ? `<span class="grow"><b>${esc(x.name)}</b><small class="num">${esc(x.path)} · not found</small></span>`
       : `<button type="button" class="nav-item grow" data-act="project-open" data-path="${esc(x.path)}" title="${esc(x.path)}"><span class="grow"><b>${esc(x.name)}</b><small class="num">${x.opened ? 'opened ' + esc(when(x.opened)) : esc(when(x.created)) + ' · ' + x.runs + ' run' + (x.runs === 1 ? '' : 's')}${x.error ? ' · ' + esc(x.error) : ''}</small></span></button>`}`

@@ -91,6 +91,10 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .panel-head { display: flex; align-items: center; gap: 8px; }
 .panel-head b { font-weight: 600; }
+.panel-fold { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.panel-fold .fold-mark { width: 10px; font-size: 10px; color: var(--text-3); }
+.panel-fold:hover .fold-mark { color: var(--accent); }
+.panel.folded { padding-bottom: 12px; align-self: start; }
 .panel-chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); }
 .row { display: flex; flex-direction: column; gap: 4px; }
 .row-label { display: flex; align-items: center; gap: 4px; min-height: 18px; font-size: 11.5px; color: var(--text-2); }

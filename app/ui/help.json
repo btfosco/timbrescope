@@ -1792,6 +1792,14 @@
     "Press Note, then click the graph: a numbered dot goes there with the words you type. Press Note and drag instead, and the note is a box round that stretch of the graph: a passband, a cluster of sidebands, the region where a curve bends.",
     "Drag a note’s label to move it; the ✕ on it deletes it. The notes of the view on show are listed under the graph by number, so long ones can be read in full. They belong to the run and to the view they were made on, and are drawn in saved pictures and reports."
    ]
+  },
+  "appearance": {
+   "title": "Appearance",
+   "paras": [
+    "Light or dark, or Auto: the window then follows the Mac’s own appearance and changes with it. The button in the header steps through the three.",
+    "Dates in the window (the film strip, the title bar, the log) follow the Mac’s region unless you choose a form: 2026-11-11, 11 Nov 2026 or Nov 11, 2026; times are always 24-hour.",
+    "A panel’s title folds it away and brings it back, for the ones you rarely touch; the window remembers which are folded, page by page. These are choices about this window on this Mac: they aren’t part of a project."
+   ]
   }
  },
  "guides": {

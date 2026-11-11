@@ -600,10 +600,23 @@
       await until('as it was', () => !QA.S.ui.plotFill && Math.abs($('#plotBox').offsetHeight - h0) <= 2);
       return h0 + ' px, ' + (h0 + 120) + ' px, filling at ' + filled + ' px, back';
     });
-    await step('theme', async () => {
-      await click('[data-act="theme"]');
-      await click('[data-act="theme"]');
-      return QA.S.ui.theme;
+    await step('theme: light, auto, dark again; a date form; a panel folded and back', async () => {
+      const was = QA.S.ui.theme;
+      await click('.bar [data-act="theme"]');
+      await until('another appearance', () => QA.S.ui.theme !== was && $('#app').className === QA.theme());
+      await click('.bar [data-act="theme"]');
+      await click('.bar [data-act="theme"]');
+      await until('the first appearance again', () => QA.S.ui.theme === was && $('#app').className === QA.theme());
+      await nav('analyzer');
+      await click('[data-act="dates"][data-v="ISO"]');
+      if (QA.fmtDay('2026-11-11T08:00:00', true) !== '2026-11-11') throw new Error('ISO dates read ' + QA.fmtDay('2026-11-11T08:00:00', true));
+      await click('[data-act="dates"][data-v="Auto"]');
+      const n0 = $$('#panels .panel .row').length;
+      await click('#panels [data-act="panel-fold"]');
+      await until('a panel folded', () => $('#panels .panel.folded') && $$('#panels .panel .row').length < n0);
+      await click('#panels .panel.folded [data-act="panel-fold"]');
+      await until('and back', () => !$('#panels .panel.folded') && $$('#panels .panel .row').length === n0);
+      return QA.S.ui.theme + ', dates ' + QA.S.ui.dates;
     });
     await step('every view of every page with a run draws, or says what it needs', async () => {
       const done = [];

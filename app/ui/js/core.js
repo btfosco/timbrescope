@@ -64,10 +64,26 @@ window.QA = (() => {
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { theme: saved.theme || 'dark', guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, showL: true, showR: true,
+    ui: { theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
-  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ theme: QA.S.ui.theme, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
+  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
+  // The appearance in force: dark or light; Auto follows the system's.
+  const sysDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  QA.theme = () => (QA.S.ui.theme === 'auto' ? (sysDark && !sysDark.matches ? 'light' : 'dark') : QA.S.ui.theme === 'light' ? 'light' : 'dark');
+  if (sysDark && sysDark.addEventListener) sysDark.addEventListener('change', () => { if (QA.S.ui.theme === 'auto' && QA.render) { if (QA.graph) QA.graph.invalidate(); QA.render(); } });
+  // A date as the window shows it: the system's own way (Auto), or the form chosen under Appearance.
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  QA.fmtDay = (iso, year) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso).slice(0, 10);
+    const f = QA.S.ui.dates;
+    if (f === 'ISO') return String(iso).slice(0, 10);
+    if (f === 'Day first') return d.getDate() + ' ' + MONTHS[d.getMonth()] + (year ? ' ' + d.getFullYear() : '');
+    if (f === 'Month first') return MONTHS[d.getMonth()] + ' ' + d.getDate() + (year ? ', ' + d.getFullYear() : '');
+    return d.toLocaleDateString(undefined, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+  };
   // The graph's height: as dragged, or, filling, what the window leaves under the header and the graph's own head.
   QA.plotHeight = () => {
     if (!QA.S.ui.plotFill) return Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380)));

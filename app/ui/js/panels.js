@@ -98,7 +98,9 @@
       return `<button type="button" class="small-btn ${cls || ''}" data-act="${act}" ${extra || ''}>${esc(lbl)}</button>`;
     },
   };
-  const panel = (title, topic, rows, chip) => `<div class="panel"><div class="panel-head"><b>${esc(title)}</b>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
+  // A panel; its title folds it away (the window remembers, page by page).
+  const panel = (title, topic, rows, chip) => { const key = page + ':' + title, shut = !!QA.S.ui.folded[key]; return panelHtml(title, topic, shut ? [] : rows, chip, key, shut); };
+  const panelHtml = (title, topic, rows, chip, key, shut) => `<div class="panel${shut ? ' folded' : ''}"><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
 
   // -- shared pieces ------------------------------------------------------------------------------------------------------
   const vt = (dbv) => QA.volts(dbv);
@@ -610,6 +612,10 @@
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make a diagnostics bundle', 'diag-bundle')}</div></div>`,
           R.txt('Glitches', 'Live mode watches for sharp steps that don’t repeat, and raises a warning that stays up.', 'var(--text-2)', 'glitches'),
           R.txt('Recordings', 'Record, above a live graph, writes what the inputs hear to a WAV file.', 'var(--text-2)', 'recorder')]),
+        panel('Appearance', 'appearance', [
+          `<div class="row">${label('Appearance', 'appearance', null)}<div class="segs" role="group" aria-label="Appearance">${['dark', 'light', 'auto'].map((v) => `<button type="button" data-act="theme" data-v="${v}" class="${QA.S.ui.theme === v ? 'on' : ''}" aria-pressed="${QA.S.ui.theme === v}">${{ dark: 'Dark', light: 'Light', auto: 'Auto' }[v]}</button>`).join('')}</div>${hint(QA.S.ui.theme === 'auto' ? 'Follows the Mac’s own appearance.' : 'Stays ' + QA.S.ui.theme + '.')}</div>`,
+          `<div class="row">${label('Dates', 'appearance', null)}<div class="segs" role="group" aria-label="Dates" style="grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr))">${['Auto', 'ISO', 'Day first', 'Month first'].map((v) => `<button type="button" data-act="dates" data-v="${v}" class="${QA.S.ui.dates === v ? 'on' : ''}" aria-pressed="${QA.S.ui.dates === v}">${{ Auto: 'As the Mac has them', ISO: '2026-11-11', 'Day first': '11 Nov 2026', 'Month first': 'Nov 11, 2026' }[v]}</button>`).join('')}</div>${hint('Today reads ' + QA.fmtDay(new Date().toISOString(), true) + '.')}</div>`,
+          R.txt('Panels', 'Click a panel’s title to fold it away; the window remembers', 'var(--text-2)', 'appearance')]),
         panel('Front panel', 'front', [R.txt('Run light', 'On while the analyzer is measuring', 'var(--text)', 'front'), R.txt('Atten light', 'On from +24 dBV up', 'var(--text)', 'front'), R.txt('Link light', 'On while connected', 'var(--text)', 'front')]),
       ];
     },

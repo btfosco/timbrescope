@@ -1619,7 +1619,7 @@
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
       const key = JSON.stringify([page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.server.view.mode,
         QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
-        QA.S.ui.theme, QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight]);
+        QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight]);
       if (key !== lastKey) {
         lastKey = key;
         try { M = model(page); } catch (e) { M = null; QA.report('graph', e); }
@@ -1648,7 +1648,7 @@
     invalidate() { lastKey = null; },
     drawPreview(p) {
       const a = document.getElementById('prevSpec');
-      const key = JSON.stringify([p.i, p.f, p.dbv, QA.S.ui.showL, QA.S.ui.showR, QA.S.ui.theme, a.clientWidth, a.clientHeight, a.width]);
+      const key = JSON.stringify([p.i, p.f, p.dbv, QA.S.ui.showL, QA.S.ui.showR, QA.theme(), a.clientWidth, a.clientHeight, a.width]);
       if (key === lastPreview) return;               // the render loop runs on every mouse move: draw only when it changed
       lastPreview = key;
       const ms = previewModels(p);

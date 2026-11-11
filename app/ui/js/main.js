@@ -160,7 +160,7 @@
   function renderAll() {
     const st = QA.S.server;
     const app = $('app');
-    if (app.className !== QA.S.ui.theme) { app.className = QA.S.ui.theme; QA.graph.invalidate(); }
+    if (app.className !== QA.theme()) { app.className = QA.theme(); QA.graph.invalidate(); }
     if (!st) return;
     QA.S.renders = (QA.S.renders || 0) + 1;
     const page = QA.page(), isMeas = QA.isMeas(page), mode = QA.mode();
@@ -382,7 +382,9 @@
   QA.on('toggle-ch', (t) => { const k = t.dataset.ch === 'L' ? 'showL' : 'showR'; QA.S.ui[k] = !QA.S.ui[k]; QA.render(); });
   QA.on('explain', () => { QA.S.ui.explain = !QA.S.ui.explain; QA.render(); });
   QA.on('guide', () => { QA.S.ui.guide = !QA.S.ui.guide; if (!QA.S.ui.guide) { QA.S.ui.topic = null; QA.S.ui.explain = false; } QA.saveUi(); QA.render(); });
-  QA.on('theme', () => { QA.S.ui.theme = QA.S.ui.theme === 'dark' ? 'light' : 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
+  QA.on('theme', (t) => { QA.S.ui.theme = t.dataset.v || { dark: 'light', light: 'auto', auto: 'dark' }[QA.S.ui.theme] || 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
+  QA.on('dates', (t) => { QA.S.ui.dates = t.dataset.v; QA.saveUi(); QA.render(); });
+  QA.on('panel-fold', (t) => { const k = t.dataset.key; if (QA.S.ui.folded[k]) delete QA.S.ui.folded[k]; else QA.S.ui.folded[k] = 1; QA.saveUi(); QA.render(); });
   QA.on('topic-close', () => { QA.S.ui.topic = null; QA.render(); });
   QA.on('dismiss', () => { QA.S.ui.dismissed = QA.S.server.error; QA.render(); });
   // -- projects
@@ -698,7 +700,7 @@
 
   // -- start ---------------------------------------------------------------------------------------------------------------------
   async function boot() {
-    $('app').className = QA.S.ui.theme;
+    $('app').className = QA.theme();
     QA.renderers.push(renderAll);
     try {
       const [help, schema] = await Promise.all([fetch('/ui/help.json').then((r) => r.json()), QA.get('/api/v1/schema')]);
