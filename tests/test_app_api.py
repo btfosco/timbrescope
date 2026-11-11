@@ -206,11 +206,22 @@ def test_readings_overlays_selftest_and_quit(app):
     assert srv.quit_event.wait(3) and called == [True]
 
 
-def test_run_names_over_http(app):
+def test_run_names_and_saved_setups_over_http(app):
     c, ctl, srv, tmp = app
     c.connect()
     c.confirm_hookup(by="pytest")
     rid = c.run("thd", wait=True)["runIds"][0]
     assert c.set_run_name(rid, "unit 2, left")["name"] == "unit 2, left" and c.state()["runs"][-1]["name"] == "unit 2, left"
-    with pytest.raises(ClientError):
-        c.set_run_name("r9999", "x")
+    assert c.presets() == {m: [] for m in c.presets()} and "thd" in c.presets()
+    saved = c.save_preset("thd", "1 W / 8 Ω")                           # a name with a slash and a space, as people write them
+    assert saved["presets"][0]["name"] == "1 W / 8 Ω" and saved["presets"][0]["settings"]["level"] == -6.0
+    c.save_preset("thd", "Quiet", settings={"level": -20.0}, limit=-95.0)
+    assert c.settings()["thd"]["level"] == -6.0                          # saved, not applied
+    got = c.apply_preset("thd", "Quiet")
+    assert got["changed"] == 2 and c.settings()["thd"]["level"] == -20.0 and c.settings()["limits"]["thd"] == -95.0
+    assert [p["name"] for p in c.presets("thd")] == ["1 W / 8 Ω", "Quiet"] and c.state()["presets"]["thd"][1]["limit"] == -95.0
+    assert [p["name"] for p in c.delete_preset("thd", "1 W / 8 Ω")["presets"]] == ["Quiet"]
+    for call in (lambda: c.apply_preset("thd", "nope"), lambda: c.save_preset("thd", ""), lambda: c.delete_preset("thd", "nope"),
+                 lambda: c.set_run_name("r9999", "x")):
+        with pytest.raises(ClientError):
+            call()

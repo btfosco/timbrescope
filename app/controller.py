@@ -1882,6 +1882,91 @@ class Controller:
             self._bump()
             return {"id": rid, "name": text}
 
+    # -- presets: a measurement's settings under a name, kept with the app (not with a project) ------------------------
+    def presets(self, m: Optional[str] = None):
+        """Every measurement's saved setups, {measurement: [{name, made, settings, limit}]}, or one measurement's list."""
+        if m is not None and m not in ST.MEASUREMENTS:
+            raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
+        with self.lock:
+            saved = self.store.presets()
+            out = {x: [dict(p, name=n) for n, p in sorted((saved.get(x) or {}).items(), key=lambda kv: kv[0].lower())]
+                   for x in ST.MEASUREMENTS}
+            return out[m] if m is not None else out
+
+    def save_preset(self, m: str, name, settings: Optional[dict] = None, limit=None) -> dict:
+        """Keep `m`'s settings under a name (replacing one of that name): the ones in force, or the ones given (checked
+        as a change to the ones in force would be; they aren't applied)."""
+        if m not in ST.MEASUREMENTS or m not in ST.SCHEMA:
+            raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
+        name = " ".join(str(name or "").split())[:60]
+        if not name:
+            raise ApiError(400, "bad_request", "A setup needs a name.")
+        with self.lock:
+            src = self.settings
+            if settings is not None:
+                if not isinstance(settings, dict):
+                    raise ApiError(400, "bad_request", "settings is an object of this measurement's settings.")
+                patch = {m: settings}
+                if limit is not None and m in ST.SCHEMA["limits"]:
+                    patch["limits"] = {m: limit}
+                try:
+                    src = ST.validate_patch(self.settings, patch)
+                except ST.SettingsError as e:
+                    raise ApiError(400, "bad_settings", str(e))
+            saved = self.store.presets()
+            many = saved.setdefault(m, {})
+            if name not in many and len(many) >= 40:
+                raise ApiError(409, "too_many", f"{ST.TITLES[m]} has 40 setups already: delete one first.")
+            many[name] = {"made": _now(), "settings": {k: copy.deepcopy(src[m][k]) for k in ST.SCHEMA[m] if k in src[m]},
+                          "limit": src["limits"].get(m) if m in ST.SCHEMA["limits"] else None}
+            self.store.save_presets(saved)
+            self._bump()
+            return {"measurement": m, "presets": self.presets(m)}
+
+    def apply_preset(self, m: str, name: str) -> dict:
+        """Put a saved setup's settings (and its limit) in force. What no longer fits this app is listed, not applied."""
+        with self.lock:
+            p = (self.store.presets().get(m) or {}).get(str(name)) if m in ST.MEASUREMENTS else None
+            if p is None:
+                raise ApiError(404, "no_preset", f"No setup {name!r} for {ST.TITLES.get(m, m)}.")
+            self._need_project("apply a setup")
+            ignored = [f"{m}.{k}" for k in p.get("settings", {}) if k not in ST.SCHEMA[m]]
+            grp = {k: v for k, v in (p.get("settings") or {}).items() if k in ST.SCHEMA[m]}
+            try:
+                new = ST.validate_patch(self.settings, {m: grp})
+            except ST.SettingsError:                         # something in it no longer fits: each on its own
+                new = copy.deepcopy(self.settings)
+                for k, v in grp.items():
+                    try:
+                        new = ST.validate_patch(new, {m: {k: v}})
+                    except ST.SettingsError as e:
+                        ignored.append(f"{m}.{k}: {e}")
+            patch = {m: {k: new[m][k] for k in new[m] if new[m][k] != self.settings[m].get(k)}}
+            if p.get("limit") is not None and m in ST.SCHEMA["limits"] and p["limit"] != self.settings["limits"].get(m):
+                patch["limits"] = {m: p["limit"]}
+            patch = {g: kv for g, kv in patch.items() if kv}
+            if patch:
+                try:
+                    self.patch_settings(patch)
+                except ApiError as e:
+                    if "limits" not in patch or len(patch) == 1:
+                        raise
+                    ignored.append(f"limits.{m}: {e}")
+                    self.patch_settings({m: patch[m]})
+                    patch.pop("limits")
+            self._log("project", f"{ST.TITLES[m]}: the setup {str(name)!r} applied")
+            return {"measurement": m, "name": str(name), "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
+
+    def delete_preset(self, m: str, name: str) -> dict:
+        with self.lock:
+            saved = self.store.presets()
+            if m not in ST.MEASUREMENTS or str(name) not in (saved.get(m) or {}):
+                raise ApiError(404, "no_preset", f"No setup {name!r} for {ST.TITLES.get(m, m)}.")
+            del saved[m][str(name)]
+            self.store.save_presets(saved)
+            self._bump()
+            return {"measurement": m, "presets": self.presets(m)}
+
     def set_note(self, rid: str, note) -> dict:
         """A run's note: free text, 2000 characters at most; empty removes it."""
         text = str(note or "").strip()[:2000]
@@ -2183,7 +2268,7 @@ class Controller:
                     "view": self._view(), "job": self.job.public() if self.job else None,
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
-                    "templates": self.templates(),
+                    "templates": self.templates(), "presets": self.presets(),
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]

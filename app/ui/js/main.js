@@ -286,6 +286,18 @@
     const r = await call(() => QA.post('/api/v1/templates', { name }));
     if (r) QA.toast('Saved the template ' + name + ': New project, on the welcome screen, can start from it.');
   });
+  // A measurement's saved setups
+  QA.on('preset-save', async () => {
+    const el = $('pName'), name = (el ? el.value : QA.S.ui.pName || '').trim(), pg = QA.page();
+    if (!name) { QA.toast('Give the setup a name first.'); return; }
+    const r = await call(() => QA.api('PUT', '/api/v1/presets/' + pg, { name }));
+    if (r) { QA.S.ui.pName = ''; if (el) { el.value = ''; el.blur(); } QA.toast('Saved ' + QA.titles[pg] + '’s settings as ' + name + '.'); QA.render(); }
+  });
+  QA.on('preset-apply', async (t) => {
+    const r = await call(() => QA.post('/api/v1/presets/' + QA.page() + '/apply', { name: t.dataset.name }));
+    if (r) QA.toast(t.dataset.name + ': ' + r.changed + ' setting' + (r.changed === 1 ? '' : 's') + ' changed' + (r.ignored.length ? '; left out ' + r.ignored.slice(0, 3).join(', ') : '') + '.', 8000);
+  });
+  QA.on('preset-delete', (t) => call(() => QA.del('/api/v1/presets/' + QA.page() + '/' + encodeURIComponent(t.dataset.name))));
   QA.on('template-delete', (t) => call(() => QA.del('/api/v1/templates/' + encodeURIComponent(t.dataset.name))));
   QA.on('template-apply', async (t) => {
     const r = await call(() => QA.post('/api/v1/setup', { template: t.dataset.name }));

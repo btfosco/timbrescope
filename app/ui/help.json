@@ -1826,6 +1826,14 @@
     "Because the bench may have changed while it waited, the hookup needs confirming again after a run that asked."
    ]
   },
+  "presets": {
+   "title": "Saved setups for a measurement",
+   "paras": [
+    "A measurement’s settings, kept under a name: ‘1 W into 8 Ω’, ‘Full power, 80 kHz band’, ‘Production check’. Type a name and Save these settings; Apply puts them back, on this project or any other (they are kept with the app, not with a project). Saving under a name that exists replaces it.",
+    "A setup holds this page’s own settings and its limit, nothing else: the wiring, the device and the other pages stay as they are. ‘In use’ marks the one the page matches now.",
+    "To carry a whole bench from project to project (every page, the signal path, the limits), use a template or an exported setup, on the Project page."
+   ]
+  },
   "run_name": {
    "title": "A run’s name",
    "paras": [

@@ -716,6 +716,16 @@
     S = QA.settings();
     if (!S || !pages[pg]) return '';
     results = QA.S.results[pg] ? QA.S.results[pg].results : null;
-    return pages[pg](common()).join('');
+    return pages[pg](common()).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   };
+  // A measurement's saved setups: its settings under names, kept with the app
+  function presetPanel(pg) {
+    const st = QA.S.server, list = st.presets[pg] || [], ui = QA.S.ui;
+    const same = (p) => Object.keys(p.settings || {}).every((k) => JSON.stringify(p.settings[k]) === JSON.stringify(S[pg][k])) && (p.limit === null || p.limit === undefined || p.limit === S.limits[pg]);
+    const rows = list.map((p) => `<div class="preset-row"><span class="pname" title="${esc(p.name + ' · saved ' + String(p.made || '').slice(0, 16).replace('T', ' '))}">${esc(p.name)}</span>${same(p) ? '<span class="chip-in">In use</span>' : ''}<span class="grow"></span>${R.button('Apply', 'preset-apply', `data-name="${esc(p.name)}" title="Put these settings back"${same(p) ? ' disabled' : ''}`)}<button type="button" class="small-btn" data-act="preset-delete" data-name="${esc(p.name)}" title="Delete this setup" aria-label="Delete the setup ${esc(p.name)}">✕</button></div>`);
+    const typed = (ui.pName || '').trim();
+    return panel('Saved setups', 'presets', rows.concat([
+      `<div class="row"><label class="rl" for="pName">Name</label><div class="field"><input type="text" id="pName" data-ui="pName" value="${esc(ui.pName || '')}" placeholder="for example, 1 W into 8 Ω" maxlength="60" autocomplete="off" spellcheck="false"></div>${hint(list.some((p) => p.name === typed) ? 'There is one of that name: saving replaces it.' : list.length ? '' : 'This page’s settings and its limit, under a name, for this project and any other.')}</div>`,
+      `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Save these settings', 'preset-save', 'title="Keep this page’s settings under the name"')}</div></div>`]));
+  }
 })();

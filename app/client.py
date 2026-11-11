@@ -223,6 +223,26 @@ class Client:
     def set_run_name(self, run_id: str, name: str):
         return self.request("PUT", f"/api/v1/runs/{run_id}/name", {"name": name})
 
+    def presets(self, measurement: Optional[str] = None):
+        """Saved setups: every measurement's ({measurement: [...]}), or one measurement's list."""
+        if measurement:
+            return self.request("GET", f"/api/v1/presets/{measurement}")["presets"]
+        return self.request("GET", "/api/v1/presets")["presets"]
+
+    def save_preset(self, measurement: str, name: str, settings: Optional[dict] = None, limit: Optional[float] = None):
+        body = {"name": name}
+        if settings is not None:
+            body["settings"] = settings
+        if limit is not None:
+            body["limit"] = limit
+        return self.request("PUT", f"/api/v1/presets/{measurement}", body)
+
+    def apply_preset(self, measurement: str, name: str):
+        return self.request("POST", f"/api/v1/presets/{measurement}/apply", {"name": name})
+
+    def delete_preset(self, measurement: str, name: str):
+        return self.request("DELETE", f"/api/v1/presets/{measurement}/" + urllib.parse.quote(name, safe=""))
+
     def trash(self):
         return self.request("GET", "/api/v1/trash")
 

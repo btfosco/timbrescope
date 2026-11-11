@@ -701,6 +701,22 @@
       await until('the template gone', () => !(QA.S.server.templates || []).some((t) => t.name === 'Self-test design'));
       return 'saved, applied (' + QA.S.ui.toast.text + '), deleted';
     });
+    await step('a setup saved under a name, a setting changed, the setup applied, then deleted', async () => {
+      await nav('thd');
+      const f0 = QA.settings().thd.freq;
+      const box = await until('the name box', () => $('#pName'));
+      box.value = 'Self-test setup';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await click('[data-act="preset-save"]');
+      await until('the setup, in use', () => (QA.S.server.presets.thd || []).some((p) => p.name === 'Self-test setup') && $('.preset-row .chip-in') && $('[data-act="preset-apply"][data-name="Self-test setup"]').disabled);
+      await QA.set('thd', 'freq', f0 === 3000 ? 2000 : 3000);
+      await until('no longer in use', () => !$('.preset-row .chip-in') && !$('[data-act="preset-apply"][data-name="Self-test setup"]').disabled);
+      await click('[data-act="preset-apply"][data-name="Self-test setup"]');
+      await until('the frequency back', () => QA.settings().thd.freq === f0 && $('.preset-row .chip-in'));
+      await click('[data-act="preset-delete"][data-name="Self-test setup"]');
+      await until('the setup gone', () => !(QA.S.server.presets.thd || []).some((p) => p.name === 'Self-test setup') && !$('.preset-row'));
+      return 'saved, applied, deleted at ' + f0 + ' Hz';
+    });
     await step('a name for a run: on its card, in the title, and off again', async () => {
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';
       await nav(page);

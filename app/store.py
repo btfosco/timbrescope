@@ -288,7 +288,7 @@ class Store:
         self.root = Path(root) if root else DEFAULT_ROOT
         self.root.mkdir(parents=True, exist_ok=True)
         self.config_dir = Path(config_dir) if config_dir else None     # None: recent list and preferences in memory
-        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}}
+        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}, "presets": {}}
 
     # -- projects -----------------------------------------------------------------------------------------------------
     def default_location(self, name: str) -> Path:
@@ -415,6 +415,14 @@ class Store:
             raise KeyError(name)
         del t[name]
         self._write("templates", t)
+
+    # -- presets: named settings of one measurement, kept with the app ---------------------------------------------------
+    def presets(self) -> Dict[str, dict]:
+        t = self._read("presets")
+        return t if isinstance(t, dict) else {}
+
+    def save_presets(self, presets: Dict[str, dict]) -> None:
+        self._write("presets", presets)
 
     # -- a whole project as one file -------------------------------------------------------------------------------------
     def export_project(self, sess: "Session", dest: Path) -> Path:

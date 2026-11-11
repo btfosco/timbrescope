@@ -869,7 +869,7 @@ def test_a_report_with_every_view_graded_results_contents_and_the_runs_together(
     assert RP.grade("thd", {"metric": "THD+N", "limit": -80.0, "values": {"L": -81.0}})["grade"] == "marginal" and RP.grade("thd", None) is None
 
 
-def test_runs_take_names(ctl):
+def test_runs_take_names_and_measurements_keep_setups_under_names(ctl):
     confirm(ctl)
     ctl.patch_settings({"thd": {"fft": 8192}})
     rid = finish(ctl, ctl.run("thd"))["runIds"][0]
@@ -878,3 +878,28 @@ def test_runs_take_names(ctl):
     assert ctl.set_run_name(rid, "")["name"] == "" and ctl.state()["runs"][-1]["name"] == ""
     with pytest.raises(ApiError):
         ctl.set_run_name("r9999", "x")
+    # setups: this page's settings and its limit, under a name
+    ctl.patch_settings({"thd": {"freq": 3000.0, "level": -12.0}, "limits": {"thd": -90.0}})
+    out = ctl.save_preset("thd", " Quiet  3 k ")
+    assert [p["name"] for p in out["presets"]] == ["Quiet 3 k"] and out["presets"][0]["settings"]["freq"] == 3000.0 and out["presets"][0]["limit"] == -90.0
+    ctl.patch_settings({"thd": {"freq": 1000.0, "level": 0.0}, "limits": {"thd": -100.0}, "fr": {"level": -3.0}})
+    got = ctl.apply_preset("thd", "Quiet 3 k")
+    assert got["changed"] == 3 and got["ignored"] == []
+    s = ctl.get_settings()
+    assert s["thd"]["freq"] == 3000.0 and s["thd"]["level"] == -12.0 and s["limits"]["thd"] == -90.0 and s["fr"]["level"] == -3.0
+    assert ctl.apply_preset("thd", "Quiet 3 k")["changed"] == 0
+    # one saved from given settings: checked, not applied
+    ctl.save_preset("thd", "Loud", {"level": -1.0})
+    assert ctl.get_settings()["thd"]["level"] == -12.0 and {p["name"]: p["settings"]["level"] for p in ctl.presets("thd")} == {"Loud": -1.0, "Quiet 3 k": -12.0}
+    assert ctl.state()["presets"]["thd"][0]["name"] == "Loud" and ctl.presets()["fr"] == []
+    for bad in (lambda: ctl.save_preset("thd", "  "), lambda: ctl.save_preset("thd", "x", {"level": 99.0}), lambda: ctl.save_preset("nope", "x"),
+                lambda: ctl.apply_preset("thd", "nope"), lambda: ctl.delete_preset("fr", "Loud"), lambda: ctl.presets("nope")):
+        with pytest.raises(ApiError):
+            bad()
+    # a setup from an older app: a setting that no longer exists or no longer fits is left out, the rest applied
+    saved = ctl.store.presets()
+    saved["thd"]["Old"] = {"made": "2026-01-01T00:00:00", "settings": {"freq": 2000.0, "gone": 1, "level": 99.0}, "limit": None}
+    ctl.store.save_presets(saved)
+    got = ctl.apply_preset("thd", "Old")
+    assert got["changed"] == 1 and len(got["ignored"]) == 2 and ctl.get_settings()["thd"]["freq"] == 2000.0
+    assert [p["name"] for p in ctl.delete_preset("thd", "Old")["presets"]] == ["Loud", "Quiet 3 k"]

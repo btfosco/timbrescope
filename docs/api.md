@@ -680,6 +680,12 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   file to open, where to save one).
 - `PUT /api/v1/runs/{id}/name` `{name}`: a run's own name beside its number (one line, 60 characters; empty removes
   it), in its record, the runs list, overlays' labels, the report and its CSV. The number stays the run's identity.
+- Saved setups (presets): one measurement's settings and its limit under a name, kept with the app rather than a
+  project. `GET /api/v1/presets` → `{presets: {measurement: [{name, made, settings, limit}]}}` (also in the state);
+  `GET /api/v1/presets/{m}`; `PUT /api/v1/presets/{m}` `{name, settings?, limit?}` saves one (replacing one of that
+  name; without `settings`, the settings in force; given, they are checked as a patch would be and not applied; 40 per
+  measurement); `POST /api/v1/presets/{m}/apply` `{name}` → `{changed, ignored}` puts it in force (what no longer fits
+  the app is listed in `ignored`, not applied); `DELETE /api/v1/presets/{m}/{name}`.
 - `PUT /api/v1/runs/{id}/note` `{note}`: a run's note (free text, 2000 characters; empty removes it), in its record,
   the runs list, the report and its CSV.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
