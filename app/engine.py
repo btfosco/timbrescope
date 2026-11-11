@@ -166,6 +166,65 @@ def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: st
     return out
 
 
+SPUR_ABOVE_DB = 10.0               # a peak counts as a spur at least this far above the floor around it, and far enough
+SPUR_FALSE = 0.05                  # that noise alone would make one that high only once in 20 spectra (see spurs)
+SPUR_MARGIN_DB = 2.0               # on top: a Hann window's neighbouring bins and the choice of local maxima fatten the tail
+SPUR_COUNT = 10
+SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
+
+
+def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0) -> List[dict]:
+    """The largest peaks that are neither the tone nor its harmonics: hum (labelled with its multiple of the mains),
+    a power supply's whine, interference. Local maxima well over the floor around them (the mean noise per bin, from the
+    median of their 64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
+    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra:
+    13 dB for one 64k spectrum, 10 dB once a few are averaged. Noise alone measured 10.3 to 12.3 dB over 30 single
+    spectra, about 1 dB above the textbook figure, hence SPUR_MARGIN_DB."""
+    amp = sp.amp
+    n = len(amp)
+    nb = n // SPUR_BLOCK
+    floor = np.repeat(np.median(sp.pwr[: nb * SPUR_BLOCK].reshape(nb, SPUR_BLOCK), axis=1) / M._median_factor(sp.averages),
+                      SPUR_BLOCK)
+    floor = np.concatenate([floor, np.full(n - len(floor), floor[-1] if len(floor) else 0.0)])
+    floor_amp = np.sqrt(np.maximum(floor * M.enbw(sp.window), 1e-300))         # a bin's noise as a tone's amplitude
+    lobe = M._LOBE.get(sp.window, 2)
+    bin_hz = sp.bin_hz
+    top = 0.45 * sp.fs
+    k = np.arange(2, n - 2)
+    peak = (amp[k] >= amp[k - 1]) & (amp[k] >= amp[k + 1]) & (amp[k] > amp[k - 2]) & (amp[k] > amp[k + 2])
+    ks = k[peak]
+    ks = ks[(sp.f[ks] >= lo) & (sp.f[ks] <= top)]
+    with np.errstate(divide="ignore"):
+        above = 20 * np.log10(amp[ks] / floor_amp[ks])
+    m_avg = max(1, sp.averages)
+    tail = math.log(max(2, n) / SPUR_FALSE)
+    if m_avg == 1:
+        t = tail                                      # one spectrum: a bin's noise power is exponential
+    else:                                             # averaged: chi-squared with 2M degrees of freedom (Wilson-Hilferty)
+        t = (1 - 1 / (9 * m_avg) + math.sqrt(2 * tail) * math.sqrt(1 / (9 * m_avg))) ** 3
+    ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(t) + SPUR_MARGIN_DB)]
+    if f0:
+        hs = np.arange(1, int(top / f0) + 1) * f0
+        near = np.min(np.abs(sp.f[ks][:, None] - hs[None, :]), axis=1) <= (lobe + 2) * bin_hz if len(ks) else np.array([], bool)
+        ks = ks[~near] if len(ks) else ks
+    ks = sorted(ks, key=lambda i: -amp[i])[:SPUR_COUNT]
+    def level(i):                 # the power across the peak's lobe less the noise in it: free of the window's scalloping
+        a, b = max(0, i - lobe), min(n, i + lobe + 1)
+        return math.sqrt(max(float(np.sum(sp.pwr[a:b])) - (b - a) * float(floor[i]), float(amp[i]) ** 2))
+    fund = level(int(np.argmax(amp[max(0, int(round(f0 / bin_hz)) - lobe): int(round(f0 / bin_hz)) + lobe + 1]))
+                 + max(0, int(round(f0 / bin_hz)) - lobe)) if f0 else None
+    out = []
+    for i in ks:
+        i = int(i)
+        f = float(sp.f[i]) + M._peak_offset(amp, i) * bin_hz
+        m = round(f / mains) if mains else 0
+        what = f"mains × {m}" if m >= 1 and abs(f - m * mains) <= max(2 * bin_hz, 0.5) else "spur"
+        v = level(i)
+        out.append({"hz": num(f, 3), "dbv": num(M.dbv(v), 2), "dbc": num(20 * math.log10(v / fund), 2) if fund else None,
+                    "above": num(20 * math.log10(amp[i] / floor_amp[i]), 1), "what": what})
+    return out
+
+
 def dft_at(x: np.ndarray, f: float, fs: int) -> complex:
     w = M.window("hann", len(x))
     k = np.arange(len(x))
@@ -567,7 +626,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], loop_delay(raw),
                                          meta.get("phase0", 0.0))
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
-        chans[c] = {"level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
+        sp_list = spurs(sp, f0, float(s["noise"]["mains"]))
+        chans[c] = {"spurs": sp_list, "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
                     "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
@@ -707,7 +767,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         chans[c] = {"rms": num(rms, 3), "unweighted": num(_band_rms(sp, lo, hi, "none"), 3), "a": num(_band_rms(sp, lo, hi, "A"), 3),
                     "c": num(_band_rms(sp, lo, hi, "C"), 3), "itu468": num(_band_rms(sp, lo, hi, "468"), 3),
                     "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
-                    "biggestLine": big, "snr": num(float(g["snrRef"]) - rms, 3),
+                    "biggestLine": big, "snr": num(float(g["snrRef"]) - rms, 3), "spurs": spurs(sp, None, float(g["mains"])),
                     "density": noise_density(sp, float(g.get("extGain") or 0.0))}
     floors = None
     if "F6L" in raw.arrays:

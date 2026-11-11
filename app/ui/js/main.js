@@ -156,7 +156,7 @@
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
-    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : '';  // (zout has its readings in tiles)
+    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : page === 'thd' || page === 'noise' ? QA.pages.spurs(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) QA.setHTML($('steps'), stepsHtml);
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;

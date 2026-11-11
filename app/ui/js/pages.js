@@ -302,6 +302,29 @@
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${head.map(cell).join('')}</div>${body}</div>`;
   }
 
+  // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------
+  function spurs(page) {
+    const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
+    const r = live || QA.S.results[page];
+    const res = r && r.results;
+    if (!res || !res.channels || !res.channels.L || !res.channels.L.spurs) return '';
+    // one row per peak, both channels side by side when they share it (within a few bins)
+    const rows = [];
+    ['L', 'R'].forEach((c) => (res.channels[c].spurs || []).forEach((p) => {
+      let row = rows.find((x) => Math.abs(x.hz - p.hz) <= Math.max(2, p.hz * 0.002));
+      if (!row) { row = { hz: p.hz, what: p.what, L: null, R: null }; rows.push(row); }
+      row[c] = p;
+    }));
+    const big = (x) => Math.max(x.L ? x.L.dbv : -999, x.R ? x.R.dbv : -999);
+    rows.sort((a, b) => big(b) - big(a));
+    const thd = page === 'thd' && res.fundamentalHz;
+    const grid = 'grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr)';
+    const cell = (p) => (p ? m(p.dbv, 1) + ' dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + ' dBc' : '') + ' · +' + m(p.above, 0) : '—');
+    const body = rows.slice(0, 10).map((x) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hz(x.hz))}</span><span style="color: var(--trace-l)">${esc(cell(x.L))}</span><span style="color: var(--trace-r)">${esc(cell(x.R))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
+    return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}</span></div>`
+      + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}"><span>Frequency</span><span style="color: var(--trace-l)">L · dBV${thd ? ' · dBc' : ''} · over floor</span><span style="color: var(--trace-r)">R · dBV${thd ? ' · dBc' : ''} · over floor</span><span>What</span></div>${body}</div>` : '');
+  }
+
   // -- the film strip ----------------------------------------------------------------------------------------------------------
   function film(page) {
     const st = QA.S.server;
@@ -398,5 +421,5 @@
       + `</section>`;
   }
 
-  QA.pages = { bar, nav, titlebar, banners, sequence, steps, film, extra, foot, sheet, runLine, welcome };
+  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, film, extra, foot, sheet, runLine, welcome };
 })();

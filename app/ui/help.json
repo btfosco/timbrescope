@@ -1266,6 +1266,14 @@
     "Read at 100 Hz, 1 kHz and 10 kHz as the median over a third of an octave, so a hum line or a stray tone doesn’t lift it. Type the device’s gain as External gain under Display and it is referred to the device’s input as well: a phono or line stage’s equivalent input noise. A 12AX7 stage runs about 10 to 20 nV/√Hz there, a quiet resistor of 1 kΩ 4 nV/√Hz. One spectrum scatters by about ±10 %: average 8 or more for a steady figure.",
     "Spectrum per root hertz draws the spectrum in dBV/√Hz: the noise floor then reads the same whatever the FFT size, though tones move."
    ]
+  },
+  "spurs": {
+   "title": "Other peaks",
+   "paras": [
+    "The largest peaks in the spectrum that are neither the tone nor its harmonics, standing well clear of the floor around them: hum and its multiples (labelled with their multiple of the mains frequency), a switching supply’s whine, interference from a computer or a phone, an oscillation. THD and THD+N count them only if they fall in the band; here each has a name and a frequency.",
+    "Each reading gives its level in dBV, against the tone (dBc), and how far above the local floor it stands. Odd multiples of the mains (×1, ×3, ×5) usually come from magnetic fields (transformers); even ones (×2, ×4) from rectification and ripple.",
+    "“Well clear” means 10 dB, or about 13 dB in a single spectrum: across thousands of bins, noise alone throws up the odd peak 11 or 12 dB above its average, and those aren’t listed. Averaging calms the noise, so with a few averages a peak 10 dB up counts. To find a faint hum line, average more."
+   ]
   }
  },
  "guides": {

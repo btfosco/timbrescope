@@ -282,6 +282,7 @@ hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange
 | `thd`, `thdn`, `snr` | dB (THD and THD+N relative to the fundamental) |
 | `peakHz` | the strongest bin's frequency |
 | `harmonics` | `[{n, hz, dbc, dbv}]`, H2 up to H10 below the Nyquist limit, whatever the band; `dbc: null` for a harmonic less than 3 dB above the noise around it |
+| `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 13 dB in a single spectrum so that noise alone shows none, neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains`, else `spur` (Noise & hum has them too, without `dbc`) |
 
 How these are worked out:
 

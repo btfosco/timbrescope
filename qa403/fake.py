@@ -25,7 +25,7 @@ class FakeAnalyzer(Transport):
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False,
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
-                 crosstalk_db_1k: Optional[float] = None, jig=None):
+                 crosstalk_db_1k: Optional[float] = None, jig=None, hum=None):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -42,6 +42,7 @@ class FakeAnalyzer(Transport):
         self.crosstalk = None if crosstalk_db_1k is None else 10 ** (crosstalk_db_1k / 20)
         # qa403.dut.Jig: an impedance jig on OUT L, IN L at the generator side, IN R at the node (wiring ignored)
         self.jig = jig
+        self.hum = list(hum or [])          # [(Hz, volts RMS)]: pickup added at the inputs, hum or a supply's whine
         self.noise = noise
         self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
         self.rng = np.random.default_rng(seed)
@@ -175,6 +176,10 @@ class FakeAnalyzer(Transport):
             full = np.concatenate([delay.get(name, np.zeros(self.latency)), v])
             delay[name] = full[len(full) - self.latency:] if self.latency else np.zeros(0)
             v = full[:n]
+            if self.hum and src is not None:
+                t = (frames_before + np.arange(n)) / fs
+                for hz, rms in self.hum:
+                    v = v + rms * np.sqrt(2) * np.sin(2 * np.pi * hz * t + (0.7 if name == "IN R" else 0.0))
             if self.noise:
                 v = v + self.rng.normal(0.0, 10 ** (FLOOR_DBV[in_range] / 20) * np.sqrt((fs / 2) / 19980.0), n)
             if self._risky_switch_at is not None:

@@ -258,3 +258,41 @@ def test_noise_density_and_the_468_weighting():
     assert d["at"]["1000"] == pytest.approx(white, rel=0.05)
     assert d["input"]["1000"] == pytest.approx(d["at"]["1000"] / 10, rel=1e-3)
     assert r["channels"]["L"]["itu468"] > r["channels"]["L"]["unweighted"]   # white noise: 468 lifts it (+12 dB at 6.3k)
+
+
+def test_other_peaks_name_hum_and_a_whine_and_leave_noise_alone():
+    from qa403 import measure as M
+    fs, n = 48000, 65536
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(7)
+    sigma = 2e-6                                                       # white noise, about -101 dBV in the band
+    clean = 0.3 * np.sin(2 * np.pi * 1000 * t) + 0.003 * np.sin(2 * np.pi * 2000 * t)   # a tone and its H2
+    hum = 2e-5 * np.sin(2 * np.pi * 60 * t) + 6e-6 * np.sin(2 * np.pi * 180 * t) + 3e-6 * np.sin(2 * np.pi * 15625 * t)
+    for seed in range(6):                                              # noise alone: nothing
+        x = clean + sigma * np.random.default_rng(seed).standard_normal(n)
+        assert E.spurs(M.spectrum(x, fs), 1000.0, 60.0) == []
+    x = clean + hum + sigma * rng.standard_normal(n)
+    found = E.spurs(M.spectrum(x, fs), 1000.0, 60.0)
+    assert [p["what"] for p in found] == ["mains × 1", "mains × 3", "spur"]
+    for p, hz, peak in zip(found, (60, 180, 15625), (2e-5, 6e-6, 3e-6)):          # levels in RMS, wherever the bins fall
+        assert abs(p["hz"] - hz) < 0.3 and abs(p["dbv"] - M.dbv(peak / np.sqrt(2))) < 0.3
+        assert abs(p["dbc"] - 20 * np.log10(peak / 0.3)) < 0.3
+    assert not any(abs(p["hz"] - 2000) < 5 for p in found)             # harmonics are left to the harmonic table
+    # averaged spectra (Noise & hum): no tone, so no dBc
+    blocks = [hum[:16384] + sigma * rng.standard_normal(16384) for _ in range(8)]
+    found = E.spurs(M.average_spectra(blocks, fs), None, 60.0)
+    assert {p["what"] for p in found} >= {"mains × 1", "mains × 3", "spur"} and all(p["dbc"] is None for p in found)
+
+
+def test_the_simulator_s_hum_shows_in_other_peaks():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(60.0, 3e-5), (17500.0, 2e-6)])
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.defaults()
+    s["thd"].update(fft=32768, xtalk="Off", range=0, level=-10)
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)
+    for c in "LR":
+        got = {p["what"]: p for p in r["channels"][c]["spurs"]}
+        assert abs(got["mains × 1"]["dbv"] - 20 * np.log10(3e-5)) < 0.3
+        assert abs(got["spur"]["hz"] - 17500) < 1 and abs(got["spur"]["dbv"] - 20 * np.log10(2e-6)) < 0.5

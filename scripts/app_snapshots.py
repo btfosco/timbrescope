@@ -58,6 +58,7 @@ def main() -> int:
     ap.add_argument("--mode", default="bench", choices=["bench", "sequence"])
     ap.add_argument("--amp", action="store_true", help="a simulated 20 dB amplifier into 8 ohms, levels set in watts out")
     ap.add_argument("--hidden", action="store_true", help="keep the window off screen")
+    ap.add_argument("--hum", action="store_true", help="with --amp: hum at 60, 120 and 180 Hz and a 17.5 kHz whine")
     ap.add_argument("--topic", default="", help="open this help topic in the guide (for example hb_trouble)")
     ap.add_argument("--set", default="", help="settings to patch first, as JSON: '{\"fr\": {\"view\": \"Waterfall\"}}'")
     a = ap.parse_args()
@@ -70,7 +71,8 @@ def main() -> int:
         from qa403.fake import FakeAnalyzer
         stage = OutputStage(r_ohm=1.1, l_h=25e-6, load_ohm=8.0)
         factory = lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0,  # noqa: E731
-                                       dut_clip_v=12.0, dut_out=stage, realtime=False)
+                                       dut_clip_v=12.0, dut_out=stage, realtime=False,
+                                       hum=[(60.0, 3e-5), (180.0, 8e-6), (120.0, 2e-6), (17500.0, 1.5e-6)] if a.hum else None)
     ctl = Controller(Store(Path(tmp), config_dir=Path(tmp) / "cfg"), demo=True, fake_realtime=False, fake_factory=factory)
     srv = AppServer(ctl, port=0, api_file=None).start()
     ctl.new_project("EL84 amp, rev A", {"dut": "device", "device": "EL84 push-pull amp"})
