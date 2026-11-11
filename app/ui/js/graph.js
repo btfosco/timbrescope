@@ -547,13 +547,14 @@
     const played = playedOf(res);
     const sh = STEP_SHOW[S.show] || STEP_SHOW['THD+N'];
     const xkey = tvf ? 'f' : 'dbv';
-    // A level sweep set at the output plots against what each channel put out, in watts or volts, on a log axis
-    // (Output level stays against the generator).
-    const drv = !tvf && res.drive && S.show !== 'Output level' ? res.drive : null;
-    const okey = drv ? (drv.unit === 'W' ? 'watts' : 'volts') : null;
-    const xOf = (r, c) => (drv ? (r[c] ? r[c][okey] : null) : r[xkey]);
-    const ovOk = (o) => (drv ? !!(o.res.drive && o.res.drive.unit === drv.unit) : !(o.res.drive && S.show !== 'Output level' && !tvf));
-    const outFmt = (v) => (drv.unit === 'W' ? QA.wParts(v).join(' ') : QA.vParts(v).join(' '));
+    // A level sweep is drawn against the generator, or against what each channel put out: dBV, or volts or watts on a
+    // log axis. As set: the way its levels were set. Output level (the view) stays against the generator.
+    const xm = tvf || S.show === 'Output level' ? 'gen' : QA.tvlAxis(res, S.xAxis);
+    const drv = xm === 'V' || xm === 'W' ? { unit: xm, loadOhms: res.loadOhms } : null;
+    const okey = xm === 'W' ? 'watts' : xm === 'V' ? 'volts' : xm === 'dbv' ? 'level' : null;
+    const xOf = (r, c) => (okey ? (r[c] ? r[c][okey] : null) : r[xkey]);
+    const ovOk = (o) => xm !== 'W' || (o.res.loadOhms && o.res.loadOhms === res.loadOhms);
+    const outFmt = (v) => (xm === 'W' ? QA.wParts(v).join(' ') : xm === 'V' ? QA.vParts(v).join(' ') : sg(v, 2) + ' dBV');
     const xs = rows.map((r) => r[xkey]);
     let x;
     if (drv) {
@@ -566,7 +567,9 @@
       if (!isFinite(lo)) { lo = 20; hi = 20000; }
       x = logAxis(lo / 1.15, hi * 1.15);
     } else {
-      let lo = Math.min.apply(null, xs.concat([Infinity])), hi = Math.max.apply(null, xs.concat([-Infinity]));
+      const lv = [];
+      if (okey) rows.forEach((r) => ['L', 'R'].forEach((c) => { const v = xOf(r, c); if (ok(v)) lv.push(v); }));
+      let lo = Math.min.apply(null, (okey ? lv : xs).concat([Infinity])), hi = Math.max.apply(null, (okey ? lv : xs).concat([-Infinity]));
       if (!isFinite(lo)) { lo = -40; hi = 0; }
       const span = Math.max(hi - lo, 4);
       const st = niceStep(span, 8);
@@ -577,7 +580,7 @@
     chans.forEach((c) => rows.forEach((r) => { if (r[c]) { vals.push(sh.key(r, c)); if (sh.dash) vals.push(sh.dash(r, c)); (sh.more || []).forEach((x) => vals.push(x.key(r, c))); } }));
     const lim = limitValue(page);
     const showLim = S.show === 'THD+N' && limitsShown() && ok(lim);
-    const M = { kind: page, x, y: fitAxis(vals, sh.min, { fmt: sh.fmt, include: showLim ? [lim] : [] }), xUnit: tvf ? 'Hz' : drv ? (drv.unit === 'W' ? 'W into ' + drv.loadOhms + ' Ω' : 'V RMS out') : 'dBV at the device', yUnit: sh.unit, series: [], markers: [] };
+    const M = { kind: page, x, y: fitAxis(vals, sh.min, { fmt: sh.fmt, include: showLim ? [lim] : [] }), xUnit: tvf ? 'Hz' : drv ? (drv.unit === 'W' ? 'W into ' + drv.loadOhms + ' Ω' : 'V RMS out') : okey ? 'dBV at the output' : 'dBV at the device', yUnit: sh.unit, series: [], markers: [] };
     ovs.forEach((o, k) => {
       if (!ovOk(o)) return;
       const orows = o.res.steps || [];
@@ -595,7 +598,7 @@
       M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), sh.key(r, c)]), color: chColor(c), width: 1.9, dots: true });
     });
     if (showLim) {
-      const x1 = tvf || drv ? x.lo : Math.max(-20, x.lo), x2 = tvf || drv ? x.hi : Math.min(0, x.hi);
+      const x1 = tvf || okey ? x.lo : Math.max(-20, x.lo), x2 = tvf || okey ? x.hi : Math.min(0, x.hi);
       if (x2 > x1) {
         M.series.push({ type: 'line', pts: [[x1, lim], [x2, lim]], color: '--danger', width: 1.2, dash: [6, 4] });
         M.limit = { page, x: x2, y: lim, sym: false, text: 'THD+N ≤ ' + m(lim, 1) + ' dB' };
@@ -615,16 +618,16 @@
     M.cursor = (t) => {
       if (!rows.length) return null;
       const c0 = chans[0] || 'L';
-      const xr = drv ? rows.filter((r) => ok(xOf(r, c0))).map((r) => ({ r, x: xOf(r, c0) })) : null;
-      if (drv && !xr.length) return null;
-      const r = drv ? nearest(xr, 'x', x.inv(t), true).r : nearest(rows, xkey, x.inv(t), tvf);
-      const head = tvf ? QA.hz(r.f) : drv ? outFmt(xOf(r, c0)) + ' out · ' + sg(r.dbv, 1) + ' dBV in' : sg(r.dbv, 1) + ' dBV · ' + QA.volts(r.dbv);
+      const xr = okey ? rows.filter((r) => ok(xOf(r, c0))).map((r) => ({ r, x: xOf(r, c0) })) : null;
+      if (okey && !xr.length) return null;
+      const r = okey ? nearest(xr, 'x', x.inv(t), !!drv).r : nearest(rows, xkey, x.inv(t), tvf);
+      const head = tvf ? QA.hz(r.f) : okey ? outFmt(xOf(r, c0)) + ' out · ' + sg(r.dbv, 1) + ' dBV in' : sg(r.dbv, 1) + ' dBV · ' + QA.volts(r.dbv);
       const parts = [{ t: head + (r.inputRange !== undefined && r.inputRange !== null ? ' · in ' + (r.inputRange ? '+' + r.inputRange : '0') + ' dBV' : ''), head: true }];
       chans.forEach((c) => { if (chOn(c)) parts.push({ t: one(r, c), color: chColor(c) }); });
       if (r.tries > 1 || r.settled === false) parts.push({ t: r.tries + ' readings' + (r.settled === false ? ', never settled' : ''), color: '--warn' });
-      return { x: drv ? xOf(r, c0) : r[xkey], parts };
+      return { x: okey ? xOf(r, c0) : r[xkey], parts };
     };
-    M.title = sh.title + ' against ' + (tvf ? 'frequency' : drv ? (drv.unit === 'W' ? 'output power' : 'output level') : 'level');
+    M.title = sh.title + ' against ' + (tvf ? 'frequency' : drv ? (drv.unit === 'W' ? 'output power' : 'output level') : okey ? 'output level' : 'level');
     M.hint = sh.hint + (tvf ? ' · log frequency · ' + (res.drive ? res.drive.text + ' at 1 kHz' : m(res.level, 1) + ' dBV') : ' · ' + QA.hzShort(res.freq) + (drv ? ' · log ' + (drv.unit === 'W' ? 'watts' : 'volts') : ''));
     M.chip = (sh.chip ? sh.chip + ' · ' : '') + rows.length + ' steps' + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;

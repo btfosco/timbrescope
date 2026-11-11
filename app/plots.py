@@ -55,6 +55,14 @@ def view_label(m: str, view: str) -> str:
     return next((label for label, key in VIEW_MAP[m].items() if key == view), "")
 
 
+def tvl_axis(results: dict, choice: Optional[str]) -> str:
+    """What a level sweep is drawn against: "gen" (dBV at the device), "dbv" (dBV out), "V" or "W" (log). As set: the
+    way its levels were set. Watts without a load fall back to volts."""
+    d = results.get("drive")
+    x = {"Generator level": "gen", "Output level": "dbv", "Output volts": "V", "Output watts": "W"}.get(choice or "") or (d["unit"] if d else "gen")
+    return "V" if x == "W" and not results.get("loadOhms") else x
+
+
 def _style(ax, t):
     ax.set_facecolor(t["bg"])
     for sp in ax.spines.values():
@@ -290,8 +298,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     else:  # tvl
         steps = results["steps"]
         d = results.get("drive")
-        by_out = bool(d) and view != "output"           # set at the output: THD+N and gain against watts or volts out
-        key = ("watts" if d["unit"] == "W" else "volts") if d else None
+        xm = tvl_axis(results, (settings.get("tvl") or {}).get("xAxis")) if view != "output" else "gen"
+        by_out = xm != "gen"                            # against what each channel put out: dBV, or volts or watts (log)
+        key = {"W": "watts", "V": "volts", "dbv": "level"}.get(xm)
         for c in "RL":
             rows = [st for st in steps if st[c] is not None]
             if not rows:
@@ -320,11 +329,13 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         if view == "output":
             ax.plot([min(xs), max(xs)], [min(xs), max(xs)], color=t["limit"], linestyle="dashed", linewidth=1)
         if by_out:
-            ax.set_xscale("log")
-            xo = [st[c][key] for st in steps for c in "LR" if st[c] is not None and st[c][key]]
+            if xm != "dbv":
+                ax.set_xscale("log")
+            xo = [st[c][key] for st in steps for c in "LR" if st[c] is not None and st[c][key] is not None]
             if view == "thdn" and show_lim and xo:
                 ax.hlines(lim["tvl"], min(xo), max(xo), colors=t["limit"], linestyles="dashed", linewidth=1)
-            ax.set_xlabel(f"watts into {d['loadOhms']:g} Ω" if d["unit"] == "W" else "volts RMS at the output")
+            ax.set_xlabel(f"watts into {results['loadOhms']:g} Ω" if xm == "W" else "volts RMS at the output" if xm == "V"
+                          else "dBV at the output")
         elif view == "thdn" and show_lim:
             ax.hlines(lim["tvl"], -20, max(xs), colors=t["limit"], linestyles="dashed", linewidth=1)
         if not by_out:

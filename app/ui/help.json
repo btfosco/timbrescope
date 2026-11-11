@@ -1519,6 +1519,13 @@
     "After a sweep, the generator goes silent and the noise is read once on each input range the sweep used, in the same band and weighting. Drawn against each step’s tone, it is the lowest THD+N that step could have read: the grey dotted line under the curves.",
     "Where THD+N sits on the line, you are looking at noise, the device’s and the analyzer’s, not distortion; where it lifts away, distortion has taken over. The line steps where the input range changed, since a less sensitive range has a higher floor. Turn it off under Each step to save the second or two it takes."
    ]
+  },
+  "st_xaxis": {
+   "title": "What the level sweep is drawn against",
+   "paras": [
+    "A choice for the graph, made before or after the run: nothing is measured again. Generator level: dBV at the device’s input, each step as it was set. Output level: dBV at the device’s output, each channel’s own. Output volts and Output watts: the same on a log axis, watts into the load named on the Project page.",
+    "As set draws the sweep the way its levels were set: against the generator, or against watts or volts when the levels were set at the output. Output level against the generator (the Graph shows choice) always stays against the generator: that is its point."
+   ]
   }
  },
  "guides": {

@@ -265,6 +265,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "sweep_floor"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain", "Harmonics", "Even and odd"), "st_show"),
+        "xAxis": E("view", "As set", "Drawn against", ("As set", "Generator level", "Output level", "Output volts", "Output watts"), "st_xaxis"),
     },
     "imp": {
         "start": N("run", 10.0, "From", 1.0, 96000.0, "Hz", "fr_range"),

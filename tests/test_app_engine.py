@@ -525,3 +525,21 @@ def test_the_sweeps_read_the_noise_floor_with_the_generator_off(qa, monkeypatch)
     assert abs(lo["floor"] - lo["thdn"]) < 2.5            # down at -40 dBV the loopback reads its own noise
     raw, r = run(qa, "tvl", ST.validate_patch(s, {"tvl": {"floor": "Off"}}))
     assert "fL" not in raw.arrays and r["floors"] is None and "floor" not in r["steps"][0]["L"]
+
+
+def test_a_level_sweep_is_drawn_against_what_you_choose(qa):
+    plots = pytest.importorskip("app.plots")
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+    s = cfg(tvl={"from": -30, "to": -10, "step": 10, "fft": 8192})
+    raw, r = run(qa, "tvl", s)
+    assert plots.tvl_axis(r, "As set") == "gen" and plots.tvl_axis(r, "Output volts") == "V"
+    assert plots.tvl_axis(r, "Output watts") == "V"                       # no load named: volts
+    assert plots.tvl_axis(dict(r, loadOhms=8.0), "Output watts") == "W"
+    assert plots.tvl_axis(dict(r, drive={"unit": "W"}, loadOhms=8.0), "As set") == "W"
+    for choice, label, x0 in (("Generator level", "dBV at the device", -30.0), ("Output level", "dBV at the output", r["steps"][0]["L"]["level"]),
+                              ("Output volts", "volts RMS at the output", r["steps"][0]["L"]["volts"])):
+        fig, ax = plt.subplots()
+        plots.draw(ax, "tvl", r, ST.validate_patch(s, {"tvl": {"xAxis": choice}}), "thdn")
+        assert ax.get_xlabel() == label and abs(ax.lines[0].get_xdata()[0] - x0) < 1e-6
+        plt.close(fig)
