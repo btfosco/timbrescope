@@ -64,10 +64,16 @@ window.QA = (() => {
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { theme: saved.theme || 'dark', guide: !!saved.guide, explain: false, topic: null, showL: true, showR: true,
+    ui: { theme: saved.theme || 'dark', guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
-  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ theme: QA.S.ui.theme, guide: QA.S.ui.guide })); } catch (e) { /* private mode */ } };
+  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ theme: QA.S.ui.theme, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
+  // The graph's height: as dragged, or, filling, what the window leaves under the header and the graph's own head.
+  QA.plotHeight = () => {
+    if (!QA.S.ui.plotFill) return Math.max(200, Math.min(1600, Math.round(QA.S.ui.plotH || 380)));
+    const main = document.getElementById('main'), head = document.getElementById('graphHead');
+    return Math.max(260, (main ? main.clientHeight : 800) - (head ? head.offsetHeight : 60) - 64);
+  };
   QA.settings = () => (QA.S.server ? QA.S.server.settings : null);
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
   // The ticked measurements (Run runs them in order); "sequence" while there are any, else "bench": Run runs the page

@@ -48,7 +48,8 @@
     "Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. Spectrum and Waveform switch views on the level and noise measurements; Gain, Phase and Group delay on the response.",
     "Waveform is triggered on the tone: it starts where the fundamental rises through zero, so it stands still from run to run and live block to live block, and both channels start on the same frame. Residual shows each channel less its own fitted fundamental: the harmonics, crossover spikes, hum and noise that THD+N sums, in time.",
     "Bands adds the spectrum up into third-octave bars (or octaves, sixths, twelfths), as a real-time analyzer shows it.",
-    "X–Y draws one channel against the other; Second pane, under Display, adds another view of the same run below the graph."
+    "X–Y draws one channel against the other; Second pane, under Display, adds another view of the same run below the graph.",
+    "The strip under the graph is a handle: drag it to make the graph taller or shorter; double-click it and the graph fills the window, and keeps doing so as the window changes size (double-click again for the height it had). The window remembers."
    ]
   },
   "film": {

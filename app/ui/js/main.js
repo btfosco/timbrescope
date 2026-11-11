@@ -671,6 +671,30 @@
     QA.set('limits', d.page, d.value);
   });
   window.addEventListener('resize', () => { QA.graph.invalidate(); QA.render(); });
+  // The graph's height: drag the strip under it; double-click to fill the window (and again to stop)
+  const grip = $('plotGrip');
+  grip.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    QA.S.ui.gripDrag = { y: e.clientY, h: $('plotBox').offsetHeight };
+    grip.classList.add('on');
+  });
+  window.addEventListener('mousemove', (e) => {
+    const g = QA.S.ui.gripDrag;
+    if (!g) return;
+    QA.S.ui.plotFill = false;
+    QA.S.ui.plotH = Math.max(200, Math.min(1600, g.h + e.clientY - g.y));
+    QA.render();
+  });
+  window.addEventListener('mouseup', () => {
+    if (!QA.S.ui.gripDrag) return;
+    QA.S.ui.gripDrag = null;
+    grip.classList.remove('on');
+    QA.saveUi();
+    QA.graph.invalidate();
+    QA.render();
+  });
+  grip.addEventListener('dblclick', () => { QA.S.ui.plotFill = !QA.S.ui.plotFill; QA.saveUi(); QA.graph.invalidate(); QA.render(); if (QA.S.ui.plotFill) { const gc = $('graph'); if (gc && gc.scrollIntoView) gc.scrollIntoView({ block: 'start' }); } });
 
   // -- start ---------------------------------------------------------------------------------------------------------------------
   async function boot() {

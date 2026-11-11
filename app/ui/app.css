@@ -140,6 +140,9 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .verdict.pass { background: var(--ok-weak); color: var(--ok); } .verdict.fail { background: var(--danger-weak); color: var(--danger); }
 .plot { position: relative; height: 380px; margin-top: 8px; }
 .plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.plot-grip { height: 9px; margin: 2px 0 -4px; cursor: ns-resize; display: flex; align-items: center; justify-content: center; }
+.plot-grip::after { content: ''; width: 46px; height: 3px; border-radius: 2px; background: var(--line-strong); }
+.plot-grip:hover::after, .plot-grip.on::after { background: var(--accent); }
 .plot.pane { height: 230px; margin-top: 2px; } .plot.pane canvas { cursor: default; }
 .pane-title { margin-top: 12px; font-size: 12px; color: var(--text-2); } .pane-title b { color: var(--text); font-weight: 600; }
 .plot-overlay { position: absolute; inset: 0; pointer-events: none; }

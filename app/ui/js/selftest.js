@@ -585,6 +585,21 @@
       await click('[data-act="topic-close"]');
       return $$('#guide .gsec').length + ' guide sections';
     });
+    await step('the graph taller by its handle, then filling the window, then as it was', async () => {
+      await nav('thd');
+      const box = $('#plotBox'), grip = $('#plotGrip'), h0 = box.offsetHeight, rc = grip.getBoundingClientRect();
+      grip.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: rc.left + 20, clientY: rc.top + 4 }));
+      window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: rc.left + 20, clientY: rc.top + 124 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: rc.left + 20, clientY: rc.top + 124 }));
+      await until('120 px taller', () => Math.abs($('#plotBox').offsetHeight - (h0 + 120)) <= 2 && QA.graph.model());
+      grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await until('filling the window', () => QA.S.ui.plotFill && $('#plotBox').offsetHeight > 250 && Math.abs($('#plotBox').offsetHeight - QA.plotHeight()) <= 2);
+      const filled = $('#plotBox').offsetHeight;
+      grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      QA.S.ui.plotH = h0; QA.saveUi(); QA.render();
+      await until('as it was', () => !QA.S.ui.plotFill && Math.abs($('#plotBox').offsetHeight - h0) <= 2);
+      return h0 + ' px, ' + (h0 + 120) + ' px, filling at ' + filled + ' px, back';
+    });
     await step('theme', async () => {
       await click('[data-act="theme"]');
       await click('[data-act="theme"]');

@@ -1613,6 +1613,8 @@
     model: () => M,
     render(page) {
       const cv = document.getElementById('plot');
+      const pb = document.getElementById('plotBox'), hpx = QA.plotHeight() + 'px';
+      if (pb.style.height !== hpx) pb.style.height = hpx;          // the canvas follows: its size is part of the draw key
       const settings = QA.settings();
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
       const key = JSON.stringify([page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.server.view.mode,
