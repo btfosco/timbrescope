@@ -26,6 +26,7 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
 WEIGHTS = ("None", "A", "C", "468", "ARM")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
+DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
 MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd", "imp")
 SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd")   # zout pauses for a load swap: on its own
@@ -132,6 +133,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     "analyzer": {
         "rate": E("run", 48000, "Sample rate", (48000, 96000, 192000), "rate", "Hz"),
         "demo": E("label", False, "Demo mode", (False, True), "demo"),
+        "demoDevice": E("label", "Loopback", "Demo device", DEMO_DEVICES, "demo_device"),
         "idle": E("view", "Off", "Generator between runs", ("Off", "Keep playing"), "idle"),
         "settle": E("run", 0.3, "Wait after a range change", (0.1, 0.3, 1.0, 2.0), "settle", "s"),
         "relock": E("run", 45, "Wait after a rate change", (0, 20, 45, 60), "relock", "s"),

@@ -445,3 +445,47 @@ def test_setups_templates_and_project_archives(ctl, tmp_path):
         ctl.import_project(str(evil))
     assert not (tmp_path / "escape.txt").exists()
 
+
+def test_demo_devices_behave_like_their_kind(tmp_path):
+    import numpy as np
+    from qa403.dut import HighPass
+    from qa403.fake import FakeAnalyzer
+    # the coupling corner: -3 dB at its frequency, the same in chunks as whole
+    fs, n = 48000, 48000
+    x = np.sin(2 * np.pi * 8.0 * np.arange(n) / fs)
+    hp = HighPass(8.0)
+    y = hp.apply(x, fs)
+    assert 20 * np.log10(np.std(y[n // 2:]) / np.std(x[n // 2:])) == pytest.approx(-3.01, abs=0.05)
+    carry = {}
+    yc = np.concatenate([hp.apply(x[i:i + 4096], fs, carry, "k") for i in range(0, n, 4096)])
+    assert np.max(np.abs(yc - y)) < 1e-9
+    # the knee: straight below it, then rounding off to the clip level
+    f = FakeAnalyzer(dut_clip_v=10.0, dut_knee=0.75)
+    assert f.dut_knee == 0.75
+    ctl = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    ctl.new_project("Demo")
+    ctl.patch_settings(QUICK)
+    ctl.connect()
+    ctl.patch_settings({"analyzer": {"demoDevice": "Push-pull amp"}})
+    s = ctl.get_settings()["session"]
+    assert s["dut"] == "device" and s["load"] == 8.0 and "EL84" in s["device"]       # the Project page follows
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"drive": "Output watts", "outW": 1.0, "range": "Auto", "fft": 16384, "xtalk": "Off"},
+                        "zout": {"pts": "3", "fft": 8192, "load2": 4.0}})
+    finish(ctl, ctl.run("thd"))
+    L = ctl.results("thd")["results"]["channels"]["L"]
+    h = {x["n"]: x["dbc"] for x in L["harmonics"][:3]}
+    assert L["watts"] == pytest.approx(1.0, rel=0.02) and h[3] > h[2] and -65 < L["thd"] < -50      # third first, ~0.1 %
+    j = ctl.run("zout")
+    t0 = time.time()
+    while ctl.job_info(j["id"])["state"] == "running" and time.time() - t0 < 60:
+        time.sleep(0.05)
+    assert ctl.job_info(j["id"])["state"] == "waiting"
+    ctl.continue_job(j["id"], by="test")                    # nobody swaps a simulated load: the simulation does it
+    finish(ctl, j)
+    assert ctl.results("zout")["results"]["channels"]["L"]["z1k"] == pytest.approx(1.1, abs=0.05)
+    assert ctl._demo_stage.load_ohm == 8.0                   # and puts the first one back
+    ctl.patch_settings({"analyzer": {"demoDevice": "Loopback"}})
+    assert ctl.get_settings()["session"]["dut"] == "none"
+    ctl.shutdown()
+

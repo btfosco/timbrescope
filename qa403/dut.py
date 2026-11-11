@@ -144,3 +144,76 @@ class FeedbackLoop:
         if self.mode != "injection":
             return np.asarray(v, dtype=float).copy()
         return self._filter(v, fs, lambda f: -self.t(f) / (1 + self.t(f)))
+
+
+class HighPass:
+    """A first-order high-pass (a coupling capacitor, an output transformer's primary inductance) at f_hz, bilinear with
+    the corner pre-warped, carried across stream chunks like OutputStage."""
+
+    def __init__(self, f_hz: float):
+        self.f_hz = float(f_hz)
+
+    def apply(self, v: np.ndarray, fs: int, carry: Optional[Dict[str, tuple]] = None, key: str = "") -> np.ndarray:
+        w = 2.0 * fs * np.tan(np.pi * self.f_hz / fs)
+        k = 2.0 * fs
+        b0 = k / (k + w)
+        a1 = (w - k) / (k + w)
+        x_prev, y_prev = (carry.get(key) if carry is not None else None) or (0.0, 0.0)
+        v = np.asarray(v, dtype=float)
+        u = b0 * v
+        u[0] -= b0 * x_prev
+        u[1:] -= b0 * v[:-1]
+        y = _recursion(u, -a1, y_prev)
+        if carry is not None and len(v):
+            carry[key] = (float(v[-1]), float(y[-1]))
+        return y
+
+
+# Demo mode's devices, typical of their kind (figures from published measurements of such designs, not of any one
+# unit). Distortion is y = x + a2 x^2 + a3 x^3 at the output: H2 = a2 A / 2 and H3 = a3 A^2 / 4 of a peak A.
+DEMO_DEVICES = {
+    "Loopback": {"about": "Cables only: the analyzer's own readings.",
+                 "session": {"dut": "none"}},
+    "Line stage": {"about": "A valve line stage at unity gain: a little second harmonic, a low hum, plenty of headroom.",
+                   "session": {"dut": "device", "device": "Simulated line stage", "model": "unity gain", "tubes": "6SN7", "load": 0.0},
+                   "fake": {"dut_gain_db": 0.0, "distortion": (4.5e-4, 6e-5), "dut_clip_v": 25.0, "dut_knee": 0.8, "dut_hp_hz": 3.0,
+                            "dut_noise": 6e-6, "hum": [(60.0, 1e-6), (120.0, 1.8e-6)]},
+                   "stage": (300.0, 0.0, None)},
+    "Push-pull amp": {"about": "An EL84 push-pull amplifier into 8 ohms: 20 dB of gain, third harmonic first, about 12 W "
+                               "before it clips, rectifier ripple at twice the mains.",
+                      "session": {"dut": "device", "device": "Simulated EL84 push-pull amp", "model": "8 ohm tap",
+                                  "tubes": "2 x EL84, ECC83", "load": 8.0},
+                      "fake": {"dut_gain_db": 20.0, "distortion": (1e-4, 2.8e-4), "dut_clip_v": 13.5, "dut_knee": 0.75, "dut_hp_hz": 8.0,
+                               "dut_noise": 5.6e-5, "hum": [(120.0, 1e-4), (60.0, 1.8e-5), (180.0, 1e-5)]},
+                      "stage": (1.1, 10e-6, 8.0)},
+    "Single-ended amp": {"about": "A 300B single-ended amplifier into 8 ohms: second harmonic first, softer clipping near "
+                                  "6 W, a higher output impedance, more hum.",
+                         "session": {"dut": "device", "device": "Simulated 300B single-ended amp", "model": "8 ohm tap",
+                                     "tubes": "300B, 6SN7, 5U4", "load": 8.0},
+                         "fake": {"dut_gain_db": 18.0, "distortion": (5e-3, 1.5e-4), "dut_clip_v": 11.0, "dut_knee": 0.65, "dut_hp_hz": 15.0,
+                                  "dut_noise": 8e-5, "hum": [(120.0, 1.8e-4), (60.0, 4e-5)]},
+                         "stage": (3.0, 15e-6, 8.0)},
+    "Feedback loop": {"about": "An amplifier's feedback loop, measured by injection: L over R is its loop gain, for the "
+                               "stability margins (Frequency response, Loop gain on).",
+                      "session": {"dut": "device", "device": "Simulated feedback loop", "model": "injection", "tubes": "", "load": 0.0},
+                      "path": {"mode": "Unbalanced"},
+                      "fake": {"loop": True}},
+}
+
+
+def demo_fake_kwargs(name: str) -> Tuple[dict, Optional["OutputStage"]]:
+    """The simulated analyzer's arguments for a demo device, and its output stage (to swap loads on), if it has one."""
+    d = DEMO_DEVICES.get(name) or DEMO_DEVICES["Loopback"]
+    kw = dict(d.get("fake") or {})
+    stage = None
+    if kw.pop("loop", False):
+        return {"jig": FeedbackLoop()}, None
+    if d.get("stage"):
+        r, l_h, load = d["stage"]
+        stage = OutputStage(r_ohm=r, l_h=l_h, load_ohm=load)
+        kw["dut_out"] = stage
+    if kw.get("dut_hp_hz"):
+        kw["dut_hp"] = HighPass(kw.pop("dut_hp_hz"))
+    kw["wiring"] = {"IN L": "OUT L±", "IN R": "OUT R±"}
+    return kw, stage
+

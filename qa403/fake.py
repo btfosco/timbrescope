@@ -25,7 +25,8 @@ class FakeAnalyzer(Transport):
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False,
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
-                 crosstalk_db_1k: Optional[float] = None, jig=None, hum=None):
+                 crosstalk_db_1k: Optional[float] = None, jig=None, hum=None, dut_hp=None, dut_noise: float = 0.0,
+                 dut_knee: Optional[float] = None):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -43,6 +44,11 @@ class FakeAnalyzer(Transport):
         # qa403.dut.Jig: an impedance jig on OUT L, IN L at the generator side, IN R at the node (wiring ignored)
         self.jig = jig
         self.hum = list(hum or [])          # [(Hz, volts RMS)]: pickup added at the inputs, hum or a supply's whine
+        self.dut_hp = dut_hp                # qa403.dut.HighPass: the device's low-frequency corner (None: DC-coupled)
+        self.dut_noise = float(dut_noise)   # the device's own output noise, volts RMS in 20 Hz - 20 kHz (white)
+        # Clipping with a knee: straight up to dut_knee x dut_clip_v, then rounding off to dut_clip_v, as a valve stage
+        # runs out of swing (None: a tanh from the start, which compresses even quiet signals a little)
+        self.dut_knee = dut_knee
         self.noise = noise
         self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
         self.rng = np.random.default_rng(seed)
@@ -171,7 +177,15 @@ class FakeAnalyzer(Transport):
                 other = driven("IN R" if name == "IN L" else "IN L")
                 v = v + self.crosstalk * np.gradient(other) * fs / (2 * np.pi * 1000.0)
             v = v * self.dut_gain
-            if self.dut_clip_v:
+            if self.dut_hp is not None and src is not None:
+                v = self.dut_hp.apply(v, fs, delay, "hp " + name)
+            if self.dut_noise and src is not None:
+                v = v + self.rng.normal(0.0, self.dut_noise * np.sqrt((fs / 2) / 19980.0), n)
+            if self.dut_clip_v and self.dut_knee:
+                c, k = self.dut_clip_v, self.dut_knee
+                a = np.abs(v) / c
+                v = np.sign(v) * c * np.where(a > k, k + (1 - k) * np.tanh((a - k) / (1 - k)), a)
+            elif self.dut_clip_v:
                 v = self.dut_clip_v * np.tanh(v / self.dut_clip_v)
             if self.dut_out is not None and src is not None:
                 v = self.dut_out.apply(v, fs, delay, "stage " + name)

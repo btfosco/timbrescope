@@ -210,7 +210,8 @@
       sub = (s.dut === 'none' ? 'Loopback check, no device' : [s.device || 'A device', s.model, s.tubes].filter(Boolean).join(' · ')) + (s.operator ? ' · ' + s.operator : '') + ' · ' + st.project.runs + ' runs';
     } else if (page === 'analyzer') {
       const a = st.analyzer;
-      sub = a.connected ? (a.demo ? 'A simulated QA403, wired as a balanced stereo loopback' : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
+      const dd = st.settings.analyzer.demoDevice || 'Loopback';
+      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? ', wired as a balanced stereo loopback' : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
     } else sub = 'How the analyzer and the device connect, both channels';
     return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${esc(sub)}</div></div><div class="chips">${notes.join('')}</div>`;
   }

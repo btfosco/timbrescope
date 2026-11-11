@@ -71,13 +71,15 @@ def test_one_watt_through_a_20_db_amplifier():
     r = E.analyse_thd(raw, s)
     d = r["drive"]
     assert d["gainDb"]["L"] == pytest.approx(20.0, abs=0.05)
-    assert d["probeDbv"] == pytest.approx(9.031 - 80, abs=0.01)           # 20 dB of gain shows on the first rung
+    # read on the +42 dBV range, 20 dB of gain at the first rung is too near that range's floor to go on (THD+N about
+    # -30 dB): the second rung, still 40 dB under the target, reads it cleanly
+    assert d["probeDbv"] == pytest.approx(9.031 - 60, abs=0.01)
     assert d["trimDb"] > 0.05                                              # the soft clip sags the gain at 1 W
     for c in "LR":
         assert r["channels"][c]["watts"] == pytest.approx(1.0, rel=0.01)
         assert r["channels"][c]["volts"] == pytest.approx(math.sqrt(8.0), rel=0.005)
     assert r["tone"]["dbv"] == pytest.approx(d["generatorDbv"]) and r["loadOhms"] == 8.0
-    assert max(played) == pytest.approx(d["generatorDbv"]) and min(played) == pytest.approx(d["probeDbv"])
+    assert max(played) == pytest.approx(d["generatorDbv"]) and min(played) == pytest.approx(9.031 - 80, abs=0.01)   # it began 80 dB under
     assert "1 W into 8 Ω" in drive_line(r) and any(row[0].startswith("Output power") for row in readings_rows("thd", r))
 
 

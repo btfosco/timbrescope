@@ -25,6 +25,7 @@ import numpy as np
 
 from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
 from qa403 import protocol as P
+from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403.fake import FakeAnalyzer
 from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
@@ -422,8 +423,12 @@ class Controller:
             a = self.settings["analyzer"]
             try:
                 if a["demo"]:
-                    fake = self.fake_factory() if self.fake_factory else FakeAnalyzer(
-                        wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=self.fake_realtime)
+                    self._demo_stage = None
+                    if self.fake_factory:
+                        fake = self.fake_factory()
+                    else:
+                        kw, self._demo_stage = demo_fake_kwargs(a.get("demoDevice", "Loopback"))
+                        fake = FakeAnalyzer(realtime=self.fake_realtime, **kw)
                     qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=0.0,
                                keepalive_s=P.KEEPALIVE_S)
                 else:
@@ -553,7 +558,16 @@ class Controller:
                 raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key)
             old = self.settings
             a0, a1 = old["analyzer"], new["analyzer"]
-            reconnect = self.qa is not None and (a0["rate"] != a1["rate"] or a0["demo"] != a1["demo"])
+            device_changed = a0.get("demoDevice") != a1.get("demoDevice")
+            if device_changed:                         # the demo device's own details go on the Project page
+                preset = DEMO_DEVICE_PRESETS.get(a1["demoDevice"]) or {}
+                extra = {g: dict(preset[g]) for g in ("session", "path") if preset.get(g)}
+                if extra:
+                    if "session" in extra and extra["session"].get("dut") == "none":
+                        extra["session"].update(device="", model="", tubes="", load=0.0)
+                    new = ST.validate_patch(new, extra)
+            reconnect = self.qa is not None and (a0["rate"] != a1["rate"] or a0["demo"] != a1["demo"]
+                                                 or (a1["demo"] and device_changed))
             if reconnect or (self.qa is None and a0["demo"] != a1["demo"]):
                 self._need_idle_analyzer("change the analyzer")
             stop_reason = None
@@ -860,6 +874,9 @@ class Controller:
             with self.lock:
                 job.finished = _now()
                 job.prompt = None
+                restore = getattr(job, "demo_restore", None)
+                if restore is not None:                # demo mode: the first load back on the simulated stage
+                    restore[0].load_ohm = restore[1]
                 if job.asked and self.hookup is not None:
                     # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
                     self.hookup = None
@@ -901,6 +918,12 @@ class Controller:
             if job.state != "waiting":
                 raise ApiError(409, "not_waiting", f"Job {jid} isn't waiting for anything (it is {job.state}).")
             self._log("job", f"Continued by {(by or 'the window')[:200]}: " + (job.prompt or {}).get("text", ""), job=job.id)
+            stage = getattr(self, "_demo_stage", None)
+            if stage is not None and self.settings["analyzer"]["demo"] and "zout" in (job.measurements or []):
+                # demo mode: nobody can swap a simulated load, so the simulation does it
+                load2 = float(self.settings["zout"]["load2"])
+                stage.load_ohm = load2 if load2 > 0 else None
+                job.demo_restore = (stage, float(self.settings["session"].get("load") or 0) or None)
             job.resume.set()
             return job.public()
 

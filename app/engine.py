@@ -381,7 +381,9 @@ INPUT_LIMIT_DBV = 20 * math.log10(INPUT_PEAK_LIMIT_V / math.sqrt(2))     # the s
 PROBE_BELOW_DB = 40.0              # the final probe; it climbs there from PROBE_RUNGS_DB under the target (see probe_gain)
 PROBE_RUNGS_DB = (80.0, 60.0, 40.0)
 PROBE_MAX_DBV, PROBE_MIN_DBV = -20.0, -100.0
-PROBE_SEEN_DB = -20.0              # a rung "sees" the device when every playing channel's THD+N reads under this
+PROBE_SEEN_DB = -35.0              # a rung "sees" the device when every playing channel's THD+N reads under this: well
+                                   # under PROBE_NOISY_DB, which the final reading must pass, so an amplifier with hum
+                                   # and hiss (-80 dBV) climbs to the next rung rather than stopping where it can't pass
 PROBE_HZ = 1000.0                  # where the response and frequency sweeps probe; Level & distortion and level sweeps
 PROBE_FFT = 32768                  # probe at their own frequency
 PROBE_NOISY_DB = -30.0             # a probe whose THD+N reads above this is mostly noise: no gain to go on

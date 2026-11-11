@@ -123,6 +123,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `rate` | Sample rate | 48000, 96000, 192000 | `48000` | Hz | run | always |
 | `demo` | Demo mode | false, true | `false` |  | label | always |
+| `demoDevice` | Demo device | "Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop" | `"Loopback"` |  | label | always |
 | `idle` | Generator between runs | "Off", "Keep playing" | `"Off"` |  | view | always |
 | `settle` | Wait after a range change | 0.1, 0.3, 1.0, 2.0 | `0.3` | s | run | always |
 | `relock` | Wait after a rate change | 0, 20, 45, 60 | `45` | s | run | always |
