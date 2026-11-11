@@ -72,10 +72,10 @@ window.QA = (() => {
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, showL: true, showR: true,
+    ui: { theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, tilesOff: saved.tilesOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
-  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
+  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
   // The appearance in force: dark or light; Auto follows the system's.
   const sysDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   QA.theme = () => (QA.S.ui.theme === 'auto' ? (sysDark && !sysDark.matches ? 'light' : 'dark') : QA.S.ui.theme === 'light' ? 'light' : 'dark');

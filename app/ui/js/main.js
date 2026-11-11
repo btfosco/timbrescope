@@ -592,6 +592,16 @@
   QA.on('pin-remove', (t) => { QA.pins.remove(QA.page(), +t.dataset.n); QA.render(); });
   QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
+  // Which tiles show: the window's own choice, page by page
+  QA.on('tiles-edit', () => { QA.S.ui.tilesEdit = QA.S.ui.tilesEdit === QA.page() ? null : QA.page(); QA.render(); });
+  QA.on('tile-toggle', (t) => {
+    const pg = QA.page(), cur = (QA.S.ui.tilesOff[pg] || []).slice(), i = cur.indexOf(t.dataset.key);
+    if (i >= 0) cur.splice(i, 1); else cur.push(t.dataset.key);
+    if (cur.length) QA.S.ui.tilesOff[pg] = cur; else delete QA.S.ui.tilesOff[pg];
+    QA.saveUi();
+    QA.render();
+  });
+  QA.on('tiles-all', () => { delete QA.S.ui.tilesOff[QA.page()]; QA.saveUi(); QA.render(); });
   QA.on('sort', (t) => {
     const s = QA.S.ui.sort || (QA.S.ui.sort = {}), cur = s[t.dataset.table];
     s[t.dataset.table] = { key: t.dataset.key, dir: cur && cur.key === t.dataset.key ? -cur.dir : (/^(dbc|thd|lvl|above|[LR]thdn$)/.test(t.dataset.key) ? -1 : 1) };

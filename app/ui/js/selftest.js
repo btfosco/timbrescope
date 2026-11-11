@@ -744,6 +744,27 @@
       await until('the copy on show, with its graph', () => QA.S.server.current[got.meas] === got.id && QA.S.results[got.meas] && QA.S.results[got.meas].runId === got.id && QA.graph.model());
       return ids.join(', ') + ' out; ' + got.importedFrom.id + ' back in as ' + got.id;
     });
+    await step('tiles: one hidden, remembered, and all back', async () => {
+      await nav('thd');
+      const n0 = $$('#tiles .tile').length;
+      await click('#tiles [data-act="tiles-edit"]');
+      await until('every tile with its button', () => $$('#tiles [data-act="tile-toggle"]').length === n0 && $('#tiles .tiles-bar'));
+      const key = $$('#tiles [data-act="tile-toggle"]')[1].dataset.key;
+      await click('#tiles [data-act="tile-toggle"][data-key="' + key + '"]');
+      await until('marked hidden', () => $('#tiles .tile.off') && !$('#tiles [data-act="tiles-all"]').disabled);
+      await click('#tiles .tiles-bar [data-act="tiles-edit"]');
+      await until('one tile fewer', () => $$('#tiles .tile').length === n0 - 1 && !$('#tiles [data-act="tile-toggle"]') && /1 hidden/.test($('#tiles .tiles-choose').textContent));
+      await nav('noise');
+      await nav('thd');
+      if ($$('#tiles .tile').length !== n0 - 1) throw new Error('the page forgot: ' + $$('#tiles .tile').length + ' tiles');
+      let kept = null;
+      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).tilesOff.thd; } catch (e) { /* private mode */ }
+      await click('#tiles [data-act="tiles-edit"]');
+      await click('#tiles [data-act="tiles-all"]');
+      await click('#tiles .tiles-bar [data-act="tiles-edit"]');
+      await until('all back', () => $$('#tiles .tile').length === n0 && !/hidden/.test($('#tiles .tiles-choose').textContent));
+      return key + ' hidden and back' + (kept ? ', kept as ' + kept.join() : '');
+    });
     await step('the steps table sorted by a heading, and back', async () => {
       await nav('tvf');
       await until('the steps', () => $$('#steps .table-row').length > 3 && $('#steps [data-act="sort"][data-key="Lthdn"]'));

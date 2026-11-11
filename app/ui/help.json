@@ -1851,6 +1851,13 @@
     "An imported run is a copy: it gets the next number in this project, keeps its date, settings, note, name and recordings, and says where it came from on its card. It can be put on show, overlaid on this project’s runs, re-analysed and reported like any other; the project it came from is not touched.",
     "Use it to lay last month’s amplifier over this month’s, to collect the best runs of several projects in one for a report, or to hand a colleague just the runs that matter."
    ]
+  },
+  "tiles_choose": {
+   "title": "Choosing which tiles show",
+   "paras": [
+    "Tiles… at the corner of the readings lets you hide the tiles you never look at and bring them back: each tile gets a Shown / Hidden button; Done when you’re finished. Hidden tiles are still measured; they just aren’t drawn.",
+    "The window remembers the choice page by page, on this Mac; it isn’t part of a project, and reports and the API still carry every reading."
+   ]
   }
  },
  "guides": {

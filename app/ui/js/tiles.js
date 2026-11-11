@@ -47,11 +47,17 @@
 
   const ch = (c) => `<span class="ch ${c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>`;
   const row = (c, value, unit, sub, fail, dim) => `<div class="trow">${ch(c)}<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${esc(value)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}</div>`;
+  // Which tiles show is the window's own choice, page by page: a hidden tile isn't drawn, except while choosing.
+  let tileEdit = false, tileOff = {}, tileSeen = {};
   const tile = (label, topic, rows, foot, opts) => {
     opts = opts || {};
     const v = opts.verdict;
     const failed = v && v.pass === false;
-    return `<div class="tile${failed ? ' fail' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
+    tileSeen[topic] = (tileSeen[topic] || 0) + 1;
+    const key = tileSeen[topic] > 1 ? topic + '#' + tileSeen[topic] : topic, off = !!tileOff[key];
+    if (off && !tileEdit) return '';
+    const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
   };
   const menus = (meas, S) => {
     const c = (k) => QA.changeOf(meas, k, meas);
@@ -441,6 +447,15 @@
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live ? { results: live.results, verdict: live.verdict } : QA.S.results[page];
     const res = r ? r.results : null;
-    return T[page](res, settings[page], r ? r.verdict : null, settings).join('');
+    const offList = QA.S.ui.tilesOff[page] || [];
+    tileEdit = QA.S.ui.tilesEdit === page;
+    tileOff = {};
+    offList.forEach((k) => { tileOff[k] = 1; });
+    tileSeen = {};
+    const html = T[page](res, settings[page], r ? r.verdict : null, settings).join('');
+    const n = offList.length;
+    return html + (tileEdit
+      ? `<div class="tiles-bar"><span class="muted">Click Shown or Hidden on a tile. The window remembers, page by page.</span>${QA.infoBtn('tiles_choose', 'About choosing tiles')}<span class="grow"></span><button type="button" class="small-btn" data-act="tiles-all" ${n ? '' : 'disabled'}>Show all</button><button type="button" class="small-btn on" data-act="tiles-edit">Done</button></div>`
+      : `<button type="button" class="tiles-choose" data-act="tiles-edit" title="Choose which tiles show" aria-label="Choose which tiles show">${n ? n + ' hidden · ' : ''}Tiles…</button>`);
   };
 })();
