@@ -1190,7 +1190,8 @@
    "title": "At one level, or against level",
    "paras": [
     "At one level: the spectrum, with the tones and every product marked. Against level: the level steps up, as in a level sweep, and IMD (solid), d2 (dashed) and d3 (dotted) are drawn against it, or against the output in watts or volts when the level is set at the output. A stop spares the device hard clipping.",
-    "Against level, the generator then goes silent and the noise is read where the products fall (for Multitone, in the gaps; for NPR, in the notches) on each input range used: the grey dotted line, the lowest reading each step could have given. A reading on the line is noise, not intermodulation. Noise-floor trace, under Signal, turns it off."
+    "Against level, the generator then goes silent and the noise is read where the products fall (for Multitone, in the gaps; for NPR, in the notches) on each input range used: the grey dotted line, the lowest reading each step could have given. A reading on the line is noise, not intermodulation. Noise-floor trace, under Signal, turns it off.",
+    "Against frequency: the level stays put and the tones move. A difference pair (CCIF, or your own with difference tones) keeps its spacing and its centre steps through the band, so d2 always lands on the same low frequency while the tones climb: how the distortion grows towards the top of the band, where feedback runs out. A sideband pair (SMPTE, DIN, or your own) keeps its low tone and steps the upper one. Points whose tones or products would leave the band are left out."
    ]
   },
   "imd_level": {

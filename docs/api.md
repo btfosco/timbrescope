@@ -512,6 +512,12 @@ what difference products are read against: one of the tones, or the two tones' v
 products added as voltages, which is IEC 60268-3's DFD (d2 then reads 6.02 dB lower). The results say `kind`,
 `maxOrder` and `reference`.
 
+**Intermodulation against frequency**: `imd.mode` `Frequency` holds the level (`level`, or `outV`/`outW`) and moves the
+tones through `imd.fStart`..`imd.fStop` (`imd.fPts`): a difference pair keeps its spacing and steps its centre, a
+sideband pair keeps its low tone and steps the upper one; points whose tones or products leave the band are left out.
+Each step then carries `f` (where it is drawn), `f1`, `f2`; the results' `mode` is `Frequency`, the channels add
+`worstAt`, and the noise-floor trace (`floorOff`) is read where each step's own products fall. Two tones only.
+
 **Intermodulation (`imd`)**: `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 one tone). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:

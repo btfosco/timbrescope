@@ -385,11 +385,14 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `kind` | Products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
 | `maxOrder` | Read up to order | "Standard", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std not in ("Multitone", "NPR") |
 | `ccifRef` | Difference products against | "One tone", "Both tones" | `"One tone"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
-| `mode` | Measure | "Single", "Sweep" | `"Single"` |  | run | always |
+| `mode` | Measure | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
+| `fStart` | From | 20 … 96000 | `1000.0` | Hz | run | mode == "Frequency" |
+| `fStop` | To | 40 … 96000 | `20000.0` | Hz | run | mode == "Frequency" |
+| `fPts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO3"` |  | run | mode == "Frequency" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
-| `level` | Level at the device, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode == "Single" and drive == "Generator" |
-| `outV` | Output level, peak as a sine | 0.0001 … 100 | `1.0` | V | run | mode == "Single" and drive == "Output volts" |
-| `outW` | Output power, peak as a sine | 1e-05 … 1000 | `1.0` | W | run | mode == "Single" and drive == "Output watts" |
+| `level` | Level at the device, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode != "Sweep" and drive == "Generator" |
+| `outV` | Output level, peak as a sine | 0.0001 … 100 | `1.0` | V | run | mode != "Sweep" and drive == "Output volts" |
+| `outW` | Output power, peak as a sine | 1e-05 … 1000 | `1.0` | W | run | mode != "Sweep" and drive == "Output watts" |
 | `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | mode == "Sweep" and drive == "Generator" |
 | `to` | To, at the device | -120 … 0 | `0.0` | dBV | run | mode == "Sweep" and drive == "Generator" |
 | `fromV` | From, at its output | 0.0001 … 100 | `0.01` | V | run | mode == "Sweep" and drive == "Output volts" |
@@ -401,7 +404,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | mode == "Sweep" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 32768, 65536, 131072, 262144 | `65536` |  | run | always |
-| `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | mode == "Sweep" |
+| `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | mode != "Single" |
 
 ### `maxout`
 

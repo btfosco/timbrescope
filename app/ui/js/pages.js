@@ -42,6 +42,7 @@
     if (meas === 'imd') {
       const I = S.imd, sw = I.mode === 'Sweep', d = QA.drive('imd');
       const tonesT = { SMPTE: '60 Hz and 7 kHz (4:1)', DIN: '250 Hz and 8 kHz (4:1)', CCIF: '19 and 20 kHz', Custom: QA.hzShort(I.f1) + ' and ' + QA.hzShort(I.f2) + ' (' + I.ratio + ':1)', Multitone: '31 tones at once', NPR: 'pink noise with notches' }[I.std];
+      if (I.mode === 'Frequency') return tonesT + ' moved through the band from ' + QA.hzShort(I.fStart) + ' to ' + QA.hzShort(I.fStop) + ', at ' + atLv(I.level) + ' (a peak as a sine’s), ' + where;
       return tonesT + (sw ? ', stepping ' + (d ? (d.err ? '—' : QA.outText(d.lo, d)) + ' up to ' + out(d) : 'from ' + m(I.from, 1) + ' to ' + at(I.to)) : ' at ' + atLv(I.level)) + ' (a peak as a sine’s), ' + where;
     }
     if (meas === 'wave') {
@@ -72,7 +73,7 @@
     if (meas === 'maxout') return (S.maxout.mode === 'Across frequency' ? Math.max(1, QA.stepPoints({ start: S.maxout.start, stop: S.maxout.stop, pts: S.maxout.pts, spacing: 'Log' }, 'tvf').length) * 9 : S.maxout.mode === 'Burst' ? 24 : 16) * (S.maxout.fft / rate + 0.15);
     if (meas === 'xtalk' && S.xtalk.method === 'Sweep') return 2 * (S.xtalk.len / rate + 0.5);
     if (meas === 'xtalk') return 2 * QA.stepTime(QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf').length, S.xtalk.fft, S.xtalk.dwell);
-    if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
+    if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : S.imd.mode === 'Frequency' ? QA.stepPoints({ start: S.imd.fStart, stop: S.imd.fStop, pts: S.imd.fPts, spacing: 'Log' }, 'tvf').length : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
     if (meas === 'wave') return S.wave.fft * S.wave.avg / rate + (S.wave.range === 'Auto' ? 0.6 : 0.3) + (S.wave.drive === 'Output volts' ? 1.5 : 0);
     if (meas === 'zout') return 2 * QA.stepTime(QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf').length, S.zout.fft, S.zout.dwell) + 3;
     return QA.sweepTime(meas, S[meas], QA.stepPoints(S[meas], meas)) * (1 + Math.min(4, (QA.parseList(S[meas].nest) || []).length));
@@ -168,7 +169,7 @@
       + `<div class="nav-head sub">Other tests</div>` + meas('zout', 'Output impedance', (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('cmrr', 'Common-mode rejection', 'Two passes · you rewire the input between them')
       + meas('wave', 'Square & triangle', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
-      + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
+      + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('maxout', 'Maximum output', S.maxout.target + ' % ' + S.maxout.metric + ' · ' + (S.maxout.mode === 'Across frequency' ? 'across frequency' : QA.hzShort(S.maxout.freq) + (S.maxout.mode === 'Burst' ? ' · burst' : '')))
       + meas('trend', 'Readings over time', (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + QA.clock(S.trend.duration))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
@@ -204,7 +205,7 @@
     if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');
     if (page === 'xtalk') parts.push((res.directions.LR.f || []).length + ' tones each way at ' + lvText(res.level));
-    if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : 'at ' + lvText(res.level)));
+    if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : res.mode === 'Frequency' ? res.steps.length + ' frequencies at ' + lvText(res.level) : 'at ' + lvText(res.level)));
     if (page === 'wave') parts.push(res.shape.toLowerCase() + ' ' + QA.hzShort(res.freq) + ', ' + (rd ? rd.text + ' out (' + m(res.vpp, 3) + ' Vpp in)' : m(res.vpp, 3) + ' Vpp'));
     if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then '));
     if (res.inputRange !== undefined && res.inputRange !== null) parts.push('input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV');

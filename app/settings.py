@@ -387,14 +387,17 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ccifRef": E("analysis", "One tone", "Difference products against", ("One tone", "Both tones"), "imd_ref",
                      relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
                                    lambda g: g["std"] == "CCIF" or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
-        "mode": E("run", "Single", "Measure", ("Single", "Sweep"), "imd_mode"),
+        "mode": E("run", "Single", "Measure", ("Single", "Sweep", "Frequency"), "imd_mode"),
+        "fStart": N("run", 1000.0, "From", 20.0, 96000.0, "Hz", "imd_mode", relevant=cond('mode == "Frequency"', lambda g: g["mode"] == "Frequency")),
+        "fStop": N("run", 20000.0, "To", 40.0, 96000.0, "Hz", "imd_mode", relevant=cond('mode == "Frequency"', lambda g: g["mode"] == "Frequency")),
+        "fPts": E("run", "ISO3", "Points", ("ISO3", "ISO", "1", "3", "6"), "points", relevant=cond('mode == "Frequency"', lambda g: g["mode"] == "Frequency")),
         "drive": E("run", "Generator", "Set the level by", DRIVES, "drive"),
         "level": N("run", -6.0, "Level at the device, peak as a sine", -120.0, CEILING_DBV, "dBV", "imd_level",
-                   relevant=cond('mode == "Single" and drive == "Generator"', lambda g: g["mode"] == "Single" and by_gen(g))),
+                   relevant=cond('mode != "Sweep" and drive == "Generator"', lambda g: g["mode"] != "Sweep" and by_gen(g))),
         "outV": N("run", 1.0, "Output level, peak as a sine", 1e-4, 100.0, "V", "drive",
-                  relevant=cond('mode == "Single" and drive == "Output volts"', lambda g: g["mode"] == "Single" and by_v(g))),
+                  relevant=cond('mode != "Sweep" and drive == "Output volts"', lambda g: g["mode"] != "Sweep" and by_v(g))),
         "outW": N("run", 1.0, "Output power, peak as a sine", 1e-5, 1000.0, "W", "drive",
-                  relevant=cond('mode == "Single" and drive == "Output watts"', lambda g: g["mode"] == "Single" and by_w(g))),
+                  relevant=cond('mode != "Sweep" and drive == "Output watts"', lambda g: g["mode"] != "Sweep" and by_w(g))),
         "from": N("run", -40.0, "From, at the device", -120.0, CEILING_DBV, "dBV", "imd_level",
                   relevant=cond('mode == "Sweep" and drive == "Generator"', lambda g: g["mode"] == "Sweep" and by_gen(g))),
         "to": N("run", 0.0, "To, at the device", -120.0, CEILING_DBV, "dBV", "imd_level",
@@ -408,7 +411,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "imd_mode", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 65536, "FFT size", (32768, 65536, 131072, 262144), "fft"),
-        "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
+        "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode != "Single"', lambda g: g["mode"] != "Single")),
     },
     "maxout": {
         "mode": E("run", "One frequency", "Measure", ("One frequency", "Across frequency", "Burst"), "maxout_mode"),
@@ -599,6 +602,11 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
     if by_w(t) and not t["fromW"] < t["toW"]:
         raise SettingsError("tvl", "toW", "'To' must be above 'From'")
     m = s["imd"]
+    if m["mode"] == "Frequency":
+        if m["std"] in ("Multitone", "NPR"):
+            raise SettingsError("imd", "mode", "Multitone and NPR fill the band already: against frequency is for two tones")
+        if not m["fStart"] < m["fStop"]:
+            raise SettingsError("imd", "fStop", "'To' must be above 'From'")
     if m["std"] == "Custom":
         if not m["f1"] < m["f2"]:
             raise SettingsError("imd", "f2", "the upper tone must be above the lower one")

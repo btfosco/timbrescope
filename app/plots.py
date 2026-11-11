@@ -350,6 +350,18 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         _freq_axis(ax, sp["fmin"], sp["fmax"])
         ax.set_ylabel("dBV")
         title = f"Intermodulation, {results['std']} · spectrum"
+    elif m == "imd" and results.get("mode") == "Frequency":
+        for c in "RL":
+            rows = [st for st in results["steps"] if st[c] is not None and st[c]["imd"] is not None]
+            if rows:
+                ax.plot([st["f"] for st in rows], [st[c]["imd"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+                if any(st[c].get("floorOff") is not None for st in rows):
+                    ax.plot([st["f"] for st in rows], [np.nan if st[c].get("floorOff") is None else st[c]["floorOff"] for st in rows],
+                            color=t["muted"], linestyle="dotted", linewidth=1)
+        f = [st["f"] for st in results["steps"]]
+        _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
+        ax.set_ylabel("dB")
+        title = f"Intermodulation, {results['std']}, against frequency"
     elif m == "imd":
         d = results.get("drive")
         key = ("watts" if d["unit"] == "W" else "volts") if d else None
@@ -462,7 +474,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain",
                                             "harmonics": "H2 (solid) and H3 (dashed)", "evenodd": "even harmonics (solid) and odd (dashed)"}[view]
     if (settings.get(m) or {}).get("dist") == "%" and ((m in ("tvf", "tvl") and view in DIST_VIEWS)
-                                                       or (m == "imd" and results.get("mode") == "Sweep")):
+                                                       or (m == "imd" and results.get("mode") in ("Sweep", "Frequency"))):
         _pct_axis(ax)
     if theme == "bw":                                  # the right channel dashed, the left solid: no colour needed
         for ln in ax.get_lines():

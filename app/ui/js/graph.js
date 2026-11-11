@@ -951,18 +951,20 @@
 
   // IMD against level: the IMD (solid) and d2, d3 (dashed, dotted) per channel, against the level or the output.
   function imdSweepModel(res) {
-    const rows = res.steps || [], d = res.drive, okey = d ? (d.unit === 'W' ? 'watts' : 'volts') : null;
+    const across = res.mode === 'Frequency';
+    const rows = res.steps || [], d = across ? null : res.drive, okey = d ? (d.unit === 'W' ? 'watts' : 'volts') : null;
     const chans = ['L', 'R'].filter((c) => rows.some((r) => r[c]));
-    const xOf = (r, c) => (d ? (r[c] ? r[c][okey] : null) : r.dbv);
+    const xOf = (r, c) => (across ? r.f : d ? (r[c] ? r[c][okey] : null) : r.dbv);
     const xs = [];
     rows.forEach((r) => chans.forEach((c) => { const v = xOf(r, c); if (ok(v)) xs.push(v); }));
-    const x = d ? logAxis(Math.min.apply(null, xs) / 1.3, Math.max.apply(null, xs) * 1.3, (v) => (v >= 1 ? String(v) : v >= 0.001 ? +(v * 1000).toPrecision(3) + 'm' : +(v * 1e6).toPrecision(3) + 'µ'))
-      : fitAxis(xs, 4, { fmt: sgFmt });
+    const x = across ? logAxis(Math.min.apply(null, xs) / 1.15, Math.max.apply(null, xs) * 1.15)
+      : d ? logAxis(Math.min.apply(null, xs) / 1.3, Math.max.apply(null, xs) * 1.3, (v) => (v >= 1 ? String(v) : v >= 0.001 ? +(v * 1000).toPrecision(3) + 'm' : +(v * 1e6).toPrecision(3) + 'µ'))
+        : fitAxis(xs, 4, { fmt: sgFmt });
     const vals = [];
     rows.forEach((r) => chans.forEach((c) => { if (r[c]) ['imd', 'd2', 'd3', 'floorOff'].forEach((k) => { if (ok(r[c][k])) vals.push(r[c][k]); }); }));
     const pct = (QA.settings().imd || {}).dist === '%';
     const dv = (v, dp) => (pct ? QA.pct(v) : m(v, dp));
-    const M = { kind: 'imdsweep', x, y: pct ? pctFit(vals) : fitAxis(vals, 20), xUnit: d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: pct ? '%' : 'dB', series: [], markers: [] };
+    const M = { kind: 'imdsweep', x, y: pct ? pctFit(vals) : fitAxis(vals, 20), xUnit: across ? 'Hz' : d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: pct ? '%' : 'dB', series: [], markers: [] };
     chans.slice().reverse().forEach((c) => {
       if (!chOn(c)) return;
       const pts = (k) => rows.filter((r) => r[c] && ok(r[c][k]) && ok(xOf(r, c))).map((r) => [xOf(r, c), r[c][k]]);
@@ -975,14 +977,14 @@
       if (!rows.length || !chans.length) return null;
       const xv = x.inv(t), c0 = chans[0];
       let best = rows[0];
-      rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d ? Math.log(v / xv) : v - xv)) < Math.abs((d ? Math.log(b / xv) : b - xv)))) best = r; });
-      const parts = [{ t: (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
+      rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d || across ? Math.log(v / xv) : v - xv)) < Math.abs((d || across ? Math.log(b / xv) : b - xv)))) best = r; });
+      const parts = [{ t: across ? QA.hzShort(best.f1) + ' and ' + QA.hzShort(best.f2) : (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
       chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? dv(o.imd, 1) : 'under') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
       return { x: xOf(best, c0), parts };
     };
-    M.title = res.std + ' IMD against ' + (d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
-    M.hint = (pct ? 'percent of the reference tone, log' : 'dB against the reference tone') + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
-    M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise floor, generator off · ' : '') + rows.length + ' levels' + (res.stopped ? ' · stopped: ' + res.stopped : '');
+    M.title = res.std + ' IMD against ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
+    M.hint = (pct ? 'percent of the reference tone, log' : 'dB against the reference tone') + (across ? ' · ' + (res.kind === 'Difference' ? 'the pair ' + QA.hzShort(res.f2 - res.f1) + ' apart, drawn at its centre' : 'the upper tone stepped, over ' + QA.hzShort(res.f1)) + ' · ' + m(res.level, 1) + ' dBV' : '') + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
+    M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise floor, generator off · ' : '') + rows.length + (across ? ' frequencies' : ' levels') + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
   }
 
@@ -1107,7 +1109,7 @@
     if (page === 'cmrr') return cmrrModel(res);
     if (page === 'pop') return popModel(res, S);
     if (page === 'imp') return impModel(res, S);
-    if (page === 'imd') return res.mode === 'Sweep' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
+    if (page === 'imd') return res.mode !== 'Single' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return steppedModel(page, res, S, ovs);
   }
 

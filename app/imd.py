@@ -270,11 +270,34 @@ def plan(s: dict) -> Tuple[Optional[dict], List[float], List[Optional[float]]]:
     """(drive, generator levels, output targets) before the probe: levels for the generator, targets for the output."""
     g = s["imd"]
     drive = E.drive_of("imd", s)
-    if g["mode"] == "Single":
+    if g["mode"] != "Sweep":
         return drive, [float(g["level"])] if drive is None else [], [None] if drive is None else [drive["targetDbv"]]
     if drive is None:
         return None, E.step_points({"from": g["from"], "to": g["to"], "step": g["step"]}, "tvl"), []
     return drive, [], E.step_points({"from": drive["fromDbv"], "to": drive["targetDbv"], "step": g["step"]}, "tvl")
+
+
+def pairs_across(g: dict, std: str, f1: float, f2: float, how: dict, fs: int, n: int) -> List[Tuple[float, float, float]]:
+    """Against frequency: [(the frequency a point is drawn at, f1, f2)], bin-centred. A difference pair keeps its spacing
+    and steps its centre; a sideband pair keeps its low tone and steps the upper one. Points whose tones or products
+    leave the band, or fall on one another, are left out."""
+    pts = E.step_points({"start": g["fStart"], "stop": g["fStop"], "pts": g["fPts"], "spacing": "Log"}, "tvf")
+    out, seen = [], set()
+    for fc in pts:
+        if how["kind"] == "Difference":
+            d = f2 - f1
+            a, b = signals.bin_centred(fc - d / 2, fs, n), signals.bin_centred(fc + d / 2, fs, n)
+        else:
+            a, b = f1, signals.bin_centred(fc, fs, n)
+        if a < 10.0 or b >= 0.45 * fs or b - a < 20.0 * fs / n or (a, b) in seen:
+            continue
+        if how["kind"] == "Sidebands" and b < 4 * a:      # the sidebands must stand clear of the low tone's own harmonics
+            continue
+        if not products(std, a, b, fs, how["kind"], min(how["max_order"], 3)):
+            continue
+        seen.add((a, b))
+        out.append((float(fc), a, b))
+    return out
 
 
 def acquire(ctx: E.Ctx) -> E.Raw:
@@ -309,7 +332,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     f"the {CEILING_DBV:+.1f} dBV ceiling at the device.")
         levels, targets = keep, targets[:len(keep)]
         drive.update(pr, generatorDbv=levels[-1], generatorFrom=levels[0])
-    stop = None if g["stopAt"] == "Off" or g["mode"] == "Single" else 20 * math.log10(float(g["stopAt"]) / 100)
+    stop = None if g["stopAt"] == "Off" or g["mode"] != "Sweep" else 20 * math.log10(float(g["stopAt"]) / 100)
+    across = None
+    if g["mode"] == "Frequency":
+        if std in PERIODIC:
+            raise E.MeasureError("Multitone and NPR fill the band already: against frequency is for two tones.")
+        across = pairs_across(g, std, f1, f2, how, fs, n)
+        if len(across) < 2:
+            raise E.MeasureError("Fewer than two frequencies fit between From and To with this pair: widen the span.")
+        levels, targets = [levels[0]] * len(across), ([targets[0]] * len(across) if drive else targets)
     lead = signals.lead_frames(fs)
     t = (np.arange(2 * lead + n) - lead) / fs
     rng = None
@@ -322,7 +353,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 raise E.Cancelled("cancelled")
             cancelled, stopped = True, f"cancelled before step {i + 1} of {len(levels)}"     # kept, as far as it got
             break
-        ctx.progress(i, len(levels), f"{std} at {lv:+.1f} dBV" + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
+        if across:
+            _, f1, f2 = across[i]
+        ctx.progress(i, len(levels), (f"{std}: {f1:g} and {f2:g} Hz" if across else f"{std} at {lv:+.1f} dBV")
+                     + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
         ahead = (lv + gain) if expect is None else expect + (lv - levels[i - 1])
         if ahead > E.input_limit_dbv(s) + 1e-9:
             stopped = f"the next step would put about {ahead:+.1f} dBV on the inputs, above the {E.INPUT_LIMIT_DBV:+.1f} dBV this sweep may reach"
@@ -345,7 +379,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         blocks_l.append(rec.left.astype(np.float32))
         blocks_r.append(rec.right.astype(np.float32))
         steps.append({"dbv": lv, "target": targets[i] if drive else None, "input_range": qa.input_range,
-                      "overloaded": rec.overloaded})
+                      "overloaded": rec.overloaded, **({"f": across[i][0], "f1": f1, "f2": f2} if across else {})})
         reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest, how)
                  for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
@@ -364,7 +398,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
                  "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled})
-    return E.add_floor(ctx, raw, n) if g["mode"] == "Sweep" and g.get("floor", "On") == "On" and not cancelled else raw
+    if across:
+        raw.meta["f1"], raw.meta["f2"] = tones(std, fs, n, g)[:2]            # the pair as set; each step carries its own
+    return E.add_floor(ctx, raw, n) if g["mode"] != "Single" and g.get("floor", "On") == "On" and not cancelled else raw
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -373,13 +409,23 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     how = spec(std, s["imd"], meta.get("kind"))          # the kind as measured; the order and reference as set now
     played = meta.get("channels") or "LR"
     load = float(meta.get("load_ohms") or 0.0)
-    off = {}                                             # {input range: {channel: volts squared}}, the generator off
-    for k, rng in enumerate(meta.get("floor_ranges") or []):
-        off[int(rng)] = {c: floor_power(raw.arrays["f" + c][k].astype(float), fs, std, f1, f2, meta.get("plan"), how["kind"], how["max_order"])
-                         for c in "LR"}
+    franges = [int(r) for r in meta.get("floor_ranges") or []]
+    off: Dict[tuple, float] = {}                         # the generator off, where a step's products fall: volts squared
+
+    def floor_of(rng, c, a, b):
+        if rng not in franges:
+            return None
+        key = (rng, c, a, b)
+        if key not in off:
+            off[key] = floor_power(raw.arrays["f" + c][franges.index(rng)].astype(float), fs, std, a, b, meta.get("plan"), how["kind"], how["max_order"])
+        return off[key]
     steps = []
+    f1_set, f2_set = f1, f2
     for i, st in enumerate(meta["steps"]):
+        f1, f2 = st.get("f1", f1_set), st.get("f2", f2_set)
         row = {"dbv": st["dbv"], "target": st.get("target"), "inputRange": st["input_range"], "overloaded": st["overloaded"]}
+        if "f" in st:
+            row.update(f=E.num(st["f"], 4), f1=E.num(f1, 4), f2=E.num(f2, 4))
         for c in "LR":
             if c not in played:
                 row[c] = None
@@ -391,8 +437,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             ref = r["rms"] if pp else r["tone1"] if how["kind"] == "Difference" else r["tone2"]
             if not pp and how["ref"] == "both" and r["tone1"] is not None and r["tone2"] is not None:
                 ref = 20 * math.log10(10 ** (r["tone1"] / 20) + 10 ** (r["tone2"] / 20))
-            po = (off.get(int(st["input_range"])) or {}).get(c)
-            if off:
+            po = floor_of(int(st["input_range"]), c, f1, f2)
+            if franges:
                 r["floorOff"] = E.num(M.db_power(po) - ref, 2) if po and ref is not None else None
             row[c] = r
         steps.append(row)
@@ -409,11 +455,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}
-        if len(rows) > 1:
+        if meta["mode"] == "Frequency" and rows:
+            wst = max(rows, key=lambda st: st[c]["imd"])
+            chans[c]["worstAt"] = wst.get("f")
+        if len(rows) > 1 and meta["mode"] != "Frequency":
             x = E._crossing([{c: {"thdn": st[c]["imd"], "level": st[c]["level"]}} for st in rows], c, 20 * math.log10(0.01))
             if x is not None:
                 v, wt = E.output_power(x, load)
                 chans[c]["levelAt1pct"] = {"dbv": E.num(x, 3), "volts": v, "watts": wt}
+    f1, f2 = f1_set, f2_set
     single = meta["mode"] == "Single" or len(steps) == 1
     graph = {}
     if single and steps:
@@ -436,6 +486,6 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
             "reference": None if std in PERIODIC else ("both tones" if how["ref"] == "both" else "one tone" if how["kind"] == "Difference" else "the upper tone"),
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
-            "mode": "Single" if single else "Sweep", "channelsPlayed": played, "drive": meta.get("drive"),
+            "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,
             "stopped": meta.get("stopped"), "graph": graph, "summary": summary, "checks": checks}

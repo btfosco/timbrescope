@@ -2068,7 +2068,7 @@ def peak_level(meas: str, settings: dict) -> float:
     if meas == "wave":                                # a peak to peak level: the sine with the same peak
         return 20 * math.log10(g["vpp"] / (2 * math.sqrt(2)))
     if meas == "imd":                                 # set as the sine with the composite's peak
-        return g["level"] if g["mode"] == "Single" else max(g["from"], g["to"])
+        return g["level"] if g["mode"] != "Sweep" else max(g["from"], g["to"])
     if meas == "thd":
         return g["level"]
     if meas == "tvl":

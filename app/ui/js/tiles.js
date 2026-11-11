@@ -296,7 +296,7 @@
       ];
     },
     imd(res, S, v) {
-      const C = res ? res.channels : null, pl = played(res), sweep = res ? res.mode === 'Sweep' : S.mode === 'Sweep';
+      const C = res ? res.channels : null, pl = played(res), sweep = res ? res.mode !== 'Single' : S.mode !== 'Single', across = res ? res.mode === 'Frequency' : S.mode === 'Frequency';
       const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {
         const on = C && C[c] && pl.indexOf(c) >= 0;
         const p = on ? fn(c) : [DASH, ''];
@@ -307,9 +307,9 @@
       if (sweep) {
         const d = res && res.drive, U = d ? d.unit : null;
         return [
-          tile('Worst IMD', 'imd_ratio', lr((c) => val(C[c].worst), (c) => pctOf(C[c].worst), v), res ? res.std + ' · across ' + res.steps.length + ' levels' : 'Run to measure', { verdict: v }),
+          tile('Worst IMD', 'imd_ratio', lr((c) => val(C[c].worst), (c) => pctOf(C[c].worst) + (across && C[c].worstAt ? ' at ' + QA.hzShort(C[c].worstAt) : ''), v), res ? res.std + ' · across ' + res.steps.length + (across ? ' frequencies' : ' levels') : 'Run to measure', { verdict: v }),
           tile('Best IMD', 'imd_ratio', lr((c) => val(C[c].best), (c) => pctOf(C[c].best))),
-          tile('Where IMD reaches 1 %', 'imd_ratio', lr((c) => { const x = C[c].levelAt1pct; return !x ? ['not reached', ''] : U === 'W' && x.watts !== null ? QA.wParts(x.watts) : U === 'V' ? QA.vParts(x.volts) : [m(x.dbv, 1), 'dBV']; })),
+          ...(across ? [] : [tile('Where IMD reaches 1 %', 'imd_ratio', lr((c) => { const x = C[c].levelAt1pct; return !x ? ['not reached', ''] : U === 'W' && x.watts !== null ? QA.wParts(x.watts) : U === 'V' ? QA.vParts(x.volts) : [m(x.dbv, 1), 'dBV']; }))]),
           tile('At the last step', 'imd_ratio', lr((c) => val(C[c].imd, C[c].floor), (c) => 'd2 ' + (C[c].d2 === null ? '—' : m(C[c].d2, 1)) + ' · d3 ' + (C[c].d3 === null ? '—' : m(C[c].d3, 1))), res && res.stopped ? 'Stopped early' : ''),
         ];
       }

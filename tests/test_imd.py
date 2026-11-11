@@ -165,3 +165,27 @@ def test_your_own_pair_the_orders_and_the_dfd_reference():
     assert [p[0] for p in I.products("CCIF", 19000.0, 20000.0, 96000)] == ["d2", "d3 low", "d3 high"]
     with pytest.raises(ST.SettingsError):
         ST.validate_patch(ST.defaults(), {"imd": {"std": "Custom", "f1": 5000.0, "f2": 1000.0}})
+
+
+def test_intermodulation_against_frequency():
+    qa = qa_with(distortion=(0.02, 0.05))
+    r, s = run(qa, std="CCIF", mode="Frequency", fStart=2000.0, fStop=20000.0, fPts="1", level=-6.0, fft=32768)
+    assert r["mode"] == "Frequency" and r["kind"] == "Difference" and 3 <= len(r["steps"]) <= 5
+    for st in r["steps"]:
+        assert st["f2"] - st["f1"] == pytest.approx(1000.0, abs=3) and (st["f1"] + st["f2"]) / 2 == pytest.approx(st["f"], rel=0.01)
+        assert st["L"]["products"][0]["hz"] == pytest.approx(1000.0, abs=3)             # d2 stays put while the pair climbs
+        assert st["L"]["floorOff"] is not None and st["L"]["floorOff"] < st["L"]["imd"] - 20
+    d2 = [st["L"]["d2"] for st in r["steps"]]
+    assert max(d2) - min(d2) < 0.5                                                       # a law with no memory: the same at each
+    assert r["channels"]["L"]["worstAt"] in [st["f"] for st in r["steps"]] and r["channels"]["L"]["levelAt1pct"] is None
+    assert E.verdict("imd", r, {"imd": -20.0})["metric"] == "Worst IMD"
+    rows = readings_rows("imd", r)
+    assert rows[0][0] == "Worst IMD" and rows[1][0] == "  at"
+    # a sideband pair keeps its low tone and steps the upper one
+    r, s = run(qa, std="SMPTE", mode="Frequency", fStart=1000.0, fStop=16000.0, fPts="1", level=-6.0, fft=32768)
+    assert all(st["f1"] == pytest.approx(60.0, abs=2) for st in r["steps"]) and [round(st["f2"] / 1000) for st in r["steps"]] == [1, 2, 4, 8, 16]
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(ST.defaults(), {"imd": {"std": "Multitone", "mode": "Frequency"}})
+    pytest.importorskip("matplotlib")
+    from app import plots
+    assert plots.render_png("imd", r, s, width=500, height=260)[:4] == b"\x89PNG"
