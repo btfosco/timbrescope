@@ -84,6 +84,7 @@ class QA403:
         # The gain (dB) of whatever sits between the device and IN L, IN R: a divider or probe negative, a preamp
         # positive. Recordings are divided by it, so every level is the device's; overload is still the ADC's own.
         self.ext_db: Tuple[float, float] = (0.0, 0.0)
+        self.output_pin: Optional[int] = None  # an output range (dBV) to stay on whatever plays; None: the smallest that fits
         self.connected = False
         self.info: Optional[DeviceInfo] = None
         self.calibration: Optional[P.Calibration] = None
@@ -325,13 +326,22 @@ class QA403:
             self.transport.write_register(P.REG_OUTPUT_RANGE, P.output_range_index(dbv))
             self.output_range = dbv
 
-    @staticmethod
-    def output_range_for(peak_volts: float) -> int:
-        """The smallest output range whose full-scale peak clears the tone's peak by OUTPUT_MARGIN_DB."""
+    def output_range_for(self, peak_volts: float) -> int:
+        """The smallest output range whose full-scale peak clears the tone's peak by OUTPUT_MARGIN_DB; or the pinned
+        range (output_pin), refusing a signal that doesn't fit it."""
+        need = None
         for rng in P.OUTPUT_RANGES_DBV:
             if peak_volts <= np.sqrt(2) * 10 ** ((rng - OUTPUT_MARGIN_DB) / 20):
-                return rng
-        raise AboveCeiling(f"a {peak_volts:.2f} V peak is beyond the analyzer's largest output range")
+                need = rng
+                break
+        if need is None:
+            raise AboveCeiling(f"a {peak_volts:.2f} V peak is beyond the analyzer's largest output range")
+        if self.output_pin is not None:
+            if need > self.output_pin:
+                raise AboveCeiling(f"a {peak_volts:.2f} V peak on an output leg doesn't fit the {self.output_pin:+d} dBV output "
+                                   f"range it is pinned to (it needs {need:+d} dBV): pin a higher range, or Auto.")
+            return self.output_pin
+        return need
 
     # -- arming -----------------------------------------------------------------------------------------------------
     def arm(self, ceiling_dbv: float = 0.0, output: str = "unbalanced") -> None:
@@ -430,7 +440,7 @@ class QA403:
             # Silent: the quietest output range. The outputs' own noise follows their range (on a loopback, -112 dBV
             # on -12 dBV, -111.3 on -2, -106.7 on +8, -98.3 on +18; 10 Nov 2026), so a noise reading mustn't depend
             # on what the last tone needed.
-            self._set_output_range(REST_OUTPUT_DBV)
+            self._set_output_range(REST_OUTPUT_DBV if self.output_pin is None else self.output_pin)
         wait = self.settle_s - (time.monotonic() - self._input_changed_at)
         if wait > 0:
             time.sleep(wait)

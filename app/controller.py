@@ -540,6 +540,7 @@ class Controller:
                 else:
                     qa = QA403(sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=float(a["relock"]),
                                keepalive_s=P.KEEPALIVE_S)
+                qa.output_pin = None if a.get("outRange", "Auto") == "Auto" else int(a["outRange"])
                 qa.on_lost = self._keepalive_lost(qa)
                 qa.connect()
             except AnalyzerNotFound as e:
@@ -688,6 +689,8 @@ class Controller:
             self.settings = new
             if self.qa is not None and a0["settle"] != a1["settle"]:
                 self.qa.settle_s = float(a1["settle"])
+            if self.qa is not None and a0.get("outRange") != a1.get("outRange"):
+                self.qa.output_pin = None if a1["outRange"] == "Auto" else int(a1["outRange"])
             if self.qa is not None and a0["relock"] != a1["relock"] and not a1["demo"]:
                 self.qa.relock_s = float(a1["relock"])
             if reconnect:

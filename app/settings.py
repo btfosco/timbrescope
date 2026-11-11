@@ -139,6 +139,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "demoDevice": E("label", "Loopback", "Demo device", DEMO_DEVICES, "demo_device"),
         "idle": E("view", "Off", "Generator between runs", ("Off", "Keep playing"), "idle"),
         "settle": E("run", 0.3, "Wait after a range change", (0.1, 0.3, 1.0, 2.0), "settle", "s"),
+        "outRange": E("run", "Auto", "Output range", ("Auto", -12, -2, 8, 18), "out_range", "dBV"),
         "relock": E("run", 45, "Wait after a rate change", (0, 20, 45, 60), "relock", "s"),
     },
     "thd": {
@@ -473,7 +474,7 @@ def wiring(path: dict) -> dict:
 
 
 for _keys in SHARED_RUN_KEYS.values():            # what sits before the inputs changes every run
-    _keys += [("path", "extL"), ("path", "extR")]
+    _keys += [("path", "extL"), ("path", "extR"), ("analyzer", "outRange")]
 
 
 def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:

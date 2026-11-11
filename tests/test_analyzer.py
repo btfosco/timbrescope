@@ -102,12 +102,13 @@ def test_overload_is_flagged():
 
 
 def test_output_range_choice():
-    assert QA403.output_range_for(np.sqrt(2) * 10 ** (-20 / 20)) == -12
-    assert QA403.output_range_for(np.sqrt(2) * 10 ** (-5 / 20)) == -2
-    assert QA403.output_range_for(np.sqrt(2)) == 8
-    assert QA403.output_range_for(np.sqrt(2) * 10 ** (12 / 20)) == 18
+    qa = QA403(FakeAnalyzer())
+    assert qa.output_range_for(np.sqrt(2) * 10 ** (-20 / 20)) == -12
+    assert qa.output_range_for(np.sqrt(2) * 10 ** (-5 / 20)) == -2
+    assert qa.output_range_for(np.sqrt(2)) == 8
+    assert qa.output_range_for(np.sqrt(2) * 10 ** (12 / 20)) == 18
     with pytest.raises(AboveCeiling):
-        QA403.output_range_for(20.0)
+        qa.output_range_for(20.0)
 
 
 def test_distortion_is_measured_through_the_chain():
@@ -372,3 +373,24 @@ def test_acquisitions_wait_for_the_clock_after_a_rate_change():
     assert qa2.clock_settling() == 0
     qa3, _ = connected(sample_rate=48000, relock_s=0.0)
     assert qa3.clock_settling() == 0
+
+
+def test_a_pinned_output_range_stays_put_and_refuses_what_does_not_fit():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="unbalanced")
+    qa.set_input_range(6)
+    qa.record(8192, tone_hz=1000, tone_dbv=-30.0, channels="L")
+    assert qa.output_range == -12                                  # Auto: the smallest that fits
+    qa.output_pin = 8
+    r1 = qa.record(8192, tone_hz=1000, tone_dbv=-30.0, channels="L")
+    assert qa.output_range == 8 and r1.output_range == 8
+    qa.record(8192)                                                 # silent: it stays pinned too
+    assert qa.output_range == 8
+    qa.output_pin = -12
+    with pytest.raises(AboveCeiling, match="pinned"):
+        qa.record(8192, tone_hz=1000, tone_dbv=0.0, channels="L")   # 1.41 V peak needs +8
+    qa.output_pin = None
+    qa.record(8192, tone_hz=1000, tone_dbv=0.0, channels="L")
+    assert qa.output_range == 8
