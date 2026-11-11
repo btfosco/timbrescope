@@ -228,8 +228,10 @@ def enbw(window_name: str) -> float:
 
 def _median_factor(averages: int) -> float:
     """Median over mean of the noise power in one bin of an `averages`-fold power average (chi-squared with 2M degrees
-    of freedom, Wilson-Hilferty): ln 2 for one spectrum, nearer 1 the more are averaged."""
-    return (1 - 1 / (9 * max(1, averages))) ** 3
+    of freedom): ln 2 exactly for one spectrum, and Wilson-Hilferty's (1 - 1/9M)^3 from two up, nearer 1 the more are
+    averaged. (Wilson-Hilferty gives 0.702 for one, where ln 2 is 0.693: floors read 0.06 dB low with it.)"""
+    m = max(1, int(averages))
+    return float(np.log(2.0)) if m == 1 else (1 - 1 / (9 * m)) ** 3
 
 
 def _peak_offset(amp: np.ndarray, k: int) -> float:
