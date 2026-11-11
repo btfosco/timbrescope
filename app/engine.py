@@ -680,6 +680,16 @@ def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> f
     return float(sp.f[i])
 
 
+def harmonic_groups(pairs, lo: int = 2, hi: int = 5) -> dict:
+    """Harmonics summed by kind, in dB against the fundamental, from (order, dBc) pairs: the even ones (asymmetry, as a
+    single-ended stage makes), the odd ones (symmetric bending: push-pull, cores, clipping), and orders lo..hi. None
+    where nothing of the kind stands above the floor."""
+    def total(pick):
+        p = sum(10 ** (v / 10) for h, v in pairs if v is not None and math.isfinite(v) and pick(h))
+        return num(10 * math.log10(p), 3) if p > 0 else None
+    return {"even": total(lambda h: h % 2 == 0), "odd": total(lambda h: h % 2 == 1), "group": total(lambda h: lo <= h <= hi)}
+
+
 def _wideband(x: np.ndarray) -> dict:
     """The whole signal as a meter sees it, no band and no weighting, DC removed: RMS (dBV), peak (volts), and the
     crest factor, peak over RMS in dB (3.01 for a sine, more with spikes or noise on top)."""
@@ -715,6 +725,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         floors = dict(rh.harmonic_floors_dbc)
         harm = [{"n": h, "hz": num(h * f0, 3), "dbc": num(v, 2), "dbv": num(rh.fundamental_dbv + v, 2),
                  "floorDbc": num(floors.get(h), 1)} for h, v in rh.harmonics_dbc]
+        hg = harmonic_groups(rh.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)))
         ph = None
         if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
             ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], loop_delay(raw),
@@ -732,6 +743,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "thdLevel": num(fund + r.thd_db, 3) if math.isfinite(r.thd_db) else None,
                     "noiseLevel": num(fund - r.snr_db, 3) if math.isfinite(r.snr_db) else None,
                     "density": noise_density(sp, float(g.get("extGain") or 0.0)),
+                    "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
                     **_wideband(blocks[0]),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
@@ -752,6 +764,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     first = {c: (raw.arrays[c].astype(float).mean(axis=0) if sync else raw.arrays[c][0].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
+            "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],
             "averages": int(raw.arrays["L"].shape[0]), "averaging": "Synchronous" if sync else "Power",
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
@@ -1498,7 +1511,8 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - st["dbv"], 5),
                       "phase": num(ph, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
-                      "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts}
+                      "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
+                      "even": harmonic_groups(hs)["even"], "odd": harmonic_groups(hs)["odd"]}
         out.append(row)
     return out
 
@@ -1516,14 +1530,17 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     top = fs_.max() * 1.05
     for st in rows:
         total, n = 0.0, 0
+        each = {}
         for h, v in st[c].get("hAll") or []:
             fh = h * st["f"]
             if v is None or not math.isfinite(v) or fh > top:
                 continue
             corr = float(np.interp(math.log(fh), np.log(fs_), gs)) - st[c]["gain"]
             total += 10 ** ((v - corr) / 10)
+            each[h] = v - corr
             n += 1
         st[c]["thdNorm"] = num(10 * math.log10(total), 3) if n and total > 0 else None
+        st[c]["hNorm"] = [num(each.get(h), 2) for h in (2, 3, 4, 5)]      # H2..H5, each corrected the same way
 
 
 def analyse_tvf(raw: Raw, s: dict) -> dict:

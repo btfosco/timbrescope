@@ -468,7 +468,8 @@
    "title": "Graph shows",
    "paras": [
     "Which reading the graph draws across the steps: THD+N with THD dashed; level; gain against the generator; phase; SNR; or the harmonics, H2 solid and H3 dashed, with H4 and H5 under the cursor. The table under the graph has gain, phase and THD+N for every step.",
-    "Harmonics shows H2, H3, H4 and H5 one by one, H6 and up summed, and the noise, at every step: which rises first tells the kind of nonlinearity. THD, normalised (frequency sweep) corrects each harmonic for the device’s own gain at its frequency, from the sweep’s gain curve: an output transformer rolling off above the band otherwise makes a high tone’s distortion look smaller than the stage really makes it. Harmonics above the sweep’s top can’t be corrected and aren’t counted there."
+    "Harmonics shows H2, H3, H4 and H5 one by one, H6 and up summed, and the noise, at every step: which rises first tells the kind of nonlinearity. THD, normalised (frequency sweep) corrects each harmonic for the device’s own gain at its frequency, from the sweep’s gain curve: an output transformer rolling off above the band otherwise makes a high tone’s distortion look smaller than the stage really makes it. Harmonics above the sweep’s top can’t be corrected and aren’t counted there.",
+    "Even and odd sums the even harmonics and the odd ones at every step. Harmonics, normalised (frequency sweep) is H2 to H5, each corrected for the device’s gain at its own frequency, as THD, normalised is for their sum."
    ]
   },
   "st_stop": {
@@ -1468,6 +1469,14 @@
    "paras": [
     "The whole signal at the input as a simple meter would read it: no band limits, no weighting, only DC removed. RMS in dBV, the largest instantaneous voltage, and the crest factor, peak over RMS in dB.",
     "A clean sine has a crest factor of 3.01 dB. Less means the top is flattened (clipping); more means something sharp rides on it (an oscillation burst, switching spikes) or that noise or hum is a good part of the signal. Level, by contrast, is the RMS inside the band."
+   ]
+  },
+  "harm_groups": {
+   "title": "Even, odd and a group of harmonics",
+   "paras": [
+    "The harmonics summed by kind, in dB against the tone. Even ones (H2, H4…) come from asymmetry, the two halves of the wave treated differently, as in a single-ended triode stage. Odd ones (H3, H5…) come from symmetric bending: push-pull stages, transformer cores, clipping on both sides. Which is larger says what kind of stage dominates; a push-pull amp whose even harmonics rise has lost its balance (a tired valve, a drifting bias).",
+    "The group is the sum from one order to another, H2 to H5 unless you change it under Analysis: the low orders the ear forgives, or with H6 and up, the high ones it doesn’t. ‘under’: nothing of that kind stands above the noise.",
+    "The stepped sweeps have the same as a view, Even and odd, against frequency or level."
    ]
   }
  },

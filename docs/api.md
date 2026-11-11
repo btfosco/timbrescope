@@ -290,6 +290,7 @@ hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange
 | `phase` | against the generator, the analyzer's own delay removed, degrees (null at a rate without a known delay) |
 | `thd`, `thdn`, `snr` | dB (THD and THD+N relative to the fundamental) |
 | `peakHz` | the strongest bin's frequency |
+| `thdEven`, `thdOdd`, `thdGroup` | the even harmonics, the odd ones, and orders `thd.hFrom`..`thd.hTo` (top level `harmonicGroup`), each summed, dB against the fundamental; null under the floor |
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N, THD and the noise alone as levels, dBV (the fundamental plus each ratio) |
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone and harmonics don't count) |
 | `rmsWide`, `peakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), peak (volts), crest factor (dB; 3.01 for a sine) |
@@ -362,8 +363,8 @@ end); `graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the
 
 **Stepped sweeps (`tvf`, `tvl`)**: `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled,
 overloaded, target, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], h6p
-(H6 and up, summed), noise (THD+N less THD, in dB against the tone), hAll: [[h, dBc], ...], volts, watts}` and, for
-`tvf`, `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain
+(H6 and up, summed), noise (THD+N less THD, in dB against the tone), hAll: [[h, dBc], ...], even, odd (the even and
+the odd harmonics summed), volts, watts}` and, for `tvf`, `hNorm` (H2..H5 each corrected as `thdNorm` is) and `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain
 curve; harmonics above the sweep's top aren't counted) (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
 early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `band`, `weighting`,
 `window`; and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,

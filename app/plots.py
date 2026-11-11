@@ -21,7 +21,8 @@ THEMES = {
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
 VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
-         "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "thdnorm"), "tvl": ("thdn", "output", "gain", "harmonics"),
+         "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
+         "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
 
 
@@ -30,8 +31,8 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Waveform": "waveform", "Residual": 
             "noise": {"Spectrum": "spectrum", "Waveform": "waveform", "Spectrogram": "spectrogram"},
             "fr": FR_VIEWS,
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
-                    "THD, normalised": "thdnorm"},
-            "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics"},
+                    "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
+            "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd"},
             "imd": {"": "imd"}, "xtalk": {"": "xtalk"},
             "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
@@ -163,15 +164,15 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         f = [st["f"] for st in steps]
         key, dash, unit = {"thdn": ("thdn", "thd", "dB"), "level": ("level", None, "dBV"), "gain": ("gain", None, "dB"),
                            "phase": ("phase", None, "degrees"), "snr": ("snr", None, "dB"), "harmonics": ("h0", "h1", "dBc"),
-                           "thdnorm": ("thdNorm", "thd", "dB")}[view]
+                           "thdnorm": ("thdNorm", "thd", "dB"), "evenodd": ("even", "odd", "dB"), "hnorm": ("hn0", "hn1", "dBc")}[view]
         for c in "RL":
             rows = [st for st in steps if st[c] is not None]
             if not rows:
                 continue
             def val(st, k):
-                if k in ("h0", "h1"):
-                    h = st[c]["h"]
-                    i = int(k[1])
+                if k in ("h0", "h1", "hn0", "hn1"):
+                    h = st[c].get("hNorm" if k.startswith("hn") else "h") or []
+                    i = int(k[-1])
                     return h[i] if len(h) > i else None
                 return st[c].get(k)
             ys = [val(st, key) for st in rows]
@@ -185,7 +186,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)",
-                                                "thdnorm": "THD normalised to the response (solid), as measured (dashed)"}[view]
+                                                "thdnorm": "THD normalised to the response (solid), as measured (dashed)",
+                                                "evenodd": "even harmonics (solid) and odd (dashed)",
+                                                "hnorm": "H2 (solid) and H3 (dashed), normalised to the response"}[view]
     elif m == "imp":
         g = results["graph"]
         f = g["f"]
@@ -293,6 +296,10 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 ax.plot(x, [np.nan if st[c]["thd"] is None else st[c]["thd"] for st in rows], color=t[c], linestyle="dashed", linewidth=1)
             elif view == "output":
                 ax.plot(x, [st[c]["level"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+            elif view == "evenodd":
+                for k, style in (("even", "solid"), ("odd", "dashed")):
+                    ax.plot(x, [np.nan if st[c].get(k) is None else st[c][k] for st in rows], color=t[c], marker="o" if k == "even" else None,
+                            markersize=3, linewidth=1.3 if k == "even" else 1, linestyle=style, label="IN " + c if k == "even" else None)
             elif view == "harmonics":
                 for k, style in ((0, "solid"), (1, "dashed")):
                     ax.plot(x, [st[c]["h"][k] if st[c].get("h") and len(st[c]["h"]) > k and st[c]["h"][k] is not None else np.nan
@@ -313,9 +320,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvl"], -20, max(xs), colors=t["limit"], linestyles="dashed", linewidth=1)
         if not by_out:
             ax.set_xlabel("dBV at the device")
-        ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB", "harmonics": "dBc"}[view])
+        ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB", "harmonics": "dBc", "evenodd": "dB"}[view])
         title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain",
-                                            "harmonics": "H2 (solid) and H3 (dashed)"}[view]
+                                            "harmonics": "H2 (solid) and H3 (dashed)", "evenodd": "even harmonics (solid) and odd (dashed)"}[view]
     if theme == "bw":                                  # the right channel dashed, the left solid: no colour needed
         for ln in ax.get_lines():
             if str(ln.get_color()).upper() == t["R"].upper() and ln.get_linestyle() == "-":

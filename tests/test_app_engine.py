@@ -433,3 +433,23 @@ def test_residual_levels_and_the_wideband_meter(qa):
     from qa403.fake import FLOOR_DBV
     want = 10 ** (FLOOR_DBV[6] / 20) / np.sqrt(19980.0) * 1e9
     assert ch["density"]["at"]["1000"] == pytest.approx(want, rel=0.12)
+
+
+def test_even_odd_and_group_harmonics():
+    assert E.harmonic_groups([(2, -40.0), (3, -60.0), (4, -80.0), (5, float("-inf")), (6, None)], 2, 3) == {
+        "even": pytest.approx(10 * np.log10(1e-4 + 1e-8), abs=1e-3), "odd": pytest.approx(-60.0), "group": pytest.approx(10 * np.log10(1e-4 + 1e-6), abs=1e-3)}
+    assert E.harmonic_groups([(2, float("-inf"))])["even"] is None
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.01, 0.0))     # second order only
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(thd={"fft": 32768, "level": -6.0, "range": 6, "xtalk": "Off", "hFrom": 2, "hTo": 2},
+            tvf={"pts": "1", "fft": 8192, "level": -6.0, "settle": None, "range": 6})
+    _, r = run(q, "thd", s)
+    ch = r["channels"]["L"]
+    assert ch["thdEven"] == pytest.approx(ch["thd"], abs=0.2) and (ch["thdOdd"] is None or ch["thdOdd"] < ch["thdEven"] - 30)
+    assert ch["thdGroup"] == pytest.approx(ch["harmonics"][0]["dbc"], abs=0.05) and r["harmonicGroup"] == [2, 2]
+    _, r = run(q, "tvf", s)
+    st = r["steps"][len(r["steps"]) // 2]["L"]
+    assert st["even"] == pytest.approx(st["thd"], abs=0.3) and len(st["hNorm"]) == 4
+    assert st["hNorm"][0] == pytest.approx(st["h"][0], abs=0.2)             # a flat device: nothing to correct

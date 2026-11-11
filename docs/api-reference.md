@@ -161,6 +161,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Generator"` |  | analysis | always |
 | `fundHz` | Fundamental at | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
 | `harm` | Harmonics counted | "H10", "H5", "Band" | `"H10"` |  | analysis | always |
+| `hFrom` | Harmonic group, from | 2 … 50 | `2` |  | analysis | always |
+| `hTo` | Harmonic group, to | 2 … 50 | `5` |  | analysis | always |
 | `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
 | `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
 | `dbrRef` | 0 dBr is | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
@@ -240,7 +242,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "User" | `"None"` |  | analysis | always |
-| `show` | Graph shows | "THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "THD, normalised" | `"THD+N"` |  | view | always |
+| `show` | Graph shows | "THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised", "Harmonics, normalised" | `"THD+N"` |  | view | always |
 
 ### `tvl`
 
@@ -265,7 +267,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "User" | `"None"` |  | analysis | always |
-| `show` | Graph shows | "THD+N", "Output level", "Gain", "Harmonics" | `"THD+N"` |  | view | always |
+| `show` | Graph shows | "THD+N", "Output level", "Gain", "Harmonics", "Even and odd" | `"THD+N"` |  | view | always |
 
 ### `imp`
 
