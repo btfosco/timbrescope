@@ -369,8 +369,25 @@ def step_points(g: dict, kind: str) -> List[float]:
     return list(np.geomspace(lo, hi, n))
 
 
+def ext_db(s: dict) -> Tuple[float, float]:
+    """The gain of whatever sits between the device and IN L, IN R (Signal path): a divider or probe negative, a
+    preamp positive. Recordings come back divided by it: volts at the device."""
+    p = s.get("path") or {}
+    return float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)
+
+
+def auto_range(qa, dbv_at_device: float) -> int:
+    """The input range for a level at the device: what reaches the analyzer is that plus the gain before its inputs."""
+    return SW.auto_range(dbv_at_device + max(getattr(qa, "ext_db", (0.0, 0.0))))
+
+
+def input_limit_dbv(s: dict) -> float:
+    """The level at the device that puts INPUT_PEAK_LIMIT_V on an analyzer input: higher behind a divider."""
+    return INPUT_LIMIT_DBV - max(ext_db(s))
+
+
 def _range_for(qa, setting, expected_dbv: float) -> int:
-    return SW.auto_range(expected_dbv) if setting == "Auto" else int(setting)
+    return auto_range(qa, expected_dbv) if setting == "Auto" else int(setting)
 
 
 def _set_range(ctx: Ctx, rng: int) -> None:
@@ -405,7 +422,7 @@ def _auto_measure_range(ctx: Ctx, f: float, dbv: float, chans: str, exact: bool)
     _set_range(ctx, 42)
     rec = _record_tone(ctx, 8192, f, dbv, chans, exact)
     lv = max(M.dbv(float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in (rec.left, rec.right))
-    return SW.auto_range(lv)
+    return auto_range(ctx.qa, lv)
 
 
 def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optional[float] = None, fs: int = 48000) -> List[dict]:
@@ -494,7 +511,7 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
     swept = meas == "tvl" or (meas == "imd" and g.get("mode") == "Sweep")
     lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if swept else (float(g["out" + unit]),) * 2
     top = _out_dbv(hi, by, load)
-    peak = math.sqrt(2) * 10 ** (top / 20)
+    peak = math.sqrt(2) * 10 ** ((top + max(ext_db(s))) / 20)          # at the analyzer, after whatever sits before it
     if peak > INPUT_PEAK_LIMIT_V + 1e-9:
         raise MeasureError(f"{out_text(hi, by, load)} is {peak:.1f} V peak at the analyzer's inputs, above the "
                            f"{INPUT_PEAK_LIMIT_V:g} V this app drives to (the inputs take ±50 V at most). Nothing was played.")
@@ -540,7 +557,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             nxt = probe_level(target_dbv, PROBE_RUNGS_DB[i + 1])
             if math.isfinite(seen) and seen + (nxt - p) > target_dbv - 20.0:
                 break                          # the next rung could already be near the target
-    _set_range(ctx, SW.auto_range(seen if math.isfinite(seen) else -100.0))
+    _set_range(ctx, auto_range(ctx.qa, seen if math.isfinite(seen) else -100.0))
     ctx.progress(1, 2, f"Probing the gain: {p:+.1f} dBV at the device, input {qa.input_range:+d} dBV")
     rec = _record_tone(ctx, PROBE_FFT, f, p, chans, exact)
     while rec.overloaded and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]:
@@ -584,7 +601,7 @@ def drive_generator(d: dict, probe: dict, out_dbv: Optional[float] = None) -> fl
 def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool = False) -> Tuple[float, float]:
     """One short reading at `gen`, and one correction towards the target (a gain that falls as the level rises, a
     device starting to compress, reads low otherwise). Returns (generator level, correction in dB)."""
-    _set_range(ctx, SW.auto_range(d["targetDbv"]))
+    _set_range(ctx, auto_range(ctx.qa, d["targetDbv"]))
     ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
     rec = _record_tone(ctx, TRIM_FFT, f, gen, chans, exact)
     ctx.check()
@@ -644,7 +661,7 @@ def acquire_thd(ctx: Ctx) -> Raw:
     ctx.progress(0, steps, "Setting the input range")
     if g["range"] == "Auto":
         if drive:                                   # the probe found the gain: the output will be the target
-            rng = SW.auto_range(dbv + gain)
+            rng = auto_range(ctx.qa, dbv + gain)
         else:
             rng = _auto_measure_range(ctx, f, dbv, chans, exact) if tone else 0
     else:
@@ -953,7 +970,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
             _set_range(ctx, int(rng))
         res = SW.frequency_sweep(qa, pts, dbv, n=32768, channels=chans, input_range="auto" if rng == "Auto" else int(rng),
                                  gain_guess_db=gain, dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
-                                 stop_level_dbv=INPUT_LIMIT_DBV,
+                                 stop_level_dbv=input_limit_dbv(s),
                                  progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
         if res.stopped and res.stopped.startswith("cancelled"):
             raise Cancelled(res.stopped)
@@ -1452,7 +1469,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
     drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"])
     res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"],
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                             settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=INPUT_LIMIT_DBV,
+                             settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
     if res.stopped and res.stopped.startswith("cancelled"):
         raise Cancelled(res.stopped)
@@ -1491,7 +1508,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     rng = g["range"]
     res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans,
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                         settle_db=g["settle"], stop_thdn_db=stop, stop_level_dbv=INPUT_LIMIT_DBV, keep_raw=True,
+                         settle_db=g["settle"], stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
                          should_stop=ctx.should_stop, progress=label)
     if res.stopped and res.stopped.startswith("cancelled"):
         raise Cancelled(res.stopped)

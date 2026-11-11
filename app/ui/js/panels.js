@@ -477,7 +477,9 @@
           R.txt('Ceiling', '0.0 dBV at the device (1.00 V RMS)', 'var(--text-2)', 'ceiling')], [w.bal ? 'Balanced' : 'Unbalanced', w.bal ? 'var(--accent-weak)' : 'transparent', w.bal ? 'var(--accent)' : 'var(--text-3)']),
         panel('Inputs', 'input', [w.mixed ? R.seg('path', 'in', 'Inputs wired', ['Unbalanced', 'Balanced'], 'measures') : R.txt('Wired', (w.balIn ? 'Balanced' : 'Unbalanced') + ', from Wiring', 'var(--text-2)', 'measures'),
           R.txt('Measures', c.inText, 'var(--text-2)', 'measures'),
-          R.txt('Load on the device', w.balIn ? '200 kΩ across IN+ and IN−, each channel' : '100 kΩ to ground, each channel', 'var(--text-3)', 'load')], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),
+          R.txt('Load on the device', w.balIn ? '200 kΩ across IN+ and IN−, each channel' : '100 kΩ to ground, each channel', 'var(--text-3)', 'load'),
+          R.inp('path', 'extL', 'Gain before IN L', 'dB', 'ext_in'), R.inp('path', 'extR', 'Gain before IN R', 'dB', 'ext_in',
+            S.path.extL || S.path.extR ? 'Readings are given at the device: IN L ' + QA.sg(-S.path.extL, 1) + ' dB, IN R ' + QA.sg(-S.path.extR, 1) + ' dB from what the analyzer sees.' : '0: the device connects straight to the inputs. A 10:1 probe or divider is −20; a preamp is positive.')], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),
         panel('Wiring, pin by pin', 'pins', pins.map((p) => R.txt(p[0], p[1]))),
         panel('Device under test', 'dut', [R.txt('Now', dut, 'var(--text)', 'session_dut', 'Set on the Session page.'), R.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)', 'dut')]),
       ];

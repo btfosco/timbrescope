@@ -596,3 +596,31 @@ def test_a_user_weighting_curve(ctl, tmp_path):
     with pytest.raises(ApiError):
         ctl.set_user_weighting("bad", [[1000, 0]])
 
+
+
+def test_a_divider_before_the_inputs_is_taken_out_everywhere(tmp_path):
+    from qa403.fake import FakeAnalyzer
+    # a device with 26 dB of gain read through 20 dB dividers on both inputs (the simulator's "device" has +6 in all)
+    ctl = Controller(Store(tmp_path), demo=True, fake_realtime=False,
+                     fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=6.0, realtime=False))
+    ctl.new_project("Divider")
+    ctl.patch_settings(QUICK)
+    ctl.connect()
+    key0 = ctl.hookup_info()["key"]
+    ctl.patch_settings({"path": {"extL": -20.0, "extR": -20.0}, "thd": {"range": "Auto", "level": -6.0, "xtalk": "Off"},
+                        "session": {"dut": "device", "device": "amp", "load": 8.0}})
+    hk = ctl.hookup_info()
+    assert hk["key"] != key0 and any("-20 dB" in c for c in hk["checks"])
+    confirm(ctl)
+    finish(ctl, ctl.run("thd"))
+    r = ctl.results("thd")["results"]
+    assert r["channels"]["L"]["gain"] == pytest.approx(26.0, abs=0.05) and r["channels"]["L"]["level"] == pytest.approx(20.0, abs=0.05)
+    assert r["inputRange"] == 6                       # +20 dBV at the device is 0 dBV at the analyzer: the +6 range, not +24
+    assert r["channels"]["L"]["watts"] == pytest.approx(100.0 / 8.0, rel=0.02)
+    ctl.patch_settings({"thd": {"drive": "Output volts", "outV": 5.0}})           # set at the device's output: 5 V there
+    finish(ctl, ctl.run("thd"))
+    assert ctl.results("thd")["results"]["channels"]["L"]["volts"] == pytest.approx(5.0, rel=0.01)
+    assert ctl.all_changes()["thd"]["run"] == []
+    ctl.patch_settings({"path": {"extL": 0.0}})
+    assert any(c["key"] == "extL" for c in ctl.all_changes()["thd"]["run"])       # a run setting: shown as changed
+    ctl.shutdown()

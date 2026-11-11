@@ -255,10 +255,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         ctx.check()
         ctx.progress(i, len(levels), f"{std} at {lv:+.1f} dBV" + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
         ahead = (lv + gain) if expect is None else expect + (lv - levels[i - 1])
-        if ahead > E.INPUT_LIMIT_DBV + 1e-9:
+        if ahead > E.input_limit_dbv(s) + 1e-9:
             stopped = f"the next step would put about {ahead:+.1f} dBV on the inputs, above the {E.INPUT_LIMIT_DBV:+.1f} dBV this sweep may reach"
             break
-        want = SW.auto_range(ahead) if g["range"] == "Auto" else int(g["range"])
+        want = E.auto_range(qa, ahead) if g["range"] == "Auto" else int(g["range"])
         if want != rng:
             E._set_range(ctx, want)
             rng = want

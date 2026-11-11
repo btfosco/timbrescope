@@ -183,7 +183,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             progress(k, len(plan), set_value)
         if auto:
             want = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
-            r = auto_range(want)
+            r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))   # at the analyzer, after anything before it
             if r != qa.input_range:
                 qa.set_input_range(r)
         rec = qa.record(n, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)

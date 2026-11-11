@@ -449,8 +449,9 @@ class LiveSession:
         f, dbv, chans, phase = g.state_at(start + n_blk - 1)     # what played for this block, not what plays now
         if f is None:
             dbv, chans = None, None
-        blk = LiveBlock(self._index, P.adc_to_volts(raw_l.copy(), qa.input_range, cal_l),
-                        P.adc_to_volts(raw_r.copy(), qa.input_range, cal_r), self.fs, seg, start, qa.input_range,
+        ext = getattr(qa, "ext_db", (0.0, 0.0))            # what sits before the inputs: volts at the device
+        blk = LiveBlock(self._index, P.adc_to_volts(raw_l.copy(), qa.input_range, cal_l) * 10 ** (-ext[0] / 20),
+                        P.adc_to_volts(raw_r.copy(), qa.input_range, cal_r) * 10 ** (-ext[1] / 20), self.fs, seg, start, qa.input_range,
                         qa.output_range if f is not None else None, f, dbv, chans, phase, settled,
                         peak >= 0.999, peak, qa.output_wiring if f is not None else None, qa.input_wiring,
                         time.monotonic())

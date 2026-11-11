@@ -475,6 +475,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/runs/{id}/open`: put it on show (its page opens in the window). `DELETE /api/v1/runs/{id}` moves it
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
+- `path.extL`, `path.extR` (dB): the gain of whatever sits between the device and each input (a 10:1 probe −20, a
+  preamp +20). Recordings are divided by it, so every level, gain, power and limit is the device's, on every
+  measurement; the input range and the 40 V input limit still follow what the analyzer itself sees. The hookup check
+  names it.
 - Weightings (`weight` on `thd`, `noise`, `tvf`, `tvl`): `None`, `A`, `C`, `468`, `ARM`, `RIAA` (the playback curve,
   0 dB at 1 kHz), `RIAA inv`, `User`; `weightUser` `On` applies the project's curve on top of a standard one.
 - `PUT /api/v1/weighting` `{name?, points: [[Hz, dB], ...]}` or `{path}` (a text file, two columns) sets the project's

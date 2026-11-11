@@ -124,6 +124,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `out` | Outputs wired | "Unbalanced", "Balanced" | `"Balanced"` |  | run | mode == "Mixed" |
 | `in` | Inputs wired | "Unbalanced", "Balanced" | `"Balanced"` |  | run | mode == "Mixed" |
 | `chan` | Channels that play | "Left", "Right", "Both" | `"Both"` |  | run | always |
+| `extL` | Gain before IN L | -60 … 60 | `0.0` | dB | run | always |
+| `extR` | Gain before IN R | -60 … 60 | `0.0` | dB | run | always |
 
 ### `analyzer`
 

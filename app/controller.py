@@ -135,6 +135,7 @@ class LiveBench:
             self.qa.arm(ST.CEILING_DBV, output=ST.wiring(s["path"])["out"])
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2])
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
+        self.qa.ext_db = E.ext_db(s)
         self.blocks = collections.deque(maxlen=self._keep(g))
         self._cancel = threading.Event()
         if drive:
@@ -198,7 +199,7 @@ class LiveBench:
             drive.update(pr, generatorDbv=gen, trimDb=trim)
             rng = self.settings[self.meas]["range"]           # the latest: a range change may have come meanwhile
             try:
-                self.qa.set_input_range(E.SW.auto_range(drive["targetDbv"]) if rng == "Auto" else int(rng))
+                self.qa.set_input_range(E.auto_range(self.qa, drive["targetDbv"]) if rng == "Auto" else int(rng))
                 session = self.qa.live(block=fft, queue_blocks=4, hop=self._hop(self.settings[self.meas]), **dict(kw, tone_dbv=gen))
             except Exception as e:
                 self.error, self.probing = str(e), None
@@ -779,7 +780,9 @@ class Controller:
         w = ST.wiring(self.settings["path"])
         s = self.settings["session"]
         jig = f"|rs {float(s.get('rs') or 0):g}" if s["dut"] == "jig" else ""
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}"
+        ext = E.ext_db(self.settings)
+        before = f"|ext {ext[0]:g} {ext[1]:g}" if any(ext) else ""
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}{before}"
 
     def hookup_info(self) -> dict:
         with self.lock:
@@ -800,6 +803,12 @@ class Controller:
                 "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
                 "Nothing connected to the analyzer is above +/-50 V.",
             ]
+            ext = E.ext_db(s)
+            if any(ext):
+                def what(g):
+                    return "nothing" if not g else f"a {'divider, probe or attenuator' if g < 0 else 'preamp'} of {g:+g} dB"
+                checks.insert(3, f"Between the device and IN L there is {what(ext[0])}, and before IN R {what(ext[1])}: "
+                                 "readings are given at the device.")
             load = E.load_ohms(s)
             if load > 0:
                 checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, rated for the "
@@ -931,6 +940,7 @@ class Controller:
                         raise E.Cancelled("cancelled")
                 w = ST.wiring(snap["path"])
                 qa.input_wiring = w["in"]
+                qa.ext_db = E.ext_db(snap)
                 if E.needs_tone(m, snap):
                     qa.arm(ST.CEILING_DBV, output=w["out"])
 

@@ -1489,6 +1489,13 @@
     "Every harmonic the analyzer captures, up to H20: its frequency, its level against the tone (dBc and %) and in dBV, and its phase, for both channels. Click a column’s heading to sort by it; click again to turn the order round. A dash: under the noise there.",
     "The phase is the harmonic’s against the fundamental’s, taken where the fundamental crosses zero going up (0° means the harmonic crosses zero going up at the same moment). It tells apart distortions that read the same on the spectrum: second harmonic at −90° flattens one half of the wave and sharpens the other, as a single-ended stage does; third harmonic near 0° flattens both peaks (compression, soft clipping), near 180° sharpens them (crossover-like). Two stages whose second harmonics are in opposite phase cancel, which is how some single-ended amplifiers reach low distortion."
    ]
+  },
+  "ext_in": {
+   "title": "Something before an input",
+   "paras": [
+    "If something sits between the device and an analyzer input, say what its gain is and every reading is given at the device: a 10:1 divider or probe is −20 dB, a 20 dB attenuator −20, a measurement preamp +20 or +40. Each input has its own figure, since a probe is often on one channel only.",
+    "It applies to every measurement, the levels set at the device’s output included, and to the limits the app keeps: the analyzer’s inputs still never see more than the 40 V peak the app drives to, so with a −20 dB divider a device may put out ten times that. The hookup check asks you to confirm what is there. Leave both at 0 when the device connects straight to the inputs."
+   ]
   }
  },
  "guides": {

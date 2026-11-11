@@ -45,7 +45,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     arrays, meta_steps = {}, {}
     for k, drv in enumerate("LR"):
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=drv, input_range=rng, gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                                 keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.INPUT_LIMIT_DBV,
+                                 keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
                                  progress=lambda i, m, v, k=k, drv=drv: ctx.progress(i + k * m, 2 * m, f"{drv} driven: {v:g} Hz"))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)

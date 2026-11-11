@@ -58,7 +58,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     dbv = float(g["level"])
     full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=0.005)
-    rng = SW.auto_range(dbv) if g["range"] == "Auto" else int(g["range"])     # IN L reads the generator: the larger
+    rng = E.auto_range(qa, dbv) if g["range"] == "Auto" else int(g["range"])     # IN L reads the generator: the larger
     while True:
         E._set_range(ctx, rng)
         ctx.check()

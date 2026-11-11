@@ -82,7 +82,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     # above both), so leave that much room on the range both passes share.
     rin = float(g["rin"])
     up = min(MAX_ROOM_DB, max(0.0, 20 * math.log10(_par(r2, rin) / _par(r1, rin))))
-    rng = SW.auto_range(gen + gain + up) if g["range"] == "Auto" else int(g["range"])
+    rng = E.auto_range(qa, gen + gain + up) if g["range"] == "Auto" else int(g["range"])
     E._set_range(ctx, rng)
     passes = []
     for k, load in enumerate((r1, r2)):

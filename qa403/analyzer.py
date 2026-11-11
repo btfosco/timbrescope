@@ -23,7 +23,7 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass
-from typing import Callable, Dict, Optional
+from typing import Callable, Dict, Optional, Tuple
 
 import numpy as np
 
@@ -81,6 +81,9 @@ class QA403:
         if input_wiring not in WIRINGS:
             raise ValueError(f"input wiring {input_wiring!r}: choose one of {WIRINGS}")
         self.input_wiring = input_wiring      # labels recordings; the hardware always reads IN+ minus IN-
+        # The gain (dB) of whatever sits between the device and IN L, IN R: a divider or probe negative, a preamp
+        # positive. Recordings are divided by it, so every level is the device's; overload is still the ADC's own.
+        self.ext_db: Tuple[float, float] = (0.0, 0.0)
         self.connected = False
         self.info: Optional[DeviceInfo] = None
         self.calibration: Optional[P.Calibration] = None
@@ -450,8 +453,8 @@ class QA403:
         adc_l_db, adc_r_db = cal.adc_db[self.input_range]
         start = lead if skip is None else skip
         keep = slice(None) if keep_all else slice(start, start + n)
-        left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep]
-        right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep]
+        left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep] * 10 ** (-self.ext_db[0] / 20)
+        right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep] * 10 ** (-self.ext_db[1] / 20)
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
                          self.output_wiring if playing else None, self.input_wiring,

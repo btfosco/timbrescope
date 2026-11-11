@@ -225,7 +225,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if g.get("drive", "Generator") == "Output volts":
         target = float(g["outVpp"])
         tdbv = 20 * math.log10(target / (2 * math.sqrt(2)))            # the sine with the same peak
-        if target / 2 > E.INPUT_PEAK_LIMIT_V:
+        if target / 2 * 10 ** (max(E.ext_db(s)) / 20) > E.INPUT_PEAK_LIMIT_V:
             raise E.MeasureError(f"{target:g} V peak to peak is {target / 2:g} V peak at the inputs, above the "
                                  f"{E.INPUT_PEAK_LIMIT_V:g} V this app drives to. Nothing was played.")
         pr = E.probe_gain(ctx, tdbv, f, chans)
@@ -252,7 +252,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             rec = qa.record_waveform(n, left=short if "L" in chans else None, right=short if "R" in chans else None)
             peak = max(float(np.abs(rec.left - rec.left.mean()).max()), float(np.abs(rec.right - rec.right.mean()).max()))
             expect = 20 * math.log10(max(peak, 1e-6) / math.sqrt(2))
-        rng = SW.auto_range(expect)
+        rng = E.auto_range(qa, expect)
     else:
         rng = int(g["range"])
     while True:

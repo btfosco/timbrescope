@@ -130,6 +130,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "out": E("run", "Balanced", "Outputs wired", ("Unbalanced", "Balanced"), "wiring", relevant=lambda g: g["mode"] == "Mixed"),
         "in": E("run", "Balanced", "Inputs wired", ("Unbalanced", "Balanced"), "measures", relevant=lambda g: g["mode"] == "Mixed"),
         "chan": E("run", "Both", "Channels that play", ("Left", "Right", "Both"), "channels"),
+        "extL": N("run", 0.0, "Gain before IN L", -60.0, 60.0, "dB", "ext_in"),
+        "extR": N("run", 0.0, "Gain before IN R", -60.0, 60.0, "dB", "ext_in"),
     },
     "analyzer": {
         "rate": E("run", 48000, "Sample rate", (48000, 96000, 192000), "rate", "Hz"),
@@ -468,6 +470,10 @@ def wiring(path: dict) -> dict:
     in_w = path["in"] if mixed else path["mode"]
     chans = {"Left": "L", "Right": "R", "Both": "LR"}[path["chan"]]
     return {"out": out_w.lower(), "in": in_w.lower(), "channels": chans, "mixed": mixed}
+
+
+for _keys in SHARED_RUN_KEYS.values():            # what sits before the inputs changes every run
+    _keys += [("path", "extL"), ("path", "extR")]
 
 
 def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:
