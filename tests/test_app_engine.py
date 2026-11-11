@@ -282,6 +282,10 @@ def test_other_peaks_name_hum_and_a_whine_and_leave_noise_alone():
     blocks = [hum[:16384] + sigma * rng.standard_normal(16384) for _ in range(8)]
     found = E.spurs(M.average_spectra(blocks, fs), None, 60.0)
     assert {p["what"] for p in found} >= {"mains × 1", "mains × 3", "spur"} and all(p["dbc"] is None for p in found)
+    # a coarse FFT (11.7 Hz bins) doesn't call a 17.5 kHz whine "mains x 292"
+    x = hum[:4096] * 0 + 3e-6 * np.sin(2 * np.pi * 17500 * t[:4096]) + sigma * rng.standard_normal(4096)
+    found = E.spurs(M.spectrum(x, fs), None, 60.0)
+    assert [p["what"] for p in found if abs(p["hz"] - 17500) < 20] == ["spur"]
 
 
 def test_the_simulator_s_hum_shows_in_other_peaks():
@@ -317,3 +321,25 @@ def test_phase_delay_of_a_known_roll_off():
     assert all("pd" in r["graph"][c] for c in "LR") and r["channels"]["R"]["pd20kUs"] is not None
     assert E._phase_delay([100.0, 1000.0], [180.0, 180.0])[0] == pytest.approx(-5000.0)   # inverted: half a cycle
     assert ST.validate_patch(ST.defaults(), {"thd": {"units": "W"}, "noise": {"units": "W"}})["thd"]["units"] == "W"
+
+
+def test_the_spectrogram_shows_a_burst_in_its_own_row():
+    import base64
+    fs, nfft, nb = 48000, 4096, 12
+    rng = np.random.default_rng(3)
+    blocks = rng.standard_normal((nb, nfft)) * 1e-6
+    t = np.arange(nfft) / fs
+    blocks[5] += 0.01 * np.sin(2 * np.pi * 3000 * t)            # a 3 kHz burst in block 5 alone
+    g = E.spectrogram_graph({"L": blocks, "R": blocks}, fs, "hann")
+    grid = np.frombuffer(base64.b64decode(g["L"]), dtype=np.uint8).reshape(g["rows"], g["cols"]).astype(int) - g["offset"]
+    col = int(np.log(3000 / g["fmin"]) / np.log(g["fmax"] / g["fmin"]) * g["cols"])
+    assert g["rows"] == nb and g["dt"] == pytest.approx(nfft / fs)
+    assert grid[5, col] == pytest.approx(20 * np.log10(0.01 / np.sqrt(2)), abs=1.5)          # the burst, in dBV
+    assert np.delete(grid[:, col], 5).max() < grid[5, col] - 60                               # nowhere else
+    many = E.spectrogram_graph({"L": np.zeros((400, 1024)), "R": np.zeros((400, 1024))}, fs, "hann")
+    assert many["merge"] == 3 and many["rows"] == 133                                         # merged to fit 160 rows
+    assert E.spectrogram_graph({"L": blocks[:3], "R": blocks[:3]}, fs, "hann") is None        # too few blocks
+    from app.controller import LiveBench
+    assert LiveBench._keep({"avg": 100, "fft": 1048576}) == 8 and LiveBench._keep({"avg": 16, "fft": 8192}) == 16
+    s = ST.validate_patch(ST.defaults(), {"noise": {"avg": 1000, "fft": 4096, "view": "Spectrogram"}})
+    assert s["noise"]["avg"] == 1000

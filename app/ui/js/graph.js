@@ -162,6 +162,40 @@
     return M;
   }
 
+  // A perceptual colour scale, dark violet (quiet) through teal to yellow (loud), the same in both themes
+  const HEAT = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+  function heatRgb(t) {
+    t = Math.max(0, Math.min(1, isFinite(t) ? t : 0)) * (HEAT.length - 1);
+    const i = Math.min(HEAT.length - 2, Math.floor(t)), f = t - i;
+    return [0, 1, 2].map((j) => Math.round(HEAT[i][j] + f * (HEAT[i + 1][j] - HEAT[i][j])));
+  }
+  const unb64 = (s) => { const b = atob(s || ''), out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; };
+
+  // The spectrogram: each block's spectrum in turn, oldest at the bottom; colour is dBV per bin
+  function spectroModel(res) {
+    const g = res.graph.spectrogram;
+    if (!g) return null;
+    const c = chOn('L') && g.L ? 'L' : g.R ? 'R' : g.L ? 'L' : null;
+    if (!c) return null;
+    const H = { rows: g.rows, cols: g.cols, fmin: g.fmin, fmax: g.fmax, dt: g.dt, offset: g.offset, data: unb64(g[c]) };
+    let hi = -999;
+    for (let i = 0; i < H.data.length; i++) hi = Math.max(hi, H.data[i] - H.offset);
+    hi = Math.ceil(hi / 10) * 10;
+    const lo = hi - 90;
+    const T = H.rows * H.dt;
+    const M = { kind: 'spectrogram', x: logAxis(H.fmin, H.fmax), y: linAxis(0, T, niceStep(T, 6)), xUnit: 'Hz', yUnit: 's', series: [{ type: 'heat', h: H, lo, hi }], markers: [] };
+    M.cursor = (t) => {
+      const f = M.x.inv(t), k = Math.max(0, Math.min(H.cols - 1, Math.floor(Math.log(f / H.fmin) / Math.log(H.fmax / H.fmin) * H.cols)));
+      let best = -999, at = 0, sum = 0;
+      for (let r = 0; r < H.rows; r++) { const v = H.data[r * H.cols + k] - H.offset; sum += v; if (v > best) { best = v; at = r; } }
+      return { x: f, parts: [{ t: QA.hz(f), head: true }, { t: c + ' loudest ' + m(best, 0) + ' dBV at ' + m(at * H.dt, 1) + ' s · mean ' + m(sum / H.rows, 0) + ' dBV', color: chColor(c) }] };
+    };
+    M.title = 'Spectrogram';
+    M.hint = 'each block’s spectrum in turn, oldest at the bottom · ' + (c === 'L' ? 'left' : 'right') + ' channel · log frequency';
+    M.chip = 'Colour: ' + lo + ' dBV per bin (dark) to ' + hi + ' dBV (yellow) · ' + m(T, 1) + ' s in ' + H.rows + ' rows of ' + m(H.dt * 1000, 0) + ' ms' + (g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '') + ' · a streak across is a burst; a line that wanders is drift';
+    return M;
+  }
+
   function waveModel(page, res, residual) {
     const w0 = res.graph.waveform;
     // The residual view: the same frames, each channel less its own fitted fundamental
@@ -746,6 +780,7 @@
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
     if ((page === 'thd' || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, page === 'thd' && S.view === 'Residual');
+    if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
     if (page === 'thd' || page === 'noise') return spectrumModel(page, res, S, ovs);
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
@@ -809,6 +844,24 @@
       ctx.setLineDash(s.dash || []);
       ctx.lineJoin = 'round';
       ctx.beginPath();
+      if (s.type === 'heat') {
+        // a grid of bytes (whole dB + offset), columns log-spaced like the x axis, drawn as one image
+        const H = s.h, cv = document.createElement('canvas');
+        cv.width = H.cols; cv.height = H.rows;
+        const c2 = cv.getContext('2d'), img = c2.createImageData(H.cols, H.rows);
+        for (let r = 0; r < H.rows; r++) {
+          for (let k = 0; k < H.cols; k++) {
+            const v = H.data[r * H.cols + k] - H.offset;
+            const rgb = heatRgb((v - s.lo) / (s.hi - s.lo));
+            const o = ((H.rows - 1 - r) * H.cols + k) * 4;          // oldest at the bottom
+            img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2]; img.data[o + 3] = 255;
+          }
+        }
+        c2.putImageData(img, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(cv, X(H.fmin), Y(H.rows * H.dt), X(H.fmax) - X(H.fmin), Y(0) - Y(H.rows * H.dt));
+        return;
+      }
       if (s.type === 'cols') {
         // Each column holds the largest and smallest bin under it: a soft band between them, the largest as a line.
         const g = s.g, mx = g[s.c + 'mx'], mn = g[s.c + 'mn'], off = s.off || 0;
@@ -1016,7 +1069,7 @@
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
     if (page === 'thd') views = seg('view', ['Spectrum', 'Waveform', 'Residual']);
-    else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform']);
+    else if (page === 'noise') views = seg('view', ['Spectrum', 'Waveform', 'Spectrogram']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Harmonics'].concat(S.loop === 'On' ? ['Nyquist', 'Nichols'] : []).concat(S.method === 'Noise' ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
@@ -1037,6 +1090,7 @@
   function needs(page) {
     const v = (QA.settings()[page] || {}).view;
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method: choose Noise under Generator and press Run.';
+    if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' needs Loop gain on, under Analysis.';
     return 'This view has nothing to show for the run on show. Press Run.';

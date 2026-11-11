@@ -119,7 +119,7 @@ class LiveBench:
             self.qa.arm(ST.CEILING_DBV, output=ST.wiring(s["path"])["out"])
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2])
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
-        self.blocks = collections.deque(maxlen=int(g["avg"]))
+        self.blocks = collections.deque(maxlen=self._keep(g))
         self._cancel = threading.Event()
         if drive:
             # Set at the output: probe the gain first (single acquisitions, on the reader thread so the window carries
@@ -241,6 +241,11 @@ class LiveBench:
                 self.latest = res
                 self.ctl._bump()
 
+    @staticmethod
+    def _keep(g: dict) -> int:
+        """Blocks to keep: the averages, but never more than a single run may hold (8M frames: 64 MB a channel)."""
+        return max(1, min(int(g["avg"]), E.MAX_FRAMES // int(g["fft"])))
+
     def raw(self) -> E.Raw:
         L = np.stack([b[0] for b in self.blocks])
         R = np.stack([b[1] for b in self.blocks])
@@ -272,7 +277,7 @@ class LiveBench:
                 return str(e)
             return None
         if g0["avg"] != g1["avg"]:
-            self.blocks = collections.deque(list(self.blocks)[-int(g1["avg"]):], maxlen=int(g1["avg"]))
+            self.blocks = collections.deque(list(self.blocks)[-self._keep(g1):], maxlen=self._keep(g1))
         tone0, tone1 = self._tone(old), self._tone(new)
         if tone1 and tone1 != tone0 and not driven(new) and self.session is not None:
             self.session.set_tone(*tone1)

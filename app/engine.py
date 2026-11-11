@@ -109,6 +109,34 @@ def spectrum_graph(sps: Dict[str, M.Spectrum], fs: int) -> dict:
     return out
 
 
+SPEC_ROWS = 160                    # the spectrogram's rows at most (more blocks are averaged in runs of them)
+SPEC_COLS = 256
+SPEC_OFFSET = 200                  # stored as one byte per cell: whole dB plus this, 0..255 (-200 to +55 dBV)
+
+
+def spectrogram_graph(arrays: Dict[str, np.ndarray], fs: int, win: str) -> Optional[dict]:
+    """The spectrum of each block in turn, oldest first: how hum, noise and microphonics change over the recording.
+    Rows of `merge` consecutive blocks power-averaged, SPEC_COLS log-spaced columns (each its loudest bin), whole dB
+    as bytes, base64."""
+    import base64
+    n_blocks, nfft = arrays["L"].shape
+    if n_blocks < 4:
+        return None
+    merge = int(math.ceil(n_blocks / SPEC_ROWS))
+    rows = n_blocks // merge
+    out = {"rows": rows, "cols": SPEC_COLS, "fmin": FMIN, "fmax": fs / 2, "dt": merge * nfft / fs, "offset": SPEC_OFFSET,
+           "blocks": n_blocks, "merge": merge}
+    for c in "LR":
+        grid = np.empty((rows, SPEC_COLS), dtype=np.uint8)
+        for r in range(rows):
+            seg = arrays[c][r * merge:(r + 1) * merge].astype(float)
+            sp = M.average_spectra(list(seg), fs, win, "power") if merge > 1 else M.spectrum(seg[0], fs, win)
+            mx, _ = columns(sp.f, 20 * np.log10(np.maximum(sp.amp, 1e-12)), fs / 2, cols=SPEC_COLS)
+            grid[r] = np.clip(np.round(np.asarray(mx) / 10.0) + SPEC_OFFSET, 0, 255).astype(np.uint8)
+        out[c] = base64.b64encode(grid.tobytes()).decode("ascii")
+    return out
+
+
 def waveform_graph(xs: Dict[str, np.ndarray], fs: int, dc_removed: bool = False) -> dict:
     n = int(WAVE_MS / 1000 * fs)
     step = max(1, n // 600)
@@ -170,6 +198,7 @@ SPUR_ABOVE_DB = 10.0               # a peak counts as a spur at least this far a
 SPUR_FALSE = 0.05                  # that noise alone would make one that high only once in 20 spectra (see spurs)
 SPUR_MARGIN_DB = 2.0               # on top: a Hann window's neighbouring bins and the choice of local maxima fatten the tail
 SPUR_COUNT = 10
+SPUR_MAINS_TOP = 50                # mains multiples named up to this one (3 kHz at 60 Hz)
 SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
 
 
@@ -218,7 +247,8 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0) -
         i = int(i)
         f = float(sp.f[i]) + M._peak_offset(amp, i) * bin_hz
         m = round(f / mains) if mains else 0
-        what = f"mains × {m}" if m >= 1 and abs(f - m * mains) <= max(2 * bin_hz, 0.5) else "spur"
+        # a multiple of the mains, up to the 50th: above that, coarse bins put any frequency near some multiple
+        what = f"mains × {m}" if 1 <= m <= SPUR_MAINS_TOP and abs(f - m * mains) <= max(2 * bin_hz, 0.5) else "spur"
         v = level(i)
         out.append({"hz": num(f, 3), "dbv": num(M.dbv(v), 2), "dbc": num(20 * math.log10(v / fund), 2) if fund else None,
                     "above": num(20 * math.log10(amp[i] / floor_amp[i]), 1), "what": what})
@@ -779,7 +809,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "channels": chans, "floors": floors, "mains": g["mains"],
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
-            "graph": {"spectrum": spectrum_graph(sps, fs), "waveform": waveform_graph(first, fs, dc_removed=True)},
+            "graph": {"spectrum": spectrum_graph(sps, fs), "waveform": waveform_graph(first, fs, dc_removed=True),
+                      "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
             "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV",
             "checks": [{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else []}
 

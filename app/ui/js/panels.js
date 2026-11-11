@@ -248,7 +248,7 @@
         c.bandPanel('noise'),
         panel('Analysis', 'analysis', [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),
           R.sel('noise', 'win', 'Window', c.winOpts, 'win', 'For noise the window hardly matters; hum lines read best with Hann or flat top.'),
-          R.sel('noise', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('noise')),
+          R.sel('noise', 'avg', 'Averages', c.avgOpts.concat([200, 500, 1000].map((v) => ({ v, label: v + ' (spectrogram)', disabled: v * N.fft > 8388608 }))), 'avg', c.avgHint('noise') + (N.avg >= 4 ? ' The spectrogram shows each block: ' + QA.secs(N.avg * N.fft / c.rate) + ' in all.' : '')),
           R.seg('noise', 'mains', 'Mains', [{ v: 50, label: '50 Hz' }, { v: 60, label: '60 Hz' }], 'mains', 'Hum lines looked for at ' + N.mains + ', ' + 2 * N.mains + ' and ' + 3 * N.mains + ' Hz.'),
           R.seg('noise', 'floors', 'Floors on +6 and +42 dBV', ['On', 'Off'], 'floors', N.floors === 'On' ? 'Two short extra acquisitions on the higher ranges.' : 'Only the measurement’s own range.')]),
         panel('Display', 'display', [R.seg('noise', 'units', 'Units', ['dBV', 'dBu', 'V', 'W'], 'units', { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS.', V: 'Microvolts for noise this small; the graph stays in dBV.', W: QA.loadOhms() ? 'The noise’s power into the ' + QA.loadOhms() + ' Ω load; the graph in dBW.' : 'Watts need a load: name it on the Project page.' }[N.units], N.units === 'W' && !QA.loadOhms() ? 'warn' : ''),

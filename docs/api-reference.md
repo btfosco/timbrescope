@@ -176,7 +176,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `0` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `32768` |  | run | always |
-| `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
+| `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100, 200, 500, 1000 | `1` |  | run | always |
 | `floors` | Floors on +6 and +42 dBV | "On", "Off" | `"Off"` |  | run | always |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
@@ -188,7 +188,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `units` | Units | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Waveform" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Waveform", "Spectrogram" | `"Spectrum"` |  | view | always |
 
 ### `tvf`
 

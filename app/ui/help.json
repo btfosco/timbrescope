@@ -1364,6 +1364,14 @@
     "The input clipped: a run’s block (or a step it kept), or a live block, went past the input range’s limit. Everything read from it is wrong: harmonics and noise that the clipping made, a level too low. The run’s own checks say so too. Choose a higher input range, or Auto, and measure again. A device that oscillates or a level set too high are the usual causes.",
     "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). The average starts again from there, so the readings stay right; single runs move their data in one transfer and aren’t affected."
    ]
+  },
+  "plot_spectrogram": {
+   "title": "Spectrogram",
+   "paras": [
+    "Each block the run recorded, one row each, oldest at the bottom, newest at the top; colour is the level per bin, dark violet for quiet through teal to yellow for loud, over the 90 dB below the loudest. Where the spectrum shows the average, this shows how it changed.",
+    "A line straight up is steady (hum at 60 Hz and its harmonics); one that wanders is drift; a bright streak across is a burst, a click, a valve’s microphonic ring when you tap it (a bright band near its resonance that fades upward), or interference that came and went.",
+    "For a long look, a small FFT and many averages: 4096 × 1000 at 48 kHz is 85 s in 85 ms rows (merged in fives to 160 rows). In live mode it rolls over the last blocks averaged. The cursor gives, at each frequency, the loudest moment and the mean."
+   ]
   }
  },
  "guides": {

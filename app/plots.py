@@ -18,7 +18,7 @@ THEMES = {
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
-VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform"), "fr": tuple(FR_VIEWS.values()),
+VIEWS = {"thd": ("spectrum", "waveform", "residual"), "noise": ("spectrum", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics"), "tvl": ("thdn", "output", "gain"),
          "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx")}
 
@@ -73,7 +73,21 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     show_lim = lim.get("on", True)
     title = ST.TITLES[m]
     g = results.get("graph") or {}
-    if m in ("thd", "noise") and view == "spectrum":
+    if m == "noise" and view == "spectrogram":
+        sg = g.get("spectrogram")
+        if not sg:
+            ax.text(0.5, 0.5, "Needs 4 averages or more", transform=ax.transAxes, ha="center", va="center", color=t["muted"])
+        else:
+            import base64
+            grid = np.frombuffer(base64.b64decode(sg["L"]), dtype=np.uint8).reshape(sg["rows"], sg["cols"]).astype(float) - sg["offset"]
+            fe = sg["fmin"] * (sg["fmax"] / sg["fmin"]) ** (np.arange(sg["cols"] + 1) / sg["cols"])
+            te = np.arange(sg["rows"] + 1) * sg["dt"]
+            hi = math.ceil(grid.max() / 10) * 10
+            ax.pcolormesh(fe, te, grid, cmap="viridis", vmin=hi - 90, vmax=hi, shading="flat")
+            _freq_axis(ax, sg["fmin"], sg["fmax"])
+            ax.set_ylabel("seconds")
+        title += " · spectrogram, left channel (dBV per bin, dark to yellow over 90 dB)"
+    elif m in ("thd", "noise") and view == "spectrum":
         sp = g["spectrum"]
         n = sp["cols"]
         f = sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n)

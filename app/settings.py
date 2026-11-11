@@ -26,6 +26,7 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
 WEIGHTS = ("None", "A", "C", "468", "ARM")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
+NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
 MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd", "imp")
 SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd")   # zout pauses for a load swap: on its own
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
@@ -190,7 +191,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     "noise": {
         "range": E("run", 0, "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 32768, "FFT size", FFT_ALL, "fft"),
-        "avg": E("run", 1, "Averages", AVERAGES, "avg"),
+        "avg": E("run", 1, "Averages", NOISE_AVERAGES, "avg"),
         "floors": E("run", "Off", "Floors on +6 and +42 dBV", ("On", "Off"), "floors"),
         "band": E("analysis", "20-20k", "Band", BANDS, "band"),
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
@@ -202,7 +203,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "W"), "units"),
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
-        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform"), "graph"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform", "Spectrogram"), "graph"),
     },
     "tvf": {
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
