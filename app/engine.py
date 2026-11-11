@@ -330,15 +330,35 @@ def distinct_bins(pts: List[float], fs: int, n: int) -> List[float]:
     return out
 
 
+def sweep_sizes(pts: List[float], fs: int, n: int, adaptive: bool) -> Tuple[List[float], List[int]]:
+    """(the set points kept, each one's FFT size). Adaptive: n, doubled for the low steps until the tone sits on bin 32
+    or higher. Set points that round to the same bin of their own FFT are measured once."""
+    if not adaptive:
+        keep = distinct_bins(pts, fs, n)
+        return keep, [n] * len(keep)
+    seen, keep, ns = set(), [], []
+    for f in pts:
+        nk = SW.adaptive_n(f, fs, n)
+        k = int(round(f * nk / fs))
+        if k >= 1 and (nk, k) not in seen:
+            seen.add((nk, k))
+            keep.append(f)
+            ns.append(nk)
+    return keep, ns
+
+
 def _sweep_checks(steps: List[dict], played: str) -> List[dict]:
     out = []
     unsettled = sum(1 for st in steps if st["settled"] is False)
     if unsettled:
         out.append({"level": "warn", "text": f"{unsettled} step(s) never settled."})
-    no_thd = sum(1 for st in steps if any(st.get(c) and st[c]["thd"] is None and st[c]["thdn"] is not None for c in played))
+    # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
+    no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and st[c]["thd"] is None and st[c]["thdn"] is not None
+                                                             and not st[c].get("hAll") for c in played))
     if no_thd:
         out.append({"level": "warn", "text": f"{no_thd} low step(s) are too few FFT bins up to tell harmonics from the "
-                                             "fundamental, so they have no THD: a larger FFT per step fixes that."})
+                                             "fundamental, so they have no THD: a larger FFT per step, or an adaptive "
+                                             "size, fixes that."})
     return out
 
 
@@ -1472,7 +1492,7 @@ def step_preview(raw: Raw, i: int, win: str = "Hann") -> dict:
     if not 0 <= i < len(steps):
         raise IndexError(f"step {i + 1}: the run has {len(steps)}")
     st = steps[i]
-    xs = {c: raw.arrays[c][i].astype(float) for c in "LR"}
+    xs = {c: step_block(raw, c, i)[:int(st.get("n") or 0) or None] for c in "LR"}       # the step's first block
     w = WINDOW_KEYS.get(win, "hann")
     sps = {c: M.spectrum(x - x.mean(), raw.fs, w) for c, x in xs.items()}
     f0 = st.get("f")
@@ -1521,30 +1541,46 @@ def floors_of(raw: Raw, g: dict) -> Optional[List[dict]]:
 
 
 def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
+    """The steps' recordings: one row a step when they are all one length, else end to end (adaptive FFT sizes), each
+    step's meta saying where its own starts ("at") and how long it is ("len")."""
     steps = []
     left, right = [], []
+    at = 0
     for st in res.steps:
         l, r, start = st.raw
         left.append(l.astype(np.float32))
         right.append(r.astype(np.float32))
         steps.append({"set": st.set_value, "f": st.freq_hz, "dbv": st.level_dbv, "input_range": st.input_range,
                       "output_range": st.output_range, "tries": st.tries, "settled": st.settled, "overloaded": st.overloaded,
-                      "retried": st.retried, "block_start": int(start)})
+                      "retried": st.retried, "block_start": int(start), "n": int(st.n or len(l)), "avg": int(st.averages),
+                      "at": at, "len": len(l)})
+        at += len(l)
     if not steps:
         raise MeasureError(res.stopped or "no steps measured")
     meta = dict(meta, steps=steps, stopped=res.stopped)
-    return Raw(meas, fs, {"L": np.stack(left), "R": np.stack(right)}, meta)
+    if len({len(x) for x in left}) == 1:
+        return Raw(meas, fs, {"L": np.stack(left), "R": np.stack(right)}, meta)
+    return Raw(meas, fs, {"L": np.concatenate(left), "R": np.concatenate(right)}, meta)
+
+
+def step_block(raw: Raw, c: str, i: int) -> np.ndarray:
+    """Step i's recording on channel c (every block of it, end to end)."""
+    a = raw.arrays[c]
+    if a.ndim == 2:
+        return a[i].astype(float)
+    st = raw.meta["steps"][i]
+    return a[st["at"]:st["at"] + st["len"]].astype(float)
 
 
 def acquire_tvf(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["tvf"], wiring(s["path"])
-    pts = distinct_bins(step_points(g, "tvf"), qa.sample_rate, int(g["fft"]))
+    pts, ns = sweep_sizes(step_points(g, "tvf"), qa.sample_rate, int(g["fft"]), g.get("fftMode") == "Adaptive")
     if not pts:
         raise MeasureError("no frequencies between From and To")
     rng = g["range"]
     drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"])
-    res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"],
+    res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"], averages=int(g.get("avg") or 1), ns=ns,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                              settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
@@ -1584,7 +1620,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         label = lambda k, n, v: ctx.progress(k, n, _out_value(v + gain, drive))  # noqa: E731
     stop = None if g["stopAt"] == "Off" else 20 * math.log10(float(g["stopAt"]) / 100)
     rng = g["range"]
-    res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans,
+    res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                          settle_db=g["settle"], stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
                          should_stop=ctx.should_stop, progress=label)
@@ -1625,14 +1661,15 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
     for i, st in enumerate(raw.meta["steps"]):
         row = {"set": st["set"], "f": num(st["f"], 4), "dbv": st["dbv"], "inputRange": st["input_range"],
                "outputRange": st["output_range"], "tries": st["tries"], "settled": st["settled"], "overloaded": st["overloaded"],
-               "target": st.get("target")}
+               "target": st.get("target"), "fft": st.get("n"), "averages": st.get("avg", 1)}
         for c in "LR":
             if c not in played:
                 row[c] = None
                 continue
-            x = raw.arrays[c][i].astype(float)
-            r = M.analyse_tone(x, fs, st["f"], lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
-            ph = phase_against_generator(x, st["f"], fs, st["block_start"], delay)
+            x = step_block(raw, c, i)
+            nk = int(st.get("n") or len(x))
+            r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
+            ph = phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
             high = [10 ** (v / 10) for h, v in hs if h >= 6 and v is not None and math.isfinite(v)]

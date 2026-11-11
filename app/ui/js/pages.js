@@ -63,8 +63,7 @@
     if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
     if (meas === 'wave') return S.wave.fft * S.wave.avg / rate + (S.wave.range === 'Auto' ? 0.6 : 0.3) + (S.wave.drive === 'Output volts' ? 1.5 : 0);
     if (meas === 'zout') return 2 * QA.stepTime(QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf').length, S.zout.fft, S.zout.dwell) + 3;
-    const n = QA.stepPoints(S[meas], meas).length;
-    return QA.stepTime(n, S[meas].fft, S[meas].dwell, S[meas].settle);
+    return QA.sweepTime(meas, S[meas], QA.stepPoints(S[meas], meas));
   };
 
   // -- the header ---------------------------------------------------------------------------------------------------------

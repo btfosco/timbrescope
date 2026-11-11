@@ -15,7 +15,7 @@ import numpy as np
 
 from . import protocol as P
 from .errors import AboveCeiling, NotArmed
-from .measure import analyse_tone, window
+from .measure import analyse_tone, analyse_tone_spectrum, average_spectra, window
 
 # The analyzer's own output-to-input delay, frames, by sample rate, removed from phase readings so a straight loopback
 # reads 0 degrees. 48 kHz: 46.3035 (L) and 46.3037 (R) frames from the log sweeps of 9 Nov 2026
@@ -87,6 +87,8 @@ class Step:
     tries: int = 1                   # acquisitions the step took once the range was right (settling repeats them)
     settled: Optional[bool] = None   # with settling asked for: whether two readings in a row agreed; else None
     raw: Optional[Tuple[np.ndarray, np.ndarray, int]] = None   # keep_raw: (IN L, IN R, block_start), for re-analysis
+    n: int = 0                       # the step's FFT size; the recording holds `averages` blocks of it, end to end
+    averages: int = 1
 
 
 @dataclass
@@ -137,6 +139,29 @@ def phase_against_generator(x: np.ndarray, freq_hz: float, fs: int, block_start:
     return (deg + 180.0) % 360.0 - 180.0
 
 
+ADAPT_BINS = 32                    # adaptive FFT size: the tone on this bin or higher, so its harmonics stand apart
+ADAPT_MAX = 262144
+
+
+def adaptive_n(freq_hz: float, fs: int, n_min: int) -> int:
+    """The FFT size for a step at freq_hz: n_min, doubled until the tone sits on bin ADAPT_BINS or higher."""
+    n = int(n_min)
+    while n * freq_hz / fs < ADAPT_BINS and n < ADAPT_MAX:
+        n *= 2
+    return n
+
+
+def tone_reading(x: np.ndarray, fs: int, f0: float, n: int, averages: int = 1, **kw):
+    """analyse_tone on a step's recording: one block of n frames, or `averages` of them end to end, their spectra's
+    power averaged (the noise reads steadier; the tone is bin-centred for n, so every block sees it alike)."""
+    if averages <= 1 or len(x) < 2 * n:
+        return analyse_tone(x[:n] if n else x, fs, f0, **kw)
+    win = kw.pop("window_name", "hann")
+    sp = average_spectra(np.asarray(x[:n * averages], dtype=float).reshape(averages, n), fs, win)
+    return analyse_tone_spectrum(sp, f0, kw.get("lo", 20.0), kw.get("hi", 20000.0), kw.get("weighting", "none"),
+                                 kw.get("max_harmonic"), kw.get("harm_hi"))
+
+
 def _fundamentals(rec, channels: str) -> List[float]:
     """Each measured input's fundamental, dBV: what settling compares from one acquisition to the next."""
     return [analyse_tone(rec.left if c == "L" else rec.right, rec.fs, rec.tone_hz).fundamental_dbv for c in channels]
@@ -155,9 +180,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
            input_range, gain_guess_db: float, dwell_s: float, lo: float, hi: float, window_name: str,
            weighting: str, delay_frames: Optional[float], stop_thdn_db: Optional[float],
            settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
-           stop_level_dbv: Optional[float] = None, should_stop=None, progress=None) -> SweepResult:
+           stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
+           ns: Optional[Sequence[int]] = None) -> SweepResult:
     if channels not in ("L", "R", "LR"):
         raise ValueError("channels is 'L', 'R' or 'LR'")
+    if averages < 1 or (ns is not None and len(ns) != len(plan)):
+        raise ValueError("averages is 1 or more, and ns has one FFT size per step")
     if settle_db is not None and (settle_db <= 0 or settle_tries < 2):
         raise ValueError("settling needs a positive tolerance and at least two tries")
     _check_plan(qa, [lvl for _, _, lvl in plan])
@@ -186,11 +214,17 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))   # at the analyzer, after anything before it
             if r != qa.input_range:
                 qa.set_input_range(r)
-        rec = qa.record(n, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
+        nk = int(ns[k]) if ns is not None else n
+
+        def record():
+            if averages == 1:
+                return qa.record(nk, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
+            return qa.record(nk * averages, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s, centre_n=nk)
+        rec = record()
         retried = False
         while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
             qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-            rec = qa.record(n, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
+            rec = record()
             retried = True
         tries, settled = 1, None
         if settle_db is not None and not rec.overloaded:
@@ -199,7 +233,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             settled = False
             before = _fundamentals(rec, channels)
             while tries < settle_tries:
-                rec = qa.record(n, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
+                rec = record()
                 tries += 1
                 if rec.overloaded:
                     break
@@ -211,13 +245,13 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         readings = {}
         for c in channels:
             x = rec.left if c == "L" else rec.right
-            t = analyse_tone(x, rec.fs, rec.tone_hz, lo=lo, hi=hi, window_name=window_name, weighting=weighting)
+            t = tone_reading(x, rec.fs, rec.tone_hz, nk, averages, lo=lo, hi=hi, window_name=window_name, weighting=weighting)
             readings[c] = Reading(t.level_dbv, t.fundamental_dbv, t.fundamental_dbv - lvl,
-                                  phase_against_generator(x, rec.tone_hz, rec.fs, rec.block_start, delay),
+                                  phase_against_generator(x[:nk], rec.tone_hz, rec.fs, rec.block_start, delay),
                                   t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
                           readings, rec.overloaded, retried, tries, settled,
-                          (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None))
+                          (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages))
         expected = max(r.level_dbv for r in readings.values())
         if rec.overloaded:
             stopped, reason = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}", "overload"
@@ -240,19 +274,21 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     hi: float = 20000.0, window_name: str = "hann", weighting: str = "none",
                     delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
                     settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
-                    stop_level_dbv: Optional[float] = None, should_stop=None, progress=None) -> SweepResult:
+                    stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
+                    ns: Optional[Sequence[int]] = None) -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
     from the step before (gain_guess_db for the first) and moves up a range and repeats a step that overloads.
     settle_db measures each step again until two readings in a row agree within it (up to settle_tries).
     stop_level_dbv ends the sweep after a step that put more than that on the inputs (a device with more gain at
-    some frequencies than where it was set)."""
+    some frequencies than where it was set). averages records that many blocks per step and averages their spectra's
+    power; ns gives each step its own FFT size (see adaptive_n)."""
     plan = [(f, f, level_dbv) for f in freqs]
     return _sweep(qa, "frequency", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, keep_raw=keep_raw,
-                  stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress)
+                  stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages, ns=ns)
 
 
 def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",
@@ -260,7 +296,8 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                 hi: float = 20000.0, window_name: str = "hann", weighting: str = "none",
                 delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
                 settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
-                stop_level_dbv: Optional[float] = None, should_stop=None, progress=None) -> SweepResult:
+                stop_level_dbv: Optional[float] = None, should_stop=None, progress=None,
+                averages: int = 1) -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
     step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping.
     stop_level_dbv ends it before a step expected to put more than that on the inputs (from the step before, or
@@ -271,4 +308,4 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, keep_raw=keep_raw,
-                  stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress)
+                  stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages)

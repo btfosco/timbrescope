@@ -397,11 +397,12 @@ class QA403:
         return self._play(n, bufs[0], bufs[1], tone_hz=None, tone_dbv=None, playing=playing, keep_all=keep_all)
 
     def record(self, n: int, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
-               channels: str = "L", dwell_s: float = 0.0) -> Recording:
+               channels: str = "L", dwell_s: float = 0.0, centre_n: Optional[int] = None) -> Recording:
         """Record an n-frame block from both inputs, with the outputs silent or playing a tone on `channels`
         ("L", "R" or "LR"). n is a multiple of 2048 frames (any power of two from 2048 up). dwell_s plays the tone
         that much longer before the block (rounded up to whole 2048-frame chunks), for a device that needs time to
-        settle at a new frequency or level."""
+        settle at a new frequency or level. centre_n: the tone is bin-centred for blocks of that many frames (n holds
+        several of them, to average)."""
         self._need()
         self._not_live()
         fs = self.sample_rate
@@ -417,7 +418,7 @@ class QA403:
                 raise ValueError("a tone needs a level (tone_dbv)")
             if channels not in ("L", "R", "LR"):
                 raise ValueError("channels is 'L', 'R' or 'LR'")
-            wave, freq = signals.tone(tone_hz, tone_dbv, fs, n, extra_lead=extra)
+            wave, freq = signals.tone(tone_hz, tone_dbv, fs, n, extra_lead=extra, centre_n=centre_n)
             silent = np.zeros_like(wave)
             out_l = wave if "L" in channels else silent
             out_r = wave if "R" in channels else silent

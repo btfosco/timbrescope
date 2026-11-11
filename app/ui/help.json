@@ -1533,6 +1533,20 @@
     "The same curves on the same scale, labelled either way: −40 dB is 1 %, −60 dB is 0.1 %, −80 dB is 0.01 %. In percent the axis is logarithmic, a decade every 20 dB, as amplifier data sheets draw THD against power.",
     "It applies to the distortion views (THD+N, harmonics, even and odd, the normalised ones) and to IMD against level; level, gain, phase and SNR keep their own units. Reports follow the choice."
    ]
+  },
+  "st_avg": {
+   "title": "Averages per step",
+   "paras": [
+    "Each step records this many blocks in one go and averages their spectra’s power. The noise keeps its level but reads steadier, about √n less scatter from step to step, so THD+N and the harmonics near the floor draw a smooth curve instead of a ragged one. Gain and phase come from the first block.",
+    "It multiplies the time each step takes. 4 is a good trade for a noisy device; 1 is right for a quick look."
+   ]
+  },
+  "st_adapt": {
+   "title": "Adaptive FFT size",
+   "paras": [
+    "With Fixed, every step uses the FFT size chosen. That size sets how finely the spectrum is cut: at 8k and 48 kHz the bins are 5.9 Hz wide, so a 20 Hz tone sits on bin 3, with its harmonics three bins apart and the window smearing one into the next. The low end of a sweep then reads worse than the device is.",
+    "Adaptive keeps the size you chose where it is enough and doubles it for the low steps until the tone sits on bin 32 or higher (up to 256k points), so every step resolves its harmonics. The low steps take longer; the rest run at full speed."
+   ]
   }
  },
  "guides": {

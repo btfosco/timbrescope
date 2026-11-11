@@ -38,6 +38,10 @@
     return out;
   };
   QA.stepTime = (n, fft, dwell, settle) => n * ((fft || 32768) / QA.rate() + 0.12 + (dwell || 0)) * (settle ? 2 : 1);
+  // Adaptive FFT size: the size chosen, doubled until the tone sits on bin 32 or higher (256k at most).
+  QA.adaptN = (f, fft) => { let n = fft; while (n * f / QA.rate() < 32 && n < 262144) n *= 2; return n; };
+  // A stepped sweep's time with averages and, for the frequency sweep, adaptive sizes.
+  QA.sweepTime = (meas, G, pts) => pts.reduce((a, f) => a + QA.stepTime(1, (meas === 'tvf' && G.fftMode === 'Adaptive' ? QA.adaptN(f, G.fft) : G.fft) * (G.avg || 1), G.dwell, G.settle), 0) + (G.floor === 'On' ? G.fft / QA.rate() + 0.4 : 0);
 
   let page = 'thd', S = null, results = null;
   const markFor = (group, key) => {
@@ -517,6 +521,8 @@
       panel('Each step', 'stepped', [c.rangeRow(kind, sig), c.dwellRow(kind), c.settleRow(kind),
         R.seg(kind, 'floor', 'Noise-floor trace', ['On', 'Off'], 'sweep_floor', F.floor === 'On' ? 'After the sweep the generator goes silent and the noise is read on each range used: the grey dots.' : 'Skipped.'),
         R.sel(kind, 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
+        ...(tvf ? [R.seg('tvf', 'fftMode', 'FFT size is', ['Fixed', 'Adaptive'], 'st_adapt', F.fftMode === 'Adaptive' ? (() => { const big = plan.filter((f) => QA.adaptN(f, F.fft) > F.fft); return big.length ? big.length + ' low step' + (big.length > 1 ? 's use' : ' uses') + ' a longer block, up to ' + Math.round(QA.adaptN(plan[0], F.fft) / 1024) + 'k: their harmonics stand apart.' : 'Every step resolves its harmonics at this size already.'; })() : 'The same size at every step.')] : []),
+        R.sel(kind, 'avg', 'Averages per step', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: none' : String(v) })), 'st_avg', F.avg > 1 ? F.avg + ' blocks a step, their spectra averaged: a steadier floor, ' + F.avg + ' × the time.' : 'One block a step.'),
         R.sel(kind, 'win', 'Window', c.winOpts, 'win', c.winHint(F.win)), R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
       c.bandPanel(kind),
       panel('Readings', 'st_show', [R.sel(kind, 'show', 'Graph shows', showOpts, 'st_show', showHint),

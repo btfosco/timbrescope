@@ -560,3 +560,32 @@ def test_distortion_axis_in_percent(qa):
     plots.draw(ax, "tvl", r, s, "gain")
     assert ax.get_ylabel() == "dB"                     # gain keeps its own unit
     plt.close(fig)
+
+
+def test_sweep_averages_and_adaptive_fft(qa, monkeypatch):
+    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+    assert SW.adaptive_n(20.0, 48000, 8192) == 131072 and SW.adaptive_n(1000.0, 48000, 8192) == 8192
+    assert SW.adaptive_n(5.0, 48000, 8192) == SW.ADAPT_MAX
+    s = cfg(tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 20, "stop": 5000, "fftMode": "Adaptive", "avg": 2})
+    raw, r = run(qa, "tvf", s)
+    assert raw.arrays["L"].ndim == 1                              # steps of different lengths, end to end
+    sizes = [st["fft"] for st in r["steps"]]
+    assert sizes[0] == 131072 and sizes[-1] == 8192 and sizes == sorted(sizes, reverse=True)
+    assert all(st["averages"] == 2 for st in r["steps"])
+    assert sum(2 * n for n in sizes) == len(raw.arrays["L"])
+    for st in r["steps"]:
+        assert round(st["f"] * st["fft"] / 48000) >= 32 or st["fft"] == SW.ADAPT_MAX
+        assert abs(st["L"]["gain"]) < 0.02 and abs(st["L"]["phase"]) < 0.2 and st["L"]["thdn"] < -80
+    pv = E.step_preview(raw, 0)
+    assert pv["f"] == r["steps"][0]["f"] and pv["spectrum"]["cols"] > 0
+    assert not any("too few" in c["text"] for c in r["checks"])           # no harmonic above the noise isn't that
+    raw, r = run(qa, "tvf", ST.validate_patch(s, {"tvf": {"fftMode": "Fixed", "avg": 1, "floor": "Off"}}))
+    assert any("too few" in c["text"] for c in r["checks"])               # 20 Hz on bin 3 of an 8k FFT is
+    # averaging steadies the floor: THD+N scatters less from step to step with 8 averages than with 1
+    def scatter(avg):
+        s = cfg(tvl={"from": -60, "to": -58, "step": 0.1, "fft": 8192, "avg": avg, "floor": "Off"})
+        raw, r = run(qa, "tvl", s)
+        v = [st["L"]["thdn"] + st["L"]["fundamental"] for st in r["steps"]]       # the residual as a level: the same at each
+        assert raw.arrays["L"].shape[1] == 8192 * avg
+        return float(np.std(v))
+    assert scatter(8) < scatter(1) * 0.7

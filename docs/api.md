@@ -362,8 +362,10 @@ each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and
 ±180° crossing and its gain margin in dB, `null` when the sweep doesn't reach them; `endDb` the loop gain at the sweep's
 end); `graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the band outward. Band frequencies are the mean of the FFT bins each band averages.
 
-**Stepped sweeps (`tvf`, `tvl`)**: `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled,
-overloaded, target, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], h6p
+**Stepped sweeps (`tvf`, `tvl`)**: `avg` (1 to 16) records that many blocks per step and averages their spectra's
+power; `tvf.fftMode` `Adaptive` doubles the FFT size for the low steps until the tone sits on bin 32 or higher (256k at
+most). `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, overloaded, target, fft,
+averages, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], h6p
 (H6 and up, summed), noise (THD+N less THD, in dB against the tone), hAll: [[h, dBc], ...], even, odd (the even and
 the odd harmonics summed), floor, floorLevel (with `floor` On: the noise read with the generator off on this step's
 input range, in dB against the step's tone and in dBV), volts, watts}` and, for `tvf`, `hNorm` (H2..H5 each corrected as `thdNorm` is) and `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain

@@ -22,11 +22,12 @@ def lead_frames(fs: int) -> int:
 
 
 def tone(freq_hz: float, dbv: float, fs: int, n: int, fade_s: float = FADE_S,
-         extra_lead: int = 0) -> Tuple[np.ndarray, float]:
+         extra_lead: int = 0, centre_n: Optional[int] = None) -> Tuple[np.ndarray, float]:
     """A sine of `dbv` (RMS) across lead-in + extra_lead + n + tail frames; returns (volts, the frequency used, which is
-    bin-centred for the n-frame block). extra_lead is a dwell: the tone plays that much longer before the block."""
+    bin-centred for the n-frame block, or for blocks of centre_n frames when n holds several to average). extra_lead
+    is a dwell: the tone plays that much longer before the block."""
     lead = lead_frames(fs)
-    f = bin_centred(freq_hz, fs, n)
+    f = bin_centred(freq_hz, fs, centre_n or n)
     total = lead + extra_lead + n + lead
     x = np.sqrt(2) * 10 ** (dbv / 20) * np.sin(2 * np.pi * f * np.arange(total) / fs)
     m = min(int(fade_s * fs), lead // 2)
