@@ -154,8 +154,11 @@ class Client:
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
-    def import_ltspice(self, path=None, text=None, name=None):
-        return self.request("POST", "/api/v1/references", {k: v for k, v in (("path", path), ("text", text), ("name", name)) if v})
+    def import_ltspice(self, path=None, text=None, name=None, traces=None, f0=None, cycles=None):
+        """A simulation from LTspice: an AC analysis or a transient, as a text export or the .raw file. traces: names to
+        take from a .raw; f0, cycles: a transient's fundamental and how many of its last cycles to analyse."""
+        return self.request("POST", "/api/v1/references", {k: v for k, v in (("path", path), ("text", text), ("name", name), ("traces", traces),
+                                                                             ("f0", f0), ("cycles", cycles)) if v}, timeout=120)
 
     def reference(self, ref_id: str):
         return self.request("GET", f"/api/v1/references/{ref_id}")

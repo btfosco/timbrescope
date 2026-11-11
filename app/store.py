@@ -309,14 +309,15 @@ class Session:
     def references(self) -> List[dict]:
         return self.data.get("references", [])
 
-    def add_reference(self, name: str, source: str, traces: List[dict]) -> dict:
+    def add_reference(self, name: str, source: str, traces: List[dict], kind: str = "ac") -> dict:
         n = self.data.get("refCount", 0) + 1
         self.data["refCount"] = n
         rid = f"x{n:04d}"
         (self.path / "refs").mkdir(exist_ok=True)
         _dump(self.path / "refs" / f"{rid}.json", {"id": rid, "traces": traces})
-        info = {"id": rid, "name": name, "source": source, "made": _now(), "shown": True,
-                "traces": [{"name": t["name"], "step": t.get("step"), "points": len(t["f"])} for t in traces]}
+        info = {"id": rid, "name": name, "source": source, "made": _now(), "shown": True, "kind": kind,
+                "traces": [{"name": t["name"], "step": t.get("step"), "points": len(t["f"])} for t in traces] if kind == "ac" else
+                          [{k: t.get(k) for k in ("name", "step", "points", "f0", "dbv", "thd", "thdPct", "cycles")} for t in traces]}
         self.data.setdefault("references", []).append(info)
         self.save()
         return info

@@ -184,7 +184,7 @@
     QA.setHTML($('panels'), QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
-    if (page === 'fr') loadRefs();
+    if (page === 'fr' || page === 'thd') loadRefs();
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
     const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : QA.isThd(page) || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) {
@@ -637,11 +637,16 @@
     const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['WAVE files (*.wav;*.wave)'], start: QA.S.server.app.dataDir }));
     if (d && d.path) QA.set('gen', 'file', d.path);
   });
+  QA.ltDone = (r) => {
+    const more = r.available && r.available.length > r.traces.length ? ' The file holds ' + r.available.length + ' traces; ' + r.traces.map((t) => t.name).join(', ') + ' taken.' : '';
+    if (r.kind === 'tran') QA.toast('Imported ' + r.name + ': ' + r.traces[0].name + ', THD ' + QA.sg(r.traces[0].thd, 1) + ' dB at ' + QA.hzShort(r.traces[0].f0) + '. It shows on Level & distortion.' + more, 10000);
+    else QA.toast('Imported ' + r.name + ': ' + r.traces.length + ' trace' + (r.traces.length === 1 ? '' : 's') + ', dashed on Frequency response’s gain and phase.' + more, 10000);
+  };
   QA.on('lt-import', async () => {
-    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['LTspice exports (*.txt)'], start: QA.S.server.app.dataDir }));
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['LTspice files (*.raw;*.txt)'], start: QA.S.server.app.dataDir }));
     if (!d || !d.path) return;
     const r = await call(() => QA.post('/api/v1/references', { path: d.path }));
-    if (r) QA.toast('Imported ' + r.name + ': ' + r.traces.length + ' trace' + (r.traces.length === 1 ? '' : 's') + ', dashed on the gain and phase.');
+    if (r) QA.ltDone(r);
   });
   QA.on('lt-toggle', (t) => { const r = (QA.S.server.references || []).find((x) => x.id === t.dataset.id); if (r) call(() => QA.api('PUT', '/api/v1/references/' + r.id, { shown: !r.shown })); });
   QA.on('lt-delete', (t) => { delete QA.S.refData[t.dataset.id]; call(() => QA.del('/api/v1/references/' + t.dataset.id)); });

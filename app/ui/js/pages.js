@@ -387,17 +387,20 @@
     const L = res.channels.L.harmonics, Rr = res.channels.R.harmonics;
     const rows = L.map((h, i) => ({ n: h.n, hz: h.hz, L: h, R: Rr[i] || {} }));
     if (!rows.length) return '';
-    const val = (x, k) => (k === 'n' ? x.n : k === 'dbcL' ? x.L.dbc : k === 'dbcR' ? x.R.dbc : k === 'phL' ? x.L.phase : k === 'phR' ? x.R.phase : x.n);
+    const val = (x, k) => (k === 'n' ? x.n : k === 'sim' ? ((QA.simHarmonics()[0] || { t: { harmonics: [] } }).t.harmonics.find((h) => h.n === x.n) || {}).dbc : k === 'dbcL' ? x.L.dbc : k === 'dbcR' ? x.R.dbc : k === 'phL' ? x.L.phase : k === 'phR' ? x.R.phase : x.n);
     const sorted = QA.sortRows(rows, 'harm', val, 'n', 1);
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r)';
-    const grid = 'grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr)';
+    // a transient from LTspice, ticked: its harmonics in a column of their own
+    const sim = page === 'thd' ? QA.simHarmonics()[0] : null;
+    const simOf = (n) => { const h = sim && sim.t.harmonics.find((x) => x.n === n); return h && h.dbc > -160 ? m(h.dbc, 1) + ' dBc · ' + sg(h.phase, 0) + '°' : '—'; };      // under −160 dBc: the arithmetic's own floor
+    const grid = 'grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr)' + (sim ? ' minmax(0, 1.3fr)' : '');
     const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc));
     const dbv = (h) => (h.dbc === null || h.dbc === undefined ? (h.floorDbc !== null && h.floorDbc !== undefined ? 'floor ' + m(h.floorDbc, 0) : '—') : m(h.dbv, 1) + ' dBV');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R))}</span><span style="${cr}">${esc(ph(x.R))}</span></div>`).join('');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${rows[rows.length - 1].n} · ${seen} above the noise · level against the tone, and phase against it</span></div>`
-      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order'], ['', 'Frequency'], ['dbcL', 'L level', cl], ['', 'L dBV', cl], ['phL', 'L phase', cl], ['dbcR', 'R level', cr], ['', 'R dBV', cr], ['phR', 'R phase', cr]], 'n', 1)}</div>${body}</div>`;
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order'], ['', 'Frequency'], ['dbcL', 'L level', cl], ['', 'L dBV', cl], ['phL', 'L phase', cl], ['dbcR', 'R level', cr], ['', 'R dBV', cr], ['phR', 'R phase', cr]].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)']] : []), 'n', 1)}</div>${body}</div>`;
   }
 
   // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------

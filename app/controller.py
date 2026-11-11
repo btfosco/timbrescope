@@ -1662,31 +1662,48 @@ class Controller:
             return {"deleted": n}
 
     # -- reference curves: LTspice AC exports, drawn on Frequency response ------------------------------------------------
-    def import_ltspice(self, path: Optional[str] = None, text: Optional[str] = None, name: Optional[str] = None) -> dict:
+    def import_ltspice(self, path: Optional[str] = None, text: Optional[str] = None, name: Optional[str] = None,
+                       traces: Optional[List[str]] = None, f0: Optional[float] = None, cycles: Optional[int] = None) -> dict:
+        """A simulation from LTspice: an AC analysis (the text export or the .raw file) as curves for Frequency response,
+        or a transient (.raw or text) read for its harmonics and THD, for Level & distortion. traces: the ones to take
+        from a .raw (V(out), or the first voltages, unless named); f0, cycles: a transient's fundamental and how many of
+        its last cycles to analyse (found, and the second half's, unless given)."""
         from . import ltspice
         if path:
             p = Path(str(path)).expanduser()
             try:
-                if p.stat().st_size > 50_000_000:
-                    raise ApiError(400, "too_big", "That file is too big for an AC export.")
+                if p.stat().st_size > 400_000_000:
+                    raise ApiError(400, "too_big", "That file is too big to read.")
                 raw = p.read_bytes()
             except OSError as e:
                 raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
-            text, source = ltspice.decode(raw), p.name
+            source = p.name
         elif text is not None:
-            source = "pasted text"
+            raw, source = str(text).encode("utf-8"), "pasted text"
         else:
-            raise ApiError(400, "bad_request", "Give a path to an LTspice export, or its text.")
+            raise ApiError(400, "bad_request", "Give a path to an LTspice export or .raw file, or an export's text.")
+        if traces is not None and (not isinstance(traces, list) or not traces):
+            raise ApiError(400, "bad_request", "traces is a list of trace names, like [\"V(out)\"].")
         try:
-            traces = ltspice.parse(str(text))
+            f0 = None if f0 is None else float(f0)
+            cycles = None if cycles is None else int(cycles)
+        except (TypeError, ValueError):
+            raise ApiError(400, "bad_request", "f0 is a frequency in Hz and cycles a whole number.")
+        if (f0 is not None and not 0 < f0 < 1e9) or (cycles is not None and not 1 <= cycles <= 4096):
+            raise ApiError(400, "bad_request", "f0 is above 0 Hz; cycles is 1 to 4096.")
+        try:
+            got = ltspice.load(raw, traces, f0, cycles)
         except ltspice.LtspiceError as e:
-            raise ApiError(400, "not_ltspice", f"Couldn't read it as an LTspice AC export: {e}")
+            raise ApiError(400, "not_ltspice", f"Couldn't read it as an LTspice AC analysis or transient: {e}")
+        found = got["traces"]
         with self.lock:
             sess = self._need_project("import a simulation")
-            info = sess.add_reference((name or (Path(source).stem if path else "LTspice")).strip()[:80] or "LTspice", source, traces)
-            self._log("project", f"Imported {source} from LTspice: {len(traces)} trace{'' if len(traces) == 1 else 's'}")
+            info = sess.add_reference((name or (Path(source).stem if path else "LTspice")).strip()[:80] or "LTspice", source, found, got["kind"])
+            what = "a transient" if got["kind"] == "tran" else "an AC analysis"
+            self._log("project", f"Imported {source} from LTspice, {what}: {len(found)} trace{'' if len(found) == 1 else 's'}"
+                                 + (f", THD {found[0]['thd']:.1f} dB at {found[0]['f0']:g} Hz" if got["kind"] == "tran" else ""))
             self._bump()
-            return info
+            return dict(info, available=got["available"])
 
     def reference(self, rid: str) -> dict:
         with self.lock:

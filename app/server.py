@@ -544,12 +544,12 @@ class Handler(BaseHTTPRequestHandler):
         path = self.app.dialog(start) if kind == "folder" else self.app.dialog(start, kind, b.get("types"), b.get("name"))
         self._json(200, {"path": path})
 
-    @route("POST", r"/api/v1/references", "Import an LTspice AC analysis exported as text: {path} or {text}, name?. Drawn on Frequency response.")
+    @route("POST", r"/api/v1/references", "Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion.")
     def post_references(self):
         b = self._body()
-        self._json(200, self.ctl.import_ltspice(b.get("path"), b.get("text"), b.get("name")))
+        self._json(200, self.ctl.import_ltspice(b.get("path"), b.get("text"), b.get("name"), b.get("traces"), b.get("f0"), b.get("cycles")))
 
-    @route("GET", r"/api/v1/references/(x[0-9]+)", "An imported simulation's curves: {id, name, traces: [{name, step, f, gain, phase}]}.")
+    @route("GET", r"/api/v1/references/(x[0-9]+)", "An imported simulation: {id, name, kind: ac|tran, traces: [{name, step, f, gain, phase}]}, or for a transient [{name, step, f0, cycles, vrms, dbv, dc, thd, thdPct, harmonics: [{n, hz, dbc, dbv, phase}], wave: {dt, v}}].")
     def get_reference(self, rid):
         self._json(200, self.ctl.reference(rid))
 

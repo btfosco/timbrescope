@@ -89,6 +89,9 @@
   const playedOf = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
   const limitsShown = () => { const s = QA.S.server; return !!s && (s.settings.limits.on || s.view.mode === 'sequence'); };
   const limitValue = (page) => (QA.S.ui.drag && QA.S.ui.drag.page === page && ok(QA.S.ui.drag.value) ? QA.S.ui.drag.value : QA.settings().limits[page]);
+  // The transients from LTspice that are ticked and loaded: [{r: the reference, t: its first trace}]
+  QA.simHarmonics = () => (QA.S.server.references || []).filter((r) => r.shown && r.kind === 'tran')
+    .map((r) => ({ r, t: QA.S.refData && QA.S.refData[r.id] && QA.S.refData[r.id].traces[0] })).filter((x) => x.t && x.t.harmonics);
   const ovLabel = (o) => (o.name ? o.name + ' · ' + o.id : o.nest && o.nest.label ? o.nest.label + ' · ' + o.id : o.id + ' · ' + (o.created || '').slice(11, 16));
 
   // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
@@ -157,6 +160,14 @@
       ['R', 'L'].forEach((c) => { if (chOn(c) && sp[c + 'pk']) M.series.push({ type: 'line', pts: sp[c + 'pk'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 0.8, alpha: 0.55 }); });
     }
     const C = res.channels;
+    if (page === 'thd' && res.fundamentalHz) {
+      // simulated transients, ticked: each harmonic a short dashed tick at the level it would have beside the measured tone
+      const fund = Math.max(ok(C.L.fundamental) ? C.L.fundamental : -999, ok(C.R.fundamental) ? C.R.fundamental : -999);
+      QA.simHarmonics().forEach((sim, k) => sim.t.harmonics.forEach((h) => {
+        const f = h.n * res.fundamentalHz;
+        if (fund > -900 && h.dbc > -160 && f < sp.fmax && fund + h.dbc + off > bot) M.series.push({ type: 'line', pts: [[f / 1.07, fund + h.dbc + off], [f * 1.07, fund + h.dbc + off]], color: OVC[(k + 2) % 4], width: 2, dash: [4, 2], sim: sim.r.id });
+      }));
+    }
     if (QA.isThd(page) && S.markers === 'On' && res.fundamentalHz) {
       const f0 = res.fundamentalHz;
       const fund = Math.max(ok(C.L.fundamental) ? C.L.fundamental : -999, ok(C.R.fundamental) ? C.R.fundamental : -999);
@@ -406,7 +417,7 @@
   // measurement is shown against 1 kHz)
   function refLines(S) {
     const out = [];
-    (QA.S.server.references || []).filter((r) => r.shown).forEach((r, k) => {
+    (QA.S.server.references || []).filter((r) => r.shown && r.kind !== 'tran').forEach((r, k) => {
       const d = QA.S.refData && QA.S.refData[r.id];
       if (!d) return;
       d.traces.forEach((t, j) => {
@@ -1536,7 +1547,7 @@
       const note = res && page !== 'noise' && played.indexOf(c) < 0 ? ' (not playing)' : '';
       legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${chColor(c)})${on ? '' : '; opacity: .35'}"></span>IN ${c}${note}</button>`);
     });
-    if (page === 'fr') (QA.S.server.references || []).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
+    if (page === 'fr' || page === 'thd') (QA.S.server.references || []).filter((r) => (r.kind === 'tran') === (page === 'thd')).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
     (QA.S.server.overlays[page] || []).forEach((id, k) => {
       const run = (QA.S.server.runs || []).find((x) => x.id === id) || { id };
       const loaded = QA.S.overlayData[id] && QA.S.overlayData[id].res;

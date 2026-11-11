@@ -665,7 +665,18 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   and degrees, or Cartesian; `.step` runs; UTF-16 or 8-bit) → `{id, name, source, made, shown, traces: [{name, step,
   points}]}`; `state.references` lists them. `GET /api/v1/references/{id}` returns the curves (`traces: [{name, step,
   f, gain, phase}]`), `PUT` `{shown?, name?}` shows, hides or renames, `DELETE` removes. The window draws those shown
-  dashed on Frequency response's gain and phase.
+  dashed on Frequency response's gain and phase. The path may also be the simulation's own `.raw` file (binary or
+  ASCII, 8-bit or UTF-16 header, fast access, stepped: steps are named `step 1`…): it holds every node and current, so
+  `traces: ["V(out)", ...]` names the ones to take (without it `V(out)`, or failing that the first six voltages); the
+  response's `available` lists what the file holds, and `kind` is `ac`.
+  A transient (a `.raw`, or a text export whose first column is `time`) is read for its distortion instead, `kind`
+  `tran`: `f0?` gives the fundamental (found from the waveform otherwise) and `cycles?` how many of the last whole
+  cycles to analyse (those in the second half of the run otherwise); they are resampled evenly, 1024 points a cycle,
+  and each harmonic read from its own FFT bin. The index entry's traces are `[{name, step, points, f0, cycles, dbv,
+  thd, thdPct}]`; `GET /api/v1/references/{id}` adds `vrms`, `dc`, `harmonics: [{n, hz, dbc, dbv, phase}]` (H2 to H20;
+  phase as the measured harmonics have it: against the fundamental, as sines) and `wave {dt, v}` (the last two cycles).
+  The window shows a ticked transient on Level & distortion: dashed ticks on the spectrum at each harmonic, at its dBc
+  under the measured tone, and a Simulated column in the harmonics table.
 - Setups: `GET /api/v1/setup` is the open project's setup, `{format: "qa403-setup", version, app, made, from,
   settings}`: every setting but the unit's identity (`session.name`, `serial`, `operator`, `notes`; `analyzer.demo`).
   `POST /api/v1/setup` applies one, `{setup}`, `{path}` (a `.qa403setup.json` file) or `{template}`, each setting

@@ -540,6 +540,28 @@
       await until('the overlay gone', () => !(QA.S.server.overlays.thd || []).length);
       return 'ok';
     });
+    await step('an LTspice transient beside the measured harmonics: ticks on the spectrum, a column in the table', async () => {
+      await nav('thd');
+      await click('#graph [data-set="thd.view"][data-v="Spectrum"]');
+      let text = 'time\tV(out)\n';
+      for (let i = 0; i <= 4000; i++) { const t = i * 2.5e-6, w = 2 * Math.PI * 1000 * t; text += t.toExponential(9) + '\t' + (1.414 * Math.sin(w) + 0.01414 * Math.sin(2 * w) + 0.004 * Math.sin(3 * w)).toExponential(9) + '\n'; }
+      const r = await QA.post('/api/v1/references', { text, name: 'Self-test transient' });
+      if (r.kind !== 'tran' || Math.abs(r.traces[0].thd + 39.6) > 0.3 || r.traces[0].f0 !== 1000) throw new Error('read as ' + JSON.stringify(r.traces[0]));
+      QA.ltDone(r);
+      await until('the ticks, the legend and the column', () => QA.graph.model() && QA.graph.model().series.filter((s) => s.sim === r.id).length >= 2
+        && $('.legend[data-act="lt-toggle"][data-id="' + r.id + '"]') && $('#steps .sim-col') && /Simulated/.test($('#steps .table-head').textContent));
+      const h2 = $$('#steps .table-row')[0].querySelector('.sim-col').textContent;
+      if (!/^−40\.0 dBc/.test(h2)) throw new Error('the table shows H2 as ' + h2);
+      if (!$('#panels [data-act="lt-toggle"][data-id="' + r.id + '"]')) throw new Error('not listed in the LTspice panel');
+      await click('.legend[data-act="lt-toggle"][data-id="' + r.id + '"]');
+      await until('hidden', () => !QA.graph.model().series.some((s) => s.sim) && !$('#steps .sim-col'));
+      await nav('fr');
+      if ($('[data-act="lt-toggle"][data-id="' + r.id + '"]')) throw new Error('a transient is listed on Frequency response');
+      await nav('thd');
+      await click('#panels [data-act="lt-delete"][data-id="' + r.id + '"]');
+      await until('deleted', () => !(QA.S.server.references || []).length);
+      return 'THD ' + r.traces[0].thd + ' dB, H2 ' + h2;
+    });
     await step('a ticked run into two loads, asking first: it waits each time, and the card has a row for each', async () => {
       await QA.set('session', 'dut', 'device');
       await QA.set('session', 'device', 'Demo amplifier');

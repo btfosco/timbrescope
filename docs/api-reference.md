@@ -77,8 +77,8 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | DELETE | `/api/v1/projects/recent` | Take a project off the recent list (nothing on disk is touched): {path}. |
 | PATCH | `/api/v1/prefs` | App preferences: {openLastAtStart?: bool}. |
 | POST | `/api/v1/dialog` | Ask the person at the window to choose: {start?, kind?: folder/open/save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
-| POST | `/api/v1/references` | Import an LTspice AC analysis exported as text: {path} or {text}, name?. Drawn on Frequency response. |
-| GET | `/api/v1/references/{refId}` | An imported simulation's curves: {id, name, traces: [{name, step, f, gain, phase}]}. |
+| POST | `/api/v1/references` | Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion. |
+| GET | `/api/v1/references/{refId}` | An imported simulation: {id, name, kind: ac/tran, traces: [{name, step, f, gain, phase}]}, or for a transient [{name, step, f0, cycles, vrms, dbv, dc, thd, thdPct, harmonics: [{n, hz, dbc, dbv, phase}], wave: {dt, v}}]. |
 | PUT | `/api/v1/references/{refId}` | Show or hide an imported simulation, or rename it: {shown?, name?}. |
 | DELETE | `/api/v1/references/{refId}` | Delete an imported simulation. |
 | PUT | `/api/v1/weighting` | The project's own weighting curve (Weighting: User): {name?, points: [[Hz, dB], ...]}, {path: a two-column text file} or {points: null} to clear it. |

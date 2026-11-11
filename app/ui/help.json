@@ -1476,7 +1476,8 @@
    "paras": [
     "Draw a circuit’s simulated response beside the measured one. In LTspice, run an AC analysis (.ac dec 100 10 100k, say), open its plot with the traces you want (V(out), V(fb)…), then File, Export data as text, in either format. Import it here: each trace, and each run of a .step, becomes a dashed curve on the gain and phase.",
     "With Gain against 1 kHz, each curve is shown against its own 1 kHz gain, so the shapes compare whatever the simulated drive level; Absolute shows it as simulated. The imports belong to the project: tick one to show or hide it, ✕ to delete it.",
-    "Phase in LTspice includes any inversion (an inverting stage reads near ±180°), and the analyzer’s delay is already taken out of the measurement, so the two line up directly."
+    "Phase in LTspice includes any inversion (an inverting stage reads near ±180°), and the analyzer’s delay is already taken out of the measurement, so the two line up directly.",
+    "The simulator’s own .raw file can be imported instead of the text export: nothing to export first, and a stepped analysis comes with every step. A .raw holds every node and current, so V(out) is taken if there is one (label the output net ‘out’), otherwise the first few voltages."
    ]
   },
   "sinad": {
@@ -1857,6 +1858,14 @@
    "paras": [
     "Tiles… at the corner of the readings lets you hide the tiles you never look at and bring them back: each tile gets a Shown / Hidden button; Done when you’re finished. Hidden tiles are still measured; they just aren’t drawn.",
     "The window remembers the choice page by page, on this Mac; it isn’t part of a project, and reports and the API still carry every reading."
+   ]
+  },
+  "lt_tran": {
+   "title": "A simulated waveform’s distortion",
+   "paras": [
+    "Import a transient analysis from LTspice (its .raw file, or the waveform exported as text) and the app reads its distortion the way it reads a measured tone’s: the fundamental, each harmonic to H20 against it, and THD. The last whole cycles of the run are used, the start-up left out, resampled evenly so each harmonic sits in its own FFT bin (what LTspice’s .four does).",
+    "Ticked, a simulation shows on the spectrum as short dashed ticks at each harmonic, at the level it would have beside the measured tone, and as a Simulated column in the harmonics table: the design’s distortion beside the build’s.",
+    "For the simulation to be worth comparing, give it a small maximum timestep (a thousandth of a cycle or less), turn waveform compression off (.options plotwinsize=0), and run long enough for the start-up to die away; otherwise the simulator’s own interpolation shows as distortion around −60 to −80 dB. Label the output net ‘out’, or the first voltage in the file is taken."
    ]
   }
  },
