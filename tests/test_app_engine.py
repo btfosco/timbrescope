@@ -386,7 +386,7 @@ def test_black_and_white_dashes_the_right_channel_and_notes_draw(qa):
     left = [ln for ln in ax.get_lines() if ln.get_label() == "IN L"]
     assert right and right[0].get_linestyle() != "-" and left[0].get_linestyle() == "-"
     texts = [c.get_text() for c in ax.texts]
-    assert "flat" in texts and "elsewhere" not in texts                     # a note shows on its own view only
+    assert "1. flat" in texts and "elsewhere" not in texts                     # a note shows on its own view only
     plt.close(fig)
     assert plots.view_label("fr", "gain") == "Gain" and plots.view_label("imd", "imd") == "" and plots.default_view("imd", s) == "imd"
 
