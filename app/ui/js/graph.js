@@ -24,7 +24,7 @@
       const v = k * step;
       ticks.push({ v, major: true, label: fmt ? fmt(v, dp) : m(Math.abs(v) < step * 1e-6 ? 0 : v, dp) });
     }
-    return { lo, hi, log: false, step, dp, ticks, map: (v) => (v - lo) / (hi - lo), inv: (t) => lo + t * (hi - lo) };
+    return { lo, hi, log: false, step, dp, ticks, fmt, map: (v) => (v - lo) / (hi - lo), inv: (t) => lo + t * (hi - lo) };
   };
   const fitAxis = (vals, minSpan, opts) => {
     opts = opts || {};
@@ -46,7 +46,7 @@
         ticks.push({ v: f, major, label: major ? (fmt ? fmt(f) : f >= 1000 ? f / 1000 + 'k' : String(f)) : '' });
       }
     }
-    return { lo, hi, log: true, ticks, map: (v) => (Math.log(v) - L0) / (L1 - L0), inv: (t) => Math.exp(L0 + t * (L1 - L0)) };
+    return { lo, hi, log: true, ticks, fmt, map: (v) => (Math.log(v) - L0) / (L1 - L0), inv: (t) => Math.exp(L0 + t * (L1 - L0)) };
   };
   const sgFmt = (v, dp) => (Math.abs(v) < 1e-9 ? m(0, dp) : sg(v, dp));
   const degFmt = (v, dp) => sgFmt(v, dp) + '°';
@@ -76,6 +76,7 @@
   // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
   function spectrumModel(page, res, S, ovs) {
     const sp = res.graph.spectrum;
+    const live0 = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const dens = page === 'noise' && S.density === 'On' && ok(res.densityOffsetDb);
     const imd = page === 'imd';                                   // IMD has no units or window settings: dBV, its own window
     const watts = !imd && S.units === 'W' && QA.loadOhms() > 0;
@@ -99,6 +100,10 @@
     const M = { kind: 'spectrum', x: logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
     ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) M.series.push({ type: 'cols', g, c: 'L', maxOnly: true, color: OVC[k % 4], width: 1, off }); });
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
+    if (S.peak === 'On' && (page === 'thd' || page === 'noise')) {
+      // peak hold: the loudest each column reached in any one block, a thin line over the average
+      ['R', 'L'].forEach((c) => { if (chOn(c) && sp[c + 'pk']) M.series.push({ type: 'line', pts: sp[c + 'pk'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 0.8, alpha: 0.55 }); });
+    }
     const C = res.channels;
     if (page === 'thd' && S.markers === 'On' && res.fundamentalHz) {
       const f0 = res.fundamentalHz;
@@ -153,12 +158,14 @@
     };
     const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
     M.title = 'Spectrum';
-    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOhms() + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + res.averaging.toLowerCase() : '');
-    M.chip = page === 'thd' ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
+    M.peak = S.peak === 'On' && (page === 'thd' || page === 'noise') && !!(sp.Lpk || sp.Rpk);
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOhms() + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
+    const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
+    M.chip = (page === 'thd' ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones on odd bins: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
-      : 'Hum lines at ' + S.mains + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them';
+      : 'Hum lines at ' + S.mains + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them') + peakNote;
     return M;
   }
 
@@ -769,7 +776,32 @@
     return M;
   }
 
+  // Zoom: each page and view keeps a stack of boxes, the last on show; Back pops one, Reset empties it.
+  const zoomKey = (page, M) => page + ':' + (M ? M.kind + ':' + M.title : '');
+  QA.zoom = {
+    stack: (page, M) => (QA.S.ui.zoom || (QA.S.ui.zoom = {}))[zoomKey(page, M)] || [],
+    push(page, M, box) { const z = QA.S.ui.zoom || (QA.S.ui.zoom = {}), k = zoomKey(page, M); (z[k] = z[k] || []).push(box); QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
+    back(page, M) { const s = QA.zoom.stack(page, M); s.pop(); QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
+    reset(page, M) { if (QA.S.ui.zoom) delete QA.S.ui.zoom[zoomKey(page, M)]; QA.S.ui.zoomRev = (QA.S.ui.zoomRev || 0) + 1; },
+  };
+  function zoomed(page, M) {
+    if (!M) return M;
+    const st = QA.zoom.stack(page, M), z = st[st.length - 1];
+    M.zoomDepth = st.length;
+    if (!z) return M;
+    const axis = (a, lo, hi) => (a.log ? logAxis(lo, hi, a.fmt) : linAxis(lo, hi, niceStep(hi - lo, 7), a.fmt));
+    M.x = axis(M.x, z.x0, z.x1);
+    if (z.y0 !== null && z.y0 !== undefined) M.y = axis(M.y, z.y0, z.y1);
+    M.limit = null;                                  // the limit handle only on the full view
+    M.zoomed = true;
+    return M;
+  }
+
   function model(page) {
+    return zoomed(page, model0(page));
+  }
+
+  function model0(page) {
     const settings = QA.settings();
     if (!settings || !QA.isMeas(page)) return null;
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
@@ -1014,6 +1046,7 @@
     const placed = [];
     M.markers.slice().sort((a, b) => b.prio - a.prio || a.x - b.x).forEach((mk) => {
       if (!(mk.x >= M.x.lo && mk.x <= M.x.hi)) return;
+      if (M.zoomed && !(mk.y >= M.y.lo && mk.y <= M.y.hi)) return;
       const x = X(mk.x), y = Math.max(PAD.t + 2, Math.min(PAD.t + ph - 18, Y(mk.y) - 22));
       if (placed.some((p) => Math.abs(p.x - x) < 30 && Math.abs(p.y - y) < 16)) return;
       placed.push({ x, y, mk });
@@ -1031,6 +1064,12 @@
       const x = X(M.limit.x), y = Y(M.limit.y);
       const v = r && r.verdict;
       parts.push(`<button type="button" class="handle${v && v.pass === false ? ' fail' : ''}" data-act="limit-handle" data-page="${esc(M.limit.page)}" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px" title="Drag to move the limit" aria-label="Limit ${esc(M.limit.text)}: drag to move it"></button><div class="handle-label" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px">${esc(M.limit.text)}</div>`);
+    }
+    // the zoom box being dragged
+    const sel = QA.S.ui.sel;
+    if (sel && sel.page === page) {
+      const x0 = Math.min(sel.x0, sel.x1), y0 = sel.tall ? Math.min(sel.y0, sel.y1) : PAD.t, w = Math.abs(sel.x1 - sel.x0), h = sel.tall ? Math.abs(sel.y1 - sel.y0) : ph;
+      parts.push(`<div style="position: absolute; left: ${x0.toFixed(1)}px; top: ${y0.toFixed(1)}px; width: ${w.toFixed(1)}px; height: ${h.toFixed(1)}px; border: 1px dashed var(--accent); background: var(--accent-weak); pointer-events: none"></div>`);
     }
     // the cursor
     const cur = QA.S.ui.cur;
@@ -1082,6 +1121,9 @@
     const v = r && r.verdict;
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? 'pass' : 'fail'}" title="${esc(v.metric)} at most ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'} · ${esc(v.metric)} ≤ ${esc(m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1))}</span>` : '';
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
+    const zoomBtns = M && M.zoomDepth ? `<span class="legend on" style="gap: 6px">Zoomed${M.zoomDepth > 1 ? ' ×' + M.zoomDepth : ''}<button type="button" class="small-btn" data-act="zoom-back" title="One step out">Back</button><button type="button" class="small-btn" data-act="zoom-reset" title="The whole graph (or double-click it)">Reset</button></span>` : '';
+    const peakBtn = M && M.peak && live ? `<button type="button" class="small-btn" data-act="peak-reset" title="Start the peak hold again">Reset peaks</button>` : '';
+    legend.push(zoomBtns + peakBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? 'plot_' + (M.kind === 'spectrum' ? 'spectrum' : M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${verdict}${views}</div>`
       + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>`;
   }
@@ -1104,7 +1146,7 @@
       const cv = document.getElementById('plot');
       const settings = QA.settings();
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-      const key = JSON.stringify([page, live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.server.view.mode,
+      const key = JSON.stringify([page, QA.S.ui.zoomRev || 0, live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.server.view.mode,
         QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
         QA.S.ui.theme, QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight]);
       if (key !== lastKey) {
@@ -1128,6 +1170,16 @@
       const t = (ev.clientX - rc.left - PAD.l) / (rc.width - PAD.l - PAD.r);
       const inside = t >= 0 && t <= 1 && ev.clientY - rc.top >= PAD.t && ev.clientY - rc.top <= rc.height - PAD.b;
       return inside ? t : null;
+    },
+    // A point on the plot in pixels from the canvas corner, and in the axes' own units; null outside the plot.
+    at(ev) {
+      if (!M) return null;
+      const cv = document.getElementById('plot');
+      const rc = cv.getBoundingClientRect();
+      const px = ev.clientX - rc.left, py = ev.clientY - rc.top;
+      const tx = (px - PAD.l) / (rc.width - PAD.l - PAD.r), ty = (py - PAD.t) / (rc.height - PAD.t - PAD.b);
+      if (tx < 0 || tx > 1 || ty < 0 || ty > 1) return null;
+      return { px, py, x: M.x.inv(tx), y: M.y.hi - ty * (M.y.hi - M.y.lo) };
     },
     // The value at a y position, for the limit handle.
     valueAt(clientY) {

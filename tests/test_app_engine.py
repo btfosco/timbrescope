@@ -343,3 +343,20 @@ def test_the_spectrogram_shows_a_burst_in_its_own_row():
     assert LiveBench._keep({"avg": 100, "fft": 1048576}) == 8 and LiveBench._keep({"avg": 16, "fft": 8192}) == 16
     s = ST.validate_patch(ST.defaults(), {"noise": {"avg": 1000, "fft": 4096, "view": "Spectrogram"}})
     assert s["noise"]["avg"] == 1000
+
+
+def test_peak_hold_keeps_a_burst_the_average_hides():
+    from qa403 import measure as M
+    fs, n = 48000, 8192
+    rng = np.random.default_rng(5)
+    blocks = [rng.standard_normal(n) * 1e-6 for _ in range(16)]
+    blocks[3] = blocks[3] + 0.001 * np.sin(2 * np.pi * 5000 * np.arange(n) / fs)      # one block of 16 has a burst
+    sp = M.average_spectra(blocks, fs, "hann")
+    k = int(round(5000 / sp.bin_hz))
+    assert 20 * np.log10(sp.peak_amp[k] / sp.amp[k]) == pytest.approx(10 * np.log10(16), abs=0.5)   # the average: 1/16 of it
+    g = E.spectrum_graph({"L": sp, "R": sp}, fs)
+    assert "Lpk" in g and max(g["Lpk"]) > max(g["Lmx"]) + 100                            # tenths of a dB: 12 dB higher
+    one = E.spectrum_graph({"L": M.spectrum(blocks[0], fs), "R": M.spectrum(blocks[0], fs)}, fs)
+    assert "Lpk" not in one                                                               # one block: nothing to hold
+    sync = M.average_spectra(blocks, fs, "hann", "sync")
+    assert sync.peak_amp[k] == pytest.approx(sp.peak_amp[k], rel=1e-9)

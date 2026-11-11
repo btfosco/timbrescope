@@ -46,6 +46,7 @@ class Spectrum:
     fs: int
     window: str
     averages: int = 1        # power spectra averaged into this one (the noise statistics depend on it)
+    peak_amp: Optional[np.ndarray] = None   # average_spectra: each bin's largest amplitude in any one block (peak hold)
 
     @property
     def bin_hz(self) -> float:
@@ -124,13 +125,15 @@ def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "pow
     if not blocks or any(len(b) != len(blocks[0]) for b in blocks):
         raise ValueError("average_spectra needs one or more blocks of equal length")
     if mode == "sync":
-        return spectrum(np.mean(blocks, axis=0), fs, window_name)
+        sp = spectrum(np.mean(blocks, axis=0), fs, window_name)
+        sp.peak_amp = np.max([spectrum(b, fs, window_name).amp for b in blocks], axis=0) if len(blocks) > 1 else None
+        return sp
     if mode != "power":
         raise ValueError(f"mode {mode!r}: choose power or sync")
     specs = [spectrum(b, fs, window_name) for b in blocks]
     pwr = np.mean([sp.pwr for sp in specs], axis=0)
     amp = np.sqrt(np.mean([sp.amp ** 2 for sp in specs], axis=0))
-    return Spectrum(specs[0].f, amp, pwr, fs, window_name, len(specs))
+    return Spectrum(specs[0].f, amp, pwr, fs, window_name, len(specs), np.max([sp.amp for sp in specs], axis=0))
 
 
 def leakage(window_name: str, nu) -> np.ndarray:

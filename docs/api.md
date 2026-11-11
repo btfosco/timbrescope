@@ -315,7 +315,9 @@ the median over a third of an octave, and divided by `extGain` when one is typed
 around), `biggestLine`, `snr` (against `noise.snrRef`). With 4 averages or more, `graph.spectrogram` `{rows, cols, fmin, fmax, dt, offset, blocks, merge, L, R}` holds
 each block's spectrum (oldest first; `merge` blocks power-averaged per row to fit 160 rows; `cols` log-spaced columns,
 each its loudest bin): `L` and `R` are base64 bytes, row by row, each whole dBV plus `offset`. `noise.avg` also takes
-200, 500 and 1000 for long recordings (8M frames at most).
+200, 500 and 1000 for long recordings (8M frames at most). With more than one block, `graph.spectrum` also has `Lpk`, `Rpk`: peak hold, each
+column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it runs since live started or since
+`POST /api/v1/live/peak/reset`, and `live.peakBlocks` counts the blocks in it.
 
 **Frequency response (`fr`)**: `method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
 for `Noise` `noise` (`Pink`, `White`) and `nfft` (the block) with per channel `cohMean`, `cohMin`, `cohMinAt` (the

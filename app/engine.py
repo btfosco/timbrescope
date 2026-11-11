@@ -106,6 +106,8 @@ def spectrum_graph(sps: Dict[str, M.Spectrum], fs: int) -> dict:
     for c, sp in sps.items():
         db = 20 * np.log10(np.maximum(sp.amp, 1e-12))
         out[c + "mx"], out[c + "mn"] = columns(sp.f, db, fs / 2)
+        if sp.peak_amp is not None:                    # peak hold: the loudest any one block reached, per column
+            out[c + "pk"] = columns(sp.f, 20 * np.log10(np.maximum(sp.peak_amp, 1e-12)), fs / 2)[0]
     return out
 
 

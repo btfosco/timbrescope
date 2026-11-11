@@ -90,6 +90,8 @@ class LiveBench:
         self.meta: dict = {}
         self.seq = 0
         self.lost = 0                                  # drops and underruns already counted in the alerts
+        self.peak: Optional[dict] = None               # peak hold since live started: {cols, L, R}
+        self.peak_blocks = 0
         self.latest: Optional[dict] = None
         self.error: Optional[str] = None
         self.reader: Optional[threading.Thread] = None
@@ -216,6 +218,7 @@ class LiveBench:
                 if self.blocks and (self.meta.get("f") != blk.tone_hz or self.meta.get("dbv") != blk.tone_dbv
                                     or self.meta.get("channels") != blk.channels or self.meta.get("input_range") != blk.input_range):
                     self.blocks.clear()               # the signal or the range changed: start the average again
+                    self.reset_peak()
                 self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase))
                 if blk.overloaded:
                     self.ctl._alert("clipped", f"live {ST.TITLES[self.meas]}")
@@ -236,10 +239,30 @@ class LiveBench:
                     self.ctl._bump()
                     continue
                 self.seq += 1
+                self._hold(res)
                 res["live"] = {"seq": self.seq, "index": blk.index, "averaged": len(self.blocks), "of": self.blocks.maxlen,
-                               "segment": blk.segment}
+                               "segment": blk.segment, "peakBlocks": self.peak_blocks}
                 self.latest = res
                 self.ctl._bump()
+
+    def _hold(self, res: dict) -> None:
+        """Peak hold across every block since live started (or the last reset, or a change of signal or range): each
+        column's loudest, carried into the result."""
+        sp = (res.get("graph") or {}).get("spectrum")
+        if not sp:
+            return
+        if self.peak is not None and self.peak.get("cols") != sp["cols"]:
+            self.peak = None
+        if self.peak is None:
+            self.peak, self.peak_blocks = {"cols": sp["cols"]}, 0
+        self.peak_blocks += 1
+        for c in "LR":
+            cur = np.asarray(sp.get(c + "pk") or sp[c + "mx"])
+            self.peak[c] = np.maximum(self.peak[c], cur) if c in self.peak else cur
+            sp[c + "pk"] = self.peak[c].tolist()
+
+    def reset_peak(self) -> None:
+        self.peak, self.peak_blocks = None, 0
 
     @staticmethod
     def _keep(g: dict) -> int:
@@ -936,6 +959,14 @@ class Controller:
                 self._log("live", "Live stopped")
             self._bump()
             return {"stopped": was}
+
+    def live_peak_reset(self) -> dict:
+        with self.lock:
+            if self.live is None:
+                raise ApiError(409, "not_live", "Live mode isn't running.")
+            self.live.reset_peak()
+            self._bump()
+            return {"reset": True}
 
     def live_latest(self, after: int = 0) -> Optional[dict]:
         with self.lock:

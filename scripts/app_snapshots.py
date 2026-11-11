@@ -144,6 +144,9 @@ def main() -> int:
                         p = out / f"{theme}_{page}_{part}.png"
                         snapshot(window, p, a.height)
                         shots.append(p)
+            errs = window.evaluate_js("JSON.stringify(QA.errors || [])")
+            if errs and errs != "[]":
+                print("window errors:", errs, flush=True)
         finally:
             window.destroy()
 

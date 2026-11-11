@@ -148,6 +148,9 @@ class Client:
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
+    def live_peak_reset(self):
+        return self.request("POST", "/api/v1/live/peak/reset", {})
+
     def live_latest(self, after: int = 0):
         return self.get("/api/v1/live/latest", after=after)["latest"]
 

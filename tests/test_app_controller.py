@@ -281,3 +281,23 @@ def test_a_clipped_run_raises_a_sticky_warning_until_cleared(tmp_path):
     ctl.live_stop()
     assert "live Level & distortion" in ctl.state()["alerts"]["clipped"]["where"]
     ctl.shutdown()
+
+
+def test_live_peak_hold_accumulates_and_resets(ctl):
+    ctl.patch_settings({"noise": {"fft": 4096, "avg": 2, "peak": "On"}})
+    ctl.live_start("noise")
+    t0 = time.time()
+    got = None
+    while time.time() - t0 < 20:
+        got = ctl.live_latest(0)
+        if got and got["live"]["peakBlocks"] >= 5:
+            break
+        time.sleep(0.05)
+    sp = got["graph"]["spectrum"]
+    assert got["live"]["peakBlocks"] >= 5 and all(p >= m for p, m in zip(sp["Lpk"], sp["Lmx"]))
+    with ctl.lock:                                   # the simulator streams thousands of blocks a second: hold it still
+        ctl.live_peak_reset()
+        assert ctl.live.peak is None and ctl.live.peak_blocks == 0
+    ctl.live_stop()
+    with pytest.raises(ApiError):
+        ctl.live_peak_reset()

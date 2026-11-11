@@ -161,6 +161,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dbrVal": N("analysis", 0.0, "Reference", -200.0, 60.0, "dBV", "dbr", relevant=lambda g: g["units"] == "dBr" and g["dbrRef"] == "Typed"),
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "markers": E("view", "On", "Harmonic markers", ("On", "Off"), "markers"),
+        "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform", "Residual"), "graph"),
     },
     "fr": {
@@ -204,6 +205,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Waveform", "Spectrogram"), "graph"),
+        "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
     },
     "tvf": {
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),

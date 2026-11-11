@@ -161,6 +161,19 @@
       await click('[data-act="marker-close"]');
       return text.slice(0, 60);
     });
+    await step('zoom the graph by a drag, then Back', async () => {
+      const cv = $('#plot'), rc = cv.getBoundingClientRect(), P = QA.graph.PAD, pw = rc.width - P.l - P.r;
+      const fire = (type, x, y, on) => (on || cv).dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: rc.left + x, clientY: rc.top + y }));
+      const lo = QA.graph.model().x.lo;
+      fire('mousedown', P.l + 0.3 * pw, P.t + 30);
+      fire('mousemove', P.l + 0.6 * pw, P.t + 34, window);
+      fire('mouseup', P.l + 0.6 * pw, P.t + 34, window);
+      await until('zoomed across only', () => QA.graph.model() && QA.graph.model().zoomed && QA.graph.model().x.lo > lo * 1.5 && $('[data-act="zoom-back"]'));
+      const z = QA.graph.model().x;
+      await click('[data-act="zoom-back"]');
+      await until('the whole graph', () => QA.graph.model() && !QA.graph.model().zoomed && !$('[data-act="zoom-back"]'));
+      return 'zoomed to ' + QA.hzShort(z.lo) + ' – ' + QA.hzShort(z.hi) + ', and back';
+    });
     await step('Applied (blue) and Undo', async () => {
       await choose('#tiles select[data-set="thd.weight"]', 'A');
       await until('the blue note', () => $('.note.blue'));
@@ -197,10 +210,14 @@
       await until('live stopped', () => !QA.S.server.live && !QA.S.server.analyzer.outputOn, 10000);
       return 'kept';
     });
-    await step('Noise & hum, once', async () => {
+    await step('Noise & hum, once, averaged', async () => {
       await nav('noise');
+      await choose('select[data-set="noise.avg"]', 2);
+      await settled('noise.avg');
       const r = await runOnce('noise');
-      return r.results.summary;
+      await until('its spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
+      await choose('select[data-set="noise.avg"]', 1);
+      return r.results.summary + ' · ' + r.results.averages + ' averages';
     });
     await step('Frequency response, log sweep, all three views', async () => {
       await nav('fr');

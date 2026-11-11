@@ -357,6 +357,36 @@
   });
   const plot = $('plot');
   plot.addEventListener('mousemove', (e) => { QA.S.ui.cur = QA.graph.pointer(e); QA.render(); });
+  // Zoom: drag a box (a short drag in height zooms the frequency or time alone); double-click for the whole graph
+  plot.addEventListener('mousedown', (e) => {
+    const p = QA.graph.at(e);
+    if (!p || e.button !== 0) return;
+    e.preventDefault();
+    QA.S.ui.sel = { page: QA.page(), x0: p.px, y0: p.py, x1: p.px, y1: p.py, a: p, b: p, tall: false };
+  });
+  window.addEventListener('mousemove', (e) => {
+    const s = QA.S.ui.sel;
+    if (!s) return;
+    const cv = $('plot').getBoundingClientRect();
+    s.x1 = Math.max(QA.graph.PAD.l, Math.min(cv.width - QA.graph.PAD.r, e.clientX - cv.left));
+    s.y1 = Math.max(QA.graph.PAD.t, Math.min(cv.height - QA.graph.PAD.b, e.clientY - cv.top));
+    s.tall = Math.abs(s.y1 - s.y0) > 24;
+    s.b = QA.graph.at({ clientX: cv.left + s.x1, clientY: cv.top + s.y1 }) || s.b;
+    QA.render();
+  });
+  window.addEventListener('mouseup', () => {
+    const s = QA.S.ui.sel;
+    if (!s) return;
+    QA.S.ui.sel = null;
+    if (Math.abs(s.x1 - s.x0) > 8 && s.a && s.b) {
+      QA.zoom.push(s.page, QA.graph.model(), { x0: Math.min(s.a.x, s.b.x), x1: Math.max(s.a.x, s.b.x), y0: s.tall ? Math.min(s.a.y, s.b.y) : null, y1: s.tall ? Math.max(s.a.y, s.b.y) : null });
+    }
+    QA.render();
+  });
+  plot.addEventListener('dblclick', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
+  QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
+  QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
+  QA.on('peak-reset', () => QA.api('POST', '/api/v1/live/peak/reset', {}).catch(QA.fail));
   plot.addEventListener('mouseleave', () => { QA.S.ui.cur = null; QA.render(); });
   document.addEventListener('mousedown', (e) => {
     const h = e.target.closest('.handle');

@@ -312,6 +312,10 @@ class Handler(BaseHTTPRequestHandler):
     def post_live_start(self):
         self._json(200, self.ctl.live_start(self._body().get("measurement", "")))
 
+    @route("POST", r"/api/v1/live/peak/reset", "Start live mode's peak hold again from the next block.")
+    def post_live_peak_reset(self):
+        self._json(200, self.ctl.live_peak_reset())
+
     @route("POST", r"/api/v1/live/stop", "Stop live mode (the outputs go silent).")
     def post_live_stop(self):
         self._json(200, self.ctl.live_stop())

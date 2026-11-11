@@ -1372,6 +1372,19 @@
     "A line straight up is steady (hum at 60 Hz and its harmonics); one that wanders is drift; a bright streak across is a burst, a click, a valve’s microphonic ring when you tap it (a bright band near its resonance that fades upward), or interference that came and went.",
     "For a long look, a small FFT and many averages: 4096 × 1000 at 48 kHz is 85 s in 85 ms rows (merged in fives to 160 rows). In live mode it rolls over the last blocks averaged. The cursor gives, at each frequency, the loudest moment and the mean."
    ]
+  },
+  "peak_hold": {
+   "title": "Peak hold",
+   "paras": [
+    "A thin line over the spectrum: at each frequency, the loudest any single block reached, where the spectrum itself is their average. A crackle, a burst of interference or a valve that rings now and then lifts the peak line and hardly moves the average.",
+    "In a run it covers the run’s blocks (with one average, it is the spectrum itself). In live mode it keeps going since live started, until Reset peaks under the graph, or until the signal or the input range changes."
+   ]
+  },
+  "graph_zoom": {
+   "title": "Zooming the graph",
+   "paras": [
+    "Drag across any graph to zoom into that box. A drag that is short in height zooms only across (frequency or time), keeping the whole height. Zoom again inside it as often as you like: Back, above the graph, steps out one level; Reset, or a double-click on the graph, shows it all. Each page and view keeps its own zoom, and a new run keeps it, so you can watch one corner while you work."
+   ]
   }
  },
  "guides": {

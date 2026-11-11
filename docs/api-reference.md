@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 55 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 56 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -30,6 +30,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
 | POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by}. Only once the person at the bench has done it. |
 | POST | `/api/v1/live/start` | Bench live mode: {measurement: thd/noise}. |
+| POST | `/api/v1/live/peak/reset` | Start live mode's peak hold again from the next block. |
 | POST | `/api/v1/live/stop` | Stop live mode (the outputs go silent). |
 | GET | `/api/v1/live/latest` | The newest live result: ?after=SEQ (null when nothing newer). |
 | POST | `/api/v1/live/keep` | Keep the live view (its average) as a run. |
@@ -141,6 +142,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `dbrVal` | Reference | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
+| `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
 | `view` | Graph | "Spectrum", "Waveform", "Residual" | `"Spectrum"` |  | view | always |
 
 ### `fr`
@@ -189,6 +191,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
 | `view` | Graph | "Spectrum", "Waveform", "Spectrogram" | `"Spectrum"` |  | view | always |
+| `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
 
 ### `tvf`
 
