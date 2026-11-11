@@ -761,7 +761,7 @@
     };
     M.title = 'Crosstalk against frequency';
     M.hint = 'dB, the listening channel against the driven one · log frequency';
-    M.chip = 'Solid: crosstalk (blue L→R, orange R→L) · dotted: the floor under it';
+    M.chip = 'Solid: crosstalk (blue L→R, orange R→L) · dotted: the floor under it' + (res.method === 'Sweep' ? ' · from one log sweep each way, 6 bands to the octave' : '');
     return M;
   }
 

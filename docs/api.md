@@ -446,7 +446,11 @@ named, every other tone is refused (`409 jig_connected`). Results: `rs`, `part`,
 phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, x, lH, cF}}` and `graph {f, mag, phase, r, x}`. Not in sequences.
 
 **Crosstalk sweep (`xtalk`)**: stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
-first on the left output alone, then on the right. `directions {LR, RL}`, each `{f, db, floor, driven, at1k, at10k,
+first on the left output alone, then on the right. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
+way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
+bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
+reads the floor, which rises 3 dB an octave. A band counts when it stands 6 dB clear of the floor, more where it holds
+few independent readings (the low bands); `method` in the results says which was used. `directions {LR, RL}`, each `{f, db, floor, driven, at1k, at10k,
 at20k, worst, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 6 dB of its floor (the `floor`, in dB against the driven tone); `at…` are read
 between the tones either side (log frequency) as `{hz, db, floor}`; `worst {hz, db}`. Per channel `worst` (L: L→R, R:

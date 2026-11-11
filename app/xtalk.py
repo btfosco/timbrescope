@@ -33,9 +33,98 @@ def _tone(x: np.ndarray, f: float, fs: int):
     return max(raw - noise, 0.0), noise
 
 
+SWEEP_PER_OCTAVE = 6           # the log sweep method reads this many bands to the octave
+SWEEP_GATE = (0.010, 0.040)    # and only what arrives from 10 ms before the sweep to 40 ms after it: most noise stays out
+
+
+def acquire_sweep(ctx: E.Ctx) -> E.Raw:
+    """One log sweep on each output alone, both inputs recorded."""
+    s, qa = ctx.settings, ctx.qa
+    g, w = s["xtalk"], wiring(s["path"])
+    fs, n = qa.sample_rate, int(g["len"])
+    f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
+    if not f1 < f2:
+        raise E.MeasureError("From must be below To")
+    drive, gen, gain = E._drive_and_level(ctx, "xtalk", E.PROBE_HZ, "LR")
+    full, block = E.signals.log_sweep(f1, f2, gen, fs, n)
+    rng = E._range_for(qa, g["range"], gen + gain)
+    arrays, over = {"stim": block.astype(np.float32)}, False
+    while True:
+        E._set_range(ctx, rng)
+        for k, drv in enumerate("LR"):
+            ctx.check()
+            ctx.progress(k, 2, f"{drv} driven: sweeping")
+            rec = qa.record_waveform(n, left=full if drv == "L" else None, right=full if drv == "R" else None)
+            arrays[drv + "L"], arrays[drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
+            over = rec.overloaded
+            if over:
+                break
+        if not (over and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):
+            break
+        rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
+    return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "dbv": gen, "drive": drive, "f1": f1, "f2": f2, "input_range": qa.input_range,
+                                       "overloaded": over, "load_ohms": E.load_ohms(s), "out_wiring": w["out"],
+                                       "in_wiring": w["in"], "channels": "LR"})
+
+
+def _gated_bands(stim: np.ndarray, y: np.ndarray, fs: int, f1: float, f2: float, floor_windows: int = 0):
+    """(band centres, power per band, independent readings per band, floor per band) of y's response to stim (volts
+    squared per volt squared played), from the part of its impulse response inside SWEEP_GATE. The floor is the same
+    reading with the gate moved away from the response, to `floor_windows` places across the middle half of the
+    record, averaged: the noise the gate lets in, from the same recording."""
+    n = len(stim)
+    X, Y = np.fft.rfft(stim), np.fft.rfft(y - y.mean())
+    f = np.fft.rfftfreq(n, 1 / fs)
+    strong = np.abs(X) > np.abs(X).max() * 1e-3
+    h = np.fft.irfft(np.where(strong, Y / np.where(strong, X, 1), 0), n)
+    a, b = int(SWEEP_GATE[0] * fs), int(SWEEP_GATE[1] * fs)
+    w = np.zeros(n)
+    w[:b] = 1.0
+    w[n - a:] = 1.0
+    t = max(2, a // 2)
+    w[b - t:b] = 0.5 + 0.5 * np.cos(np.pi * (np.arange(t) + 1) / (t + 1))
+    w[n - a:n - a + t] = 0.5 - 0.5 * np.cos(np.pi * (np.arange(t) + 1) / (t + 1))
+    lo, hi = f1 * 1.05, f2 / 1.05
+    edges = lo * 2 ** (np.arange(int(np.log2(hi / lo) * SWEEP_PER_OCTAVE) + 2) / SWEEP_PER_OCTAVE)
+    masks = [(e0, e1, (f >= e0) & (f < e1) & strong) for e0, e1 in zip(edges[:-1], edges[1:])]
+    masks = [(e0, e1, m) for e0, e1, m in masks if m.sum()]
+
+    def bands(shift):
+        P = np.abs(np.fft.rfft(np.roll(h, -shift) * w)) ** 2
+        return np.array([float(P[m].mean()) for _, _, m in masks])
+    floor = None
+    if floor_windows:
+        floor = np.mean([bands(n // 4 + k * (n // 2) // floor_windows) for k in range(floor_windows)], axis=0).tolist()
+    return ([float(np.sqrt(e0 * e1)) for e0, e1, _ in masks], bands(0).tolist(),
+            [max(1.0, (e1 - e0) * sum(SWEEP_GATE)) for e0, e1, _ in masks],       # one independent reading per 1/gate Hz
+            floor)
+
+
+FLOOR_WINDOWS = 16
+
+
+def _sweep_directions(raw: E.Raw) -> Dict[str, tuple]:
+    """Per direction, what the stepped analysis reads tone by tone: (f, the driven input's power, the listening
+    input's less its floor, the floor, how many times the floor a reading must be to count), each per band, as powers
+    against the sweep played. A band holding few independent readings scatters widely, so it must stand further above
+    the floor to count: about 1 chance in 10,000 of noise passing, whatever the band."""
+    fs, meta = raw.fs, raw.meta
+    stim = raw.arrays["stim"].astype(float)
+    out = {}
+    for drv, vic in (("L", "R"), ("R", "L")):
+        f, pd, dof, _ = _gated_bands(stim, raw.arrays[drv + drv].astype(float), fs, meta["f1"], meta["f2"])
+        _, pv, _, nv = _gated_bands(stim, raw.arrays[drv + vic].astype(float), fs, meta["f1"], meta["f2"], FLOOR_WINDOWS)
+        nv = [float(np.mean(nv[max(0, i - 2):i + 3])) for i in range(len(nv))]       # noise is smooth across frequency
+        need = [max(SEEN, 1.0 + 10.0 / d ** 0.75) for d in dof]
+        out[drv + vic] = (f, pd, [max(p - q, 0.0) for p, q in zip(pv, nv)], nv, need)
+    return out
+
+
 def acquire(ctx: E.Ctx) -> E.Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["xtalk"], wiring(s["path"])
+    if g.get("method") == "Sweep":
+        return acquire_sweep(ctx)
     fs, n = qa.sample_rate, int(g["fft"])
     pts = E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
     if not pts:
@@ -59,14 +148,21 @@ def acquire(ctx: E.Ctx) -> E.Raw:
 def analyse(raw: E.Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     out: Dict[str, dict] = {}
+    swept = _sweep_directions(raw) if meta.get("method") == "Sweep" else None
+    played = 10 ** (meta["dbv"] / 10) if swept else 1.0          # the sweep's own power: the bands are against it
     for drv, vic in (("L", "R"), ("R", "L")):
-        steps = meta["steps"][drv]
         f, db, floor, levels = [], [], [], []
-        for i, st in enumerate(steps):
-            pd, _ = _tone(raw.arrays[drv + drv][i].astype(float), st["f"], fs)
-            pv, nv = _tone(raw.arrays[drv + vic][i].astype(float), st["f"], fs)
-            f.append(E.num(st["f"], 4))
-            seen = pv > SEEN * nv and pd > 0
+        if swept:
+            readings = [(fc, pd * played, pv * played, nv * played, need) for fc, pd, pv, nv, need in zip(*swept[drv + vic])]
+        else:
+            readings = []
+            for i, st in enumerate(meta["steps"][drv]):
+                pd, _ = _tone(raw.arrays[drv + drv][i].astype(float), st["f"], fs)
+                pv, nv = _tone(raw.arrays[drv + vic][i].astype(float), st["f"], fs)
+                readings.append((st["f"], pd, pv, nv, SEEN))
+        for fc, pd, pv, nv, need in readings:
+            f.append(E.num(fc, 4))
+            seen = pv > need * nv and pd > 0
             db.append(E.num(M.db_power(pv / pd), 2) if seen else None)
             floor.append(E.num(M.db_power(nv / pd), 1) if pd > 0 and nv > 0 else None)
             levels.append(E.num(M.db_power(pd), 3) if pd > 0 else None)
@@ -88,7 +184,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                           "worst": None if worst is None else {"hz": f[worst], "db": db[worst]},
                           "floorBest": min((x for x in floor if x is not None), default=None)}
     checks = []
-    if any(st["overloaded"] for drv in "LR" for st in meta["steps"][drv]):
+    if meta.get("overloaded") if swept else any(st["overloaded"] for drv in "LR" for st in meta["steps"][drv]):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     if all(out[d]["worst"] is None for d in ("LR", "RL")):
         checks.append({"level": "ok", "text": "No crosstalk clear of the floor either way: the channels are separated better "
@@ -98,6 +194,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         w = out[d]["worst"]
         return f"under {out[d]['floorBest']:.0f}" if w is None else f"{w['db']:.1f} at {w['hz'] / 1000:.3g} kHz"
     summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL") + " dB"
-    return {"meas": "xtalk", "fs": fs, "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
+    return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped",
+            "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks,
             "channels": {"L": {"worst": (out["LR"]["worst"] or {}).get("db")}, "R": {"worst": (out["RL"]["worst"] or {}).get("db")}}}

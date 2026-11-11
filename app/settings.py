@@ -337,12 +337,14 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     "xtalk": {
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
-        "pts": E("run", "ISO", "Points", ("ISO3", "ISO", "1", "3", "6"), "points"),
+        "method": E("run", "Stepped", "Method", ("Stepped", "Sweep"), "xtalk_method"),
+        "pts": E("run", "ISO", "Points", ("ISO3", "ISO", "1", "3", "6"), "points", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
         "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
         **drive_fields(),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
-        "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
-        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
+        "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
+        "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft", relevant=cond('method == "Stepped"', lambda g: g.get("method", "Stepped") == "Stepped")),
+        "len": E("run", 131072, "Sweep length", FR_LEN, "fr_len", relevant=cond('method == "Sweep"', lambda g: g.get("method") == "Sweep")),
     },
     "zout": {
         "load2": N("run", 4.0, "Second load", 0.0, 1e6, "Ω", "zout_loads"),

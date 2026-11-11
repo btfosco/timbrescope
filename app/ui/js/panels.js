@@ -369,13 +369,16 @@
       const X = S.xtalk, d = QA.drive('xtalk');
       const np = QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length;
       const lv = X.level, lh = c.levelHint(lv), sig = d ? d.targetDbv : lv;
-      const rows = [R.inp('xtalk', 'start', 'From', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'To', 'Hz', 'fr_range'),
-        R.sel('xtalk', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones each way: the left output alone, then the right.'),
+      const swept = X.method === 'Sweep';
+      const rows = [R.seg('xtalk', 'method', 'Method', [{ v: 'Stepped', label: 'Stepped tones' }, { v: 'Sweep', label: 'Log sweep' }], 'xtalk_method', swept ? 'One sweep each way: seconds. Its floor rises 3 dB an octave.' : 'A steady tone at each frequency: the same floor across the band.'),
+        R.inp('xtalk', 'start', 'From', 'Hz', 'fr_range'), R.inp('xtalk', 'stop', 'To', 'Hz', 'fr_range'),
+        swept ? R.sel('xtalk', 'len', 'Sweep length', [65536, 131072, 262144, 524288, 1048576].map((v) => ({ v, label: QA.kpts(v) + ' · ' + QA.secs(v / c.rate) })), 'fr_len', 'Longer reads further down: 3 dB a doubling.')
+          : R.sel('xtalk', 'pts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', np + ' tones each way: the left output alone, then the right.'),
         ...c.driveRows('xtalk')];
       if (!d) rows.push(R.inp('xtalk', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
       return [
         panel('Sweep', 'xtalk', rows.concat([c.wiringRows()[0], R.txt('Channels', 'Each output alone, the other input listening', 'var(--text-2)', 'xtalk')]), ['≈ ' + QA.secs(QA.estimate('xtalk'))]),
-        panel('Each step', 'stepped', [c.rangeRow('xtalk', sig), c.dwellRow('xtalk'),
+        panel(swept ? 'Input' : 'Each step', 'stepped', swept ? [c.rangeRow('xtalk', sig)] : [c.rangeRow('xtalk', sig), c.dwellRow('xtalk'),
           R.sel('xtalk', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(X.fft) + ' Larger reads further down: the floor falls 3 dB each doubling.')]),
         panel('The channel listening', 'xtalk', [R.txt('Its input', 'Shorted or terminated at the device: nothing drives it', 'var(--text)', 'xtalk'),
           R.txt('Both outputs', 'Loaded as in use', 'var(--text-2)', 'xtalk')]),

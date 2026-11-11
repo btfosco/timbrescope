@@ -327,14 +327,16 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
-| `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
+| `method` | Method | "Stepped", "Sweep" | `"Stepped"` |  | run | always |
+| `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | method == "Stepped" |
 | `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
 | `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
-| `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
-| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
+| `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | method == "Stepped" |
+| `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | method == "Stepped" |
+| `len` | Sweep length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | method == "Sweep" |
 
 ### `zout`
 

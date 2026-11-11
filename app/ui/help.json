@@ -615,7 +615,7 @@
   "xtalk": {
    "title": "Crosstalk against frequency",
    "paras": [
-    "How much of one channel leaks into the other. Each output plays alone, stepped through the band, while the other channel’s input listens; then the other way round. In dB: −60 dB is a thousandth of the voltage.",
+    "How much of one channel leaks into the other. Each output plays alone, stepped through the band (or swept, with the log sweep method), while the other channel’s input listens; then the other way round. In dB: −60 dB is a thousandth of the voltage.",
     "Capacitance between the channels’ wiring makes crosstalk rise 6 dB an octave, so a valve amplifier that reads −70 dB at 1 kHz may read −50 dB at 10 kHz. A flat line is coupling through a shared ground or power supply: it often shows at low frequencies.",
     "The listening channel’s input on the device should be shorted or terminated, as it would be with a quiet source, and both outputs loaded as in use. A reading within 6 dB of its floor shows as “under” the floor: the analyzer itself separates its channels by about 130 dB.",
     "Level & distortion also reads crosstalk at its one frequency, with both channels playing in turn."
@@ -1621,6 +1621,13 @@
    "paras": [
     "The known response of something in the path, taken out of every response: a probe, an attenuator, a measurement microphone’s calibration file, an anti-RIAA network. A text file with two columns, frequency in Hz and gain in dB, or three with phase in degrees; commas, tabs or spaces between them; lines that start with #, ; or * are skipped. Microphone .frd and .cal files read as they are.",
     "With Correction on, the curve’s gain (and phase, when the file has it) is subtracted, interpolated between its points; beyond its ends the end values hold. It belongs to the project."
+   ]
+  },
+  "xtalk_method": {
+   "title": "Stepped tones, or one log sweep each way",
+   "paras": [
+    "Stepped: a steady tone at each frequency, the listening channel read at that tone alone. The most sensitive way, down to the analyzer’s own −130 dB, and it takes a second or so a point each way.",
+    "Log sweep: one sweep on the left output and one on the right, a few seconds in all, with every frequency read from the same two recordings, 6 points to the octave. The listening channel’s share of the sweep is found the way a frequency response is, and only the part of it that arrives with the sweep counts (a 50 ms gate), which keeps most of the noise out; the same gate moved away from the sweep reads the floor. A log sweep spends less energy on each hertz the higher it goes, so its floor rises 3 dB an octave: in loopback, about −130 dB at 1 kHz and −120 dB at 10 kHz at the default length, 3 dB lower for each doubling. Right for a quick look, and for most devices; the stepped tones read just as far down at the top of the band as at the bottom."
    ]
   }
  },

@@ -30,7 +30,7 @@
     if (meas === 'imp') return 'a log sweep from ' + QA.hzShort(S.imp.start) + ' to ' + QA.hzShort(S.imp.stop) + ' at ' + at(S.imp.level) + ' on OUT L alone, through the ' + S.session.rs + ' Ω series resistor into ' + (S.session.device || 'the part');
     if (meas === 'xtalk') {
       const X = S.xtalk;
-      return QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(X.start) + ' to ' + QA.hzShort(X.stop) + ' at ' + atLv(X.level) + ', on the left output alone, then the right';
+      return (X.method === 'Sweep' ? 'a log sweep' : QA.stepPoints({ start: X.start, stop: X.stop, pts: X.pts, spacing: 'Log' }, 'tvf').length + ' tones') + ' from ' + QA.hzShort(X.start) + ' to ' + QA.hzShort(X.stop) + ' at ' + atLv(X.level) + ', on the left output alone, then the right';
     }
     if (meas === 'imd') {
       const I = S.imd, sw = I.mode === 'Sweep', d = QA.drive('imd');
@@ -59,6 +59,7 @@
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'On' ? 2 * 32768 / rate + 2 * S.analyzer.settle : 0);
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? S.fr.nfft * (S.fr.navg + 1) / 2 / rate + 0.5 : (S.fr.len / rate + 0.5) * (S.fr.sweeps || 1);
     if (meas === 'imp') return S.imp.len / rate + 0.6;
+    if (meas === 'xtalk' && S.xtalk.method === 'Sweep') return 2 * (S.xtalk.len / rate + 0.5);
     if (meas === 'xtalk') return 2 * QA.stepTime(QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf').length, S.xtalk.fft, S.xtalk.dwell);
     if (meas === 'imd') return (S.imd.mode === 'Sweep' ? QA.stepPoints(S.imd, 'tvl', 'imd').length : 1) * (S.imd.fft / rate + 0.25) + (S.imd.drive !== 'Generator' ? 1.5 : 0);
     if (meas === 'wave') return S.wave.fft * S.wave.avg / rate + (S.wave.range === 'Auto' ? 0.6 : 0.3) + (S.wave.drive === 'Output volts' ? 1.5 : 0);
