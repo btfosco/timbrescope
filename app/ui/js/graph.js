@@ -745,11 +745,12 @@
     const x = d ? logAxis(Math.min.apply(null, xs) / 1.3, Math.max.apply(null, xs) * 1.3, (v) => (v >= 1 ? String(v) : v >= 0.001 ? +(v * 1000).toPrecision(3) + 'm' : +(v * 1e6).toPrecision(3) + 'µ'))
       : fitAxis(xs, 4, { fmt: sgFmt });
     const vals = [];
-    rows.forEach((r) => chans.forEach((c) => { if (r[c]) ['imd', 'd2', 'd3'].forEach((k) => { if (ok(r[c][k])) vals.push(r[c][k]); }); }));
+    rows.forEach((r) => chans.forEach((c) => { if (r[c]) ['imd', 'd2', 'd3', 'floorOff'].forEach((k) => { if (ok(r[c][k])) vals.push(r[c][k]); }); }));
     const M = { kind: 'imdsweep', x, y: fitAxis(vals, 20), xUnit: d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: 'dB', series: [], markers: [] };
     chans.slice().reverse().forEach((c) => {
       if (!chOn(c)) return;
       const pts = (k) => rows.filter((r) => r[c] && ok(r[c][k]) && ok(xOf(r, c))).map((r) => [xOf(r, c), r[c][k]]);
+      M.series.push({ type: 'line', pts: pts('floorOff'), color: '--text-3', width: 1.2, dash: [1, 3], alpha: 0.8 });
       M.series.push({ type: 'line', pts: pts('d3'), color: chColor(c), width: 1, dash: [2, 3] });
       M.series.push({ type: 'line', pts: pts('d2'), color: chColor(c), width: 1.2, dash: [5, 4] });
       M.series.push({ type: 'line', pts: pts('imd'), color: chColor(c), width: 1.9, dots: true });
@@ -760,12 +761,12 @@
       let best = rows[0];
       rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d ? Math.log(v / xv) : v - xv)) < Math.abs((d ? Math.log(b / xv) : b - xv)))) best = r; });
       const parts = [{ t: (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
-      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? m(o.imd, 1) : 'under') + ' · d2 ' + (ok(o.d2) ? m(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? m(o.d3, 1) : '—'), color: chColor(c) }); });
+      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? m(o.imd, 1) : 'under') + ' · d2 ' + (ok(o.d2) ? m(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? m(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + m(o.floorOff, 1) : ''), color: chColor(c) }); });
       return { x: xOf(best, c0), parts };
     };
     M.title = res.std + ' IMD against ' + (d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
     M.hint = 'dB against the reference tone' + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
-    M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + rows.length + ' levels' + (res.stopped ? ' · stopped: ' + res.stopped : '');
+    M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise floor, generator off · ' : '') + rows.length + ' levels' + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
   }
 

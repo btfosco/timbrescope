@@ -1179,7 +1179,8 @@
   "imd_mode": {
    "title": "At one level, or against level",
    "paras": [
-    "At one level: the spectrum, with the tones and every product marked. Against level: the level steps up, as in a level sweep, and IMD (solid), d2 (dashed) and d3 (dotted) are drawn against it, or against the output in watts or volts when the level is set at the output. A stop spares the device hard clipping."
+    "At one level: the spectrum, with the tones and every product marked. Against level: the level steps up, as in a level sweep, and IMD (solid), d2 (dashed) and d3 (dotted) are drawn against it, or against the output in watts or volts when the level is set at the output. A stop spares the device hard clipping.",
+    "Against level, the generator then goes silent and the noise is read where the products fall (for Multitone, in the gaps; for NPR, in the notches) on each input range used: the grey dotted line, the lowest reading each step could have given. A reading on the line is noise, not intermodulation. Noise-floor trace, under Signal, turns it off."
    ]
   },
   "imd_level": {

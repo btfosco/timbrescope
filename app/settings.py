@@ -333,6 +333,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "toW": N("run", 10.0, "To, at its output", 1e-5, 1000.0, "W", "drive", relevant=cond('mode == "Sweep" and drive == "Output watts"', lambda g: g["mode"] == "Sweep" and by_w(g))),
         "step": N("run", 2.0, "Step", 0.1, 20.0, "dB", "st_step", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
         "stopAt": E("run", "Off", "Stop when IMD exceeds", ("Off", 1, 3, 10), "st_stop", "%", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
+        "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "imd_mode", relevant=cond('mode == "Sweep"', lambda g: g["mode"] == "Sweep")),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 65536, "FFT size", (32768, 65536, 131072, 262144), "fft"),
     },

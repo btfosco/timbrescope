@@ -202,6 +202,31 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float) -> dic
             "level": E.num(level, 3), "products": rows}
 
 
+def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: Optional[dict]) -> float:
+    """From a block recorded with the generator off: the noise power (volts squared) a reading would count as
+    products. Two tones: the lobes at the product frequencies, summed. Multitone: the gaps' mean, scaled to the band,
+    as TD+N is. NPR: the fullest notch's mean, scaled to the bins the noise plays in. Against the step's reference
+    (the high tone; the signal's RMS) it is the lowest reading that step could give."""
+    x = np.asarray(x, dtype=float)
+    if pplan is None:
+        sp = M.spectrum(x - x.mean(), fs, WINDOW)
+        lobe = M._LOBE[WINDOW]
+        tot = 0.0
+        for _, f, _o in products(std, f1, f2, fs):
+            k = int(round(f / sp.bin_hz))
+            tot += float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
+        return tot
+    n = len(x)
+    hz = fs / n
+    p = np.abs(np.fft.rfft(x - x.mean()) / (n / 2)) ** 2 / 2
+    ks = np.asarray(pplan["bins"])
+    if std == "Multitone":
+        band = np.arange(int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz)) + 1)
+        gap = band[~np.isin(band, ks)]
+        return float(p[gap].mean()) * len(band)
+    return max(float(p[a:b + 1].mean()) for _, a, b in pplan["notches"]) * len(ks)
+
+
 def read_block(x, fs, std, f1, f2, pplan, played_rms, crest) -> dict:
     return analyse_periodic(x, fs, std, pplan, played_rms, crest) if std in PERIODIC else analyse_block(x, fs, std, f1, f2)
 
@@ -290,11 +315,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             break
     if not steps:
         raise E.MeasureError(stopped or "nothing measured")
-    return E.Raw("imd", fs, {"L": np.stack(blocks_l), "R": np.stack(blocks_r)},
-                 {"std": std, "f1": f1, "f2": f2, "ratio": ratio, "mode": g["mode"], "steps": steps, "channels": chans,
-                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest,
-                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
-                  "out_wiring": w["out"], "in_wiring": w["in"]})
+    raw = E.Raw("imd", fs, {"L": np.stack(blocks_l), "R": np.stack(blocks_r)},
+                {"std": std, "f1": f1, "f2": f2, "ratio": ratio, "mode": g["mode"], "steps": steps, "channels": chans,
+                 "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest,
+                 "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
+                 "out_wiring": w["out"], "in_wiring": w["in"]})
+    return E.add_floor(ctx, raw, n) if g["mode"] == "Sweep" and g.get("floor", "On") == "On" else raw
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -302,6 +328,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     std, f1, f2 = meta["std"], meta["f1"], meta["f2"]
     played = meta.get("channels") or "LR"
     load = float(meta.get("load_ohms") or 0.0)
+    off = {}                                             # {input range: {channel: volts squared}}, the generator off
+    for k, rng in enumerate(meta.get("floor_ranges") or []):
+        off[int(rng)] = {c: floor_power(raw.arrays["f" + c][k].astype(float), fs, std, f1, f2, meta.get("plan")) for c in "LR"}
     steps = []
     for i, st in enumerate(meta["steps"]):
         row = {"dbv": st["dbv"], "target": st.get("target"), "inputRange": st["input_range"], "overloaded": st["overloaded"]}
@@ -313,6 +342,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             r = read_block(raw.arrays[c][i].astype(float), fs, std, f1, f2, pp,
                            np.asarray(meta["unitRms"]) * math.sqrt(2) * 10 ** (st["dbv"] / 20) if pp else None, meta.get("crestDb"))
             r["volts"], r["watts"] = E.output_power(r["level"], load)
+            ref = r["rms"] if pp else r["tone1"] if std == "CCIF" else r["tone2"]
+            po = (off.get(int(st["input_range"])) or {}).get(c)
+            if off:
+                r["floorOff"] = E.num(M.db_power(po) - ref, 2) if po and ref is not None else None
             row[c] = r
         steps.append(row)
     chans: Dict[str, Optional[dict]] = {}

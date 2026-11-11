@@ -249,12 +249,12 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                             D["RL"]["floor"][i] if i < len(D["RL"]["floor"]) else ""])
         elif m == "imd":
             w.writerow(["step", "level at device dBV", "target at output dBV"] + [f"{c} {k}" for c in "LR" for k in
-                       ("level dBV", "volts", "watts", "IMD dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV")])
+                       ("level dBV", "volts", "watts", "IMD dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV", "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["dbv"], st.get("target")]
                 for c in "LR":
                     x = st[c] or {}
-                    row += [x.get(k) for k in ("level", "volts", "watts", "imd", "d2", "d3", "tone1", "tone2")]
+                    row += [x.get(k) for k in ("level", "volts", "watts", "imd", "d2", "d3", "tone1", "tone2", "floorOff")]
                 w.writerow(row)
             last = r["steps"][-1] if r["steps"] else {}
             w.writerow([])

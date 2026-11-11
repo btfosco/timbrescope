@@ -120,3 +120,20 @@ def test_npr_notches_fill_with_distortion():
     from app import imd as I
     with pytest.raises(E.MeasureError):                                    # a notch narrower than two bins
         I.periodic_plan("NPR", 48000, 2048)
+
+
+def test_a_sweep_reads_the_floor_with_the_generator_off():
+    for std in ("SMPTE", "Multitone", "NPR"):
+        qa = qa_with(distortion=(0.0, 0.05))
+        s = ST.validate_patch(ST.defaults(), {"imd": {"std": std, "mode": "Sweep", "from": -50, "to": -10, "step": 10, "fft": 32768}})
+        raw = I.acquire(E.Ctx(qa, s))
+        r = I.analyse(raw, s)
+        assert raw.arrays["fL"].shape[0] == len(raw.meta["floor_ranges"]) >= 1
+        lo, hi = r["steps"][0]["L"], r["steps"][-1]["L"]
+        assert lo["floorOff"] is not None and lo["floorOff"] - hi["floorOff"] > 25, std     # 40 dB more signal
+        assert hi["imd"] > hi["floorOff"] + 10, (std, hi["imd"], hi["floorOff"])             # loud steps read distortion
+        if std != "SMPTE":
+            assert abs(lo["imd"] - lo["floorOff"]) < 4, (std, lo["imd"], lo["floorOff"])     # quiet ones the noise
+    s = ST.validate_patch(s, {"imd": {"floor": "Off"}})
+    raw = I.acquire(E.Ctx(qa, s))
+    assert "fL" not in raw.arrays and "floorOff" not in I.analyse(raw, s)["steps"][0]["L"]

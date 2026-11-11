@@ -424,7 +424,9 @@ and the +29 dBV input stop). Products are read like harmonics (lobe power less t
 window and count only 6 dB clear of their floor. Results: `std`, `f1`, `f2` (bin-centred), `ratio`, `mode`, `level`,
 `drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, tone1,
 tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` in dB against the reference tone,
-`null` under the floor, with `floor` the floor's own sum), per channel the last step's readings plus `worst`, `best`
+`null` under the floor, with `floor` the floor's own sum, read beside the products with the signal on, and, swept with
+`imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
+range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`
 and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`.
 `Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on an odd bin, Newman phases, crest factor

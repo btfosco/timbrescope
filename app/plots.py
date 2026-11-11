@@ -232,6 +232,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             if rows:
                 xs = [st[c][key] for st in rows] if d else [st["dbv"] for st in rows]
                 ax.plot(xs, [st[c]["imd"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+                if any(st[c].get("floorOff") is not None for st in rows):
+                    ax.plot(xs, [np.nan if st[c].get("floorOff") is None else st[c]["floorOff"] for st in rows], color=t["muted"],
+                            linestyle="dotted", linewidth=1)
         if d:
             ax.set_xscale("log")
         ax.set_xlabel((("W" if d["unit"] == "W" else "V") + " at the output") if d else "dBV at the device")

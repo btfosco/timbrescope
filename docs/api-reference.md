@@ -360,6 +360,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `toW` | To, at its output | 1e-05 … 1000 | `10.0` | W | run | mode == "Sweep" and drive == "Output watts" |
 | `step` | Step | 0.1 … 20 | `2.0` | dB | run | mode == "Sweep" |
 | `stopAt` | Stop when IMD exceeds | "Off", 1, 3, 10 | `"Off"` | % | run | mode == "Sweep" |
+| `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | mode == "Sweep" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 32768, 65536, 131072, 262144 | `65536` |  | run | always |
 
