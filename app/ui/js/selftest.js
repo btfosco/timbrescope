@@ -430,6 +430,28 @@
       await click('[data-act="theme"]');
       return QA.S.ui.theme;
     });
+    await step('every view of every page with a run draws, or says what it needs', async () => {
+      const done = [];
+      for (const page of QA.MEAS) {
+        if (!QA.S.results[page]) continue;
+        await nav(page);
+        const groups = (QA.S.schema.groups[page]) || {};
+        const keys = Object.keys(groups).filter((k) => groups[k].kind === 'view' && groups[k].type === 'enum' && (k === 'view' || k === 'show'));
+        for (const k of keys) {
+          const was = QA.settings()[page][k];
+          for (const v of groups[k].choices) {
+            await QA.set(page, k, v);
+            await until(page + '.' + k + ' = ' + v, () => QA.settings()[page][k] === v);
+            await frame(); await frame();
+            const empty = ($('#plotEmpty') || {}).textContent || '';
+            if (!QA.graph.model() && !/needs/.test(empty)) throw new Error(page + ' ' + v + ': no graph and no reason (' + empty + ')');
+            done.push(page + ':' + v);
+          }
+          await QA.set(page, k, was);
+        }
+      }
+      return done.length + ' views';
+    });
     await projectRoundTrip();
     await step('delete a run', async () => {
       const n = QA.S.server.session.runs;
