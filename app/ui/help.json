@@ -244,7 +244,7 @@
    "paras": [
     "Each range’s full scale: the largest sine the converter reads before it clips, from 0 dBV (1 V RMS) up to +42 dBV. From +24 dBV up an attenuator switches in (the Atten light). The top two ranges read further than the inputs may be driven: 40 V RMS (+32 dBV) is the most the QA403’s inputs take, on every range, with no more than ±40 V DC and never more than ±56 V of peak and DC together. So +36 and +42 dBV buy headroom for peaks, not room for a bigger signal, and this app never sets a level that would put more than 40 V peak on an input.",
     "Pick the lowest range that clears your signal by a few dB: each range up adds noise. On this analyzer the floor is about −112 dBV on 0 dBV, −110 dBV on +6 dBV and −77 dBV on +42 dBV, with the inputs on the silent outputs.",
-    "Auto measures once on +42 dBV, then picks the most sensitive range with 3 dB to spare. Stepped sweeps do it at every step, and measure a step again one range up if it clipped.",
+    "Auto measures once on +42 dBV, then picks the most sensitive range with 3 dB to spare. Stepped sweeps do it at every step, and measure a step again one range up if it clipped. Live does the same to begin with and then follows the signal: up at once when a reading clips or comes within 3 dB of the top of its range, down once the signal has sat a range lower for two seconds. Noise & hum, live or not, starts on 0 dBV and only goes up.",
     "Coming down into 0 dBV from the attenuated ranges, the app waits 100 ms on +6 dBV first: going straight there makes this analyzer produce a burst on both inputs about a second later."
    ]
   },

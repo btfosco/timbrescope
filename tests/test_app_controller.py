@@ -1133,3 +1133,37 @@ def test_recordings_are_found_whatever_a_measurement_calls_them():
     assert parts(E.Raw("fr", 48000, {"L": z[0], "R": z[0], "Ls": z, "Rs": z, "stim": z[0]}, {})) == {"main": ("L", "R"), "sweeps": ("Ls", "Rs")}
     assert parts(E.Raw("trend", 48000, {"t": z[0], "level": z}, {})) == {}
     assert parts(E.Raw("thd", 48000, {"L": z, "R": z[:1]}, {})) == {}                    # not a pair: different lengths
+
+
+def test_live_with_the_range_on_auto_follows_the_signal(tmp_path):
+    # A device with 20 dB of gain: -6 dBV in is +14 dBV out. Live used to sit on the 0 dBV range and clip.
+    from qa403.fake import FakeAnalyzer
+    ctl = Controller(Store(tmp_path), demo=True, fake_realtime=False,
+                     fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0))
+    ctl.new_project("Live range")
+    ctl.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "device", "device": "An amplifier"},
+                        "thd": {"fft": 8192, "avg": 1, "liveHop": "Every block", "range": "Auto", "level": -6.0, "xtalk": "Off"}})
+    ctl.connect()
+    confirm(ctl)
+
+    def reading(want_range, timeout=30):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            r = ctl.live_latest(0)
+            if r is not None and r.get("inputRange") == want_range and not r.get("overloaded"):
+                return r
+            time.sleep(0.02)
+        raise AssertionError(f"never read on +{want_range} dBV: {ctl.live_latest(0) and ctl.live_latest(0).get('inputRange')}, {ctl.state()['alerts']}")
+    ctl.live_start("thd")
+    r = reading(18)                                                    # +14 dBV with 3 dB to spare: the +18 dBV range
+    assert r["channels"]["L"]["level"] == pytest.approx(14.0, abs=0.05) and "clipped" not in ctl.state()["alerts"]
+    ctl.patch_settings({"thd": {"level": -30.0}})                      # -10 dBV out: down to 0 dBV, after a moment
+    r = reading(0)
+    assert r["channels"]["L"]["level"] == pytest.approx(-10.0, abs=0.05)
+    ctl.patch_settings({"thd": {"level": -6.0}})                       # and up again at once: it clips, the top range, then +18
+    r = reading(18)
+    assert r["channels"]["L"]["level"] == pytest.approx(14.0, abs=0.05)
+    ctl.patch_settings({"thd": {"range": 24}})                         # pinned: it stays where it is put
+    assert reading(24)["inputRange"] == 24
+    ctl.live_stop()
+    ctl.shutdown()

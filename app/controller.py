@@ -137,7 +137,11 @@ class LiveBench:
         g = s[self.meas]
         fft = int(g["fft"])
         rng = g["range"]
-        self.qa.set_input_range(0 if rng == "Auto" else int(rng)) if not self.session else None
+        # Range on Auto: Level & distortion starts where a single run does, on the top range, and comes down from what it
+        # sees (see _auto_range); Noise & hum starts on the most sensitive and goes up only if it clips.
+        self._down_from, self._range_asked, self._ranged_once = None, None, False
+        top = P.INPUT_RANGES_DBV[-1]
+        self.qa.set_input_range((top if self.meas == "thd" else 0) if rng == "Auto" else int(rng)) if not self.session else None
         tone = self._tone(s)
         drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
         kw = {}
@@ -254,6 +258,8 @@ class LiveBench:
                                     or self.meta.get("channels") != blk.channels or self.meta.get("input_range") != blk.input_range):
                     self.blocks.clear()               # the signal or the range changed: start the average again
                     self.reset_peak()
+                if self._auto_range(blk, session):
+                    continue                          # the range is changing: this block was read on the wrong one
                 self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase))
                 if blk.overloaded:
                     self.ctl._alert("clipped", f"live {ST.TITLES[self.meas]}")
@@ -296,6 +302,53 @@ class LiveBench:
                                "segment": blk.segment, "peakBlocks": self.peak_blocks}
                 self.latest = res
                 self.ctl._bump()
+
+    LIVE_DOWN_S = 2.0              # live, Range on Auto: the signal sits a range lower this long before the range follows it down
+
+    def _auto_range(self, blk, session) -> bool:
+        """Live with Range on Auto. Up at once: a block that clips sends Level & distortion to the top range (the level is
+        unknown, so nothing less is safe to assume) and Noise & hum one range up; a block that comes within the headroom
+        goes up to the range that clears it. Down only after the signal has sat a range lower for LIVE_DOWN_S, except the
+        first time, when the top range was only the starting point. True when a change was asked for: the block is
+        dropped. (It used to sit on 0 dBV whatever came in, and a device with gain just clipped.)"""
+        if self.ctl.settings[self.meas].get("range") != "Auto":
+            self._down_from = self._range_asked = None
+            return False
+        ranges = P.INPUT_RANGES_DBV
+        cur = blk.input_range
+        if self._range_asked is not None:
+            if cur != self._range_asked:
+                return True                          # blocks still arriving from before the change
+            self._range_asked = None
+
+        def ask(r):
+            self._range_asked, self._down_from = r, None
+            session.set_input_range(r)
+            return True
+        if blk.overloaded:
+            if cur >= ranges[-1]:
+                return False                         # nothing higher: the alert says it clipped
+            return ask(ranges[ranges.index(cur) + 1] if self.meas == "noise" else ranges[-1])
+        if self.meas == "noise":
+            return False
+        seen = cur + 20 * math.log10(max(blk.adc_peak_fraction, 1e-9))      # dBV at the analyzer, as a sine with that peak
+        need = E.SW.auto_range(seen)
+        if need > cur:
+            return ask(need)
+        lower = E.SW.auto_range(seen + 1.0)            # a decibel of hysteresis, so a level on the edge doesn't hunt
+        if lower < cur:
+            if not self._ranged_once:
+                self._ranged_once = True
+                return ask(lower)
+            here = (blk.segment, blk.frame_start)
+            if self._down_from is None or self._down_from[0] != blk.segment:
+                self._down_from = here
+            elif (blk.frame_start - self._down_from[1]) / blk.fs >= self.LIVE_DOWN_S:
+                return ask(lower)
+        else:
+            self._down_from = None
+            self._ranged_once = True
+        return False
 
     def _hold(self, res: dict) -> None:
         """Peak hold across every block since live started (or the last reset, or a change of signal or range): each
