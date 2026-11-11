@@ -356,6 +356,32 @@ def main() -> int:
                 expect(all(not w or w["db"] < -95 for w in worst), f"the sweep's worst THD is the analyzer's: {worst}")
         c.set(analyzer={"rate": 48000}, thd={"freq": 1000.0}, fr={"len": 131072})
         c.confirm_hookup(by=a.by)
+        # live with the range on Auto (it used to sit on 0 dBV whatever came in)
+        c.set(thd={"wave": "Sine", "freq": 1000.0, "level": -6.0, "drive": "Generator", "range": "Auto", "fft": 16384, "avg": 1, "xtalk": "Off"})
+
+        def live_on(want_range, seconds=20.0):
+            t0 = time.monotonic()
+            b = None
+            while time.monotonic() - t0 < seconds:
+                b = c.live_latest()
+                if b and b.get("inputRange") == want_range and not b.get("overloaded"):
+                    return b
+                time.sleep(0.2)
+            return b
+        c.live_start("thd")
+        b = live_on(0, 80.0)                            # the rate has just changed: live waits for the clock to re-lock
+        ok = bool(b) and b.get("inputRange") == 0
+        say(f"\nLive, range on Auto, -6 dBV: on the {b and b.get('inputRange')} dBV range, level {b and b['channels']['L']['level']}")
+        expect(ok and abs(b["channels"]["L"]["level"] + 6.0) < 0.05, "live at -6 dBV settles on the 0 dBV range (3 dB to spare) and reads -6 dBV")
+        c.set(thd={"level": 0.0})
+        b = live_on(6)
+        say(f"Live, the level raised to 0 dBV: on the {b and b.get('inputRange')} dBV range, level {b and b['channels']['L']['level']}")
+        expect(bool(b) and b.get("inputRange") == 6 and abs(b["channels"]["L"]["level"]) < 0.05, "raised to 0 dBV it goes up to +6 dBV at once and reads 0 dBV")
+        c.set(thd={"level": -20.0})
+        b = live_on(0)
+        expect(bool(b) and b.get("inputRange") == 0 and abs(b["channels"]["L"]["level"] + 20.0) < 0.05, "lowered to -20 dBV it comes back down to 0 dBV after a moment")
+        c.live_stop()
+        c.set(thd={"level": -6.0, "range": 6})
 
     # ------------------------------------------------------------------------------------------------ the raised ceiling
     if "raised" in want:
