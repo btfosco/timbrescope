@@ -173,10 +173,12 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["  the stimulus's own", _fmt(st.get("riseUs"), 2, "µs"), _fmt(st.get("riseUs"), 2, "µs")])
             both("Overshoot", "overshootPct", 2, "%"); both("Undershoot", "undershootPct", 2, "%")
             both("Ringing", "ringKhz", 2, "kHz"); both("Settling to 1 %", "settleUs", 1, "µs")
-            both("Tilt", "tiltPct", 3, "%"); both("  a low corner near", "lfCornerHz", 2, "Hz"); both("Fastest slope", "slewVus", 3, "V/µs")
+            both("Tilt", "tiltPct", 3, "%"); both("  a low corner near", "lfCornerHz", 2, "Hz"); both("Slew rate", "slewVus", 3, "V/µs")
+            both("  rising", "slewRiseVus", 3, "V/µs"); both("  falling", "slewFallVus", 3, "V/µs")
         else:
             both("Linearity error", "linearityPct", 3, "%"); both("Rise against fall", "symmetryPct", 2, "%")
-            both("Flat at the peaks", "flatPct", 1, "%"); both("Fastest slope", "slewVus", 4, "V/µs")
+            both("Flat at the peaks", "flatPct", 1, "%"); both("Slew rate", "slewVus", 4, "V/µs")
+            both("  rising", "slewRiseVus", 4, "V/µs"); both("  falling", "slewFallVus", 4, "V/µs")
     elif m == "zout":
         both("|Z| at 20 Hz", "z20", 4, "Ω"); both("|Z| at 1 kHz", "z1k", 4, "Ω"); both("|Z| at 20 kHz", "z20k", 4, "Ω")
         both("Largest |Z|", "worst", 4, "Ω"); both("  at", "worstAt", 0, "Hz")

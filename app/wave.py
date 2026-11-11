@@ -142,7 +142,8 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
     # step), positive when it droops. A first-order low corner fL tilts it by about pi fL / f.
     tilt = (-(p_hi[0] * half) + p_lo[0] * half) / amp
     slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / dt
-    return {"vpp": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
+    d = np.diff(np.concatenate([y, y[:1]])) / dt
+    return {"slewRiseVus": float(np.max(d)) / 1e6, "slewFallVus": float(np.max(-d)) / 1e6, "vpp": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
             "overshootPct": 100 * over, "undershootPct": 100 * under, "ringKhz": None if ring_hz is None else ring_hz / 1000,
             "settleUs": None if settle is None else settle * 1e6, "tiltPct": 100 * tilt,
             "lfCornerHz": abs(tilt) / (math.pi * T) if T > 0 and abs(tilt) >= TILT_MEANINGFUL else None, "slewVus": slew / 1e6}
@@ -166,7 +167,8 @@ def analyse_triangle(y: np.ndarray, T: float) -> dict:
     lin = max(ramp_error(i_lo, up), ramp_error(i_hi, down))
     flat = float(np.mean((y > top - 0.005 * amp) | (y < bottom + 0.005 * amp)))
     slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / (T / M)
-    return {"vpp": amp, "linearityPct": 100 * lin, "symmetryPct": 100 * (up - down) / M, "flatPct": 100 * flat,
+    d = np.diff(np.concatenate([y, y[:1]])) / (T / M)
+    return {"slewRiseVus": float(np.max(d)) / 1e6, "slewFallVus": float(np.max(-d)) / 1e6, "vpp": amp, "linearityPct": 100 * lin, "symmetryPct": 100 * (up - down) / M, "flatPct": 100 * flat,
             "slewVus": slew / 1e6}
 
 

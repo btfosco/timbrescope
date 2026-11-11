@@ -1018,9 +1018,10 @@
    ]
   },
   "wave_slew": {
-   "title": "Fastest slope",
+   "title": "Slew rate",
    "paras": [
-    "The steepest the output moves, in volts per microsecond. If it stays the same when the level goes up, the device is slew limited: its edges become straight ramps."
+    "The steepest the output moves, in volts per microsecond, going up and going down. If it stays the same when the level goes up, the device is slew limited: its edges become straight ramps, and the rate you read is its slew rate. If it grows with the level, the edges are still set by its bandwidth (or by the stimulus’s own edge), and the device’s slew rate is higher than the reading.",
+    "Rising and falling rates that differ point at the stage that runs out of current one way sooner than the other. To find the limit, raise the level (or the sample rate, for a faster stimulus edge) until the reading stops following."
    ]
   },
   "wave_lin": {

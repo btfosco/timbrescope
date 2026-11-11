@@ -393,7 +393,8 @@ gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of 
 is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %),
 `overshootPct`, `undershootPct` (against the flat top's own line), `ringKhz` and `settleUs` (to 1 %), `tiltPct` (each
 flat top's sag against half the step, the stimulus's own shape taken off; null when the period is too short for a flat
-top) and `lfCornerHz` (π fL / f ≈ tilt; null under 0.2 %), `slewVus`; for a triangle `linearityPct`, `symmetryPct`,
+top) and `lfCornerHz` (π fL / f ≈ tilt; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
+it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a triangle `linearityPct`, `symmetryPct`,
 `flatPct`, `slewVus`. Every period recorded is averaged into one, from the harmonics of the block, so noise and hum not
 locked to the generator drop out. `graph {T, points, stim, L, R, edges {rise, fall: {t0Us, dtUs, stim, L, R}}}`: one
 period at 4096 points and each edge at full resolution, the stimulus there scaled to the output. The highest frequency

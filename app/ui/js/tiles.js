@@ -289,7 +289,7 @@
           tile('Linearity', 'wave_lin', lr((c) => [m(C[c].linearityPct, 3), '%']), res ? 'The ramps’ largest bend from a straight line' : ''),
           tile('Rise against fall', 'wave_lin', lr((c) => [sg(C[c].symmetryPct, 2), '%']), res ? 'Of the period: 0 is symmetrical' : ''),
           tile('Flat at the peaks', 'wave_lin', lr((c) => [m(C[c].flatPct, 1), '%'], () => (st ? 'stimulus ' + m(st.flatPct, 1) + ' %' : '')), res ? 'More than the stimulus: clipping or slew limiting' : ''),
-          tile('Fastest slope', 'wave_slew', lr((c) => [m(C[c].slewVus, 4), 'V/µs'])),
+          tile('Slew rate', 'wave_slew', lr((c) => [m(C[c].slewVus, 4), 'V/µs'], (c) => 'up ' + m(C[c].slewRiseVus, 4) + ' · down ' + m(C[c].slewFallVus, 4)), st ? 'The stimulus’s own: ' + m(st.slewVus, 4) + ' V/µs' : ''),
         ];
       }
       return [lvl,
@@ -297,7 +297,7 @@
         tile('Overshoot', 'wave_over', lr((c) => [m(C[c].overshootPct, 2), '%'], (c) => 'under ' + m(C[c].undershootPct, 2) + ' %', v), res ? 'Against the flat top’s own line' : '', { verdict: v }),
         tile('Ringing', 'wave_ring', lr((c) => (C[c].ringKhz === null ? ['none', ''] : [m(C[c].ringKhz, 1), 'kHz']), (c) => (C[c].settleUs === null ? '' : 'settles ' + m(C[c].settleUs, 0) + ' µs')), res ? 'After the rising edge, to within 1 %' : ''),
         tile('Tilt', 'wave_tilt', lr((c) => [m(C[c].tiltPct, 2), '%'], (c) => (C[c].lfCornerHz === null ? '' : 'corner ≈ ' + m(C[c].lfCornerHz, C[c].lfCornerHz < 10 ? 2 : 1) + ' Hz')), res ? 'The flat tops’ sag: the bass corner shows here' : ''),
-        tile('Fastest slope', 'wave_slew', lr((c) => [m(C[c].slewVus, 3), 'V/µs'])),
+        tile('Slew rate', 'wave_slew', lr((c) => [m(C[c].slewVus, 3), 'V/µs'], (c) => 'up ' + m(C[c].slewRiseVus, 3) + ' · down ' + m(C[c].slewFallVus, 3)), st ? 'The fastest slope; the stimulus’s own is ' + m(st.slewVus, 3) + ' V/µs' : ''),
       ];
     },
     zout(res, S) {

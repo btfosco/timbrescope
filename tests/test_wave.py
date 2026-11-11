@@ -96,3 +96,20 @@ def test_refusals(amp):
     with pytest.raises(E.MeasureError) as e:
         W.acquire(E.Ctx(amp, s))                                           # 4 Vpp in: above the ceiling
     assert "ceiling" in str(e.value)
+
+
+
+def test_slew_rate_up_and_down():
+    y, T = period_through("Triangle", 1000, 48000, 65536, lambda f: np.ones_like(f))
+    r = W.analyse_triangle(y, T)
+    want = 2 * (y.max() - y.min()) / T / 1e6                  # peak to peak in half a period, V/us
+    assert r["slewRiseVus"] == pytest.approx(want, rel=0.08) and r["slewFallVus"] == pytest.approx(r["slewRiseVus"], rel=0.01)   # band-limited: a little steeper
+    # a stage that slews down at half the rate it slews up: the falling figure halves, the rising one stays
+    dt = T / len(y)
+    lim, out = 0.5 * want * 1e6 * dt, [y[0]]
+    for v in np.concatenate([y, y])[1:]:
+        out.append(max(v, out[-1] - lim))
+    z = np.array(out[len(y):])
+    r2 = W.analyse_triangle(z, T)
+    assert r2["slewFallVus"] == pytest.approx(0.5 * want, rel=0.03) and r2["slewRiseVus"] > 0.9 * want
+    assert r2["slewVus"] == pytest.approx(max(r2["slewRiseVus"], r2["slewFallVus"]), rel=1e-6)
