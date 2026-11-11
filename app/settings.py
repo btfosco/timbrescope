@@ -377,7 +377,16 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "view": E("view", "One period", "Graph", ("One period", "Rising edge", "Falling edge"), "wave_view"),
     },
     "imd": {
-        "std": E("run", "SMPTE", "Standard", ("SMPTE", "DIN", "CCIF", "Multitone", "NPR"), "imd_std"),
+        "std": E("run", "SMPTE", "Standard", ("SMPTE", "DIN", "CCIF", "Custom", "Multitone", "NPR"), "imd_std"),
+        "f1": N("run", 60.0, "Lower tone", 10.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        "f2": N("run", 7000.0, "Upper tone", 20.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        "ratio": N("run", 4.0, "Lower tone to upper", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        "kind": E("run", "Sidebands", "Products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", 2, 3, 5, 7, 9), "imd_orders",
+                      relevant=cond('std not in ("Multitone", "NPR")', lambda g: g["std"] not in ("Multitone", "NPR"))),
+        "ccifRef": E("analysis", "One tone", "Difference products against", ("One tone", "Both tones"), "imd_ref",
+                     relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
+                                   lambda g: g["std"] == "CCIF" or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
         "mode": E("run", "Single", "Measure", ("Single", "Sweep"), "imd_mode"),
         "drive": E("run", "Generator", "Set the level by", DRIVES, "drive"),
         "level": N("run", -6.0, "Level at the device, peak as a sine", -120.0, CEILING_DBV, "dBV", "imd_level",
@@ -590,6 +599,11 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
     if by_w(t) and not t["fromW"] < t["toW"]:
         raise SettingsError("tvl", "toW", "'To' must be above 'From'")
     m = s["imd"]
+    if m["std"] == "Custom":
+        if not m["f1"] < m["f2"]:
+            raise SettingsError("imd", "f2", "the upper tone must be above the lower one")
+        if m["f2"] >= nyq * 0.9:
+            raise SettingsError("imd", "f2", f"below {nyq * 0.9:g} Hz at this sample rate")
     if m["mode"] == "Sweep":
         for a, b in (("from", "to"), ("fromV", "toV"), ("fromW", "toW")):
             if not m[a] < m[b]:

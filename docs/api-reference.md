@@ -378,7 +378,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `std` | Standard | "SMPTE", "DIN", "CCIF", "Multitone", "NPR" | `"SMPTE"` |  | run | always |
+| `std` | Standard | "SMPTE", "DIN", "CCIF", "Custom", "Multitone", "NPR" | `"SMPTE"` |  | run | always |
+| `f1` | Lower tone | 10 … 96000 | `60.0` | Hz | run | std == "Custom" |
+| `f2` | Upper tone | 20 … 96000 | `7000.0` | Hz | run | std == "Custom" |
+| `ratio` | Lower tone to upper | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
+| `kind` | Products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
+| `maxOrder` | Read up to order | "Standard", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std not in ("Multitone", "NPR") |
+| `ccifRef` | Difference products against | "One tone", "Both tones" | `"One tone"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
 | `mode` | Measure | "Single", "Sweep" | `"Single"` |  | run | always |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `level` | Level at the device, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode == "Single" and drive == "Generator" |

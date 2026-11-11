@@ -137,3 +137,31 @@ def test_a_sweep_reads_the_floor_with_the_generator_off():
     s = ST.validate_patch(s, {"imd": {"floor": "Off"}})
     raw = I.acquire(E.Ctx(qa, s))
     assert "fL" not in raw.arrays and "floorOff" not in I.analyse(raw, s)["steps"][0]["L"]
+
+
+def test_your_own_pair_the_orders_and_the_dfd_reference():
+    # two close tones through a square law and a cube law: d2 at f2 - f1, d3 beside the pair, as CCIF has them
+    qa = qa_with(distortion=(0.02, 0.05))
+    r, s = run(qa, std="Custom", f1=9000.0, f2=10000.0, ratio=1.0, kind="Difference", level=-6.0)
+    L = r["channels"]["L"]
+    assert r["kind"] == "Difference" and r["reference"] == "one tone" and r["maxOrder"] == 3
+    assert [p["name"] for p in L["products"]] == ["d2", "d3 low", "d3 high"]
+    assert L["products"][0]["hz"] == pytest.approx(1000.0, abs=2) and L["products"][1]["hz"] == pytest.approx(8000.0, abs=3)
+    a = math.sqrt(2) * 10 ** (-6 / 20) / 2                 # each tone's peak volts
+    assert L["d2"] == pytest.approx(20 * math.log10(0.02 * a), abs=0.3)                       # a2 A^2 over A
+    assert L["d3"] == pytest.approx(20 * math.log10(0.75 * 0.05 * a * a * math.sqrt(2)), abs=0.3)   # two of 3/4 a3 A^3, as power
+    assert set(L["orders"]) == {"2", "3"} and L["orders"]["2"] == L["d2"]
+    # IEC 60268-3 (DFD): against both tones' voltages, the two d3 products added as voltages
+    r2 = I.analyse(I.acquire(E.Ctx(qa, s)), ST.validate_patch(s, {"imd": {"ccifRef": "Both tones", "maxOrder": 5}}))
+    L2 = r2["channels"]["L"]
+    assert r2["reference"] == "both tones" and L2["d2"] == pytest.approx(L["d2"] - 6.02, abs=0.1)
+    assert L2["d3"] == pytest.approx(L["d3"] - 6.02 + 3.01, abs=0.15)
+    assert set(L2["orders"]) == {"2", "3", "4", "5"} and [p["name"] for p in L2["products"]][-2:] == ["d5 low", "d5 high"]
+    # the same pair read as sidebands is another measurement: 10 kHz +/- n x 9 kHz
+    r3, _ = run(qa, std="Custom", f1=100.0, f2=5000.0, ratio=4.0, kind="Sidebands", level=-6.0)
+    assert r3["kind"] == "Sidebands" and r3["reference"] == "the upper tone" and r3["channels"]["L"]["products"][0]["hz"] == pytest.approx(4900.0, abs=2)
+    assert I.products("SMPTE", 60.0, 7000.0, 48000) == I.products("Custom", 60.0, 7000.0, 48000, "Sidebands", 5)
+    assert len(I.products("SMPTE", 60.0, 7000.0, 48000, None, 9)) == 16
+    assert [p[0] for p in I.products("CCIF", 19000.0, 20000.0, 96000)] == ["d2", "d3 low", "d3 high"]
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(ST.defaults(), {"imd": {"std": "Custom", "f1": 5000.0, "f2": 1000.0}})

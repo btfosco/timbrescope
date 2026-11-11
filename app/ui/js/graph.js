@@ -1280,7 +1280,7 @@
         title = one ? 'The lower tone' : 'The upper tone';
         sub = QA.hz(one ? res.f1 : res.f2);
         rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: m(one ? C[c].tone1 : C[c].tone2, 2) + ' dBV' }));
-        note = res.std === 'CCIF' ? 'Equal tones; the products are read against one of them.' : 'The ' + res.ratio + ':1 pair: the products are read against the upper tone.';
+        note = res.kind === 'Difference' ? 'The products are read against ' + (res.reference || 'one tone') + '.' : 'The ' + res.ratio + ':1 pair: the products are read against the upper tone.';
       } else if (mk.id[0] === 'p') {
         const p0 = (C.L || C.R).products[k];
         title = 'Product ' + p0.name + ', order ' + p0.order;

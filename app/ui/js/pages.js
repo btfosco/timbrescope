@@ -41,7 +41,7 @@
     }
     if (meas === 'imd') {
       const I = S.imd, sw = I.mode === 'Sweep', d = QA.drive('imd');
-      const tonesT = { SMPTE: '60 Hz and 7 kHz (4:1)', DIN: '250 Hz and 8 kHz (4:1)', CCIF: '19 and 20 kHz' }[I.std];
+      const tonesT = { SMPTE: '60 Hz and 7 kHz (4:1)', DIN: '250 Hz and 8 kHz (4:1)', CCIF: '19 and 20 kHz', Custom: QA.hzShort(I.f1) + ' and ' + QA.hzShort(I.f2) + ' (' + I.ratio + ':1)', Multitone: '31 tones at once', NPR: 'pink noise with notches' }[I.std];
       return tonesT + (sw ? ', stepping ' + (d ? (d.err ? '—' : QA.outText(d.lo, d)) + ' up to ' + out(d) : 'from ' + m(I.from, 1) + ' to ' + at(I.to)) : ' at ' + atLv(I.level)) + ' (a peak as a sine’s), ' + where;
     }
     if (meas === 'wave') {

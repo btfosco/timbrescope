@@ -503,6 +503,15 @@ bins) and `dc` (volts); and per channel, for each of those, `{first, last, min, 
 step, stepAt}` (`drift` last less first, `step` the largest jump between two readings and `stepAt` when, in seconds).
 No verdict.
 
+**Intermodulation, your own pair and the orders read**: `imd.std` `Custom` plays `imd.f1` and `imd.f2` at `imd.ratio`:1,
+read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
+against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9) sets how far up products are read:
+the standards' own figures stop at the 5th order for sidebands and the 3rd for difference tones. Each step and channel
+carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`. `imd.ccifRef` (analysis: `One tone`, `Both tones`) picks
+what difference products are read against: one of the tones, or the two tones' voltages summed with each order's two
+products added as voltages, which is IEC 60268-3's DFD (d2 then reads 6.02 dB lower). The results say `kind`,
+`maxOrder` and `reference`.
+
 **Intermodulation (`imd`)**: `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 one tone). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:

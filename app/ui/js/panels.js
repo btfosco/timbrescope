@@ -457,7 +457,11 @@
         NPR: 'Pink noise with three notches (250 Hz, 1 and 4 kHz): how far the distortion fills them, the noise power ratio. Crest factor about 13 dB.' }[I.std];
       const periodic = I.std === 'Multitone' || I.std === 'NPR';
       const lh = c.levelHint(top);
-      const rows = [R.seg('imd', 'std', 'Standard', ['SMPTE', 'DIN', 'CCIF', 'Multitone', 'NPR'], 'imd_std', stdTip),
+      const own = I.std === 'Custom', diff = I.std === 'CCIF' || (own && I.kind === 'Difference');
+      const rows = [R.seg('imd', 'std', 'Standard', [{ v: 'SMPTE', label: 'SMPTE' }, { v: 'DIN', label: 'DIN' }, { v: 'CCIF', label: 'CCIF' }, { v: 'Custom', label: 'Your own' }, { v: 'Multitone', label: 'Multitone' }, { v: 'NPR', label: 'NPR' }], 'imd_std', own ? 'Any two tones, read as sidebands or as difference tones.' : stdTip, '', 'repeat(3, minmax(0, 1fr))'),
+        ...(own ? [R.inp('imd', 'f1', 'Lower tone', 'Hz', 'imd_std'), R.inp('imd', 'f2', 'Upper tone', 'Hz', 'imd_std', I.f2 > I.f1 ? '' : 'Above the lower tone.', I.f2 > I.f1 ? '' : 'bad', !(I.f2 > I.f1)),
+          R.inp('imd', 'ratio', 'Lower tone to upper', ':1', 'imd_std', I.ratio === 1 ? 'Equal tones.' : 'The lower tone ' + m(20 * Math.log10(I.ratio), 1) + ' dB above the upper.'),
+          R.seg('imd', 'kind', 'Products', [{ v: 'Sidebands', label: 'Sidebands' }, { v: 'Difference', label: 'Difference tones' }], 'imd_std', I.kind === 'Difference' ? 'At multiples of ' + QA.hzShort(I.f2 - I.f1) + ' and beside the pair: for two close tones.' : 'Round the upper tone, ' + QA.hzShort(I.f1) + ' apart: for a low tone and a high one.')] : []),
         R.seg('imd', 'mode', 'Measure', [{ v: 'Single', label: 'At one level' }, { v: 'Sweep', label: 'Against level' }], 'imd_mode', sweep ? (plan.length ? plan.length + ' levels, ' + I.step + ' dB apart.' : 'Check the levels.') : 'One reading, with the spectrum and every product marked.'),
         ...c.driveRows('imd')];
       if (!d && !sweep) rows.push(R.inp('imd', 'level', 'Level at the device, peak as a sine', 'dBV', 'imd_level', lh[0], lh[1], I.level > 0, (v) => m(v, 1)));
@@ -468,6 +472,8 @@
         panel('Signal', 'imd', rows.concat(c.outRows(d ? NaN : top)), [I.std]),
         c.inputPanel('imd', sig),
         panel('Analysis', 'analysis', [R.sel('imd', 'fft', 'FFT size', c.fftOpts([32768, 65536, 131072, 262144]), 'fft', c.fftHint(I.fft) + (periodic ? ' Rectangular: the signal repeats exactly once a block, so each bin holds only its own frequency.' : ' Blackman-Harris: the products sit close to strong tones.'))]
+          .concat(periodic ? [] : [R.sel('imd', 'maxOrder', 'Read up to order', [{ v: 'Standard', label: 'The standard’s: ' + (diff ? '3rd' : '5th') }, { v: 2, label: '2nd' }, { v: 3, label: '3rd' }, { v: 5, label: '5th' }, { v: 7, label: '7th' }, { v: 9, label: '9th' }], 'imd_orders', 'How far up the products are looked for; each order is reported on its own.')])
+          .concat(diff ? [R.seg('imd', 'ccifRef', 'Difference products against', ['One tone', 'Both tones'], 'imd_ref', I.ccifRef === 'Both tones' ? 'The two tones’ voltages summed: IEC 60268-3 (DFD). 6 dB lower for d2.' : 'One of the two tones: the older CCIF practice.')] : [])
           .concat(sweep ? [R.seg('imd', 'dist', 'Distortion in', ['dB', '%'], 'st_dist', I.dist === '%' ? 'Percent on a log axis: a decade every 20 dB.' : 'dB against the reference tone.')] : [])),
       ];
     },

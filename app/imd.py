@@ -141,11 +141,23 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
     return out
 
 
-def tones(std: str, fs: int, n: int) -> Tuple[float, float, float]:
+def tones(std: str, fs: int, n: int, g: Optional[dict] = None) -> Tuple[float, float, float]:
     if std in PERIODIC:
         return BAND[0], _top(fs), 1.0
-    f1, f2, ratio = STANDARDS[std]
+    f1, f2, ratio = (float(g["f1"]), float(g["f2"]), float(g["ratio"])) if std == "Custom" and g else STANDARDS[std]
     return signals.bin_centred(f1, fs, n), signals.bin_centred(f2, fs, n), ratio
+
+
+def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None) -> dict:
+    """How a two-tone recording is read: {kind, max_order, ref}. kind: "Sidebands" (a low tone modulating a high one:
+    products at f2 +/- n f1, against f2) or "Difference" (two close tones: products at multiples of f2 - f1 and beside
+    the pair). max_order: the standard's own (5 for sidebands, 3 for difference tones) unless the settings say more or
+    fewer. ref: "one" tone, or "both" (their voltages summed: IEC 60268-3 DFD), for difference tones."""
+    g = g or {}
+    kind = kind or ("Difference" if std == "CCIF" else g.get("kind", "Sidebands") if std == "Custom" else "Sidebands")
+    mo = g.get("maxOrder", "Standard")
+    return {"kind": kind, "max_order": (3 if kind == "Difference" else SIDEBANDS + 1) if mo in ("Standard", None) else int(mo),
+            "ref": "both" if kind == "Difference" and g.get("ccifRef") == "Both tones" else "one"}
 
 
 def amplitudes(level_dbv: float, ratio: float) -> Tuple[float, float]:
@@ -154,15 +166,23 @@ def amplitudes(level_dbv: float, ratio: float) -> Tuple[float, float]:
     return peak * ratio / (ratio + 1), peak / (ratio + 1)
 
 
-def products(std: str, f1: float, f2: float, fs: int) -> List[Tuple[str, float, int]]:
-    """(name, Hz, order) of the products read."""
-    if std == "CCIF":
-        out = [("d2", f2 - f1, 2), ("d3 low", 2 * f1 - f2, 3), ("d3 high", 2 * f2 - f1, 3)]
+def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None, max_order: Optional[int] = None) -> List[Tuple[str, float, int]]:
+    """(name, Hz, order) of the products read, up to max_order."""
+    sp = spec(std, None, kind)
+    kind, top = sp["kind"], int(max_order or sp["max_order"])
+    out = []
+    if kind == "Difference":
+        for m in range(2, top + 1):
+            k = m // 2
+            if m % 2 == 0:                        # even: k (f2 - f1)
+                out.append((f"d{m}", k * (f2 - f1), m))
+            else:                                 # odd: (k + 1) of one tone less k of the other, either side of the pair
+                out += [(f"d{m} low", (k + 1) * f1 - k * f2, m), (f"d{m} high", (k + 1) * f2 - k * f1, m)]
     else:
-        out = []
-        for n in range(1, SIDEBANDS + 1):
+        for n in range(1, top):
             out += [(f"{n + 1}, −{n}×", f2 - n * f1, n + 1), (f"{n + 1}, +{n}×", f2 + n * f1, n + 1)]
-    return [p for p in out if 0 < p[1] < 0.45 * fs]
+    lobe = 12.0 * fs / 65536                      # a product within a lobe or so of a tone can't be told from it
+    return [p for p in out if 0 < p[1] < 0.45 * fs and abs(p[1] - f1) > lobe and abs(p[1] - f2) > lobe]
 
 
 def _read(sp: M.Spectrum, f: float) -> Tuple[float, float]:
@@ -176,33 +196,45 @@ def _read(sp: M.Spectrum, f: float) -> Tuple[float, float]:
     return max(raw - noise, 0.0), noise
 
 
-def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float) -> dict:
+def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: Optional[str] = None,
+                  max_order: Optional[int] = None, ref: str = "one") -> dict:
+    how = spec(std, None, kind)
+    kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
     p1, _ = _read(sp, f1)
     p2, _ = _read(sp, f2)
-    ref = p2 if std != "CCIF" else p1                 # the high tone; for CCIF either (equal)
-    rows, total, by_order, floor = [], 0.0, {}, 0.0
-    for name, f, order in products(std, f1, f2, fs):
+    both = ref == "both" and kind == "Difference"
+    # against the high tone (sidebands), one of the pair (difference tones), or the pair's voltages summed (IEC DFD)
+    ref = (math.sqrt(p1) + math.sqrt(p2)) ** 2 if both else p2 if kind != "Difference" else p1
+    rows, total, by_order, floor, amps = [], 0.0, {}, 0.0, {}
+    for name, f, order in products(std, f1, f2, fs, kind, max_order):
         p, noise = _read(sp, f)
         seen = p > SEEN * noise                       # clearly above the floor: only those count
         floor += noise
         if seen:
             total += p
             by_order[order] = by_order.get(order, 0.0) + p
+            amps[order] = amps.get(order, 0.0) + math.sqrt(p)
         rows.append({"name": name, "hz": E.num(f, 3), "order": order,
                      "dbc": E.num(M.db_power(p / ref), 2) if seen and ref > 0 else None,
                      "dbv": E.num(M.db_power(p), 2) if seen else None,
                      "floorDbc": E.num(M.db_power(noise / ref), 1) if ref > 0 and noise > 0 else None})
 
+    if both:                                          # IEC 60268-3: an order's two products add as voltages
+        by_order = {o: a * a for o, a in amps.items()}
+        total = sum(by_order.values())
+
     def db(p):
         return E.num(M.db_power(p / ref), 3) if ref > 0 and p > 0 else None
     level = M.dbv(math.sqrt(2 * p1) + math.sqrt(2 * p2)) - M.dbv(math.sqrt(2)) if p1 > 0 and p2 > 0 else None
     return {"imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor),
+            "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
             "level": E.num(level, 3), "products": rows}
 
 
-def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: Optional[dict]) -> float:
+def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: Optional[dict], kind: Optional[str] = None,
+                max_order: Optional[int] = None) -> float:
     """From a block recorded with the generator off: the noise power (volts squared) a reading would count as
     products. Two tones: the lobes at the product frequencies, summed. Multitone: the gaps' mean, scaled to the band,
     as TD+N is. NPR: the fullest notch's mean, scaled to the bins the noise plays in. Against the step's reference
@@ -212,7 +244,7 @@ def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: O
         sp = M.spectrum(x - x.mean(), fs, WINDOW)
         lobe = M._LOBE[WINDOW]
         tot = 0.0
-        for _, f, _o in products(std, f1, f2, fs):
+        for _, f, _o in products(std, f1, f2, fs, kind, max_order):
             k = int(round(f / sp.bin_hz))
             tot += float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
         return tot
@@ -227,8 +259,11 @@ def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: O
     return max(float(p[a:b + 1].mean()) for _, a, b in pplan["notches"]) * len(ks)
 
 
-def read_block(x, fs, std, f1, f2, pplan, played_rms, crest) -> dict:
-    return analyse_periodic(x, fs, std, pplan, played_rms, crest) if std in PERIODIC else analyse_block(x, fs, std, f1, f2)
+def read_block(x, fs, std, f1, f2, pplan, played_rms, crest, how: Optional[dict] = None) -> dict:
+    if std in PERIODIC:
+        return analyse_periodic(x, fs, std, pplan, played_rms, crest)
+    how = how or {}
+    return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"))
 
 
 def plan(s: dict) -> Tuple[Optional[dict], List[float], List[Optional[float]]]:
@@ -248,7 +283,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     fs, n = qa.sample_rate, int(g["fft"])
     chans = w["channels"]
     std = g["std"]
-    f1, f2, ratio = tones(std, fs, n)
+    f1, f2, ratio = tones(std, fs, n, g)
+    how = spec(std, g)
     pplan, unit, unit_rms, crest = None, None, None, None
     if std in PERIODIC:
         pplan = periodic_plan(std, fs, n)
@@ -256,6 +292,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
     if std == "CCIF" and len(products(std, f1, f2, fs)) < 3:
         raise E.MeasureError(f"CCIF's 21 kHz product needs a higher sample rate than {fs // 1000} kHz.")
+    if std == "Custom" and not products(std, f1, f2, fs, how["kind"], how["max_order"]):
+        raise E.MeasureError("None of this pair's products can be read: they fall on the tones themselves or above the band. "
+                             "Move the tones apart, or choose the other kind of product.")
     drive, levels, targets = plan(s)
     gain, note = 0.0, None
     if drive is not None:
@@ -307,7 +346,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         blocks_r.append(rec.right.astype(np.float32))
         steps.append({"dbv": lv, "target": targets[i] if drive else None, "input_range": qa.input_range,
                       "overloaded": rec.overloaded})
-        reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest)
+        reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest, how)
                  for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
         expect = max(levels_seen) if levels_seen else ahead
@@ -321,7 +360,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if not steps:
         raise E.MeasureError(stopped or "nothing measured")
     raw = E.Raw("imd", fs, {"L": np.stack(blocks_l), "R": np.stack(blocks_r)},
-                {"std": std, "f1": f1, "f2": f2, "ratio": ratio, "mode": g["mode"], "steps": steps, "channels": chans,
+                {"std": std, "f1": f1, "f2": f2, "ratio": ratio, "kind": how["kind"], "mode": g["mode"], "steps": steps, "channels": chans,
                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
                  "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled})
@@ -331,11 +370,13 @@ def acquire(ctx: E.Ctx) -> E.Raw:
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta, fs = raw.meta, raw.fs
     std, f1, f2 = meta["std"], meta["f1"], meta["f2"]
+    how = spec(std, s["imd"], meta.get("kind"))          # the kind as measured; the order and reference as set now
     played = meta.get("channels") or "LR"
     load = float(meta.get("load_ohms") or 0.0)
     off = {}                                             # {input range: {channel: volts squared}}, the generator off
     for k, rng in enumerate(meta.get("floor_ranges") or []):
-        off[int(rng)] = {c: floor_power(raw.arrays["f" + c][k].astype(float), fs, std, f1, f2, meta.get("plan")) for c in "LR"}
+        off[int(rng)] = {c: floor_power(raw.arrays["f" + c][k].astype(float), fs, std, f1, f2, meta.get("plan"), how["kind"], how["max_order"])
+                         for c in "LR"}
     steps = []
     for i, st in enumerate(meta["steps"]):
         row = {"dbv": st["dbv"], "target": st.get("target"), "inputRange": st["input_range"], "overloaded": st["overloaded"]}
@@ -345,9 +386,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 continue
             pp = meta.get("plan")
             r = read_block(raw.arrays[c][i].astype(float), fs, std, f1, f2, pp,
-                           np.asarray(meta["unitRms"]) * math.sqrt(2) * 10 ** (st["dbv"] / 20) if pp else None, meta.get("crestDb"))
+                           np.asarray(meta["unitRms"]) * math.sqrt(2) * 10 ** (st["dbv"] / 20) if pp else None, meta.get("crestDb"), how)
             r["volts"], r["watts"] = E.output_power(r["level"], load)
-            ref = r["rms"] if pp else r["tone1"] if std == "CCIF" else r["tone2"]
+            ref = r["rms"] if pp else r["tone1"] if how["kind"] == "Difference" else r["tone2"]
+            if not pp and how["ref"] == "both" and r["tone1"] is not None and r["tone2"] is not None:
+                ref = 20 * math.log10(10 ** (r["tone1"] / 20) + 10 ** (r["tone2"] / 20))
             po = (off.get(int(st["input_range"])) or {}).get(c)
             if off:
                 r["floorOff"] = E.num(M.db_power(po) - ref, 2) if po and ref is not None else None
@@ -361,7 +404,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             continue
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
-        extra = {k: last[k] for k in ("even", "odd", "tones", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms") if k in last}
+        extra = {k: last[k] for k in ("even", "odd", "tones", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
         chans[c] = {**extra, "imd": last["imd"], "floor": last["floor"], "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
@@ -390,6 +433,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"],
+            "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
+            "reference": None if std in PERIODIC else ("both tones" if how["ref"] == "both" else "one tone" if how["kind"] == "Difference" else "the upper tone"),
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
             "mode": "Single" if single else "Sweep", "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,

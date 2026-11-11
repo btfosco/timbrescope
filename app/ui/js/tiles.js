@@ -332,8 +332,10 @@
       }
       return [
         tile('IMD', 'imd_ratio', lr((c) => val(C[c].imd, C[c].floor), (c) => pctOf(C[c].imd), v), res ? res.std + ' · ' + QA.hzShort(res.f1) + ' + ' + QA.hzShort(res.f2) : 'Run to measure', { verdict: v }),
-        tile('Second order, d2', 'imd_orders', lr((c) => (C[c].d2 === null ? ['under', ''] : [m(C[c].d2, 1), 'dB']), (c) => pctOf(C[c].d2)), res ? (res.std === 'CCIF' ? 'The 1 kHz difference tone' : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
-        tile('Third order, d3', 'imd_orders', lr((c) => (C[c].d3 === null ? ['under', ''] : [m(C[c].d3, 1), 'dB']), (c) => pctOf(C[c].d3)), res ? (res.std === 'CCIF' ? '18 and 21 kHz' : 'The second sidebands, ±2×') : ''),
+        tile('Second order, d2', 'imd_orders', lr((c) => (C[c].d2 === null ? ['under', ''] : [m(C[c].d2, 1), 'dB']), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
+        tile('Third order, d3', 'imd_orders', lr((c) => (C[c].d3 === null ? ['under', ''] : [m(C[c].d3, 1), 'dB']), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? QA.hzShort(2 * res.f1 - res.f2) + ' and ' + QA.hzShort(2 * res.f2 - res.f1) : 'The second sidebands, ±2×') : ''),
+        ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
+          ? [tile('Higher orders', 'imd_orders', lr((c) => { const o = C[c].orders || {}; const ks = Object.keys(o).filter((k) => +k > 3); return [ks.map((k) => (o[k] === null ? '—' : m(o[k], 0))).join(' / '), 'dB']; }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ' · — under the floor')] : []),
         tile('The two tones', 'imd_std', lr((c) => [m(C[c].tone1, 1) + ' / ' + m(C[c].tone2, 1), 'dBV']), res ? QA.hzShort(res.f1) + ' / ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1' : ''),
         tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].watts !== null && C[c].watts !== undefined ? m(C[c].level, 2) + ' dBV' : QA.volts(C[c].level))), res && res.loadOhms ? 'Into ' + res.loadOhms + ' Ω, the sine with the same peak' : 'The sine with the same peak'),
       ];

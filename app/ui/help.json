@@ -1182,7 +1182,8 @@
     "SMPTE (RP120): 60 Hz and 7 kHz at 4:1. The low tone sweeps the device through its transfer curve and modulates the high one: the sidebands 7 kHz ± 60, 120, 180, 240 Hz, summed, against the 7 kHz tone. Sensitive to everything that changes with the signal’s level: an output transformer’s core, a stage’s operating point, a power supply that sags.",
     "DIN (45403): 250 Hz and 8 kHz at 4:1, read the same way: a higher low tone, kinder to transformers.",
     "CCIF (ITU-R): 19 and 20 kHz, equal. The second-order product falls at 1 kHz (d2), the third-order ones at 18 and 21 kHz (d3), against one tone. It shows what a device does near the top of the band, where its feedback is weakest.",
-    "Multitone and NPR fill the band at once, closer to music than two tones: every product of every pair lands somewhere, as it does with a real signal. Both repeat exactly once per FFT block, read with a rectangular window, so each bin holds only its own frequency."
+    "Multitone and NPR fill the band at once, closer to music than two tones: every product of every pair lands somewhere, as it does with a real signal. Both repeat exactly once per FFT block, read with a rectangular window, so each bin holds only its own frequency.",
+    "Your own pair: any two frequencies and any ratio between them, read either as sidebands round the upper tone (the SMPTE way: a low tone modulating a high one) or as difference tones (the CCIF way: two close tones, products at multiples of their difference and beside the pair)."
    ]
   },
   "imd_mode": {
@@ -1207,7 +1208,8 @@
   "imd_orders": {
    "title": "d2 and d3",
    "paras": [
-    "The second-order products alone (d2: the first sidebands, or CCIF’s 1 kHz difference tone) and the third-order ones (d3: the second sidebands, or 18 and 21 kHz). An asymmetric transfer curve, a single-ended stage, makes d2; a symmetric one, push-pull or a stage running into clipping, makes d3."
+    "The second-order products alone (d2: the first sidebands, or CCIF’s 1 kHz difference tone) and the third-order ones (d3: the second sidebands, or 18 and 21 kHz). An asymmetric transfer curve, a single-ended stage, makes d2; a symmetric one, push-pull or a stage running into clipping, makes d3.",
+    "Read up to order sets how far the analysis looks: the standard figures stop at the fifth order for sidebands (four each side) and the third for difference tones; raise it to see fourth, fifth, seventh or ninth-order products, each reported on its own. The recording is the same: change it after the run and the figures follow."
    ]
   },
   "plot_imdsweep": {
@@ -1708,6 +1710,13 @@
    "paras": [
     "The pop: from 50 ms before the largest peak to 250 ms after it, sample by sample, both channels. Whole recording: everything the app listened to, as the largest and smallest sample in each slice of time, to see when things happened: a relay a second after the switch, a second thump as a supply collapses.",
     "The dashed lines are the limit, either side of zero: drag one to set the largest peak you accept."
+   ]
+  },
+  "imd_ref": {
+   "title": "What difference products are read against",
+   "paras": [
+    "Two equal tones leave a choice of reference. One tone: each product against the level of one of the two tones, the older CCIF practice and this app’s default. Both tones: against the sum of the two tones’ voltages, as IEC 60268-3 defines difference-frequency distortion (DFD), with the two third-order products’ voltages added before the ratio is taken. The second reads 6 dB lower for d2 and the same for d3 when the two third-order products are equal; quote the one a specification asks for.",
+    "It is an analysis choice: the recording is the same either way."
    ]
   }
  },
