@@ -1536,18 +1536,19 @@ class Controller:
         kept (its noise or floor passes, each crosstalk pass, a response's separate sweeps...)."""
         parts = {}
         for k, a in raw.arrays.items():
-            twin = k[:-1] + "R"
-            if (k.endswith("L") and twin in raw.arrays and raw.arrays[twin].shape == a.shape and a.ndim in (1, 2) and a.size >= 16
+            i = k.rfind("L")                           # the input is the last L or R of a name: xLL and xLR, L1 and R1
+            if i < 0:
+                continue
+            twin = k[:i] + "R" + k[i + 1:]
+            if (twin in raw.arrays and raw.arrays[twin].shape == a.shape and a.ndim in (1, 2) and a.size >= 16
                     and np.issubdtype(a.dtype, np.floating)):
-                parts[k[:-1] or "main"] = (k, twin)
-        if "Ls" in raw.arrays and "Rs" in raw.arrays and raw.arrays["Ls"].shape == raw.arrays["Rs"].shape:
-            parts["sweeps"] = ("Ls", "Rs")
+                parts[{"": "main", "s": "sweeps"}.get(k[:i] + k[i + 1:], k[:i] + k[i + 1:])] = (k, twin)
         return parts
 
     def run_audio(self, rid: str, part: Optional[str] = None, normalise: bool = False):
         """(WAV bytes, what it is) for a run's recording: 2 channels (IN L, IN R), 32-bit float at the run's rate, 1.0
         for 1 V at the analyzer's input (or for the recording's peak, normalised). part: "main" or another pair the
-        run kept; blocks and steps follow one another."""
+        run kept (without it: "main", or the first there is); blocks and steps follow one another."""
         with self.lock:
             rec = self.run_record(rid)
             try:
@@ -1557,7 +1558,7 @@ class Controller:
         parts = self._audio_parts(raw)
         if not parts:
             raise ApiError(409, "no_recording", f"{ST.TITLES[rec['meas']]} keeps readings, not a recording: {rid} has no audio to export.")
-        name = str(part or "main")
+        name = str(part or ("main" if "main" in parts else sorted(parts)[0]))
         if name not in parts:
             raise ApiError(400, "bad_part", f"{rid} has no recording {name!r}: it has " + ", ".join(sorted(parts)) + ".")
         left, right = (np.asarray(raw.arrays[k], dtype=np.float64).ravel() for k in parts[name])

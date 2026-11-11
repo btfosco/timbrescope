@@ -1076,3 +1076,17 @@ def test_384_khz_capture_listens_and_refuses_to_play(ctl):
     ctl.patch_settings({"analyzer": {"capture384": "Off"}})                      # off while in use: back to 192 kHz
     assert ctl.get_settings()["analyzer"]["rate"] == 192000 and ctl.qa.sample_rate == 192000 and not ctl.qa.capture_only
     assert j["runIds"]
+
+
+def test_recordings_are_found_whatever_a_measurement_calls_them():
+    import numpy as np
+    from app import engine as E
+    z = np.zeros((2, 64), dtype=np.float32)
+    parts = Controller._audio_parts
+    assert parts(E.Raw("thd", 48000, {"L": z, "R": z, "nL": z, "nR": z, "xLL": z, "xLR": z, "xRL": z, "xRR": z}, {})) == \
+        {"main": ("L", "R"), "n": ("nL", "nR"), "xL": ("xLL", "xLR"), "xR": ("xRL", "xRR")}
+    assert parts(E.Raw("xtalk", 48000, {"LL": z, "LR": z, "RL": z, "RR": z}, {})) == {"L": ("LL", "LR"), "R": ("RL", "RR")}     # by the channel driven
+    assert parts(E.Raw("zout", 48000, {"L1": z, "R1": z, "L2": z, "R2": z}, {})) == {"1": ("L1", "R1"), "2": ("L2", "R2")}      # by the load
+    assert parts(E.Raw("fr", 48000, {"L": z[0], "R": z[0], "Ls": z, "Rs": z, "stim": z[0]}, {})) == {"main": ("L", "R"), "sweeps": ("Ls", "Rs")}
+    assert parts(E.Raw("trend", 48000, {"t": z[0], "level": z}, {})) == {}
+    assert parts(E.Raw("thd", 48000, {"L": z, "R": z[:1]}, {})) == {}                    # not a pair: different lengths
