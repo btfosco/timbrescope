@@ -782,7 +782,24 @@
       await QA.set('thd', 'level', was.level);
       return saved.slice(0, 40) + '… · ' + run.flags[0].code;
     });
+    await step('384 kHz capture: greyed out, and refused if asked for all the same', async () => {
+      if (QA.S.server.capture384Available) return 'available in this build: see the next step';
+      await nav('analyzer');
+      const rate0 = QA.settings().analyzer.rate;
+      const grey = await until('384 kHz shown, greyed out', () => $('button.off[data-off="384000"]'));
+      if (!grey.disabled || $('[data-set="analyzer.rate"][data-v="384000"]') || $('[data-set="analyzer.capture384"]')) throw new Error('384 kHz can be chosen');
+      if (!/not confirmed for this QA403/i.test(grey.title) || !/Greyed out for now/.test($('#panels').textContent)) throw new Error('the greyed-out rate doesn’t say why');
+      QA.S.ui.toast = null;
+      await QA.set('analyzer', 'capture384', 'On');
+      await until('the refusal', () => QA.S.ui.toast && /greyed out/.test(QA.S.ui.toast.text));
+      QA.S.ui.toast = null;
+      await QA.set('analyzer', 'rate', 384000);
+      await until('the refusal of the rate', () => QA.S.ui.toast && /384|greyed out/.test(QA.S.ui.toast.text));
+      if (QA.settings().analyzer.rate !== rate0 || QA.settings().analyzer.capture384 !== 'Off' || QA.S.server.analyzer.rate !== rate0) throw new Error('the rate or the capture changed');
+      return 'greyed out · refused: ' + QA.S.ui.toast.text.slice(0, 50);
+    });
     await step('384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back', async () => {
+      if (!QA.S.server.capture384Available) return 'greyed out in this build: not run';
       await nav('analyzer');
       const rate0 = QA.settings().analyzer.rate;
       if ($('[data-set="analyzer.rate"][data-v="384000"]')) throw new Error('384 kHz is offered before it is turned on');

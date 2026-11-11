@@ -90,7 +90,8 @@
     },
     seg(g, k, lbl, opts, topic, h, hc, cols) {
       const v = S[g][k], st = markFor(g, k);
-      const btns = opts.map((o) => { const on = String(optV(o)) === String(v); return `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${esc((o && o.tip) || optL(o))}">${esc(optL(o))}</button>`; }).join('');
+      // an option with `off` (the reason) is shown greyed out: there, but not to be had
+      const btns = opts.map((o) => { const on = String(optV(o)) === String(v); return o && o.off ? `<button type="button" class="off" disabled aria-disabled="true" data-off="${esc(String(optV(o)))}" title="${esc(o.off)}">${esc(optL(o))}</button>` : `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${esc((o && o.tip) || optL(o))}">${esc(optL(o))}</button>`; }).join('');
       return `<div class="row">${label(lbl, topic, st)}<div class="segs ${st || ''}" role="group" aria-label="${esc(lbl)}"${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${hint(h, hc)}</div>`;
     },
     txt(lbl, text, color, topic, h) {
@@ -613,8 +614,9 @@
             R.txt('Temperature', st.telemetry ? st.telemetry.temperatureC.toFixed(1) + ' °C' + (st.demo ? ' (simulated)' : '') : '—', st.telemetry && st.telemetry.temperatureC >= 45 ? 'var(--warn)' : 'var(--text-2)', 'telemetry')] : []),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${st.connected ? R.button('Disconnect', 'disconnect') : R.button('Connect', 'connect') + R.button('Use demo mode', 'connect-demo')}</div></div>`],
           [st.connected ? (st.demo ? 'Demo' : 'Live') : 'Offline', st.connected ? (st.demo ? 'var(--warn-weak)' : 'var(--ok-weak)') : 'var(--danger-weak)', st.connected ? (st.demo ? 'var(--warn)' : 'var(--ok)') : 'var(--danger)']),
-        panel('Sample rate', 'rate', [R.seg('analyzer', 'rate', 'Rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' }].concat(A.capture384 === 'On' ? [{ v: 384000, label: '384 kHz' }] : []), 'rate', rateHint, A.rate === 384000 ? 'warn' : ''),
-          R.seg('analyzer', 'capture384', '384 kHz capture', ['Off', 'On'], 'capture384', A.capture384 === 'On' ? 'Experimental, and not yet checked on a real QA403: capture only, to 192 kHz; nothing plays at this rate.' : 'Off. On adds a 384 kHz rate that only captures (to 192 kHz); experimental.', A.capture384 === 'On' ? 'warn' : ''),
+        panel('Sample rate', 'rate', [R.seg('analyzer', 'rate', 'Rate', [{ v: 48000, label: '48 kHz' }, { v: 96000, label: '96 kHz' }, { v: 192000, label: '192 kHz' }].concat(!QA.S.server.capture384Available ? [{ v: 384000, label: '384 kHz', off: 'Greyed out: not confirmed for this QA403' }] : A.capture384 === 'On' ? [{ v: 384000, label: '384 kHz' }] : []), 'rate', rateHint, A.rate === 384000 ? 'warn' : ''),
+          !QA.S.server.capture384Available ? R.txt('384 kHz capture', 'Greyed out for now', 'var(--text-3)', 'capture384', 'Not confirmed for this QA403: QuantAsylum’s own application shows that rate greyed out for it, and the question is with them.')
+            : R.seg('analyzer', 'capture384', '384 kHz capture', ['Off', 'On'], 'capture384', A.capture384 === 'On' ? 'Experimental, and not yet checked on a real QA403: capture only, to 192 kHz; nothing plays at this rate.' : 'Off. On adds a 384 kHz rate that only captures (to 192 kHz); experimental.', A.capture384 === 'On' ? 'warn' : ''),
           R.sel('analyzer', 'relock', 'Wait after a rate change', [{ v: 0, label: 'Don’t wait' }, { v: 20, label: '20 s' }, { v: 45, label: '45 s' }, { v: 60, label: '60 s' }], 'relock',
             A.relock >= 45 ? 'Measurements wait until the analyzer’s clock has re-locked: THD+N reads up to 15 dB high before then.' : A.relock > 0 ? 'Shorter than the 36 s it took here once: THD+N may still read high.' : 'Measures at once: THD+N can read up to 15 dB high for the first ~40 s.', A.relock >= 45 ? '' : 'warn')]
           .concat(st.connected && st.clockSettling > 0 ? [R.txt('Clock', 'Settling after the rate change: ' + Math.ceil(st.clockSettling) + ' s to go', 'var(--warn)', 'relock')] : [])),

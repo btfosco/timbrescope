@@ -456,7 +456,10 @@ class LiveBench:
 
 class Controller:
     def __init__(self, store: Store, demo: bool = False, fake_realtime: bool = True, project: Optional[str] = None,
-                 fake_factory=None):
+                 fake_factory=None, capture_384: Optional[bool] = None):
+        # capture_384: whether 384 kHz capture may be turned on at all (None: ST.CAPTURE_384_AVAILABLE; the tests of the
+        # capture itself pass True, with the simulated analyzer)
+        self.capture_384 = ST.CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
         self.rev = 0
@@ -491,7 +494,7 @@ class Controller:
             except (KeyError, SessionUnreadable) as e:
                 self._log("project", f"Couldn't open {project}: {e}")
         if self.session is not None:
-            self.settings = self._merge_defaults(self.session.data.get("settings") or {})
+            self.settings = self._no_384(self._merge_defaults(self.session.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = bool(demo)
         self.qa: Optional[QA403] = None
         self.current: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
@@ -510,6 +513,16 @@ class Controller:
         self.error: Optional[str] = None
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
+
+    def _no_384(self, s: dict) -> dict:
+        """Settings as they may stand while 384 kHz capture is greyed out: off, and no rate above 192 kHz, whatever a
+        project, a setup or a template saved earlier says."""
+        if not self.capture_384:
+            a = s["analyzer"]
+            a["capture384"] = "Off"
+            if int(a.get("rate") or 0) == P.CAPTURE_RATE:
+                a["rate"] = 192000
+        return s
 
     @staticmethod
     def _merge_defaults(saved: dict) -> dict:
@@ -568,10 +581,10 @@ class Controller:
                         kw, self._demo_stage = demo_fake_kwargs(a.get("demoDevice", "Loopback"))
                         fake = FakeAnalyzer(realtime=self.fake_realtime, **kw)
                     qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=0.0,
-                               keepalive_s=P.KEEPALIVE_S, capture_384=a.get("capture384") == "On")
+                               keepalive_s=P.KEEPALIVE_S, capture_384=self.capture_384 and a.get("capture384") == "On")
                 else:
                     qa = QA403(sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=float(a["relock"]),
-                               keepalive_s=P.KEEPALIVE_S, capture_384=a.get("capture384") == "On")
+                               keepalive_s=P.KEEPALIVE_S, capture_384=self.capture_384 and a.get("capture384") == "On")
                 qa.output_pin = None if a.get("outRange", "Auto") == "Auto" else int(a["outRange"])
                 qa.on_lost = self._keepalive_lost(qa)
                 qa.connect()
@@ -691,6 +704,11 @@ class Controller:
     def patch_settings(self, patch: dict) -> dict:
         with self.lock:
             rate = self.qa.sample_rate if self.qa is not None else None
+            asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
+            if not self.capture_384 and (asked.get("capture384") == "On" or str(asked.get("rate")) == str(P.CAPTURE_RATE)):
+                raise ApiError(409, "not_available", "384 kHz capture is greyed out for now: it isn't confirmed for this QA403 "
+                                                     "(QuantAsylum's own application shows that rate greyed out for the unit). "
+                                                     "The highest rate is 192 kHz.", group="analyzer", key="capture384")
             try:
                 new = ST.validate_patch(self.settings, patch, rate=None)
             except ST.SettingsError as e:
@@ -2172,7 +2190,7 @@ class Controller:
         self.session = sess
         if sess is not None and not keep_settings:
             demo = self.settings["analyzer"]["demo"]
-            self.settings = self._merge_defaults(sess.data.get("settings") or {})
+            self.settings = self._no_384(self._merge_defaults(sess.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = demo
         self.current = {m: None for m in ST.MEASUREMENTS}
         for r in sess.runs if sess else []:
@@ -2213,6 +2231,9 @@ class Controller:
                         continue
                     if k not in ST.SCHEMA[g]:
                         ignored.append(f"{g}.{k}")
+                        continue
+                    if not self.capture_384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
+                        ignored.append(f"{g}.{k}: 384 kHz capture is greyed out for now")
                         continue
                     try:
                         new = ST.validate_patch(new, {g: {k: v}})
@@ -2503,7 +2524,7 @@ class Controller:
                     "view": self._view(), "job": self.job.public() if self.job else None,
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
-                    "templates": self.templates(), "presets": self.presets(),
+                    "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]

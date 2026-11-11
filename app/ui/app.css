@@ -113,6 +113,7 @@ select.run { border-color: var(--warn); color: var(--warn); } select.applied { b
 .segs.run { border-color: var(--warn); } .segs.applied { border-color: var(--accent); }
 .segs button { height: 24px; padding: 0 2px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: transparent; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .segs button.on { background: var(--accent); color: #FFF; }
+.segs button.off, .segs button.off:hover { color: var(--text-3); opacity: 0.55; text-decoration: line-through; cursor: not-allowed; background: transparent; }
 .segs.run button.on { background: var(--warn); color: var(--bg); }
 .text { font-size: 12.5px; overflow-wrap: anywhere; }
 .hint { font-size: 11.5px; line-height: 1.45; color: var(--text-3); }

@@ -5,6 +5,7 @@ import pytest
 from app import settings as ST
 from app.controller import ApiError, Controller
 from app.store import Store
+from qa403 import protocol as P
 from qa403 import sweep as SW
 
 QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 16384, "level": -6.0, "range": 6},
@@ -1059,7 +1060,44 @@ def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
         c.shutdown()
 
 
-def test_384_khz_capture_listens_and_refuses_to_play(ctl):
+def test_384_khz_capture_is_greyed_out_until_it_is_confirmed_for_the_analyzer(ctl, tmp_path):
+    assert ST.CAPTURE_384_AVAILABLE is False and ctl.state()["capture384Available"] is False
+    for patch in ({"analyzer": {"capture384": "On"}}, {"analyzer": {"rate": 384000}}, {"analyzer": {"capture384": "On", "rate": 384000}}):
+        with pytest.raises(ApiError) as e:
+            ctl.patch_settings(patch)
+        assert e.value.code == "not_available" and e.value.status == 409 and "greyed out" in str(e.value)
+    a = ctl.get_settings()["analyzer"]
+    assert a["capture384"] == "Off" and a["rate"] == 48000 and not ctl.qa.capture_only
+    # a project saved with it on (by a build that offered it) comes up with it off, at 192 kHz
+    ok = Controller(Store(tmp_path / "was"), demo=True, fake_realtime=False, capture_384=True)
+    ok.new_project("Had 384")
+    ok.patch_settings({"analyzer": {"capture384": "On"}})
+    ok.patch_settings({"analyzer": {"rate": 384000}})
+    path = ok.session.path
+    ok.shutdown()
+    now = Controller(Store(tmp_path / "was"), demo=True, fake_realtime=False, project=str(path))
+    try:
+        a = now.get_settings()["analyzer"]
+        assert a["capture384"] == "Off" and a["rate"] == 192000
+        now.connect()
+        assert now.qa.sample_rate == 192000 and not now.qa.capture_only
+        assert now.qa.transport.registers.get(P.REG_SAMPLE_RATE) != 3            # the register that selects 384 kHz: never written
+    finally:
+        now.shutdown()
+
+
+@pytest.fixture
+def ctl384(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False, capture_384=True)     # as it will be once confirmed
+    c.new_project("Test 384")
+    c.patch_settings(QUICK)
+    c.connect()
+    yield c
+    c.shutdown()
+
+
+def test_384_khz_capture_listens_and_refuses_to_play(ctl384):
+    ctl = ctl384
     with pytest.raises(ApiError):
         ctl.patch_settings({"analyzer": {"rate": 384000}})                       # off until it is turned on
     ctl.patch_settings({"analyzer": {"capture384": "On"}})

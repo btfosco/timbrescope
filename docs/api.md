@@ -161,7 +161,11 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   - `linkError`: set if the once-a-second link check (the scratch register written and read back, which also keeps
     the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
     within a second or two, even when nothing is measuring.
-- 384 kHz capture (experimental; built and tested against the simulated analyzer only, not yet run on a QA403):
+- 384 kHz capture is greyed out for now: it isn't confirmed for the owner's QA403 (QuantAsylum's own application
+  shows that rate greyed out for the unit). `analyzer.capture384` `"On"` and `analyzer.rate` `384000` are refused with
+  409 `not_available`, the state says `capture384Available: false`, and a project saved with either comes up with
+  the capture off and at 192 kHz. What follows is how it works once `CAPTURE_384_AVAILABLE` (`app/settings.py`) is
+  true; it is built and tested against the simulated analyzer only.
   `analyzer.capture384` `"On"` allows `analyzer.rate` `384000`, which captures to 192 kHz and only captures. The driver
   writes register 9 = 3, sends the outputs nothing but zeros, keeps more output chunks in flight (a chunk lasts 5 ms
   there) and refuses anything that would play (`CaptureOnly`); the app refuses a measurement that plays a signal with

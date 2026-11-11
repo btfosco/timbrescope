@@ -47,8 +47,10 @@ To do, and not done:
 - Impedance through the jig has been checked on the simulated analyzer only: its bench checks are still to come.
 - A project's raised ceiling (levels above 0 dBV at the device, and with them the analyzer's +18 dBV output range)
   has run on the simulated analyzer only: nothing above 0 dBV has been played on a real QA403 by this app yet.
-- 384 kHz capture is built (Analyzer page, off by default, capture only) and tested on the simulated analyzer only;
-  it has not been run on a QA403.
+- 384 kHz capture is built (capture only) and tested on the simulated analyzer, but greyed out in the app: QuantAsylum's
+  own application shows that rate greyed out for this QA403, and whether the unit supports it is a question still
+  with them. Until then the app refuses it and never writes the register that selects it
+  (`CAPTURE_384_AVAILABLE` in `app/settings.py` brings the switch back).
 - The additions of 10–11 Nov 2026 (everything in the list above beyond the measurements named in the capture) have
   been tested on the simulated analyzer and in the window's self-test; a pass on the bench with a loopback is due.
 - Left out on purpose: simulated devices beyond the demo ones, pushed updates to the window, manual axis ranges,
