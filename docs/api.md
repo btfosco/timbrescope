@@ -295,7 +295,7 @@ hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone and harmonics don't count) |
 | `rmsWide`, `peakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), peak (volts), crest factor (dB; 3.01 for a sine) |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
-| `harmonics` | `[{n, hz, dbc, dbv}]`, H2 up to H10 below the Nyquist limit, whatever the band; `dbc: null` for a harmonic less than 3 dB above the noise around it |
+| `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic less than 3 dB above the noise around it (`floorDbc` is that noise); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
 | `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 13 dB in a single spectrum so that noise alone shows none, neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
 
 How these are worked out:

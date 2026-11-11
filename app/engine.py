@@ -680,6 +680,19 @@ def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> f
     return float(sp.f[i])
 
 
+HARMONICS_LISTED = 20              # the harmonics table goes this far (as far as 0.45 x the rate allows)
+
+
+def harmonic_phase(x: np.ndarray, f0: float, h: int, fs: int) -> Optional[float]:
+    """Harmonic h's phase against the fundamental's, in degrees, as sines: with the fundamental sin(wt), the harmonic
+    is sin(h wt + phase). 0: both cross zero going up together."""
+    a, b = dft_at(x, f0, fs), dft_at(x, h * f0, fs)
+    if abs(a) == 0 or abs(b) == 0:
+        return None
+    d = math.degrees(np.angle(b)) - h * math.degrees(np.angle(a)) - (h - 1) * 90.0
+    return num((d + 180.0) % 360.0 - 180.0, 2)
+
+
 def harmonic_groups(pairs, lo: int = 2, hi: int = 5) -> dict:
     """Harmonics summed by kind, in dB against the fundamental, from (order, dBc) pairs: the even ones (asymmetry, as a
     single-ended stage makes), the odd ones (symmetric bending: push-pull, cores, clipping), and orders lo..hi. None
@@ -720,11 +733,14 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         if f0 is None:
             f0 = _fundamental(g, meta, sp, lo, hi)
         r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh, harm_hi)
-        rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", 10)
+        rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED)
         fund = r.fundamental_dbv
         floors = dict(rh.harmonic_floors_dbc)
+        x0 = blocks.mean(axis=0) if sync else blocks[0]
         harm = [{"n": h, "hz": num(h * f0, 3), "dbc": num(v, 2), "dbv": num(rh.fundamental_dbv + v, 2),
-                 "floorDbc": num(floors.get(h), 1)} for h, v in rh.harmonics_dbc]
+                 "floorDbc": num(floors.get(h), 1),
+                 "phase": harmonic_phase(x0, f0, h, fs) if v is not None and math.isfinite(v) else None}
+                for h, v in rh.harmonics_dbc]
         hg = harmonic_groups(rh.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)))
         ph = None
         if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):

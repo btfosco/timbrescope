@@ -167,7 +167,7 @@
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (page === 'fr') loadRefs();
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
-    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : page === 'thd' || page === 'noise' ? QA.pages.spurs(page) : '';
+    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : page === 'thd' || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) {
       QA.setHTML($('steps'), stepsHtml);
       const pk = QA.S.ui.stepPick, pv = pk && QA.S.stepPrev[pk.run + ':' + pk.i];
@@ -490,6 +490,11 @@
   plot.addEventListener('dblclick', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
+  QA.on('sort', (t) => {
+    const s = QA.S.ui.sort || (QA.S.ui.sort = {}), cur = s[t.dataset.table];
+    s[t.dataset.table] = { key: t.dataset.key, dir: cur && cur.key === t.dataset.key ? -cur.dir : (/^(dbc|thd|lvl|above)/.test(t.dataset.key) ? -1 : 1) };
+    QA.render();
+  });
   QA.on('peak-reset', () => QA.api('POST', '/api/v1/live/peak/reset', {}).catch(QA.fail));
   QA.on('record', (t) => { const det = t.closest('details'); if (det) det.open = false; call(() => QA.post('/api/v1/live/record', { seconds: +t.dataset.s })); });
   QA.on('record-stop', () => call(() => QA.post('/api/v1/live/record/stop', {})));

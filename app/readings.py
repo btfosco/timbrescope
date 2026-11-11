@@ -294,9 +294,10 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                 w.writerow([round(fq, 3), sp["Lmx"][i] / 10, sp["Lmn"][i] / 10, sp["Rmx"][i] / 10, sp["Rmn"][i] / 10])
             if m == "thd":
                 w.writerow([])
-                w.writerow(["harmonic", "Hz", "L dBc", "R dBc"])
+                w.writerow(["harmonic", "Hz", "L dBc", "L dBV", "L phase deg", "R dBc", "R dBV", "R phase deg"])
                 for hl, hr in zip(r["channels"]["L"]["harmonics"], r["channels"]["R"]["harmonics"]):
-                    w.writerow([f"H{hl['n']}", hl["hz"], hl["dbc"], hr["dbc"]])
+                    w.writerow([f"H{hl['n']}", hl["hz"], hl["dbc"], hl["dbv"] if hl["dbc"] is not None else None, hl.get("phase"),
+                                hr["dbc"], hr["dbv"] if hr["dbc"] is not None else None, hr.get("phase")])
 
 
 def _describe_analyzer(a: dict) -> str:

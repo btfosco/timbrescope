@@ -1478,6 +1478,13 @@
     "The group is the sum from one order to another, H2 to H5 unless you change it under Analysis: the low orders the ear forgives, or with H6 and up, the high ones it doesn’t. ‘under’: nothing of that kind stands above the noise.",
     "The stepped sweeps have the same as a view, Even and odd, against frequency or level."
    ]
+  },
+  "harm_table": {
+   "title": "The harmonics table",
+   "paras": [
+    "Every harmonic the analyzer captures, up to H20: its frequency, its level against the tone (dBc and %) and in dBV, and its phase, for both channels. Click a column’s heading to sort by it; click again to turn the order round. A dash: under the noise there.",
+    "The phase is the harmonic’s against the fundamental’s, taken where the fundamental crosses zero going up (0° means the harmonic crosses zero going up at the same moment). It tells apart distortions that read the same on the spectrum: second harmonic at −90° flattens one half of the wave and sharpens the other, as a single-ended stage does; third harmonic near 0° flattens both peaks (compression, soft clipping), near 180° sharpens them (crossover-like). Two stages whose second harmonics are in opposite phase cancel, which is how some single-ended amplifiers reach low distortion."
+   ]
   }
  },
  "guides": {

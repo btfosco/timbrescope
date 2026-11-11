@@ -326,6 +326,41 @@
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${head.map(cell).join('')}</div>${body}</div>` + preview;
   }
 
+  // -- sortable tables: click a heading to sort by it, again to turn the order round ---------------------------------------------
+  // heads: [[key, label, style?]]; the state is kept per table in QA.S.ui.sort[table] = {key, dir}
+  QA.sortOf = (table, defKey, defDir) => (QA.S.ui.sort && QA.S.ui.sort[table]) || { key: defKey, dir: defDir || 1 };
+  QA.sortRows = (rows, table, value, defKey, defDir) => {
+    const st = QA.sortOf(table, defKey, defDir);
+    const v = (r) => { const x = value(r, st.key); return x === null || x === undefined || (typeof x === 'number' && !isFinite(x)) ? null : x; };
+    return rows.slice().sort((a, b) => { const x = v(a), y = v(b); if (x === null && y === null) return 0; if (x === null) return 1; if (y === null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * st.dir; });
+  };
+  QA.sortHead = (table, heads, defKey, defDir) => {
+    const st = QA.sortOf(table, defKey, defDir);
+    return heads.map((h) => (h[0] ? `<button type="button" class="sort-head${st.key === h[0] ? ' on' : ''}" data-act="sort" data-table="${table}" data-key="${h[0]}" style="${h[2] || ''}" title="Sort by this column">${esc(h[1])}${st.key === h[0] ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button>` : `<span style="${h[2] || ''}">${esc(h[1])}</span>`)).join('');
+  };
+
+  // -- the harmonics table: every harmonic to H20, both channels, with phase ---------------------------------------------------------
+  function harmonics(page) {
+    const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
+    const r = live || QA.S.results[page];
+    const res = r && r.results;
+    if (page !== 'thd' || !res || !res.channels || !res.channels.L || !res.channels.L.harmonics) return '';
+    const L = res.channels.L.harmonics, Rr = res.channels.R.harmonics;
+    const rows = L.map((h, i) => ({ n: h.n, hz: h.hz, L: h, R: Rr[i] || {} }));
+    if (!rows.length) return '';
+    const val = (x, k) => (k === 'n' ? x.n : k === 'dbcL' ? x.L.dbc : k === 'dbcR' ? x.R.dbc : k === 'phL' ? x.L.phase : k === 'phR' ? x.R.phase : x.n);
+    const sorted = QA.sortRows(rows, 'harm', val, 'n', 1);
+    const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r)';
+    const grid = 'grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr)';
+    const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc));
+    const dbv = (h) => (h.dbc === null || h.dbc === undefined ? (h.floorDbc !== null && h.floorDbc !== undefined ? 'floor ' + m(h.floorDbc, 0) : '—') : m(h.dbv, 1) + ' dBV');
+    const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R))}</span><span style="${cr}">${esc(ph(x.R))}</span></div>`).join('');
+    const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
+    return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${rows[rows.length - 1].n} · ${seen} above the noise · level against the tone, and phase against it</span></div>`
+      + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order'], ['', 'Frequency'], ['dbcL', 'L level', cl], ['', 'L dBV', cl], ['phL', 'L phase', cl], ['dbcR', 'R level', cr], ['', 'R dBV', cr], ['phR', 'R phase', cr]], 'n', 1)}</div>${body}</div>`;
+  }
+
   // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------
   function spurs(page) {
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
@@ -483,5 +518,5 @@
       + `</section>`;
   }
 
-  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, film, extra, foot, sheet, runLine, welcome };
+  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, film, extra, foot, sheet, runLine, welcome };
 })();

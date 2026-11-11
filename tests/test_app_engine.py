@@ -453,3 +453,19 @@ def test_even_odd_and_group_harmonics():
     st = r["steps"][len(r["steps"]) // 2]["L"]
     assert st["even"] == pytest.approx(st["thd"], abs=0.3) and len(st["hNorm"]) == 4
     assert st["hNorm"][0] == pytest.approx(st["h"][0], abs=0.2)             # a flat device: nothing to correct
+
+
+def test_the_harmonics_list_goes_to_h20_with_phase_against_the_fundamental():
+    # y = x + a2 x^2 + a3 x^3 on a sine: H2 is -(a2 A^2 / 2) cos 2wt = sin(2wt - 90), H3 is -(a3 A^3 / 4) sin 3wt = sin(3wt + 180)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.01, 0.01))
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(thd={"fft": 32768, "level": -6.0, "range": 6, "xtalk": "Off"})
+    _, r = run(q, "thd", s)
+    hs = {h["n"]: h for h in r["channels"]["L"]["harmonics"]}
+    assert max(hs) == 20 and hs[2]["phase"] == pytest.approx(-90.0, abs=1.0)
+    assert abs(abs(hs[3]["phase"]) - 180.0) < 1.0
+    assert hs[15]["dbc"] is None and hs[15]["phase"] is None and hs[15]["floorDbc"] is not None
+    assert E.harmonic_phase(np.sin(2 * np.pi * 1000 * np.arange(4800) / 48000) + 0.1 * np.sin(2 * np.pi * 3000 * np.arange(4800) / 48000 + 0.5),
+                            1000.0, 3, 48000) == pytest.approx(np.degrees(0.5), abs=0.05)
