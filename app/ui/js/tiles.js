@@ -79,6 +79,8 @@
         tile('THD', 'thd', lr3((c) => QA.fmtRatio(C[c].thd, S.thdUnit)), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + wtText(res.weighting) : ''),
         tile('THD+N', 'thdn', lr3((c) => QA.fmtRatio(C[c].thdn, S.thdUnit), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
+        tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 1 : 0) + ' nV/√Hz' : '')), res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : ''),
+        tile('Wideband level', 'wideband', lr((c) => m(C[c].rmsWide, 2), 'dBV', (c) => 'peak ' + QA.vParts(C[c].peakV).join(' ') + ' · crest ' + m(C[c].crest, 2) + ' dB'), res ? 'Everything, no band or weighting: RMS, peak, crest factor' : ''),
         tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => m(C[c].enob, 2) + ' bits'), res ? 'The tone against everything else · the bits that equals' : ''),
       ];
       if (res && tone && (res.drive || res.loadOhms)) {

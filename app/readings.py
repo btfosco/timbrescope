@@ -54,6 +54,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")
         both("THD", "thd", 1, "dB"); both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
         both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 3, "°")
+        both("THD+N as a level", "thdnLevel", 2, "dBV"); both("THD as a level", "thdLevel", 2, "dBV"); both("Noise alone", "noiseLevel", 2, "dBV")
+        rows.append(["Noise density at 1 kHz, tone on"] + [_fmt((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000"), 2, "nV/√Hz") for c in "LR"])
+        both("Wideband RMS", "rmsWide", 3, "dBV"); both("Peak", "peakV", 5, "V"); both("Crest factor", "crest", 2, "dB")
         if r.get("match"):
             rows.append(["Channel match, R−L", _fmt(r["match"]["db"], 4, "dB"), _fmt(r["match"]["deg"], 3, "°")])
         if r.get("crosstalk"):

@@ -680,6 +680,17 @@ def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> f
     return float(sp.f[i])
 
 
+def _wideband(x: np.ndarray) -> dict:
+    """The whole signal as a meter sees it, no band and no weighting, DC removed: RMS (dBV), peak (volts), and the
+    crest factor, peak over RMS in dB (3.01 for a sine, more with spikes or noise on top)."""
+    x = np.asarray(x, dtype=float)
+    x = x - x.mean()
+    rms = float(np.sqrt(np.mean(x ** 2)))
+    peak = float(np.max(np.abs(x))) if len(x) else 0.0
+    return {"rmsWide": num(M.dbv(rms), 3) if rms > 0 else None, "peakV": num(peak, 6),
+            "crest": num(20 * math.log10(peak / rms), 3) if rms > 0 and peak > 0 else None}
+
+
 def analyse_thd(raw: Raw, s: dict) -> dict:
     g = s["thd"]
     fs, meta = raw.fs, raw.meta
@@ -715,6 +726,13 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-r.thdn_db, 3), "enob": num((-r.thdn_db - 1.76) / 6.02, 3),
+                    # the residuals as levels (dBV): distortion plus noise, distortion alone, noise alone; the noise's
+                    # density with the tone on (medians, so the tone and its harmonics don't count)
+                    "thdnLevel": num(fund + r.thdn_db, 3) if math.isfinite(r.thdn_db) else None,
+                    "thdLevel": num(fund + r.thd_db, 3) if math.isfinite(r.thd_db) else None,
+                    "noiseLevel": num(fund - r.snr_db, 3) if math.isfinite(r.snr_db) else None,
+                    "density": noise_density(sp, float(g.get("extGain") or 0.0)),
+                    **_wideband(blocks[0]),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
     xl, xr = dft_at(raw.arrays["L"][0].astype(float), f0, fs), dft_at(raw.arrays["R"][0].astype(float), f0, fs)

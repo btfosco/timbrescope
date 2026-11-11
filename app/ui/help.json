@@ -1455,6 +1455,20 @@
     "SINAD (signal to noise and distortion) is the tone against everything else in the band: THD+N the other way up, so −100 dB THD+N is 100 dB SINAD. It uses the band and weighting chosen under THD+N.",
     "ENOB, the effective number of bits, says the same thing as a converter’s resolution: (SINAD − 1.76) ÷ 6.02. An ideal 16-bit converter at full scale has 98 dB SINAD, 16 bits. It is a figure for DACs and ADCs measured near full scale; for an amplifier it is only another way to write THD+N."
    ]
+  },
+  "residual_levels": {
+   "title": "Residual levels",
+   "paras": [
+    "THD+N, THD and the noise as levels in dBV rather than ratios to the tone: the tone’s level plus each ratio. Against level, a ratio falls as the tone rises while the noise stays put; as levels, the noise is a flat line and the distortion is what climbs, so the point where distortion overtakes noise is easy to see.",
+    "The noise alone is THD+N less the harmonics. Its density at 1 kHz is read with the tone playing, from the median of the bins around 1 kHz, so the tone and its harmonics don’t count: a device whose noise rises with signal (some valves, some class-D stages) shows it here against Noise & hum’s reading with no signal."
+   ]
+  },
+  "wideband": {
+   "title": "Wideband level, peak and crest factor",
+   "paras": [
+    "The whole signal at the input as a simple meter would read it: no band limits, no weighting, only DC removed. RMS in dBV, the largest instantaneous voltage, and the crest factor, peak over RMS in dB.",
+    "A clean sine has a crest factor of 3.01 dB. Less means the top is flattened (clipping); more means something sharp rides on it (an oscillation burst, switching spikes) or that noise or hum is a good part of the signal. Level, by contrast, is the RMS inside the band."
+   ]
   }
  },
  "guides": {

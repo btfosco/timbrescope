@@ -419,3 +419,17 @@ def test_sinad_and_enob_follow_thdn(qa):
     ch = r["channels"]["L"]
     assert ch["sinad"] == pytest.approx(-ch["thdn"], abs=1e-3)
     assert ch["enob"] == pytest.approx((ch["sinad"] - 1.76) / 6.02, abs=2e-3) and 15 < ch["enob"] < 20
+
+
+def test_residual_levels_and_the_wideband_meter(qa):
+    s = cfg(thd={"fft": 32768, "level": -6.0, "range": 6, "xtalk": "Off"})
+    _, r = run(qa, "thd", s)
+    ch = r["channels"]["L"]
+    assert ch["thdnLevel"] == pytest.approx(ch["fundamental"] + ch["thdn"], abs=0.01)
+    assert ch["noiseLevel"] == pytest.approx(ch["fundamental"] - ch["snr"], abs=0.01)
+    assert ch["rmsWide"] == pytest.approx(-6.0, abs=0.02) and ch["crest"] == pytest.approx(3.01, abs=0.05)
+    assert ch["peakV"] == pytest.approx(10 ** (-6 / 20) * np.sqrt(2), rel=0.01)
+    # the density with the tone on agrees with the simulator's floor: FLOOR_DBV over 19.98 kHz on the +6 dBV range
+    from qa403.fake import FLOOR_DBV
+    want = 10 ** (FLOOR_DBV[6] / 20) / np.sqrt(19980.0) * 1e9
+    assert ch["density"]["at"]["1000"] == pytest.approx(want, rel=0.12)
