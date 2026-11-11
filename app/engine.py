@@ -520,7 +520,7 @@ def _auto_measure_range(ctx: Ctx, f: float, dbv: float, chans: str, exact: bool)
 
 
 def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optional[float] = None, fs: int = 48000) -> List[dict]:
-    """After a run: does the result look like what the Session says is connected?"""
+    """After a run: does the result look like what the Project page says is connected?"""
     if gain_db is None or not math.isfinite(gain_db):
         return []
     dut = settings["session"]["dut"]
@@ -954,14 +954,22 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     tone = meta["tone"]
     sync = g["avgType"] == "Synchronous" and tone and raw.arrays["L"].shape[0] > 1
     sps, chans = {}, {}
-    f0 = None
+    f0, strongest = None, 0.0
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
         sp = (M.average_spectra(list(blocks), fs, win, "sync" if sync else "power", None if sync else exp_weights(g, len(blocks)))
               if len(blocks) > 1 else M.spectrum(blocks[0], fs, win))
         sps[c] = sp
-        if f0 is None:
-            f0 = _fundamental(g, meta, sp, lo, hi)
+    # The fundamental: the generator's tone, a typed frequency, or the strongest peak, and that across both inputs (it
+    # was the left input's alone: with a signal on the right only, the right was read against the left's noise).
+    for c in "LR":
+        band_ = (sps[c].f >= lo) & (sps[c].f <= hi)
+        peak_c = float(sps[c].amp[band_].max()) if band_.any() else 0.0
+        by_peak = g["fund"] == "Strongest peak" or (g["fund"] == "Generator" and not meta.get("f"))
+        if f0 is None or (by_peak and peak_c > strongest):
+            f0, strongest = _fundamental(g, meta, sps[c], lo, hi), peak_c
+    for c in "LR":
+        sp = sps[c]
         r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh, harm_hi)
         rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED)
         fund = r.fundamental_dbv

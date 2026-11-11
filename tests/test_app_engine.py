@@ -811,3 +811,22 @@ def test_thd_above_thdn_is_explained_and_the_snr_stays_true_at_a_high_rate():
     steps = E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s3)), s3)["steps"]
     for st in steps:
         assert st["L"]["noise"] is not None and st["L"]["noise"] == pytest.approx(-st["L"]["snr"], abs=0.01) and st["L"]["noise"] < -60
+
+
+def test_listening_takes_the_fundamental_from_whichever_input_has_the_signal():
+    # a device that makes its own signal, on the right input only: the fundamental was looked for on the left alone,
+    # and the right channel was read against a peak of the left's noise
+    fs, n = 48000, 16384
+    f = round(3000 * n / fs) * fs / n
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(11)
+    left = 1e-6 * rng.standard_normal(n)
+    right = np.sqrt(2) * 0.5 * np.sin(2 * np.pi * f * t) + np.sqrt(2) * 0.0005 * np.sin(2 * np.pi * 2 * f * t) + 1e-6 * rng.standard_normal(n)
+    s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": n, "fund": "Strongest peak", "xtalk": "Off"}})
+    raw = E.Raw("thd", fs, {"L": left[None, :].astype(np.float32), "R": right[None, :].astype(np.float32)},
+                {"tone": False, "f": None, "dbv": None, "channels": "LR", "input_range": 6, "output_range": None, "fft": n, "avg": 1, "overloaded": False,
+                 "block_starts": [0], "phase0": 0.0, "out_wiring": None, "in_wiring": "balanced", "drive": None, "load_ohms": 0.0})
+    r = E.analyse_thd(raw, s)
+    assert r["fundamentalHz"] == pytest.approx(f, abs=1.0)
+    R = r["channels"]["R"]
+    assert R["level"] == pytest.approx(-6.02, abs=0.05) and R["thd"] == pytest.approx(-60.0, abs=0.5)
