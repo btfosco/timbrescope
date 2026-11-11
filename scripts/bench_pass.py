@@ -31,13 +31,13 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--wiring", default="Balanced", choices=("Balanced", "Unbalanced"))
     ap.add_argument("--raised", action="store_true", help="also take the ceiling above 0 dBV, a step at a time (loopback only)")
-    ap.add_argument("--only", default="", help="sections to run, comma-separated: new,modes,rates,data,found,raised (default: all but raised)")
+    ap.add_argument("--only", default="", help="sections to run, comma-separated: new,modes,rates,data,recipes,found,raised (default: all but raised)")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "found"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -308,6 +308,47 @@ def main() -> int:
         expect(ids[-1] in json.dumps(tr) and any(r["id"] == ids[-1] for r in c.runs()), "a run to the trash and back")
         log = c.log(everything=True)
         say(f"    project log: {len(log)} entries, last: {log[-1].get('text', '')[:90]}")
+
+    # ------------------------------------------------------------------------------------------------ recipes
+    if "recipes" in want:
+        say("\n== Recipes ==")
+        c.set(analyzer={"rate": 48000})
+        c.confirm_hookup(by=a.by)
+        t0 = time.monotonic()
+        j = finish(c.run_recipe("analyzer"), "Check the analyzer")
+        if j:
+            say(f"\nCheck the analyzer (the built-in recipe for cables only) · {j['recipe']['run']} · {time.monotonic() - t0:.1f} s")
+            for r in j["results"]:
+                v = r.get("verdict")
+                say(f"    {r['step'] + 1}. {r['name']:<34} {r['summary'][:70]:<72} {'pass' if v and v['pass'] else 'FAIL' if v else 'not graded'}"
+                    + (f" (limit {v['limit']:g}: {', '.join(f'{k} {x:.2f}' for k, x in v['values'].items())})" if v else ""))
+            expect(len(j["results"]) == 4 and all(r.get("verdict") and r["verdict"]["pass"] for r in j["results"]), "this QA403 passes its own recipe, 4 steps of 4")
+            kept = c.recipe_runs()[-1]
+            expect(kept["passed"] == 4 and kept["failed"] == 0 and kept["state"] == "done", f"the run is kept in the project: {kept['id']}, {kept['passed']} passed")
+        mine = c.save_recipe({"name": "Bench pass, asking", "steps": [
+            {"meas": "thd", "name": "At -10 dBV", "settings": {"thd": {"drive": "Generator", "level": -10.0, "fft": 32768, "range": "Auto", "xtalk": "Off"}},
+             "limit": -95, "ask": "Nothing to change on a loopback.", "note": "Room temperature"},
+            {"meas": "thd", "name": "At 100 Hz", "settings": {"thd": {"freq": 100.0}}, "limit": -95},
+            {"meas": "tvl", "name": "Level sweep, not graded", "settings": {"tvl": {"drive": "Generator", "from": -30.0, "to": 0.0, "step": 6.0, "fft": 16384, "stopAt": "Off"}}, "limit": False},
+            {"meas": "noise", "name": "Asked the impossible", "limit": -160, "onFail": "stop"},
+            {"meas": "fr", "name": "Never reached"}]})
+        job = c.run_recipe(mine["id"])
+        job = c.wait(job["id"], 120)
+        ok = job["state"] == "waiting" and job["prompt"].get("note") == "Room temperature"
+        expect(ok, f"a recipe of one's own stops to ask and to have something typed: {job.get('prompt')}")
+        if ok:
+            c.continue_job(job["id"], by="scripts/bench_pass.py", answer="21 C")
+            j = finish(job, "A recipe of one's own")
+            if j:
+                say(f"    {[(r['name'], (r.get('verdict') or {}).get('pass')) for r in j['results']]} · {j['recipe']['note']}")
+                expect(len(j["results"]) == 4 and j["results"][0]["answers"] == {"Room temperature": "21 C"} and j["results"][2]["verdict"] is None
+                       and j["results"][3]["verdict"]["pass"] is False and "Stopped after step 4" in (j["recipe"]["note"] or ""),
+                       "it noted the answer, ran the same measurement twice, left the sweep ungraded and stopped at the fail")
+                f1, f2 = (c.run_record(r["runId"])["settings"]["thd"]["freq"] for r in j["results"][:2])
+                expect(f1 != f2 and f2 == 100.0, f"the two Level & distortion steps ran at {f1:g} and {f2:g} Hz")
+        c.delete_recipe(mine["id"])
+        c.set(thd={"freq": 1000.0, "level": -6.0, "range": 6}, limits={"thd": -100.0, "noise": -110.0})
+        c.confirm_hookup(by=a.by)
 
     # ------------------------------------------------------------------------------------------------ what the bench found
     if "found" in want:
