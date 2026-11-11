@@ -1,0 +1,78 @@
+"""Readings over time: the logger against the simulated analyzer (which streams faster than real time)."""
+import time
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from app import trend as TR
+from app.controller import Controller
+from app.readings import readings_rows
+from app.store import Store
+from qa403 import QA403
+from qa403.fake import FakeAnalyzer
+
+
+def bench(**kw):
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **kw), relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa
+
+
+def test_a_tone_logged_over_time():
+    qa = bench()
+    s = ST.validate_patch(ST.defaults(), {"trend": {"duration": 6.0, "fft": 8192, "level": -10.0}})
+    raw = TR.acquire(E.Ctx(qa, s))
+    r = TR.analyse(raw, s)
+    step = 8192 / 48000
+    assert set(raw.arrays) == {"t"} | {c + k for c in "LR" for k in TR.KEYS}          # readings only, no audio
+    assert r["points"] == len(r["graph"]["t"]) >= 30 and r["duration"] == pytest.approx(6.0, abs=2 * step)
+    assert np.allclose(np.diff(r["graph"]["t"]), step, atol=1.1e-3)                       # every block, none missed
+    L = r["channels"]["L"]
+    assert L["level"]["first"] == pytest.approx(-10.0, abs=0.05) and L["level"]["span"] < 0.01 and abs(L["level"]["drift"]) < 0.01
+    assert L["thdn"]["max"] < -70 and L["hz"]["mean"] == pytest.approx(r["freq"], abs=0.01) and L["hz"]["span"] < 0.01
+    rows = readings_rows("trend", r)
+    assert rows[0][0] == "Readings" and any(row[0] == "Level, largest jump" for row in rows)
+    # a reading every two seconds
+    s = ST.validate_patch(s, {"trend": {"every": 2}})
+    r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
+    assert 3 <= r["points"] <= 5 and min(np.diff(r["graph"]["t"])) >= 2.0 - 1.1e-3
+    pytest.importorskip("matplotlib")
+    from app import plots
+    for view in ("level", "thdn", "hz", "dc"):
+        assert plots.render_png("trend", r, s, view=view, width=500, height=260)[:4] == b"\x89PNG"
+
+
+def test_listening_reads_level_and_frequency_but_no_distortion():
+    qa = bench()
+    s = ST.validate_patch(ST.defaults(), {"trend": {"signal": "Listen", "duration": 3.0, "fft": 8192}})
+    assert not E.needs_tone("trend", s)
+    r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
+    L = r["channels"]["L"]
+    assert L["listening"] and L["thdn"] is None and L["level"]["mean"] < -90 and all(v is None for v in r["graph"]["L"]["thdn"])
+    with pytest.raises(E.MeasureError):
+        TR.acquire(E.Ctx(qa, ST.validate_patch(s, {"trend": {"duration": 86400.0, "every": 0}})))     # too many readings
+
+
+def test_stopping_early_keeps_the_readings(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Test")
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        c.patch_settings({"trend": {"duration": 1800.0, "fft": 8192, "level": -10.0}})
+        job = c.run("trend")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and c.job_info(job["id"])["progress"].get("k", 0) < 5:
+            time.sleep(0.005)
+        c.cancel_job(job["id"])
+        j = c.wait_job(job["id"], 60)
+        assert j["state"] == "cancelled" and len(j["runIds"]) == 1 and not c.status()["armed"]
+        r = c.results("trend")["results"]
+        assert r["stopped"] == "cancelled" and 2 <= r["points"] < 20000 and any("Stopped early" in x["text"] for x in r["checks"])
+        j = c.wait_job(c.run("thd")["id"], 60)                      # the analyzer is free again afterwards
+        assert j["state"] == "done"
+    finally:
+        c.shutdown()

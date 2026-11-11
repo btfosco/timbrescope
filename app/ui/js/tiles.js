@@ -223,6 +223,20 @@
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
       ];
     },
+    trend(res, S, v) {
+      const C = res ? res.channels : null;
+      const st = (c, k) => (C && C[c] ? C[c][k] : null);
+      const two = (k, fn, unit, sub) => ['L', 'R'].map((c) => { const x = st(c, k); return row(c, x ? fn(x) : DASH, x ? unit : '', x && sub ? sub(x) : ''); });
+      const tone = res ? res.signal === 'Tone' : S.signal === 'Tone';
+      const tiles = [
+        tile('Level, first to last', 'trend', two('level', (x) => sg(x.drift, 3), 'dB', (x) => m(x.first, 2) + ' → ' + m(x.last, 2) + ' dBV'), res ? res.points + ' readings over ' + QA.clock(res.duration) : 'Run to measure'),
+        tile('Level, span', 'trend', two('level', (x) => m(x.span, 3), 'dB', (x) => 'jump ' + m(x.step, 3) + ' at ' + QA.clock(x.stepAt)), 'Highest less lowest · the largest jump between two readings'),
+      ];
+      if (tone) tiles.push(tile('THD+N, lowest to highest', 'trend', two('thdn', (x) => m(x.min, 1) + ' / ' + m(x.max, 1), 'dB', (x) => 'last ' + m(x.last, 1)), 'Against the tone'));
+      tiles.push(tile('Frequency', 'trend_show', two('hz', (x) => (x.mean >= 1000 ? m(x.mean / 1000, 5) : m(x.mean, 3)), res && st('L', 'hz') && st('L', 'hz').mean >= 1000 ? 'kHz' : 'Hz', (x) => 'span ' + m(x.span / x.mean * 1e6, 1) + ' ppm'), 'Of the largest tone · how far it wandered'));
+      tiles.push(tile('DC, span', 'trend_show', two('dc', (x) => m(x.span * 1000, 3), 'mV', (x) => m(x.first * 1000, 3) + ' → ' + m(x.last * 1000, 3)), 'Through AC-coupled inputs: only a change shows'));
+      return tiles;
+    },
     maxout(res, S, v) {
       const C = res ? res.channels : null, pl = played(res), W = res && res.loadOhms;
       const big = (x) => { if (!x || x.dbv === null || x.dbv === undefined) return [DASH, '']; const p = W ? QA.wParts(x.watts) : QA.vParts(x.volts); return [(x.reached ? '' : /^over/.test(x.why || '') ? '<' : '>') + p[0], p[1]]; };

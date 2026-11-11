@@ -148,6 +148,17 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         one("Highest |Z|", _fmt((Z.get("max") or {}).get("ohm"), 4, "Ω") + " at " + _fmt((Z.get("max") or {}).get("hz"), 0, "Hz"))
         one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))
         one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
+    elif m == "trend":
+        rows.append(["Readings", str(r.get("points")), f"over {r.get('duration'):g} s"])
+        for key, label, dp, unit, scale in (("level", "Level", 3, "dBV", 1), ("thdn", "THD+N", 1, "dB", 1), ("thd", "THD", 1, "dB", 1),
+                                            ("hz", "Frequency", 3, "Hz", 1), ("dc", "DC", 3, "mV", 1000)):
+            if not any((ch.get(c) or {}).get(key) for c in "LR"):
+                continue
+            for stat, what in (("first", "first"), ("last", "last"), ("min", "lowest"), ("max", "highest"), ("span", "span"), ("step", "largest jump")):
+                def v(c):
+                    x = ((ch.get(c) or {}).get(key) or {}).get(stat)
+                    return _fmt(None if x is None else x * scale, dp, unit if stat not in ("span", "step") or unit != "dBV" else "dB")
+                rows.append([f"{label}, {what}", v("L"), v("R")])
     elif m == "maxout":
         tgt = f"{r['target']:g} % {r['metric']}"
 
@@ -290,6 +301,11 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
             for i, fq in enumerate(D["LR"]["f"]):
                 w.writerow([fq, D["LR"]["db"][i], D["LR"]["floor"][i], D["RL"]["db"][i] if i < len(D["RL"]["db"]) else "",
                             D["RL"]["floor"][i] if i < len(D["RL"]["floor"]) else ""])
+        elif m == "trend":
+            g = r["graph"]
+            w.writerow(["seconds"] + [f"{c} {k}" for c in "LR" for k in ("level dBV", "fundamental dBV", "THD+N dB", "THD dB", "frequency Hz", "DC V")])
+            for i, t in enumerate(g["t"]):
+                w.writerow([t] + [g[c][k][i] for c in "LR" for k in ("level", "fund", "thdn", "thd", "hz", "dc")])
         elif m == "maxout":
             w.writerow(["step", "frequency Hz", "level at device dBV", "input range"] +
                        [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "THD dB", "THD+N dB")])

@@ -472,6 +472,17 @@ beyond}}` (where maximum output is 3 dB under its value at 1 kHz) and `reachedAt
 cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
+**Readings over time (`trend`)**: a data logger: the analyzer streams without a break for `trend.duration` seconds, its
+tone (`signal` `Tone`: `freq`, `level`) playing throughout or nothing (`Listen`), and one block of `fft` frames is read
+every `every` seconds (0: every block). Only the readings are kept, so `win`, `band` and `weight` are run settings here.
+Results: `signal`, `freq`, `level`, `points`, `duration` (seconds measured), `asked`, `every`, `fft`, `inputRange`,
+`stopped` (`cancelled` when it was stopped early: the readings so far are kept and the job ends cancelled),
+`graph {t, L, R}` with `t` in seconds and per channel the series `level` (dBV, the band), `fund` (the tone, dBV),
+`thdn`, `thd` (dB against the tone; null when listening), `hz` (the largest tone's frequency, interpolated between
+bins) and `dc` (volts); and per channel, for each of those, `{first, last, min, max, mean, span, drift, minAt, maxAt,
+step, stepAt}` (`drift` last less first, `step` the largest jump between two readings and `stepAt` when, in seconds).
+No verdict.
+
 **Intermodulation (`imd`)**: `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 one tone). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:

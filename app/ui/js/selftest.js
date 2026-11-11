@@ -381,6 +381,16 @@
       await until('the crosstalk graph', () => QA.graph.model() && QA.graph.model().kind === 'xtalk');
       return r.results.summary;
     });
+    await step('readings over time: a tone logged for three seconds', async () => {
+      await nav('trend');
+      await QA.set('trend', 'duration', 3);
+      await choose('select[data-set="trend.fft"]', 8192);
+      await until('settings', () => QA.settings().trend.fft === 8192 && QA.settings().trend.duration === 3);
+      const r = await runOnce('trend', 90000);
+      await until('the graph against time', () => QA.graph.model() && QA.graph.model().kind === 'trend');
+      if (r.results.points < 5) throw new Error('only ' + r.results.points + ' readings');
+      return r.results.summary;
+    });
     await step('maximum output: the search for 1 % THD+N', async () => {
       await nav('maxout');
       await choose('select[data-set="maxout.fft"]', 8192);

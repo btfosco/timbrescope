@@ -769,6 +769,32 @@
   }
 
   // Crosstalk against frequency: L→R and R→L, and the floor under each, dotted
+  // Readings over time: one reading per channel against seconds or minutes.
+  function trendModel(res, S) {
+    const g = res.graph, key = { Level: 'level', 'THD+N': 'thdn', THD: 'thd', Frequency: 'hz', DC: 'dc' }[S.show] || 'level';
+    const k = key === 'dc' ? 1000 : 1, mins = g.t[g.t.length - 1] > 300, div = mins ? 60 : 1;
+    const chans = ['L', 'R'].filter((c) => g[c] && g[c][key].some((v) => ok(v)));
+    if (!chans.length) return null;
+    const vals = [];
+    chans.forEach((c) => g[c][key].forEach((v) => { if (ok(v)) vals.push(v * k); }));
+    const min = { level: 0.02, thdn: 2, thd: 2, hz: 0.001, dc: 0.01 }[key];
+    const unit = { level: 'dBV', thdn: 'dB', thd: 'dB', hz: 'Hz', dc: 'mV' }[key];
+    const M = { kind: 'trend', x: linAxis(0, Math.max(g.t[g.t.length - 1] / div, 0.1), niceStep(Math.max(g.t[g.t.length - 1] / div, 0.1), 8)), y: fitAxis(vals, min, { fmt: key === 'hz' ? (v, dp) => m(v, dp) : sgFmt }), xUnit: mins ? 'minutes' : 'seconds', yUnit: unit, series: [], markers: [] };
+    chans.slice().reverse().forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: g.t.map((t, i) => [t / div, ok(g[c][key][i]) ? g[c][key][i] * k : null]), color: chColor(c), width: 1.6, dots: g.t.length <= 120 }); });
+    M.cursor = (t) => {
+      const tx = M.x.inv(t) * div;
+      let i = 0;
+      g.t.forEach((v, q) => { if (Math.abs(v - tx) < Math.abs(g.t[i] - tx)) i = q; });
+      const parts = [{ t: QA.clock(g.t[i]) + ' in · reading ' + (i + 1) + ' of ' + g.t.length, head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + (ok(g[c][key][i]) ? m(g[c][key][i] * k, { level: 3, thdn: 1, thd: 1, hz: 3, dc: 3 }[key]) + ' ' + unit : '—'), color: chColor(c) }); });
+      return { x: g.t[i] / div, parts };
+    };
+    M.title = { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key] + ' against time';
+    M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV, playing throughout' : 'listening, nothing played');
+    M.chip = res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points' + (res.stopped ? ' · stopped early' : '');
+    return M;
+  }
+
   // Maximum output: the search (distortion against output, the target dashed), the output against frequency, or the burst.
   function maxoutModel(res, S) {
     const pl = playedOf(res), chans = ['L', 'R'].filter((c) => pl.indexOf(c) >= 0), key = res.metric === 'THD+N' ? 'thdn' : 'thd';
@@ -1011,6 +1037,7 @@
     if (page === 'wave') return sqModel(res, S);
     if (page === 'xtalk') return xtalkModel(res);
     if (page === 'maxout') return maxoutModel(res, S);
+    if (page === 'trend') return trendModel(res, S);
     if (page === 'imp') return impModel(res, S);
     if (page === 'imd') return res.mode === 'Sweep' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return steppedModel(page, res, S, ovs);
@@ -1332,6 +1359,7 @@
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
+    else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Frequency', 'DC']));
     else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
     else if (page === 'imd' || page === 'xtalk') views = '';
     else if (page === 'imp') views = seg('view', ['Impedance', 'Phase', 'R and X']);
@@ -1361,6 +1389,7 @@
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
+    if (page === 'trend') return 'THD and THD+N need a tone playing: this run only listened.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';
     return 'This view has nothing to show for the run on show. Press Run.';

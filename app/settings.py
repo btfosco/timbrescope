@@ -30,15 +30,15 @@ WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd", "maxout", "imp")
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout")   # zout pauses for a load swap: on its own
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "wave", "imd", "maxout", "trend", "imp")
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend")   # zout pauses for a load swap: on its own
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
           "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
-          "maxout": "Maximum output"}
+          "maxout": "Maximum output", "trend": "Readings over time"}
 
 
 class SettingsError(ValueError):
@@ -421,6 +421,22 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "view": E("view", "Search", "Graph", ("Search", "Burst waveform"), "maxout_view"),
     },
+    "trend": {
+        "signal": E("run", "Tone", "Signal", ("Tone", "Listen"), "trend"),
+        "freq": N("run", 1000.0, "Frequency", 10.0, 96000.0, "Hz", "st_freq", relevant=cond('signal == "Tone"', lambda g: g["signal"] == "Tone")),
+        "level": N("run", -10.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('signal == "Tone"', lambda g: g["signal"] == "Tone")),
+        "duration": N("run", 60.0, "Run for", 2.0, 86400.0, "s", "trend_time"),
+        "every": E("run", 0, "A reading every", (0, 1, 2, 5, 10, 30, 60), "trend_time", "s"),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "fft": E("run", 32768, "Block", FFT_STEP, "fft"),
+        "win": E("run", "Hann", "Window", WINDOWS, "win"),
+        "band": E("run", "20-20k", "Band", BANDS, "band"),
+        "lo": N("run", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
+        "hi": N("run", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
+        "weight": E("run", "None", "Weighting", WEIGHTS, "weight"),
+        "weightUser": E("run", "Off", "With the user curve", ("Off", "On"), "weight"),
+        "show": E("view", "Level", "Graph shows", ("Level", "THD+N", "THD", "Frequency", "DC"), "trend_show"),
+    },
     "limits": {
         "on": B("view", True, "Show limits", "limits"),
         "thd": N("view", -100.0, "THD+N at most", -200.0, 0.0, "dB", "limits"),
@@ -449,6 +465,7 @@ SHARED_RUN_KEYS = {
     "xtalk": [("path", "mode"), ("path", "out"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
     "imp": [("path", "mode"), ("path", "out"), ("path", "in"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "rs")],
     "maxout": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle"), ("session", "load")],
+    "trend": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
 }
 
 
@@ -536,6 +553,8 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
             raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
         raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
+    if s["trend"]["signal"] == "Tone" and s["trend"]["freq"] >= nyq * 0.95:
+        raise SettingsError("trend", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
     mo = s["maxout"]
     if mo["startLevel"] > mo["top"]:
         raise SettingsError("maxout", "startLevel", "'Start at' can't be above 'At most'")

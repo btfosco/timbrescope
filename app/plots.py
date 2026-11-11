@@ -23,7 +23,7 @@ FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
-         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst")}
+         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
@@ -34,6 +34,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd"},
             "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
+            "trend": {"Level": "level", "THD+N": "thdn", "THD": "thd", "Frequency": "hz", "DC": "dc"},
             "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
             "zout": {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx"}}
@@ -260,6 +261,19 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.set_yscale("log")
         ax.set_ylabel({"impedance": "Ω", "phase": "degrees", "rx": "Ω"}[view])
         title = f"Impedance of {results.get('part') or 'the part'} through {results['rs']:g} Ω"
+    elif m == "trend":
+        tt = np.array(g["t"])
+        mins = tt[-1] > 300
+        k = 1000.0 if view == "dc" else 1.0
+        for c in "RL":
+            y = [np.nan if v is None else v * k for v in g[c][view]]
+            if not all(np.isnan(y)):
+                ax.plot(tt / (60 if mins else 1), y, color=t[c], linewidth=1.2, label="IN " + c)
+        ax.set_xlabel("minutes" if mins else "seconds")
+        ax.set_ylabel({"level": "dBV", "thdn": "dB", "thd": "dB", "hz": "Hz", "dc": "mV"}[view])
+        if view == "hz":
+            ax.ticklabel_format(axis="y", useOffset=False)
+        title = "Readings over time · " + {"level": "level", "thdn": "THD+N", "thd": "THD", "hz": "frequency of the largest tone", "dc": "DC"}[view]
     elif m == "maxout" and view == "burst":
         wv = (results.get("burst") or {}).get("waveform")
         if not wv:

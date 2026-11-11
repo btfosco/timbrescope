@@ -1662,6 +1662,27 @@
     "Search: every level tried, as distortion against output level, the target dashed. Across frequency it is the maximum output against frequency instead.",
     "Burst waveform (burst mode): the last burst as it came back, a few cycles either side: the 20 dB step up and down, and any sag or overshoot of the envelope during the burst."
    ]
+  },
+  "trend": {
+   "title": "Readings over time",
+   "paras": [
+    "A data logger. The analyzer streams without a break, playing its tone all the while (or nothing, with Listen), and every so often reads one block: the level, THD+N, THD, the exact frequency of the largest tone, and the DC at the input. The graph draws each against time.",
+    "Use it for what changes slowly or only now and then: an amplifier warming up, a bias point drifting, a level sagging as a supply heats, an oscillator settling, a joint that crackles once a minute. The tiles give where each reading started and ended, how far it wandered, and its biggest jump from one reading to the next, with the time it happened.",
+    "Only the readings are kept, not the audio (an hour is a few thousand numbers), so the band, weighting and window are part of the run: they can’t be changed afterwards as on the other pages. Stop it early and the readings so far are kept."
+   ]
+  },
+  "trend_time": {
+   "title": "How long, and how often",
+   "paras": [
+    "Run for is the whole length in seconds: 60 for a quick look, 1800 for a warm-up, 86 400 for a day. A reading every sets the time between readings; Every block takes each block as it comes, as fast as the block length allows (0.7 s at 32k points and 48 kHz).",
+    "The tone, when there is one, plays the whole time, between readings too, so the device stays under signal. At most 20 000 readings a run."
+   ]
+  },
+  "trend_show": {
+   "title": "What the graph follows",
+   "paras": [
+    "Level: the RMS in the band, in dBV. THD+N and THD: against the tone, in dB (with a tone playing). Frequency: of the largest tone in the band, interpolated between FFT bins to a small fraction of a bin: with Listen, a device’s own oscillator or a player’s clock drifting shows here. DC: the average voltage at the input, in millivolts; the analyzer’s inputs are AC-coupled, so only a changing DC gets through, as a slow wander."
+   ]
   }
  },
  "guides": {

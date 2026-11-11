@@ -2035,12 +2035,14 @@ from . import imd as _imd  # noqa: E402
 from . import xtalk as _xtalk  # noqa: E402
 from . import imp as _imp  # noqa: E402
 from . import maxout as _maxout  # noqa: E402
+from . import trend as _trend  # noqa: E402
 ACQUIRE["zout"], ANALYSE["zout"] = _zout.acquire, _zout.analyse
 ACQUIRE["imd"], ANALYSE["imd"] = _imd.acquire, _imd.analyse
 ACQUIRE["xtalk"], ANALYSE["xtalk"] = _xtalk.acquire, _xtalk.analyse
 ACQUIRE["imp"], ANALYSE["imp"] = _imp.acquire, _imp.analyse
 ACQUIRE["wave"], ANALYSE["wave"] = _wave.acquire, _wave.analyse
 ACQUIRE["maxout"], ANALYSE["maxout"] = _maxout.acquire, _maxout.analyse
+ACQUIRE["trend"], ANALYSE["trend"] = _trend.acquire, _trend.analyse
 
 
 def needs_tone(meas: str, settings: dict) -> bool:
@@ -2048,6 +2050,8 @@ def needs_tone(meas: str, settings: dict) -> bool:
         return False
     if meas == "thd":
         return settings["thd"]["wave"] == "Sine"
+    if meas == "trend":
+        return settings["trend"]["signal"] == "Tone"
     return True
 
 
