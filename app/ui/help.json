@@ -1356,6 +1356,14 @@
     "Pink noise across the band with three notches cut out of it, a sixth of an octave wide at 250 Hz, 1 kHz and 4 kHz. A linear device leaves the notches empty; a nonlinear one fills them with products of everything else in the band, all orders at once. The NPR is the noise’s density beside a notch over what is inside it: higher is cleaner. The worst notch is the headline.",
     "It comes from telephone and radio links, where many channels share one amplifier; for audio it is a demanding, music-like test. A clean loopback reads about 96 dB here. In a level sweep, the IMD curve is −NPR."
    ]
+  },
+  "alerts": {
+   "title": "Clipped and lost-data warnings",
+   "paras": [
+    "These two warnings stay up until you clear them, so a problem that came and went while you were at the bench isn’t missed.",
+    "The input clipped: a run’s block (or a step it kept), or a live block, went past the input range’s limit. Everything read from it is wrong: harmonics and noise that the clipping made, a level too low. The run’s own checks say so too. Choose a higher input range, or Auto, and measure again. A device that oscillates or a level set too high are the usual causes.",
+    "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). The average starts again from there, so the readings stay right; single runs move their data in one transfer and aren’t affected."
+   ]
   }
  },
  "guides": {

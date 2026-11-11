@@ -110,6 +110,9 @@ class Client:
     def revoke_hookup(self):
         return self.request("POST", "/api/v1/hookup/revoke", {})
 
+    def clear_alerts(self, kind=None):
+        return self.request("POST", "/api/v1/alerts/clear", {"kind": kind} if kind else {})
+
     def run(self, measurement: str, wait: bool = False, timeout: float = 600):
         job = self.request("POST", "/api/v1/run", {"measurement": measurement})
         return self.wait(job["id"], timeout) if wait else job

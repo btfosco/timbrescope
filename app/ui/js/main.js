@@ -263,6 +263,7 @@
   QA.on('film-all', () => { QA.S.ui.filmAll = !QA.S.ui.filmAll; QA.render(); });
   QA.on('marker', (t) => { QA.S.ui.mk = QA.S.ui.mk === t.dataset.id ? null : t.dataset.id; QA.render(); });
   QA.on('marker-close', () => { QA.S.ui.mk = null; QA.render(); });
+  QA.on('alert-clear', (t) => QA.api('POST', '/api/v1/alerts/clear', { kind: t.dataset.kind }).catch((e) => QA.toast(String(e.message || e), 'bad')));
   QA.on('toggle-ch', (t) => { const k = t.dataset.ch === 'L' ? 'showL' : 'showR'; QA.S.ui[k] = !QA.S.ui[k]; QA.render(); });
   QA.on('explain', () => { QA.S.ui.explain = !QA.S.ui.explain; QA.render(); });
   QA.on('guide', () => { QA.S.ui.guide = !QA.S.ui.guide; if (!QA.S.ui.guide) { QA.S.ui.topic = null; QA.S.ui.explain = false; } QA.saveUi(); QA.render(); });

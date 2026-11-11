@@ -70,6 +70,13 @@ class Job:
                 "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
 
 
+def _clipped(results: dict) -> bool:
+    """Whether a run's input overloaded: at its one block, or at any step it kept."""
+    if results.get("overloaded"):
+        return True
+    return any(isinstance(st, dict) and st.get("overloaded") for st in results.get("steps") or [])
+
+
 class LiveBench:
     """Bench mode for Level & distortion or Noise: the analyzer streams, and every block (averaged over the last N, as
     the settings say) is analysed exactly as a single run would be."""
@@ -82,6 +89,7 @@ class LiveBench:
         self.blocks: Deque = collections.deque()
         self.meta: dict = {}
         self.seq = 0
+        self.lost = 0                                  # drops and underruns already counted in the alerts
         self.latest: Optional[dict] = None
         self.error: Optional[str] = None
         self.reader: Optional[threading.Thread] = None
@@ -209,6 +217,13 @@ class LiveBench:
                                     or self.meta.get("channels") != blk.channels or self.meta.get("input_range") != blk.input_range):
                     self.blocks.clear()               # the signal or the range changed: start the average again
                 self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase))
+                if blk.overloaded:
+                    self.ctl._alert("clipped", f"live {ST.TITLES[self.meas]}")
+                st = getattr(session, "stats", None)
+                lost = (st.dropped + st.underruns) if st is not None else 0
+                if lost > self.lost:
+                    self.ctl._alert("dropped", f"live {ST.TITLES[self.meas]}", lost - self.lost)
+                    self.lost = lost
                 self.meta = {"tone": blk.tone_hz is not None, "f": blk.tone_hz, "dbv": blk.tone_dbv, "channels": blk.channels,
                              "input_range": blk.input_range, "output_range": blk.output_range, "overloaded": blk.overloaded,
                              "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
@@ -325,6 +340,9 @@ class Controller:
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
         self.view = {"page": "thd", "mode": "bench"}
         self.hookup: Optional[dict] = None
+        # Sticky warnings, until cleared: "clipped" (a run's or a live block's input overloaded) and "dropped" (live mode
+        # lost data: the Mac fell behind, or the output queue ran dry). Each {count, first, last, where}.
+        self.alerts: Dict[str, dict] = {}
         self.job: Optional[Job] = None
         self.jobs: Dict[str, Job] = {}
         self.job_count = 0
@@ -539,6 +557,29 @@ class Controller:
         if self.session is not None:
             self.session.data["settings"] = self.settings
             self.session.save()
+
+    ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data"}
+
+    def _alert(self, kind: str, where: str, n: int = 1) -> None:
+        """Count a clip or a drop (the lock held): the first of a kind goes in the log, every one in the count."""
+        a = self.alerts.get(kind)
+        now = _now()
+        if a is None:
+            self.alerts[kind] = {"count": n, "first": now, "last": now, "where": where}
+            self._log("alert", f"{self.ALERT_TEXT[kind]}: {where}.")
+        else:
+            a.update(count=a["count"] + n, last=now, where=where)
+
+    def clear_alerts(self, kind: Optional[str] = None) -> dict:
+        with self.lock:
+            if kind is None:
+                self.alerts.clear()
+            elif kind in self.ALERT_TEXT:
+                self.alerts.pop(kind, None)
+            else:
+                raise ApiError(400, "bad_request", f"kind is one of {', '.join(self.ALERT_TEXT)}")
+            self._bump()
+            return dict(self.alerts)
 
     def _log(self, kind: str, text: str, **extra) -> dict:
         """An event in the open project's log, or the app's own while no project is open."""
@@ -762,6 +803,8 @@ class Controller:
                     self.current[m] = info["id"]
                     self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
                     job.run_ids.append(info["id"])
+                    if _clipped(results):
+                        self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
                     job.results.append({"measurement": m, "runId": info["id"], "summary": results.get("summary"),
                                         "verdict": verdict, "checks": results.get("checks", [])})
                     self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
@@ -1211,6 +1254,7 @@ class Controller:
                     "view": dict(self.view), "job": self.job.public() if self.job else None,
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
+                    "alerts": copy.deepcopy(self.alerts),
                     "error": self.error}
 
     def shutdown(self) -> None:

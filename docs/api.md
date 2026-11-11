@@ -126,6 +126,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded) and `dropped` (live mode lost blocks or the output ran dry), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one or both |
 | `error` | The last error worth showing, or `null` |
 
 To follow changes without polling, pass the last `rev` you saw: `GET /api/v1/state?after=REV&timeout=20` returns as

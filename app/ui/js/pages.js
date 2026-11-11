@@ -232,11 +232,17 @@
       out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(job.kind === 'sequence' ? 'Sequence ' + (p.index + 1) + ' of ' + p.of + ': ' : '')}${esc(QA.titles[p.measurement] || 'Starting')}</b><span class="muted num">${esc(p.message || '')}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
     }
     if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Live stopped: ${esc(st.live.error)}</span></div>`);
+    // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed
+    const al = st.alerts || {};
+    const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
+    const when = (x) => (x.last || '').slice(11, 16);
+    if (al.clipped) out.push(`<div class="banner bad"><span class="grow"><b>The input clipped</b> ${times(al.clipped.count)}, last in ${esc(al.clipped.where)} at ${esc(when(al.clipped))}. Readings from a clipped block are wrong: choose a higher input range (or Auto) and measure again.</span><button type="button" data-act="alert-clear" data-kind="clipped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
+    if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Live mode lost data</b> ${times(al.dropped.count)}, last in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer for a moment. The averages started again; single runs aren’t affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (QA.isMeas(page)) {
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
       const r = live || QA.S.results[page];
       const checks = r && r.results ? r.results.checks || [] : [];
-      checks.forEach((c) => out.push(`<div class="banner ${c.level === 'ok' ? 'ok' : c.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(c.text)}</span>${QA.infoBtn('session_check', 'About the after-run check')}</div>`));
+      checks.filter((c) => !(al.clipped && /^The input clipped/.test(c.text))).forEach((c) => out.push(`<div class="banner ${c.level === 'ok' ? 'ok' : c.level === 'bad' ? 'bad' : 'warn'}"><span class="grow">${esc(c.text)}</span>${QA.infoBtn('session_check', 'About the after-run check')}</div>`));
     }
     return out.join('');
   }

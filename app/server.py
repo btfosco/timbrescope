@@ -276,6 +276,10 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.confirm_hookup(b.get("checks"), str(b.get("by", ""))))
 
+    @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped} (none: both).")
+    def post_alerts_clear(self):
+        self._json(200, self.ctl.clear_alerts(self._body().get("kind")))
+
     @route("POST", r"/api/v1/hookup/revoke", "Withdraw the hookup confirmation (stops live and the idle tone).")
     def post_hookup_revoke(self):
         self._json(200, self.ctl.revoke_hookup())

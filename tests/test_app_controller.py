@@ -248,3 +248,36 @@ def test_projects_from_the_welcome_screen_to_delete(tmp_path):
     assert c.session is not None and c.session.name == "Amp rev B" and c.settings["analyzer"]["demo"] is True
     d = Controller(store, demo=True, fake_realtime=False, project=str(tmp_path / "d" / "Amp rev B.qa403"))
     assert d.session.name == "Amp rev B"
+
+
+def test_a_clipped_run_raises_a_sticky_warning_until_cleared(tmp_path):
+    from qa403.fake import FakeAnalyzer
+    ctl = Controller(Store(tmp_path), demo=True, fake_realtime=False,
+                     fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    ctl.new_project("Clips")
+    ctl.patch_settings(QUICK)
+    ctl.connect()
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}})  # 20 dB of gain into +6 dBV: clips
+    j = finish(ctl, ctl.run("thd"))
+    r = ctl.results("thd")["results"]
+    assert r["overloaded"]
+    al = ctl.state()["alerts"]
+    assert al["clipped"]["count"] == 1 and j["runIds"][0] in al["clipped"]["where"]
+    finish(ctl, ctl.run("thd"))
+    assert ctl.state()["alerts"]["clipped"]["count"] == 2                   # counted, not repeated in the log
+    assert sum(e["kind"] == "alert" for e in ctl.log()) == 1
+    ctl.patch_settings({"thd": {"range": "Auto"}})
+    finish(ctl, ctl.run("thd"))
+    assert ctl.state()["alerts"]["clipped"]["count"] == 2                   # a clean run doesn't clear it: it's sticky
+    with pytest.raises(ApiError):
+        ctl.clear_alerts("wrong")
+    assert ctl.clear_alerts("clipped") == {} and ctl.state()["alerts"] == {}
+    ctl.patch_settings({"thd": {"range": 6}})
+    ctl.live_start("thd")                                                    # live blocks raise it too
+    t0 = time.time()
+    while "clipped" not in ctl.state()["alerts"] and time.time() - t0 < 20:
+        time.sleep(0.05)
+    ctl.live_stop()
+    assert "live Level & distortion" in ctl.state()["alerts"]["clipped"]["where"]
+    ctl.shutdown()
