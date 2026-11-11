@@ -216,3 +216,13 @@ def test_exponential_averaging_weights_the_newest_blocks():
     assert 4 <= exp.averages <= 8 and lin.averages == 16
     with pytest.raises(ValueError):
         M.average_spectra(quiet, fs, weights=[1, 2])
+
+
+def test_riaa_and_combined_weightings():
+    f = np.array([20.0, 1000.0, 20000.0])
+    db = 10 * np.log10(M.weighting_gain("RIAA", f))
+    assert db == pytest.approx([19.27, 0.0, -19.62], abs=0.03)             # the standard's table
+    assert 10 * np.log10(M.weighting_gain("RIAA inv", f)) == pytest.approx(-db, abs=1e-9)
+    user = M.register_weighting([[10, -6.0], [30000, -6.0]])
+    both = 10 * np.log10(M.weighting_gain("A+" + user, f))
+    assert both == pytest.approx(10 * np.log10(M.a_weighting(f)) - 6.0, abs=1e-9)

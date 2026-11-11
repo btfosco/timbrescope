@@ -88,7 +88,13 @@ def weighting_of(g: dict, s: Optional[dict] = None) -> str:
         if not uw or not uw.get("points"):
             raise MeasureError("The User weighting has no curve: import one under Band & weighting first.")
         return M.register_weighting(uw["points"])
-    return {"None": "none", "A": "A", "C": "C", "468": "468", "ARM": "ARM"}.get(w, "none")
+    name = {"None": "none", "A": "A", "C": "C", "468": "468", "ARM": "ARM", "RIAA": "RIAA", "RIAA inv": "RIAA inv"}.get(w, "none")
+    if g.get("weightUser") == "On":                             # the project's curve on top of the standard one
+        uw = (s or {}).get("userWeighting") or g.get("_userWeighting")
+        if uw and uw.get("points"):
+            user = M.register_weighting(uw["points"])
+            return user if name == "none" else name + "+" + user
+    return name
 
 
 def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: float = FMIN) -> Tuple[list, list]:

@@ -25,7 +25,7 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
                "Blackman-Harris": "blackmanharris", "Flat top": "flattop", "Kaiser 5": "kaiser5", "Kaiser 7": "kaiser7",
                "Kaiser 14": "kaiser14"}
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
-WEIGHTS = ("None", "A", "C", "468", "ARM", "User")
+WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
@@ -155,6 +155,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "fund": E("analysis", "Generator", "Fundamental", ("Generator", "Strongest peak", "Typed"), "fund"),
         "fundHz": N("analysis", 1000.0, "Fundamental at", 1.0, 96000.0, "Hz", "fund", relevant=lambda g: g["fund"] == "Typed"),
@@ -206,6 +207,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "mains": E("analysis", 60, "Mains", (50, 60), "mains", "Hz"),
         "snrRef": N("analysis", 0.0, "SNR against", -100.0, 60.0, "dBV", "snrref"),
@@ -231,6 +233,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised",
                                                    "Harmonics, normalised"), "st_show"),
     },
@@ -254,6 +257,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
+        "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain", "Harmonics", "Even and odd"), "st_show"),
     },
     "imp": {

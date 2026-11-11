@@ -477,3 +477,11 @@ def test_exponential_averaging_in_the_engine():
     assert list(w) == pytest.approx([0.5625, 0.75, 1.0])
     from app.controller import LiveBench
     assert LiveBench._keep({"avg": 8, "fft": 8192, "avgType": "Exponential"}) == 32 and LiveBench._keep({"avg": 8, "fft": 8192}) == 8
+
+
+def test_weighting_names_riaa_and_the_user_curve_on_top():
+    uw = {"name": "x", "points": [[10, -3.0], [30000, -3.0]]}
+    assert E.weighting_of({"weight": "RIAA"}) == "RIAA" and E.weighting_of({"weight": "RIAA inv"}) == "RIAA inv"
+    both = E.weighting_of({"weight": "A", "weightUser": "On"}, {"userWeighting": uw})
+    assert both.startswith("A+user:") and E.weighting_of({"weight": "None", "weightUser": "On"}, {"userWeighting": uw}).startswith("user:")
+    assert E.weighting_of({"weight": "A", "weightUser": "On"}, {}) == "A"          # no curve: the standard one alone

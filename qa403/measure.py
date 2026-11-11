@@ -105,6 +105,16 @@ def itu468_weighting(f: np.ndarray, at: float = 1000.0) -> np.ndarray:
     return 10 ** ((_itu468_db(f) - _468_AT[at]) / 10)
 
 
+def riaa_weighting(f: np.ndarray, inverse: bool = False) -> np.ndarray:
+    """The RIAA playback curve as a power gain, 0 dB at 1 kHz: (1 + s T2) / ((1 + s T1)(1 + s T3)) with T1 = 3180 us,
+    T2 = 318 us, T3 = 75 us (+19.3 dB at 20 Hz, -19.6 dB at 20 kHz). inverse: the recording curve."""
+    def h2(x):
+        w = 2 * np.pi * np.asarray(x, dtype=float)
+        return (1 + (w * 318e-6) ** 2) / ((1 + (w * 3180e-6) ** 2) * (1 + (w * 75e-6) ** 2))
+    g = h2(f) / h2(1000.0)
+    return 1.0 / g if inverse else g
+
+
 _USER_WEIGHTINGS: dict = {}          # "user:<hash>" -> (log10 Hz, dB): curves registered by register_weighting
 
 
@@ -122,6 +132,13 @@ def register_weighting(points) -> str:
 
 
 def weighting_gain(name: str, f: np.ndarray) -> np.ndarray:
+    if "+" in name:                                              # two curves, one after the other: "A+user:1a2b"
+        a, b = name.split("+", 1)
+        return weighting_gain(a, f) * weighting_gain(b, f)
+    if name == "RIAA":
+        return riaa_weighting(f)
+    if name == "RIAA inv":
+        return riaa_weighting(f, inverse=True)
     if name.startswith("user:"):
         lf, db = _USER_WEIGHTINGS[name]
         x = np.log10(np.maximum(np.asarray(f, dtype=float), 1e-6))
