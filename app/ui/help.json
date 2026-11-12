@@ -1262,7 +1262,8 @@
    "title": "Impedance through a series resistor",
    "paras": [
     "The impedance of a part, against frequency: a loudspeaker (its resonance and its rise from the voice coil’s inductance), an output transformer’s primary with its secondary loaded, a choke, a capacitor. OUT L drives the part through a series resistor; IN L reads before the resistor and IN R after it, so the current is the difference and Z = R × V(after) ÷ V(before − after). The analyzer’s own response and delay cancel in that ratio, and its 100 kΩ input across the part is taken off.",
-    "A small signal: at 0 dBV through 1 kΩ the part sees a milliamp, nowhere near its working level. An output transformer measured this way shows its winding and leakage, not its behaviour at power; a loudspeaker’s resonance is a small-signal one too, which is how it is specified."
+    "A small signal: at 0 dBV through 1 kΩ the part sees a milliamp, nowhere near its working level. An output transformer measured this way shows its winding and leakage, not its behaviour at power; a loudspeaker’s resonance is a small-signal one too, which is how it is specified.",
+    "A device’s input impedance is measured the same way: the jig’s node goes to the device’s input instead of to a part (the device switched on, its output loaded as usual), and the result is what a source driving that input sees, with its capacitance showing as a fall at high frequencies."
    ]
   },
   "imp_rs": {
@@ -2076,6 +2077,14 @@
     "How much depends on the output impedance. At 0.1 Ω the change is a few hundredths of a decibel. At the 2 or 3 Ω of a valve amplifier without much feedback it is one to two decibels, shaped like the impedance curve: plainly audible as a difference in tonal balance, and a good part of why such amplifiers sound different on different loudspeakers.",
     "Choose a loudspeaker and the Output impedance run predicts that response, against its own value at 1 kHz, from the impedance it measured: no loudspeaker is connected. Simulated 8 Ω and 4 Ω are a generic two-way (bass resonance at 50 Hz, crossover bump at 1.8 kHz, an inductive rise). Imported is your own loudspeaker’s impedance: a text file of frequency, ohms and degrees on each line (the ZMA files measuring programs write), or an Impedance run of this project made with the jig on the loudspeaker itself.",
     "It is the response at the loudspeaker’s terminals, relative to what a perfect amplifier would give there: what the amplifier adds to the loudspeaker’s own response. It assumes the output impedance measured at this level holds in use."
+   ]
+  },
+  "oob": {
+   "title": "Above the audio band",
+   "paras": [
+    "The level from 20 kHz (or the band’s own top, if higher) up to as far as the sample rate shows: 43 kHz at 96 kHz, 86 kHz at 192 kHz. At 48 kHz almost nothing above 20 kHz is captured, and the tile says so. Beside it, the largest peak up there that isn’t a harmonic of the signal.",
+    "None of this is in a 20 kHz reading, which is the point of looking. An amplifier that oscillates at 60 kHz can measure well in the audio band while its output stage runs hot and a tweeter cooks. A switching supply puts its frequency and multiples on everything near it. A long input lead picks up a transmitter.",
+    "A peak 20 dB or more over the noise around it is flagged after the run: the device may be oscillating. Change the level or the load and run again: an oscillation usually moves or comes and goes with either, a supply’s whine stays put. The analyzer’s own noise rises above the audio band (its converters shape their noise up there), so the level itself is high even on a loopback: compare with Check the analyzer at the same sample rate before blaming the device."
    ]
   }
  },
