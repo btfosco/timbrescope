@@ -770,7 +770,7 @@
       + `<div class="wcol"><h3>Recent</h3>${recent.length ? recent.map((x) => row(x, !x.exists)).join('') : '<p class="muted">None yet.</p>'}`
       + (others.length ? `<h3>In ${esc(folder)}</h3>${others.map((x) => row(x, false)).join('')}` : '')
       + `<div class="wbuttons"><button type="button" class="tool" data-act="project-open-other" title="Choose a project folder (Name.qa403) anywhere">Open another…</button><button type="button" class="tool" data-act="project-import" title="A project exported as a .zip: it is unpacked into the projects folder and opened">Import a project (.zip)…</button></div></div></div>`
-      + `<div class="wfoot"><span class="muted">At start</span><div class="seg" role="group" aria-label="At start">${[[false, 'This screen'], [true, 'The last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!(P.prefs && P.prefs.openLastAtStart) === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`
+      + `<div class="wfoot"><span class="muted">At start</span><div class="seg" role="group" aria-label="At start">${[[false, 'This screen'], [true, 'The last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" aria-pressed="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`
       + `</section>`;
   }
 

@@ -35,7 +35,8 @@ PROJECT_EXT = ".qa403"
 PROJECT_FILE = "project.json"
 LEGACY_FILE = "session.json"    # before projects
 RECENT_MAX = 10
-DEFAULT_PREFS = {"openLastAtStart": False}
+DEFAULT_PREFS = {"openLastAtStart": False,
+                 "followRuns": True}       # the window goes to a measurement when something starts it running
 
 
 LOG_KEEP = 500                  # log entries kept in the project file; older ones go to log.old.jsonl beside it

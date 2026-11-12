@@ -26,9 +26,9 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
 | POST | `/api/v1/alerts/clear` | Clear the sticky warnings: {kind?: clipped/dropped} (none: both). |
 | POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
-| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp}. Returns the job. |
-| POST | `/api/v1/repeat` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). |
-| POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job. |
+| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
+| POST | `/api/v1/repeat` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run. |
+| POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...], show?: bool} (default: the ticked ones). Returns the job. The window goes to each measurement as its turn comes unless show is false. |
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
 | POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
@@ -50,9 +50,9 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
 | POST | `/api/v1/recipes/{id}/copy` | A copy of any recipe as one of your own, to change: {name?}. |
-| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. |
+| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool}: the window goes to each step's page unless false. |
 | POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
-| POST | `/api/v1/live/start` | Bench live mode: {measurement: thd/noise}. |
+| POST | `/api/v1/live/start` | Bench live mode: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
 | POST | `/api/v1/live/peak/reset` | Start live mode's peak hold again from the next block. |
 | POST | `/api/v1/live/record` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
 | POST | `/api/v1/live/record/stop` | Stop the recording now (it keeps what it has). |
@@ -103,7 +103,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | POST | `/api/v1/project/close` | Close the open project (back to the welcome screen). |
 | DELETE | `/api/v1/project` | Delete the open project's folder and everything in it: {confirm: its name}. |
 | DELETE | `/api/v1/projects/recent` | Take a project off the recent list (nothing on disk is touched): {path}. |
-| PATCH | `/api/v1/prefs` | App preferences: {openLastAtStart?: bool}. |
+| PATCH | `/api/v1/prefs` | App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off)}. |
 | POST | `/api/v1/dialog` | Ask the person at the window to choose: {start?, kind?: folder/open/save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
 | POST | `/api/v1/references` | Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion. |
 | GET | `/api/v1/references/{refId}` | An imported simulation: {id, name, kind: ac/tran, traces: [{name, step, f, gain, phase}]}, or for a transient [{name, step, f0, cycles, vrms, dbv, dc, thd, thdPct, harmonics: [{n, hz, dbc, dbv, phase}], wave: {dt, v}}]. |

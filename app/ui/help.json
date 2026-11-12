@@ -2344,6 +2344,15 @@
     "The result gives the impedance at 20 Hz, 1 kHz and 20 kHz, and the best-fitting resistance with a capacitance across it. Typical: 47 kΩ to 1 MΩ with 50 to 300 pF for a valve stage (cable included: the resistors should be close to the device), 10 to 50 kΩ for solid-state line inputs. A fall of only a few hundredths of a dB means the resistor is far too small for this input, or was never put in; a fall of 26 dB or more means it is far too large.",
     "Keep the level low: with the resistor in, what reaches the device is smaller still, and the reading is taken where the device is linear."
    ]
+  },
+  "api_follow": {
+   "title": "Scripts, the API and this window",
+   "paras": [
+    "Everything this window does it does through the app’s API, on the address shown here, and a script (or an assistant such as Claude Code) can do the same: change settings, confirm the hookup once you have, run measurements, read the results. The window is one more client of the app, so it shows whatever anyone else does as it happens: a setting changed from outside changes in its panel, a run started from outside shows its progress line, and its results come up when it ends.",
+    "Show it here: when something else starts a measurement, the window goes to that measurement’s page, so you watch it run and see its readings without a click; a ticked run or a recipe takes the window through its measurements one after the other, and live mode started from outside is shown live. Stay on this page: the window stays where you are; the progress line still shows what runs.",
+    "A script can also say for itself, with each run it starts, whether the window is to go there (show), put any page or any run on show, lay runs over a graph and choose a graph’s view. What belongs to this window alone stays yours: the appearance, the zoom and cursors, which tiles show, folded panels.",
+    "The app listens only on this Mac (127.0.0.1). The hookup check still stands: nothing plays, from the window or from outside, until the hookup is confirmed, and a script may confirm it only when the person at the bench has said so."
+   ]
   }
  },
  "guides": {

@@ -39,7 +39,7 @@ def test_projects_and_runs_round_trip(tmp_path):
     assert not copy.path.exists() and all(e["name"] != "Preamp rev C" for e in st.recent())
     st.forget(str(tpl.path))
     assert all(e["path"] != str(tpl.path) for e in st.recent())
-    assert st.prefs() == {"openLastAtStart": False} and st.set_prefs({"openLastAtStart": True})["openLastAtStart"]
+    assert st.prefs() == {"openLastAtStart": False, "followRuns": True} and st.set_prefs({"openLastAtStart": True})["openLastAtStart"]
     with pytest.raises(ValueError):
         st.set_prefs({"nonsense": 1})
     st2 = Store(tmp_path / "projects", config_dir=tmp_path / "cfg")      # the recent list and preferences persist

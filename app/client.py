@@ -126,16 +126,21 @@ class Client:
     def clear_alerts(self, kind=None):
         return self.request("POST", "/api/v1/alerts/clear", {"kind": kind} if kind else {})
 
-    def run(self, measurement: str, wait: bool = False, timeout: float = 600):
-        job = self.request("POST", "/api/v1/run", {"measurement": measurement})
+    @staticmethod
+    def _shown(body: dict, show: Optional[bool]) -> dict:
+        """show: whether the window goes to the measurement's page (None: as the preference followRuns has it)."""
+        return body if show is None else dict(body, show=bool(show))
+
+    def run(self, measurement: str, wait: bool = False, timeout: float = 600, show: Optional[bool] = None):
+        job = self.request("POST", "/api/v1/run", self._shown({"measurement": measurement}, show))
         return self.wait(job["id"], timeout) if wait else job
 
-    def repeat(self, measurement: str):
+    def repeat(self, measurement: str, show: Optional[bool] = None):
         """Run a measurement again and again; cancel(job["id"]) stops it and keeps the last pass as a run."""
-        return self.request("POST", "/api/v1/repeat", {"measurement": measurement})
+        return self.request("POST", "/api/v1/repeat", self._shown({"measurement": measurement}, show))
 
-    def sequence(self, measurements: Optional[List[str]] = None, wait: bool = False, timeout: float = 1800):
-        job = self.request("POST", "/api/v1/sequence", {"measurements": measurements} if measurements else {})
+    def sequence(self, measurements: Optional[List[str]] = None, wait: bool = False, timeout: float = 1800, show: Optional[bool] = None):
+        job = self.request("POST", "/api/v1/sequence", self._shown({"measurements": measurements} if measurements else {}, show))
         return self.wait(job["id"], timeout) if wait else job
 
     def job(self, jid: str):
@@ -174,10 +179,10 @@ class Client:
     def delete_recipe(self, recipe_id: str):
         return self.request("DELETE", f"/api/v1/recipes/{recipe_id}")
 
-    def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600):
+    def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600, show: Optional[bool] = None):
         """Run a recipe. It waits wherever a step asks something (state waiting): continue_job, once the person at the
         bench has done it. wait: until it ends or waits."""
-        job = self.request("POST", f"/api/v1/recipes/{recipe_id}/run", {})
+        job = self.request("POST", f"/api/v1/recipes/{recipe_id}/run", self._shown({}, show))
         return self.wait(job["id"], timeout) if wait else job
 
     def recipe_runs(self):
@@ -237,8 +242,8 @@ class Client:
             body["answer"] = answer
         return self.request("POST", f"/api/v1/jobs/{jid}/continue", body)
 
-    def live_start(self, measurement: str):
-        return self.request("POST", "/api/v1/live/start", {"measurement": measurement}, timeout=60)
+    def live_start(self, measurement: str, show: Optional[bool] = None):
+        return self.request("POST", "/api/v1/live/start", self._shown({"measurement": measurement}, show), timeout=60)
 
     def live_stop(self):
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
@@ -460,7 +465,7 @@ class Client:
         return data
 
     def set_prefs(self, **prefs):
-        """App preferences, e.g. set_prefs(openLastAtStart=True)."""
+        """App preferences, e.g. set_prefs(openLastAtStart=True), set_prefs(followRuns=False)."""
         return self.request("PATCH", "/api/v1/prefs", prefs)
 
     def forget_recent(self, path: str):
@@ -582,9 +587,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("run", help="run a measurement")
     p.add_argument("measurement", choices=list(MEASUREMENTS))
     p.add_argument("--wait", action="store_true")
+    p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
     p = sub.add_parser("sequence", help="run a sequence")
     p.add_argument("measurements", nargs="*")
     p.add_argument("--wait", action="store_true")
+    p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
     p = sub.add_parser("job")
     p.add_argument("id")
     p = sub.add_parser("wait")
@@ -645,9 +652,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "confirm":
             out = c.confirm_hookup(a.by)
         elif a.cmd == "run":
-            out = c.run(a.measurement, wait=a.wait)
+            out = c.run(a.measurement, wait=a.wait, show=False if a.no_show else None)
         elif a.cmd == "sequence":
-            out = c.sequence(a.measurements or None, wait=a.wait)
+            out = c.sequence(a.measurements or None, wait=a.wait, show=False if a.no_show else None)
         elif a.cmd == "continue":
             out = c.continue_job(a.id, a.by)
         elif a.cmd in ("job", "wait", "cancel"):

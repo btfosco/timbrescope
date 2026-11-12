@@ -164,3 +164,45 @@ def test_live_listening_repeating_and_a_ticked_run_over_http(app):
     assert c.wait(rep["id"], 30)["state"] in ("cancelled", "done")
     seq = c.sequence(["thd", "noise"], wait=True)            # the ticked run
     assert seq["state"] == "done" and len(seq["runIds"]) == 2
+
+
+def test_the_window_goes_to_what_a_script_runs(app):
+    c, ctl, tmp = app
+    c.connect()
+    c.set(**{g: QUICK[g] for g in ("analyzer", "thd", "noise", "fr")})
+    c.confirm_hookup(by="the audit")
+    assert c.state()["prefs"] == {"openLastAtStart": False, "followRuns": True}
+    c.view(page="analyzer")
+    c.run("thd", wait=True)
+    assert c.view()["page"] == "thd"                          # a run brings its page up
+    c.view(page="analyzer")
+    c.run("thd", wait=True, show=False)
+    assert c.view()["page"] == "analyzer"                     # unless it asks not to
+    c.set_prefs(followRuns=False)
+    c.run("noise", wait=True)
+    assert c.view()["page"] == "analyzer" and c.state()["prefs"]["followRuns"] is False      # or the preference says not to
+    c.run("noise", wait=True, show=True)
+    assert c.view()["page"] == "noise"                        # the call's own word comes first
+    c.set_prefs(followRuns=True)
+    c.view(page="session")
+    seen = set()
+    job = c.sequence(["thd", "fr", "noise"])                  # a ticked run: each measurement's page as its turn comes
+    while c.job(job["id"])["state"] == "running":
+        seen.add(c.view()["page"])
+    assert c.wait(job["id"], 60)["state"] == "done" and c.view()["page"] == "noise" and seen - {"session"} <= {"thd", "fr", "noise"}
+    c.view(page="session")
+    assert c.run_recipe("quick", wait=True)["state"] == "done" and c.view()["page"] == "noise"     # a recipe's steps likewise
+    c.view(page="session")
+    c.run_recipe("quick", wait=True, show=False)
+    assert c.view()["page"] == "session"
+    c.confirm_hookup(by="the audit")
+    c.live_start("thd")
+    assert c.view()["page"] == "thd"                          # and live mode
+    c.live_stop()
+    c.view(page="fr")
+    c.live_start("noise", show=False)
+    assert c.view()["page"] == "fr"
+    c.live_stop()
+    with pytest.raises(ClientError) as e:
+        c.request("POST", "/api/v1/run", {"measurement": "thd", "show": "yes"})
+    assert e.value.status == 400

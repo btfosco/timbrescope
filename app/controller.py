@@ -80,6 +80,7 @@ class Job:
         self.results: List[dict] = []
         self.error: Optional[str] = None
         self.thread: Optional[threading.Thread] = None
+        self.show = False                              # the window goes to each measurement as it starts
         self.cycle = 0                                 # a repeat job: passes finished so far
         self.recipe: Optional[dict] = None             # a recipe job: the recipe as it stood when it started
         self.answer: Optional[str] = None              # what the person typed with the last Continue
@@ -1201,19 +1202,33 @@ class Controller:
                                                      "plays into it. Change What's connected first.")
 
     # -- runs and jobs ----------------------------------------------------------------------------------------------------
-    def run(self, meas: str) -> dict:
-        return self._start_job("run", [meas])
+    def _shows(self, show: Optional[bool]) -> bool:
+        """Whether the window is to go to what starts running: as asked with the call, else as the preference has it
+        (followRuns, on unless turned off). A window open on the app then shows whatever a script measures."""
+        if show is None:
+            return bool(self.store.prefs().get("followRuns", True))
+        if not isinstance(show, bool):
+            raise ApiError(400, "bad_request", "show is true or false: whether the window goes to the measurement.")
+        return show
+
+    def _show_page(self, m: str) -> None:
+        """(the lock held) The window's page becomes this measurement's."""
+        if self.view["page"] != m:
+            self.view["page"] = m
+
+    def run(self, meas: str, show: Optional[bool] = None) -> dict:
+        return self._start_job("run", [meas], show)
 
     REPEATABLE = tuple(m for m in ST.MEASUREMENTS if m not in ("thd", "noise", "zout", "cmrr", "trend", "pop"))
 
-    def repeat(self, meas: str) -> dict:
+    def repeat(self, meas: str, show: Optional[bool] = None) -> dict:
         """Run one measurement again and again until the job is cancelled (which ends it "done"): each pass replaces the
         results on show; the last is saved as a run."""
         if meas not in self.REPEATABLE:
             why = ("has Live for that" if meas in ("thd", "noise") else "waits for the person at the bench between passes" if meas in ("zout", "cmrr")
                    else "runs for a set time" if meas in ("trend", "pop") else "isn't a measurement")
             raise ApiError(400, "not_repeatable", f"{ST.TITLES.get(meas, meas)} {why}: Repeat is for " + ", ".join(self.REPEATABLE) + ".")
-        return self._start_job("repeat", [meas])
+        return self._start_job("repeat", [meas], show)
 
     def _repeat_main(self, job: Job) -> None:
         qa, m = self.qa, job.measurements[0]
@@ -1288,7 +1303,7 @@ class Controller:
                 job.done.set()
                 self._bump()
 
-    def run_sequence(self, measurements: Optional[List[str]] = None) -> dict:
+    def run_sequence(self, measurements: Optional[List[str]] = None, show: Optional[bool] = None) -> dict:
         with self.lock:
             ms = measurements or [m for m in ST.SEQUENCED if self.settings["sequence"].get(m)]
         if not ms:
@@ -1300,9 +1315,10 @@ class Controller:
         if bad:
             why = "stops for a load swap" if bad[0] == "zout" else "stops for a rewiring" if bad[0] == "cmrr" else "needs the impedance jig"
             raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own.")
-        return self._start_job("sequence", ms)
+        return self._start_job("sequence", ms, show)
 
-    def _start_job(self, kind: str, ms: List[str]) -> dict:
+    def _start_job(self, kind: str, ms: List[str], show: Optional[bool] = None) -> dict:
+        shows = self._shows(show)
         with self.lock:
             for m in ms:
                 if m not in ST.MEASUREMENTS:
@@ -1319,6 +1335,9 @@ class Controller:
             self._stop_live_and_idle()
             self.job_count += 1
             job = Job(f"j{self.job_count:04d}", kind, ms)
+            job.show = shows
+            if shows:
+                self._show_page(ms[0])
             job.hookup_key = self._hookup_key() if self.hookup is not None else None
             self.job, self.jobs[job.id] = job, job
             self.error = None
@@ -1401,7 +1420,7 @@ class Controller:
         with self.lock:
             return copy.deepcopy(self.session.data.get("recipeRuns") or []) if self.session else []
 
-    def run_recipe(self, rid: str) -> dict:
+    def run_recipe(self, rid: str, show: Optional[bool] = None) -> dict:
         """Run a recipe as one job. It stops for each thing it has to ask (state waiting, see continue_job); every step's
         run is kept in the project, and the whole run under an id of its own (recipe_runs)."""
         recipe = copy.deepcopy(self.recipe(rid))
@@ -1409,6 +1428,7 @@ class Controller:
             recipe = dict(RC.check(recipe), id=recipe["id"], kind=recipe.get("kind", "user"))
         except RC.RecipeError as e:
             raise ApiError(400, "bad_recipe", str(e)) from None
+        shows = self._shows(show)
         with self.lock:
             self._need_project("run a recipe")
             self._need_qa()
@@ -1428,6 +1448,7 @@ class Controller:
             self.job_count += 1
             job = Job(f"j{self.job_count:04d}", "recipe", [st["meas"] for st in recipe["steps"]])
             job.recipe = recipe
+            job.show = shows
             job.hookup_key = self._hookup_key() if self.hookup is not None else None
             n = int(self.session.data.get("recipeRunCount", 0)) + 1
             self.session.data["recipeRunCount"] = n
@@ -1627,6 +1648,8 @@ class Controller:
                 rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
                 with self.lock:
                     job.step = {"measurement": m, "index": i, "of": len(units), "k": 0, "n": 1, "message": "Starting"}
+                    if job.show:
+                        self._show_page(m)             # each measurement of a ticked run or a recipe, as its turn comes
                     self._bump()
                 if rstep is not None:
                     self._recipe_step_setup(job, qa, i, rstep)
@@ -1881,7 +1904,8 @@ class Controller:
             return job.public()
 
     # -- Bench live mode ----------------------------------------------------------------------------------------------------
-    def live_start(self, meas: str) -> dict:
+    def live_start(self, meas: str, show: Optional[bool] = None) -> dict:
+        shows = self._shows(show)
         with self.lock:
             if meas not in ("thd", "noise"):
                 raise ApiError(400, "not_live", "Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run.")
@@ -1898,6 +1922,8 @@ class Controller:
                     self.qa.disarm()
                 raise ApiError(502, "live_failed", str(e))
             self.error = None
+            if shows:
+                self._show_page(meas)
             self._log("live", f"Live: {ST.TITLES[meas]}")
             self._bump()
             return self.live.public()
@@ -3283,6 +3309,7 @@ class Controller:
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": self.recipes(), "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
+                    "prefs": self.store.prefs(),
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]

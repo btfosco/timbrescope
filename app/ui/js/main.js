@@ -278,8 +278,9 @@
   }
   async function go(action, page) {
     try {
-      if (action === 'sequence') await QA.post('/api/v1/sequence', {});
-      else if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', {});
+      // started here, a ticked run and a recipe leave the window on the page it shows (show: false); started from outside, the window goes with them
+      if (action === 'sequence') await QA.post('/api/v1/sequence', { show: false });
+      else if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', { show: false });
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
@@ -757,6 +758,7 @@
     if (r) QA.toast('Deleted ' + p.name + '.');
   });
   QA.on('pref-open-last', async (t) => { await call(() => QA.patch('/api/v1/prefs', { openLastAtStart: t.dataset.v === 'true' })); fetchProjects(); });
+  QA.on('pref-follow', (t) => call(() => QA.patch('/api/v1/prefs', { followRuns: t.dataset.v === 'true' })));
   QA.on('limit-handle', () => {});
   QA.on('curve-handle', () => {});
   QA.openTopic = (k) => { QA.S.ui.topic = k; QA.render(); const g = $('guide'); if (g) g.scrollTop = 0; };

@@ -914,6 +914,30 @@
       await QA.set('thd', 'level', was.level);
       return saved.slice(0, 40) + '… · ' + run.flags[0].code;
     });
+    await step('a run started from outside: the window goes to it, or stays when told to', async () => {
+      await nav('analyzer');
+      const sel = (v) => '[data-act="pref-follow"][data-v="' + v + '"]';
+      await until('the choice, set to show it here', () => $(sel(true)) && $(sel(true)).getAttribute('aria-pressed') === 'true' && /\/api\/v1/.test($('#panels').textContent));
+      const outside = async (body) => {              // as a script would: straight to the API, no click
+        const j0 = QA.S.server.job ? QA.S.server.job.id : null;
+        await QA.post('/api/v1/run', body);
+        return until('the run from outside to end', () => { const j = QA.S.server.job; return j && j.id !== j0 && j.state !== 'running' ? j : null; }, 60000);
+      };
+      let j = await outside({ measurement: 'noise' });
+      if (j.state !== 'done') throw new Error('the run: ' + j.state + ' ' + (j.error || ''));
+      await until('the window on its page, its result on show', () => QA.page() === 'noise' && QA.S.results.noise && QA.S.results.noise.runId === j.runIds[0] && /Noise/.test($('#titlebar h1').textContent));
+      await nav('analyzer');
+      await click(sel(false));
+      await until('told to stay', () => QA.S.server.prefs.followRuns === false && $(sel(false)).getAttribute('aria-pressed') === 'true');
+      j = await outside({ measurement: 'noise' });
+      if (QA.page() !== 'analyzer') throw new Error('the window left its page for ' + QA.page());
+      j = await outside({ measurement: 'noise', show: true });
+      await until('shown all the same when the call says so', () => QA.page() === 'noise');
+      await nav('analyzer');
+      await click(sel(true));
+      await until('following again', () => QA.S.server.prefs.followRuns === true);
+      return 'went to Noise & hum, stayed on Analyzer when told to, went when the call asked';
+    });
     await step('384 kHz capture: greyed out, and refused if asked for all the same', async () => {
       if (QA.S.server.capture384Available) return 'available in this build: see the next step';
       await nav('analyzer');

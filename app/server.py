@@ -301,17 +301,20 @@ class Handler(BaseHTTPRequestHandler):
     def post_hookup_revoke(self):
         self._json(200, self.ctl.revoke_hookup())
 
-    @route("POST", r"/api/v1/run", "Run one measurement: {measurement: " + M_LIST + "}. Returns the job.")
+    @route("POST", r"/api/v1/run", "Run one measurement: {measurement: " + M_LIST + ", show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it).")
     def post_run(self):
-        self._json(202, self.ctl.run(self._body().get("measurement", "")))
+        body = self._body()
+        self._json(202, self.ctl.run(body.get("measurement", ""), body.get("show")))
 
-    @route("POST", r"/api/v1/repeat", "Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle).")
+    @route("POST", r"/api/v1/repeat", "Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run.")
     def post_repeat(self):
-        self._json(202, self.ctl.repeat(self._body().get("measurement", "")))
+        body = self._body()
+        self._json(202, self.ctl.repeat(body.get("measurement", ""), body.get("show")))
 
-    @route("POST", r"/api/v1/sequence", "Run a sequence: {measurements?: [...]} (default: the ticked ones). Returns the job.")
+    @route("POST", r"/api/v1/sequence", "Run a sequence: {measurements?: [...], show?: bool} (default: the ticked ones). Returns the job. The window goes to each measurement as its turn comes unless show is false.")
     def post_sequence(self):
-        self._json(202, self.ctl.run_sequence(self._body().get("measurements")))
+        body = self._body()
+        self._json(202, self.ctl.run_sequence(body.get("measurements"), body.get("show")))
 
     @route("GET", r"/api/v1/jobs/([A-Za-z0-9]+)", "A job: state, progress, run ids, results, error.")
     def get_job(self, jid):
@@ -401,18 +404,19 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_copy(self, rid):
         self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool}: the window goes to each step's page unless false.")
     def post_recipe_run(self, rid):
-        self._json(202, self.ctl.run_recipe(rid))
+        self._json(202, self.ctl.run_recipe(rid, self._body().get("show")))
 
     @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it.")
     def post_job_continue(self, jid):
         body = self._body()
         self._json(200, self.ctl.continue_job(jid, str(body.get("by", "")), body.get("answer")))
 
-    @route("POST", r"/api/v1/live/start", "Bench live mode: {measurement: thd|noise}.")
+    @route("POST", r"/api/v1/live/start", "Bench live mode: {measurement: thd|noise, show?: bool} (the window goes to its page unless show is false).")
     def post_live_start(self):
-        self._json(200, self.ctl.live_start(self._body().get("measurement", "")))
+        body = self._body()
+        self._json(200, self.ctl.live_start(body.get("measurement", ""), body.get("show")))
 
     @route("POST", r"/api/v1/live/peak/reset", "Start live mode's peak hold again from the next block.")
     def post_live_peak_reset(self):
@@ -657,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
     def delete_recent(self):
         self._json(200, self.ctl.forget_recent(str(self._body().get("path", ""))))
 
-    @route("PATCH", r"/api/v1/prefs", "App preferences: {openLastAtStart?: bool}.")
+    @route("PATCH", r"/api/v1/prefs", "App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off)}.")
     def patch_prefs(self):
         self._json(200, self.ctl.set_prefs(self._body()))
 
