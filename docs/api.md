@@ -912,10 +912,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
 - `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib) with the app's mark, the
   logo and its name, in the bottom margin (a report's graphs carry it above their top right corner), `?view=` (thd:
-  `spectrum`, `waveform`, `residual`; noise: `spectrum`, `waveform`, `spectrogram`; fr: `gain`, `phase`, `gd`, `pd`,
+  `spectrum`, `waveform`, `residual`, `transfer`; gen: those and `recovery`; noise: `spectrum`, `waveform`, `hum`, `spectrogram`; fr: `gain`, `phase`, `gd`, `pd`,
   `impulse`, `step`, `waterfall`, `harmonics`, `nyquist`, `nichols`, `coherence`; tvf: `thdn`, `level`, `gain`,
   `phase`, `snr`, `harmonics`, `thdnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`; zout: `impedance`, `df`,
-  `phase`, `rx`; wave: `period`, `rise`, `fall`; imd: `imd`; xtalk: `xtalk`; imp: `impedance`, `phase`, `rx`;
+  `phase`, `rx`, `spk`; trend: `level`, `thdn`, `thd`, `hz`, `dc`, `balance`; wave: `period`, `rise`, `fall`; imd: `imd`; xtalk: `xtalk`; imp: `impedance`, `phase`, `rx`;
   without it, the view the run's settings show), `&width=&height=` in pixels, `&theme=light|dark`.
 - `PUT /api/v1/runs/{id}/annotations` `{annotations: [{view, x, y, text}]}`: replace a run's notes on its graph (at
   most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one

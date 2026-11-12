@@ -20,26 +20,27 @@ THEMES = {
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall", "Burst decay": "burst",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
-VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy"), "gen": ("spectrum", "bands", "waveform", "residual", "xy"), "noise": ("spectrum", "bands", "waveform", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
+VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
-         "zout": ("impedance", "df", "phase", "rx"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
+         "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
-VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy"},
-            "gen": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy"},
-            "noise": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Spectrogram": "spectrogram"},
+VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy", "Transfer": "transfer"},
+            "gen": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy", "Transfer": "transfer",
+                    "Recovery": "recovery"},
+            "noise": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Hum": "hum", "Spectrogram": "spectrogram"},
             "fr": FR_VIEWS,
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd"},
             "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
             "pop": {"The pop": "pop", "Whole recording": "whole"},
-            "trend": {"Level": "level", "THD+N": "thdn", "THD": "thd", "Frequency": "hz", "DC": "dc"},
+            "trend": {"Level": "level", "THD+N": "thdn", "THD": "thd", "Frequency": "hz", "DC": "dc", "Balance": "balance"},
             "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
-            "zout": {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx"}}
+            "zout": {"Impedance": "impedance", "Damping factor": "df", "Phase": "phase", "R and X": "rx", "Into a loudspeaker": "spk"}}
 
 
 def view_setting(m: str, settings: dict) -> str:
@@ -103,7 +104,13 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     """Draw one measurement's graph on `ax`, with the run's annotations made on this view; returns the view drawn."""
     if m == "gen":                                 # the generator's page shows what came back as Level & distortion does
         from . import gen as _gen
-        return draw(ax, "thd", results, _gen.as_thd(settings), view or default_view("gen", settings), theme, annotations)
+        view = view or default_view("gen", settings)
+        if view == "recovery":
+            t = THEMES.get(theme, THEMES["light"])
+            _style(ax, t)
+            ax.set_title(_draw_recovery(ax, t, results), color=t["text"], fontsize=10, loc="left")
+            return view
+        return draw(ax, "thd", results, _gen.as_thd(settings), view, theme, annotations)
     t = THEMES.get(theme, THEMES["light"])
     view = view or default_view(m, settings)
     if view not in VIEWS[m]:
@@ -113,7 +120,47 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     show_lim = lim.get("on", True)
     title = ST.TITLES[m]
     g = results.get("graph") or {}
-    if m == "noise" and view == "spectrogram":
+    if m == "noise" and view == "hum":
+        w = g.get("mains")
+        if not w:
+            raise ValueError("this run has no hum graph")
+        peak = max(max(abs(v) for v in w[c]) for c in "LR") or 1e-9
+        scale, unit = (1e3, "mV") if peak >= 1e-3 else (1e6, "µV")
+        for c in "RL":
+            y = np.array(w[c]) * scale
+            ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=1.0, label="IN " + c)
+        ax.axhline(0, color=t["major"], linewidth=0.6)
+        ax.set_xlabel("ms, two cycles of the mains" + (f", found at {w['hz']:.3f} Hz" if w.get("locked") else ""))
+        ax.set_ylabel(unit)
+        title += " · the hum by itself" + ("" if w.get("locked") else " (no hum to lock to: the noise, averaged)")
+    elif m == "thd" and view == "transfer":
+        tr = g.get("transfer")
+        if not tr:
+            raise ValueError("the transfer curve needs a tone whose frequency is known")
+        vals = [abs(v) for c in "LR" if tr.get(c) for h in ("up", "down") for v in tr[c][h] if v is not None]
+        k, unit = (1e4, "ppm of the peak") if (max(vals) if vals else 0) < 0.05 else (1.0, "% of the peak")
+        for c in "RL":
+            if tr.get(c):
+                for h, style in (("down", "dashed"), ("up", "solid")):
+                    ax.plot(tr["x"], [np.nan if v is None else v * k for v in tr[c][h]], color=t[c], linewidth=1.0, linestyle=style,
+                            label=f"IN {c}, {'going up' if h == 'up' else 'coming down'}")
+        ax.axhline(0, color=t["major"], linewidth=0.6)
+        ax.set_xlim(-100, 100)
+        ax.set_xlabel("the tone's own value, % of its peak")
+        ax.set_ylabel(unit)
+        title += " · transfer curve: departure from a straight line"
+    elif m == "zout" and view == "spk":
+        if not results.get("speaker"):
+            raise ValueError("no loudspeaker was chosen for this run")
+        f = g["f"]
+        for c in "RL":
+            if g.get(c) and g[c].get("spk"):
+                ax.plot(f, g[c]["spk"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
+        ax.axhline(0, color=t["major"], linewidth=0.6)
+        _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
+        ax.set_ylabel("dB against 1 kHz")
+        title = "Output impedance · the response into " + results["speaker"]["name"] + " (worked out, nothing connected)"
+    elif m == "noise" and view == "spectrogram":
         sg = g.get("spectrogram")
         if not sg:
             ax.text(0.5, 0.5, "Needs 4 averages or more", transform=ax.transAxes, ha="center", va="center", color=t["muted"])
@@ -303,17 +350,30 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         title = "Common-mode rejection against frequency (dotted: the most the floor lets it read)"
     elif m == "trend":
         tt = np.array(g["t"])
-        mins = tt[-1] > 300
+        hand = results.get("hand")
+        mins = not hand and tt[-1] > 300
         k = 1000.0 if view == "dc" else 1.0
-        for c in "RL":
-            y = [np.nan if v is None else v * k for v in g[c][view]]
-            if not all(np.isnan(y)):
-                ax.plot(tt / (60 if mins else 1), y, color=t[c], linewidth=1.2, label="IN " + c)
-        ax.set_xlabel("minutes" if mins else "seconds")
-        ax.set_ylabel({"level": "dBV", "thdn": "dB", "thd": "dB", "hz": "Hz", "dc": "mV"}[view])
+        order = np.argsort(tt) if hand else np.arange(len(tt))          # typed in any order: drawn in the order of their places
+        xs = tt[order] / (60 if mins else 1)
+        marks = dict(marker="o", markersize=3) if hand or len(tt) <= 120 else {}
+        if view == "balance":
+            y = np.array([np.nan if v is None else v for v in (g.get("balance") or [None] * len(tt))], dtype=float)[order]
+            ax.plot(xs, y, color=t["text"], linewidth=1.2, label="R − L", **marks)
+            ax.axhline(0, color=t["major"], linewidth=0.6)
+        else:
+            for c in "RL":
+                y = np.array([np.nan if v is None else v * k for v in g[c][view]], dtype=float)[order]
+                if not all(np.isnan(y)):
+                    ax.plot(xs, y, color=t[c], linewidth=1.2, label="IN " + c, **marks)
+        if hand and not hand.get("numeric"):
+            ax.set_xticks(list(tt))
+            ax.set_xticklabels([str(x)[:14] for x in hand["labels"]], rotation=30 if len(tt) > 6 else 0, ha="right" if len(tt) > 6 else "center")
+        ax.set_xlabel((hand["what"] if hand.get("numeric") else "reading, as named") if hand else "minutes" if mins else "seconds")
+        ax.set_ylabel({"level": "dBV", "thdn": "dB", "thd": "dB", "hz": "Hz", "dc": "mV", "balance": "dB, right less left"}[view])
         if view == "hz":
             ax.ticklabel_format(axis="y", useOffset=False)
-        title = "Readings over time · " + {"level": "level", "thdn": "THD+N", "thd": "THD", "hz": "frequency of the largest tone", "dc": "DC"}[view]
+        title = ("Readings by hand · " if hand else "Readings over time · ") + {
+            "level": "level", "thdn": "THD+N", "thd": "THD", "hz": "frequency of the largest tone", "dc": "DC", "balance": "balance"}[view]
     elif m == "maxout" and view == "burst":
         wv = (results.get("burst") or {}).get("waveform")
         if not wv:
@@ -676,6 +736,25 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
             plt.close(fig2)
     ax.set_xlim(xl)
     ax.set_ylim(yl)
+
+
+def _draw_recovery(ax, t, results: dict) -> str:
+    """Overload recovery: the tone's level, a cycle at a time, against where the quiet tone settles, across one burst period."""
+    rv = results.get("recovery")
+    if not rv:
+        raise ValueError("recovery needs a burst with a quieter tone between bursts")
+    g = rv["graph"]
+    for c in "RL":
+        if g.get(c):
+            ax.plot(g["ms"], g[c]["env"], color=t[c], linewidth=1.2, label="IN " + c)
+    for y in (-1.0, 1.0):
+        ax.plot([rv["onMs"], rv["periodMs"]], [y, y], color=t["limit"], linewidth=0.7, linestyle="dashed")
+    ax.axvline(rv["onMs"], color=t["major"], linewidth=0.7, linestyle="dotted")
+    ax.set_xlim(0, rv["periodMs"])
+    ax.set_xlabel("ms from the burst's start")
+    ax.set_ylabel("dB against the settled quiet tone")
+    ax.legend(loc="best", fontsize=7, frameon=False)
+    return "Signal generator · recovery after the burst" + ("" if rv.get("overloaded") else " (not overloaded)")
 
 
 BRAND_BLUE = "#1B64D8"             # the logo's square, as on the app's icon
