@@ -678,6 +678,41 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
     ax.set_ylim(yl)
 
 
+BRAND_BLUE = "#1B64D8"             # the logo's square, as on the app's icon
+BRAND_TRACE = [(5, 18), (7.4, 18), (9.2, 10.5), (11.6, 22), (14.2, 6), (16.6, 20), (18.6, 14.5), (23, 14.5)]     # the logo's trace, in its 28-unit square, y down
+BRAND_FONTS = ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"]
+
+
+def brand(fig, theme: str = "light", x: float = 0.0, y: float = 0.0, anchor: str = "left", size: float = 8.5) -> None:
+    """The maker's mark on a graph that leaves the app: the logo and the name beside it, Timbre heavy and scope light,
+    with its left (or, anchor "right", its right) end at x and its bottom at y, in fractions of the figure. It goes in a
+    margin, never over the plot. size: the name's height in points; the logo stands a little taller."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.patches import FancyBboxPatch
+    from matplotlib.textpath import TextPath
+    t = THEMES.get(theme, THEMES["light"])
+    heavy, light = FontProperties(family=BRAND_FONTS, weight="bold"), FontProperties(family=BRAND_FONTS, weight="normal")    # (a light face at this size prints too thin)
+    w1 = TextPath((0, 0), "Timbre", size=size, prop=heavy).get_extents().width
+    w2 = TextPath((0, 0), "scope", size=size, prop=light).get_extents().width
+    logo, gap = size * 1.5, size * 0.5
+    width, height = logo + gap + w1 + size * 0.06 + w2 + 1.0, logo
+    fw, fh = fig.get_size_inches()
+    wf, hf = width / (72 * fw), height / (72 * fh)
+    ax = fig.add_axes([x - wf if anchor == "right" else x, y, wf, hf], zorder=10)
+    ax.set_xlim(0, width)
+    ax.set_ylim(0, height)
+    ax.set_axis_off()
+    ax.patch.set_alpha(0)
+    square = BRAND_BLUE if theme != "bw" else "#000000"
+    ax.add_patch(FancyBboxPatch((0, 0), logo, logo, boxstyle=f"round,pad=0,rounding_size={logo * 0.25}", facecolor=square, edgecolor="none"))
+    k = logo / 28.0
+    ax.plot([px * k for px, _ in BRAND_TRACE], [logo - py * k for _, py in BRAND_TRACE], color="#FFFFFF", linewidth=max(0.6, logo * 0.065),
+            solid_joinstyle="round", solid_capstyle="round")
+    base = (logo - size * 0.72) / 2                     # the name's baseline: its capitals centred on the logo
+    ax.text(logo + gap, base, "Timbre", fontproperties=heavy, fontsize=size, color=t["text"], va="baseline", ha="left")
+    ax.text(logo + gap + w1 + size * 0.06, base, "scope", fontproperties=light, fontsize=size, color=t["text"], va="baseline", ha="left")
+
+
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
                theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
                zoom: Optional[dict] = None, title: Optional[str] = None, stamp: Optional[str] = None) -> bytes:
@@ -704,8 +739,11 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
         if title:
             ax.set_title(str(title)[:200], color=t["text"], fontsize=10, loc="left")
         if stamp:
-            fig.text(0.995, 0.005, str(stamp)[:300], ha="right", va="bottom", fontsize=6.5, color=t["muted"])
-        fig.tight_layout(rect=(0, 0.02 if stamp else 0, 1, 1))
+            fig.text(0.995, 0.012, str(stamp)[:300], ha="right", va="bottom", fontsize=6.5, color=t["muted"])
+        # the bottom margin is the mark's and the stamp's: the logo and name at the left, the date and run at the right
+        strip = 24.0 / height
+        fig.tight_layout(rect=(0, strip, 1, 1))
+        brand(fig, theme, x=10.0 / width, y=4.0 / height, anchor="left", size=9.0)
         buf = io.BytesIO()
         fig.savefig(buf, format="png", facecolor=t["bg"])
         return buf.getvalue()

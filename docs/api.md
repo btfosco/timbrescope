@@ -910,7 +910,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `PUT /api/v1/runs/{id}/note` `{note}`: a run's note (free text, 2000 characters; empty removes it), in its record,
   the runs list, the report and its CSV.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
-- `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib), `?view=` (thd:
+- `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib) with the app's mark, the
+  logo and its name, in the bottom margin (a report's graphs carry it above their top right corner), `?view=` (thd:
   `spectrum`, `waveform`, `residual`; noise: `spectrum`, `waveform`, `spectrogram`; fr: `gain`, `phase`, `gd`, `pd`,
   `impulse`, `step`, `waterfall`, `harmonics`, `nyquist`, `nichols`, `coherence`; tvf: `thdn`, `level`, `gain`,
   `phase`, `snr`, `harmonics`, `thdnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`; zout: `impedance`, `df`,

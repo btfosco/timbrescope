@@ -286,6 +286,7 @@ def _graph(book, fig, box, m, r, s, view, theme, notes) -> None:
     if book.dry:
         return
     ax = fig.add_axes(box)
+    plots.brand(fig, theme, x=box[0] + box[2], y=box[1] + box[3] + 0.004, anchor="right", size=7.0)      # above the graph's top right corner
     try:
         plots.draw(ax, m, r, s, view, theme, notes)
     except Exception as e:                             # noqa: BLE001  (a view this run has no data for)
@@ -422,6 +423,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
              + (f". The newest five of {len(recs)}." if len(recs) > 5 else "."), fontsize=8.5, wrap=True)
     if not book.dry:
         ax = fig.add_axes([0.1, 0.47, 0.85, 0.42])
+        plots.brand(fig, theme, x=0.95, y=0.894, anchor="right", size=7.0)
         try:
             view = plots.default_view(m, main["settings"])
             plots.draw(ax, m, main["results"], main["settings"], view, theme)
