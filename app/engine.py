@@ -981,15 +981,107 @@ def _snr_measured(raw: Raw, c: str, f0: float, fund: float, lo: float, hi: float
     return out
 
 
-def _wideband(x: np.ndarray) -> dict:
+def _cycle_peaks(x: np.ndarray, f0: float, fs: int) -> Optional[Tuple[float, float]]:
+    """(highest, lowest) of a periodic wave as it is between the samples: each cycle's largest and smallest sample with
+    its two neighbours gives a parabola's top, and the median over the cycles is taken (a 1 kHz tone at 48 kHz has its
+    samples up to 0.2 % short of the true peak, and differently for the two peaks: read raw, a perfect sine looked
+    0.01 dB lopsided). None with under 16 samples to the cycle, or under 8 cycles."""
+    per = fs / f0 if f0 else 0.0
+    if per >= 16 and len(x) > 60 * per:
+        # the inputs' offset settling during the block moves both peaks together: a running mean over ten whole cycles
+        # follows it, and is taken off
+        span = int(round(10 * per))
+        xf = x[:FIT_FRAMES]
+        fa, fb, _ = fit_fundamental(xf, f0, fs)                    # (of the wave less its fundamental: ten cycles are never
+        w = 2 * np.pi * f0 * np.arange(len(xf)) / fs              #  quite a whole number of samples, and the tone would leak in)
+        csum = np.concatenate([[0.0], np.cumsum(xf - fa * np.sin(w) - fb * np.cos(w))])
+        slow = (csum[span:] - csum[:-span]) / span
+        x = xf[span // 2:span // 2 + len(slow)] - slow
+    n_cyc = int((len(x) - 2) / per) if per else 0
+    if per < 16 or n_cyc < 8:
+        return None
+    tops, bottoms = [], []
+    for i in range(min(n_cyc, 600)):
+        a, b = int(round(i * per)) + 1, int(round((i + 1) * per)) + 1
+        seg = x[a:b]
+        for arr, pick in ((tops, np.argmax), (bottoms, np.argmin)):
+            k = a + int(pick(seg))
+            y0, y1, y2 = x[k - 1], x[k], x[k + 1]
+            d = y0 - 2 * y1 + y2
+            arr.append(float(y1 - (y2 - y0) ** 2 / (8 * d)) if d != 0 else float(y1))
+    return float(np.median(tops)), float(np.median(bottoms))
+
+
+def _wideband(x: np.ndarray, f0: Optional[float] = None, fs: int = 0) -> dict:
     """The whole signal as a meter sees it, no band and no weighting, DC removed: RMS (dBV), peak (volts), and the
     crest factor, peak over RMS in dB (3.01 for a sine, more with spikes or noise on top)."""
     x = np.asarray(x, dtype=float)
     x = x - x.mean()
     rms = float(np.sqrt(np.mean(x ** 2)))
     peak = float(np.max(np.abs(x))) if len(x) else 0.0
+    pos, neg = (float(x.max()), float(x.min())) if len(x) else (0.0, 0.0)
+    between = _cycle_peaks(x, f0, fs) if f0 and fs else None
+    if between is not None:
+        pos, neg = between
     return {"rmsWide": num(M.dbv(rms), 3) if rms > 0 else None, "peakV": num(peak, 6),
-            "crest": num(20 * math.log10(peak / rms), 3) if rms > 0 and peak > 0 else None}
+            "crest": num(20 * math.log10(peak / rms), 3) if rms > 0 and peak > 0 else None,
+            # the two peaks apart: a stage that clips or bends one half first (single-ended, a tired valve) reads unequal
+            "peakPos": num(pos, 6), "peakNeg": num(neg, 6),
+            "asym": num(20 * math.log10(pos / -neg), 3) if pos > 0 and neg < 0 else None}
+
+
+POLARITY_WITHIN_DEG = 45.0       # the tone's phase this near 0 or 180 degrees says which way up the output is
+TRANSFER_BINS = 81
+
+
+def polarity_of(phase_deg: Optional[float]) -> Optional[str]:
+    """The output's polarity from the tone's phase against the generator (the analyzer's own delay removed): "same"
+    (not inverted), "inverted", or "unclear" where the phase is too far from both to say from one tone."""
+    if phase_deg is None or not math.isfinite(phase_deg):
+        return None
+    p = abs((float(phase_deg) + 180.0) % 360.0 - 180.0)
+    return "same" if p <= POLARITY_WITHIN_DEG else "inverted" if p >= 180.0 - POLARITY_WITHIN_DEG else "unclear"
+
+
+def transfer_graph(xs: Dict[str, np.ndarray], f0: float, fs: int) -> Optional[dict]:
+    """The transfer curve's bend: each input's departure from its own fitted fundamental, against where in the swing
+    the fundamental is, as percent of its peak. A straight transfer gives a flat line at zero; compression at the peaks
+    bends the ends inward, a kink at the middle is crossover; the going-up and coming-down halves are kept apart, and a
+    gap between them is distortion that depends on direction or on time (phase-shifted harmonics, a slow bias shift).
+    {"x": percent of the peak, -100 to 100, c: {"up": [...], "down": [...], "peak": volts}}."""
+    out, edges = {}, np.linspace(-1.0, 1.0, TRANSFER_BINS + 1)
+    for c, x in xs.items():
+        x = np.asarray(x[:FIT_FRAMES], dtype=float)
+        a, b, dc = fit_fundamental(x, f0, fs)
+        amp = math.hypot(a, b)
+        if amp <= 0:
+            continue
+        w = 2 * np.pi * f0 * np.arange(len(x)) / fs
+        ideal = a * np.sin(w) + b * np.cos(w)
+        rising = (a * np.cos(w) - b * np.sin(w)) > 0
+        resid = x - dc - ideal
+        # What moves slowly is not the transfer curve: the inputs' offset settling after a relay (millivolts over a
+        # second on this analyzer, a thousand times a good device's bend), hum, drift. A running mean over ten whole
+        # cycles follows it and leaves the harmonics alone (they average to nothing over whole cycles); it is taken off.
+        span = int(round(10 * fs / f0))
+        if 4 <= span < len(x) // 4:
+            csum = np.concatenate([[0.0], np.cumsum(resid)])
+            slow = (csum[span:] - csum[:-span]) / span
+            lead = span // 2
+            x_keep = slice(lead, lead + len(slow))
+            resid, ideal, rising = resid[x_keep] - slow, ideal[x_keep], rising[x_keep]
+        resid = resid / amp * 100.0
+        idx = np.clip(np.digitize(ideal / amp, edges) - 1, 0, TRANSFER_BINS - 1)
+        halves = {}
+        for name, sel in (("up", rising), ("down", ~rising)):
+            sm = np.bincount(idx[sel], weights=resid[sel], minlength=TRANSFER_BINS)
+            n = np.bincount(idx[sel], minlength=TRANSFER_BINS)
+            halves[name] = [None if k == 0 else round(float(v / k), 5) for v, k in zip(sm, n)]
+        out[c] = dict(halves, peak=num(amp, 6))
+    if not out:
+        return None
+    out["x"] = [round(float(50.0 * (edges[i] + edges[i + 1])), 3) for i in range(TRANSFER_BINS)]
+    return out
 
 
 def analyse_thd(raw: Raw, s: dict) -> dict:
@@ -1039,6 +1131,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         sp_list = spurs(sp, f0, float(s["noise"]["mains"]))
         chans[c] = {"spurs": sp_list, "made": thdn_made_of(sp, r, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
                     "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
+                    "polarity": polarity_of(ph),
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-r.thdn_db, 3), "enob": num((-r.thdn_db - 1.76) / 6.02, 3),
@@ -1050,7 +1143,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "density": noise_density(sp, float(g.get("extGain") or 0.0)),
                     "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
-                    **_wideband(blocks[0]),
+                    **_wideband(blocks[0], f0 if (tone or meta.get("f")) else None, fs),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
     xl, xr = dft_at(raw.arrays["L"][0].astype(float), f0, fs), dft_at(raw.arrays["R"][0].astype(float), f0, fs)
@@ -1085,7 +1178,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom")), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": scope_graph(first, fs, f0 if (tone or meta.get("f")) else None, (meta.get("channels") or "L")[0],
                                               None if g.get("scopeMs", "Auto") == "Auto" else float(g["scopeMs"]), g.get("trig", "Tone"),
-                                              float(g.get("trigV", 0.0)), g.get("trigCh", "L"))},
+                                              float(g.get("trigV", 0.0)), g.get("trigCh", "L")),
+                      "transfer": transfer_graph(first, f0, fs) if (tone or meta.get("f")) and f0 else None},
             "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
             "checks": checks}
 

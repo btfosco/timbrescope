@@ -229,7 +229,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "markers": E("view", "On", "Harmonic markers", ("On", "Off"), "markers"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
-        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual", "X–Y"), "graph"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual", "X–Y", "Transfer"), "graph"),
         "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
         "scopeMs": E("analysis", "Auto", "Scope shows", ("Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500), "scope", "ms"),
         "trig": E("analysis", "Tone", "Trigger", ("Tone", "Rising", "Falling", "Free"), "scope"),
@@ -542,6 +542,7 @@ SCHEMA["gen"] = {
 SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=32768)
 SCHEMA["gen"]["range"] = dataclasses.replace(SCHEMA["thd"]["range"], default="Auto")
 SCHEMA["gen"]["fund"] = dataclasses.replace(SCHEMA["thd"]["fund"], default="Strongest peak")
+SCHEMA["gen"]["view"] = dataclasses.replace(SCHEMA["thd"]["view"], choices=SCHEMA["thd"]["view"].choices + ("Recovery",))   # a burst's aftermath
 SCHEMA["sequence"]["gen"] = B("view", False, "Include " + TITLES["gen"], "seq")
 # What a ticked run asks the person at the bench before each measurement (empty: nothing, it starts at once)
 SCHEMA["prompts"] = {m: T("", "Ask before " + TITLES[m], "seq_prompt", "view") for m in SEQUENCED}

@@ -60,6 +60,20 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both("Output, volts RMS", "volts", 4, "V")
         both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")
         both("THD", "thd", 1, "dB"); both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
+        if any((ch.get(c) or {}).get("polarity") for c in "LR"):
+            words = {"same": "not inverted", "inverted": "inverted", "unclear": "unclear at this frequency"}
+            rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "") for c in "LR"])
+        if any((ch.get(c) or {}).get("peakPos") is not None for c in "LR"):
+            both("Positive peak", "peakPos", 5, "V"); both("Negative peak", "peakNeg", 5, "V"); both("Peaks, positive over negative", "asym", 3, "dB")
+        rv = r.get("recovery")
+        if rv:
+            def rvc(key, dp, unit, scale=1.0):
+                return [_fmt(None if (rv["channels"].get(c) or {}).get(key) is None else rv["channels"][c][key] * scale, dp, unit) for c in "LR"]
+            rows.append(["Burst over the quiet tone (played " + f"{rv['downDb']:g} dB)"] + rvc("stands", 2, "dB"))
+            rows.append(["Burst squashed by"] + rvc("compression", 2, "dB"))
+            rows.append(["Back within 1 dB after"] + rvc("recoveryMs", 1, "ms")); rows.append(["Back within 0.1 dB after"] + rvc("settleMs", 1, "ms"))
+            rows.append(["Deepest departure after the burst"] + rvc("dip", 2, "dB")); rows.append(["Shift of the output's mean"] + rvc("baselineV", 3, "mV", 1000.0))
+            rows.append(["Mean back after"] + rvc("baselineMs", 1, "ms"))
         made = {c: (ch.get(c) or {}).get("made") for c in "LR"}
         if any(made.values()):
             for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")):

@@ -1,0 +1,130 @@
+"""Overload recovery: what a device does in the moments after it has been driven hard.
+
+The Signal generator's burst is the stimulus: a tone at full level for some cycles, then the same tone 10, 20 or 40 dB
+lower until the next burst (IEC 60268-3 has it so, 10 dB over rated level and back). A device that isn't overloaded
+passes both parts at the same gain, and the quiet part stands the same number of dB under the burst as it was played.
+One that is overloaded squashes the burst, and may then take time to come back: a valve stage whose coupling capacitor
+charged through grid current sits with its bias shifted (blocking), the quiet tone comes back small or not at all, and
+the output's mean wanders until the capacitor has discharged; a supply that sagged takes time to recover; a protection
+circuit may mute.
+
+Read here, per channel, from one block of the recording:
+  compression   how many dB less than played the burst stands over the settled quiet tone (0: not overloaded)
+  recovery      how long after the burst ends the quiet tone is back within 1 dB of where it settles, and within 0.1 dB
+  dip           its deepest departure in that time, dB, and when
+  baseline      the largest shift of the output's mean (the tone averaged out) after the burst, volts, and how long it
+                takes to come back to a tenth of that
+The tone's amplitude is followed a cycle at a time (each cycle multiplied by sine and cosine at the tone's frequency),
+and the burst periods in the block are laid over each other and averaged, so noise doesn't pass for a slow recovery.
+"""
+from __future__ import annotations
+
+import math
+from typing import Dict, Optional
+
+import numpy as np
+
+WITHIN_DB = 1.0
+FINE_DB = 0.1
+POINTS = 600                    # points of the graph, across one burst period
+
+
+def _per_cycle(x: np.ndarray, spc: int):
+    """(amplitude, mean) of each whole cycle of x (spc frames to the cycle)."""
+    n = len(x) // spc
+    seg = x[:n * spc].reshape(n, spc)
+    k = np.arange(spc)
+    s, c = np.sin(2 * np.pi * k / spc), np.cos(2 * np.pi * k / spc)
+    mean = seg.mean(axis=1)
+    d = seg - mean[:, None]
+    amp = np.hypot(d @ s, d @ c) * 2 / spc
+    return amp, mean
+
+
+def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down_db: float) -> Optional[dict]:
+    """One channel's recovery from a block of the recording; None when the block holds under two burst periods or no
+    burst is found in it. spc: frames to the tone's cycle; on, period: cycles; down_db: how far the quiet part was
+    played under the burst."""
+    x = np.asarray(x, dtype=float)
+    amp, mean = _per_cycle(x, spc)
+    n_per = len(amp) // period
+    if n_per < 2:
+        return None
+    # the block starts anywhere in the burst period: find where the bursts begin (the cycle-to-cycle rise is largest)
+    fold = amp[:n_per * period].reshape(n_per, period).mean(axis=0)
+    rise = np.roll(fold, -1) - fold
+    start = (int(np.argmax(rise)) + 1) % period
+    # whole periods from the first burst on, each burst at its start
+    first = start
+    usable = (len(amp) - first) // period
+    if usable < 1:
+        return None
+    a = amp[first:first + usable * period].reshape(usable, period).mean(axis=0)
+    b = mean[first:first + usable * period].reshape(usable, period).mean(axis=0)
+    rest_n = period - on
+    if rest_n < 6:
+        return None
+    burst = float(np.median(a[1:on - 1])) if on >= 4 else float(a[:on].max())
+    settled = float(np.median(a[on + int(rest_n * 0.7):period - 1]))
+    if burst <= 0 or settled <= 0 or burst < settled * 1.5:
+        return None                                   # no burst to speak of in what came back
+    stands = 20 * math.log10(burst / settled)
+    dep = 20 * np.log10(np.maximum(a[on:], 1e-12) / settled)            # the quiet tone against where it settles, from the burst's end
+    dep = dep[1:]                                     # the first cycle after the edge holds part of the edge itself
+    ms = 1000.0 * spc / fs
+
+    def back(within):
+        out = np.flatnonzero(np.abs(dep[:-1]) > within)                 # (the last cycle is the next burst's edge)
+        return 0.0 if len(out) == 0 else float((out[-1] + 2) * ms)      # +1 for the cycle dropped, +1 to the first one inside
+    k = int(np.argmax(np.abs(dep[:-1]))) if len(dep) > 1 else 0
+    base = b[on + 1:period - 1] - float(np.median(b[on + int(rest_n * 0.7):period - 1]))
+    kb = int(np.argmax(np.abs(base))) if len(base) else 0
+    shift = float(base[kb]) if len(base) else 0.0
+    quiet = float(np.std(b[on + int(rest_n * 0.7):period - 1])) if rest_n > 10 else 0.0
+    base_ms = None
+    if abs(shift) > max(5 * quiet, 1e-7):
+        late = np.flatnonzero(np.abs(base) > max(0.1 * abs(shift), 3 * quiet))
+        base_ms = float((late[-1] + 2) * ms) if len(late) else 0.0
+    else:
+        shift = 0.0
+    noise_db = float(np.std(dep[int(len(dep) * 0.7):-1])) if len(dep) > 10 else 0.0
+    return {"burst": 20 * math.log10(burst / math.sqrt(2)), "rest": 20 * math.log10(settled / math.sqrt(2)),
+            "stands": stands, "compression": float(down_db) - stands,
+            "recoveryMs": back(WITHIN_DB), "settleMs": back(FINE_DB) if noise_db < FINE_DB / 3 else None,
+            "dip": float(dep[k]) if len(dep) else 0.0, "dipMs": float((k + 1) * ms),
+            "baselineV": shift, "baselineMs": base_ms, "periods": int(usable),
+            "_dep": np.concatenate([[np.nan], dep]), "_env": a, "_base": b - float(np.median(b[on + int(rest_n * 0.7):period - 1]))}
+
+
+def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: int, down_db: float, played: str = "LR") -> Optional[dict]:
+    """The recovery of every channel that played, with a graph over one burst period: {"downDb", "onMs", "periodMs",
+    "channels": {c: {...}}, "graph": {"ms": [...], c: {"env": dB against the settled quiet tone, "base": volts}},
+    "text": a sentence}. None when it can't be read (too short a block, no burst found)."""
+    spc = int(round(fs / hz))
+    chans, graph = {}, {}
+    for c in "LR":
+        if c not in played or c not in blocks:
+            continue
+        r = analyse_channel(np.asarray(blocks[c][0], dtype=float), fs, spc, on, period, down_db)
+        if r is None:
+            continue
+        env = 20 * np.log10(np.maximum(r.pop("_env"), 1e-12) / (10 ** (r["rest"] / 20) * math.sqrt(2)))
+        base = r.pop("_base")
+        r.pop("_dep")
+        graph[c] = {"env": [round(float(v), 3) for v in env], "base": [round(float(v), 7) for v in base]}
+        chans[c] = {k: (None if v is None else round(float(v), 3 if k != "baselineV" else 7) if not isinstance(v, int) else v) for k, v in r.items()}
+    if not chans:
+        return None
+    ms = 1000.0 * spc / fs
+    worst = max(chans.values(), key=lambda ch: ch["recoveryMs"])
+    comp = max(ch["compression"] for ch in chans.values())
+    if comp < 0.5:
+        text = (f"Not overloaded: the burst stands {worst['stands']:.2f} dB over the quiet tone, as played ({down_db:g} dB), and the quiet "
+                "tone is there at once. For its recovery, raise the level until the burst is squashed.")
+    else:
+        text = (f"The burst is squashed by {comp:.1f} dB. " + ("The quiet tone is back within 1 dB at once" if worst["recoveryMs"] <= 2 * ms
+                else f"The quiet tone takes {worst['recoveryMs']:.0f} ms to come back within 1 dB (deepest {worst['dip']:+.1f} dB, {worst['dipMs']:.0f} ms after the burst)")
+                + (f"; the output's mean shifts {1000 * abs(worst['baselineV']):.3g} mV and takes {worst['baselineMs']:.0f} ms to return." if worst.get("baselineMs") else "."))
+    return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5),
+            "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
+            "overloaded": comp >= 0.5}

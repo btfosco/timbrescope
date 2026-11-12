@@ -415,6 +415,8 @@ hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone and harmonics don't count) |
 | `rmsWide`, `peakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), peak (volts), crest factor (dB; 3.01 for a sine) |
 | `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it. Hum is every multiple of the mains up to 3 kHz that stands 10 dB clear of the noise around it, other than where one falls on the tone or a harmonic |
+| `polarity` | from `phase`: `same` (within 45° of 0°: not inverted), `inverted` (within 45° of 180°), `unclear` (neither: one tone can't say), or null without a phase |
+| `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed (volts), and the positive over the negative in dB: 0 for a wave treated alike both ways |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
 | `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic less than 3 dB above the noise around it (`floorDbc` is that noise); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
 | `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 13 dB in a single spectrum so that noise alone shows none, neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
@@ -442,6 +444,20 @@ it starts at the fundamental's first rising zero crossing (both channels from th
 periods (`ms` ≥ 10), and adds `trigger: true`, `rL`, `rR` (each channel less its own least-squares fitted fundamental
 and DC: the residual THD+N sums, in volts) and `residualRms {L, R}` (over the block). `thd.view` `"Residual"` shows it;
 with synchronous averaging the waveform is the blocks' average.
+
+`graph.transfer` (with a tone whose frequency is known) is the transfer curve's bend: `{x: [...], L|R: {up: [...],
+down: [...], peak}}`, each input less its own fitted fundamental, averaged at each of 81 places across the tone's swing
+(`x`, percent of its peak, -100 to 100), as percent of the peak, the going-up and coming-down halves apart (the view
+`Transfer`).
+
+**Signal generator (`gen`)** reads what came back as Level & distortion does, and with `gen.signal` `Burst` and a quieter
+tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, overloaded, text,
+channels {L|R: {burst, rest (dBV), stands (the burst over the settled quiet tone, dB), compression (how much less than
+played: 0 when not overloaded), recoveryMs, settleMs (after the burst's end until the quiet tone stays within 1 dB and
+0.1 dB of where it settles), dip, dipMs (its deepest departure and when), baselineV, baselineMs (the largest shift of
+the output's mean and how long until it is back to a tenth), periods}}, graph {ms, on, L|R: {env, base}}}`: the tone's
+level a cycle at a time against the settled quiet tone, the burst periods in the first block laid over each other (the
+view `Recovery`). Null when the block holds under two burst periods or no burst came back.
 
 **Noise & hum (`noise`)**: `band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
 2 kHz; read as RMS), `window`, `averages`, `inputRange`, `overloaded`, `mains`, `densityOffsetDb` (add it to the

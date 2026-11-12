@@ -1,0 +1,128 @@
+"""Overload recovery after a burst; polarity in words; the two peaks apart; the transfer curve's bend."""
+import math
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import recovery as RV
+from app import settings as ST
+from app.readings import readings_rows
+from qa403 import QA403
+from qa403.fake import FakeAnalyzer
+
+FS, SPC, ON, PERIOD = 48000, 48, 20, 200
+
+
+def burst(n=65536, start=777, noise=1e-4, seed=1):
+    k = np.arange(n) + start
+    ph = k % (PERIOD * SPC)
+    return k, ph, noise * np.random.default_rng(seed).standard_normal(n)
+
+
+def test_a_clean_burst_is_not_overloaded_and_recovers_at_once():
+    k, ph, nz = burst()
+    x = np.sin(2 * np.pi * k / SPC) * np.where(ph < ON * SPC, 1.0, 0.1) + nz
+    r = RV.analyse({"L": x[None, :]}, FS, 1000.0, ON, PERIOD, 20.0, "L")
+    ch = r["channels"]["L"]
+    assert ch["stands"] == pytest.approx(20.0, abs=0.02) and abs(ch["compression"]) < 0.02 and ch["recoveryMs"] == 0.0 and ch["baselineMs"] is None
+    assert not r["overloaded"] and r["text"].startswith("Not overloaded") and r["onMs"] == 20.0 and r["periodMs"] == 200.0
+    assert len(r["graph"]["ms"]) == PERIOD and len(r["graph"]["L"]["env"]) == PERIOD and r["graph"]["on"] == ON
+    assert r["graph"]["L"]["env"][5] == pytest.approx(20.0, abs=0.05) and abs(r["graph"]["L"]["env"][150]) < 0.05
+    # too short a block to hold two periods, or nothing that looks like a burst: nothing is claimed
+    assert RV.analyse({"L": x[None, :12000]}, FS, 1000.0, ON, PERIOD, 20.0, "L") is None
+    assert RV.analyse({"L": (0.1 * np.sin(2 * np.pi * k / SPC) + nz)[None, :]}, FS, 1000.0, ON, PERIOD, 20.0, "L") is None
+
+
+def test_blocking_after_an_overload_is_timed():
+    # the burst clipped to half; then the quiet tone comes back from -12 dB with a 30 ms time constant, and the
+    # output's mean, thrown 50 mV, with a 50 ms one: a valve stage whose coupling capacitor charged through grid current
+    k, ph, nz = burst(seed=2)
+    after = np.maximum(ph - ON * SPC, 0) / FS
+    y = np.where(ph < ON * SPC, np.clip(np.sin(2 * np.pi * k / SPC), -0.5, 0.5),
+                 0.1 * np.sin(2 * np.pi * k / SPC) * (1 - 0.75 * np.exp(-after / 0.030)) + 0.05 * np.exp(-after / 0.050)) + nz
+    r = RV.analyse({"L": y[None, :], "R": y[None, :]}, FS, 1000.0, ON, PERIOD, 20.0, "LR")
+    ch = r["channels"]["L"]
+    assert r["overloaded"] and ch["compression"] == pytest.approx(4.3, abs=0.3)
+    assert ch["recoveryMs"] == pytest.approx(-30 * math.log(0.109 / 0.75), abs=3.0)          # 1 dB down is 10.9 % short
+    assert ch["dip"] < -9 and ch["dipMs"] <= 2.0
+    assert ch["baselineV"] == pytest.approx(0.047, abs=0.006) and 80 < ch["baselineMs"] < 130
+    assert "squashed by 4." in r["text"] and "ms to come back within 1 dB" in r["text"] and "mean shifts" in r["text"]
+    assert r["channels"]["R"] == ch
+
+
+def test_polarity_in_words():
+    assert E.polarity_of(0.02) == "same" and E.polarity_of(-30.0) == "same" and E.polarity_of(179.5) == "inverted"
+    assert E.polarity_of(-178.0) == "inverted" and E.polarity_of(90.0) == "unclear" and E.polarity_of(None) is None and E.polarity_of(359.0) == "same"
+
+
+def test_the_transfer_curve_and_the_peaks():
+    fs, f0, n = 48000, 1000.0, 48000
+    t = np.arange(n) / fs
+    u = np.sin(2 * np.pi * f0 * t)
+    g = E.transfer_graph({"L": u, "R": u - 0.02 * u ** 3}, f0, fs)           # the right: 2 % of cubic compression
+    assert len(g["x"]) == E.TRANSFER_BINS and g["x"][0] < -95 and g["x"][-1] > 95
+    flat = [v for v in g["L"]["up"] + g["L"]["down"] if v is not None]
+    assert max(abs(v) for v in flat) < 1e-6
+    up = g["R"]["up"]
+    # u - 0.02 u^3 less its own fundamental (0.985 u): 0.015 u - 0.02 u^3, as percent of the fundamental's peak
+    for i in (5, 20, 40, 60, 75):
+        x = g["x"][i] / 100
+        assert up[i] == pytest.approx(100 * (0.015 * x - 0.02 * x ** 3) / 0.985, abs=0.03)
+    assert g["R"]["down"][20] == pytest.approx(up[20], abs=0.01)             # no memory: both halves the same
+    # found on the QA403: the inputs' offset settling over the block (millivolts) is not the device's bend, nor is hum
+    drift = 2e-3 * np.exp(-t / 0.47) + 1e-5 * np.sin(2 * np.pi * 60.06 * t)
+    gd = E.transfer_graph({"L": u + drift}, f0, fs)
+    assert max(abs(v) for v in gd["L"]["up"] + gd["L"]["down"] if v is not None) < 5e-4          # under 5 ppm of the peak
+    # and a tone that doesn't fall on the samples: its peaks are read between them (raw, a perfect sine read 0.009 dB lopsided)
+    odd = 1.4142 * np.sin(2 * np.pi * 999.7559 * t + 0.3)
+    raw_, fit_ = E._wideband(odd), E._wideband(odd, 999.7559, fs)
+    assert abs(fit_["asym"]) < 1e-3 and fit_["peakPos"] == pytest.approx(1.4142, rel=2e-5) and fit_["peakNeg"] == pytest.approx(-1.4142, rel=2e-5)
+    assert raw_["peakV"] <= 1.4142 + 3e-4 and E._wideband(odd, 15000.0, fs)["peakPos"] == raw_["peakPos"]        # too few samples a cycle: as sampled
+    w = E._wideband(np.clip(u, -1.0, 0.8))                                   # the positive half clipped
+    assert w["peakPos"] == pytest.approx(0.8 + 0.049, abs=0.03) and w["asym"] < -1.0 and E._wideband(u)["asym"] == pytest.approx(0.0, abs=0.01)
+
+
+def gen_run(fake_kw, **gen):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **fake_kw)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.defaults()
+    s["gen"].update(signal="Burst", freq=1000.0, level=-10.0, on=20.0, period=200.0, down=20, duration=1.0, fft=65536, range=6)
+    s["gen"].update(gen)
+    return E.ANALYSE["gen"](E.ACQUIRE["gen"](E.Ctx(qa, s)), s)
+
+
+def test_the_generator_page_reads_recovery_from_its_burst():
+    r = gen_run({})
+    rv = r["recovery"]
+    assert rv and not rv["overloaded"] and abs(rv["channels"]["L"]["compression"]) < 0.1 and rv["channels"]["L"]["recoveryMs"] == 0.0
+    rows = {row[0]: row[1:] for row in readings_rows("gen", r)}
+    assert rows["Burst squashed by"][0].endswith("dB") and rows["Back within 1 dB after"] == ["0.0 ms", "0.0 ms"]
+    # a device that clips at 0.2 V: the -10 dBV burst (0.45 V peak) is squashed, the quiet tone is untouched and back at once
+    r = gen_run({"dut_clip_v": 0.2})
+    rv = r["recovery"]
+    assert rv["overloaded"] and rv["channels"]["L"]["compression"] > 2.0 and rv["channels"]["L"]["recoveryMs"] <= 2.0 and "squashed" in rv["text"]
+    # silent between bursts: there is no quiet tone to follow, so no recovery reading
+    assert gen_run({}, down="Silent")["recovery"] is None
+    # a tone, through Level & distortion: polarity, the two peaks, and the transfer curve
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.defaults()
+    s["thd"].update(fft=32768, range=6, level=0.0, xtalk="Off")
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)
+    ch = r["channels"]["L"]
+    assert ch["polarity"] == "same" and abs(ch["asym"]) < 0.01 and ch["peakPos"] == pytest.approx(-ch["peakNeg"], rel=1e-3)
+    # each channel is read from its own input (the left's peaks, phases and wideband level were once the right's):
+    # with only the left playing, the right has nothing like the left's peak
+    s2 = ST.defaults()
+    s2["thd"].update(fft=32768, range=6, level=0.0, xtalk="Off")
+    s2["path"]["chan"] = "Left"
+    r2 = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s2)), s2)
+    assert r2["channels"]["L"]["peakV"] > 1.3 and r2["channels"]["R"]["peakV"] < 0.01 and r2["channels"]["R"]["rmsWide"] < -80 < r2["channels"]["L"]["rmsWide"]
+    assert r["graph"]["transfer"] and len(r["graph"]["transfer"]["L"]["up"]) == E.TRANSFER_BINS
+    rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
+    assert rows["Polarity"] == ["not inverted", "not inverted"] and "Peaks, positive over negative" in rows

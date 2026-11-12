@@ -142,6 +142,16 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     r["signal"] = {"kind": meta["signal"], "text": meta["text"], "hz": E.num(meta.get("f"), 4), "dbv": meta["dbv"],
                    "channels": meta["channels"], "playedS": meta.get("played_s")}
     r["stopped"] = "cancelled" if meta.get("cancelled") else None
+    # a burst with a quieter tone between: what the device does after being driven hard (recovery.py)
+    r["recovery"] = None
+    g = s["gen"]
+    if meta["signal"] == "Burst" and g.get("down") != "Silent" and meta.get("f"):
+        from . import recovery as RV
+        r["recovery"] = RV.analyse({c: raw.arrays[c].astype(float) for c in "LR"}, raw.fs, float(meta["f"]), int(g["on"]), int(g["period"]),
+                                   float(g["down"]), meta.get("channels") or "LR")
+        if r["recovery"] is None:
+            r.setdefault("checks", []).append({"level": "warn", "text": "The recovery after the burst couldn't be read: the block must hold at "
+                                               "least two burst periods (a larger FFT size, or fewer cycles in the period), and the burst must come back."})
     r["summary"] = f"Played {meta['text']} at {meta['dbv']:+.1f} dBV for {meta.get('played_s', 0):g} s · back " + " / ".join(
         f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
     if meta.get("cancelled"):

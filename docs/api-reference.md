@@ -219,7 +219,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer" | `"Spectrum"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `scopeMs` | Scope shows | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
 | `trig` | Trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
@@ -591,7 +591,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer", "Recovery" | `"Spectrum"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `scopeMs` | Scope shows | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
 | `trig` | Trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
