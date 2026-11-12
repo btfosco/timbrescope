@@ -240,9 +240,19 @@ class LiveBench:
             self.ctl.lock.release()
         self._read(session)
 
+    def _lock_unless_stopped(self, session) -> bool:
+        """Take the controller's lock for a block of this session. False if the session was stopped while waiting: its
+        stopper holds the lock and waits for this thread to end, and waiting for the lock here cost every Stop three seconds
+        whenever a block had just come in."""
+        while not self.ctl.lock.acquire(timeout=0.02):
+            if self.session is not session:
+                return False
+        return True
+
     def _read(self, session) -> None:
         while True:
-            try:
+            time.sleep(0.001)                           # whoever waits for the lock gets it between blocks (with blocks that
+            try:                                        # arrive at once, as an unpaced simulation's do, this loop kept it: Stop took seconds)
                 blk = session.next_block()              # waits as long as a block takes to fill, and then some
             except Exception as e:
                 # A failed session has silenced itself; one that is merely late (no block in time) is still playing:
@@ -265,7 +275,9 @@ class LiveBench:
                 return
             if not blk.settled or self.qa.clock_settling() > 0:
                 continue                              # not yet: the output just changed, or the clock is re-locking
-            with self.ctl.lock:
+            if not self._lock_unless_stopped(session):
+                return                                # stopped meanwhile: whoever stopped it holds the lock and waits for this thread
+            try:
                 if self.session is not session:
                     return
                 if self.blocks and (self.meta.get("f") != blk.tone_hz or self.meta.get("dbv") != blk.tone_dbv
@@ -316,6 +328,8 @@ class LiveBench:
                                "segment": blk.segment, "peakBlocks": self.peak_blocks}
                 self.latest = res
                 self.ctl._bump()
+            finally:
+                self.ctl.lock.release()
 
     LIVE_DOWN_S = 2.0              # live, Range on Auto: the signal sits a range lower this long before the range follows it down
 
