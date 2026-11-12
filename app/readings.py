@@ -40,6 +40,16 @@ def _hz(f: float) -> str:
     return f"{f / 1000:g} kHz" if f >= 1000 else f"{f:g} Hz"
 
 
+def _oob_rows(rows: list, ch: dict) -> None:
+    """What lies above the audio band, where the sample rate shows it."""
+    o = {c: (ch.get(c) or {}).get("oob") for c in "LR"}
+    first = o["L"] or o["R"]
+    if not first:
+        return
+    rows.append([f"Above the audio band, {first['from'] / 1000:g} to {first['to'] / 1000:g} kHz"] + [_fmt((o[c] or {}).get("rms"), 2, "dBV") for c in "LR"])
+    rows.append(["  largest peak there"] + ["none" if not (o[c] or {}).get("peak") else f"{o[c]['peak']['dbv']:.1f} dBV at {o[c]['peak']['hz'] / 1000:.4g} kHz" for c in "LR"])
+
+
 def readings_rows(m: str, r: dict) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]."""
     ch = r.get("channels") or {}
@@ -74,6 +84,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["Back within 1 dB after"] + rvc("recoveryMs", 1, "ms")); rows.append(["Back within 0.1 dB after"] + rvc("settleMs", 1, "ms"))
             rows.append(["Deepest departure after the burst"] + rvc("dip", 2, "dB")); rows.append(["Shift of the output's mean"] + rvc("baselineV", 3, "mV", 1000.0))
             rows.append(["Mean back after"] + rvc("baselineMs", 1, "ms"))
+        _oob_rows(rows, ch)
         made = {c: (ch.get(c) or {}).get("made") for c in "LR"}
         if any(made.values()):
             for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")):
@@ -97,6 +108,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "noise":
         both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
         both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
+        _oob_rows(rows, ch)
         if any((ch.get(c) or {}).get("bands") for c in "LR"):
             wide = (r.get("bandsWide") or [10.0, 20000.0])[1]
             for key, label in (("audio", "Noise, 20 Hz – 20 kHz, unweighted"), ("noHum", "Noise, 400 Hz – 20 kHz (hum left out)"),

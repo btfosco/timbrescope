@@ -1131,7 +1131,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         sp_list = spurs(sp, f0, float(s["noise"]["mains"]))
         chans[c] = {"spurs": sp_list, "made": thdn_made_of(sp, r, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
                     "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
-                    "polarity": polarity_of(ph),
+                    "polarity": polarity_of(ph), "oob": out_of_band(sp, hi, f0, float(s["noise"]["mains"])),
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-r.thdn_db, 3), "enob": num((-r.thdn_db - 1.76) / 6.02, 3),
@@ -1160,6 +1160,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     checks = loopback_check(s, float(np.mean(gains)) if gains else None)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    checks += out_of_band_checks(chans)
     over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
             and chans[c]["thd"] > chans[c]["thdn"] + 0.2]
     if over and harm_hi is None:
@@ -1248,6 +1249,41 @@ def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
         level = M.dbv(float(sp.amp[near].max()))
         floor = float(np.median(20 * np.log10(np.maximum(sp.amp[around], 1e-15))))
         out.append({"hz": f, "dbv": num(level, 2), "above": num(level - floor, 2)})
+    return out
+
+
+OOB_FROM_HZ = 20000.0        # "above the audio band" starts here, or at the band's own top if that is higher
+OSC_ABOVE_DB = 20.0          # a peak up there this far over the noise around it, and not a harmonic, is worth a warning
+
+
+def out_of_band(sp: M.Spectrum, hi: float, f0: Optional[float], mains: float) -> Optional[dict]:
+    """What lies above the audio band, as far as the sample rate shows (0.45 x the rate): its level, and its largest
+    peak that isn't a harmonic of the tone. A device that oscillates, a switching supply, a radio station: none of it
+    is in a 20 kHz reading, and all of it can cook an output stage or a tweeter. None when the rate shows less than a
+    fifth of an octave up there (48 kHz does)."""
+    lo, top = max(float(hi), OOB_FROM_HZ), 0.45 * sp.fs
+    if top < lo * 1.15:
+        return None
+    band = (sp.f > lo) & (sp.f <= top)
+    if not band.any():
+        return None
+    peaks = spurs(sp, f0, mains, lo=lo)
+    big = peaks[0] if peaks else None
+    return {"from": num(lo, 1), "to": num(top, 1), "rms": num(M.db_power(float(sp.pwr[band].sum())), 2),
+            "peak": None if big is None else {"hz": big["hz"], "dbv": big["dbv"], "above": big["above"]},
+            "suspect": bool(big is not None and big["above"] >= OSC_ABOVE_DB)}
+
+
+def out_of_band_checks(chans: dict) -> List[dict]:
+    """A warning for a channel with a strong peak above the audio band."""
+    out = []
+    for c in "LR":
+        o = (chans.get(c) or {}).get("oob") if isinstance(chans.get(c), dict) else None
+        if o and o.get("suspect"):
+            p = o["peak"]
+            out.append({"level": "warn", "text": f"The {'left' if c == 'L' else 'right'} input has a tone at {p['hz'] / 1000:.4g} kHz, {p['dbv']:.1f} dBV, "
+                                                 f"{p['above']:.0f} dB over the noise around it: above the audio band and not a harmonic of the "
+                                                 "signal. The device may be oscillating, or a switching supply or a transmitter is getting in."})
     return out
 
 
@@ -1468,6 +1504,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     "c": num(_band_rms(sp, lo, hi, "C"), 3), "itu468": num(_band_rms(sp, lo, hi, "468"), 3),
                     "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
                     # three bands, unweighted, whatever the page's own: the audio band, the same with hum left out, and wide
+                    "oob": out_of_band(sp, hi, None, float(g["mains"])),
                     "bands": {"audio": num(_band_rms(sp, 20.0, min(20000.0, fs / 2), "none"), 2),
                               "noHum": num(_band_rms(sp, 400.0, min(20000.0, fs / 2), "none"), 2),
                               "wide": num(_band_rms(sp, 10.0, wide_hi, "none"), 2)},
@@ -1500,7 +1537,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                       "mains": cycle,
                       "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
             "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV",
-            "checks": [{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else []}
+            "checks": ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
+            + out_of_band_checks(chans)}
 
 
 # -- Frequency response ----------------------------------------------------------------------------------------------------

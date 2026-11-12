@@ -126,3 +126,26 @@ def test_thd_n_says_what_it_is_made_of():
     ch = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)["channels"]["L"]
     m = ch["made"]
     assert m["most"] == "thd" and m["share"]["thd"] > 0.98 and m["thd"] == pytest.approx(ch["thd"], abs=0.1) and ch["thd"] < -55
+
+
+def test_what_lies_above_the_audio_band():
+    fs, n = 192000, 65536
+    rng = np.random.default_rng(5)
+    t = np.arange(n) / fs
+    x = np.sin(2 * np.pi * 1000.0 * t) + 1e-5 * rng.standard_normal(n)
+    sp = M.spectrum(x, fs, "hann")
+    quiet = E.out_of_band(sp, 20000.0, 1000.0, 60.0)
+    assert quiet["from"] == 20000.0 and quiet["to"] == pytest.approx(86400.0) and not quiet["suspect"] and quiet["rms"] < -95
+    # an oscillation at 61.3 kHz, 60 dB under the tone: found, flagged, and it is in no 20 kHz reading
+    y = x + 1e-3 * np.sin(2 * np.pi * 61300.0 * t)
+    spy = M.spectrum(y, fs, "hann")
+    o = E.out_of_band(spy, 20000.0, 1000.0, 60.0)
+    assert o["suspect"] and o["peak"]["hz"] == pytest.approx(61300.0, abs=5) and o["peak"]["dbv"] == pytest.approx(-63.0, abs=0.3) and o["rms"] == pytest.approx(-63.0, abs=0.3)
+    assert E._band_rms(spy, 20.0, 20000.0, "none") == pytest.approx(E._band_rms(sp, 20.0, 20000.0, "none"), abs=0.01)
+    chk = E.out_of_band_checks({"L": {"oob": o}, "R": {"oob": quiet}})
+    assert len(chk) == 1 and "61.3 kHz" in chk[0]["text"] and "oscillating" in chk[0]["text"] and "left" in chk[0]["text"]
+    # a harmonic of the signal up there is distortion, not an oscillation
+    h = x + 1e-3 * np.sin(2 * np.pi * 61000.0 * t)
+    assert not E.out_of_band(M.spectrum(h, fs, "hann"), 20000.0, 1000.0, 60.0)["suspect"]
+    # at 48 kHz there is nothing up there to see
+    assert E.out_of_band(M.spectrum(x[::4], 48000, "hann"), 20000.0, 1000.0, 60.0) is None
