@@ -771,6 +771,8 @@ class Controller:
                 return
 
     def reconnecting(self) -> bool:
+        if self.qa is not None and self.qa.connected:       # found: the looking is over, whatever its thread is still finishing
+            return False
         return self._reconnect is not None and self._reconnect.is_alive() and not self._reconnect_stop.is_set()
 
     def _close_qa(self) -> None:
