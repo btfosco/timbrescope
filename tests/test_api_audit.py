@@ -166,6 +166,81 @@ def test_live_listening_repeating_and_a_ticked_run_over_http(app):
     assert seq["state"] == "done" and len(seq["runIds"]) == 2
 
 
+# Every click the window answers (QA.on in main.js), and what it comes to. Three kinds:
+#   routes        the click calls them, so a script calls the same;
+#   "draft: ..."  the click only edits something being filled in (a sheet, a table), which the routes named then send;
+#   "looks"       how this window looks, nothing the app knows of: a script asks for these with POST /api/v1/window
+#                 where a command exists, and reads the same data from the routes the page shows.
+# A new click without an entry here fails the test below: it needs its route, or a reason to have none.
+LOOKS = "looks"
+ACTIONS = {
+    "alert-clear": "POST /alerts/clear", "annot-del": "PUT /runs/r0001/annotations", "annot-toggle": "draft: PUT /runs/r0001/annotations",
+    "baseline-forget": "DELETE /baseline", "check": "draft: POST /hookup/confirm", "compare-save": "POST /compare/thd/save",
+    "connect": "POST /connect", "connect-demo": "POST /connect", "disconnect": "POST /disconnect",
+    "curve-edit": "draft: PUT /limits/curve/fr", "curve-from-run": "draft: PUT /limits/curve/fr", "curve-handle": "draft: PUT /limits/curve/fr",
+    "curve-point-add": "draft: PUT /limits/curve/fr", "curve-point-del": "draft: PUT /limits/curve/fr", "curve-cancel": LOOKS,
+    "curve-import": "POST /dialog; PUT /limits/curve/fr", "curve-remove": "DELETE /limits/curve/fr", "curve-save": "PUT /limits/curve/fr",
+    "dates": LOOKS, "diag-bundle": "POST /diagnostics/bundle", "dismiss": LOOKS, "explain": LOOKS,
+    "film-all": LOOKS, "film-more": LOOKS, "film-delete": "DELETE /runs/r0001", "film-open": "POST /runs/r0001/open", "film-overlay": "PUT /overlays/thd",
+    "fr-cal-clear": "DELETE /fr/calibration", "fr-cal-store": "POST /fr/calibration", "fr-curve-clear": "PUT /fr/curve",
+    "fr-curve-import": "POST /dialog; PUT /fr/curve", "gen-file": "POST /dialog; PATCH /settings", "genref-from-run": "POST /generator-reference",
+    "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,
+    "hookup-confirm": "POST /hookup/confirm", "hookup-revoke": "POST /hookup/revoke", "job-continue": "POST /jobs/j0001/continue",
+    "keep": "POST /live/keep", "limit-handle": "PATCH /settings", "live": "POST /live/start",
+    "lt-delete": "DELETE /references/x0001", "lt-import": "POST /dialog; POST /references", "lt-toggle": "PUT /references/x0001",
+    "marker": LOOKS, "marker-close": LOOKS, "mono": LOOKS, "nav": "PUT /view",
+    "note-cancel": LOOKS, "note-edit": "draft: PUT /runs/r0001/note", "note-save": "PUT /runs/r0001/note; PUT /runs/r0001/name",
+    "outputs-off": "POST /outputs/off", "overlay-remove": "PUT /overlays/thd", "panel-defaults": "POST /settings/defaults", "panel-fold": LOOKS,
+    "part-keep": "PUT /parts", "part-remove": "PUT /parts", "peak-reset": "POST /live/peak/reset", "pin-remove": LOOKS,
+    "png": "POST /export/png", "pref-open-last": "PATCH /prefs", "pref-follow": "PATCH /prefs",
+    "preset-apply": "POST /presets/thd/apply", "preset-delete": "DELETE /presets/thd/a name", "preset-save": "PUT /presets/thd",
+    "project-browse": "POST /dialog", "project-close": "POST /project/close", "project-delete": "DELETE /project",
+    "project-export": "POST /dialog; POST /project/export", "project-import": "POST /dialog; POST /projects/import", "project-new": "POST /projects",
+    "project-open": "POST /projects/open", "project-open-other": "POST /dialog; POST /projects/open", "project-saveas": "POST /project/save-as",
+    "recent-forget": "DELETE /projects/recent",
+    "recipe-cancel": LOOKS, "recipe-copy": "POST /recipes/quick/copy", "recipe-delete": "DELETE /recipes/quick",
+    "recipe-edit": "draft: PUT /recipes/quick", "recipe-new": "draft: POST /recipes", "recipe-open": "PUT /view", "recipe-run": "POST /recipes/quick/run",
+    "recipe-save": "POST /recipes; PUT /recipes/quick", "recipe-step-add": "draft: POST /recipes", "recipe-step-del": "draft: POST /recipes",
+    "recipe-step-dup": "draft: POST /recipes", "recipe-step-move": "draft: POST /recipes", "recipe-step-take": "draft: POST /recipes",
+    "record": "POST /live/record", "record-stop": "POST /live/record/stop", "repeat": "POST /repeat",
+    "report": "POST /report", "report-open": "draft: POST /report", "rs-cancel": LOOKS, "rs-make": "POST /report", "rs-pick": "draft: POST /report",
+    "rs-sec": "draft: POST /report", "rs-set": "draft: POST /report", "reveal": "POST /reveal", "revert": "POST /settings/revert",
+    "rule-add": "PUT /limits/rules", "rule-del": "PUT /limits/rules", "run": "POST /run; POST /sequence; POST /live/start", "run-wav": "POST /runs/r0001/audio",
+    "settings-redo": "POST /settings/redo", "settings-undo": "POST /settings/undo", "setup-export": "POST /dialog; POST /setup/export",
+    "setup-import": "POST /dialog; POST /setup", "single": "POST /run", "snap-toggle": LOOKS, "sort": LOOKS,
+    "speaker-import": "POST /dialog; PUT /speaker", "speaker-remove": "DELETE /speaker", "speaker-run": "PUT /speaker",
+    "step-close": LOOKS, "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
+    "template-apply": "POST /setup", "template-delete": "DELETE /templates/a name", "template-save": "POST /templates",
+    "theme": LOOKS, "ticks-toggle": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
+    "toast-act": LOOKS, "toggle-ch": LOOKS, "topic-close": LOOKS,
+    "trash-empty": "DELETE /trash", "trash-restore": "POST /trash/r0001/restore", "trash-toggle": LOOKS,
+    "weight-clear": "PUT /weighting", "weight-import": "POST /dialog; PUT /weighting", "wkind": "draft: POST /projects",
+    "xfer-all": "draft: POST /runs/export", "xfer-cancel": LOOKS, "xfer-export": "draft: POST /runs/export", "xfer-go": "POST /runs/export; POST /runs/import",
+    "xfer-import": "POST /dialog; POST /runs/import", "xfer-import-folder": "POST /dialog; POST /runs/import", "xfer-pick": "draft: POST /runs/export",
+    "zoom-back": LOOKS, "zoom-reset": LOOKS,
+}
+
+
+def test_every_click_in_the_window_has_its_route_or_is_only_looks():
+    main = (ROOT / "app" / "ui" / "js" / "main.js").read_text()
+    clicks = set(re.findall(r"QA\.on\('([a-z0-9-]+)'", main))
+    assert len(clicks) > 140
+    assert clicks - set(ACTIONS) == set(), "a click with no entry in ACTIONS: its route, or why it has none"
+    assert set(ACTIONS) - clicks == set(), "ACTIONS names clicks the window no longer has"
+    for name, what in ACTIONS.items():
+        if what == LOOKS:                                # only looks: its handler (one line) calls nothing
+            line = re.search(r"QA\.on\('" + name + r"',[^\n]*", main).group(0)
+            assert "/api/v1" not in line, name
+            continue
+        for item in what.replace("draft: ", "").split("; "):
+            method, path = item.split(" ", 1)
+            assert any(m == method and re.fullmatch(pat, "/api/v1" + path) for m, pat, _, _ in ROUTES), (name, item)
+    # the settings in the panels are all one route's: whatever carries data-set is in the schema, so PATCH /settings takes it
+    js = "".join(p.read_text() for p in sorted((ROOT / "app" / "ui" / "js").glob("*.js")) if p.name != "selftest.js")
+    named = set(re.findall(r"R\.(?:sel|inp|seg|area)\('([a-zA-Z]+)', '([a-zA-Z0-9]+)'", js))
+    assert len(named) > 150 and [gk for gk in sorted(named) if gk[0] not in ST.SCHEMA or gk[1] not in ST.SCHEMA[gk[0]]] == []
+
+
 def test_the_window_goes_to_what_a_script_runs(app):
     c, ctl, tmp = app
     c.connect()
@@ -274,4 +349,3 @@ def test_a_script_asks_the_window_and_the_window_answers(app):
             c.window(bad, timeout=0.1)
         assert e.value.status == 400 and e.value.code == "bad_command"
     assert c.window("topic-thdn", timeout=0.1)["done"] is False and c.window("page-fr", timeout=0.1)["command"] == "page-fr"
-
