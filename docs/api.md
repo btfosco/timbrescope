@@ -328,6 +328,18 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `{name?}` copies any recipe, a built-in one too, as yours to change. A built-in recipe can't be changed or deleted
   (409 `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
 
+### The bench's parts and their ratings
+
+- `session.loadWatts`: the power the load on the device's output is rated for (0: not given). `path.extMaxV`: the most
+  a divider before the inputs takes, volts RMS (0: not given; it counts while `path.extL` or `extR` is negative).
+  With either, the most a run may reach at the device's output is the lower of the two (the volts that put the rated
+  power into the load) and what the analyzer's inputs take: a level set at the output beyond it is refused with 400
+  `drive_unmet`, a sweep or a search stops short of it (`stopped` says so), and a run whose readings went past it
+  carries a `bad` check saying by how much. The hookup's check of the load names the rating.
+- `GET /api/v1/parts`: `{loads: [{name, ohms, watts}], dividers: [{name, db, maxV}]}`, kept with the app for every
+  project (the state carries it as `parts`); `PUT /api/v1/parts` replaces the list (400 `bad_parts`). A ticked run
+  through several loads takes each load's rating from this list (the least, where several have the same ohms).
+
 ### Limits on any reading, and limit curves
 
 Each measurement has one limit of its own (`settings.limits`). A project can hold more, beside its settings:

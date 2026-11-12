@@ -475,9 +475,55 @@ def auto_range(qa, dbv_at_device: float) -> int:
     return SW.auto_range(dbv_at_device + max(getattr(qa, "ext_db", (0.0, 0.0))))
 
 
+def parts_limit(s: dict) -> Tuple[Optional[float], str]:
+    """The most the bench's own parts allow at the device's output, dBV, and which part says so: the load's power rating
+    (the volts that put that power into it) and what a divider before the inputs takes, where the Project and Signal
+    path pages give them. (None, "") when neither is given."""
+    best, why = None, ""
+    sess = s.get("session") or {}
+    load = load_ohms(s)
+    watts = float(sess.get("loadWatts") or 0.0) if sess.get("dut") == "device" else 0.0
+    if load > 0 and watts > 0:
+        best = 10 * math.log10(watts * load)
+        why = f"the {watts:g} W the {load:g} Ω load is rated for ({math.sqrt(watts * load):.4g} V RMS across it)"
+    mv = float((s.get("path") or {}).get("extMaxV") or 0.0)
+    if mv > 0 and min(ext_db(s)) < 0:
+        d = 20 * math.log10(mv)
+        if best is None or d < best:
+            best, why = d, f"the {mv:g} V RMS the divider before the inputs takes"
+    return best, why
+
+
 def input_limit_dbv(s: dict) -> float:
-    """The level at the device that puts INPUT_PEAK_LIMIT_V on an analyzer input: higher behind a divider."""
-    return INPUT_LIMIT_DBV - max(ext_db(s))
+    """The most a run may reach at the device's output: the level that puts INPUT_PEAK_LIMIT_V on an analyzer input
+    (higher behind a divider), or less where the load's rating or the divider's own limit comes first. Sweeps and
+    searches stop short of it."""
+    lim = INPUT_LIMIT_DBV - max(ext_db(s))
+    part, _ = parts_limit(s)
+    return lim if part is None else min(lim, part)
+
+
+def parts_checks(results: dict, s: dict) -> List[dict]:
+    """After a run: did the output go past what the bench's parts are rated for? The highest level read at the device,
+    on any channel and at any step, against parts_limit."""
+    lim, why = parts_limit(s)
+    if lim is None or not isinstance(results, dict):
+        return []
+    top = None
+    for ch in (results.get("channels") or {}).values():
+        v = (ch or {}).get("level") if isinstance(ch, dict) else None
+        if isinstance(v, (int, float)) and math.isfinite(v):
+            top = v if top is None else max(top, v)
+    for st in results.get("steps") or []:
+        for c in "LR":
+            v = (st.get(c) or {}).get("level") if isinstance(st, dict) and isinstance(st.get(c), dict) else None
+            if isinstance(v, (int, float)) and math.isfinite(v):
+                top = v if top is None else max(top, v)
+    if top is None or top <= lim + 0.1:
+        return []
+    volts, load = 10 ** (top / 20), load_ohms(s)
+    return [{"level": "bad", "text": f"The output reached {volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
+                                     + f": more than {why}. Let the part cool, and lower the level or fit a part rated for it."}]
 
 
 def _range_for(qa, setting, expected_dbv: float) -> int:
@@ -646,6 +692,9 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
     else:
         lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if swept else (float(g["out" + unit]),) * 2
     top = _out_dbv(hi, by, load)
+    part, why = parts_limit(s)
+    if part is not None and not swept and top > part + 1e-6:          # a sweep stops short of it by itself; one level is refused
+        raise MeasureError(f"{out_text(hi, by, load)} is more than {why}. Nothing was played.")
     peak = math.sqrt(2) * 10 ** ((top + max(ext_db(s))) / 20)          # at the analyzer, after whatever sits before it
     if peak > INPUT_PEAK_LIMIT_V + 1e-9:
         raise MeasureError(f"{out_text(hi, by, load)} is {peak:.1f} V peak at the analyzer's inputs, above the "
@@ -2339,6 +2388,21 @@ ACQUIRE["trend"], ANALYSE["trend"] = _trend.acquire, _trend.analyse
 ACQUIRE["cmrr"], ANALYSE["cmrr"] = _cmrr.acquire, _cmrr.analyse
 ACQUIRE["pop"], ANALYSE["pop"] = _pop.acquire, _pop.analyse
 ACQUIRE["gen"], ANALYSE["gen"] = _gen.acquire, _gen.analyse
+
+
+def _with_parts_checks(fn):
+    """An analysis, followed by the check of the bench's parts (parts_checks): whichever way a run comes to be analysed."""
+    def analyse(raw, s):
+        res = fn(raw, s)
+        extra = parts_checks(res, s)
+        if extra:
+            res["checks"] = list(res.get("checks") or []) + extra
+        return res
+    analyse.__name__, analyse.__doc__ = fn.__name__, fn.__doc__
+    return analyse
+
+
+ANALYSE = {k: _with_parts_checks(v) for k, v in ANALYSE.items()}
 
 
 def needs_tone(meas: str, settings: dict) -> bool:

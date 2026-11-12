@@ -172,6 +172,16 @@ class Client:
     def recipe_runs(self):
         return self.get("/api/v1/recipe-runs")["recipeRuns"]
 
+    def parts(self):
+        """The bench's own parts, kept with the app: {loads: [{name, ohms, watts}], dividers: [{name, db, maxV}]}."""
+        return self.get("/api/v1/parts")
+
+    def set_parts(self, loads=None, dividers=None):
+        """Replace the parts list (what is left out is kept as it is)."""
+        now = self.parts()
+        return self.request("PUT", "/api/v1/parts", {"loads": now["loads"] if loads is None else list(loads),
+                                                    "dividers": now["dividers"] if dividers is None else list(dividers)})
+
     def limits(self):
         """The limits beyond each measurement's own: {rules: [...], curves: {fr|tvf: {name, points}}}."""
         return self.get("/api/v1/limits")

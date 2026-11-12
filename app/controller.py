@@ -965,8 +965,11 @@ class Controller:
                                  "readings are given at the device.")
             load = E.load_ohms(s)
             if load > 0:
-                checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, rated for the "
-                                 "power these tests reach, and the analyzer's inputs are across the load.")
+                watts = float(s["session"].get("loadWatts") or 0.0)
+                checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
+                                 + (f"rated for {watts:g} W (the app keeps the output under {math.sqrt(watts * load):.4g} V RMS), "
+                                    if watts > 0 else "rated for the power these tests reach, ")
+                                 + "and the analyzer's inputs are across the load.")
             if dut == "jig":
                 part = s["session"]["device"].strip() or "The part"
                 rs = float(s["session"].get("rs") or 0)
@@ -1475,6 +1478,8 @@ class Controller:
                     snap = copy.deepcopy(self.settings)
                     if load is not None:
                         snap["session"]["load"] = load
+                        if abs(load - float(self.settings["session"].get("load") or 0.0)) > 1e-9:
+                            snap["session"]["loadWatts"] = self._rating_for(load)      # another load of the list: its own rating, if the parts list has it
                     if rstep is not None and rstep["limit"] is False:
                         snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
                         snap.pop("moreLimits", None)
@@ -2323,6 +2328,49 @@ class Controller:
             self._bump()
             return {"userWeighting": self.settings.get("userWeighting")}
 
+    # -- the bench's parts: loads with their ratings, dividers with what they take -------------------------------------------
+    def parts(self) -> dict:
+        """{"loads": [{name, ohms, watts}], "dividers": [{name, db, maxV}]}: kept with the app, for every project."""
+        with self.lock:
+            return self.store.parts()
+
+    def set_parts(self, parts: dict) -> dict:
+        """Replace the parts list. A load: {name?, ohms, watts (0: not known)}; a divider: {name?, db (negative: it divides),
+        maxV (volts RMS at its input, 0: not known)}."""
+        if not isinstance(parts, dict):
+            raise ApiError(400, "bad_parts", "{loads: [...], dividers: [...]}.")
+
+        def num(v, what, lo, hi):
+            try:
+                x = float(v)
+            except (TypeError, ValueError):
+                raise ApiError(400, "bad_parts", f"{what}: {v!r} isn't a number.")
+            if not math.isfinite(x) or not lo <= x <= hi:
+                raise ApiError(400, "bad_parts", f"{what}: {x:g} is outside {lo:g} to {hi:g}.")
+            return x
+        loads, divs = [], []
+        for i, p in enumerate(parts.get("loads") or []):
+            if not isinstance(p, dict):
+                raise ApiError(400, "bad_parts", f"Load {i + 1}: {{name?, ohms, watts}}.")
+            ohms, watts = num(p.get("ohms"), f"Load {i + 1}, ohms", 0.01, 1e6), num(p.get("watts") or 0, f"Load {i + 1}, watts", 0, 10000)
+            loads.append({"name": (str(p.get("name") or "").strip() or f"{ohms:g} Ω" + (f", {watts:g} W" if watts else ""))[:60], "ohms": ohms, "watts": watts})
+        for i, p in enumerate(parts.get("dividers") or []):
+            if not isinstance(p, dict):
+                raise ApiError(400, "bad_parts", f"Divider {i + 1}: {{name?, db, maxV}}.")
+            db, mv = num(p.get("db"), f"Divider {i + 1}, dB", -60, 60), num(p.get("maxV") or 0, f"Divider {i + 1}, volts", 0, 5000)
+            divs.append({"name": (str(p.get("name") or "").strip() or f"{db:g} dB" + (f", {mv:g} V" if mv else ""))[:60], "db": db, "maxV": mv})
+        if len(loads) > 100 or len(divs) > 100:
+            raise ApiError(400, "bad_parts", "At most a hundred of each.")
+        with self.lock:
+            self.store.save_parts({"loads": loads, "dividers": divs})
+            self._bump()
+            return self.store.parts()
+
+    def _rating_for(self, ohms: float) -> float:
+        """The power rating the parts list gives a load of this many ohms: the least, where several match; 0 when none does."""
+        w = [float(p.get("watts") or 0) for p in self.store.parts()["loads"] if abs(float(p.get("ohms") or 0) - ohms) <= 1e-6 * max(ohms, 1) and p.get("watts")]
+        return min(w) if w else 0.0
+
     # -- limits on any reading, and limit curves ----------------------------------------------------------------------------
     def more_limits(self) -> dict:
         """The project's limits beyond each measurement's own: {"rules": [{meas, reading, channel, min, max, margin}],
@@ -3020,7 +3068,7 @@ class Controller:
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": self.recipes(), "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
-                    "baseline": BL.summary(self.baseline()["baseline"]),
+                    "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(),
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]

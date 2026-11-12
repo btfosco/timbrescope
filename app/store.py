@@ -448,7 +448,7 @@ class Store:
         self.root = Path(root) if root else DEFAULT_ROOT
         self.root.mkdir(parents=True, exist_ok=True)
         self.config_dir = Path(config_dir) if config_dir else None     # None: recent list and preferences in memory
-        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}, "presets": {}, "recipes": {}, "baselines": {}}
+        self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}, "presets": {}, "recipes": {}, "baselines": {}, "parts": {}}
 
     # -- projects -----------------------------------------------------------------------------------------------------
     def default_location(self, name: str) -> Path:
@@ -611,6 +611,15 @@ class Store:
 
     def save_recipes(self, recipes: Dict[str, dict]) -> None:
         self._write("recipes", recipes)
+
+    def parts(self) -> dict:
+        """The bench's own parts, kept with the app: {"loads": [{name, ohms, watts}], "dividers": [{name, db, maxV}]}."""
+        t = self._read("parts")
+        t = t if isinstance(t, dict) else {}
+        return {"loads": list(t.get("loads") or []), "dividers": list(t.get("dividers") or [])}
+
+    def save_parts(self, parts: dict) -> None:
+        self._write("parts", parts)
 
     def baselines(self) -> Dict[str, dict]:
         """The analyzers' own readings, kept by "Check the analyzer": {serial: {"rate|wiring": baseline}}."""

@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 114 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 116 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -32,6 +32,8 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run). |
 | POST | `/api/v1/recipes` | Keep a recipe of your own: {name, about?, needs?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}]}. |
 | GET | `/api/v1/recipe-runs` | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
+| GET | `/api/v1/parts` | The bench's own parts: loads with their power ratings, dividers with what they take. |
+| PUT | `/api/v1/parts` | Replace the parts list: {loads: [{name?, ohms, watts}], dividers: [{name?, db, maxV}]}. |
 | GET | `/api/v1/limits` | The project's limits beyond each measurement's own: rules on any reading, and limit curves. |
 | PUT | `/api/v1/limits/rules` | Replace the limits on readings: {rules: [{meas, reading, channel?, min?, max?, margin?}]}. |
 | PUT | `/api/v1/limits/curve/{measurement}` | Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines. |
@@ -147,6 +149,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
 | `tubes` | Tubes fitted | text, up to 500 characters | `""` |  | label | always |
 | `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
+| `loadWatts` | The load is rated for | 0 … 10000 | `0.0` | W | label | dut == "device" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
 | `loadList` | Loads for a ticked run | text, up to 500 characters | `""` |  | label | dut == "device" |
 | `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
@@ -163,6 +166,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `chan` | Channels that play | "Left", "Right", "Both" | `"Both"` |  | run | always |
 | `extL` | Gain before IN L | -60 … 60 | `0.0` | dB | run | always |
 | `extR` | Gain before IN R | -60 … 60 | `0.0` | dB | run | always |
+| `extMaxV` | The most a divider before the inputs takes | 0 … 5000 | `0.0` | V | run | always |
 | `genUnit` | Generator levels in | "dBV", "dBrG" | `"dBV"` |  | view | always |
 | `genRef` | 0 dBrG is | -120 … 0 | `0.0` | dBV | view | always |
 

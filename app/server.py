@@ -325,6 +325,14 @@ class Handler(BaseHTTPRequestHandler):
     def get_recipe_runs(self):
         self._json(200, {"recipeRuns": self.ctl.recipe_runs()})
 
+    @route("GET", r"/api/v1/parts", "The bench's own parts: loads with their power ratings, dividers with what they take.")
+    def get_parts(self):
+        self._json(200, self.ctl.parts())
+
+    @route("PUT", r"/api/v1/parts", "Replace the parts list: {loads: [{name?, ohms, watts}], dividers: [{name?, db, maxV}]}.")
+    def put_parts(self):
+        self._json(200, self.ctl.set_parts(self._body()))
+
     @route("GET", r"/api/v1/limits", "The project's limits beyond each measurement's own: rules on any reading, and limit curves.")
     def get_limits(self):
         self._json(200, self.ctl.more_limits())
