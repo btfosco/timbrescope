@@ -2535,6 +2535,38 @@ class Controller:
             self._bump()
             return {"id": rid, "note": text}
 
+    def compare(self, m: str, run_ids: Optional[List[str]] = None) -> dict:
+        """One measurement's runs side by side: every reading, a column for each run, and the second less the first (two
+        runs) or the spread (more). run_ids: in column order, at most eight; left out: the runs laid over the graph, then
+        the run on show. Each is analysed as it was measured (its own settings)."""
+        from . import compare as CP
+        with self.lock:
+            if m not in ST.MEASUREMENTS:
+                raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
+            ids = list(dict.fromkeys(run_ids)) if run_ids else [x for x in self.overlays[m] if x != self.current[m]] + ([self.current[m]] if self.current[m] else [])
+            if not ids:
+                raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[m]} run to compare: run it first, or name the runs.")
+            if len(ids) > 8:
+                raise ApiError(400, "too_many_runs", "At most eight runs side by side.")
+            recs = []
+            for rid in ids:
+                rec = self.run_record(rid)
+                if rec["meas"] != m:
+                    raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
+                recs.append(rec)
+            return CP.table(m, recs)
+
+    def save_compare(self, m: str, run_ids: Optional[List[str]] = None) -> dict:
+        """The side-by-side table as a CSV in the project's reports folder: {path, name, rows}."""
+        from . import compare as CP
+        with self.lock:
+            t = self.compare(m, run_ids)
+            stamp = time.strftime("%Y-%m-%d_%H%M%S")
+            where = self.session.reports_dir() / f"compare_{m}_{stamp}.csv"
+            where.write_text(CP.to_csv(t), encoding="utf-8")
+            self._log("report", f"Runs side by side saved: {ST.TITLES[m]}, {', '.join(r['id'] for r in t['runs'])} · reports/{where.name}")
+            return {"path": str(where), "name": f"reports/{where.name}", "rows": len(t["rows"]), "runs": [r["id"] for r in t["runs"]]}
+
     def set_overlays(self, m: str, run_ids: List[str]) -> dict:
         with self.lock:
             if m not in ST.MEASUREMENTS:

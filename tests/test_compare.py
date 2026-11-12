@@ -1,0 +1,66 @@
+"""Runs side by side: a measurement's readings with a column per run and what changed; noise in three bands."""
+import pytest
+
+from app import compare as CP
+from app.controller import ApiError, Controller
+from app.store import Store
+
+
+def test_differences_are_worked_out_only_where_they_mean_something():
+    assert CP._delta(["-62.3 dB", "-60.1 dB"]) == "+2.2 dB"                       # dB: the change itself
+    assert CP._delta(["-20.009 dBV", "-10.010 dBV"]) == "+9.999 dB"               # two levels differ by dB, not dBV
+    assert CP._delta(["2.000 V", "2.500 V"]) == "+0.500 V (+25.0 %)"              # volts: the change and its share
+    assert CP._delta(["0.2000 Ω", "0.1000 Ω"]) == "-0.1000 Ω (-50.0 %)"
+    assert CP._delta(["1.00", "1.00"]) == "+0.00 (+0.0 %)" and CP._delta(["-0.010 dB", "-0.010 dB"]) == "+0.000 dB"
+    assert CP._delta(["-62.3 dB", "—"]) is None and CP._delta(["1 V", "1 W"]) is None and CP._delta(["ripple", "ripple"]) is None
+    assert CP._delta(["-62.3 dB"]) is None
+    assert CP._delta(["-60.0 dB", "-70.0 dB", "-65.5 dB"]) == "10.0 dB"           # more than two: the spread
+    recs = [{"id": "r0001", "created": "2026-11-11T10:00:00", "results": {"loadOhms": 8.0}},
+            {"id": "r0002", "created": "2026-11-11T10:05:00", "results": {"loadOhms": 4.0}}]
+    assert CP.labels(recs) == ["8 Ω", "4 Ω"]                                      # by load where the loads differ
+    recs[1]["results"]["loadOhms"] = 8.0
+    assert CP.labels(recs) == ["r0001 · 10:00", "r0002 · 10:05"]
+    recs[0]["name"] = "Before"
+    assert CP.labels(recs)[0] == "Before"
+
+
+def test_runs_side_by_side_through_the_controller(tmp_path):
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    c.new_project("Compare")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}, "thd": {"fft": 16384, "xtalk": "Off"}})
+    c.connect()
+    with pytest.raises(ApiError) as e:
+        c.compare("thd")
+    assert e.value.code == "nothing_on_show"
+    ids = []
+    for level in (-20.0, 0.0, -10.0):
+        c.patch_settings({"thd": {"level": level}})
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
+        j = c.wait_job(c.run("thd")["id"], 60)
+        assert j["state"] == "done"
+        ids.append(j["runIds"][-1])
+    one = c.compare("thd")                                             # nothing laid over: the run on show alone
+    assert [r["id"] for r in one["runs"]] == [ids[2]] and one["delta"] is None and one["rows"][0]["deltaL"] is None
+    c.set_overlays("thd", [ids[0]])
+    two = c.compare("thd")                                             # the overlay first, then the run on show
+    assert [r["id"] for r in two["runs"]] == [ids[0], ids[2]] and two["delta"] == "difference"
+    rows = {r["reading"]: r for r in two["rows"]}
+    assert rows["Level"]["L"][0].startswith("-20.0") and rows["Level"]["L"][1].startswith("-10.0") and rows["Level"]["deltaL"].startswith("+10.0")
+    assert rows["THD+N"]["deltaL"].startswith("-") and rows["THD+N"]["deltaL"].endswith(" dB")      # 10 dB more signal over the same noise
+    three = c.compare("thd", ids)
+    assert three["delta"] == "spread" and {r["reading"]: r for r in three["rows"]}["Level"]["deltaL"].startswith("20.0")
+    text = CP.to_csv(three)
+    assert text.splitlines()[0].startswith("reading,") and "spread L" in text.splitlines()[0] and len(text.splitlines()) == len(three["rows"]) + 1
+    c.patch_settings({"noise": {"fft": 16384}})
+    j = c.wait_job(c.run("noise")["id"], 60)
+    with pytest.raises(ApiError) as e:
+        c.compare("thd", [ids[0], j["runIds"][-1]])
+    assert e.value.code == "wrong_measurement"
+    with pytest.raises(ApiError) as e:
+        c.compare("thd", ids * 3 + ["r9999"])
+    assert e.value.code in ("too_many_runs", "no_such_run")
+    # noise in three bands: on white noise the band from 400 Hz is a shade under the whole audio band, the wide one a shade over
+    b = c.results("noise")["results"]["channels"]["L"]["bands"]
+    assert b["noHum"] < b["audio"] < b["wide"] and b["audio"] - b["noHum"] < 0.3 and c.results("noise")["results"]["bandsWide"] == [10.0, 21000.0]
+    names = [r["reading"] for r in c.compare("noise")["rows"]]
+    assert "Noise, 400 Hz – 20 kHz (hum left out)" in names and "Noise, 10 Hz – 21 kHz" in names

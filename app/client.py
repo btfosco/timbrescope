@@ -355,6 +355,18 @@ class Client:
             q["run"] = run
         return self.request("GET", f"/api/v1/results/{measurement}/spectrum", query=q)
 
+    def compare(self, measurement: str, runs=None, csv: bool = False):
+        """Runs of one measurement side by side: {runs, rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta}.
+        runs: ids in column order (left out: the runs laid over the graph, then the run on show). csv: the table as CSV text."""
+        q = {k: v for k, v in {"runs": ",".join(runs) if runs else None, "format": "csv" if csv else None}.items() if v}
+        if csv:
+            return self.request("GET", f"/api/v1/compare/{measurement}", query=q, raw=True).decode("utf-8")
+        return self.get(f"/api/v1/compare/{measurement}", **q)
+
+    def save_compare(self, measurement: str, runs=None):
+        """That table written as a CSV into the project's reports folder: {path, name, rows, runs}."""
+        return self.request("POST", f"/api/v1/compare/{measurement}/save", {"runs": list(runs)} if runs else {})
+
     def readings(self, measurement: str):
         """The run on show's readings as rows of [reading, L, R], with its summary, verdict and checks."""
         return self.get(f"/api/v1/results/{measurement}/readings")

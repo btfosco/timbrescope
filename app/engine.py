@@ -1307,6 +1307,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     lo, hi = band_of(g, fs)
     wt = weighting_of(g, s)
     sps, chans, hums = {}, {}, {}
+    wide_hi = min(80000.0, math.floor(0.45 * fs / 1000.0) * 1000.0)
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
         sp = M.average_spectra(list(blocks), fs, win, "power", exp_weights(g, len(blocks))) if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
@@ -1321,6 +1322,10 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         chans[c] = {"rms": num(rms, 3), "unweighted": num(_band_rms(sp, lo, hi, "none"), 3), "a": num(_band_rms(sp, lo, hi, "A"), 3),
                     "c": num(_band_rms(sp, lo, hi, "C"), 3), "itu468": num(_band_rms(sp, lo, hi, "468"), 3),
                     "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
+                    # three bands, unweighted, whatever the page's own: the audio band, the same with hum left out, and wide
+                    "bands": {"audio": num(_band_rms(sp, 20.0, min(20000.0, fs / 2), "none"), 2),
+                              "noHum": num(_band_rms(sp, 400.0, min(20000.0, fs / 2), "none"), 2),
+                              "wide": num(_band_rms(sp, 10.0, wide_hi, "none"), 2)},
                     # hum: every multiple of the mains that stands clear, together; hiss: the rest of the band
                     "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2),
                     "humShare": num(hs["power"] / total, 4) if total > 0 else None, "humLines": hs["lines"], "humKind": hum_kind(hs),
@@ -1341,7 +1346,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     cycle = mains_cycle({c: raw.arrays[c] for c in "LR"}, fs, float(g["mains"]), {c: hums[c]["lines"] for c in "LR"})
     for c in "LR":
         chans[c]["humPp"] = cycle["pp"].get(c) if cycle["locked"] else None
-    return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
+    return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "bandsWide": [10.0, wide_hi], "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "channels": chans, "floors": floors, "floorsOwn": own, "mains": g["mains"],
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),

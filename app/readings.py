@@ -83,6 +83,11 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "noise":
         both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
         both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
+        if any((ch.get(c) or {}).get("bands") for c in "LR"):
+            wide = (r.get("bandsWide") or [10.0, 20000.0])[1]
+            for key, label in (("audio", "Noise, 20 Hz – 20 kHz, unweighted"), ("noHum", "Noise, 400 Hz – 20 kHz (hum left out)"),
+                               ("wide", f"Noise, 10 Hz – {wide / 1000:g} kHz")):
+                rows.append([label] + [_fmt(((ch.get(c) or {}).get("bands") or {}).get(key), 2, "dBV") for c in "LR"])
         if any("hiss" in (ch.get(c) or {}) for c in "LR"):
             both("Hum (the mains and its multiples)", "hum", 2, "dBV"); both("Hiss (the rest)", "hiss", 2, "dBV")
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])

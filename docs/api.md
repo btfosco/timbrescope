@@ -352,6 +352,14 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 
 - `GET /api/v1/results/{m}`: the run on show, analysed with the current settings: `{measurement, runId, results,
   verdict, changes, annotations, own}`. `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
+- `GET /api/v1/compare/{m}`: runs of one measurement side by side. `?runs=r0003,r0007` names them in column order (at
+  most eight); left out, they are the runs laid over the graph, then the run on show. `{measurement, runs: [{id, label,
+  created, name, load, summary}], rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta}`: every reading the
+  report prints, one text per run, and `deltaL`/`deltaR` the second less the first (`delta` `difference`: two runs; a
+  percentage follows for volts, watts and ohms) or the spread between least and most (`spread`: more), null where the
+  runs have no number in the same unit there. A run's `label` is its name, else its load where the loads differ, else
+  its id and time. `?format=csv` gives the table as CSV; `POST /api/v1/compare/{m}/save` `{runs?}` writes that CSV into
+  the project's reports folder and returns `{path, name, rows, runs}`.
 - `GET /api/v1/results/{m}/readings`: the readings as a table, as the report prints them:
   `{measurement, runId, summary, verdict, checks, rows: [[reading, L, R], ...]}`. The quickest way to read a run.
 
@@ -414,7 +422,8 @@ and weighting; null: none), `hiss` (the rest, dBV), `humShare` (of the noise's p
 above}]`, `humKind {name, text}` (what its make-up usually points to: the mains frequency itself, twice the mains:
 ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak). Top level `mainsHz` is the mains
 as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
-(what a baseline keeps). `graph.mains` `{ms, dt, L, R, hz, locked, pp}` is the hum by itself over two cycles of the
+(what a baseline keeps), and per channel `bands {audio, noHum, wide}`: the noise unweighted over 20 Hz to 20 kHz, 400 Hz
+to 20 kHz (hum left out) and 10 Hz to `bandsWide[1]` (80 kHz, or as far as the rate allows), dBV. `graph.mains` `{ms, dt, L, R, hz, locked, pp}` is the hum by itself over two cycles of the
 mains: every sample laid at its place in the mains cycle and averaged (the view `Hum`). With 4 averages or more, `graph.spectrogram` `{rows, cols, fmin, fmax, dt, offset, blocks, merge, L, R}` holds
 each block's spectrum (oldest first; `merge` blocks power-averaged per row to fit 160 rows; `cols` log-spaced columns,
 each its loudest bin): `L` and `R` are base64 bytes, row by row, each whole dBV plus `offset`. `noise.avg` also takes
