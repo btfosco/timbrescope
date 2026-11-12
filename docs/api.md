@@ -111,8 +111,10 @@ The app enforces these; a script must also respect them in what it asks for.
 - Channels are always both: `L` and `R`. `channelsPlayed` (or `tone.channels`) says which outputs played; the other
   input then reads crosstalk.
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
-  frequency sweep), `tvl` (Stepped level sweep). Pages are those plus `session` (the Project page; `project` is
-  accepted too), `analyzer`, `signal`.
+  frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output impedance), `cmrr` (Common-
+  mode rejection), `wave` (Square & triangle), `imd` (Intermodulation), `maxout` (Maximum output), `trend` (Readings
+  over time), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance). Pages are those plus
+  `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`.
 - Runs are `r0001`, `r0002` … within a project; jobs are `j0001` … within an app start.
 
 ## Following the app: state and revisions
@@ -1146,10 +1148,22 @@ Stop live mode, let jobs finish or cancel them, withdraw the hookup confirmation
 
 ## The Python client and the command line
 
-`app/client.py` has a `Client` with a method per endpoint (`status`, `connect`, `set`, `revert`, `hookup`,
-`confirm_hookup`, `run`, `sequence`, `wait`, `cancel`, `live_start`, `live_latest`, `live_keep`, `live_stop`,
-`results`, `readings`, `run_results`, `plot`, `runs`, `run_record`, `open_run`, `delete_run`, `overlays`, `view`,
-`projects`, `project`, `new_project`, `open_project`, `save_project_as`, `close_project`, `edit_project`, `log`, `report`, `reveal`, `selftest`, `quit`), raising `ClientError`
+`app/client.py` has a `Client` with a method per endpoint: `index`, `state`, `status`, `connect`, `disconnect`,
+`calibration`, `schema`, `settings`, `set`, `revert`, `hookup`, `confirm_hookup`, `revoke_hookup`, `clear_alerts`,
+`run`, `repeat`, `sequence`, `job`, `wait`, `cancel`, `recipes`, `recipe`, `save_recipe`, `copy_recipe`,
+`delete_recipe`, `run_recipe`, `recipe_runs`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`,
+`limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `baseline`, `forget_baseline`, `continue_job`,
+`live_start`, `live_stop`, `outputs_off`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`,
+`fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`,
+`set_generator_reference`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`,
+`export_project`, `import_project`, `set_note`, `export_runs`, `runs_in`, `import_runs`, `set_run_name`, `presets`,
+`save_preset`, `apply_preset`, `delete_preset`, `trash`, `restore_run`, `empty_trash`, `set_annotations`,
+`export_png`, `step_preview`, `live_record`, `live_record_stop`, `diagnostics_bundle`, `live_peak_reset`,
+`live_latest`, `live_keep`, `results`, `spectrum`, `compare`, `save_compare`, `readings`, `plot`, `runs`, `run_audio`,
+`export_run_audio`, `run_csv`, `download`, `set_prefs`, `forget_recent`, `dialog`, `run_record`, `run_results`,
+`reveal`, `selftest`, `quit`, `open_run`, `delete_run`, `overlays`, `view`, `project`, `projects`, `new_project`,
+`open_project`, `save_project_as`, `close_project`, `edit_project`, `log`, `report`, `help`; each has a line in the
+source saying what it takes. It raises `ClientError`
 (`status`, `code`, `message`, `body`) on errors. It finds the app through `~/.mac-qa403/api.json`.
 
 From the shell, `python -m app.client --help`:
