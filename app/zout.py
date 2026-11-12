@@ -34,7 +34,8 @@ def problem(s: dict) -> Optional[str]:
     """Why the measurement can't run as set, before anything plays; None if it can."""
     g = s["zout"]
     if s["session"]["dut"] != "device":
-        return "Output impedance measures a device: name it, and its load, on the Project page."
+        return ("Input impedance measures a device: name it on the Project page." if g.get("side") == "Input"
+                else "Output impedance measures a device: name it, and its load, on the Project page.")
     if g.get("side") == "Input":                 # the input's impedance: no load is swapped, a resistor goes in series
         return E.drive_problem("zout", s)
     r1, r2 = loads_of(s)

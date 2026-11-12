@@ -209,6 +209,7 @@ def test_a_device_s_input_impedance_from_a_series_resistor():
     qa.arm(ST.CEILING_DBV, output="balanced")
     s = zsettings(side="Input", rs=22000.0, level=-20.0)
     assert Z.problem(s) is None
+    assert Z.problem(dict(s, session=dict(s["session"], dut="none"))).startswith("Input impedance measures a device")
     prompts = []
 
     def pause(text, info):
