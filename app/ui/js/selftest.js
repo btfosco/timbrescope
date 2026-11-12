@@ -239,6 +239,7 @@
     await step('live, Keep, Stop', async () => {
       const runs0 = QA.S.server.session.runs;
       await click('[data-act="run"]');
+      await until('the sheet or live mode', () => $('#sheet:not(.hidden) .dialog') || QA.S.live, 20000);
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       await until('live results', () => QA.S.live && QA.S.live.results, 20000);
       await until('a second live block', () => QA.S.live.seq >= 2, 20000);
@@ -514,6 +515,8 @@
       await until('settings', () => QA.settings().zout.load2 === 4 && QA.settings().zout.pts === '1' && QA.settings().zout.fft === 8192);
       const runs0 = QA.S.server.session.runs;
       await click('[data-act="run"]');
+      // the sheet may open a frame after the click: wait for it, or for the job's first stop
+      await until('the sheet or the wait banner', () => $('#sheet:not(.hidden) .dialog') || $('.banner.wait [data-act="job-continue"]'), 20000);
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       await until('the wait banner', () => $('.banner.wait [data-act="job-continue"]'), 60000);
       if (QA.S.server.analyzer.outputOn) throw new Error('an output played while waiting');
