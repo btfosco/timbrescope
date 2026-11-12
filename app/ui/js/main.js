@@ -758,6 +758,7 @@
   });
   QA.on('pref-open-last', async (t) => { await call(() => QA.patch('/api/v1/prefs', { openLastAtStart: t.dataset.v === 'true' })); fetchProjects(); });
   QA.on('limit-handle', () => {});
+  QA.on('curve-handle', () => {});
   QA.openTopic = (k) => { QA.S.ui.topic = k; QA.render(); const g = $('guide'); if (g) g.scrollTop = 0; };
 
   // -- events ------------------------------------------------------------------------------------------------------------------
@@ -901,6 +902,7 @@
       setTimeout(() => { const el = $('annotInput'); if (el) el.focus(); }, 0);
       return;
     }
+    if (Math.abs(s.x1 - s.x0) <= 4 && Math.abs(s.y1 - s.y0) <= 4 && s.a && QA.curveClick(s.page, s.a.x, s.a.y)) return;      // a point of the curve being made by hand
     if (Math.abs(s.x1 - s.x0) <= 4 && Math.abs(s.y1 - s.y0) <= 4 && s.a && QA.graph.model() && QA.graph.model().cursor) {
       // a click: pin the reading there (the cursor's own x, so a snapped peak is what is pinned); on a pin, remove it
       const M = QA.graph.model(), cv = $('plot').getBoundingClientRect(), pw = cv.width - QA.graph.PAD.l - QA.graph.PAD.r;
@@ -1065,10 +1067,41 @@
     const h = e.target.closest('.handle');
     if (!h) return;
     e.preventDefault();
+    if (h.dataset.act === 'curve-handle') { const Mh = QA.graph.model(); QA.S.ui.curveDrag = { i: +h.dataset.i, side: +h.dataset.side, inc: (Mh && Mh.curveInc) || [] }; return; }      // a corner of the curve being made by hand (the axis holds still meanwhile)
     const page = h.dataset.page;
     QA.S.ui.drag = { page, value: QA.settings().limits[page] };
     QA.render();
   });
+  // A corner of the limit curve dragged on the graph: its level follows the pointer (never past the curve's other side);
+  // with Shift its frequency does too, between its neighbours. The table shows it as it goes.
+  QA.curveDragTo = (e) => {
+    const cd = QA.S.ui.curveDrag, ed = QA.S.ui.curveEdit, p = QA.graph.at(e);
+    if (!cd || !ed || !ed.points[cd.i] || !p) return false;
+    const pt = ed.points[cd.i], step = ed.page === 'tvf' ? 0.5 : 0.05, other = pt[cd.side === 1 ? 2 : 1];
+    let v = +(Math.round(p.y / step) * step).toFixed(2);
+    if (other !== null && other !== undefined && other !== '' && isFinite(+other)) v = cd.side === 1 ? Math.min(v, +other) : Math.max(v, +other);
+    pt[cd.side] = v;
+    if (e.shiftKey) {
+      const lo = cd.i > 0 ? +ed.points[cd.i - 1][0] : 0, hi = cd.i < ed.points.length - 1 ? +ed.points[cd.i + 1][0] : Infinity, f = +p.x.toPrecision(3);
+      if (f > lo && f < hi) pt[0] = f;
+    }
+    QA.graph.invalidate();
+    QA.render();
+    return true;
+  };
+  window.addEventListener('mousemove', (e) => { if (QA.S.ui.curveDrag) QA.curveDragTo(e); });
+  window.addEventListener('mouseup', () => { if (QA.S.ui.curveDrag) { QA.S.ui.curveDrag = null; QA.graph.invalidate(); QA.render(); } });
+  // A click on the plot while a curve is being made by hand: a point there, as wide as the tolerance (a stepped sweep: the most allowed)
+  QA.curveClick = (page, x, y) => {
+    const ed = QA.S.ui.curveEdit, M = QA.graph.model();
+    if (!ed || ed.page !== page || !M || !M.curveView) return false;
+    const tol = Math.abs(QA.num(ed.tol)) || (page === 'tvf' ? 6 : 0.5), f = +x.toPrecision(3);
+    const pt = page === 'tvf' ? [f, null, +(Math.round(y * 2) / 2).toFixed(1)] : [f, +(y - tol).toFixed(2), +(y + tol).toFixed(2)];
+    ed.points = ed.points.filter((p) => +p[0] !== f).concat([pt]).sort((a, b) => +a[0] - +b[0]);
+    QA.graph.invalidate();
+    QA.render();
+    return true;
+  };
   window.addEventListener('mousemove', (e) => {
     const d = QA.S.ui.drag;
     if (!d) return;

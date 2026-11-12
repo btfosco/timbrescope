@@ -35,8 +35,8 @@ What it measures:
   own **baseline**, with how far above it a result stands; **hum split from hiss** and what a THD+N is made of; the
   hum by itself over two mains cycles; polarity, the two peaks, the transfer curve's bend; what lies above the audio
   band; **overload recovery** after a burst; the **response into a loudspeaker** worked out from the output impedance;
-  runs **side by side** with their differences; **limits on any reading** and limit curves (from a file, a run, or
-  typed point by point); the harmonics as bars; the spectrum on a log or a linear frequency axis; readings taken **by hand**
+  runs **side by side** with their differences; **limits on any reading** and limit curves (from a file, a run, typed
+  point by point or drawn on the graph); the harmonics as bars; the spectrum on a log or a linear frequency axis; readings taken **by hand**
   (a volume control's tracking, valves in turn); the bench's own **parts with their ratings**, which cap what a run
   may reach.
 - **The window**: three arrangements (settings beside the graph or above it), dark and a light rebuilt for contrast,
@@ -85,7 +85,7 @@ To do, and not done:
   "added" of `scripts/bench_pass.py`): the spectrum on a linear axis with the same readings as on the log one, undo,
   redo and defaults over the API, the mark on a saved picture, a report with two runs side by side, and input
   impedance refused where there is no device. On the simulated analyzer only: input impedance itself (it needs a
-  device and resistors; the simulation stands in a 47 kΩ input), a limit curve typed by hand, the harmonics as
+  device and resistors; the simulation stands in a 47 kΩ input), a limit curve typed by hand or drawn on the graph, the harmonics as
   bars. The menu bar's greying and ticks were watched in the real window on a demo project, the items read back from
   the menu itself; nobody clicked them. Looking for a lost analyzer has only ever met a simulated unplug.
 - Unfinished, on the branch `merged-title-bar` and off unless asked for: the window's close, minimise and zoom buttons

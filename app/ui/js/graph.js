@@ -86,6 +86,15 @@
   };
   const chOn = (c) => (c === 'L' ? QA.S.ui.showL : c === 'R' ? QA.S.ui.showR : true);
   const chColor = (c) => (c === 'L' ? '--trace-l' : '--trace-r');
+  // A limit curve's levels inside a span of frequency, for the axis to take in. While one of its corners is being dragged
+  // the axis stays as it was when the drag began (it would otherwise run away from the pointer).
+  const curveLevels = (curve, lo, hi, sides) => {
+    const cd = QA.S.ui.curveDrag;
+    if (cd && cd.inc) return cd.inc;
+    const out = [];
+    if (curve) curve.points.forEach((p) => { if (p[0] >= lo && p[0] <= hi) sides.forEach((k) => { if (p[k] !== null && p[k] !== undefined) out.push(p[k]); }); });
+    return out;
+  };
   // A spectrum's columns: evenly spaced in octaves, or (g.lin) in hertz. The frequency at the middle of column i, and the column a frequency falls in.
   const colF = (g, i) => (g.lin ? g.fmin + (g.fmax - g.fmin) * (i + 0.5) / g.cols : g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols));
   const colOf = (g, f) => Math.floor((g.lin ? (f - g.fmin) / (g.fmax - g.fmin) : Math.log(f / g.fmin) / Math.log(g.fmax / g.fmin)) * g.cols);
@@ -458,12 +467,15 @@
     if (key === 'gain' || key === 'phase') refs.forEach((rl) => rl.t.f.forEach((f, i) => { if (f >= Math.max(20, flo) && f <= Math.min(20000, fhi)) vals.push(key === 'gain' ? rl.t.gain[i] - rl.off : rl.t.phase[i]); }));
     const lim = limitValue('fr');
     const showLim = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() && ok(lim);
+    const curveView = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() && !coh;       // the graph a limit curve is drawn on, and by hand
+    const curve = curveView ? QA.curveNow('fr') : null;
+    const curveInc = curveView ? curveLevels(curve, Math.max(20, flo), Math.min(20000, fhi), [1, 2]) : [];
     let y;
     if (coh) y = linAxis(0, 1.05, 0.2);
     else if (S.view === 'Phase' && S.delay === 'Included' && !rel) y = linAxis(-180, 180, 45, degFmt);
     else if (S.view === 'Phase') y = fitAxis(vals, rel ? 0.1 : 1, { fmt: degFmt });
     else if (S.view === 'Group delay' || S.view === 'Phase delay') y = fitAxis(vals, 20, {});
-    else y = fitAxis(vals, rel ? 0.02 : 0.1, { fmt: sgFmt, include: showLim ? [lim * 1.1, -lim * 1.1] : [] });
+    else y = fitAxis(vals, rel ? 0.02 : 0.1, { fmt: sgFmt, include: (showLim ? [lim * 1.1, -lim * 1.1] : []).concat(curveInc) });
     const M = { kind: coh ? 'coherence' : 'fr', x: logAxis(flo, fhi), y, xUnit: 'Hz', yUnit: coh ? 'γ²' : S.view === 'Phase' ? 'degrees' : S.view === 'Group delay' || S.view === 'Phase delay' ? 'µs' : 'dB', series: [], markers: [] };
     const stepped = res.method === 'Stepped';
     ovs.forEach((o, k) => {
@@ -485,7 +497,8 @@
         ['lo3', 'hi3'].forEach((k) => { const x = K[k]; if (x && !x.beyond && x.hz > flo && x.hz < fhi) M.series.push({ type: 'line', pts: [[x.hz, y.lo], [x.hz, y.hi]], color: chColor(c), width: 1, dash: [3, 4] }); });
       });
     }
-    const curve = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() ? QA.curveNow('fr') : null;
+    M.curveView = curveView;
+    M.curveInc = curveInc;
     if (curve) [1, 2].forEach((side) => { const pts = curve.points.filter((p) => p[side] !== null && p[0] >= flo && p[0] <= fhi).map((p) => [p[0], p[side]]); if (pts.length > 1) M.series.push({ type: 'line', pts, color: '--danger', width: 1.2, dash: [2, 3] }); });
     if (showLim) {
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), lim], [Math.min(20000, fhi), lim]], color: '--danger', width: 1.2, dash: [6, 4] });
@@ -699,7 +712,10 @@
     const showLim = S.show === 'THD+N' && limitsShown() && ok(lim);
     const pct = S.dist === '%' && DIST_VIEWS.indexOf(S.show) >= 0;
     const dv = (v, dp) => (pct ? QA.pct(v) : m(v, dp));
-    const M = { kind: page, x, y: pct ? pctFit(vals, showLim ? [lim] : []) : fitAxis(vals, sh.min, { fmt: sh.fmt, include: showLim ? [lim] : [] }), xUnit: tvf ? 'Hz' : drv ? (drv.unit === 'W' ? 'W into ' + drv.loadOhms + ' Ω' : 'V RMS out') : okey ? 'dBV at the output' : 'dBV at the device', yUnit: pct ? '%' : sh.unit, series: [], markers: [] };
+    const curveView = !!(tvf && S.show === 'THD+N' && !pct && limitsShown());                        // the graph a limit curve is drawn on, and by hand
+    const tvfCurve = curveView ? QA.curveNow('tvf') : null;
+    const curveInc = curveView ? curveLevels(tvfCurve, x.lo, x.hi, [2]) : [];
+    const M = { kind: page, x, y: pct ? pctFit(vals, showLim ? [lim] : []) : fitAxis(vals, sh.min, { fmt: sh.fmt, include: (showLim ? [lim] : []).concat(curveInc) }), xUnit: tvf ? 'Hz' : drv ? (drv.unit === 'W' ? 'W into ' + drv.loadOhms + ' Ω' : 'V RMS out') : okey ? 'dBV at the output' : 'dBV at the device', yUnit: pct ? '%' : sh.unit, series: [], markers: [] };
     ovs.forEach((o, k) => {
       if (!ovOk(o)) return;
       const orows = o.res.steps || [];
@@ -717,7 +733,8 @@
       (sh.more || []).forEach((x) => M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), x.key(r, c)]), color: x.grey ? '--text-3' : chColor(c), width: x.width, dash: x.dash, alpha: x.alpha }));
       M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), sh.key(r, c)]), color: chColor(c), width: 1.9, dots: true });
     });
-    const tvfCurve = tvf && S.show === 'THD+N' && !pct && limitsShown() ? QA.curveNow('tvf') : null;
+    M.curveView = curveView;
+    M.curveInc = curveInc;
     if (tvfCurve) { const pts = tvfCurve.points.filter((p) => p[2] !== null && p[0] >= x.lo && p[0] <= x.hi).map((p) => [p[0], p[2]]); if (pts.length > 1) M.series.push({ type: 'line', pts, color: '--danger', width: 1.2, dash: [2, 3] }); }
     if (showLim) {
       const x1 = tvf || okey ? x.lo : Math.max(-20, x.lo), x2 = tvf || okey ? x.hi : Math.min(0, x.hi);
@@ -1601,6 +1618,15 @@
       const x = X(M.limit.x), y = Y(M.limit.y);
       const v = r && r.verdict;
       parts.push(`<button type="button" class="handle${v && v.pass === false ? ' fail' : ''}" data-act="limit-handle" data-page="${esc(M.limit.page)}" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px" title="Drag to move the limit" aria-label="Limit ${esc(M.limit.text)}: drag to move it"></button><div class="handle-label" style="left: ${x.toFixed(1)}px; top: ${y.toFixed(1)}px">${esc(M.limit.text)}</div>`);
+    }
+    // a limit curve being made by hand: a handle on every corner, to drag (main.js; a click on the plot adds a point)
+    const ced = QA.S.ui.curveEdit;
+    if (ced && ced.page === page && M.curveView) {
+      ced.points.forEach((p, i) => [1, 2].forEach((side) => {
+        const f = +p[0], v = p[side];
+        if (!(f > 0) || v === null || v === undefined || v === '' || !isFinite(+v) || f < M.x.lo || f > M.x.hi || +v < M.y.lo || +v > M.y.hi) return;
+        parts.push(`<button type="button" class="handle curve" data-act="curve-handle" data-i="${i}" data-side="${side}" style="left: ${X(f).toFixed(1)}px; top: ${Y(+v).toFixed(1)}px" title="Drag up or down to move the curve here; with Shift, sideways too" aria-label="Limit curve at ${esc(QA.hzShort(f))}: ${side === 1 ? 'lowest' : 'highest'} ${esc(String(v))} dB"></button>`);
+      }));
     }
     // the run's notes made on this view, and one being written
     const label = QA.viewLabel(page);

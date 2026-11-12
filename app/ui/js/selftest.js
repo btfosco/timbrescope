@@ -1126,6 +1126,26 @@
       const n = await until('filled from the run, ±0.3 dB', () => { const ed = QA.S.ui.curveEdit; return ed && ed.points.length >= 8 && Math.abs((ed.points[3][2] - ed.points[3][1]) - 0.6) < 0.011 ? ed.points.length : null; });
       const dashed0 = QA.graph.model().series.filter((s) => s.dash && s.dash[0] === 2 && s.color === '--danger').length;
       if (dashed0 < 2) throw new Error('the curve isn’t drawn while it is edited: ' + dashed0 + ' dashed lines');
+      // drawn on the graph: a click on the plot adds a point, with a handle on each of its corners; a corner dragged takes its level along
+      const M9 = QA.graph.model(), span9 = M9.y.hi - M9.y.lo, mid9 = (M9.y.hi + M9.y.lo) / 2, tol9 = QA.S.ui.curveEdit.tol;
+      QA.S.ui.curveEdit.tol = +(span9 / 8).toFixed(3);                      // (a width that is on the graph whatever its scale)
+      if (!QA.curveClick('fr', 3000, mid9)) throw new Error('a click on the graph added nothing');
+      QA.S.ui.curveEdit.tol = tol9;
+      const added = QA.S.ui.curveEdit.points.find((p) => p[0] === 3000);
+      if (!added || Math.abs(added[2] - added[1] - span9 / 4) > 0.03 || QA.S.ui.curveEdit.points.length !== n + 1) throw new Error('the point clicked in at 3 kHz: ' + JSON.stringify(added));
+      const i3 = QA.S.ui.curveEdit.points.findIndex((p) => p[0] === 3000), hi9 = added[2], lo9 = added[1];
+      const hb = await until('its row in the table and its handles on the graph', () => (document.querySelectorAll('.curve-editor .table-row').length === n + 1 ? document.querySelector('#plotOverlay .handle.curve[data-i="' + i3 + '"][data-side="2"]') : null));
+      const M10 = QA.graph.model(), r9 = hb.getBoundingClientRect(), cx = r9.left + r9.width / 2, cy = r9.top + r9.height / 2;
+      hb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: cx, clientY: cy, button: 0 }));
+      if (!QA.S.ui.curveDrag) throw new Error('a press on a corner starts no drag');
+      const pb = document.getElementById('plot').getBoundingClientRect(), ph9 = pb.height - QA.graph.PAD.t - QA.graph.PAD.b, up = Math.max(4, Math.round(ph9 / 10));
+      window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: cx, clientY: cy - up }));
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: cx, clientY: cy - up }));
+      const dragged = QA.S.ui.curveEdit.points[i3], want9 = hi9 + up * (M10.y.hi - M10.y.lo) / ph9;
+      if (QA.S.ui.curveDrag || dragged[0] !== 3000 || Math.abs(dragged[2] - want9) > 0.04 + (M10.y.hi - M10.y.lo) / ph9 || dragged[1] !== lo9) throw new Error('dragged up ' + up + ' px to ' + want9.toFixed(2) + ' dB, the corner reads ' + JSON.stringify(dragged));
+      QA.S.ui.curveEdit.points.splice(i3, 1);
+      QA.graph.invalidate(); QA.render();
+      await until('the point taken out again', () => document.querySelectorAll('.curve-editor .table-row').length === n);
       await click('[data-act="curve-save"]');
       await until('kept, and the response inside it', () => !QA.S.ui.curveEdit && ((QA.settings().moreLimits || {}).curves || {}).fr && QA.S.results.fr.verdict && QA.S.results.fr.verdict.curve && QA.S.results.fr.verdict.curve.pass, 15000);
       // a point asking for 3 dB of lift at 1 kHz's neighbour: the same run is now outside
@@ -1138,7 +1158,7 @@
       await until('outside the curve at 5 kHz: fail', () => { const v = QA.S.results.fr.verdict; return !QA.S.ui.curveEdit && v && v.curve && !v.curve.pass && !v.pass && /curve broken/.test($('#graphHead').textContent); }, 15000);
       await click('#moreLimits [data-act="curve-remove"]');
       await until('the curve gone', () => !QA.settings().moreLimits && QA.S.results.fr.verdict && !QA.S.results.fr.verdict.curve, 15000);
-      return n + ' points from the run at ±0.3 dB passed it; 3 dB asked at 5 kHz failed it';
+      return n + ' points from the run at ±0.3 dB passed it; a point clicked in on the graph and its corner dragged; 3 dB asked at 5 kHz failed it';
     });
     await step('undo and redo of settings; a panel’s Defaults as one step', async () => {
       await nav('thd');
