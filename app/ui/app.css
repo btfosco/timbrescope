@@ -45,6 +45,21 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .tool.on { background: var(--accent-weak); color: var(--accent); }
 .pill { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); color: var(--text-3); font-size: 12px; font-weight: 500; white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
 .pill.on { border-color: var(--danger); background: var(--danger-weak); color: var(--danger); }
+.pill .dot { flex: none; } .pill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* In a window of the usual width the bar keeps to one line whatever plays: the output light says more while a run or live
+   mode is on, and what gives way is its text and the chips' (the page under the bar then never moves when a run starts
+   or ends). Narrower, the bar wraps as before. */
+@media (min-width: 1280px) {
+  .bar { flex-wrap: nowrap; }
+  .bar > * { flex-shrink: 0; }
+  .bar > .chip { flex-shrink: 1; min-width: 44px; overflow: hidden; }
+  .bar > .chip > b, .bar > .chip > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .bar > .chip > b { flex: 0 1 auto; } .bar > .chip > b:not(:last-child) { flex: none; } .bar > .chip > .muted { flex: 0 1 auto; }
+  .bar > .grow { flex: 1 1 0; min-width: 0; }
+  .bar > .bar-run { flex: 0 1 auto; min-width: 0; }
+  .bar-run > * { flex-shrink: 0; }
+  .bar-run > .pill.on { flex: 0 1 auto; min-width: 128px; }
+}
 button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .pill.on .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
 .run { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent); color: #FFF; font-size: 13px; font-weight: 600; white-space: nowrap; }
