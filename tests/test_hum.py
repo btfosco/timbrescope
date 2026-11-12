@@ -1,0 +1,128 @@
+"""Hum split from hiss, what a THD+N reading is made of, and the hum by itself over two cycles of the mains."""
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from app.readings import readings_rows
+from qa403 import QA403
+from qa403 import measure as M
+from qa403.fake import FakeAnalyzer
+
+FS, N = 48000, 32768
+
+
+def blocks(parts, noise=1e-4, n_blocks=4, seed=3, gaps=()):
+    """Blocks of hum (parts: [(Hz, volts peak, phase)]) and white noise; gaps: frames skipped before each later block."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(N * (n_blocks + 1)) / FS
+    x = sum(a * np.sin(2 * np.pi * f * t + ph) for f, a, ph in parts) + noise * rng.standard_normal(len(t))
+    starts = [k * N + (sum(gaps[:k]) if gaps else 0) for k in range(n_blocks)]
+    return np.stack([x[s:s + N] for s in starts])
+
+
+def spectrum(b):
+    return M.average_spectra(list(b), FS, "hann", "power", None)
+
+
+def test_hum_is_split_from_hiss_and_its_make_up_named():
+    fm = 59.97                                                      # the mains is never quite its nominal
+    b = blocks([(fm, 1e-3, 0.4), (2 * fm, 2e-3, 1.0), (3 * fm, 2e-4, 0.0)])
+    sp = spectrum(b)
+    h = E.hum_split(sp, 60.0, 20.0, 20000.0, "none")
+    assert [l["n"] for l in h["lines"]] == [1, 2, 3]
+    assert M.db_power(h["power"]) == pytest.approx(10 * np.log10((1e-3 ** 2 + 2e-3 ** 2 + 2e-4 ** 2) / 2), abs=0.05)
+    total = 10 ** (E._band_rms(sp, 20.0, 20000.0, "none") / 10)
+    assert M.db_power(total - h["power"]) == pytest.approx(10 * np.log10(1e-8 * 19980 / 24000), abs=0.3)      # the hiss: the white noise in the band
+    assert E.hum_kind(h)["name"] == "twice the mains: ripple" and "ripple" in E.hum_kind(h)["text"]
+    # A-weighted, the hum is tens of dB less (60 Hz -26 dB, 120 Hz -16 dB): the split is in the band's own weighting
+    ha = E.hum_split(sp, 60.0, 20.0, 20000.0, "A")
+    assert M.db_power(ha["power"]) == pytest.approx(M.db_power(h["power"]) - 17.0, abs=1.5)
+    for parts, name in (([(60.0, 2e-3, 0)], "the mains frequency itself"), ([(60.0, 1e-3, 0), (180.0, 1e-3, 0), (300.0, 8e-4, 0)], "odd multiples of the mains"),
+                        ([(60.0 * k, 5e-4, 0.3 * k) for k in range(1, 25)], "a buzz")):
+        assert E.hum_kind(E.hum_split(spectrum(blocks(parts)), 60.0, 20.0, 20000.0, "none"))["name"] == name
+    # no hum: nothing counted, though noise alone has bins that poke up
+    quiet = E.hum_split(spectrum(blocks([])), 60.0, 20.0, 20000.0, "none")
+    assert quiet["power"] == 0.0 and quiet["lines"] == [] and E.hum_kind(quiet) is None
+    # a tone being measured: a multiple that falls on it or on a harmonic is the tone's, not hum
+    tone = blocks([(120.0, 1.0, 0), (240.0, 1e-3, 0), (60.0, 1e-3, 0)])
+    ht = E.hum_split(spectrum(tone), 60.0, 20.0, 20000.0, "none", f0=120.0)
+    assert [l["n"] for l in ht["lines"]] == [1] and M.db_power(ht["power"]) == pytest.approx(-63.0, abs=0.1)
+
+
+def test_the_hum_by_itself_over_two_mains_cycles():
+    fm = 59.97
+    parts = [(fm, 1e-3, 0.4), (2 * fm, 2e-3, 1.0), (3 * fm, 2e-4, 0.0)]
+    b = blocks(parts)
+    lines = E.hum_split(spectrum(b), 60.0, 20.0, 20000.0, "none")["lines"]
+    c = E.mains_cycle({"L": b, "R": 0.5 * b}, FS, 60.0, {"L": lines, "R": lines})
+    assert c["locked"] and c["hz"] == pytest.approx(fm, abs=0.005) and c["ms"] == pytest.approx(2000 / fm, rel=1e-3) and len(c["L"]) == E.HUM_FOLD_POINTS
+    th = 4 * np.pi * (np.arange(E.HUM_FOLD_POINTS) + 0.5) / E.HUM_FOLD_POINTS
+    true = 1e-3 * np.sin(th) + 2e-3 * np.sin(2 * th + 1.0 - 0.8) + 2e-4 * np.sin(3 * th - 1.2)       # time zero: the 60 Hz part rising through zero
+    err = np.sqrt(np.mean((np.array(c["L"]) - true) ** 2))
+    assert err < 0.02 * np.sqrt(np.mean(true ** 2))                  # the noise (1e-4 RMS a sample) averaged to a few percent of that
+    assert c["pp"]["L"] == pytest.approx(true.max() - true.min(), rel=0.03) and c["pp"]["R"] == pytest.approx(c["pp"]["L"] / 2, rel=0.01)
+    # blocks that don't follow on from each other, and the mains frequency itself weak: locked to the 120 Hz line, yet
+    # the 60 Hz part is kept whole (each block lined up on the right one of the line's two places)
+    b2 = blocks([(2 * fm, 2e-3, 1.0), (fm, 3e-4, 0.0)], n_blocks=3, gaps=(0, 777, 999))
+    l2 = E.hum_split(spectrum(b2), 60.0, 20.0, 20000.0, "none")["lines"]
+    c2 = E.mains_cycle({"L": b2, "R": b2}, FS, 60.0, {"L": l2, "R": l2})
+    y = np.array(c2["L"])
+    amp = lambda k: np.hypot(np.dot(y, np.sin(k * th)), np.dot(y, np.cos(k * th))) * 2 / len(y)
+    assert amp(1) == pytest.approx(3e-4, rel=0.05) and amp(2) == pytest.approx(2e-3, rel=0.02)
+    # no hum: nothing to lock to, and it says so
+    q = blocks([])
+    c3 = E.mains_cycle({"L": q, "R": q}, FS, 60.0, {"L": [], "R": []})
+    assert not c3["locked"] and c3["hz"] == 60.0 and max(abs(v) for v in c3["L"]) < 5e-5
+
+
+def measured(hum, meas, **settings):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=hum)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.defaults()
+    s[meas].update(settings)
+    return E.ANALYSE[meas](E.ACQUIRE[meas](E.Ctx(qa, s)), s)
+
+
+def test_noise_and_hum_reports_hum_hiss_and_the_mains_cycle():
+    r = measured([(60.0, 2e-5), (120.0, 1e-4), (180.0, 1e-5)], "noise", fft=32768, avg=4, range=0)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["hum"] == pytest.approx(20 * np.log10(np.sqrt(2e-5 ** 2 + 1e-4 ** 2 + 1e-5 ** 2)), abs=0.3)
+        assert ch["hiss"] < ch["hum"] - 20 and ch["humShare"] > 0.99 and ch["humKind"]["name"] == "twice the mains: ripple"
+        assert [l["n"] for l in ch["humLines"]] == [1, 2, 3] and ch["humPp"] == pytest.approx(2 * 1.414 * 1.1e-4, rel=0.25)
+    assert r["mainsHz"] == pytest.approx(60.0, abs=0.01) and r["graph"]["mains"]["locked"] and len(r["graph"]["mains"]["L"]) == 480
+    rows = {row[0]: row[1:] for row in readings_rows("noise", r)}
+    assert rows["Hum is mostly"] == ["twice the mains: ripple"] * 2 and rows["Hum's share of the noise"][0] == "100 %" and "Hiss (the rest)" in rows
+    quiet = measured(None, "noise", fft=32768, avg=4, range=0)
+    ch = quiet["channels"]["L"]
+    assert ch["hum"] is None and ch["humShare"] == 0 and ch["hiss"] == pytest.approx(ch["rms"], abs=0.01) and ch["humKind"] is None and ch["humPp"] is None
+    assert quiet["mainsHz"] is None and not quiet["graph"]["mains"]["locked"]
+
+
+def test_thd_n_says_what_it_is_made_of():
+    # a clean loopback at 0 dBV: noise, nearly all of it
+    r = measured(None, "thd", fft=32768, range=6, level=0.0, xtalk="Off")
+    m = r["channels"]["L"]["made"]
+    assert m["most"] == "noise" and m["share"]["noise"] > 0.8 and m["share"]["hum"] == 0 and m["hum"] is None
+    assert sum(m["share"].values()) == pytest.approx(1.0, abs=0.01)
+    # hum of -70 dB against the tone: the THD+N is hum, and the reading says which kind
+    r = measured([(120.0, 3.16e-4)], "thd", fft=32768, range=6, level=0.0, xtalk="Off")
+    ch = r["channels"]["L"]
+    m = ch["made"]
+    assert ch["thdn"] == pytest.approx(-70.0, abs=0.3) and m["most"] == "hum" and m["share"]["hum"] > 0.98 and m["hum"] == pytest.approx(-70.0, abs=0.3)
+    assert m["humKind"]["name"] == "twice the mains: ripple" and [l["n"] for l in m["humLines"]] == [2]
+    rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
+    assert rows["THD+N is made of: hum"][0].startswith("100 % (-70.") or rows["THD+N is made of: hum"][0].startswith("99 % (-70.")
+    # distortion: the simulator's second harmonic at -60 dB
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(1e-3, 0.0))
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.defaults()
+    s["thd"].update(fft=32768, range=6, level=0.0, xtalk="Off")
+    ch = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)["channels"]["L"]
+    m = ch["made"]
+    assert m["most"] == "thd" and m["share"]["thd"] > 0.98 and m["thd"] == pytest.approx(ch["thd"], abs=0.1) and ch["thd"] < -55

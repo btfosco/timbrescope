@@ -60,6 +60,12 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both("Output, volts RMS", "volts", 4, "V")
         both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")
         both("THD", "thd", 1, "dB"); both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
+        made = {c: (ch.get(c) or {}).get("made") for c in "LR"}
+        if any(made.values()):
+            for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")):
+                rows.append([f"THD+N is made of: {label}"] + [
+                    "" if not made[c] else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c][key] is not None else "")
+                    for c in "LR"])
         both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 3, "°")
         if any((ch.get(c) or {}).get("snrMeasured") is not None for c in "LR"):
             both("SNR, generator off", "snrMeasured", 1, "dB"); both("  noise, generator off", "noiseOff", 2, "dBV")
@@ -77,6 +83,13 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "noise":
         both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
         both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
+        if any("hiss" in (ch.get(c) or {}) for c in "LR"):
+            both("Hum (the mains and its multiples)", "hum", 2, "dBV"); both("Hiss (the rest)", "hiss", 2, "dBV")
+            rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
+            rows.append(["Hum, peak to peak"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
+            rows.append(["Hum is mostly"] + [((ch.get(c) or {}).get("humKind") or {}).get("name", "") for c in "LR"])
+            if r.get("mainsHz"):
+                rows.append(["Mains frequency, as found", f"{r['mainsHz']:.3f} Hz", ""])
         for rng, v in (r.get("floors") or {}).items():
             rows.append([f"Floor on +{rng} dBV", _fmt(v["L"], 2, "dBV"), _fmt(v["R"], 2, "dBV")])
     elif m == "fr":

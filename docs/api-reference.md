@@ -276,9 +276,9 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `units` | Units | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Bands", "Waveform", "Spectrogram" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram" | `"Spectrum"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
-| `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "Spectrogram" | `"None"` |  | view | always |
+| `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram" | `"None"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
 
 ### `tvf`

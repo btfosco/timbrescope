@@ -290,9 +290,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "W"), "units"),
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
-        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Spectrogram"), "graph"),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Hum", "Spectrogram"), "graph"),
         "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
-        "panes": E("view", "None", "Second pane", ("None", "Spectrum", "Bands", "Waveform", "Spectrogram"), "panes"),
+        "panes": E("view", "None", "Second pane", ("None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram"), "panes"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
     },
     "tvf": {

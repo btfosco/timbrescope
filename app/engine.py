@@ -986,7 +986,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                          meta.get("phase0", 0.0))
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
         sp_list = spurs(sp, f0, float(s["noise"]["mains"]))
-        chans[c] = {"spurs": sp_list, "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
+        chans[c] = {"spurs": sp_list, "made": thdn_made_of(sp, r, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
                     "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
@@ -1106,6 +1106,175 @@ def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
     return out
 
 
+HUM_TOP_HZ = 3000.0          # mains multiples are looked for up to here (a rectifier's buzz reaches this far)
+HUM_CLEAR_DB = 10.0          # a multiple counts as hum when its peak stands this far over the noise around it
+HUM_FOLD_POINTS = 480        # points across the two mains cycles of the hum's waveform
+
+
+def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: Optional[float] = None) -> dict:
+    """The part of a band's power that is hum: every multiple of the mains up to 3 kHz whose line stands clear of the
+    noise around it, each line's power less the noise under it, weighted as the band is. f0: a tone being measured,
+    whose own frequency and harmonics are left out where a multiple falls on one. Returns {"power": V^2, "lines":
+    [{n, hz, dbv, above}], "odd": V^2, "even": V^2, "high": V^2 (the 7th multiple and above)}."""
+    g = M.weighting_gain(wt, sp.f)
+    half = max(2.0, 2.5 * sp.bin_hz)                   # a Hann line's main lobe, and the mains a little off its nominal
+    out = {"power": 0.0, "lines": [], "odd": 0.0, "even": 0.0, "high": 0.0}
+    if not mains:
+        return out
+    n = 1
+    while n * mains <= min(hi, HUM_TOP_HZ, sp.f[-1] - 40.0):
+        f = n * mains
+        n += 1
+        if f < lo or (f0 and abs(f / f0 - round(f / f0)) * f0 <= 2 * half and round(f / f0) >= 1):
+            continue
+        near = np.abs(sp.f - f) <= half
+        around = (np.abs(sp.f - f) <= 30.0) & (np.abs(sp.f - f) > max(3.0, 3.5 * sp.bin_hz))
+        if f0:                                        # the tone and its harmonics are not the noise around a line
+            k = np.round(sp.f / f0)
+            around &= ~((k >= 1) & (np.abs(sp.f - k * f0) <= 2 * half))
+        if not near.any() or around.sum() < 4:
+            continue
+        floor_bin = float(np.median(sp.pwr[around])) / M._median_factor(sp.averages)      # the mean noise power per bin
+        peak = float(sp.amp[near].max())
+        floor_amp = float(np.median(sp.amp[around]))
+        above = 20 * math.log10(max(peak, 1e-15) / max(floor_amp, 1e-15))
+        if above < HUM_CLEAR_DB:
+            continue
+        p = float((sp.pwr[near] * g[near]).sum()) - float(g[near].sum()) * floor_bin
+        if p <= 0:
+            continue
+        m = n - 1
+        out["lines"].append({"n": m, "hz": num(f, 2), "dbv": num(M.dbv(peak), 2), "above": num(above, 1)})
+        out["power"] += p
+        out["odd" if m % 2 else "even"] += p
+        if m >= 7:
+            out["high"] += p
+    return out
+
+
+def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: float, wt: str) -> Optional[dict]:
+    """What a THD+N reading is made of: the tone's harmonics (distortion), hum (the multiples of the mains that stand
+    clear, other than where one falls on the tone or a harmonic) and the rest (noise), each in dB against the
+    fundamental and as its share of the THD+N's power; "most" names the largest. All in the reading's band and weighting,
+    so the three add up to the THD+N."""
+    if r.thdn_db is None or not math.isfinite(r.thdn_db) or not math.isfinite(r.fundamental_dbv):
+        return None
+    total = 10 ** (r.thdn_db / 10)
+    rest = min(10 ** (-r.snr_db / 10), total) if r.snr_db is not None and math.isfinite(r.snr_db) else total    # all but the harmonics
+    dist = max(total - rest, 0.0)
+    hs = hum_split(sp, mains, lo, hi, wt, f0)
+    hum = min(hs["power"] / 10 ** (r.fundamental_dbv / 10), rest)
+    noise = max(rest - hum, 0.0)
+    parts = {"thd": dist, "hum": hum, "noise": noise}
+    return {**{k: (num(10 * math.log10(v), 2) if v > 0 else None) for k, v in parts.items()},
+            "share": {k: num(v / total, 4) for k, v in parts.items()}, "most": max(parts, key=parts.get),
+            "humLines": hs["lines"][:8], "humKind": hum_kind(hs) if hum / total > 0.25 else None}
+
+
+def hum_kind(h: dict) -> Optional[dict]:
+    """What the hum's make-up usually points to: {"name": a few words, "text": a sentence or two}; None without hum."""
+    k = _hum_kind(h)
+    return None if k is None else {"name": k[0], "text": k[1]}
+
+
+def _hum_kind(h: dict) -> Optional[Tuple[str, str]]:
+    p = h["power"]
+    if p <= 0 or not h["lines"]:
+        return None
+    first = sum(10 ** (l["dbv"] / 10) for l in h["lines"] if l["n"] == 1)
+    second = sum(10 ** (l["dbv"] / 10) for l in h["lines"] if l["n"] == 2)
+    lines_p = sum(10 ** (l["dbv"] / 10) for l in h["lines"]) or 1.0
+    if h["high"] / p > 0.3:
+        return ("a buzz", "A buzz: much of it is in high multiples of the mains. Usually the rectifier's charging pulses reaching the signal: "
+                "a ground return shared with the reservoir capacitor, or wiring near the rectifier or transformer.")
+    if second / lines_p > 0.6 or (h["even"] / p > 0.6):
+        return ("twice the mains: ripple", "Mostly twice the mains frequency: ripple from a full-wave rectified supply. Usually too little smoothing or "
+                "decoupling on a supply rail, or a ground return that carries the reservoir's charging current.")
+    if first / lines_p > 0.6:
+        return ("the mains frequency itself", "Mostly the mains frequency itself: usually a field picked up from a transformer or a mains lead, a ground "
+                "loop between two earthed boxes, or an AC heater supply.")
+    if h["odd"] / p > 0.6:
+        return ("odd multiples of the mains", "Mostly odd multiples of the mains: usually a ground loop or a magnetic field from a transformer (their "
+                "currents are distorted mains, rich in odd multiples).")
+    return ("a mix of multiples", "A mix of the mains frequency and its multiples: more than one way in.")
+
+
+def mains_cycle(xs: Dict[str, np.ndarray], fs: int, mains: float, lines: Dict[str, List[dict]]) -> dict:
+    """The hum by itself: each input's samples laid over two cycles of the mains and averaged, so that what repeats with
+    the mains stays and the noise averages away. The mains' actual frequency is found first (it wanders a few tenths
+    of a percent from its nominal), from the strongest hum line; time zero is where the larger channel's component at
+    the mains frequency rises through zero. xs: {channel: blocks (2-D)}. Returns the waveform graph's shape, with
+    "hz" (the mains as found), "locked" (a hum line was there to lock to) and "pp" (peak to peak, volts, per channel)."""
+    best = None
+    for c, ls in lines.items():
+        for l in ls:
+            if best is None or l["dbv"] > best[1]["dbv"]:
+                best = (c, l)
+    f = float(mains)
+    locked = best is not None
+    if locked:
+        c0, l0 = best
+        x = np.asarray(xs[c0][0], dtype=float)
+        x = x - x.mean()
+        t = np.arange(len(x)) / fs
+        target = l0["n"] * mains
+
+        def strength(ft):
+            w = 2 * np.pi * ft * t
+            return float(np.hypot(np.dot(x, np.sin(w)), np.dot(x, np.cos(w))))
+        span = max(target * 0.004, 0.6 * fs / len(x))             # the grid holds within 0.4 %; no finer than the block resolves
+        grid = np.linspace(target - span, target + span, 41)
+        k = int(np.argmax([strength(ft) for ft in grid]))
+        fine = np.linspace(grid[max(k - 1, 0)], grid[min(k + 1, 40)], 21)
+        f = float(fine[int(np.argmax([strength(ft) for ft in fine]))]) / l0["n"]
+    period = 1.0 / f
+    out = {"ms": 2000.0 * period, "dt": 2.0 * period / HUM_FOLD_POINTS, "hz": num(f, 4), "locked": locked, "pp": {}}
+    chs = list(xs)
+    c0, n0 = (best[0], int(best[1]["n"])) if locked else (chs[0], 1)
+    acc = {c: np.zeros(HUM_FOLD_POINTS) for c in chs}
+    cnt = {c: np.zeros(HUM_FOLD_POINTS) for c in chs}
+    for j in range(len(xs[c0])):
+        blk = {c: np.asarray(xs[c][j], dtype=float) - float(np.mean(xs[c][j])) for c in chs}
+        # Each block starts at its own point of the mains cycle: found from the strongest line's phase in it. A line at
+        # n times the mains fixes that only to within one of n places; from the second block on, the place that best
+        # matches what has been gathered so far is taken.
+        a, b, _ = fit_fundamental(blk[c0], n0 * f, fs)
+        psi = math.atan2(b, a)                                     # a sin(wt) + b cos(wt) = A sin(wt + psi)
+        phi = psi / n0
+        if j and n0 > 1:
+            so_far = acc[c0] / np.maximum(cnt[c0], 1)
+            scores = []
+            for k in range(n0):
+                sm, n = _fold(blk[c0], fs, f, (psi + 2 * np.pi * k) / n0)
+                scores.append(float(np.dot(sm / np.maximum(n, 1), so_far)))
+            phi = (psi + 2 * np.pi * int(np.argmax(scores))) / n0
+        for c in chs:
+            sm, n = _fold(blk[c], fs, f, phi)
+            acc[c] += sm
+            cnt[c] += n
+    ys = {c: acc[c] / np.maximum(cnt[c], 1) for c in chs}
+    # time zero: where the mains-frequency part of the larger channel rises through zero (where there is such a part)
+    th = 4 * np.pi * (np.arange(HUM_FOLD_POINTS) + 0.5) / HUM_FOLD_POINTS
+    comp = {c: (float(np.dot(ys[c], np.sin(th))), float(np.dot(ys[c], np.cos(th)))) for c in chs}
+    cr = max(chs, key=lambda c: math.hypot(*comp[c]))
+    amp1 = math.hypot(*comp[cr]) * 2 / HUM_FOLD_POINTS
+    shift = 0
+    if amp1 > 0.05 * float(np.sqrt(np.mean(ys[cr] ** 2)) + 1e-18):
+        shift = int(round(math.atan2(comp[cr][1], comp[cr][0]) / (4 * np.pi) * HUM_FOLD_POINTS))
+    for c in chs:
+        y = np.roll(ys[c], shift)
+        out[c] = [round(float(v), 9) for v in y]
+        out["pp"][c] = num(float(y.max() - y.min()), 9)
+    return out
+
+
+def _fold(x: np.ndarray, fs: int, f: float, phi: float) -> Tuple[np.ndarray, np.ndarray]:
+    """x laid over two cycles of f (its phase phi at the first sample): each point's sum and count."""
+    ph = (2 * np.pi * f * np.arange(len(x)) / fs + phi) % (4 * np.pi)
+    idx = np.minimum((ph / (4 * np.pi) * HUM_FOLD_POINTS).astype(int), HUM_FOLD_POINTS - 1)
+    return np.bincount(idx, weights=x, minlength=HUM_FOLD_POINTS), np.bincount(idx, minlength=HUM_FOLD_POINTS)
+
+
 def _band_rms(sp: M.Spectrum, lo: float, hi: float, wt: str) -> float:
     g = M.weighting_gain(wt, sp.f)
     band = (sp.f >= lo) & (sp.f <= hi)
@@ -1137,7 +1306,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
     wt = weighting_of(g, s)
-    sps, chans = {}, {}
+    sps, chans, hums = {}, {}, {}
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
         sp = M.average_spectra(list(blocks), fs, win, "power", exp_weights(g, len(blocks))) if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
@@ -1145,9 +1314,16 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         rms = _band_rms(sp, lo, hi, wt)
         lines = hum_lines(sp, float(g["mains"]))
         big = max(lines, key=lambda l: l["dbv"] if l["dbv"] is not None else -999) if lines else None
+        hs = hum_split(sp, float(g["mains"]), lo, hi, wt)
+        hums[c] = hs
+        total = 10 ** (rms / 10)
+        hiss = max(total - hs["power"], total * 1e-6)
         chans[c] = {"rms": num(rms, 3), "unweighted": num(_band_rms(sp, lo, hi, "none"), 3), "a": num(_band_rms(sp, lo, hi, "A"), 3),
                     "c": num(_band_rms(sp, lo, hi, "C"), 3), "itu468": num(_band_rms(sp, lo, hi, "468"), 3),
                     "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
+                    # hum: every multiple of the mains that stands clear, together; hiss: the rest of the band
+                    "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2),
+                    "humShare": num(hs["power"] / total, 4) if total > 0 else None, "humLines": hs["lines"], "humKind": hum_kind(hs),
                     "biggestLine": big, "snr": num(float(g["snrRef"]) - rms, 3), "spurs": spurs(sp, None, float(g["mains"])),
                     "density": noise_density(sp, float(g.get("extGain") or 0.0))}
     floors = own = None
@@ -1162,12 +1338,16 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             own[str(r)] = {c: {"flat": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "none"), 2),
                                "a": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "A"), 2)} for c in "LR"}
     first = {c: raw.arrays[c][0].astype(float) for c in "LR"}
-    return {"meas": "noise", "fs": fs, "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
+    cycle = mains_cycle({c: raw.arrays[c] for c in "LR"}, fs, float(g["mains"]), {c: hums[c]["lines"] for c in "LR"})
+    for c in "LR":
+        chans[c]["humPp"] = cycle["pp"].get(c) if cycle["locked"] else None
+    return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "channels": chans, "floors": floors, "floorsOwn": own, "mains": g["mains"],
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom")), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": waveform_graph(first, fs, dc_removed=True),
+                      "mains": cycle,
                       "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
             "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV",
             "checks": [{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else []}

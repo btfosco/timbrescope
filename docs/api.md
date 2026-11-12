@@ -374,6 +374,7 @@ hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N, THD and the noise alone as levels, dBV (the fundamental plus each ratio) |
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone and harmonics don't count) |
 | `rmsWide`, `peakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), peak (volts), crest factor (dB; 3.01 for a sine) |
+| `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it. Hum is every multiple of the mains up to 3 kHz that stands 10 dB clear of the noise around it, other than where one falls on the tone or a harmonic |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
 | `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic less than 3 dB above the noise around it (`floorDbc` is that noise); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
 | `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 13 dB in a single spectrum so that noise alone shows none, neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
@@ -404,10 +405,17 @@ with synchronous averaging the waveform is the blocks' average.
 
 **Noise & hum (`noise`)**: `band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
 2 kHz; read as RMS), `window`, `averages`, `inputRange`, `overloaded`, `mains`, `densityOffsetDb` (add it to the
-spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`), and per channel `rms` (band and
+spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`; all eight ranges with `noise.floors` `Every range`), and per channel `rms` (band and
 weighting chosen), `unweighted`, `a`, `c`, `itu468` (dBV), `density {at, input}` (nV/√Hz at "100", "1000", "10000" Hz:
 the median over a third of an octave, and divided by `extGain` when one is typed: the device's input noise), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise
-around), `biggestLine`, `snr` (against `noise.snrRef`). With 4 averages or more, `graph.spectrogram` `{rows, cols, fmin, fmax, dt, offset, blocks, merge, L, R}` holds
+around), `biggestLine`, `snr` (against `noise.snrRef`), and the noise split in two: `hum` (every multiple of the mains
+up to 3 kHz that stands 10 dB clear of the noise around it, each less the noise under it, together; dBV, in the band
+and weighting; null: none), `hiss` (the rest, dBV), `humShare` (of the noise's power, 0 to 1), `humLines [{n, hz, dbv,
+above}]`, `humKind {name, text}` (what its make-up usually points to: the mains frequency itself, twice the mains:
+ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak). Top level `mainsHz` is the mains
+as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
+(what a baseline keeps). `graph.mains` `{ms, dt, L, R, hz, locked, pp}` is the hum by itself over two cycles of the
+mains: every sample laid at its place in the mains cycle and averaged (the view `Hum`). With 4 averages or more, `graph.spectrogram` `{rows, cols, fmin, fmax, dt, offset, blocks, merge, L, R}` holds
 each block's spectrum (oldest first; `merge` blocks power-averaged per row to fit 160 rows; `cols` log-spaced columns,
 each its loudest bin): `L` and `R` are base64 bytes, row by row, each whole dBV plus `offset`. `noise.avg` also takes
 200, 500 and 1000 for long recordings (8M frames at most). With more than one block, `graph.spectrum` also has `Lpk`, `Rpk`: peak hold, each
