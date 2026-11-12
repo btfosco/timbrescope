@@ -1,0 +1,42 @@
+QA403 bench pass · 2026-11-11 16:29 · QA403 1234_ABCD · sections: hum
+Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
+  - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
+  - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
+  - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
+  - An input pair with nothing on it is terminated; nothing but the device is connected to an output.
+  - Nothing connected to the analyzer is above +/-50 V.
+
+== Hum and hiss; what THD+N is made of ==
+
+Noise on the loopback, split into hum and hiss · r0001 · 11.8 s · Noise -111.7 / -111.8 dBV
+    L: noise -111.72 dBV · hum -134.9 dBV · hiss -111.74 dBV · hum's share 0.48 % · p-p 2.137e-06 V · lines [(1, -137.05, 16.0), (2, -140.95, 13.2), (3, -143.57, 11.0)] · the mains frequency itself
+    ok   L: hum and hiss add up to the noise
+    ok   L: a loopback's noise is mostly hiss (0.5 % hum)
+    R: noise -111.76 dBV · hum -133.93 dBV · hiss -111.79 dBV · hum's share 0.61 % · p-p 1.667e-05 V · lines [(1, -135.83, 18.2), (2, -140.57, 13.8), (3, -142.21, 12.0)] · the mains frequency itself
+    ok   R: hum and hiss add up to the noise
+    ok   R: a loopback's noise is mostly hiss (0.6 % hum)
+    mains found at 60.0571 Hz · the hum graph: locked True, 480 points over 33.30 ms, p-p {'L': 2.137e-06, 'R': 1.667e-05}
+    ok   the hum graph spans two cycles of the mains
+    ok   the mains found within 0.2 Hz of 60: 60.0571
+
+THD+N at -40 dBV, and what it is made of · r0002 · 2.6 s · THD+N -72.1 / -72.2 dB
+    [ok] Reads like a straight loopback: gain -0.003 dB.
+    L: THD+N -72.1 dB = distortion -97.92 dB (0.3 %) + hum -93.65 dB (0.7 %) + noise -72.14 dB (99.0 %) · mostly noise
+    ok   L: the three shares add up
+    ok   L: a loopback's THD+N at -40 dBV is mostly noise
+    R: THD+N -72.2 dB = distortion -97.81 dB (0.3 %) + hum -94.24 dB (0.6 %) + noise -72.23 dB (99.1 %) · mostly noise
+    ok   R: the three shares add up
+    ok   R: a loopback's THD+N at -40 dBV is mostly noise
+
+THD+N at +0 dBV, and what it is made of · r0003 · 2.6 s · THD+N -107.5 / -107.3 dB
+    [ok] Reads like a straight loopback: gain -0.004 dB.
+    L: THD+N -107.5 dB = distortion -116.76 dB (11.8 %) + hum None dB (0.0 %) + noise -108.02 dB (88.2 %) · mostly noise
+    ok   L: the three shares add up
+    ok   L: a loopback's THD+N at +0 dBV is mostly noise
+    R: THD+N -107.3 dB = distortion -114.35 dB (19.7 %) + hum -134.57 dB (0.2 %) + noise -108.25 dB (80.1 %) · mostly noise
+    ok   R: the three shares add up
+    ok   R: a loopback's THD+N at +0 dBV is mostly noise
+
+Hookup confirmation withdrawn; outputs off: True · input range 6 dBV, output range -2 dBV
+
+0 expectations not met.

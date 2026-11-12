@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import math
 import time
 from pathlib import Path
 
@@ -37,7 +38,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "found"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -310,6 +311,36 @@ def main() -> int:
         say(f"    project log: {len(log)} entries, last: {log[-1].get('text', '')[:90]}")
 
     # ------------------------------------------------------------------------------------------------ recipes
+    if "hum" in want:
+        say("\n== Hum and hiss; what THD+N is made of ==")
+        c.set(analyzer={"rate": 48000})
+        c.set(noise={"range": 0, "fft": 65536, "avg": 8, "band": "20-20k", "weight": "None", "floors": "Off", "mains": 60})
+        r = run("noise", "Noise on the loopback, split into hum and hiss", quiet=True)
+        if r:
+            for k in "LR":
+                x = r["channels"][k]
+                say(f"    {k}: noise {x['rms']:.2f} dBV · hum {x['hum']} dBV · hiss {x['hiss']:.2f} dBV · hum's share {100 * x['humShare']:.2f} % · "
+                    f"p-p {x['humPp']} V · lines {[(l['n'], l['dbv'], l['above']) for l in x['humLines']]} · {(x['humKind'] or {}).get('name')}")
+                tot, hum, hiss = 10 ** (x["rms"] / 10), (10 ** (x["hum"] / 10) if x["hum"] is not None else 0.0), 10 ** (x["hiss"] / 10)
+                expect(abs(10 * math.log10((hum + hiss) / tot)) < 0.02, f"{k}: hum and hiss add up to the noise")
+                expect(x["humShare"] < 0.5, f"{k}: a loopback's noise is mostly hiss ({100 * x['humShare']:.1f} % hum)")
+            g = c.results("noise")["results"]["graph"]["mains"]
+            say(f"    mains found at {r['mainsHz']} Hz · the hum graph: locked {g['locked']}, {len(g['L'])} points over {g['ms']:.2f} ms, p-p {g['pp']}")
+            expect(len(g["L"]) == 480 and 33.0 < g["ms"] < 33.7, "the hum graph spans two cycles of the mains")
+            if g["locked"]:
+                expect(59.8 < g["hz"] < 60.2, f"the mains found within 0.2 Hz of 60: {g['hz']}")
+        for lvl in (-40.0, 0.0):
+            c.set(thd={"drive": "Generator", "level": lvl, "freq": 1000.0, "range": "Auto", "fft": 65536, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"})
+            r = run("thd", f"THD+N at {lvl:+g} dBV, and what it is made of", quiet=True)
+            if r:
+                for k in "LR":
+                    x = r["channels"][k]
+                    md = x["made"]
+                    say(f"    {k}: THD+N {x['thdn']:.1f} dB = distortion {md['thd']} dB ({100 * md['share']['thd']:.1f} %) + hum {md['hum']} dB "
+                        f"({100 * md['share']['hum']:.1f} %) + noise {md['noise']} dB ({100 * md['share']['noise']:.1f} %) · mostly {md['most']}")
+                    expect(abs(sum(md["share"].values()) - 1) < 0.01, f"{k}: the three shares add up")
+                    expect(md["most"] == "noise", f"{k}: a loopback's THD+N at {lvl:+g} dBV is mostly noise")
+
     if "recipes" in want:
         say("\n== Recipes ==")
         c.set(analyzer={"rate": 48000})
