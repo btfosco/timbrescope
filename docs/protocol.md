@@ -4,7 +4,7 @@ Sources: **[P]** PyQa40x (QuantAsylum, MIT) · **[B]** QA40x_BareMetal (QuantAsy
 Dechamps; the sample-rate register came from private correspondence with QuantAsylum) · **[W]** QuantAsylum's QA40x
 wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769; Matt's reply of
 6 Aug 2026 shows the register-9 values) · **[T]** our trial, 9 Nov 2026 (tube-bench `scripts/qa403_usb_trial.py`,
-`captures/2026-11-09_qa403_usb_trial/summary.txt`), unit serial 1234_ABCD, and later bench checks here · **[R]** qa40x-rs
+`captures/2026-11-09_qa403_usb_trial/summary.txt`), one unit, and later bench checks here · **[R]** qa40x-rs
 (github.com/GarageDeveloper/qa40x-rs, MIT/Apache; `doc/device-notes.md` comes from USB captures of QuantAsylum's
 application) · **[TB]** tonebench (github.com/breedj/tonebench-audio-equipment-analyzer, no licence: facts only;
 measurements on QA403 serial 4039_C589, firmware 60).

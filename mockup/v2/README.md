@@ -30,7 +30,7 @@ Every graph and reading is real data from the QA403 over USB, 9 Nov 2026:
 | Level & distortion, frequency response, THD+N vs frequency and vs level, both channels | `captures/2026-11-09_balanced_stereo` (21:51, balanced stereo loopback through the driver) |
 | Noise & hum, and its waveform | the same hookup, settled floor (`noise_settled.npz`, 21:53) |
 | Film-strip overlays | the unbalanced left-only loopback at 21:01 (`captures/2026-11-09_loopback_sweeps`) and the tube-bench trial at 19:57 |
-| Calibration table | the analyzer's calibration page (`tests/data/calibration_1234_ABCD.bin`) |
+| Calibration table | the analyzer's calibration page (`tests/data/calibration_qa403.bin`) |
 
 Not real: the sequence's timing (it plays back the stored results at about one per second; the durations shown are
 the analyzer's own), and the report and demo-mode buttons, which only say what the app would do.

@@ -3,7 +3,7 @@
  "device": {
   "manufacturer": "QUANTASYLUM",
   "product": "QA403 Audio Analyzer",
-  "serial": "1234_ABCD",
+  "serial": "XXXX_XXXX",
   "configuration_before": 1
  },
  "readback": {

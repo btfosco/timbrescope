@@ -40,8 +40,8 @@ def test_mislabelled_or_short_calibration_is_rejected():
 
 
 def test_the_bench_analyzers_calibration_page():
-    """The page read from the QA403 on the bench (serial 1234_ABCD) on 9 Nov 2026."""
-    with open(os.path.join(os.path.dirname(__file__), "data", "calibration_1234_ABCD.bin"), "rb") as f:
+    """The page read from the QA403 on the bench on 9 Nov 2026."""
+    with open(os.path.join(os.path.dirname(__file__), "data", "calibration_qa403.bin"), "rb") as f:
         cal = P.decode_calibration(f.read())
     assert cal.adc_db[0] == pytest.approx((9.6232, 9.6162), abs=1e-4)
     assert cal.adc_db[42] == pytest.approx((9.5475, 9.5399), abs=1e-4)

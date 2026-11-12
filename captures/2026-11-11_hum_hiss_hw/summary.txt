@@ -1,4 +1,4 @@
-QA403 bench pass · 2026-11-11 16:29 · QA403 1234_ABCD · sections: hum
+QA403 bench pass · 2026-11-11 16:29 · QA403 XXXX_XXXX · sections: hum
 Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
   - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
   - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).

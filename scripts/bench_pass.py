@@ -99,7 +99,7 @@ def main() -> int:
     st = c.status()
     if not st["connected"]:
         st = c.connect(demo=False)
-    say(f"QA403 bench pass · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403 ' + st.get('serial', '')} · sections: {', '.join(sorted(want))}")
+    say(f"QA403 bench pass · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403'} · sections: {', '.join(sorted(want))}")
     proj = c.new_project(f"Bench pass {time.strftime('%d %b %H.%M')}", dut="none", notes="scripts/bench_pass.py: " + a.by)
     c.set(path={"mode": a.wiring, "chan": "Both"}, analyzer={"rate": 48000, "idle": "Off"}, session={"ceiling": 0.0})
     h = c.confirm_hookup(by=a.by)
@@ -503,7 +503,7 @@ def main() -> int:
             # it passed: its readings are this analyzer's baseline, and later readings are set against them
             bl = c.baseline()
             base = bl["baseline"]
-            expect(base is not None and base["recipeRun"] == j["recipe"]["run"] and len(base["floors"]) == 8, f"the baseline is kept ({bl['serial']}, {bl['rate']} Hz, {bl['wiring']})")
+            expect(base is not None and base["recipeRun"] == j["recipe"]["run"] and len(base["floors"]) == 8, f"the baseline is kept ({bl['rate']} Hz, {bl['wiring']})")
             if base:
                 say("    baseline, noise 20 Hz to 20 kHz on each input range (dBV, left / right, unweighted · A-weighted):")
                 for r in sorted(base["floors"], key=int):

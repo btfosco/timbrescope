@@ -1,4 +1,4 @@
-QA403 bench pass · 2026-11-11 16:03 · QA403 1234_ABCD · sections: recipes
+QA403 bench pass · 2026-11-11 16:03 · QA403 XXXX_XXXX · sections: recipes
 Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
   - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
   - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
@@ -15,7 +15,7 @@ Check the analyzer (the built-in recipe for cables only) · q0001 · 46.6 s
     4. Crosstalk                          Crosstalk, worst: L→R -113.3 at 20 kHz · R→L -111.7 at 20 kHz dB         pass (limit -100: L -113.31, R -111.73)
     ok   this QA403 passes its own recipe, 4 steps of 4
     ok   the run is kept in the project: q0001, 4 passed
-    ok   the baseline is kept (1234_ABCD, 48000 Hz, balanced)
+    ok   the baseline is kept (XXXX_XXXX, 48000 Hz, balanced)
     baseline, noise 20 Hz to 20 kHz on each input range (dBV, left / right, unweighted · A-weighted):
          +0 dBV    -112.08 /  -111.84   ·    -114.19 /  -114.11
          +6 dBV    -110.13 /  -110.35   ·    -112.27 /  -112.53

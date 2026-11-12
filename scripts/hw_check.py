@@ -64,9 +64,9 @@ print(f"\n{results['started']}  qa403 hardware check{' (silent part only)' if SI
 try:
     with QA403() as qa:
         info = qa.info
-        print(f"  {info.manufacturer} {info.product}, serial {info.serial}; configuration before open: "
+        print(f"  {info.manufacturer} {info.product}; configuration before open: "       # (the serial stays off the record)
               f"{info.configuration_before}")
-        results["device"] = info.__dict__
+        results["device"] = {k: v for k, v in info.__dict__.items() if k != "serial"}
         print("\n== register read-back (published registers, documented read)")
         readback = {}
         for name, reg in (("input range", P.REG_INPUT_RANGE), ("output range", P.REG_OUTPUT_RANGE),

@@ -1,8 +1,8 @@
 QA403 app 0.1.0 · API http://127.0.0.1:59978/api/v1 · data /var/folders/1_/m2swcxy53532gxxp68536b8w0000gn/T/qa403-smoke-fc7f5aqi
-Connected: QA403 1234_ABCD at 48 kHz
+Connected: QA403 XXXX_XXXX at 48 kHz
 Self-test window: inactive scheduling none, no hidden-page timer throttling, no growing throttling, no process suppression
   ok   a new project from the welcome screen                      0.4 s  Self-test (QA403).qa403
-  ok   connect (QA403)                                            0.1 s  serial 1234_ABCD
+  ok   connect (QA403)                                            0.1 s  serial XXXX_XXXX
   ok   page session                                               0.2 s  7 panels
   ok   page analyzer                                              0.2 s  8 panels
   ok   page signal                                                0.3 s  6 panels

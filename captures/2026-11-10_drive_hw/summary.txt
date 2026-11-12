@@ -1,5 +1,5 @@
 Project /private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/drive_projects/check.qa403
-Analyzer: QA403 1234_ABCD at 48000 Hz, firmware 60
+Analyzer: QA403 XXXX_XXXX at 48000 Hz, firmware 60
 
 Level & distortion, 0.5 V out
   3.4 s · probe -46.02 dBV on +0 · gain L -0.0013 R -0.0101 dB · generator -6.0193 dBV · trim +0.000 dB · input +0 · out L 0.49996 R 0.49947 V · THD+N -104.1 / -103.4 dB

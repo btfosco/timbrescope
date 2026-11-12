@@ -50,7 +50,7 @@ def main() -> int:
     say(f"Project {proj['path']}")
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
     st = c.status()
-    say(f"Analyzer: {'demo' if st['demo'] else 'QA403 ' + str(st['serial'])} at {st['rate']} Hz, firmware {st.get('firmware')}")
+    say(f"Analyzer: {'demo' if st['demo'] else 'QA403'} at {st['rate']} Hz, firmware {st.get('firmware')}")
     c.confirm_hookup(by=a.by)
     db = lambda v: 20 * math.log10(v)          # noqa: E731
 

@@ -1,6 +1,6 @@
 
 2026-11-09 20:41:10  qa403 hardware check (silent part only)
-  QUANTASYLUM QA403 Audio Analyzer, serial 1234_ABCD; configuration before open: 1
+  QUANTASYLUM QA403 Audio Analyzer, serial XXXX_XXXX; configuration before open: 1
 
 == register read-back (published registers, documented read)
   after connect (wrote input 7, output 0, streaming 0, rate 0): {'input range': 7, 'output range': 0, 'streaming': 0, 'sample rate': 0}
@@ -17,7 +17,7 @@
 analyzer at rest (input +42 dBV, output -12 dBV, streaming off); saved to captures/2026-11-09_hw_check/
 
 2026-11-09 20:42:08  qa403 hardware check (silent part only)
-  QUANTASYLUM QA403 Audio Analyzer, serial 1234_ABCD; configuration before open: 1
+  QUANTASYLUM QA403 Audio Analyzer, serial XXXX_XXXX; configuration before open: 1
 
 == register read-back (published registers, documented read)
   after connect (wrote input 7, output 0, streaming 0, rate 0): {'input range': 7, 'output range': 0, 'streaming': 0, 'sample rate': 0}
@@ -34,7 +34,7 @@ analyzer at rest (input +42 dBV, output -12 dBV, streaming off); saved to captur
 analyzer at rest (input +42 dBV, output -12 dBV, streaming off); saved to captures/2026-11-09_hw_check/
 
 2026-11-09 20:58:34  qa403 hardware check
-  QUANTASYLUM QA403 Audio Analyzer, serial 1234_ABCD; configuration before open: 1
+  QUANTASYLUM QA403 Audio Analyzer, serial XXXX_XXXX; configuration before open: 1
 
 == register read-back (published registers, documented read)
   after connect (wrote input 7, output 0, streaming 0, rate 0): {'input range': 7, 'output range': 0, 'streaming': 0, 'sample rate': 0}
