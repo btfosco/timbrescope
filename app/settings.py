@@ -51,7 +51,7 @@ def ceiling(s: dict) -> float:
         return CEILING_DBV
     return max(CEILING_DBV, min(CEILING_MAX_DBV, float(ses.get("ceiling", CEILING_DBV) or 0.0)))
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
-          "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output impedance",
+          "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output & input impedance",
           "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
           "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "pop": "Switching transients", "gen": "Signal generator"}
 
@@ -384,6 +384,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "len": E("run", 131072, "Sweep length", FR_LEN, "fr_len", relevant=cond('method == "Sweep"', lambda g: g.get("method") == "Sweep")),
     },
     "zout": {
+        "side": E("run", "Output", "The impedance of", ("Output", "Input"), "zin"),
+        "rs": N("run", 10000.0, "Series resistor, each leg", 1.0, 1e7, "Ω", "zin", relevant=cond('side == "Input"', lambda g: g.get("side") == "Input")),
         "load2": N("run", 4.0, "Second load", 0.0, 1e6, "Ω", "zout_loads"),
         "openOk": B("run", False, "Allow a pass with no load", "zout_open"),
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),

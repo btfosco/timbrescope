@@ -1751,6 +1751,8 @@ class Controller:
                     restore[0].load_ohm = restore[1]
                 if getattr(job, "demo_cm", None) is not None:
                     job.demo_cm.cm_wired = False
+                if getattr(job, "demo_in", None) is not None:
+                    job.demo_in.dut_in = None
                 if job.asked and self.hookup is not None:
                     # The person changed the bench mid-run (a load swap): the confirmed hookup no longer holds.
                     self.hookup = None
@@ -1805,12 +1807,21 @@ class Controller:
             self._log("job", f"Continued by {(by or 'the window')[:200]}: " + (job.prompt or {}).get("text", "")
                              + (f" Noted: {job.answer}" if job.answer else ""), job=job.id)
             stage = getattr(self, "_demo_stage", None)
-            if stage is not None and self.settings["analyzer"]["demo"] and "zout" in (job.measurements or []):
+            fake = getattr(self.qa, "transport", None)
+            if (self.settings["analyzer"]["demo"] and "zout" in (job.measurements or []) and (job.prompt or {}).get("step") == "series"
+                    and hasattr(fake, "dut_in")):
+                # demo mode, the input's impedance: nobody can put a resistor in, so the simulation gains an input of 47 k
+                # with 220 pF across it, fed through the resistor
+                from qa403.dut import InputStage
+                legs = 2.0 if ST.wiring(self.settings["path"])["out"] == "balanced" else 1.0
+                fake.dut_in = InputStage(47e3, 220e-12, source_ohm=100.0 * legs)
+                fake.dut_in.series_ohm = float(self.settings["zout"]["rs"]) * legs
+                job.demo_in = fake
+            elif stage is not None and self.settings["analyzer"]["demo"] and "zout" in (job.measurements or []):
                 # demo mode: nobody can swap a simulated load, so the simulation does it
                 load2 = float(self.settings["zout"]["load2"])
                 stage.load_ohm = load2 if load2 > 0 else None
                 job.demo_restore = (stage, float(self.settings["session"].get("load") or 0) or None)
-            fake = getattr(self.qa, "transport", None)
             if self.settings["analyzer"]["demo"] and "cmrr" in (job.measurements or []) and hasattr(fake, "cm_wired"):
                 fake.cm_wired = True                 # demo mode: the simulation rewires its own input for common mode
                 job.demo_cm = fake

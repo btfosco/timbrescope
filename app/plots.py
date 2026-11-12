@@ -493,21 +493,29 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             if not d:
                 continue
             if view == "impedance":
-                ax.plot(f, d["mag"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
+                ax.plot(f, [np.nan if v is None else v for v in d["mag"]], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
             elif view == "df":
-                ax.plot(f, d["df"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
+                ax.plot(f, [np.nan if v is None else v for v in d["df"]], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
             elif view == "phase":
                 ax.plot(f, d["phase"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
             else:
                 ax.plot(f, d["r"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="R, OUT " + c)
                 ax.plot(f, d["x"], color=t[c], linestyle="dashed", linewidth=1, label="X, OUT " + c)
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
-        if view in ("impedance", "df"):
+        drawn = [v for c in "LR" if g.get(c) for v in (g[c].get("mag" if view == "impedance" else "df") or []) if v is not None and np.isfinite(v) and v > 0]
+        if view in ("impedance", "df") and drawn:        # a log scale needs something above zero (an input's run has no damping factor)
             ax.set_yscale("log")
         ax.set_ylabel({"impedance": "Ω", "df": f"against {results['nominal']:g} Ω", "phase": "degrees", "rx": "Ω"}[view])
         loads = " and ".join("open" if r <= 0 else f"{r:g} Ω" for r in results["loads"])
-        title = "Output impedance · " + {"impedance": "|Z|", "df": "damping factor", "phase": "phase of Z",
-                                         "rx": "R (solid) and X (dashed)"}[view] + f" · from {loads}"
+        if results.get("side") == "input":
+            if view == "df":
+                ax.text(0.5, 0.5, "Damping factor belongs to an output: this run measured the input's impedance", transform=ax.transAxes,
+                        ha="center", va="center", color=t["muted"], fontsize=9)
+            title = "Input impedance · " + {"impedance": "|Z|", "df": "damping factor", "phase": "phase of Z", "rx": "R (solid) and X (dashed)"}[view] \
+                + f" · through {results['rsTotal']:g} Ω in series"
+        else:
+            title = "Output impedance · " + {"impedance": "|Z|", "df": "damping factor", "phase": "phase of Z",
+                                             "rx": "R (solid) and X (dashed)"}[view] + f" · from {loads}"
     else:  # tvl
         steps = results["steps"]
         d = results.get("drive")

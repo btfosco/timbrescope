@@ -108,4 +108,8 @@ def headline(m: str, results: Optional[dict], own: Optional[dict] = None) -> Opt
     if text and not text.endswith((".", "?", "!")):
         text += "."
     text = re.sub(r"(?<![\w.])-(?=\d)", "−", text)       # a minus sign before a number, as the tiles print it
-    return {"text": text, "good": GOOD.get(m, "")}
+    good = GOOD.get(m, "")
+    if m == "zout" and results.get("side") == "input":
+        good = ("For scale: a line input is usually 10 kΩ to 1 MΩ, with 50 to 300 pF across it (its cable included). The source "
+                "driving it should be a tenth of that or less; a valve stage's 1 MΩ grid suits almost anything.")
+    return {"text": text, "good": good}

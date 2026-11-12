@@ -400,6 +400,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
+| `side` | The impedance of | "Output", "Input" | `"Output"` |  | run | always |
+| `rs` | Series resistor, each leg | 1 … 1e+07 | `10000.0` | Ω | run | side == "Input" |
 | `load2` | Second load | 0 … 1e+06 | `4.0` | Ω | run | always |
 | `openOk` | Allow a pass with no load | true, false | `false` |  | run | always |
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |

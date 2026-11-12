@@ -26,7 +26,7 @@ class FakeAnalyzer(Transport):
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False,
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
                  crosstalk_db_1k: Optional[float] = None, jig=None, hum=None, dut_hp=None, dut_noise: float = 0.0,
-                 dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None):
+                 dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None, dut_in=None):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
@@ -46,6 +46,7 @@ class FakeAnalyzer(Transport):
         self.cm_wired, self.cmrr_db_1k = False, 80.0     # set cm_wired for a common-mode pass (app/cmrr.py)
         self.hum = list(hum or [])          # [(Hz, volts RMS)]: pickup added at the inputs, hum or a supply's whine
         self.dut_hp = dut_hp                # qa403.dut.HighPass: the device's low-frequency corner (None: DC-coupled)
+        self.dut_in = dut_in                # qa403.dut.InputStage: the device's input impedance, loading the generator (None: none)
         # The analyzer's own inputs are AC-coupled (4.7 uF into 100 kohm: about 0.4 Hz on the real one). Given a corner
         # here, each input gets that high-pass, and its capacitor keeps its charge from one recording to the next, as
         # the real one does: what a signal's onset leaves behind is still there when the next recording starts. None
@@ -198,6 +199,8 @@ class FakeAnalyzer(Transport):
             if self.crosstalk:
                 other = driven("IN R" if name == "IN L" else "IN L")
                 v = v + self.crosstalk * np.gradient(other) * fs / (2 * np.pi * 1000.0)
+            if self.dut_in is not None and src is not None:
+                v = self.dut_in.apply(v, fs, delay, "in " + name)
             v = v * self.dut_gain
             if self.dut_hp is not None and src is not None:
                 v = self.dut_hp.apply(v, fs, delay, "hp " + name)

@@ -146,6 +146,40 @@ class FeedbackLoop:
         return self._filter(v, fs, lambda f: -self.t(f) / (1 + self.t(f)))
 
 
+class InputStage:
+    """A device's input as a resistance with a capacitance across it, fed from the analyzer's output impedance and
+    whatever resistor is put in series (`series_ohm`, each leg times the number of legs: the test sets it between the
+    passes). What reaches the device is the generator's signal through that divider: a first-order low-pass, bilinear
+    with its corner pre-warped, carried across stream chunks like the others."""
+
+    def __init__(self, r_ohm: float, c_f: float = 0.0, source_ohm: float = 200.0):
+        self.r_ohm, self.c_f, self.source_ohm, self.series_ohm = float(r_ohm), float(c_f), float(source_ohm), 0.0
+
+    def z(self, f) -> np.ndarray:
+        f = np.asarray(f, dtype=float)
+        return 1 / (1 / self.r_ohm + 2j * np.pi * f * self.c_f)
+
+    def apply(self, v: np.ndarray, fs: int, carry: Optional[Dict[str, tuple]] = None, key: str = "") -> np.ndarray:
+        rt = self.source_ohm + self.series_ohm
+        gain = self.r_ohm / (self.r_ohm + rt)
+        v = np.asarray(v, dtype=float)
+        if self.c_f <= 0:
+            return gain * v
+        f_c = 1 / (2 * np.pi * self.c_f * (rt * self.r_ohm / (rt + self.r_ohm)))
+        # (a corner the rate can't carry is not pre-warped: the low frequencies then still fall as the analogue ones do)
+        w = 2.0 * fs * np.tan(np.pi * f_c / fs) if f_c < 0.4 * fs else 2 * np.pi * f_c
+        k = 2.0 * fs
+        b0, a1 = gain * w / (k + w), (w - k) / (k + w)
+        x_prev, y_prev = (carry.get(key) if carry is not None else None) or (0.0, 0.0)
+        u = b0 * v
+        u[0] += b0 * x_prev
+        u[1:] += b0 * v[:-1]
+        y = _recursion(u, -a1, y_prev)
+        if carry is not None and len(v):
+            carry[key] = (float(v[-1]), float(y[-1]))
+        return y
+
+
 class HighPass:
     """A first-order high-pass (a coupling capacitor, an output transformer's primary inductance) at f_hz, bilinear with
     the corner pre-warped, carried across stream chunks like OutputStage."""

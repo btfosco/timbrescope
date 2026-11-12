@@ -69,7 +69,7 @@ def _line_stage(valve: bool) -> dict:
                                                                 "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
             _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
                                                    "outV": 1.0, "range": "Auto", "fft": 32768}}, limit=-50.0 if v else -80.0),
-            _step("Output impedance", "zout", {"zout": {"load2": {"timesLoad": 10.0}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
+            _step("Output impedance", "zout", {"zout": {"side": "Output", "load2": {"timesLoad": 10.0}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
                                                         "outV": 0.5, "range": "Auto", "fft": 16384, "show": "Impedance"}}),
         ],
     }
@@ -109,7 +109,7 @@ def _power_amp(valve: bool) -> dict:
         steps.append(_step("High-frequency intermodulation at 1 W", "imd", {"imd": {"std": "CCIF", "mode": "Single", "drive": "Output watts",
                                                                                  "outW": 1.0, "range": "Auto", "fft": 65536}}, limit=-60.0))
     steps.append(_step("Output impedance and damping factor", "zout",
-                       {"zout": {"load2": {"timesLoad": 2.0 if v else 0.5}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output watts",
+                       {"zout": {"side": "Output", "load2": {"timesLoad": 2.0 if v else 0.5}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output watts",
                                  "outW": 0.5, "range": "Auto", "fft": 16384, "show": "Damping factor"}}))
     return {
         "id": "amp-valve" if v else "amp-solid", "name": "Valve power amplifier" if v else "Solid-state power amplifier", "device": "amp",
@@ -148,7 +148,7 @@ def _headphone(valve: bool) -> dict:
     steps += [
         _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
                                                "outV": 1.0, "range": "Auto", "fft": 32768}}, limit=-50.0 if v else -70.0),
-        _step("Output impedance", "zout", {"zout": {"load2": {"timesLoad": 2.0 if v else 0.1}, "start": 20.0, "stop": 20000.0, "pts": "1",
+        _step("Output impedance", "zout", {"zout": {"side": "Output", "load2": {"timesLoad": 2.0 if v else 0.1}, "start": 20.0, "stop": 20000.0, "pts": "1",
                                                     "drive": "Output volts", "outV": 0.5, "range": "Auto", "fft": 16384, "show": "Impedance"}}),
     ]
     return {

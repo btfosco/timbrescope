@@ -333,6 +333,12 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both("Linearity error", "linearityPct", 3, "%"); both("Rise against fall", "symmetryPct", 2, "%")
             both("Flat at the peaks", "flatPct", 1, "%"); both("Slew rate", "slewVus", 4, "V/µs")
             both("  rising", "slewRiseVus", 4, "V/µs"); both("  falling", "slewFallVus", 4, "V/µs")
+    elif m == "zout" and r.get("side") == "input":
+        rows.append(["Input impedance, by a series resistor", f"{r.get('rs'):g} Ω each leg", f"{r.get('rsTotal'):g} Ω in all"])
+        both("|Z| at 20 Hz", "z20", 0, "Ω"); both("|Z| at 1 kHz", "z1k", 0, "Ω"); both("|Z| at 20 kHz", "z20k", 0, "Ω")
+        both("Lowest |Z|", "worst", 0, "Ω"); both("  at", "worstAt", 0, "Hz")
+        both("As a resistance", "rp", 0, "Ω"); both("  with across it", "cpPf", 0, "pF")
+        both("Level change at 1 kHz, resistor in", "change1k", 3, "dB")
     elif m == "zout":
         both("|Z| at 20 Hz", "z20", 4, "Ω"); both("|Z| at 1 kHz", "z1k", 4, "Ω"); both("|Z| at 20 kHz", "z20k", 4, "Ω")
         both("Largest |Z|", "worst", 4, "Ω"); both("  at", "worstAt", 0, "Hz")

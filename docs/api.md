@@ -330,6 +330,18 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `{name?}` copies any recipe, a built-in one too, as yours to change. A built-in recipe can't be changed or deleted
   (409 `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
 
+### A device's input impedance
+
+`zout.side` `Input` turns the two-pass measurement to the device's input: one pass direct, a stop (`prompt {step:
+"series", rs}`, the outputs off) for a resistor of `zout.rs` ohms to be put in series with each generator leg that
+plays, then the same pass again. Read at the device's output, the fall gives the input's impedance: `(Rs·r)/(1 − r)`
+less the analyzer's own 100 Ω a leg, `r` the second pass over the first, at each frequency. The result has `side`
+`input`, `rs`, `rsTotal` (both legs of a balanced connection), `sourceOhms`, and per channel `z20`, `z1k`, `z20k`,
+`worst` (here the lowest) and `worstAt`, `rp` and `cpPf` (the best-fitting resistance with a capacitance across it,
+ohms and picofarads) and `change1k`; `graph` as for the output (`mag`, `phase`, `r`, `x`). A fall under 0.05 dB or over
+26 dB brings a check saying the resistor is the wrong size, or was never put in. The page is titled Output & input
+impedance; `side` `Output` (the default) is the measurement between two loads, as before.
+
 ### The response into a loudspeaker
 
 - `zout.spk`: `Off`, `Simulated 8 Ω`, `Simulated 4 Ω` (a generic two-way) or `Imported` (the project's own). With one

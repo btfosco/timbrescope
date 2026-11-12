@@ -196,3 +196,43 @@ def test_the_ticked_sequence_leaves_output_impedance_out(ctl):
     assert job["measurements"] == ["thd", "noise"]
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 30)
+
+
+def test_a_device_s_input_impedance_from_a_series_resistor():
+    """The same sweep twice, the second through a known resistor: the fall gives the input's impedance, the device's own
+    gain and response cancelling."""
+    from qa403.dut import InputStage
+    stage = InputStage(r_ohm=47e3, c_f=1e-9)                            # 47 k with 1 nF across it: a grid, its cable and Miller's share
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0, dut_in=stage)
+    qa = QA403(fake, relock_s=0, sample_rate=192000)                    # (at 192 kHz the simulated input's filter is true to 20 kHz)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = zsettings(side="Input", rs=22000.0, level=-20.0)
+    assert Z.problem(s) is None
+    prompts = []
+
+    def pause(text, info):
+        prompts.append((text, info))
+        stage.series_ohm = 2 * 22000.0                                  # balanced: one in each leg
+    r = Z.analyse(Z.acquire(E.Ctx(qa, s, pause=pause)), s)
+    assert len(prompts) == 1 and "22000 Ω resistor in series" in prompts[0][0] and "OUT+ and one in OUT−" in prompts[0][0] and prompts[0][1]["step"] == "series"
+    assert r["side"] == "input" and r["rsTotal"] == 44000.0 and r["sourceOhms"] == 200.0 and r["loads"] == [] and r["speaker"] is None
+    f = np.array(r["graph"]["f"])
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["z1k"] == pytest.approx(abs(stage.z(1000.0)), rel=0.02) and ch["rp"] == pytest.approx(47e3, rel=0.02)
+        assert ch["cpPf"] == pytest.approx(1000.0, rel=0.1) and ch["z20k"] < ch["z1k"] * 0.9 and ch["change1k"] == pytest.approx(-5.7, abs=0.3)
+        low = f <= 5000
+        want = np.abs(stage.z(f[low]))
+        assert np.max(np.abs(np.array(r["graph"][c]["mag"])[low] - want) / want) < 0.03
+        assert ch["z20k"] == pytest.approx(abs(stage.z(20000.0)), rel=0.06)       # 7.5 k at 20 kHz: the capacitance has taken over
+    assert r["summary"].startswith("Input impedance 44.") and "pF across it" in r["summary"] and not [k for k in r["checks"] if k["level"] != "ok"]
+    from app import plots
+    for view in plots.VIEWS["zout"]:                                    # every picture of it draws, the damping factor's saying it has none
+        assert plots.render_png("zout", r, s, view=view)[:4] == b"\x89PNG"
+    # the resistor never put in: nothing fell, and it says so
+    stage.series_ohm = 0.0
+    r = Z.analyse(Z.acquire(E.Ctx(qa, s, pause=lambda text, info: None)), s)
+    assert any("was it put in" in k["text"] for k in r["checks"])
+    # unbalanced: one resistor a channel, and the analyzer's 100 ohms
+    assert "in the signal conductor" in Z.series_text(1000.0, False)

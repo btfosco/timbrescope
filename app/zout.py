@@ -35,6 +35,8 @@ def problem(s: dict) -> Optional[str]:
     g = s["zout"]
     if s["session"]["dut"] != "device":
         return "Output impedance measures a device: name it, and its load, on the Project page."
+    if g.get("side") == "Input":                 # the input's impedance: no load is swapped, a resistor goes in series
+        return E.drive_problem("zout", s)
     r1, r2 = loads_of(s)
     if (r1 <= 0 or r2 <= 0) and not g["openOk"]:
         return ("A pass with no load is off: never run a valve amplifier's output transformer unloaded. Name the first "
@@ -59,6 +61,112 @@ def swap_text(r1: float, r2: float, power_w: Optional[float]) -> str:
     return f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue."
 
 
+SOURCE_OHM_PER_LEG = 100.0       # the analyzer's own output impedance, each leg (the QA403's)
+
+
+def series_text(rs: float, balanced: bool) -> str:
+    return (f"Put a {rs:g} Ω resistor in series with each generator leg that plays, between the analyzer's output and the "
+            "device's input" + (" (one in OUT+ and one in OUT− of each channel)" if balanced else " (in the signal conductor of each channel)")
+            + ", close to the device. Leave everything else as it is, then Continue.")
+
+
+def _acquire_input(ctx: E.Ctx) -> E.Raw:
+    """A device's input impedance, read at its output: the same sweep twice, the second with a known resistor in series
+    with the generator. The input and the resistor form a divider, so the output falls by a ratio that gives the
+    input's impedance; the device's own gain and response cancel, being the same both times."""
+    s, qa = ctx.settings, ctx.qa
+    g, w = s["zout"], wiring(s["path"])
+    chans = w["channels"]
+    fs, n = qa.sample_rate, int(g["fft"])
+    rs = float(g["rs"])
+    pts = frequencies(g, fs, n)
+    if not pts:
+        raise E.MeasureError("no frequencies between From and To")
+    drive, gen, gain = E._drive_and_level(ctx, "zout", E.PROBE_HZ, chans)
+    if drive is None:
+        E._set_range(ctx, 42)
+        rec = qa.record(8192, tone_hz=E.PROBE_HZ, tone_dbv=gen, channels=chans)
+        gain = max(E.M.dbv(float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in (rec.left, rec.right)) - gen
+    rng = E.auto_range(qa, gen + gain) if g["range"] == "Auto" else int(g["range"])       # the second pass only reads lower
+    E._set_range(ctx, rng)
+    passes = []
+    for k in range(2):
+        if k == 1:
+            ctx.pause(series_text(rs, w["out"] == "balanced"), {"measurement": "zout", "step": "series", "rs": rs})
+            E._set_range(ctx, rng)
+        res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range=rng, dwell_s=float(g["dwell"]),
+                                 keep_raw=True, should_stop=ctx.should_stop,
+                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, f"{'Direct' if k == 0 else 'Through the resistor'}: {v:g} Hz"))
+        if res.stopped:
+            raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)
+        passes.append(res)
+    steps, arrays = [], {}
+    for k, res in enumerate(passes, 1):
+        arrays[f"L{k}"] = np.stack([st.raw[0].astype(np.float32) for st in res.steps])
+        arrays[f"R{k}"] = np.stack([st.raw[1].astype(np.float32) for st in res.steps])
+    for a, b in zip(*(p.steps for p in passes)):
+        steps.append({"f": a.freq_hz, "dbv": a.level_dbv, "input_range": a.input_range, "start1": int(a.raw[2]),
+                      "start2": int(b.raw[2]), "overloaded": bool(a.overloaded or b.overloaded)})
+    return E.Raw("zout", fs, arrays, {"channels": chans, "dbv": gen, "side": "input", "rs": rs, "drive": drive,
+                                      "load_ohms": E.load_ohms(s), "load1": E.load_ohms(s), "load2": E.load_ohms(s),
+                                      "input_range": rng, "steps": steps, "out_wiring": w["out"], "in_wiring": w["in"]})
+
+
+def _analyse_input(raw: E.Raw, s: dict) -> dict:
+    meta, fs = raw.meta, raw.fs
+    played = meta.get("channels") or "LR"
+    legs = 2.0 if meta.get("out_wiring") == "balanced" else 1.0
+    rs_total, ro = float(meta["rs"]) * legs, SOURCE_OHM_PER_LEG * legs
+    steps = meta["steps"]
+    f = np.array([st["f"] for st in steps], dtype=float)
+    omega = 2 * np.pi * f
+    chans, graph, checks = {}, {"f": [E.num(x, 4) for x in f]}, []
+    for c in "LR":
+        if c not in played:
+            chans[c] = None
+            continue
+        v1 = np.array([_phasor(raw.arrays[c + "1"][i].astype(float), st["f"], fs, st["start1"]) for i, st in enumerate(steps)])
+        v2 = np.array([_phasor(raw.arrays[c + "2"][i].astype(float), st["f"], fs, st["start2"]) for i, st in enumerate(steps)])
+        r = v2 / v1                                    # (Zin + Ro) / (Zin + Ro + Rs): the divider the resistor made
+        z = rs_total * r / (1 - r) - ro
+        mag, ph = np.abs(z), np.degrees(np.angle(z))
+        change = 20 * np.log10(np.abs(r))
+        y = 1 / z                                      # as a resistance with a capacitance across it
+        low = f <= 2000
+        gp = float(np.median(y.real[low] if low.any() else y.real))
+        cp = float(np.sum(y.imag * omega) / np.sum(omega ** 2))
+        z1k = E._interp(f, mag, 1000.0)
+        lo_i = int(np.argmin(mag))
+        chans[c] = {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": E.num(z1k, 5), "z20k": E.num(E._interp(f, mag, 20000.0), 5),
+                    "worst": E.num(float(mag[lo_i]), 5), "worstAt": E.num(float(f[lo_i]), 4),
+                    "rp": E.num(1 / gp, 5) if gp > 0 else None, "cpPf": E.num(cp * 1e12, 1) if cp > 0 else None,
+                    "change1k": E.num(E._interp(f, change, 1000.0), 5), "df1k": None, "dfMin": None, "seriesR": None, "seriesLuH": None,
+                    "watts2": None}
+        graph[c] = {"mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in ph], "r": [E.num(x, 6) for x in z.real],
+                    "x": [E.num(x, 6) for x in z.imag], "df": [None] * len(f), "change": [E.num(x, 5) for x in change]}
+        side = "left" if c == "L" else "right"
+        drop = float(np.median(-change))
+        if drop < 0.05:
+            checks.append({"level": "warn", "text": f"The {side} output fell by only {drop:.3f} dB with the resistor in: was it put in? If "
+                                                    f"it was, the input's impedance is far above {rs_total:g} Ω: use a larger resistor."})
+        elif drop > 26:
+            checks.append({"level": "warn", "text": f"The {side} output fell by {drop:.0f} dB with the resistor in: the input's impedance is far "
+                                                    f"below {rs_total:g} Ω, and what is left is read near the noise. Use a smaller resistor."})
+    if any(st["overloaded"] for st in steps):
+        checks.append({"level": "bad", "text": "The input clipped in a pass: choose a higher input range."})
+    z1 = [chans[c]["z1k"] for c in played if chans.get(c)]
+
+    def ohms(v):
+        return "—" if v is None else f"{v / 1e6:.3g} MΩ" if v >= 1e6 else f"{v / 1e3:.3g} kΩ" if v >= 1e3 else f"{v:.3g} Ω"
+    caps = [chans[c]["cpPf"] for c in played if chans.get(c) and chans[c]["cpPf"]]
+    summary = ("Input impedance " + " / ".join(ohms(v) for v in z1) + " at 1 kHz"
+               + (" · " + " / ".join(f"{v:.0f} pF" for v in caps) + " across it" if caps else ""))
+    return {"meas": "zout", "fs": fs, "side": "input", "rs": float(meta["rs"]), "rsTotal": rs_total, "sourceOhms": ro,
+            "channelsPlayed": played, "level": meta["dbv"], "drive": meta.get("drive"), "loads": [], "inputOhms": None,
+            "nominal": float(s["zout"]["nominal"]), "inputRange": meta.get("input_range"), "speaker": None,
+            "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+
+
 def acquire(ctx: E.Ctx) -> E.Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["zout"], wiring(s["path"])
@@ -67,6 +175,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError(why)
     if ctx.pause is None:
         raise E.MeasureError("Output impedance stops for the person at the bench to swap the load: run it from the app.")
+    if g.get("side") == "Input":
+        return _acquire_input(ctx)
     chans = w["channels"]
     fs, n = qa.sample_rate, int(g["fft"])
     r1, r2 = loads_of(s)
@@ -124,6 +234,8 @@ def _par(r: float, rin: float) -> float:
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
+    if raw.meta.get("side") == "input":
+        return _analyse_input(raw, s)
     g, meta, fs = s["zout"], raw.meta, raw.fs
     played = meta.get("channels") or "LR"
     rin = float(g.get("rin", 100e3))
