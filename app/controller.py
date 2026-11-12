@@ -34,6 +34,7 @@ from qa403.sweep import LOOPBACK_DELAY_FRAMES
 from . import APP_VERSION
 from . import baseline as BL
 from . import engine as E
+from . import limits as LM
 from . import recipes as RC
 from . import settings as ST
 from .store import ProjectExists, Session, SessionUnreadable, Store, project_folder_name
@@ -605,6 +606,8 @@ class Controller:
             s["userWeighting"] = saved["userWeighting"]
         if isinstance(saved.get("frCorrection"), dict):      # and its response calibration and correction curve
             s["frCorrection"] = saved["frCorrection"]
+        if isinstance(saved.get("moreLimits"), dict):        # and its limits on other readings and its limit curves
+            s["moreLimits"] = saved["moreLimits"]
         return s
 
     # -- revisions ------------------------------------------------------------------------------------------------------
@@ -1099,7 +1102,7 @@ class Controller:
             with self.lock:
                 if last is not None:                     # the last pass is kept
                     snap, raw, results = last
-                    verdict = E.verdict(m, results, snap["limits"])
+                    verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
                     info = self.session.add_run(m, snap, raw, results, verdict, {"analyzer": raw.meta["analyzer"], "repeat": job.cycle})
                     self.current[m] = info["id"]
                     self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
@@ -1474,6 +1477,7 @@ class Controller:
                         snap["session"]["load"] = load
                     if rstep is not None and rstep["limit"] is False:
                         snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
+                        snap.pop("moreLimits", None)
 
                 def progress(k, n, msg, m=m, i=i):
                     with self.lock:
@@ -1530,7 +1534,7 @@ class Controller:
                             demo_fake.thumps = []
                     raw.meta["analyzer"] = self.analyzer_record(qa)
                     results = E.ANALYSE[m](raw, snap)
-                    verdict = E.verdict(m, results, snap["limits"])
+                    verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
                     with self.lock:
                         extra = {"analyzer": raw.meta["analyzer"]}
                         if job.kind == "sequence":
@@ -1824,7 +1828,7 @@ class Controller:
             if lv is None or lv.latest is None or lv.seq <= after:
                 return None
             res = dict(lv.latest)
-            res["verdict"] = E.verdict(lv.meas, res, self.settings["limits"])
+            res["verdict"] = LM.grade(lv.meas, res, self.settings["limits"], self.settings.get("moreLimits"))
             return res
 
     def live_keep(self) -> dict:
@@ -1838,7 +1842,7 @@ class Controller:
             raw.meta["analyzer"] = self.analyzer_record()
             snap = copy.deepcopy(self.settings)
             results = lv.analyse(snap)
-            verdict = E.verdict(lv.meas, results, snap["limits"])
+            verdict = LM.grade(lv.meas, results, snap["limits"], snap.get("moreLimits"))
             info = self.session.add_run(lv.meas, snap, raw, results, verdict, {"live": True, "analyzer": raw.meta["analyzer"]})
             self.current[lv.meas] = info["id"]
             self._results[lv.meas] = results
@@ -2078,7 +2082,7 @@ class Controller:
             res = self._results[m]
             if res is None:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
-            return {"measurement": m, "runId": rid, "results": res, "verdict": E.verdict(m, res, self.settings["limits"]),
+            return {"measurement": m, "runId": rid, "results": res, "verdict": LM.grade(m, res, self.settings["limits"], self.settings.get("moreLimits")),
                     "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": self._own(m, rid, res)}
 
     def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None) -> dict:
@@ -2145,7 +2149,7 @@ class Controller:
             res = E.ANALYSE[m](raw, settings)
         except Exception as e:
             raise ApiError(500, "analysis_failed", f"Couldn't analyse {rid}: {e}")
-        return {"runId": rid, "measurement": m, "created": rec["created"], "results": res, "verdict": E.verdict(m, res, limits)}
+        return {"runId": rid, "measurement": m, "created": rec["created"], "results": res, "verdict": LM.grade(m, res, limits, self.settings.get("moreLimits"))}
 
     def open_run(self, rid: str) -> dict:
         with self.lock:
@@ -2310,6 +2314,64 @@ class Controller:
             self._save_settings()
             self._bump()
             return {"userWeighting": self.settings.get("userWeighting")}
+
+    # -- limits on any reading, and limit curves ----------------------------------------------------------------------------
+    def more_limits(self) -> dict:
+        """The project's limits beyond each measurement's own: {"rules": [{meas, reading, channel, min, max, margin}],
+        "curves": {fr|tvf: {name, points: [[Hz, lowest, highest]]}}}."""
+        with self.lock:
+            ml = self.settings.get("moreLimits") or {}
+            return {"rules": copy.deepcopy(ml.get("rules") or []), "curves": copy.deepcopy(ml.get("curves") or {})}
+
+    def _set_more_limits(self, rules=None, curves=None) -> dict:
+        ml = self.more_limits()
+        if rules is not None:
+            ml["rules"] = rules
+        if curves is not None:
+            ml["curves"] = curves
+        if ml["rules"] or ml["curves"]:
+            self.settings["moreLimits"] = ml
+        else:
+            self.settings.pop("moreLimits", None)
+        self._save_settings()
+        self._bump()
+        return self.more_limits()
+
+    def set_limit_rules(self, rules) -> dict:
+        """Replace the limits on readings: a list of {meas, reading, channel? (LR, L, R), min?, max?, margin?}. A reading
+        is named as the readings table names it; min and max are in its own unit."""
+        with self.lock:
+            self._need_project("set limits")
+            try:
+                return self._set_more_limits(rules=LM.check_rules(rules))
+            except LM.LimitError as e:
+                raise ApiError(400, "bad_limit", str(e))
+
+    def set_limit_curve(self, m: str, curve: Optional[dict] = None, path: Optional[str] = None) -> dict:
+        """Set (or, with neither, remove) the limit curve of the frequency response or the frequency sweep. curve:
+        {name?, points: [[Hz, lowest, highest], ...]}; path: a text file of such lines instead."""
+        if path:
+            p = Path(path).expanduser()
+            try:
+                if p.stat().st_size > 2_000_000:
+                    raise ApiError(400, "bad_file", f"{p.name} is too big to be a limit curve.")
+                pts = LM.parse_curve_text(p.read_text(encoding="utf-8", errors="replace"))
+            except OSError as e:
+                raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
+            curve = {"name": (curve or {}).get("name") or p.stem, "points": pts}
+        with self.lock:
+            self._need_project("set a limit curve")
+            if m not in LM.CURVED:
+                raise ApiError(400, "bad_limit", "A limit curve belongs to the frequency response (fr) or the frequency sweep (tvf).")
+            curves = self.more_limits()["curves"]
+            if curve is None:
+                curves.pop(m, None)
+            else:
+                try:
+                    curves[m] = LM.check_curve(m, curve)
+                except LM.LimitError as e:
+                    raise ApiError(400, "bad_limit", str(e))
+            return self._set_more_limits(curves=curves)
 
     # -- the frequency response's stored calibration and correction curve -----------------------------------------------------
     def fr_correction(self) -> dict:
@@ -2630,7 +2692,8 @@ class Controller:
                     "settings": {g: {k: copy.deepcopy(v) for k, v in grp.items() if (g, k) not in self.SETUP_SKIP}
                                  for g, grp in self.settings.items() if g in ST.SCHEMA},
                     "userWeighting": copy.deepcopy(self.settings.get("userWeighting")),
-                    "frCorrection": copy.deepcopy(self.settings.get("frCorrection"))}
+                    "frCorrection": copy.deepcopy(self.settings.get("frCorrection")),
+                    "moreLimits": copy.deepcopy(self.settings.get("moreLimits"))}
 
     def apply_setup(self, setup) -> dict:
         """Apply a setup's settings, each checked on its own: what doesn't fit this app is listed, not applied."""
@@ -2663,6 +2726,13 @@ class Controller:
                 self.settings["userWeighting"] = {"name": str(uw.get("name") or "User")[:60], "points": uw["points"]}
             if isinstance(setup.get("frCorrection"), dict):
                 self.settings["frCorrection"] = copy.deepcopy(setup["frCorrection"])
+            ml = setup.get("moreLimits")
+            if isinstance(ml, dict):
+                try:
+                    self.settings["moreLimits"] = {"rules": LM.check_rules(ml.get("rules") or []),
+                                                   "curves": {k: LM.check_curve(k, v) for k, v in (ml.get("curves") or {}).items()}}
+                except LM.LimitError as e:
+                    ignored.append(f"limits on readings: {e}")
             if patch:
                 self.patch_settings(patch)
             self._log("project", f"Setup applied from {setup.get('from') or 'a file'}: {applied} settings"

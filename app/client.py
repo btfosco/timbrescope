@@ -172,6 +172,23 @@ class Client:
     def recipe_runs(self):
         return self.get("/api/v1/recipe-runs")["recipeRuns"]
 
+    def limits(self):
+        """The limits beyond each measurement's own: {rules: [...], curves: {fr|tvf: {name, points}}}."""
+        return self.get("/api/v1/limits")
+
+    def set_limit_rules(self, rules):
+        """Replace the limits on readings: [{meas, reading, channel? (LR, L, R), min?, max?, margin?}]; a reading is named
+        as the readings table names it."""
+        return self.request("PUT", "/api/v1/limits/rules", {"rules": list(rules)})
+
+    def set_limit_curve(self, measurement: str, points=None, name: Optional[str] = None, path: Optional[str] = None):
+        """A limit curve for fr or tvf: points [[Hz, lowest, highest], ...], or path to a text file of such lines."""
+        body = {k: v for k, v in {"points": points, "name": name, "path": path}.items() if v is not None}
+        return self.request("PUT", f"/api/v1/limits/curve/{measurement}", body)
+
+    def delete_limit_curve(self, measurement: str):
+        return self.request("DELETE", f"/api/v1/limits/curve/{measurement}")
+
     def baseline(self):
         """The analyzer's own readings as "Check the analyzer" last kept them: {baseline (None: none kept), serial, rate,
         wiring, kept: [...]}."""

@@ -325,6 +325,23 @@ class Handler(BaseHTTPRequestHandler):
     def get_recipe_runs(self):
         self._json(200, {"recipeRuns": self.ctl.recipe_runs()})
 
+    @route("GET", r"/api/v1/limits", "The project's limits beyond each measurement's own: rules on any reading, and limit curves.")
+    def get_limits(self):
+        self._json(200, self.ctl.more_limits())
+
+    @route("PUT", r"/api/v1/limits/rules", "Replace the limits on readings: {rules: [{meas, reading, channel?, min?, max?, margin?}]}.")
+    def put_limit_rules(self):
+        self._json(200, self.ctl.set_limit_rules(self._body().get("rules")))
+
+    @route("PUT", r"/api/v1/limits/curve/" + M_RE, "Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines.")
+    def put_limit_curve(self, m):
+        b = self._body()
+        self._json(200, self.ctl.set_limit_curve(m, b if isinstance(b.get("points"), list) else ({"name": b.get("name")} if b.get("name") else None), b.get("path")))
+
+    @route("DELETE", r"/api/v1/limits/curve/" + M_RE, "Remove that limit curve.")
+    def delete_limit_curve(self, m):
+        self._json(200, self.ctl.set_limit_curve(m, None))
+
     @route("GET", r"/api/v1/baseline", "The connected analyzer's own readings as \"Check the analyzer\" last kept them, for the sample rate and wiring in use.")
     def get_baseline(self):
         self._json(200, self.ctl.baseline())

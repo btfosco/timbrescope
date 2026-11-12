@@ -328,6 +328,26 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `{name?}` copies any recipe, a built-in one too, as yours to change. A built-in recipe can't be changed or deleted
   (409 `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
 
+### Limits on any reading, and limit curves
+
+Each measurement has one limit of its own (`settings.limits`). A project can hold more, beside its settings:
+
+- `GET /api/v1/limits`: `{rules, curves}`.
+- `PUT /api/v1/limits/rules` `{rules: [{meas, reading, channel?, min?, max?, margin?}]}` replaces the rules. `reading` is
+  a reading's name as the readings table gives it (`GET /api/v1/results/{m}/readings`: "Gain", "Output at 1 % THD+N",
+  "|Z| at 1 kHz"); `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
+  `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong.
+- `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
+  lines: Hz, lowest, highest, separated by spaces, tabs or commas, a dash for an open side) sets a curve the frequency
+  response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
+  log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it.
+- A `verdict` then carries, beside the measurement's own (`metric`, `limit`, `values`): `own` (the measurement's own
+  limit alone: true, false, or null without one), `more` (each rule: `{reading, channel, min, max, margin, values {L|R},
+  unit, passes {L|R}, by {L|R}, state}`, state `pass`, `marginal`, `fail` or `not read`), `curve` (`{name, pass,
+  channels {L|R: {pass, by, at, points}}}`: the least room left inside the curve, dB, negative when outside, and
+  where) and `marginal`; `pass` is all of them together. With no rule or curve for a measurement its verdict is as before.
+  A rule whose reading a run doesn't have fails nothing. They travel with a setup file and are kept with each run's settings.
+
 ### The analyzer's baseline
 
 When the built-in recipe `analyzer` ("Check the analyzer", cables only) runs through and its noise and distortion
