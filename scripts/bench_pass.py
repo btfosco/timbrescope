@@ -313,6 +313,8 @@ def main() -> int:
     # ------------------------------------------------------------------------------------------------ recipes
     if "hum" in want:
         say("\n== Hum and hiss; what THD+N is made of ==")
+        if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
+            c.confirm_hookup(by=a.by)
         c.set(analyzer={"rate": 48000})
         c.set(noise={"range": 0, "fft": 65536, "avg": 8, "band": "20-20k", "weight": "None", "floors": "Off", "mains": 60})
         r = run("noise", "Noise on the loopback, split into hum and hiss", quiet=True)
@@ -343,6 +345,8 @@ def main() -> int:
 
     if "compare" in want:
         say("\n== Runs side by side; noise in three bands ==")
+        if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
+            c.confirm_hookup(by=a.by)
         c.set(analyzer={"rate": 48000})
         ids = []
         for lvl in (-20.0, -10.0):
@@ -371,6 +375,8 @@ def main() -> int:
 
     if "limits" in want:
         say("\n== Limits on other readings; a limit curve ==")
+        if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
+            c.confirm_hookup(by=a.by)
         c.set(analyzer={"rate": 48000})
         c.set(thd={"drive": "Generator", "level": -10.0, "freq": 1000.0, "range": "Auto", "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"},
               limits={"thd": -90.0, "fr": 0.1, "on": True})
@@ -430,6 +436,8 @@ def main() -> int:
 
     if "shape" in want:
         say("\n== Polarity, the two peaks, the transfer curve; overload recovery ==")
+        if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
+            c.confirm_hookup(by=a.by)
         c.set(analyzer={"rate": 48000})
         c.set(thd={"drive": "Generator", "level": 0.0, "freq": 1000.0, "range": "Auto", "fft": 65536, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"})
         r = run("thd", "Level & distortion at 0 dBV: polarity, peaks, transfer", quiet=True)
@@ -458,6 +466,8 @@ def main() -> int:
 
     if "oob" in want:
         say("\n== Above the audio band ==")
+        if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
+            c.confirm_hookup(by=a.by)
         for rate in (192000, 96000, 48000):
             c.set(analyzer={"rate": rate})
             c.set(noise={"range": 0, "fft": 65536, "avg": 4, "band": "20-20k", "weight": "None", "floors": "Off"},
