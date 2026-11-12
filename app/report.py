@@ -8,6 +8,7 @@ drawing it."""
 from __future__ import annotations
 
 import math
+import re
 import textwrap
 import datetime as _dt
 from pathlib import Path
@@ -274,6 +275,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
     for m, rs in together:
         toc.append((f"{ST.TITLES[m]}: {len(rs)} runs together", book.pages + 1))
         _together_page(book, m, rs, theme)
+        _side_by_side_pages(book, m, rs)              # the newest of them as a table, reading by reading, with what changed
     if sec["log"] and job["log"]:
         toc.append(("Project log", book.pages + 1))
         _text_page(book, [f"{e.get('at', '').replace('T', ' ')[:16]}  {e.get('kind', '')}: {e.get('text', '')}" for e in job["log"]],
@@ -411,6 +413,51 @@ def _harmonics_page(book, rec: dict, theme: str, name: str) -> None:
         for x, txt in zip(cols, row):
             fig.text(x, y, txt, fontsize=8.5)
     book.save(fig)
+
+
+def _side_by_side_pages(book, m: str, recs: List[dict]) -> None:
+    """The newest runs of one measurement (three at most) side by side: every reading, a column a channel a run, and
+    what changed from the first to the last of them (two runs) or the spread (three). As the window's own table."""
+    from . import compare as CP
+    shown = recs[-3:]
+    if len(shown) < 2:
+        return
+    t = CP.table(m, shown)
+    rows = [r for r in t["rows"] if any(x and x != "—" for x in r["L"] + r["R"])]
+    n = len(shown)
+    what = "change" if t["delta"] == "difference" else "spread"
+    x0, x1, name_w, wide = 0.06, 0.95, 0.21, (1.7 if n == 2 else 1.15)     # two runs' changes may carry a percentage too: a wider column
+    size = 6.6 if n == 2 else 6.2
+
+    def fit(cell) -> str:                                  # three runs across: a cell keeps its figure and drops what is in brackets
+        cell = str(cell or "—")
+        return re.sub(r"\s*\(.*\)$", "", cell) if n > 2 and len(cell) > 13 else cell
+    cw = (x1 - x0 - name_w) / (2 * n + 2 * wide)
+    edges, x = [], x0 + name_w                             # each column's right edge, in order: L runs, L change, R runs, R change
+    for _ in "LR":
+        for i in range(n + 1):
+            x += cw * (wide if i == n else 1.0)
+            edges.append(x)
+    per_page = 58
+    for start in range(0, max(len(rows), 1), per_page):
+        fig = plt.figure(figsize=(8.27, 11.69))
+        fig.text(x0, 0.95, f"{ST.TITLES[m]}: {n} runs side by side" + (" (continued)" if start else ""), fontsize=14, weight="bold")
+        fig.text(x0, 0.928, "Left to right: " + ", ".join(r["id"] if str(r["label"]).startswith(r["id"]) else f"{r['label']} ({r['id']})" for r in t["runs"])
+                 + (". The last columns: the second less the first." if n == 2 else ". The last columns: the most less the least."), fontsize=8.5, wrap=True)
+        y = 0.895
+        fig.text(x0, y, "Reading", fontsize=7.5, weight="bold")
+        for ci, chan in enumerate("LR"):
+            for i, r in enumerate(t["runs"]):
+                fig.text(edges[ci * (n + 1) + i] - 0.004, y, f"{chan} · {r['label'] if len(str(r['label'])) <= 12 else r['id']}", fontsize=6.5, weight="bold", ha="right")
+            fig.text(edges[ci * (n + 1) + n] - 0.004, y, f"{chan} · {what}", fontsize=6.5, weight="bold", ha="right")
+        for row in rows[start:start + per_page]:
+            y -= 0.0148
+            fig.text(x0, y, row["reading"][:44], fontsize=7)
+            for ci, chan in enumerate("LR"):
+                for i, cell in enumerate(row[chan]):
+                    fig.text(edges[ci * (n + 1) + i] - 0.004, y, fit(cell)[:20], fontsize=size, ha="right")
+                fig.text(edges[ci * (n + 1) + n] - 0.004, y, fit(row["delta" + chan])[:26], fontsize=size, ha="right", weight="bold")
+        book.save(fig)
 
 
 def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
