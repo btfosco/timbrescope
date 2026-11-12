@@ -199,6 +199,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "settle": E("run", 0.3, "Wait after a range change", (0.1, 0.3, 1.0, 2.0), "settle", "s"),
         "outRange": E("run", "Auto", "Output range", ("Auto", -12, -2, 8, 18), "out_range", "dBV"),
         "relock": E("run", 45, "Wait after a rate change", (0, 20, 45, 60), "relock", "s"),
+        "reconnect": E("view", "On", "If the analyzer is unplugged", ("On", "Off"), "reconnect"),
     },
     "thd": {
         "wave": E("run", "Sine", "Signal", ("Sine", "Off: listen only"), "gen_signal"),

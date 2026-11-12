@@ -189,6 +189,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `settle` | Wait after a range change | 0.1, 0.3, 1.0, 2.0 | `0.3` | s | run | always |
 | `outRange` | Output range | "Auto", -12, -2, 8, 18 | `"Auto"` | dBV | run | always |
 | `relock` | Wait after a rate change | 0, 20, 45, 60 | `45` | s | run | always |
+| `reconnect` | If the analyzer is unplugged | "On", "Off" | `"On"` |  | view | always |
 
 ### `thd`
 

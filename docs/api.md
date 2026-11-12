@@ -342,6 +342,13 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   project's own from `{points}`, `{path}` (a ZMA-style text file: frequency, ohms, degrees on each line) or `{run}` (an
   Impedance run of this project), with `{name?}`; 400 `bad_curve` when it isn't one. `DELETE` removes it.
 
+### A lost analyzer
+
+When the analyzer stops answering (unplugged), whatever was running ends, the hookup's confirmation is withdrawn, and
+`status` says `connected: false` with the reason in `error`. With `analyzer.reconnect` `On` (the default; not in demo
+mode) the app then tries to connect again every two seconds for a quarter of an hour: `status.reconnecting` is true
+meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never interrupted to reconnect.
+
 ### Undo, redo and defaults
 
 - Every change to the settings is a step that can be taken back: `POST /api/v1/settings/undo` and `POST /api/v1/settings/redo` (409

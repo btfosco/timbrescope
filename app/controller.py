@@ -522,7 +522,11 @@ class LiveBench:
 
 class Controller:
     def __init__(self, store: Store, demo: bool = False, fake_realtime: bool = True, project: Optional[str] = None,
-                 fake_factory=None, capture_384: Optional[bool] = None):
+                 fake_factory=None, capture_384: Optional[bool] = None, reconnect_demo: bool = False):
+        # reconnect_demo: look for a lost analyzer again in demo mode too (the tests' simulated one comes back)
+        self.reconnect_demo = bool(reconnect_demo)
+        self._reconnect: Optional[threading.Thread] = None
+        self._reconnect_stop = threading.Event()
         # capture_384: whether 384 kHz capture may be turned on at all (None: ST.CAPTURE_384_AVAILABLE; the tests of the
         # capture itself pass True, with the simulated analyzer)
         self.capture_384 = ST.CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
@@ -684,8 +688,11 @@ class Controller:
     def disconnect(self) -> dict:
         with self.lock:
             self._need_idle_analyzer("disconnect")
+            self._reconnect_stop.set()                 # and stop looking for one that was lost
             self._stop_live_and_idle()
             self._close_qa()
+            if self.error == self.LOOKING:
+                self.error = None
             self._log("analyzer", "Disconnected")
             self._bump()
             return self.status()
@@ -718,6 +725,53 @@ class Controller:
             pass
         self.error = "The QA403 stopped answering: is it unplugged? Plug it in and connect again."
         self._log("analyzer", "Lost the analyzer")
+        if self.hookup is not None:                    # the bench is no longer as it was confirmed
+            self.hookup = None
+            self._log("hookup", "Hookup withdrawn: the analyzer was unplugged. Confirm it again before anything plays.")
+        self._start_reconnect()
+
+    # -- a lost analyzer is looked for again --------------------------------------------------------------------------------
+    RECONNECT_EVERY_S, RECONNECT_FOR_S = 2.0, 900.0
+    LOOKING = ("The QA403 stopped answering: is it unplugged? Plug it back in: the app is looking for it and reconnects by "
+               "itself (nothing plays until the hookup is confirmed again).")
+
+    def _start_reconnect(self) -> None:
+        """After a loss (the lock held): try to connect again every two seconds, for a quarter of an hour, unless that is
+        turned off on the Analyzer page. A job is never interrupted for it, and Disconnect stops the looking."""
+        a = self.settings["analyzer"]
+        if a.get("reconnect", "On") != "On" or (a["demo"] and not self.reconnect_demo) or getattr(self, "_closing", False):
+            return
+        if self._reconnect is not None and self._reconnect.is_alive():
+            return
+        self._reconnect_stop = stop = threading.Event()
+        self.error = self.LOOKING
+        self._reconnect = threading.Thread(target=self._reconnect_loop, args=(stop,), name="qa403-app-reconnect", daemon=True)
+        self._reconnect.start()
+
+    def _reconnect_loop(self, stop: threading.Event) -> None:
+        t0 = time.monotonic()
+        while not stop.wait(self.RECONNECT_EVERY_S):
+            with self.lock:
+                if stop.is_set() or (self.qa is not None and self.qa.connected):
+                    return
+                if self.job is not None and self.job.state in ("running", "waiting"):
+                    continue
+                if time.monotonic() - t0 > self.RECONNECT_FOR_S:
+                    self.error = "The QA403 stopped answering and hasn't come back in a quarter of an hour: the app has stopped looking. Plug it in and press Connect."
+                    self._log("analyzer", "Stopped looking for the analyzer")
+                    self._bump()
+                    return
+                try:
+                    self.connect()
+                except ApiError:
+                    self.error = self.LOOKING          # still away: say what is happening, not what the last try said
+                    continue
+                self._log("analyzer", "The analyzer is back: reconnected by itself. The hookup has to be confirmed again.")
+                self._bump()
+                return
+
+    def reconnecting(self) -> bool:
+        return self._reconnect is not None and self._reconnect.is_alive() and not self._reconnect_stop.is_set()
 
     def _close_qa(self) -> None:
         if self.qa is not None:
@@ -746,6 +800,7 @@ class Controller:
                        firmware=qa.firmware, telemetry=qa.telemetry, clockSettling=round(qa.clock_settling(), 1),
                        linkError=qa.link_error)
         out["outputOn"] = self._output_on()
+        out["reconnecting"] = self.reconnecting()
         return out
 
     def _output_on(self) -> Optional[str]:
@@ -3204,6 +3259,8 @@ class Controller:
                     "error": self.error}
 
     def shutdown(self) -> None:
+        self._closing = True
+        self._reconnect_stop.set()
         with self.lock:
             if self.job is not None and self.job.state in ("running", "waiting"):
                 self.job.cancel.set()

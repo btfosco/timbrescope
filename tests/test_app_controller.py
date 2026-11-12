@@ -206,7 +206,64 @@ def test_an_unplugged_analyzer_is_marked_gone_and_can_be_connected_again(tmp_pat
             ctl.run("thd")
         assert e.value.code == "not_connected"
         assert ctl.connect()["connected"] is True
+        with pytest.raises(ApiError) as e:               # unplugging it withdrew the hookup: the bench isn't as confirmed
+            ctl.run("thd")
+        assert e.value.code == "hookup_not_confirmed" and st["reconnecting"] is False        # (demo mode: nothing is looked for)
+        ctl.confirm_hookup([True] * 5, by="test")
         assert ctl.wait_job(ctl.run("thd")["id"], 30)["state"] == "done"
+    finally:
+        ctl.shutdown()
+
+
+def test_a_lost_analyzer_is_looked_for_and_comes_back_by_itself(tmp_path):
+    import time
+    from qa403.fake import FakeAnalyzer
+    from app.controller import ApiError, Controller
+    from app.store import Store
+    made = []
+
+    def factory():
+        n = len(made)
+        f = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=False, present=n not in (1, 2))    # away for two tries
+        if n == 0:
+            f.unplug_after_streams = 0
+        made.append(f)
+        return f
+    ctl = Controller(Store(tmp_path / "d"), demo=True, fake_realtime=False, fake_factory=factory, reconnect_demo=True)
+    ctl.RECONNECT_EVERY_S = 0.05
+    ctl.new_project("Back again")
+    try:
+        ctl.connect()
+        ctl.patch_settings({"thd": {"fft": 16384, "xtalk": "Off", "range": 6}})
+        ctl.confirm_hookup([True] * 5, by="test")
+        job = ctl.wait_job(ctl.run("thd")["id"], 30)
+        assert job["state"] == "failed" and "unplugged" in job["error"]
+        t0 = time.monotonic()
+        while not ctl.status()["connected"] and time.monotonic() - t0 < 10:
+            st = ctl.status()
+            if not st["connected"]:
+                assert st["reconnecting"] and "looking for it" in st["error"]
+            time.sleep(0.02)
+        st = ctl.status()
+        assert st["connected"] and not st["reconnecting"] and st["error"] is None and len(made) == 4      # the third try found it
+        assert any("reconnected by itself" in e["text"] for e in ctl.log()) and not ctl.hookup_info()["confirmed"]
+        import pytest
+        with pytest.raises(ApiError) as e:
+            ctl.run("thd")
+        assert e.value.code == "hookup_not_confirmed"
+        # turned off on the Analyzer page: a loss is only reported; and Disconnect stops the looking
+        ctl.patch_settings({"analyzer": {"reconnect": "Off"}})
+        with ctl.lock:
+            ctl._lost(ctl.qa)
+        assert not ctl.status()["reconnecting"] and "connect again" in ctl.status()["error"]
+        ctl.patch_settings({"analyzer": {"reconnect": "On"}})
+        ctl.RECONNECT_EVERY_S = 30.0
+        ctl.connect()
+        with ctl.lock:
+            ctl._lost(ctl.qa)
+        assert ctl.status()["reconnecting"]
+        ctl.disconnect()
+        assert not ctl.status()["reconnecting"] and ctl.status()["error"] is None
     finally:
         ctl.shutdown()
 
