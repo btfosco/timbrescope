@@ -38,7 +38,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "found"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -368,6 +368,37 @@ def main() -> int:
                 b = r["channels"][k]["bands"]
                 say(f"    {k}: 20 Hz – 20 kHz {b['audio']:.2f} · 400 Hz – 20 kHz {b['noHum']:.2f} · 10 Hz – {r['bandsWide'][1] / 1000:g} kHz {b['wide']:.2f} dBV")
                 expect(b["noHum"] <= b["audio"] <= b["wide"] and b["audio"] - b["noHum"] < 1.0, f"{k}: the three bands in order, the hum band worth under 1 dB on a loopback")
+
+    if "limits" in want:
+        say("\n== Limits on other readings; a limit curve ==")
+        c.set(analyzer={"rate": 48000})
+        c.set(thd={"drive": "Generator", "level": -10.0, "freq": 1000.0, "range": "Auto", "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"},
+              limits={"thd": -90.0, "fr": 0.1, "on": True})
+        c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -0.05, "max": 0.05, "margin": 0.02},
+                           {"meas": "thd", "reading": "Channel match, R−L", "channel": "L", "min": -0.05, "max": 0.05},
+                           {"meas": "thd", "reading": "Level", "min": 0.0}])
+        r = run("thd", "Level & distortion with three limits on readings", quiet=True)
+        if r:
+            v = c.results("thd", graph=False)["verdict"]
+            for x in v["more"]:
+                say(f"    {x['reading']:<24} {x['channel']:<3} at least {x['min']} at most {x['max']} margin {x['margin']}: {x['values']} {x['unit']} · {x['state']} (room {x['by']})")
+            st = [x["state"] for x in v["more"]]
+            expect(v["own"] is True and st[0] in ("pass", "marginal") and st[1] == "pass" and st[2] == "fail" and v["pass"] is False,
+                   f"the loopback's gain and match are inside ±0.05 dB, and a level of at least 0 dBV fails a -10 dBV tone: {st}, pass {v['pass']}")
+        c.set_limit_rules([])
+        c.set(fr={"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Generator", "level": -10.0, "range": "Auto", "len": 131072})
+        c.set_limit_curve("fr", points=[[20, -0.05, 0.05], [1000, -0.02, 0.02], [20000, -0.05, 0.05]], name="Loopback ±0.05, ±0.02 at 1 kHz")
+        r = run("fr", "Frequency response inside a limit curve", quiet=True)
+        if r:
+            v = c.results("fr", graph=False)["verdict"]
+            say(f"    curve {v['curve']['name']}: {v['curve']['channels']}")
+            expect(v["curve"]["pass"] and v["pass"], "the loopback's response stays inside ±0.05 dB narrowing to ±0.02 dB at 1 kHz")
+            c.set_limit_curve("fr", points=[[20, -0.05, 0.05], [5000, 0.5, 1.0], [20000, 0.5, 1.0]])
+            v = c.results("fr", graph=False)["verdict"]
+            say(f"    a curve asking for 0.5 dB of lift above 5 kHz: {v['curve']['channels']}")
+            expect(not v["curve"]["pass"] and not v["pass"] and v["own"] is True and -0.6 < v["curve"]["channels"]["L"]["by"] < -0.4, "and is outside that one by about 0.5 dB")
+        c.delete_limit_curve("fr")
+        expect(c.limits() == {"rules": [], "curves": {}}, "the limits are cleared again")
 
     if "recipes" in want:
         say("\n== Recipes ==")
