@@ -342,6 +342,16 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   project's own from `{points}`, `{path}` (a ZMA-style text file: frequency, ohms, degrees on each line) or `{run}` (an
   Impedance run of this project), with `{name?}`; 400 `bad_curve` when it isn't one. `DELETE` removes it.
 
+### Undo, redo and defaults
+
+- Every change to the settings is a step that can be taken back: `POST /api/v1/settings/undo` and `POST /api/v1/settings/redo` (409
+  `nothing_to_undo`, `nothing_to_redo`; 409 `cannot_undo` when the step no longer fits the settings as they stand).
+  How a graph is looked at (view settings) is not a step; the limits are. Up to sixty steps, per project, for as long
+  as the app runs. Each answers `{settings, changes, did: {labels, where, n}, undo, redo}`, and the state carries
+  `history {undo, redo, depth}`: what each would do next (`{labels, where, n}` or null).
+- `POST /api/v1/settings/defaults` `{keys: ["thd.fft", "thd.win"]}` puts those settings back to a new project's
+  values, as one step. The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
+
 ### The bench's parts and their ratings
 
 - `session.loadWatts`: the power the load on the device's output is rated for (0: not given). `path.extMaxV`: the most

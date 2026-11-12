@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 119 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 122 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -19,6 +19,9 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | GET | `/api/v1/settings` | All settings, by group. |
 | PATCH | `/api/v1/settings` | Change settings: {group: {key: value}}. Returns settings and changes. |
 | POST | `/api/v1/settings/revert` | Undo: {measurement, kind: 'run'/'applied'} back to the run on show. |
+| POST | `/api/v1/settings/undo` | Take back the last change to the settings (graph views aren't steps). |
+| POST | `/api/v1/settings/redo` | Make again the change last undone. |
+| POST | `/api/v1/settings/defaults` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
 | GET | `/api/v1/hookup` | The hookup checks for the current wiring, and whether they're confirmed. |
 | POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
 | POST | `/api/v1/alerts/clear` | Clear the sticky warnings: {kind?: clipped/dropped} (none: both). |

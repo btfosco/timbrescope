@@ -97,6 +97,17 @@ class Client:
         """Change settings: set(thd={"freq": 1000}, path={"chan": "Both"})."""
         return self.request("PATCH", "/api/v1/settings", groups, timeout=60)
 
+    def undo(self):
+        """Take back the last change to the settings: {settings, changes, did: {labels, where, n}, undo, redo}."""
+        return self.request("POST", "/api/v1/settings/undo", {})
+
+    def redo(self):
+        return self.request("POST", "/api/v1/settings/redo", {})
+
+    def set_defaults(self, keys):
+        """Put settings back to a new project's: keys like ["thd.fft", "thd.win"]."""
+        return self.request("POST", "/api/v1/settings/defaults", {"keys": list(keys)})
+
     def revert(self, measurement: str, kind: str):
         return self.request("POST", "/api/v1/settings/revert", {"measurement": measurement, "kind": kind}, timeout=60)
 

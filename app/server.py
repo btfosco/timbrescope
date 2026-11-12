@@ -272,6 +272,18 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", "")))
 
+    @route("POST", r"/api/v1/settings/undo", "Take back the last change to the settings (graph views aren't steps).")
+    def post_settings_undo(self):
+        self._json(200, self.ctl.undo())
+
+    @route("POST", r"/api/v1/settings/redo", "Make again the change last undone.")
+    def post_settings_redo(self):
+        self._json(200, self.ctl.redo())
+
+    @route("POST", r"/api/v1/settings/defaults", "Put settings back to a new project's: {keys: ['thd.fft', ...]}.")
+    def post_settings_defaults(self):
+        self._json(200, self.ctl.set_defaults(self._body().get("keys")))
+
     @route("GET", r"/api/v1/hookup", "The hookup checks for the current wiring, and whether they're confirmed.")
     def get_hookup(self):
         self._json(200, self.ctl.hookup_info())

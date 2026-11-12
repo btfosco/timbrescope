@@ -566,6 +566,8 @@ class Controller:
         self.current: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
         self._results: Dict[str, Optional[dict]] = {m: None for m in ST.MEASUREMENTS}
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
+        self._undo: List[dict] = []                    # settings changes to step back through, oldest first, and those undone
+        self._redo: List[dict] = []
         self.view = {"page": "thd", "mode": "bench"}
         self.hookup: Optional[dict] = None
         # Sticky warnings, until cleared: "clipped" (a run's or a live block's input overloaded) and "dropped" (live mode
@@ -773,7 +775,79 @@ class Controller:
         with self.lock:
             return copy.deepcopy(self.settings)
 
-    def patch_settings(self, patch: dict) -> dict:
+    # -- undo and redo of settings, and a panel's defaults -------------------------------------------------------------------
+    UNDO_DEPTH = 60
+    UNDO_SKIP = {("analyzer", "demo"), ("analyzer", "demoDevice"), ("analyzer", "capture384")}       # not a setting to step back through
+
+    @staticmethod
+    def _undo_keys(old: dict, new: dict) -> List[tuple]:
+        """The settings a change touched that undo steps back through: everything but how a graph is looked at (the
+        limits count: they are kept as view settings only because they need no new run)."""
+        out = []
+        for g, fields in ST.SCHEMA.items():
+            for k, f in fields.items():
+                if (g, k) in Controller.UNDO_SKIP or (f.kind == "view" and g != "limits"):
+                    continue
+                if old[g].get(k) != new[g].get(k):
+                    out.append((g, k))
+        return out
+
+    def _undo_entry(self, keys: List[tuple], values: dict) -> dict:
+        return {"patch": {g: {k: copy.deepcopy(values[g][k]) for gg, k in keys if gg == g} for g in dict.fromkeys(g for g, _ in keys)},
+                "labels": list(dict.fromkeys(ST.SCHEMA[g][k].label for g, k in keys))[:6], "n": len(keys),
+                "where": list(dict.fromkeys(ST.TITLES.get(g, {"session": "Project", "path": "Signal path", "analyzer": "Analyzer",
+                                                               "limits": "Limits"}.get(g, g)) for g, _ in keys))[:3]}
+
+    def undo_info(self) -> dict:
+        """What Undo and Redo would do: {"undo": {labels, where, n} or None, "redo": ...}."""
+        with self.lock:
+            pub = lambda st: None if not st else {k: st[-1][k] for k in ("labels", "where", "n")}        # noqa: E731
+            return {"undo": pub(self._undo), "redo": pub(self._redo), "depth": len(self._undo)}
+
+    def _step(self, back: bool) -> dict:
+        with self.lock:
+            src, dst = (self._undo, self._redo) if back else (self._redo, self._undo)
+            if not src:
+                raise ApiError(409, "nothing_to_undo" if back else "nothing_to_redo", "Nothing to undo." if back else "Nothing to redo.")
+            entry = src.pop()
+            keys = [(g, k) for g, kv in entry["patch"].items() for k in kv]
+            other = self._undo_entry(keys, self.settings)            # the way back from where this step lands
+            try:
+                r = self.patch_settings(entry["patch"], record=False)
+            except ApiError as e:
+                raise ApiError(409, "cannot_undo", f"That change can't be {'undone' if back else 'made again'} as things stand: {e}")
+            dst.append(other)
+            self._bump()
+            return dict(r, did={"labels": entry["labels"], "where": entry["where"], "n": entry["n"]}, **self.undo_info())
+
+    def undo(self) -> dict:
+        """Take back the last change to the settings (one step of up to sixty; graph views aren't steps)."""
+        return self._step(True)
+
+    def redo(self) -> dict:
+        """Make again the change last undone (until something else is changed)."""
+        return self._step(False)
+
+    def set_defaults(self, keys: List[str]) -> dict:
+        """Put settings back to what a new project has: keys are "group.key" (a panel of a measurement's page sends its
+        own). One step for Undo."""
+        if not isinstance(keys, list) or not keys:
+            raise ApiError(400, "bad_request", "keys: a list of group.key.")
+        patch: Dict[str, dict] = {}
+        for item in keys:
+            g, _, k = str(item).partition(".")
+            if g not in ST.SCHEMA or k not in ST.SCHEMA[g]:
+                raise ApiError(400, "invalid_setting", f"No setting {item}.")
+            if g in ("session", "analyzer"):
+                raise ApiError(400, "bad_request", f"{item}: the project's and the analyzer's own details have no defaults to go back to.")
+            with self.lock:
+                if self.settings[g].get(k) != ST.SCHEMA[g][k].default:
+                    patch.setdefault(g, {})[k] = ST.SCHEMA[g][k].default
+        if not patch:
+            return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0}
+        return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
+
+    def patch_settings(self, patch: dict, record: bool = True) -> dict:
         with self.lock:
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
@@ -808,7 +882,12 @@ class Controller:
                 if stop_reason:
                     self._stop_live_and_idle()
                     self.error = "Live stopped: " + stop_reason
+            touched = self._undo_keys(old, new) if record else []
             self.settings = new
+            if touched:                                # one step for Undo: the values these settings had
+                self._undo.append(self._undo_entry(touched, old))
+                del self._undo[:-self.UNDO_DEPTH]
+                self._redo.clear()
             if self.idle is not None and a1.get("idle") != "Keep playing":
                 self._stop_live_and_idle()            # "Between runs: outputs off" means now, not after the next run
             if self.qa is not None and a0["settle"] != a1["settle"]:
@@ -2779,6 +2858,7 @@ class Controller:
             self.current[r["meas"]] = r["id"]
         self._results = {m: None for m in ST.MEASUREMENTS}
         self.overlays = {m: [] for m in ST.MEASUREMENTS}
+        self._undo, self._redo = [], []                # another project: its settings have no history here
         self.hookup = None
         self._bump()
 
@@ -3116,7 +3196,7 @@ class Controller:
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": self.recipes(), "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
-                    "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(),
+                    "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]
