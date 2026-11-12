@@ -1162,7 +1162,8 @@
   }
 
   function zoutModel(res, S) {
-    if (S.show === 'Into a loudspeaker') return spkModel(res);
+    if (S.show === 'Into a loudspeaker') return res.side === 'input' ? null : spkModel(res);
+    if (res.side === 'input' && S.show === 'Damping factor') return null;
     const g = res.graph, f = g.f || [];
     const chans = ['L', 'R'].filter((c) => g[c]);
     const view = S.show || 'Impedance';
@@ -1190,9 +1191,10 @@
       chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + fmtV(c, i), color: chColor(c) }); });
       return { x: f[i], parts };
     };
-    M.title = { Impedance: 'Output impedance', 'Damping factor': 'Damping factor', Phase: 'Output impedance, phase', 'R and X': 'Resistance and reactance' }[view];
-    M.hint = (logy ? 'log scale' : view === 'Phase' ? 'positive: inductive' : 'R solid, X dashed') + ' · log frequency' + (view === 'Damping factor' ? ' · against ' + res.nominal + ' Ω' : '');
-    M.chip = res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') + ' · ' + f.length + ' tones each';
+    const inp = res.side === 'input';
+    M.title = { Impedance: inp ? 'Input impedance' : 'Output impedance', 'Damping factor': 'Damping factor', Phase: (inp ? 'Input' : 'Output') + ' impedance, phase', 'R and X': 'Resistance and reactance' }[view];
+    M.hint = (logy ? 'log scale' : view === 'Phase' ? (inp ? 'negative: capacitive' : 'positive: inductive') : 'R solid, X dashed') + ' · log frequency' + (view === 'Damping factor' ? ' · against ' + res.nominal + ' Ω' : '');
+    M.chip = inp ? 'direct, then through ' + res.rsTotal + ' Ω in series · ' + f.length + ' tones each · read at the device’s output' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') + ' · ' + f.length + ' tones each';
     return M;
   }
 
@@ -1732,6 +1734,7 @@
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'trend') return 'THD and THD+N need a tone playing: this run only listened.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
+    if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: the run on show measured the input’s. Impedance, Phase and R and X show it.';
     if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Readings.' : 'This needs a loudspeaker chosen under Readings (Response into a loudspeaker): it is worked out from this run, nothing is played.';
     if (QA.isThd(page) && v === 'Transfer') return 'The transfer curve needs a tone whose frequency the app knows: play one from the generator, or type the fundamental under Analysis.';
     if (page === 'gen' && v === 'Recovery') return 'Recovery needs a burst with a quieter tone between bursts, and a block that holds at least two burst periods (a larger FFT size, or fewer cycles in the period).';

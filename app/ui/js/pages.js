@@ -193,7 +193,7 @@
       meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range)),
       meas('tvf', 'Frequency sweep', nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
       + meas('xtalk', 'Crosstalk sweep', 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
-      meas('zout', 'Output impedance', (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
+      meas('zout', 'Output & input impedance', S.zout.side === 'Input' ? 'Its input · ' + S.zout.rs + ' Ω in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('cmrr', 'Common-mode rejection', 'Two passes · you rewire the input between them')
       + meas('wave', 'Square & triangle', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
       + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))

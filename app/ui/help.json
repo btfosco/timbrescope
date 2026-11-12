@@ -2332,6 +2332,16 @@
     "Linear gives each hertz the same width. Harmonics then stand at even spacing, so a missing or extra one shows at once; sidebands sit symmetrically about their carrier; mains multiples line up like a comb; and the top octave, where a converter’s or a switching supply’s products gather, gets half the graph instead of a sliver. The bottom of the band is squeezed into the left edge: zoom in for it, or go back to Log.",
     "Only the axis changes: the readings are the same either way. Pictures and reports follow the choice."
    ]
+  },
+  "zin": {
+   "title": "A device’s input impedance",
+   "paras": [
+    "What a source driving the device’s input sees: a resistance, with a capacitance across it that takes over at high frequencies. It decides how much a source with output impedance of its own loses into this input, and where the two together roll the treble off.",
+    "It is measured from the device’s output, with nothing probing its input. The same sweep is run twice: once directly, once with a resistor of known value in series with the generator. The input and the resistor form a divider, so the output falls, by a ratio that gives the input’s impedance at each frequency. The device’s own gain and response are the same both times and cancel.",
+    "Choose a resistor near the impedance you expect, so the output falls by about half (6 dB): 10 kΩ to 100 kΩ for line and valve inputs, 1 kΩ for a low-impedance input. One in the signal conductor of each channel for an unbalanced connection; one in each leg, + and −, for a balanced one (the app counts both). The app waits, outputs off, while you put them in. The analyzer’s own 100 Ω a leg is allowed for.",
+    "The result gives the impedance at 20 Hz, 1 kHz and 20 kHz, and the best-fitting resistance with a capacitance across it. Typical: 47 kΩ to 1 MΩ with 50 to 300 pF for a valve stage (cable included: the resistors should be close to the device), 10 to 50 kΩ for solid-state line inputs. A fall of only a few hundredths of a dB means the resistor is far too small for this input, or was never put in; a fall of 26 dB or more means it is far too large.",
+    "Keep the level low: with the resistor in, what reaches the device is smaller still, and the reading is taken where the device is linear."
+   ]
   }
  },
  "guides": {

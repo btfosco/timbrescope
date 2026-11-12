@@ -459,6 +459,15 @@
         return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '');
       });
       const loads = res ? res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ') : '';
+      if (res && res.side === 'input') {
+        const big = (z) => (z === null || z === undefined ? [DASH, ''] : z >= 1e6 ? [(z / 1e6).toPrecision(3), 'MΩ'] : z >= 1000 ? [(z / 1000).toPrecision(3), 'kΩ'] : [z.toPrecision(3), 'Ω']);
+        return [
+          tile('Input impedance at 1 kHz', 'zin', lr((c) => big(C[c].z1k)), 'Through ' + res.rs + ' Ω in series' + (res.rsTotal !== res.rs ? ', each leg' : '')),
+          tile('At 20 Hz / 20 kHz', 'zin', lr((c) => { const a = big(C[c].z20), b = big(C[c].z20k); return a[1] && a[1] === b[1] ? [a[0] + ' / ' + b[0], a[1]] : [a.join(' ') + ' / ' + b.join(' '), '']; }), 'Falling toward 20 kHz: the capacitance across it'),
+          tile('As a resistance and a capacitance', 'zin', lr((c) => big(C[c].rp), (c) => (C[c].cpPf !== null && C[c].cpPf !== undefined ? m(C[c].cpPf, 0) + ' pF across it' : 'no capacitance to read')), 'The best fit: R with C in parallel'),
+          tile('Level change', 'zin', lr((c) => [sg(C[c].change1k, 2), 'dB']), 'With the resistor in, at 1 kHz: about −6 dB is ideal'),
+        ];
+      }
       return [
         tile('Zout at 1 kHz', 'zout_z', lr((c) => ohm(C[c].z1k)), res ? 'From ' + loads : 'Run to measure'),
         tile('At 20 Hz / 20 kHz', 'zout_z', lr((c) => { const a = ohm(C[c].z20), b = ohm(C[c].z20k); return a[1] && a[1] === b[1] ? [(+a[0]).toPrecision(3) + ' / ' + (+b[0]).toPrecision(3), a[1]] : [a.join(' ').trim() + ' / ' + b.join(' ').trim(), '']; })),

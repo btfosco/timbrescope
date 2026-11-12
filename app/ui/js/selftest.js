@@ -632,6 +632,24 @@
       for (const v of ['Damping factor', 'Phase', 'R and X', 'Impedance']) { await click(`[data-set="zout.show"][data-v="${v}"]`); await until(v, () => QA.settings().zout.show === v); }
       if (QA.S.server.hookup.confirmed) throw new Error('the hookup should lapse after a load swap');
       if (!r.results.checks.some((c) => /swapped/.test(c.text))) throw new Error('no warning about an unswapped load');
+      // the same page turned to the device's input: a resistor in series, the fall read at the output
+      await click('[data-set="zout.side"][data-v="Input"]');
+      await type('input[data-set="zout.rs"]', '22k');
+      await until('its input, through 22 k', () => QA.settings().zout.side === 'Input' && QA.settings().zout.rs === 22000 && /Series resistor/.test($('#panels').textContent));
+      const jb = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('[data-act="run"]');
+      await until('the sheet or the stop for the resistor', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== jb && QA.S.server.job.state === 'waiting'), 30000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      await until('it waits for the resistor, outputs off', () => QA.S.server.job && QA.S.server.job.id !== jb && QA.S.server.job.state === 'waiting' && /resistor in series/.test($('#banners').textContent) && !QA.S.server.analyzer.outputOn, 60000);
+      await click('.banner.wait [data-act="job-continue"]');
+      const ji = await until('the job to finish', () => { const x = QA.S.server.job; return x && x.id !== jb && x.state !== 'running' && x.state !== 'waiting' ? x : null; }, 90000);
+      if (ji.state !== 'done') throw new Error('input impedance: ' + ji.state + ' ' + (ji.error || ''));
+      const zi = await resultsFor('zout', ji.runIds[ji.runIds.length - 1]);
+      const zc = zi.results.channels.L;
+      if (zi.results.side !== 'input' || Math.abs(zc.z1k / 47000 - 1) > 0.06 || Math.abs(zc.rp / 47000 - 1) > 0.06) throw new Error('the simulated 47 k input read ' + JSON.stringify(zc));
+      await until('its tiles', () => $('[data-tile="zin"]') && /kΩ/.test($('[data-tile="zin"]').textContent) && /Input impedance/.test(QA.graph.model().title));
+      await click('[data-set="zout.side"][data-v="Output"]');
+      await until('the output again', () => QA.settings().zout.side === 'Output');
       await QA.set('session', 'load', 0);
       await QA.set('session', 'dut', 'none');
       return r.results.summary.slice(0, 60);
