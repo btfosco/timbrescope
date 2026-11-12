@@ -38,7 +38,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "shape", "found"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -427,6 +427,34 @@ def main() -> int:
                    f"nothing was changed, and nothing changes: level within {max(lv) - min(lv):.4f} dB over the four, balance {r['balance']['worst']:+.4f} dB")
             expect(c.hookup()["confirmed"] is False, "the hookup is withdrawn after a run that stopped for the bench")
         c.set(trend={"by": "Time"})
+
+    if "shape" in want:
+        say("\n== Polarity, the two peaks, the transfer curve; overload recovery ==")
+        c.set(analyzer={"rate": 48000})
+        c.set(thd={"drive": "Generator", "level": 0.0, "freq": 1000.0, "range": "Auto", "fft": 65536, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"})
+        r = run("thd", "Level & distortion at 0 dBV: polarity, peaks, transfer", quiet=True)
+        if r:
+            for k in "LR":
+                x = r["channels"][k]
+                say(f"    {k}: polarity {x['polarity']} (phase {x['phase']}°) · peaks +{x['peakPos']:.5f} / {x['peakNeg']:.5f} V, {x['asym']:+.4f} dB")
+                expect(x["polarity"] == "same", f"{k}: the loopback's cables don't invert")
+                expect(abs(x["asym"]) < 0.01, f"{k}: the two peaks are alike within 0.01 dB ({x['asym']:+.4f})")
+            tg = c.results("thd")["results"]["graph"]["transfer"]
+            for k in "LR":
+                vals = [abs(v) for h in ("up", "down") for v in tg[k][h] if v is not None]
+                say(f"    {k}: the transfer curve departs from straight by at most {1e4 * max(vals):.2f} ppm of the peak over {len(vals)} places")
+                expect(max(vals) < 0.005, f"{k}: straight within 50 ppm of the peak")
+        c.set(gen={"signal": "Burst", "freq": 1000.0, "level": -10.0, "on": 20, "period": 200, "down": 20, "duration": 2.0, "fft": 65536, "range": "Auto"})
+        r = run("gen", "A burst with the tone 20 dB lower after it: recovery", quiet=True)
+        if r:
+            rv = r["recovery"]
+            say(f"    {rv['text']}")
+            for k in "LR":
+                x = rv["channels"][k]
+                say(f"    {k}: burst {x['burst']:.2f} dBV, quiet tone {x['rest']:.2f} dBV, stands {x['stands']:.3f} dB (played {rv['downDb']:g}), back within 1 dB after {x['recoveryMs']:g} ms, "
+                    f"within 0.1 dB after {x['settleMs']} ms, mean shift {x['baselineV']} V, over {x['periods']} periods")
+                expect(abs(x["compression"]) < 0.05 and x["recoveryMs"] <= 2.0, f"{k}: a loopback isn't overloaded and has nothing to recover from")
+        c.set(gen={"signal": "Sine"})
 
     if "recipes" in want:
         say("\n== Recipes ==")

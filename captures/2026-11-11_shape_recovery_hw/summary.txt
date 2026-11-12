@@ -1,0 +1,33 @@
+QA403 bench pass · 2026-11-11 18:30 · QA403 1234_ABCD · sections: shape
+Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
+  - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
+  - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
+  - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
+  - An input pair with nothing on it is terminated; nothing but the device is connected to an output.
+  - Nothing connected to the analyzer is above +/-50 V.
+
+== Polarity, the two peaks, the transfer curve; overload recovery ==
+
+Level & distortion at 0 dBV: polarity, peaks, transfer · r0001 · 2.3 s · THD+N -107.6 / -107.4 dB
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    L: polarity same (phase 0.0276°) · peaks +1.41384 / -1.41384 V, +0.0000 dB
+    ok   L: the loopback's cables don't invert
+    ok   L: the two peaks are alike within 0.01 dB (+0.0000)
+    R: polarity same (phase 0.0258°) · peaks +1.41259 / -1.41259 V, +0.0000 dB
+    ok   R: the loopback's cables don't invert
+    ok   R: the two peaks are alike within 0.01 dB (+0.0000)
+    L: the transfer curve departs from straight by at most 1.90 ppm of the peak over 162 places
+    ok   L: straight within 50 ppm of the peak
+    R: the transfer curve departs from straight by at most 2.60 ppm of the peak over 162 places
+    ok   R: straight within 50 ppm of the peak
+
+A burst with the tone 20 dB lower after it: recovery · r0002 · 4.4 s · Played 1000 Hz burst, 20 cycles in 200 at -10.0 dBV for 2.73 s · back -19.6 / -19.6 dBV
+    Not overloaded: the burst stands 20.00 dB over the quiet tone, as played (20 dB), and the quiet tone is there at once. For its recovery, raise the level until the burst is squashed.
+    L: burst -10.00 dBV, quiet tone -30.00 dBV, stands 20.000 dB (played 20), back within 1 dB after 0 ms, within 0.1 dB after 0.0 ms, mean shift 1.3e-05 V, over 6 periods
+    ok   L: a loopback isn't overloaded and has nothing to recover from
+    R: burst -10.01 dBV, quiet tone -30.01 dBV, stands 20.000 dB (played 20), back within 1 dB after 0 ms, within 0.1 dB after 0.0 ms, mean shift -1.5e-05 V, over 6 periods
+    ok   R: a loopback isn't overloaded and has nothing to recover from
+
+Hookup confirmation withdrawn; outputs off: True · input range 0 dBV, output range -12 dBV
+
+0 expectations not met.
