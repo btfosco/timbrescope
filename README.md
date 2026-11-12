@@ -28,8 +28,20 @@ What it measures:
   for a given distortion, at one frequency, across the band, or with bursts after CEA-2006), **readings over time**,
   **switching transients**, a **signal generator** (sines, two tones, bursts, AM, FM, noise, a WAV file) and
   **impedance** through a series-resistor jig.
-- **Ticked runs**: several measurements in order against limits, into several loads if wanted, stopping to ask
-  whatever you tell them to; **Repeat** for adjusting while watching.
+- **Recipes**: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must
+  and are graded: built in for the analyzer itself, valve and solid-state line stages and power amplifiers, and a
+  headphone amplifier; copied, changed, or written from nothing. **Ticked runs** and **Repeat** remain.
+- **Reading what was measured**: a sentence in plain words over every result and what counts as good; the analyzer's
+  own **baseline**, with how far above it a result stands; **hum split from hiss** and what a THD+N is made of; the
+  hum by itself over two mains cycles; polarity, the two peaks, the transfer curve's bend; what lies above the audio
+  band; **overload recovery** after a burst; the **response into a loudspeaker** worked out from the output impedance;
+  runs **side by side** with their differences; **limits on any reading** and limit curves; readings taken **by hand**
+  (a volume control's tracking, valves in turn); the bench's own **parts with their ratings**, which cap what a run
+  may reach.
+- **The window**: three arrangements (settings beside the graph or above it), dark and a light rebuilt for contrast,
+  Check before Run with the hookup drawn, a list that finds a measurement by any of its settings, fields that take
+  1k or 100 mV as written and keep a refused value in view, a Guide that can be searched with a first measurement
+  step by step, a menu bar and keys.
 
 Around the measurements: projects on disk with every run's recording, overlays, notes and names on runs, notes on
 graphs, saved setups per measurement, runs copied between projects, reports (PDF and CSV: every view, results graded
@@ -59,6 +71,13 @@ To do, and not done:
   noise power ratio read before the inputs' coupling had settled, swept crosstalk reading an input still settling
   from the sweep before, a readings-over-time run exporting a 196-byte "recording". `scripts/bench_pass.py` repeats
   the pass and re-checks each of those.
+- Built on 11 Nov 2026 and checked on the loopback where a loopback can show it (`captures/2026-11-11_recipes_baseline_hw`,
+  `_hum_hiss_hw`, `_shape_recovery_hw`, `_out_of_band_hw`; `scripts/bench_pass.py` has a section for each): recipes
+  and the baseline, hum and hiss, runs side by side, limits and a limit curve, readings by hand, polarity, peaks and
+  the transfer curve, the recovery reading on a burst that isn't overloaded, above the audio band at 96 and 192 kHz.
+  On the simulated analyzer only, for want of a device: the parts' ratings capping a run, overload recovery of
+  something actually overloaded, the response into a loudspeaker (it needs an output impedance run), and the
+  device recipes with their loads. The menu bar's keys were checked in the window; its items were not clicked through.
 - Left out on purpose: simulated devices beyond the demo ones, pushed updates to the window, manual axis ranges,
   microphones, phono, and the QA451.
 
