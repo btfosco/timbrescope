@@ -722,7 +722,19 @@
     if (!t.dataset || !t.dataset.set) return;
     const [g, k] = t.dataset.set.split('.');
     // a level typed against the generator reference goes to the settings in dBV
-    const typed = t.dataset.add !== undefined && isFinite(QA.num(t.value)) ? QA.num(t.value) + parseFloat(t.dataset.add) : t.value;
+    // a field with a unit takes what one would write: 1k, 100 mV, 0 dBu (against the generator reference only a plain number)
+    let typed = t.value;
+    if (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.dataset.unit) {
+      const v = t.dataset.add !== undefined ? QA.num(t.value) : QA.parseTyped(t.value, t.dataset.unit);
+      if (isFinite(v)) typed = t.dataset.add !== undefined ? v + parseFloat(t.dataset.add) : v;
+      else if (String(t.value).trim() !== '') {
+        const sch = QA.S.schema && QA.S.schema.groups[g] && QA.S.schema.groups[g][k];
+        QA.S.ui.fieldErr[g + '.' + k] = { text: '“' + t.value + '” isn’t a value in ' + t.dataset.unit + ' (a number, or the way it is written: 1k, 100 mV). Not changed.', typed: t.value };
+        QA.toast((sch && sch.label ? sch.label + ': ' : '') + '“' + t.value + '” isn’t a value in ' + t.dataset.unit + '.', 6000);
+        QA.render();
+        return;
+      }
+    }
     QA.set(g, k, t.type === 'checkbox' ? t.checked : typed);
     if (t.tagName === 'SELECT') t.blur();
   });

@@ -1063,6 +1063,26 @@
       await until('by the clock again, the hookup withdrawn', () => QA.settings().trend.by === 'Time' && !QA.S.server.hookup.confirmed);
       return r.results.summary;
     });
+    await step('typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason', async () => {
+      const P = QA.parseTyped, near = (a, b) => Math.abs(a - b) < 1e-9;
+      const cases = [['1k', 'Hz', 1000], ['1.5 kHz', 'Hz', 1500], ['20', 'Hz', 20], ['100 mV', 'V', 0.1], ['2.83 V', 'V', 2.83], ['0 dBV', 'V', 1], ['1 V', 'dBV', 0], ['100 mV', 'dBV', -20], ['−10', 'dBV', -10],
+        ['500 mW', 'W', 0.5], ['4k7', 'Ω', 4700], ['10k', 'Ω', 10000], ['8 ohm', 'Ω', 8], ['500 ms', 's', 0.5], ['2 min', 's', 120], ['-3 dB', 'dB', -3]];
+      cases.forEach((c) => { if (!near(P(c[0], c[1]), c[2])) throw new Error('“' + c[0] + '” in ' + c[1] + ' read ' + P(c[0], c[1]) + ', not ' + c[2]); });
+      if (Math.abs(P('0 dBu', 'dBV') + 2.218) > 0.001 || isFinite(P('lots', 'Hz')) || isFinite(P('3 V', 'Hz')) || isFinite(P('1 kHz', 'W'))) throw new Error('0 dBu, or something that should not be understood');
+      await nav('thd');
+      const f0 = QA.settings().thd.freq;
+      await type('input[data-set="thd.freq"]', '2k');
+      await until('2k is 2000 Hz', () => QA.settings().thd.freq === 2000);
+      await type('input[data-set="thd.freq"]', '90k');                          // above what the sample rate plays
+      const row = await until('refused, and it stays', () => { const i = $('input[data-set="thd.freq"]'); return i && i.value === '90000' && i.closest('.field').classList.contains('bad') && /Not changed/.test(i.closest('.row').textContent) ? i.closest('.row') : null; });
+      if (QA.settings().thd.freq !== 2000) throw new Error('the setting changed to ' + QA.settings().thd.freq);
+      const why = row.querySelector('.hint').textContent;
+      await type('input[data-set="thd.freq"]', 'fast');
+      await until('nonsense refused in the window', () => /isn’t a value in Hz/.test($('input[data-set="thd.freq"]').closest('.row').textContent) && QA.settings().thd.freq === 2000);
+      await type('input[data-set="thd.freq"]', String(f0));
+      await until('a good value clears it', () => QA.settings().thd.freq === f0 && !$('input[data-set="thd.freq"]').closest('.field').classList.contains('bad'));
+      return cases.length + ' ways of writing a value read; 90k refused: ' + why;
+    });
     await step('Check: the hookup drawn and confirmed without running anything', async () => {
       await nav('thd');
       if (QA.S.server.hookup.confirmed) await QA.post('/api/v1/hookup/revoke', {});

@@ -85,8 +85,10 @@
       const v = S[g][k], st = markFor(g, k);
       // a generator level, with levels in dBrG: shown and typed against the reference, kept in dBV
       const rel = unit === 'dBV' && S.path.genUnit === 'dBrG' && GEN_LEVELS.indexOf(g + '.' + k) >= 0 ? +S.path.genRef : null;
-      const shown = rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
-      return `<div class="row">${label(lbl, topic, st)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false">${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}</div>`;
+      const fe = QA.S.ui.fieldErr[g + '.' + k];                 // refused: what was typed stays, marked, with the reason
+      if (fe) { bad = true; h = fe.text; hc = 'bad'; }
+      const shown = fe ? fe.typed : rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
+      return `<div class="row">${label(lbl, topic, st)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}</div>`;
     },
     seg(g, k, lbl, opts, topic, h, hc, cols) {
       const v = S[g][k], st = markFor(g, k);

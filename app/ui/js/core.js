@@ -65,6 +65,30 @@ window.QA = (() => {
   QA.secs = (t) => (t < 1 ? Math.round(t * 1000) + ' ms' : t < 10 ? t.toFixed(2) + ' s' : t < 120 ? t.toFixed(1) + ' s' : (t / 60).toFixed(1) + ' min');
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
   QA.num = (s) => parseFloat(String(s).replace('−', '-'));
+  // What was typed into a field with a unit, as a number in that unit: 1k, 1 kHz, 100 mV, 0 dBu, 4k7, 500 ms. NaN: not understood.
+  QA.parseTyped = (text, unit) => {
+    const s = String(text).trim().replace(/−/g, '-').replace(/\s+/g, ' ').replace(',', '.');
+    if (s === '') return NaN;
+    const r47 = /^(\d+)([kKMRr])(\d+)$/.exec(s);                       // 4k7, 4R7, 1M2
+    if (r47 && unit === 'Ω') return parseFloat(r47[1] + '.' + r47[3]) * ({ k: 1e3, K: 1e3, M: 1e6 }[r47[2]] || 1);
+    const mt = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*([a-zA-ZµμΩ%°]*)$/.exec(s);
+    if (!mt) return NaN;
+    const v = parseFloat(mt[1]), w = mt[2];
+    if (w === '') return v;
+    const lw = w.toLowerCase();
+    if (unit === 'dBV' || unit === 'V') {
+      const volts = lw === 'dbv' ? Math.pow(10, v / 20) : lw === 'dbu' ? 0.7746 * Math.pow(10, v / 20) : /^(v|vrms)$/.test(lw) ? v : /^(mv|m|mvrms)$/.test(lw) && w.charAt(0) === 'm' ? v / 1e3 : /^(µv|μv|uv|µ|u)$/.test(lw) ? v / 1e6 : lw === 'kv' ? v * 1e3 : NaN;
+      if (!isFinite(volts)) return lw === 'db' && unit === 'dBV' ? v : NaN;
+      return unit === 'V' ? volts : (volts > 0 ? 20 * Math.log10(volts) : NaN);
+    }
+    if (unit === 'Hz') return lw === 'hz' ? v : (w === 'k' || lw === 'khz') ? v * 1e3 : (w === 'M' || w === 'MHz') ? v * 1e6 : NaN;
+    if (unit === 'W') return lw === 'w' ? v : (w === 'm' || w === 'mW') ? v / 1e3 : (lw === 'kw' || w === 'k') ? v * 1e3 : (/^(µw|μw|uw)$/.test(lw)) ? v / 1e6 : NaN;
+    if (unit === 'Ω') return /^(ω|ohm|ohms|r)$/.test(lw) ? v : (w === 'k' || w === 'K' || /^k(ω|ohm|ohms)$/.test(lw)) ? v * 1e3 : (w === 'M' || /^M(Ω|ohm|ohms)$/.test(w)) ? v * 1e6 : (w === 'm' || w === 'mΩ') ? v / 1e3 : NaN;
+    if (unit === 's') return lw === 's' ? v : lw === 'ms' ? v / 1e3 : (lw === 'min' || lw === 'm') ? v * 60 : lw === 'h' ? v * 3600 : NaN;
+    if (unit === 'dB') return lw === 'db' ? v : NaN;
+    if (unit === '%') return w === '%' ? v : NaN;
+    return lw === unit.toLowerCase() ? v : NaN;
+  };
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
@@ -94,7 +118,7 @@ window.QA = (() => {
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, compare: {}, readings: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { arr: ['A', 'B', 'C'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, tilesOff: saved.tilesOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, showL: true, showR: true,
+    ui: { arr: ['A', 'B', 'C'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, tilesOff: saved.tilesOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
   QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
@@ -225,11 +249,20 @@ window.QA = (() => {
     const body = {}; body[group] = {}; body[group][key] = value;
     try {
       const r = await QA.patch('/api/v1/settings', body);
+      delete QA.S.ui.fieldErr[group + '.' + key];
       if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; }
       if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
       QA.render();
       return r;
-    } catch (e) { QA.fail(e); QA.render(); return null; }
+    } catch (e) {
+      // the reason stays under the control until it is changed, and the toast names the control
+      const sch = QA.S.schema && QA.S.schema.groups[group] && QA.S.schema.groups[group][key];
+      const why = String((e && e.message) || e).replace(new RegExp('^' + group + '\\.' + key + ':\\s*'), '');
+      QA.S.ui.fieldErr[group + '.' + key] = { text: why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]$/.test(why) ? '' : '.') + ' Not changed.', typed: String(value) };
+      QA.toast((sch && sch.label ? sch.label + ': ' : '') + why, 7000);
+      QA.render();
+      return null;
+    }
   };
   return QA;
 })();

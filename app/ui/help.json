@@ -2114,6 +2114,14 @@
     "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the three layouts; ⌘⇧D switches between dark and light.",
     "Every one of these is also in the menu bar, under Measure, View and Help, where a command that can’t be used just now is greyed out."
    ]
+  },
+  "typing": {
+   "title": "Typing values",
+   "paras": [
+    "A field takes a plain number in its own unit, and also the way you would write it on paper: 1k or 1 kHz for a frequency; 100 mV, 2.83 V or 0 dBu where volts are wanted; 500 mW; 4k7 or 10k for ohms; 500 ms or 2 min for a time.",
+    "A level in dBV also takes volts and dBu and converts: 1 V is 0 dBV, 100 mV is −20 dBV, 0 dBu is −2.2 dBV, +4 dBu is +1.8 dBV.",
+    "A value the app can’t accept stays in the field, marked red, with the reason under it, until you change it: nothing is quietly put back. The setting itself is unchanged meanwhile."
+   ]
   }
  },
  "guides": {
