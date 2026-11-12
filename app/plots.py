@@ -123,20 +123,21 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     if m == "noise" and view == "hum":
         w = g.get("mains")
         if not w:
-            raise ValueError("this run has no hum graph")
-        peak = max(max(abs(v) for v in w[c]) for c in "LR") or 1e-9
-        scale, unit = (1e3, "mV") if peak >= 1e-3 else (1e6, "µV")
-        for c in "RL":
-            y = np.array(w[c]) * scale
-            ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=1.0, label="IN " + c)
-        ax.axhline(0, color=t["major"], linewidth=0.6)
-        ax.set_xlabel("ms, two cycles of the mains" + (f", found at {w['hz']:.3f} Hz" if w.get("locked") else ""))
-        ax.set_ylabel(unit)
-        title += " · the hum by itself" + ("" if w.get("locked") else " (no hum to lock to: the noise, averaged)")
+            ax.text(0.5, 0.5, "This run was made before the hum graph: run it again", transform=ax.transAxes, ha="center", va="center", color=t["muted"], fontsize=9)
+        else:
+            peak = max(max(abs(v) for v in w[c]) for c in "LR") or 1e-9
+            scale, unit = (1e3, "mV") if peak >= 1e-3 else (1e6, "µV")
+            for c in "RL":
+                y = np.array(w[c]) * scale
+                ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=1.0, label="IN " + c)
+            ax.axhline(0, color=t["major"], linewidth=0.6)
+            ax.set_xlabel("ms, two cycles of the mains" + (f", found at {w['hz']:.3f} Hz" if w.get("locked") else ""))
+            ax.set_ylabel(unit)
+        title += " · the hum by itself" + ("" if (w or {}).get("locked") else " (no hum to lock to: the noise, averaged)")
     elif m == "thd" and view == "transfer":
-        tr = g.get("transfer")
-        if not tr:
-            raise ValueError("the transfer curve needs a tone whose frequency is known")
+        tr = g.get("transfer") or {"x": []}
+        if not tr["x"]:
+            ax.text(0.5, 0.5, "The transfer curve needs a tone whose frequency is known", transform=ax.transAxes, ha="center", va="center", color=t["muted"], fontsize=9)
         vals = [abs(v) for c in "LR" if tr.get(c) for h in ("up", "down") for v in tr[c][h] if v is not None]
         k, unit = (1e4, "ppm of the peak") if (max(vals) if vals else 0) < 0.05 else (1.0, "% of the peak")
         for c in "RL":
@@ -151,15 +152,15 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         title += " · transfer curve: departure from a straight line"
     elif m == "zout" and view == "spk":
         if not results.get("speaker"):
-            raise ValueError("no loudspeaker was chosen for this run")
+            ax.text(0.5, 0.5, "This needs a loudspeaker chosen under Readings: it is worked out from the run", transform=ax.transAxes, ha="center", va="center", color=t["muted"], fontsize=9)
         f = g["f"]
         for c in "RL":
-            if g.get(c) and g[c].get("spk"):
+            if results.get("speaker") and g.get(c) and g[c].get("spk"):
                 ax.plot(f, g[c]["spk"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
         ax.axhline(0, color=t["major"], linewidth=0.6)
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
         ax.set_ylabel("dB against 1 kHz")
-        title = "Output impedance · the response into " + results["speaker"]["name"] + " (worked out, nothing connected)"
+        title = "Output impedance · the response into " + ((results.get("speaker") or {}).get("name") or "a loudspeaker") + " (worked out, nothing connected)"
     elif m == "noise" and view == "spectrogram":
         sg = g.get("spectrogram")
         if not sg:
@@ -742,7 +743,9 @@ def _draw_recovery(ax, t, results: dict) -> str:
     """Overload recovery: the tone's level, a cycle at a time, against where the quiet tone settles, across one burst period."""
     rv = results.get("recovery")
     if not rv:
-        raise ValueError("recovery needs a burst with a quieter tone between bursts")
+        ax.text(0.5, 0.5, "Recovery needs a burst with a quieter tone between bursts", transform=ax.transAxes, ha="center", va="center",
+                color=t["muted"], fontsize=9)
+        return "Signal generator · recovery after the burst"
     g = rv["graph"]
     for c in "RL":
         if g.get(c):

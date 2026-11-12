@@ -86,7 +86,7 @@ def test_every_view_added_since_has_a_picture_to_export():
     raw = Z.acquire(E.Ctx(qa, s, pause=lambda text, info: setattr(stage, "load_ohm", 4.0)))
     r = E.ANALYSE["zout"](raw, s)
     assert png("zout", r, s, "spk")[:4] == b"\x89PNG"
-    with pytest.raises(ValueError):                                    # no loudspeaker chosen: it says so, and a report prints that
-        plots.render_png("zout", dict(r, speaker=None), s, view="spk")
+    assert plots.render_png("zout", dict(r, speaker=None), s, view="spk")[:4] == b"\x89PNG"      # no loudspeaker chosen: the picture says so
+    assert png("gen", dict(r, recovery=None, graph={}), s, "recovery")[:4] == b"\x89PNG"
     for m, label in (("thd", "Transfer"), ("gen", "Recovery"), ("noise", "Hum"), ("trend", "Balance"), ("zout", "Into a loudspeaker")):
         assert label in ST.SCHEMA[m]["view" if m in ("thd", "gen", "noise") else "show"].choices and plots.VIEW_MAP[m][label] in plots.VIEWS[m]
