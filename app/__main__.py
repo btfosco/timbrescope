@@ -43,6 +43,7 @@ def _args(argv):
     ap.add_argument("--no-connect", action="store_true", help="don't connect to the analyzer at start")
     ap.add_argument("--smoke", action="store_true", help="hidden self-test in demo mode, then exit")
     ap.add_argument("--smoke-hw", action="store_true", help="hidden self-test on the QA403 with the outputs off, then exit")
+    ap.add_argument("--merged-title-bar", action="store_true", help="experiment, unfinished: the window's three buttons in the app's own bar")
     ap.add_argument("--smoke-timeout", type=float, default=900.0, help="seconds the self-test may take (default 900: it takes about ten minutes)")
     return ap.parse_args(argv)
 
@@ -116,7 +117,7 @@ def _keep_running_hidden(window) -> None:
     window.events.loaded += loaded
 
 
-def _window(srv: AppServer, smoke, timeout: float) -> int:
+def _window(srv: AppServer, smoke, timeout: float, args_merged_title: bool = False) -> int:
     import webview
 
     _dress_as_app()
@@ -185,6 +186,9 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
             menu = MN.build(window)
             MN.install(lambda text: print(text, flush=True))
             MN.follow(window, lambda text: print(text, flush=True))      # greyed out when a command would do nothing, ticked when in force
+            if args_merged_title:                    # an experiment, unfinished: the three window buttons in the app's own bar (app/titlebar.py)
+                from . import titlebar as TB
+                TB.install(window, lambda text: print(text, flush=True))
         except Exception as e:
             print("Menu bar: not built:", e, flush=True)
             menu = None
@@ -245,7 +249,7 @@ def main(argv=None) -> int:
             print("Not connected:", e.message, flush=True)
     code = 0
     try:
-        code = _headless(srv) if args.headless else _window(srv, smoke, args.smoke_timeout)
+        code = _headless(srv) if args.headless else _window(srv, smoke, args.smoke_timeout, args.merged_title_bar)
     finally:
         ctl.shutdown()
         srv.stop()

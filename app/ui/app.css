@@ -68,6 +68,9 @@ button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
 /* body */
 .body { display: flex; flex: 1 1 auto; min-height: 0; align-items: stretch; overflow: hidden; }
 .bar, .foot { flex: 0 0 auto; }
+/* the title bar merged with the bar (app/titlebar.py): room at the left for the window's three buttons, except in full screen */
+:root.tb:not(.tb-full) .bar { padding-left: var(--tb-room, 84px); }
+:root.tb .bar { -webkit-user-select: none; user-select: none; cursor: default; }
 .nav { position: relative; flex: 0 0 248px; box-sizing: border-box; background: var(--chrome); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
 .nav > * { flex: 0 0 auto; min-width: 0; }
 .nav { overflow-x: hidden; }

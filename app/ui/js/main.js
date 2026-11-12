@@ -698,6 +698,16 @@
   QA.on('toggle-ch', (t) => { const k = t.dataset.ch === 'L' ? 'showL' : 'showR'; QA.S.ui[k] = !QA.S.ui[k]; QA.render(); });
   QA.on('explain', () => { QA.S.ui.explain = !QA.S.ui.explain; QA.render(); });
   QA.on('guide', () => { QA.S.ui.guide = !QA.S.ui.guide; if (!QA.S.ui.guide) { QA.S.ui.topic = null; QA.S.ui.explain = false; } QA.saveUi(); QA.render(); });
+  // The title bar merged with the bar (app/titlebar.py puts the class tb on the root): the bar's empty stretches do what a
+  // title bar does. A press moves the window, a double click zooms it; the app does both, asked from here.
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || !document.documentElement.classList.contains('tb')) return;
+    const bar = document.getElementById('bar'), api = window.pywebview && window.pywebview.api;
+    if (!bar || !api || !api.tb_drag || !bar.contains(e.target)) return;
+    if (e.target.closest('button, a, input, select, textarea, summary, details, label, [data-act], [role="button"], [tabindex]')) return;
+    e.preventDefault();
+    if (e.detail === 2) api.tb_zoom(); else if (e.detail === 1) api.tb_drag();
+  });
   // Commands: what the keys and the menu bar both call. Each returns true when it did something.
   QA.keyCommand = (e) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
