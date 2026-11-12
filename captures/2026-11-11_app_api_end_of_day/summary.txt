@@ -1,0 +1,256 @@
+QA403 app API check · 2026-11-11 21:35 · QA403 1234_ABCD · 48 kHz
+Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
+  - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
+  - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
+  - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
+  - An input pair with nothing on it is terminated; nothing but the device is connected to an output.
+  - Nothing connected to the analyzer is above +/-50 V.
+
+Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 1 · r0001 · 9.2 s · THD+N -107.4 / -107.2 dB
+    Level                                    -0.002 dBV       -0.010 dBV
+    Fundamental                              -0.002 dBV       -0.010 dBV
+    Gain                                     -0.0020 dB       -0.0097 dB
+    THD                                       -117.0 dB        -114.3 dB
+    THD+N                                     -107.4 dB        -107.2 dB
+    SNR                                        107.9 dB         108.2 dB
+    Polarity                               not inverted     not inverted
+    Positive peak                             1.41390 V        1.41265 V
+    Negative peak                            -1.41390 V       -1.41265 V
+    Peaks, positive over negative              0.000 dB         0.000 dB
+    THD+N is made of: distortion       11 % (-117.0 dB) 20 % (-114.3 dB)
+    THD+N is made of: hum               0 % (-143.2 dB)  0 % (-145.0 dB)
+    THD+N is made of: noise            89 % (-107.9 dB) 80 % (-108.2 dB)
+    SINAD                                      107.4 dB         107.2 dB
+    ENOB                                     17.55 bits       17.52 bits
+    Phase                                       0.028 °          0.026 °
+    THD, even harmonics                       -138.8 dB        -128.4 dB
+    THD, odd harmonics                        -116.9 dB        -114.2 dB
+    THD, H2 to H5                             -117.1 dB        -114.6 dB
+    THD+N as a level                        -107.42 dBV      -107.24 dBV
+    THD as a level                          -117.02 dBV      -114.32 dBV
+    Noise alone                             -107.92 dBV      -108.18 dBV
+    Noise density at 1 kHz, tone on        63.04 nV/√Hz     63.69 nV/√Hz
+    Wideband RMS                             -0.002 dBV       -0.010 dBV
+    Peak                                      1.41427 V        1.41616 V
+    Crest factor                                3.01 dB          3.03 dB
+    Channel match, R−L                       -0.0077 dB         -0.002 °
+    Crosstalk L→R / R→L                       -133.7 dB        -123.4 dB
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    PASS: THD+N limit -100.0
+
+Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 2 · r0002 · 8.9 s · THD+N -107.4 / -107.3 dB
+    Level                                    -0.002 dBV       -0.010 dBV
+    Fundamental                              -0.002 dBV       -0.010 dBV
+    Gain                                     -0.0019 dB       -0.0096 dB
+    THD                                       -117.0 dB        -114.4 dB
+    THD+N                                     -107.4 dB        -107.3 dB
+    SNR                                        107.9 dB         108.2 dB
+    Polarity                               not inverted     not inverted
+    Positive peak                             1.41390 V        1.41265 V
+    Negative peak                            -1.41390 V       -1.41265 V
+    Peaks, positive over negative              0.000 dB         0.000 dB
+    THD+N is made of: distortion       11 % (-117.0 dB) 19 % (-114.4 dB)
+    THD+N is made of: hum                           0 %  0 % (-145.1 dB)
+    THD+N is made of: noise            89 % (-107.9 dB) 81 % (-108.2 dB)
+    SINAD                                      107.4 dB         107.3 dB
+    ENOB                                     17.55 bits       17.52 bits
+    Phase                                       0.028 °          0.026 °
+    THD, even harmonics                       -140.9 dB        -128.1 dB
+    THD, odd harmonics                        -116.9 dB        -114.3 dB
+    THD, H2 to H5                             -117.1 dB        -114.7 dB
+    THD+N as a level                        -107.42 dBV      -107.26 dBV
+    THD as a level                          -117.01 dBV      -114.38 dBV
+    Noise alone                             -107.92 dBV      -108.20 dBV
+    Noise density at 1 kHz, tone on        67.93 nV/√Hz     70.58 nV/√Hz
+    Wideband RMS                             -0.002 dBV       -0.010 dBV
+    Peak                                      1.41393 V        1.41268 V
+    Crest factor                                3.01 dB          3.01 dB
+    Channel match, R−L                       -0.0077 dB         -0.002 °
+    Crosstalk L→R / R→L                       -133.8 dB        -123.3 dB
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    PASS: THD+N limit -100.0
+
+Level & distortion, 1 kHz 0 dBV, +6 dBV range, 128k, run 3 · r0003 · 8.9 s · THD+N -107.3 / -107.2 dB
+    Level                                    -0.002 dBV       -0.010 dBV
+    Fundamental                              -0.002 dBV       -0.010 dBV
+    Gain                                     -0.0019 dB       -0.0096 dB
+    THD                                       -116.8 dB        -114.3 dB
+    THD+N                                     -107.3 dB        -107.2 dB
+    SNR                                        107.9 dB         108.2 dB
+    Polarity                               not inverted     not inverted
+    Positive peak                             1.41390 V        1.41266 V
+    Negative peak                            -1.41390 V       -1.41266 V
+    Peaks, positive over negative              0.000 dB         0.000 dB
+    THD+N is made of: distortion       11 % (-116.8 dB) 20 % (-114.3 dB)
+    THD+N is made of: hum               1 % (-129.2 dB)  0 % (-136.1 dB)
+    THD+N is made of: noise            88 % (-107.9 dB) 80 % (-108.2 dB)
+    SINAD                                      107.3 dB         107.2 dB
+    ENOB                                     17.54 bits       17.52 bits
+    Phase                                       0.028 °          0.026 °
+    THD, even harmonics                       -139.7 dB        -127.8 dB
+    THD, odd harmonics                        -116.6 dB        -114.2 dB
+    THD, H2 to H5                             -116.9 dB        -114.6 dB
+    THD+N as a level                        -107.34 dBV      -107.25 dBV
+    THD as a level                          -116.81 dBV      -114.28 dBV
+    Noise alone                             -107.86 dBV      -108.21 dBV
+    Noise density at 1 kHz, tone on        67.73 nV/√Hz     66.39 nV/√Hz
+    Wideband RMS                             -0.002 dBV       -0.010 dBV
+    Peak                                      1.41393 V        1.41268 V
+    Crest factor                                3.01 dB          3.01 dB
+    Channel match, R−L                       -0.0077 dB         -0.002 °
+    Crosstalk L→R / R→L                       -133.6 dB        -123.2 dB
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    PASS: THD+N limit -100.0
+
+  The run on show, analysed again with each window (no new acquisition):
+    Hann             level L -0.0019 dBV · THD+N -107.3 / -107.2 dB · THD -116.8 dB
+    Blackman-Harris  level L -0.0019 dBV · THD+N -107.4 / -107.2 dB · THD -116.8 dB
+    Flat top         level L -0.0019 dBV · THD+N -107.4 / -107.3 dB · THD -116.8 dB
+    Rectangle        level L -0.0019 dBV · THD+N -107.4 / -107.2 dB · THD -116.9 dB
+
+Level & distortion at -20 dBV, automatic range · r0004 · 9.9 s · THD+N -92.0 / -92.1 dB
+    Level                                   -20.001 dBV      -20.009 dBV
+    Fundamental                             -20.001 dBV      -20.009 dBV
+    Gain                                     -0.0006 dB       -0.0093 dB
+    THD                                       -124.3 dB        -115.9 dB
+    THD+N                                      -92.0 dB         -92.1 dB
+    SNR                                         92.0 dB          92.1 dB
+    Polarity                               not inverted     not inverted
+    Positive peak                             0.14141 V        0.14127 V
+    Negative peak                            -0.14141 V       -0.14127 V
+    Peaks, positive over negative              0.000 dB         0.000 dB
+    THD+N is made of: distortion        0 % (-124.3 dB)  0 % (-115.9 dB)
+    THD+N is made of: hum               0 % (-120.0 dB)  0 % (-117.3 dB)
+    THD+N is made of: noise            100 % (-92.0 dB)  99 % (-92.1 dB)
+    SINAD                                       92.0 dB          92.1 dB
+    ENOB                                     14.99 bits       15.01 bits
+    Phase                                       0.025 °          0.023 °
+    THD, even harmonics                       -125.9 dB        -120.0 dB
+    THD, odd harmonics                        -119.8 dB        -116.3 dB
+    THD, H2 to H5                             -124.3 dB        -117.0 dB
+    THD+N as a level                        -112.00 dBV      -112.11 dBV
+    THD as a level                          -144.32 dBV      -135.95 dBV
+    Noise alone                             -112.00 dBV      -112.13 dBV
+    Noise density at 1 kHz, tone on        20.81 nV/√Hz     20.05 nV/√Hz
+    Wideband RMS                            -20.001 dBV      -20.009 dBV
+    Peak                                      0.14170 V        0.14326 V
+    Crest factor                                3.03 dB          3.13 dB
+    Channel match, R−L                       -0.0088 dB         -0.002 °
+    Crosstalk L→R / R→L                       -126.3 dB        -116.1 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    FAIL: THD+N limit -100.0
+    input range picked: 0 dBV
+
+Noise & hum, 0 dBV range, floors on +6 and +42 · r0005 · 3.3 s · Noise -112.0 / -112.2 dBV
+    Noise (band, weighting)                 -111.96 dBV      -112.16 dBV
+    Unweighted                              -111.96 dBV      -112.16 dBV
+    A-weighted                              -114.14 dBV      -114.21 dBV
+    C-weighted                              -115.51 dBV      -115.58 dBV
+    DC                                        -1.301 mV         8.677 mV
+    SNR                                        112.0 dB         112.2 dB
+    Noise, 20 Hz – 20 kHz, unweighted       -111.96 dBV      -112.16 dBV
+    Noise, 400 Hz – 20 kHz (hum left out)      -112.06 dBV      -112.25 dBV
+    Noise, 10 Hz – 21 kHz                   -111.73 dBV      -111.92 dBV
+    Hum (the mains and its multiples)       -137.80 dBV      -141.02 dBV
+    Hiss (the rest)                         -111.97 dBV      -112.16 dBV
+    Hum's share of the noise                        0 %              0 %
+    Hum, peak to peak                         0.0019 mV        0.0018 mV
+    Hum is mostly                                a buzz           a buzz
+    Mains frequency, as found                 60.136 Hz                 
+    Floor on +6 dBV                         -109.97 dBV      -110.55 dBV
+    Floor on +42 dBV                         -76.61 dBV       -76.88 dBV
+    PASS: Noise limit -110.0
+
+Frequency response, log sweep 10 Hz - 23 kHz at 0 dBV · r0006 · 3.5 s · Flat within ±0.015 dB, 20 Hz – 20 kHz
+    Gain at 1 kHz                            -0.0021 dB       -0.0098 dB
+    Flatness against 1 kHz, low              -0.0047 dB       -0.0043 dB
+    Flatness, high                            0.0145 dB        0.0143 dB
+    At 20 Hz: against 1 kHz                   -0.003 dB        -0.004 dB
+      phase                                      0.86 °           0.85 °
+    At 100 Hz: against 1 kHz                   0.001 dB         0.001 dB
+      phase                                      0.18 °           0.18 °
+    At 1 kHz: against 1 kHz                    0.000 dB         0.000 dB
+      phase                                      0.03 °           0.03 °
+    At 10 kHz: against 1 kHz                   0.002 dB         0.002 dB
+      phase                                     -0.06 °          -0.07 °
+    At 20 kHz: against 1 kHz                   0.014 dB         0.014 dB
+      phase                                     -1.12 °          -1.16 °
+    Phase at 20 Hz                              0.858 °          0.855 °
+    Phase at 20 kHz                            -1.121 °         -1.155 °
+    Group delay at 20 Hz                       127.7 µs         132.2 µs
+    Phase delay at 20 kHz                       0.16 µs          0.16 µs
+    Delay                                     0.9647 ms        0.9647 ms
+    −3 dB, low                           beyond 10.6 Hz   beyond 10.6 Hz
+    −3 dB, high                         beyond 21819 Hz  beyond 21819 Hz
+    ±1 dB, low                           beyond 10.6 Hz   beyond 10.6 Hz
+    ±1 dB, high                         beyond 21819 Hz  beyond 21819 Hz
+    THD at 1 kHz, from the sweep              -116.3 dB        -114.2 dB
+      H2                                      -121.8 dB        -122.9 dB
+      H3                                      -116.3 dB        -114.9 dB
+    Worst THD from the sweep           -111.3 dB at 8659 Hz -110.6 dB at 8659 Hz
+    Step response, rise 10-90 %                50.90 µs         50.88 µs
+      a flat device's, here                    51.10 µs         51.10 µs
+    Step response, overshoot                     0.53 %           0.55 %
+    Ringing                                           —                —
+    [ok] Reads like a straight loopback: gain -0.006 dB, delay 46.30 frames.
+    PASS: Deviation from 1 kHz limit 0.1
+
+Frequency response, stepped · r0007 · 26.5 s · Flat within ±0.014 dB, 20 Hz – 20 kHz
+    Gain at 1 kHz                            -0.0022 dB       -0.0099 dB
+    Flatness against 1 kHz, low              -0.0040 dB       -0.0039 dB
+    Flatness, high                            0.0136 dB        0.0133 dB
+    At 20 Hz: against 1 kHz                   -0.004 dB        -0.004 dB
+      phase                                      0.84 °           0.84 °
+    At 100 Hz: against 1 kHz                   0.001 dB         0.001 dB
+      phase                                      0.18 °           0.18 °
+    At 1 kHz: against 1 kHz                    0.000 dB         0.000 dB
+      phase                                      0.03 °           0.03 °
+    At 10 kHz: against 1 kHz                   0.002 dB         0.002 dB
+      phase                                     -0.06 °          -0.07 °
+    At 20 kHz: against 1 kHz                   0.014 dB         0.013 dB
+      phase                                     -1.12 °          -1.16 °
+    Phase at 20 Hz                              0.844 °          0.844 °
+    Phase at 20 kHz                            -1.120 °         -1.155 °
+    Group delay at 20 Hz                        91.8 µs          91.8 µs
+    Phase delay at 20 kHz                       0.16 µs          0.16 µs
+    Delay                                     0.9647 ms        0.9647 ms
+    −3 dB, low                           beyond 20.5 Hz   beyond 20.5 Hz
+    −3 dB, high                         beyond 20000 Hz  beyond 20000 Hz
+    ±1 dB, low                           beyond 20.5 Hz   beyond 20.5 Hz
+    ±1 dB, high                         beyond 20000 Hz  beyond 20000 Hz
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    PASS: Deviation from 1 kHz limit 0.1
+
+Stepped frequency sweep at 0 dBV, settling 0.05 dB · r0008 · 53.7 s · 31 steps · worst THD+N -105.9 dB
+    Worst THD+N                               -106.2 dB        -105.9 dB
+      at                                        20.5 Hz          20.5 Hz
+    Best THD+N                                -108.2 dB        -108.5 dB
+    Worst THD, normalised                     -111.2 dB        -110.4 dB
+      at                                        24.9 Hz          24.9 Hz
+    Gain, lowest                             -0.0064 dB       -0.0140 dB
+    Gain, highest                             0.0111 dB        0.0031 dB
+    Phase, first step                           0.844 °          0.844 °
+    Phase, last step                           -1.120 °         -1.155 °
+    PASS: Worst THD+N limit -100.0
+
+Stepped level sweep, 1 kHz · r0009 · 20.8 s · 21 levels · worst THD+N from −20 dBV -91.9 dB
+    Worst THD+N, −20 to 0 dBV                  -91.9 dB         -92.1 dB
+    Gain, largest change from the first step       -0.0016 dB       -0.0003 dB
+    THD+N at 0 dBV                            -107.4 dB        -107.2 dB
+    THD+N at -10 dBV                          -101.7 dB        -101.7 dB
+    THD+N at -20 dBV                           -91.9 dB         -92.1 dB
+    THD+N at -40 dBV                           -72.0 dB         -72.1 dB
+    PASS: Worst THD+N, −20 to 0 dBV limit -85.0
+
+Live, 1 kHz, 16k blocks averaged 4: 18 results in 5.4 s · blocks 18, dropped 0, underruns 0
+    L phase against the generator over the first 8: +0.0276 to +0.0276 deg
+    before the change: L -0.0025 dBV, THD+N -107.4 dB
+    after -6 dBV: L -6.0026 dBV, R -6.0103 dBV, THD+N -102.9 dB
+    kept as r0010; outputs after stop: None, armed False
+
+Sequence thd, noise, fr: done in 16.1 s: thd THD+N -107.4 / -107.2 dB PASS; noise Noise -112.0 / -112.2 dBV PASS; fr Flat within ±0.015 dB, 20 Hz – 20 kHz PASS
+    report: 6 files in /private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/API check 11 Nov 21.35.qa403/reports/2026-11-11_213834
+
+Stepped against the log sweep, left: gain at 1 kHz -0.0022 vs -0.0021 dB; phase at 20 Hz +0.844 vs +0.858 deg; at 20 kHz -1.120 vs -1.121 deg (the stepped tones sit on FFT bins: the first is 20.5 Hz)
+
+Hookup confirmation withdrawn; outputs off: True
