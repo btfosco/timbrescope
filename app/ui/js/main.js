@@ -235,6 +235,7 @@
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
+  QA.on('wkind', (t) => { QA.S.ui.wKind = t.dataset.v; QA.render(); });
   QA.on('ticks-toggle', () => { QA.S.ui.ticks = !QA.S.ui.ticks; QA.saveUi(); QA.render(); });
   QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.recipeEdit = null; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
   document.addEventListener('input', (e) => { if (e.target && e.target.id === 'navFind') { QA.S.ui.navFind = e.target.value; QA.render(); } });
@@ -619,10 +620,20 @@
     const name = (QA.S.ui.wName || '').trim();
     if (!name) { QA.toast('Give the project a name first.'); if ($('wName')) $('wName').focus(); return; }
     const body = { name };
+    const kind = QA.S.ui.wKind || '';
+    if (kind) body.fields = { kind, dut: kind === 'analyzer' ? 'none' : 'device' };
     if (QA.S.ui.wFolder) body.folder = QA.S.ui.wFolder;
     if (QA.S.ui.wTemplate) body.template = QA.S.ui.wTemplate;
     const r = await call(() => QA.post('/api/v1/projects', body));
-    if (r) { QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.toast('Made ' + r.project.name + '.'); }
+    if (r) {
+      QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.S.ui.wKind = '';
+      if (kind) {                                                   // its recipe, opened and marked: the next thing to do
+        QA.S.ui.recipeFocus = kind;
+        const k = QA.KINDS.find((x) => x[0] === kind);
+        QA.toast('Made ' + r.project.name + '. The recipe for ' + k[1].charAt(0).toLowerCase() + k[1].slice(1) + ' is marked below' + (kind === 'analyzer' ? '.' : ': name the device and its load on the Project page first.'), 9000);
+        setView({ page: 'recipes' });
+      } else QA.toast('Made ' + r.project.name + '.');
+    }
   });
   QA.on('project-open', async (t) => { const r = await call(() => QA.post('/api/v1/projects/open', { path: t.dataset.path })); if (r) QA.toast('Opened ' + r.project.name + '.'); });
   QA.on('project-open-other', async () => {

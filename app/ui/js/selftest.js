@@ -93,6 +93,15 @@
 
   // The app starts on the welcome screen: make a project there, as a person would.
   async function makeProject(name) {
+    await step('what are you testing: the kinds on the welcome screen', async () => {
+      await until('the welcome screen', () => $('#welcome:not(.hidden) .wkinds'));
+      if ($$('.wkind').length !== 7 || !$('.wkind.on') || $('.wkind.on').dataset.v !== '') throw new Error('the kinds: ' + $$('.wkind').length + ', chosen ' + ($('.wkind.on') && $('.wkind.on').dataset.v));
+      await click('.wkind[data-v="amp-valve"]');
+      await until('a valve power amplifier chosen', () => QA.S.ui.wKind === 'amp-valve' && $('.wkind.on').dataset.v === 'amp-valve' && /Its recipe opens/.test($('#welcome').textContent));
+      await click('.wkind[data-v=""]');
+      await until('something else again', () => !QA.S.ui.wKind);
+      return '7 kinds offered; choosing one promises its recipe';
+    });
     await step('a new project from the welcome screen', async () => {
       await until('the welcome screen', () => $('#welcome .welcome') && !QA.S.server.project);
       await type('#wName', name);

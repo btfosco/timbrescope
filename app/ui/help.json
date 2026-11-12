@@ -2132,6 +2132,16 @@
     "Under Recipes are the ones that fit what the Project page says is connected, and your own: click one to open it on the Recipes page, ready to run.",
     "Running several measurements in a row is what recipes are for. The older way is still here: Tick several shows a tick box beside each measurement, and Run then runs the ticked ones in order."
    ]
+  },
+  "session_kind": {
+   "title": "What are you testing?",
+   "paras": [
+    "The kind of thing on the bench. It decides which recipe the app puts forward: a set of measurements that takes that kind of device through what is usually measured of it, in an order that builds up slowly, graded against what a healthy one meets.",
+    "The analyzer itself: cables only, each output to its input. The place to start: it shows the analyzer and the cables are sound, and keeps the analyzer’s own readings as a baseline that later results are set against.",
+    "A line stage or a power amplifier, valve or solid-state; a headphone amplifier: each has its recipe, with limits that fit (a valve stage isn’t held to a solid-state stage’s distortion). The limits come with the recipe’s steps and can be changed in a copy of it.",
+    "Something else: no recipe is put forward. Every measurement is there to run by itself, and a recipe of your own can be made from any of them.",
+    "It can be changed on the Project page at any time; nothing measured depends on it."
+   ]
   }
  },
  "guides": {

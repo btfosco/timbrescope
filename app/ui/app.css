@@ -103,6 +103,12 @@ main > * { flex: 0 0 auto; }
 .nav-sub:hover { color: var(--text); background: var(--accent-weak); }
 .nav-sub.current { color: var(--accent); }
 .recipe-card.focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.wkinds-row { align-items: flex-start; }
+.wkinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; flex: 1; }
+.wkind { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; }
+.wkind b { font-size: 12.5px; font-weight: 600; } .wkind small { font-size: 11px; color: var(--text-3); line-height: 1.35; }
+.wkind:hover { border-color: var(--line-strong); }
+.wkind.on { border-color: var(--accent); background: var(--accent-weak); box-shadow: 0 0 0 1px var(--accent); }
 .layout-pick { height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: 12px; padding: 0 6px; }
 .titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
