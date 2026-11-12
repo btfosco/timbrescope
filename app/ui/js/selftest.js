@@ -152,6 +152,9 @@
       if (vals.filter((v) => v !== '—').length < 6) throw new Error('tiles: ' + vals.join(' | '));
       const M = QA.graph.model();
       if (!M || M.kind !== 'spectrum') throw new Error('no spectrum');
+      // what the THD+N is made of: three shares that add up, the largest named on its tile
+      const made = r.results.channels.L.made, mt = $('[data-tile="thdn_made"]');
+      if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt || !/% (noise|distortion|hum)/.test(mt.textContent)) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
       return r.results.summary;
     });
     await step('a harmonic marker and its card', async () => {
@@ -268,6 +271,14 @@
       await settled('noise.avg');
       const r = await runOnce('noise');
       await until('its spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
+      // hum and hiss on a tile, and the hum by itself over two cycles of the mains
+      const ht = $('[data-tile="hum_hiss"]');
+      if (!ht || !/hiss/.test(ht.textContent) || r.results.channels.L.hiss === undefined) throw new Error('hum and hiss: ' + (ht && ht.textContent));
+      await click('[data-set="noise.view"][data-v="Hum"]');
+      const hm = await until('the hum graph', () => QA.graph.model() && QA.graph.model().kind === 'hum' && QA.graph.model());
+      if (!/two cycles of the mains/.test(hm.hint) || hm.series.length < 1) throw new Error('the hum graph: ' + hm.hint);
+      await click('[data-set="noise.view"][data-v="Spectrum"]');
+      await until('the spectrum again', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
       await choose('select[data-set="noise.avg"]', 1);
       return r.results.summary + ' · ' + r.results.averages + ' averages';
     });

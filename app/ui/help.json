@@ -1945,6 +1945,31 @@
     "For THD+N the analyzer’s own is worked out, so it says about: its noise on the range in use, under the tone’s level, together with its distortion at 0 dBV. A lower input range, where the signal allows one, usually leaves more room.",
     "It covers the band from 20 Hz to 20 kHz, unweighted (and A-weighted for noise). With another band or weighting the tile isn’t shown."
    ]
+  },
+  "hum_hiss": {
+   "title": "Hum and hiss",
+   "paras": [
+    "The noise in the band, split in two. Hum is everything that repeats with the mains: the mains frequency and each of its multiples up to 3 kHz, wherever one stands at least 10 dB clear of the noise around it, added together (each line less the noise under it). Hiss is the rest: the random part.",
+    "The split matters because the two have different cures. Hiss is set by the first stage: its valve or transistor, its resistors, its gain. Hum comes in from outside the signal path: the supply, the heaters, a field, a ground loop. A noise figure that is nearly all hum will not improve with a quieter valve.",
+    "What the hum is made of usually points at its way in. Mostly the mains frequency itself (50 or 60 Hz): a magnetic field from a transformer or a mains lead, a ground loop between two earthed boxes, or AC heaters. Mostly twice the mains (100 or 120 Hz): ripple from a full-wave rectified supply, too little smoothing or decoupling, or a ground return shared with the reservoir capacitor’s charging current. Much of it in high multiples, a buzz: the rectifier’s charging pulses reaching the signal. These are the usual causes, not the only ones.",
+    "The Hum graph shows the hum by itself, and the tile gives it peak to peak. Both weightings apply as the band’s does: A-weighting takes about 30 dB off 60 Hz and 17 dB off 120 Hz, which is why an A-weighted figure can hide a hum that is plain to hear in a quiet room."
+   ]
+  },
+  "hum_view": {
+   "title": "The Hum graph",
+   "paras": [
+    "The hum by itself, over two cycles of the mains. Every sample of the run is laid at its place in the mains cycle and those that share a place are averaged: what repeats with the mains stays, and the noise, which doesn’t, averages away. It is what a scope shows with Line trigger and averaging on.",
+    "The mains is never exactly 50 or 60 Hz, so its frequency is found first, from the strongest hum line, to four figures. Time zero is where the mains-frequency part of the larger channel rises through zero.",
+    "A smooth sine at the mains frequency is a field or a ground loop. A wave at twice the mains, often a sawtooth, is supply ripple. Narrow spikes twice per cycle are the rectifier’s charging pulses. With no hum line clear of the noise there is nothing to lock to, and the graph says so."
+   ]
+  },
+  "thdn_made": {
+   "title": "What THD+N is made of",
+   "paras": [
+    "THD+N is everything in the band that isn’t the tone. This tile splits its power three ways: distortion (the tone’s harmonics), hum (the multiples of the mains that stand clear of the noise, other than where one falls on the tone or a harmonic) and noise (the rest). The three shares add up to the whole.",
+    "It says what to work on. A THD+N of −60 dB that is nine-tenths hum is a wiring or supply matter, and the amplifier’s distortion is far better than the figure suggests. At low levels THD+N is nearly always noise; near full output, distortion. The level where distortion overtakes noise is where THD+N is lowest.",
+    "The shares are in the reading’s own band and weighting. Each part is also given in dB against the fundamental under Results."
+   ]
   }
  },
  "guides": {

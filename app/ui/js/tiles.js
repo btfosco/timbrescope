@@ -70,6 +70,28 @@
     });
     return tile('Above the analyzer’s own', 'baseline', rows, o.same ? 'Can’t be told from the analyzer: the device is at least this good' : o.close ? 'Part of what is read is the analyzer’s' : o.what + ' against the baseline of ' + QA.fmtDay(o.at));
   };
+  // What THD+N is made of: the largest share large, the other two beside it.
+  const MADE = { thd: 'distortion', hum: 'hum', noise: 'noise' };
+  const madeTile = (res, C) => {
+    const pct = (x) => (x >= 0.995 ? '100' : x < 0.005 ? 'under 1' : m(100 * x, 0));
+    const rows = ['L', 'R'].map((c) => {
+      const d = C && C[c] ? C[c].made : null;
+      if (!d) return row(c, DASH, '', '');
+      const rest = Object.keys(MADE).filter((k) => k !== d.most).map((k) => MADE[k] + ' ' + pct(d.share[k]) + ' %').join(' · ');
+      return row(c, pct(d.share[d.most]), '% ' + MADE[d.most], rest);
+    });
+    const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].made && C[c].made.humKind ? C[c].made.humKind.name : null)).filter(Boolean) : [];
+    return tile('THD+N is made of', 'thdn_made', rows, res ? (kinds.length ? 'The hum: ' + kinds[0] : 'Shares of its power, in the band') : '');
+  };
+  const humTile = (res, C) => {
+    const rows = ['L', 'R'].map((c) => {
+      const x = C ? C[c] : null;
+      if (!x || x.hiss === undefined) return row(c, DASH, 'dBV', '');
+      return row(c, x.hum === null ? 'none' : m(x.hum, 1), x.hum === null ? '' : 'dBV', 'hiss ' + m(x.hiss, 1) + (x.hum === null ? '' : ' · hum ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? 'under 1' : m(100 * x.humShare, 0)) + ' %' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join(' ') + ' p-p' : '')));
+    });
+    const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
+    return tile('Hum and hiss', 'hum_hiss', rows, res ? (kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : 'No multiple of the mains stands clear of the noise') : '');
+  };
   const menus = (meas, S) => {
     const c = (k) => QA.changeOf(meas, k, meas);
     const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
@@ -94,6 +116,7 @@
       const tiles = [
         tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
         tile('THD', 'thd', lr3((c) => QA.fmtRatio(C[c].thd, S.thdUnit)), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + wtText(res.weighting) : ''),
+        madeTile(res, C),
         tile('THD+N', 'thdn', lr3((c) => QA.fmtRatio(C[c].thdn, S.thdUnit), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
         ownTile(),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
@@ -136,6 +159,7 @@
         tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : ''), 'noise', lr3((c) => QA.fmtLevel(C[c].rms, S, res, 'noise'), v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
         ownTile(),
         tile('A- and C-weighted', 'weight', lr((c) => m(C[c].a, 1) + ' / ' + m(C[c].c, 1), 'dBV'), res ? 'Same band; unweighted ' + m(C.L.unweighted, 1) + ' / ' + m(C.R.unweighted, 1) + ' dBV' : ''),
+        humTile(res, C),
         tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? QA.hzShort(C[c].biggestLine.hz) : 'none')),
           res ? res.mains + ' Hz family · over the noise: ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : ''),
         tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), 'Reference set under Display'),
