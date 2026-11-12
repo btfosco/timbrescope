@@ -1,0 +1,48 @@
+QA403 bench pass · 2026-11-11 19:24 · QA403 1234_ABCD · sections: oob
+Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
+  - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
+  - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
+  - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
+  - An input pair with nothing on it is terminated; nothing but the device is connected to an output.
+  - Nothing connected to the analyzer is above +/-50 V.
+
+== Above the audio band ==
+
+noise at 192 kHz: above the audio band · r0001 · 47.0 s · Noise -112.0 / -111.9 dBV
+    L: 20 to 86.4 kHz: -107.0 dBV · largest peak None · flagged False
+    ok   L: the analyzer's own loopback isn't taken for an oscillation at 192 kHz
+    R: 20 to 86.4 kHz: -107.0 dBV · largest peak None · flagged False
+    ok   R: the analyzer's own loopback isn't taken for an oscillation at 192 kHz
+
+thd at 192 kHz: above the audio band · r0002 · 1.5 s · THD+N -101.7 / -101.3 dB
+    [ok] Reads like a straight loopback: gain -0.004 dB.
+    L: 20 to 86.4 kHz: -106.9 dBV · largest peak None · flagged False
+    ok   L: the analyzer's own loopback isn't taken for an oscillation at 192 kHz
+    R: 20 to 86.4 kHz: -106.9 dBV · largest peak None · flagged False
+    ok   R: the analyzer's own loopback isn't taken for an oscillation at 192 kHz
+
+noise at 96 kHz: above the audio band · r0003 · 48.3 s · Noise -112.0 / -112.2 dBV
+    L: 20 to 43.2 kHz: -111.4 dBV · largest peak None · flagged False
+    ok   L: the analyzer's own loopback isn't taken for an oscillation at 96 kHz
+    R: 20 to 43.2 kHz: -111.5 dBV · largest peak None · flagged False
+    ok   R: the analyzer's own loopback isn't taken for an oscillation at 96 kHz
+
+thd at 96 kHz: above the audio band · r0004 · 1.9 s · THD+N -101.7 / -101.7 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    L: 20 to 43.2 kHz: -111.4 dBV · largest peak None · flagged False
+    ok   L: the analyzer's own loopback isn't taken for an oscillation at 96 kHz
+    R: 20 to 43.2 kHz: -111.5 dBV · largest peak None · flagged False
+    ok   R: the analyzer's own loopback isn't taken for an oscillation at 96 kHz
+
+noise at 48 kHz: above the audio band · r0005 · 51.1 s · Noise -112.0 / -112.2 dBV
+    ok   L: nothing is claimed above the band at 48 kHz
+    ok   R: nothing is claimed above the band at 48 kHz
+
+thd at 48 kHz: above the audio band · r0006 · 2.7 s · THD+N -101.6 / -101.6 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    ok   L: nothing is claimed above the band at 48 kHz
+    ok   R: nothing is claimed above the band at 48 kHz
+
+Hookup confirmation withdrawn; outputs off: True · input range 0 dBV, output range -12 dBV
+
+0 expectations not met.

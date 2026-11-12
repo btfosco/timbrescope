@@ -38,7 +38,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "shape", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "shape", "oob", "found"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -455,6 +455,25 @@ def main() -> int:
                     f"within 0.1 dB after {x['settleMs']} ms, mean shift {x['baselineV']} V, over {x['periods']} periods")
                 expect(abs(x["compression"]) < 0.05 and x["recoveryMs"] <= 2.0, f"{k}: a loopback isn't overloaded and has nothing to recover from")
         c.set(gen={"signal": "Sine"})
+
+    if "oob" in want:
+        say("\n== Above the audio band ==")
+        for rate in (192000, 96000, 48000):
+            c.set(analyzer={"rate": rate})
+            c.set(noise={"range": 0, "fft": 65536, "avg": 4, "band": "20-20k", "weight": "None", "floors": "Off"},
+                  thd={"drive": "Generator", "level": -10.0, "freq": 1000.0, "range": "Auto", "fft": 65536, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"})
+            for m_ in ("noise", "thd"):
+                r = run(m_, f"{m_} at {rate // 1000} kHz: above the audio band", quiet=True)
+                if not r:
+                    continue
+                for k in "LR":
+                    o = r["channels"][k]["oob"]
+                    if rate == 48000:
+                        expect(o is None, f"{k}: nothing is claimed above the band at 48 kHz")
+                        continue
+                    say(f"    {k}: {o['from'] / 1000:g} to {o['to'] / 1000:g} kHz: {o['rms']:.1f} dBV · largest peak {o['peak']} · flagged {o['suspect']}")
+                    expect(o is not None and not o["suspect"], f"{k}: the analyzer's own loopback isn't taken for an oscillation at {rate // 1000} kHz")
+        c.set(analyzer={"rate": 48000})
 
     if "recipes" in want:
         say("\n== Recipes ==")
