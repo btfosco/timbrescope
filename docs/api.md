@@ -99,7 +99,7 @@ The app enforces these; a script must also respect them in what it asks for.
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
 5. **Unpublished registers.** The app writes only the QA403 registers QuantAsylum's own code uses. Don't add others
-   (the Link LED's, for example) without the owner's explicit OK.
+   (the Link LED's, for example) without the explicit OK of whoever owns the analyzer.
 
 ## Conventions
 
@@ -164,8 +164,8 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   - `linkError`: set if the once-a-second link check (the scratch register written and read back, which also keeps
     the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
     within a second or two, even when nothing is measuring.
-- 384 kHz capture is greyed out for now: it isn't confirmed for the owner's QA403 (QuantAsylum's own application
-  shows that rate greyed out for the unit). `analyzer.capture384` `"On"` and `analyzer.rate` `384000` are refused with
+- 384 kHz capture is greyed out for now: it isn't confirmed for the QA403 (QuantAsylum's own application
+  shows that rate greyed out). `analyzer.capture384` `"On"` and `analyzer.rate` `384000` are refused with
   409 `not_available`, the state says `capture384Available: false`, and a project saved with either comes up with
   the capture off and at 192 kHz. What follows is how it works once `CAPTURE_384_AVAILABLE` (`app/settings.py`) is
   true; it is built and tested against the simulated analyzer only.

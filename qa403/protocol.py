@@ -31,8 +31,7 @@ PUBLISHED_REGISTERS = frozenset({REG_SCRATCH, REG_INPUT_RANGE, REG_OUTPUT_RANGE,
                                  REG_CAL_PAGE, REG_CAL_DATA})
 
 # Read-only status registers that QuantAsylum's application polls about once a second (seen in qa40x-rs's USB
-# captures of it, doc/device-notes.md; decodings validated on hardware there). Read, never written; the owner agreed
-# to reading them on 10 Nov 2026.
+# captures of it, doc/device-notes.md; decodings validated on hardware there). Read, never written.
 REG_FIRMWARE = 0x10                 # firmware build number
 REG_USB_MV = 0x11                   # USB supply, millivolts
 REG_USB_MA = 0x12                   # USB current, milliamps
@@ -43,7 +42,7 @@ READABLE_REGISTERS = PUBLISHED_REGISTERS | STATUS_REGISTERS
 
 # What keeps the front panel's LINK LED lit (qa40x-rs, from USB captures of QuantAsylum's application): writes to the
 # scratch register, read back. Without them LINK stays dark. Once a second, as qa40x-rs does it, the LED blinked on
-# this unit (owner, 10 Nov 2026): it times out a little under a second after a write, so the ping comes every 0.25 s,
+# the unit tested (10 Nov 2026): it times out a little under a second after a write, so the ping comes every 0.25 s,
 # during acquisitions too. The status registers are read once a second.
 KEEPALIVE_S = 0.25
 TELEMETRY_S = 1.0

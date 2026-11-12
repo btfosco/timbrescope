@@ -209,7 +209,7 @@ def builtin() -> List[dict]:
     return out
 
 
-# Listed where recipes are offered, greyed out, so what is to come is in view (the owner's wish for anything not built yet).
+# Listed where recipes are offered, greyed out, so what is to come is in view.
 PLANNED = [{"id": "phono", "name": "Phono stage", "device": "phono", "kind": "planned",
             "about": "RIAA accuracy, overload margin, noise with the input shorted. Waits on the inverse-RIAA signal.", "steps": []}]
 

@@ -64,7 +64,7 @@ To do, and not done:
   several loads (a device with loads), common-mode rejection (the inputs rewired between passes), and any level set
   at the output of something with gain.
 - 384 kHz capture is built (capture only) and tested on the simulated analyzer, but greyed out in the app: QuantAsylum's
-  own application shows that rate greyed out for this QA403, and whether the unit supports it is a question still
+  own application shows that rate greyed out, and whether the QA403 supports it is a question still
   with them. Until then the app refuses it and never writes the register that selects it
   (`CAPTURE_384_AVAILABLE` in `app/settings.py` brings the switch back).
 - Bench pass of 11 Nov 2026 (balanced stereo loopback, `captures/2026-11-11_*`): everything that runs on a loopback

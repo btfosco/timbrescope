@@ -924,8 +924,8 @@ class Controller:
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
             if not self.capture_384 and (asked.get("capture384") == "On" or str(asked.get("rate")) == str(P.CAPTURE_RATE)):
-                raise ApiError(409, "not_available", "384 kHz capture is greyed out for now: it isn't confirmed for this QA403 "
-                                                     "(QuantAsylum's own application shows that rate greyed out for the unit). "
+                raise ApiError(409, "not_available", "384 kHz capture is greyed out for now: it isn't confirmed for the QA403 "
+                                                     "(QuantAsylum's own application shows that rate greyed out). "
                                                      "The highest rate is 192 kHz.", group="analyzer", key="capture384")
             try:
                 new = ST.validate_patch(self.settings, patch, rate=None)

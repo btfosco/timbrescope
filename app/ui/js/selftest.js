@@ -920,7 +920,7 @@
       const rate0 = QA.settings().analyzer.rate;
       const grey = await until('384 kHz shown, greyed out', () => $('button.off[data-off="384000"]'));
       if (!grey.disabled || $('[data-set="analyzer.rate"][data-v="384000"]') || $('[data-set="analyzer.capture384"]')) throw new Error('384 kHz can be chosen');
-      if (!/not confirmed for this QA403/i.test(grey.title) || !/Greyed out for now/.test($('#panels').textContent)) throw new Error('the greyed-out rate doesn’t say why');
+      if (!/not confirmed for the QA403/i.test(grey.title) || !/Greyed out for now/.test($('#panels').textContent)) throw new Error('the greyed-out rate doesn’t say why');
       QA.S.ui.toast = null;
       await QA.set('analyzer', 'capture384', 'On');
       await until('the refusal', () => QA.S.ui.toast && /greyed out/.test(QA.S.ui.toast.text));

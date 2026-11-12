@@ -26,18 +26,17 @@ with bit 7 set and value 0, then read four bytes (big-endian) from endpoint 0x81
 
 | Register | Use | Source |
 |---|---|---|
-| 0 | scratch: write a value and read it back to check the link. Writing it is what keeps the LINK LED lit; QuantAsylum's application does it about once a second [R]. On this unit the LED goes out a little under a second after a write, so at 1 Hz it blinks [T]: the driver writes and reads it back every 0.25 s from connect to close, during acquisitions and live streams too (`QA403.keepalive`, `transport.ping`), and checks the link this way at connect, retrying once for a stale answer. | [B][R][T] |
+| 0 | scratch: write a value and read it back to check the link. Writing it is what keeps the LINK LED lit; QuantAsylum's application does it about once a second [R]. On the unit tested the LED goes out a little under a second after a write, so at 1 Hz it blinks [T]: the driver writes and reads it back every 0.25 s from connect to close, during acquisitions and live streams too (`QA403.keepalive`, `transport.ping`), and checks the link this way at connect, retrying once for a stale answer. | [B][R][T] |
 | 5 | input range: the index of 0, 6, 12 … 42 dBV; 24 dBV and up put the attenuator in (Atten LED) | [P][B][T] |
 | 6 | output range: 0, 1, 2, 3 = −12, −2, +8, +18 dBV | [P][B] |
 | 8 | streaming: 5 starts it (and lights the RUN LED), 0 stops it | [P][B] |
-| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only: the ADC runs at 382.7 kHz with the 192 kHz noise floor, but played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out on this unit. Not used here. | [A][P][F][TB] |
+| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only: the ADC runs at 382.7 kHz with the 192 kHz noise floor, but played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out. Not used here. | [A][P][F][TB] |
 | 0x0D | calibration page select (0x10) | [P] |
 | 0x19 | calibration data: 128 reads in a row return the 512-byte page | [P] |
 
-Status registers, read-only (from [R]'s captures of QuantAsylum's application, which polls them; read here with the
-owner's agreement of 10 Nov 2026, never written):
+Status registers, read-only (from [R]'s captures of QuantAsylum's application, which polls them; read here, never written):
 
-| Register | Reads | On this unit [T] |
+| Register | Reads | On the unit tested [T] |
 |---|---|---|
 | 0x10 | firmware build | 60 |
 | 0x11 | USB supply, mV | 4950 |
@@ -63,7 +62,7 @@ therefore writes the sample rate only when it changes, since writing it resets t
 
 512 bytes, little-endian. ADC entries for 0 … 42 dBV at offsets 24 + 12·i; DAC entries for −12, −2, +8, +18 dBV at
 120 + 12·i. Each entry is left then right, six bytes each: int16 level (equal to the range's name) and float32
-correction in dB [P][T]. On this unit the ADC corrections are +9.38 to +9.77 dB and the DAC corrections −1.05 to
+correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.77 dB and the DAC corrections −1.05 to
 −1.30 dB; left and right DAC factors differ by 0.003 dB at most [T].
 
 ## Streaming
@@ -78,7 +77,7 @@ correction in dB [P][T]. On this unit the ADC corrections are +9.38 to +9.77 dB 
 - Scaling [P]: DAC fraction = volts · 10^(−(range + 3)/20) · 10^(cal/20); ADC volts = raw / (2³¹ − 1) · 10^(cal/20) ·
   10^((range − 6)/20), with ranges in dBV. A 0 dBV tone looped back through this scaling reads −0.008 dBV, against
   −0.019 dBV in QuantAsylum's application [T]. (PyQa40x applies the left DAC factor to slot 0, that is to OUT R; on
-  this unit the two factors differ by 0.003 dB, so it makes no measurable difference.)
+  the unit tested the two factors differ by 0.003 dB, so it makes no measurable difference.)
 - **Continuous streaming** works the same way with no end: the analyzer streams for as long as writes keep coming,
   each with its read. Tested 10 Nov 2026 with the outputs silent (`scripts/live_check.py`, captures/2026-11-10_live_check):
   10 s at each rate with 5, 10 and 19 transfers in flight at 48, 96 and 192 kHz (at least 0.2 s of output queued),
@@ -113,7 +112,7 @@ There is no mode to set: the hardware is differential on both sides. Sources: **
   there: no burst. But +42 → +6 → 0 with only a register read (about a millisecond) at +6 bursts too; 50 ms at +6
   does not, and neither does waiting 2.5 s. The driver keeps at least 100 ms between the attenuator coming out and
   0 dBV [T].
-- **The attenuator's release is prompt on this unit.** [TB] measured readings "exactly 24 dB low" for about 1.05 s after
+- **The attenuator's release is prompt on the unit tested.** [TB] measured readings "exactly 24 dB low" for about 1.05 s after
   leaving +24 … +42 dBV on their QA403. Checked here with a tone playing from the moment of the range write
   (`scripts/settling_checks.py attenuator`, `captures/2026-11-10_settling_checks`): 42 → 6, 42 → 0 via +6, 30 → 18
   and 12 → 6 all read within 0.1 dB of the final level from the first 50 ms window on [T]. No extra wait is needed.

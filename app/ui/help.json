@@ -223,7 +223,7 @@
   "legs": {
    "title": "On the outputs",
    "paras": [
-    "What each output connector carries for the level you set. Balanced, each leg carries half the voltage, the two 180° apart, and the device sees the difference: 6 dB more than either leg (6.016 dB L, 6.008 dB R on this analyzer)."
+    "What each output connector carries for the level you set. Balanced, each leg carries half the voltage, the two 180° apart, and the device sees the difference: 6 dB more than either leg (on one QA403 measured, 6.016 dB left and 6.008 dB right)."
    ]
   },
   "ceiling": {
@@ -245,9 +245,9 @@
    "title": "Input range",
    "paras": [
     "Each range’s full scale: the largest sine the converter reads before it clips, from 0 dBV (1 V RMS) up to +42 dBV. From +24 dBV up an attenuator switches in (the Atten light). The top two ranges read further than the inputs may be driven: 40 V RMS (+32 dBV) is the most the QA403’s inputs take, on every range, with no more than ±40 V DC and never more than ±56 V of peak and DC together. So +36 and +42 dBV buy headroom for peaks, not room for a bigger signal, and this app never sets a level that would put more than 40 V peak on an input.",
-    "Pick the lowest range that clears your signal by a few dB: each range up adds noise. On this analyzer the floor is about −112 dBV on 0 dBV, −110 dBV on +6 dBV and −77 dBV on +42 dBV, with the inputs on the silent outputs.",
+    "Pick the lowest range that clears your signal by a few dB: each range up adds noise. A QA403’s floor is about −112 dBV on 0 dBV, −110 dBV on +6 dBV and −77 dBV on +42 dBV, with the inputs on the silent outputs.",
     "Auto measures once on +42 dBV, then picks the most sensitive range with 3 dB to spare. Stepped sweeps do it at every step, and measure a step again one range up if it clipped. Live does the same to begin with and then follows the signal: up at once when a reading clips or comes within 3 dB of the top of its range, down once the signal has sat a range lower for two seconds. Noise & hum, live or not, starts on 0 dBV and only goes up.",
-    "Coming down into 0 dBV from the attenuated ranges, the app waits 100 ms on +6 dBV first: going straight there makes this analyzer produce a burst on both inputs about a second later."
+    "Coming down into 0 dBV from the attenuated ranges, the app waits 100 ms on +6 dBV first: going straight there has been seen to make a QA403 produce a burst on both inputs about a second later."
    ]
   },
   "measures": {
@@ -545,7 +545,7 @@
   "burst": {
    "title": "Burst guard",
    "paras": [
-    "This QA403 makes a burst of about −21 dBV on both inputs a second after its input is switched into 0 dBV from +24 dBV or above, or within a millisecond of the attenuator coming out. The app always goes through +6 dBV and waits 100 ms there. It can’t be turned off."
+    "A QA403 has been seen to make a burst of about −21 dBV on both inputs a second after its input is switched into 0 dBV from +24 dBV or above, or within a millisecond of the attenuator coming out. The app always goes through +6 dBV and waits 100 ms there. It can’t be turned off."
    ]
   },
   "demo": {
@@ -595,7 +595,7 @@
    "title": "Level",
    "paras": [
     "How big the signal at each input is, as an RMS voltage in the units chosen under Display: 0 dBV is 1 V RMS, and every 20 dB is a factor of ten. It counts the tone and whatever else is in the band.",
-    "On a straight loopback the level comes back within a few thousandths of a dB of what the generator played: on this QA403’s own loopback, −0.005 dBV left and −0.013 dBV right for 0 dBV."
+    "On a straight loopback the level comes back within a few thousandths of a dB of what the generator played: on one QA403’s own loopback, −0.005 dBV left and −0.013 dBV right for 0 dBV."
    ]
   },
   "thd": {
@@ -621,7 +621,7 @@
   "match": {
    "title": "Channel match",
    "paras": [
-    "The right channel against the left at the tone, in level and phase. On a loopback it is the analyzer’s own: about −0.008 dB and −0.002° on this unit. With a device in the loop it is the device’s channel balance."
+    "The right channel against the left at the tone, in level and phase. On a loopback it is the analyzer’s own: about −0.008 dB and −0.002° on one QA403 measured. With a device in the loop it is the device’s channel balance."
    ]
   },
   "xtalk": {
@@ -727,7 +727,7 @@
   "at40": {
    "title": "THD+N at −40 dBV",
    "paras": [
-    "At 10 mV THD+N is mostly the analyzer’s own noise against a small signal: about −72 dB on this unit. A device’s distortion shows at the top of the sweep instead."
+    "At 10 mV THD+N is mostly the analyzer’s own noise against a small signal: about −72 dB on a QA403. A device’s distortion shows at the top of the sweep instead."
    ]
   },
   "gainlvl": {
@@ -739,7 +739,7 @@
   "noise": {
    "title": "Noise",
    "paras": [
-    "The RMS of everything at each input with no signal, in the band and weighting chosen. On this QA403, with its inputs on its own silent outputs, about −112 dBV (2.5 µV); with terminators instead, about −116.7 dBV: the idle outputs add a little."
+    "The RMS of everything at each input with no signal, in the band and weighting chosen. On a QA403, with its inputs on its own silent outputs, about −112 dBV (2.5 µV); with terminators instead, about −116.7 dBV: the idle outputs add a little."
    ]
   },
   "hum": {
@@ -1902,8 +1902,8 @@
   "capture384": {
    "title": "384 kHz capture",
    "paras": [
-    "Greyed out for now. The QA403’s converters are said to capture at 384 kHz, which would reach 192 kHz: for switching residue from a class-D stage or a power supply, or an oscillation well above the audio band. But QuantAsylum’s own application shows that rate greyed out for this analyzer, and whether this unit supports it is a question still with them. Until it is answered the app does not offer the rate and refuses it if asked, so the register that selects it is never written on the analyzer.",
-    "The capture itself is built and tested against the simulated analyzer: capture only, the generator silent at that rate, so only the measurements that listen would run (Noise & hum, Level & distortion with the signal off, Switching transients, Readings over time with no signal). It comes back as a switch here once the rate is confirmed for this unit."
+    "Greyed out for now. The QA403’s converters are said to capture at 384 kHz, which would reach 192 kHz: for switching residue from a class-D stage or a power supply, or an oscillation well above the audio band. But QuantAsylum’s own application shows that rate greyed out, and whether the QA403 supports it is a question still with them. Until it is answered the app does not offer the rate and refuses it if asked, so the register that selects it is never written on the analyzer.",
+    "The capture itself is built and tested against the simulated analyzer: capture only, the generator silent at that rate, so only the measurements that listen would run (Noise & hum, Level & distortion with the signal off, Switching transients, Readings over time with no signal). It comes back as a switch here once the rate is confirmed."
    ]
   },
   "imd_sum": {

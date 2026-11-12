@@ -17,8 +17,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-CAPTURE_384_AVAILABLE = False      # 384 kHz capture: built, but greyed out until it is confirmed for the owner's QA403 (QuantAsylum's
-                                   # application shows that rate greyed out for the unit; the question is with them). False: the
+CAPTURE_384_AVAILABLE = False      # 384 kHz capture: built, but greyed out until it is confirmed for the QA403 (QuantAsylum's
+                                   # application shows that rate greyed out; the question is with them). False: the
                                    # app refuses analyzer.capture384 "On", so register 9 = 3 is never written. True brings the switch back.
 CEILING_DBV = 0.0          # 1 V RMS at the device: the ceiling unless a project raises its own, and the most a level typed at the generator may be
 CEILING_MAX_DBV = 17.5     # the most a project's ceiling may be: half a dB under the analyzer's largest output (+18 dBV a leg)
