@@ -530,7 +530,8 @@
     // the first eight as they stand on the page; the rest wait behind "All N readings"
     const list = T[page](res, settings[page], r ? r.verdict : null, settings).filter(Boolean);
     tileShown = list.length;
-    const html = list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
+    const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good ? `<span class="hl-good">${esc(r.headline.good)}</span>` : ''}</div>` : '';
+    const html = hl + list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
       + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Fewer readings' : 'All ' + tileShown + ' readings'}</button></div>` : '');
     const tl = document.getElementById('tiles');
     if (tl) tl.classList.toggle('clamped', !all && !tileEdit);
