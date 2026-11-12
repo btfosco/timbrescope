@@ -363,7 +363,7 @@ def test_the_report_builder_picks_runs_and_sections(ctl):
     assert make_report(ctl, "pdf", scope="latest")["runs"] == [b, c]           # the newest of each measurement
     assert make_report(ctl, "pdf")["runs"] == [b, c]                            # the runs on show
     assert make_report(ctl, "pdf", [a])["runs"] == [a]
-    full = make_report(ctl, "pdf", scope="all", sections={"log": True}, theme="bw", title="PX4, unit 1")
+    full = make_report(ctl, "pdf", scope="all", sections={"log": True}, theme="bw", title="Line stage, unit 1")
     bare = make_report(ctl, "pdf", scope="all", sections={"graph": False, "settings": False, "cover": False})
     assert Path(full["files"][0]).stat().st_size > Path(bare["files"][0]).stat().st_size
     pages = lambda p: Path(p).read_bytes().count(b"/Type /Page\n") or Path(p).read_bytes().count(b"/Type /Page")  # noqa: E731

@@ -44,7 +44,7 @@ def test_polar_cartesian_steps_and_encodings():
 
 def test_a_simulation_in_the_project(tmp_path):
     ctl = Controller(Store(tmp_path / "projects"), demo=True, fake_realtime=False)
-    ctl.new_project("PX4")
+    ctl.new_project("Line stage")
     src = tmp_path / "px4 sim.txt"
     src.write_bytes(polar_export(("R1=1k", "R1=2k")))
     info = ctl.import_ltspice(str(src))
@@ -52,7 +52,7 @@ def test_a_simulation_in_the_project(tmp_path):
     assert ctl.state()["references"][0]["id"] == info["id"]
     full = ctl.reference(info["id"])
     assert len(full["traces"][0]["f"]) == 41 and full["traces"][0]["step"] == "R1=1k"
-    assert ctl.update_reference(info["id"], shown=False, name="PX4 as designed")["name"] == "PX4 as designed"
+    assert ctl.update_reference(info["id"], shown=False, name="Line stage as designed")["name"] == "Line stage as designed"
     with pytest.raises(ApiError):
         ctl.import_ltspice(text="time\tV(out)\n0\t1\n")
     with pytest.raises(ApiError):
@@ -131,10 +131,10 @@ def test_raw_files_binary_fast_access_ascii_and_stepped():
 
 def test_a_transient_in_the_project_from_text_and_from_a_raw_file(tmp_path):
     ctl = Controller(Store(tmp_path / "projects"), demo=True, fake_realtime=False)
-    ctl.new_project("PX4")
+    ctl.new_project("Line stage")
     t, v = distorted(6000)
     text = "time\tV(out)\tV(in)\n" + "".join(f"{a:.12e}\t{b:.9e}\t{0.1 * np.sin(2 * np.pi * 1000 * a):.9e}\n" for a, b in zip(t, v))
-    info = ctl.import_ltspice(text=text, name="PX4 at 1 V", traces=["V(out)"])
+    info = ctl.import_ltspice(text=text, name="Line stage at 1 V", traces=["V(out)"])
     assert info["kind"] == "tran" and info["available"] is None and len(info["traces"]) == 1
     assert info["traces"][0]["f0"] == 1000.0 and info["traces"][0]["thd"] == pytest.approx(-39.96, abs=0.2) and info["traces"][0]["points"] == len(t)
     full = ctl.reference(info["id"])
