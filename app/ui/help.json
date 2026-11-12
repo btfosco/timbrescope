@@ -2086,6 +2086,16 @@
     "None of this is in a 20 kHz reading, which is the point of looking. An amplifier that oscillates at 60 kHz can measure well in the audio band while its output stage runs hot and a tweeter cooks. A switching supply puts its frequency and multiples on everything near it. A long input lead picks up a transmitter.",
     "A peak 20 dB or more over the noise around it is flagged after the run: the device may be oscillating. Change the level or the load and run again: an oscillation usually moves or comes and goes with either, a supply’s whine stays put. The analyzer’s own noise rises above the audio band (its converters shape their noise up there), so the level itself is high even on a loopback: compare with Check the analyzer at the same sample rate before blaming the device."
    ]
+  },
+  "arrange": {
+   "title": "Arranging the window",
+   "paras": [
+    "Three ways to lay out a measurement’s page, chosen with Layout in the top bar (and in the View menu). The window remembers.",
+    "Settings on the right, the default: the readings and the graph take the middle and stay on screen, with the settings in a column beside them that scrolls on its own. Fold the groups you don’t use (the small button before each title) and the essentials stay at the top.",
+    "Settings on the left: the same, with the settings between the list of measurements and the graph, so the window reads left to right like an instrument’s front panel: what, how, result.",
+    "Settings above: a strip of settings across the top, each group scrolling inside its own card, and the graph as wide as the window. Best on a narrow window or for graphs with a great deal in them.",
+    "On a window too narrow for a column of settings the page stacks as in Settings above, whichever is chosen."
+   ]
   }
  },
  "guides": {

@@ -124,6 +124,7 @@
       + `<span class="grow"></span>`
       + `<button type="button" class="tool${QA.S.ui.explain ? ' on' : ''}" data-act="explain" aria-pressed="${QA.S.ui.explain}" title="Number the parts of this window and explain them">Explain</button>`
       + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide">Guide</button>`
+      + `<select id="layoutPick" class="layout-pick" title="How a measurement’s page is arranged" aria-label="Layout">${[['A', 'Settings on the right'], ['B', 'Settings on the left'], ['C', 'Settings above']].map((o) => `<option value="${o[0]}"${QA.S.ui.arr === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`
       + themeBtn
       + `<div style="position: relative; display: flex; align-items: center; gap: 8px; margin-left: 4px">${badge(3, 'top: -10px; left: -10px')}${out ? `<button type="button" class="pill num on" data-act="outputs-off" title="The outputs are playing: press to stop whatever plays and turn them off">` + '<span class="dot"></span>Output on · ' + esc(out) + ' · Stop</button>' : '<span class="pill num" title="The analyzer’s outputs are silent"><span class="dot"></span>Output off</span>'}${extra.join('')}${runBtn}${QA.infoBtn('run', 'About Run and the output light')}</div>`;
   }

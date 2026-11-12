@@ -154,7 +154,7 @@
       if (!M || M.kind !== 'spectrum') throw new Error('no spectrum');
       // what the THD+N is made of: three shares that add up, the largest named on its tile
       const made = r.results.channels.L.made, mt = $('[data-tile="thdn_made"]');
-      if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt || !/% (noise|distortion|hum)/.test(mt.textContent)) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
+      if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt || !/%\s*(noise|distortion|hum)/.test(mt.textContent)) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
       return r.results.summary;
     });
     await step('a harmonic marker and its card', async () => {
@@ -241,7 +241,7 @@
       await click('[data-set="thd.view"][data-v="Spectrum"]');
       await until('the spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
       const pol = $('[data-tile="polarity"]'), pk = $('[data-tile="peaks"]');
-      if (!pol || !/not inverted/.test(pol.textContent) || !pk || !/dB/.test(pk.textContent)) throw new Error('polarity and peaks: ' + (pol && pol.textContent) + ' · ' + (pk && pk.textContent));
+      if (!pol || !/Normal/.test(pol.textContent) || !pk || !/dB/.test(pk.textContent)) throw new Error('polarity and peaks: ' + (pol && pol.textContent) + ' · ' + (pk && pk.textContent));
       return 'ok';
     });
     await step('a limit on another reading: added, failed by asking for gain, marginal, removed', async () => {
@@ -753,10 +753,10 @@
     await step('theme: light, auto, dark again; a date form; a panel folded and back', async () => {
       const was = QA.S.ui.theme;
       await click('.bar [data-act="theme"]');
-      await until('another appearance', () => QA.S.ui.theme !== was && $('#app').className === QA.theme());
+      await until('another appearance', () => QA.S.ui.theme !== was && $('#app').classList.contains(QA.theme()));
       await click('.bar [data-act="theme"]');
       await click('.bar [data-act="theme"]');
-      await until('the first appearance again', () => QA.S.ui.theme === was && $('#app').className === QA.theme());
+      await until('the first appearance again', () => QA.S.ui.theme === was && $('#app').classList.contains(QA.theme()));
       await nav('analyzer');
       await click('[data-act="dates"][data-v="ISO"]');
       if (QA.fmtDay('2026-11-11T08:00:00', true) !== '2026-11-11') throw new Error('ISO dates read ' + QA.fmtDay('2026-11-11T08:00:00', true));
@@ -1062,6 +1062,27 @@
       await click('[data-set="trend.by"][data-v="Time"]');
       await until('by the clock again, the hookup withdrawn', () => QA.settings().trend.by === 'Time' && !QA.S.server.hookup.confirmed);
       return r.results.summary;
+    });
+    await step('the three arrangements: settings on the right, on the left, above', async () => {
+      await nav('thd');
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const wide = window.innerWidth >= 1240;
+      const said = [];
+      for (const v of ['B', 'C', 'A']) {
+        await choose('#layoutPick', v);
+        await until('arrangement ' + v, () => QA.S.ui.arr === v && document.getElementById('app').classList.contains('arr-' + v));
+        await frame(); await frame();
+        const p = box('panels'), g = box('graph'), t = box('tiles');
+        if (v === 'C' || !wide) { if (p.bottom > t.top + 2) throw new Error(v + ': the settings should lie above the readings (' + Math.round(p.bottom) + ' against ' + Math.round(t.top) + ')'); }
+        else if (v === 'A') { if (p.left < g.right - 2 || p.width > 380) throw new Error('A: the settings should be a column right of the graph (' + Math.round(p.left) + ' against ' + Math.round(g.right) + ')'); }
+        else if (p.right > g.left + 2 || p.width > 380) throw new Error('B: the settings should be a column left of the graph (' + Math.round(p.right) + ' against ' + Math.round(g.left) + ')');
+        if (!QA.graph.model() || g.width < 300) throw new Error(v + ': the graph is ' + Math.round(g.width) + ' px wide');
+        said.push(v + ' graph ' + Math.round(g.width) + ' px');
+      }
+      let kept = null;
+      try { kept = JSON.parse(localStorage.getItem('qa403-ui')).arr; } catch (e) { /* private mode */ }
+      if (kept !== null && kept !== 'A') throw new Error('the window kept ' + kept);
+      return said.join(' · ') + (wide ? '' : ' (a narrow window: stacked)');
     });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');

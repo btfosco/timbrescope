@@ -179,11 +179,13 @@
   function renderAll() {
     const st = QA.S.server;
     const app = $('app');
-    if (app.className !== QA.theme()) { app.className = QA.theme(); QA.graph.invalidate(); }
+    const cls = QA.theme() + ' arr-' + QA.S.ui.arr;
+    if (app.className !== cls) { const themed = app.className.split(' ')[0] !== QA.theme(); app.className = cls; if (themed) QA.graph.invalidate(); }
     if (!st) return;
     QA.S.renders = (QA.S.renders || 0) + 1;
     const page = QA.page(), isMeas = QA.isMeas(page), mode = QA.mode();
     QA.setHTML($('bar'), QA.pages.bar());
+    $('main').classList.toggle('meas', isMeas && !!st.project);
     const welcome = !st.project;
     show('welcome', welcome);
     ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
@@ -568,6 +570,7 @@
   QA.on('toggle-ch', (t) => { const k = t.dataset.ch === 'L' ? 'showL' : 'showR'; QA.S.ui[k] = !QA.S.ui[k]; QA.render(); });
   QA.on('explain', () => { QA.S.ui.explain = !QA.S.ui.explain; QA.render(); });
   QA.on('guide', () => { QA.S.ui.guide = !QA.S.ui.guide; if (!QA.S.ui.guide) { QA.S.ui.topic = null; QA.S.ui.explain = false; } QA.saveUi(); QA.render(); });
+  QA.arrange = (v) => { if (['A', 'B', 'C'].indexOf(v) < 0 || v === QA.S.ui.arr) return; QA.S.ui.arr = v; QA.saveUi(); QA.graph.invalidate(); QA.render(); };
   QA.on('theme', (t) => { QA.S.ui.theme = t.dataset.v || { dark: 'light', light: 'auto', auto: 'dark' }[QA.S.ui.theme] || 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
   QA.on('dates', (t) => { QA.S.ui.dates = t.dataset.v; QA.saveUi(); QA.render(); });
   QA.on('panel-fold', (t) => { const k = t.dataset.key; if (QA.S.ui.folded[k]) delete QA.S.ui.folded[k]; else QA.S.ui.folded[k] = 1; QA.saveUi(); QA.render(); });
@@ -647,6 +650,7 @@
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.id === 'layoutPick') { QA.arrange(t.value); return; }
     if (t.dataset && t.dataset.part) {                                // one of the bench's parts chosen: its values go onto the page
       const p = ((QA.S.server.parts || {})[t.dataset.part] || [])[+t.value];
       if (!p || t.value === '') return;
@@ -756,6 +760,7 @@
   QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   // Which tiles show: the window's own choice, page by page
+  QA.on('tiles-more', () => { const pg = QA.page(); QA.S.ui.tilesAll = QA.S.ui.tilesAll || {}; QA.S.ui.tilesAll[pg] = !QA.S.ui.tilesAll[pg]; QA.render(); });
   QA.on('tiles-edit', () => { QA.S.ui.tilesEdit = QA.S.ui.tilesEdit === QA.page() ? null : QA.page(); QA.render(); });
   QA.on('tile-toggle', (t) => {
     const pg = QA.page(), cur = (QA.S.ui.tilesOff[pg] || []).slice(), i = cur.indexOf(t.dataset.key);
@@ -945,7 +950,7 @@
 
   // -- start ---------------------------------------------------------------------------------------------------------------------
   async function boot() {
-    $('app').className = QA.theme();
+    $('app').className = QA.theme() + ' arr-' + QA.S.ui.arr;
     QA.renderers.push(renderAll);
     try {
       const [help, schema] = await Promise.all([fetch('/ui/help.json').then((r) => r.json()), QA.get('/api/v1/schema')]);

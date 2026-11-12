@@ -48,7 +48,8 @@
   const ch = (c) => `<span class="ch ${c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>`;
   const row = (c, value, unit, sub, fail, dim) => `<div class="trow">${ch(c)}<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${esc(value)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}</div>`;
   // Which tiles show is the window's own choice, page by page: a hidden tile isn't drawn, except while choosing.
-  let tileEdit = false, tileOff = {}, tileSeen = {};
+  let tileEdit = false, tileOff = {}, tileSeen = {}, tileShown = 0;
+  const TILES_FIRST = 8;          // a page shows this many readings until asked for all of them: the graph stays in sight
   const tile = (label, topic, rows, foot, opts) => {
     opts = opts || {};
     const v = opts.verdict;
@@ -77,8 +78,8 @@
     const rows = ['L', 'R'].map((c) => {
       const d = C && C[c] ? C[c].made : null;
       if (!d) return row(c, DASH, '', '');
-      const rest = Object.keys(MADE).filter((k) => k !== d.most).map((k) => MADE[k] + ' ' + pct(d.share[k]) + ' %').join(' · ');
-      return row(c, pct(d.share[d.most]), '% ' + MADE[d.most], rest);
+      const rest = Object.keys(MADE).filter((k) => k !== d.most).map((k) => MADE[k] + ' ' + pct(d.share[k])).join(' · ');
+      return row(c, pct(d.share[d.most]), '%', MADE[d.most] + ' · ' + rest);
     });
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].made && C[c].made.humKind ? C[c].made.humKind.name : null)).filter(Boolean) : [];
     return tile('THD+N is made of', 'thdn_made', rows, res ? (kinds.length ? 'The hum: ' + kinds[0] : 'Shares of its power, in the band') : '');
@@ -153,8 +154,8 @@
         }), d ? 'Target ' + d.text + ' · generator ' + sg(d.generatorDbv, 2) + ' dBV' : 'Into ' + res.loadOhms + ' Ω'));
       }
       if (!res || tone) {
-        const POL = { same: 'not inverted', inverted: 'inverted', unclear: 'unclear here' };
-        if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? sg(C[c].phase, 1) + '° against the generator' : '', C[c] && C[c].polarity === 'inverted' && C.L.polarity !== C.R.polarity)),
+        const POL = { same: 'Normal', inverted: 'Inverted', unclear: 'Unclear' };
+        if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? (C[c].polarity === 'same' ? 'not inverted · ' : '') + sg(C[c].phase, 1) + '°' : '', C[c] && C[c].polarity === 'inverted' && C.L.polarity !== C.R.polarity)),
           C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ' : 'From the tone’s phase, the analyzer’s delay removed'));
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
           const x = C ? C[c] : null;
@@ -523,8 +524,16 @@
     tileOff = {};
     offList.forEach((k) => { tileOff[k] = 1; });
     tileSeen = {};
+    tileShown = 0;
     ownNow = !live && r && r.results ? r.own || null : null;
-    const html = T[page](res, settings[page], r ? r.verdict : null, settings).join('');
+    const all = !!(QA.S.ui.tilesAll || {})[page];
+    // the first eight as they stand on the page; the rest wait behind "All N readings"
+    const list = T[page](res, settings[page], r ? r.verdict : null, settings).filter(Boolean);
+    tileShown = list.length;
+    const html = list.map((h, i) => (i >= TILES_FIRST && !tileEdit ? h.replace('<div class="tile', '<div class="tile extra') : h)).join('')
+      + (tileShown > TILES_FIRST && !tileEdit ? `<div class="tiles-more"><button type="button" class="link" data-act="tiles-more" aria-expanded="${all}">${all ? 'Fewer readings' : 'All ' + tileShown + ' readings'}</button></div>` : '');
+    const tl = document.getElementById('tiles');
+    if (tl) tl.classList.toggle('clamped', !all && !tileEdit);
     const n = offList.length;
     return html + (tileEdit
       ? `<div class="tiles-bar"><span class="muted">Click Shown or Hidden on a tile. The window remembers, page by page.</span>${QA.infoBtn('tiles_choose', 'About choosing tiles')}<span class="grow"></span><button type="button" class="small-btn" data-act="tiles-all" ${n ? '' : 'disabled'}>Show all</button><button type="button" class="small-btn on" data-act="tiles-edit">Done</button></div>`
