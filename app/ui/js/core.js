@@ -62,6 +62,7 @@ window.QA = (() => {
   QA.hz = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 10000 ? (f / 1000).toFixed(2) + ' kHz' : f >= 1000 ? (f / 1000).toFixed(3) + ' kHz' : f.toFixed(1) + ' Hz');
   QA.hzShort = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 1000 ? (Math.round(f / 10) / 100) + ' kHz' : (Math.round(f * 10) / 10) + ' Hz');
   QA.volts = (dbv) => { if (dbv === null || dbv === undefined || !isFinite(dbv)) return '—'; const v = Math.pow(10, dbv / 20); return v >= 1 ? v.toFixed(3) + ' V' : v >= 0.001 ? (v * 1000).toFixed(1) + ' mV' : (v * 1e6).toFixed(2) + ' µV'; };
+  QA.ohms = (r) => (r >= 1e6 ? +(r / 1e6).toPrecision(4) + ' MΩ' : r >= 1000 ? +(r / 1000).toPrecision(4) + ' kΩ' : +(+r).toPrecision(4) + ' Ω');       // 22000 as 22 kΩ
   QA.secs = (t) => (t < 1 ? Math.round(t * 1000) + ' ms' : t < 10 ? t.toFixed(2) + ' s' : t < 120 ? t.toFixed(1) + ' s' : (t / 60).toFixed(1) + ' min');
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
   QA.KINDS = [['analyzer', 'The analyzer itself', 'Cables only: a check of the QA403 and its baseline'], ['line-valve', 'A valve line stage', 'Preamplifier or buffer'], ['line-solid', 'A solid-state line stage', 'Preamplifier, DAC output, buffer'], ['amp-valve', 'A valve power amplifier', 'Into a load, never without one'], ['amp-solid', 'A solid-state power amplifier', 'Into a load'], ['headphone-valve', 'A valve headphone amplifier', 'Into a resistor in place of the headphone'], ['headphone-solid', 'A solid-state headphone amplifier', 'Into a resistor in place of the headphone'], ['', 'Something else', 'No recipe put forward']];
@@ -102,7 +103,7 @@ window.QA = (() => {
     return lw === unit.toLowerCase() ? v : NaN;
   };
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator',
+  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
   QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp'];
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does

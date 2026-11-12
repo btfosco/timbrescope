@@ -52,7 +52,8 @@
     }
     if (meas === 'zout') {
       const Z = S.zout, R1 = QA.loadOhms(), R2 = +Z.load2, ld = (r) => (r > 0 ? r + ' Ω' : 'no load');
-      return QA.stepPoints({ start: Z.start, stop: Z.stop, pts: Z.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(Z.start) + ' to ' + QA.hzShort(Z.stop) + ' at ' + atLv(Z.level) + ' ' + where + ', into ' + ld(R1) + ', then, after you swap it, into ' + ld(R2);
+      return QA.stepPoints({ start: Z.start, stop: Z.stop, pts: Z.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(Z.start) + ' to ' + QA.hzShort(Z.stop) + ' at ' + atLv(Z.level) + ' ' + where
+        + (Z.side === 'Input' ? ', direct, then, after you put them in, through ' + QA.ohms(Z.rs) + ' in series with each leg that plays' : ', into ' + ld(R1) + ', then, after you swap it, into ' + ld(R2));
     }
     if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + (dr ? (dr.err ? '—' : QA.outText(dr.lo, dr)) + ' up to ' + out(dr) : m(S.tvl.from, 1) + ' to ' + at(S.tvl.to)) + ', ' + where;
     if (S.thd.wave !== 'Sine') return 'nothing: listen only';
@@ -193,7 +194,7 @@
       meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range)),
       meas('tvf', 'Frequency sweep', nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
       + meas('xtalk', 'Crosstalk sweep', 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
-      meas('zout', 'Output & input impedance', S.zout.side === 'Input' ? 'Its input · ' + S.zout.rs + ' Ω in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
+      meas('zout', 'Output & input impedance', S.zout.side === 'Input' ? 'Its input · ' + QA.ohms(S.zout.rs) + ' in series' : (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('cmrr', 'Common-mode rejection', 'Two passes · you rewire the input between them')
       + meas('wave', 'Square & triangle', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
       + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
@@ -262,7 +263,7 @@
     if (page === 'xtalk') parts.push((res.directions.LR.f || []).length + ' tones each way at ' + lvText(res.level));
     if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : res.mode === 'Frequency' ? res.steps.length + ' frequencies at ' + lvText(res.level) : 'at ' + lvText(res.level)));
     if (page === 'wave') parts.push(res.shape.toLowerCase() + ' ' + QA.hzShort(res.freq) + ', ' + (rd ? rd.text + ' out (' + m(res.vpp, 3) + ' Vpp in)' : m(res.vpp, 3) + ' Vpp'));
-    if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then '));
+    if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + (res.side === 'input' ? 'its input: direct, then through ' + QA.ohms(res.rs) + ' in series' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ')));
     if (res.inputRange !== undefined && res.inputRange !== null) parts.push('input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV');
     if (res.averages > 1) parts.push(res.averages + ' averages');
     if (run.live) parts.push('kept from live');

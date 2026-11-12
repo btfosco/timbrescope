@@ -392,7 +392,7 @@
       const series = [what, R.inp('zout', 'rs', 'Series resistor, each leg', 'Ω', 'zin', 'Near the impedance expected, so the output falls by about half. ' + (bal ? 'Balanced: one in each leg, ' + 2 * Z.rs + ' Ω in all.' : 'One in the signal conductor of each channel.')),
         R.txt('How', 'One pass direct, then the app waits, outputs off, while you put the resistors in; then the same pass again', 'var(--text-2)', 'zin')];
       return [
-        input ? panel('What is measured', 'zin', series, [Z.rs + ' Ω in series', 'var(--accent-weak)', 'var(--accent)'])
+        input ? panel('Series resistor', 'zin', series, [QA.ohms(Z.rs), 'var(--accent-weak)', 'var(--accent)'])
           : panel('Loads', 'zout_loads', [what].concat(loads), [ld(R1).split(' (')[0] + ' → ' + ld(R2).split(' (')[0], 'var(--accent-weak)', 'var(--accent)']),
         panel('Sweep', 'zout', sweep.concat(c.outRows(d ? NaN : lv)), ['≈ ' + QA.secs(QA.estimate('zout'))]),
         panel('Each step', 'stepped', [c.rangeRow('zout', sig), c.dwellRow('zout'),

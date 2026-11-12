@@ -73,6 +73,7 @@ class Job:
         self.resume = threading.Event()               # Continue, after the person did what the prompt asked
         self.prompt: Optional[dict] = None             # while state is "waiting": {text, ...}
         self.asked = False                             # a prompt was shown: the bench may no longer match the hookup
+        self.asked_step = None                         # what the last prompt asked for (a load, the series resistors...)
         self.hookup_key: Optional[str] = None          # the hookup confirmed when it started: playing again needs it
         self.step = {"measurement": None, "index": 0, "of": len(measurements), "k": 0, "n": 1, "message": "Starting"}
         self.run_ids: List[str] = []
@@ -1762,6 +1763,8 @@ class Controller:
                                         "the hookup again." if "cmrr" in (job.measurements or []) else
                               "Hookup withdrawn: the run stopped for the bench to be changed. See that it is as the Project page says, "
                               "then confirm the hookup again." if job.kind in ("sequence", "recipe") else
+                              "Hookup withdrawn: resistors were put in series with the generator during the run. Take them out, "
+                              "then confirm the hookup again." if job.asked_step == "series" else
                               "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
                               "then confirm the hookup again.", job=job.id)
                 job.done.set()
@@ -1776,6 +1779,7 @@ class Controller:
         qa.disarm()
         with self.lock:
             job.state, job.prompt, job.asked = "waiting", dict(info, text=text), True
+            job.asked_step = info.get("step")
             job.resume.clear()
             self._log("job", "Waiting: " + text, job=job.id)
             self._bump()
