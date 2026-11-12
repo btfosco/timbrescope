@@ -43,6 +43,7 @@
     if (!st.project) { QA.render(); return; }                     // the welcome screen: nothing else to fetch
     syncResults(page);
     syncOverlays(page);
+    syncCompare(page);
     syncZoom(page);
     if (st.live && st.live.measurement && st.live.seq > QA.S.liveSeq) fetchLive();
     if (!st.live && QA.S.live) { QA.S.live = null; QA.S.liveSeq = 0; }
@@ -93,6 +94,21 @@
     QA.render();
   }
 
+  // The table of runs side by side: fetched when the run on show or the runs laid over the graph change.
+  async function syncCompare(page) {
+    if (!QA.isMeas(page)) return;
+    const st = QA.S.server, ov = (st.overlays[page] || []).filter((id) => id !== st.current[page]);
+    if (!ov.length || !st.current[page]) { delete QA.S.compare[page]; return; }
+    const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov]);
+    const c = QA.S.compare[page];
+    if (c && c.key === key) return;
+    QA.S.compare[page] = { key, t: c ? c.t : null };
+    try {
+      const t = await QA.get('/api/v1/compare/' + page);
+      if (QA.S.compare[page] && QA.S.compare[page].key === key) QA.S.compare[page].t = t;
+    } catch (e) { QA.report('compare', e); }
+    QA.render();
+  }
   async function syncOverlays(page) {
     if (!QA.isMeas(page)) return;
     const st = QA.S.server;
@@ -188,6 +204,8 @@
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (page === 'fr' || page === 'thd') loadRefs();
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
+    const cmpHtml = isMeas ? QA.pages.compare(page) : '';
+    if (show('compare', !!cmpHtml) && cmpHtml) QA.setHTML($('compare'), cmpHtml);
     const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : QA.isThd(page) || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) {
       QA.setHTML($('steps'), stepsHtml);
@@ -299,6 +317,10 @@
     QA.S.ui.recipeAsk = null;
     const r = await call(() => QA.del('/api/v1/recipes/' + t.dataset.id));
     if (r) QA.toast('Recipe deleted.');
+  });
+  QA.on('compare-save', async () => {
+    const r = await call(() => QA.post('/api/v1/compare/' + QA.page() + '/save', {}));
+    if (r) QA.toast('Saved ' + r.name + ' (' + r.rows + ' readings, ' + r.runs.length + ' runs)');
   });
   QA.on('baseline-forget', async () => {
     const r = await call(() => QA.del('/api/v1/baseline'));

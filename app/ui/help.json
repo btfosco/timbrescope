@@ -1970,6 +1970,22 @@
     "It says what to work on. A THD+N of −60 dB that is nine-tenths hum is a wiring or supply matter, and the amplifier’s distortion is far better than the figure suggests. At low levels THD+N is nearly always noise; near full output, distortion. The level where distortion overtakes noise is where THD+N is lowest.",
     "The shares are in the reading’s own band and weighting. Each part is also given in dB against the fundamental under Results."
    ]
+  },
+  "noise_bands": {
+   "title": "Noise in three bands",
+   "paras": [
+    "The same noise read three ways, unweighted, whatever band the page itself is set to. 20 Hz to 20 kHz is the audio band, the figure specifications quote. 400 Hz to 20 kHz leaves out the mains and its first few multiples: where it reads well below the first, the difference is hum. 10 Hz up to as far as the sample rate allows (80 kHz at 192 kHz; 21 kHz at 48 kHz, which adds little) takes in what lies above the audio band: a figure well above the first means noise or an oscillation up there, worth a look at a higher sample rate.",
+    "These are the three bands older meters offered as filters (the 400 Hz high-pass, the 22 or 80 kHz low-pass), and they make runs comparable whatever the page’s band was at the time."
+   ]
+  },
+  "compare": {
+   "title": "Runs side by side",
+   "paras": [
+    "Every reading of this measurement as a table, with a column for each run: the runs laid over the graph, then the run on show. Lay a run over the graph from the runs under it (Overlay) and it joins the table.",
+    "With two runs the last column is the second less the first: a change in dB for levels and ratios, and a difference with its percentage for volts, watts and ohms. With more, it is the spread between the least and the most. A difference is only given where every run has a number in the same unit.",
+    "A column is headed by the run’s name if it has one; by its load where the loads differ, as after a run through several loads; otherwise by its number and time. So the output at 1, 3 and 10 % distortion into 8 and 4 Ω, the output impedance of two taps, or the noise before and after a change read across one line.",
+    "Copy as CSV puts the table on the clipboard, for a spreadsheet; the API gives the same at /api/v1/compare/{measurement}."
+   ]
   }
  },
  "guides": {

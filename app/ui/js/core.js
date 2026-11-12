@@ -93,7 +93,7 @@ window.QA = (() => {
   try { saved = JSON.parse(localStorage.getItem('qa403-ui') || '{}'); } catch (e) { saved = {}; }
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
-    results: {}, resultsKey: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
+    results: {}, resultsKey: {}, compare: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
     ui: { theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, tilesOff: saved.tilesOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };

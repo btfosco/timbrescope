@@ -408,6 +408,23 @@
   }
 
   // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------
+  // Runs side by side: the runs laid over the graph and the run on show, every reading, and what changed.
+  function compare(page) {
+    const st = QA.S.server, ov = (st.overlays[page] || []).filter((id) => id !== st.current[page]);
+    const c = QA.S.compare[page];
+    if (!ov.length || !st.current[page] || (QA.S.live && QA.S.live.measurement === page) || !c || !c.t || c.t.runs.length < 2) return '';
+    const t = c.t, n = t.runs.length, two = t.delta === 'difference';
+    const grid = 'grid-template-columns: minmax(150px, 1.6fr) repeat(' + (2 * n + 2) + ', minmax(84px, 1fr))';
+    const head = `<div class="table-head num" style="${grid}"><span>Reading</span>`
+      + ['L', 'R'].map((ch) => t.runs.map((r) => `<span style="color: var(--trace-${ch.toLowerCase()})" title="${esc(r.id + (r.summary ? ' · ' + r.summary : ''))}">${ch} · ${esc(r.label)}</span>`).join('')
+        + `<span style="color: var(--trace-${ch.toLowerCase()})">${ch} · ${two ? 'change' : 'spread'}</span>`).join('') + '</div>';
+    const cellD = (d) => `<span class="${d ? '' : 'muted'}" style="font-weight: 600">${esc(d || '—')}</span>`;
+    const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(r.reading)}</span>`
+      + r.L.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
+    return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then the run on show · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
+      + `<div class="table-scroll compare-table">${head}${body}</div>`;
+  }
+
   function spurs(page) {
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.S.results[page];
@@ -676,5 +693,5 @@
       + ed.steps.map(row).join('') + `<div><button type="button" class="tool" data-act="recipe-step-add">Add a step</button></div></div></section>`;
   }
 
-  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome, recipes };
+  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare };
 })();

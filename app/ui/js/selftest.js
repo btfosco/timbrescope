@@ -550,7 +550,14 @@
       const b = await until('an overlay button', () => $('[data-act="film-overlay"]:not([disabled])'));
       b.click();
       await until('the overlay drawn', () => { const M = QA.graph.model(); return M && M.series.some((s) => /--ov/.test(s.color)); });
+      // with a run laid over the graph: the two side by side, every reading and what changed, and saved as CSV
+      const ct = await until('the runs side by side', () => $('#compare:not(.hidden) .compare-table') && QA.S.compare[QA.page()] && QA.S.compare[QA.page()].t);
+      if (ct.runs.length !== 2 || ct.delta !== 'difference' || !ct.rows.some((r) => r.deltaL)) throw new Error('side by side: ' + JSON.stringify(ct).slice(0, 300));
+      if ($$('#compare .table-row').length < 3 || !/change/.test($('#compare .table-head').textContent)) throw new Error('the side-by-side table: ' + $('#compare').textContent.slice(0, 200));
+      await click('[data-act="compare-save"]');
+      await until('the CSV saved', () => QA.S.ui.toast && /Saved reports\/compare_/.test(QA.S.ui.toast.text));
       await click('[data-act="overlay-remove"]');
+      await until('the table gone with the overlay', () => $('#compare').classList.contains('hidden'));
       await until('the overlay gone', () => !(QA.S.server.overlays.thd || []).length);
       return 'ok';
     });
