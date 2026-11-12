@@ -108,7 +108,17 @@
   };
   // A panel; its title folds it away (the window remembers, page by page).
   const panel = (title, topic, rows, chip) => { const key = page + ':' + title, shut = !!QA.S.ui.folded[key]; return panelHtml(title, topic, shut ? [] : rows, chip, key, shut); };
-  const panelHtml = (title, topic, rows, chip, key, shut) => `<div class="panel${shut ? ' folded' : ''}"><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
+  // The settings a panel shows that are its page's own, and whether any is away from its default: for its Defaults button
+  const panelKeys = (rows) => {
+    const page = QA.page(), sch = (QA.S.schema && QA.S.schema.groups[page]) || {}, cur = (QA.settings() || {})[page] || {};
+    if (!QA.isMeas(page)) return null;
+    const keys = [];
+    rows.join('').replace(/data-set="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => { if (g === page && sch[k] && sch[k].kind !== 'view' && keys.indexOf(k) < 0) keys.push(k); return all; });
+    if (!keys.length) return null;
+    return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(sch[k].default)).length };
+  };
+  const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
+  const panelHtml = (title, topic, rows, chip, key, shut) => `<div class="panel${shut ? ' folded' : ''}"><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
 
   // -- shared pieces ------------------------------------------------------------------------------------------------------
   const vt = (dbv) => QA.volts(dbv);

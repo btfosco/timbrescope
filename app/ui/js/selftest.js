@@ -1073,6 +1073,31 @@
       await until('by the clock again, the hookup withdrawn', () => QA.settings().trend.by === 'Time' && !QA.S.server.hookup.confirmed);
       return r.results.summary;
     });
+    await step('undo and redo of settings; a panel’s Defaults as one step', async () => {
+      await nav('thd');
+      const f0 = QA.settings().thd.freq, fft0 = QA.settings().thd.fft;
+      await type('input[data-set="thd.freq"]', '333');
+      await until('333 Hz, and Undo offered for it', () => QA.settings().thd.freq === 333 && QA.S.server.history.undo && /Frequency/.test($('.bar [data-act="settings-undo"]').title) && !$('.bar [data-act="settings-undo"]').disabled);
+      await click('[data-set="thd.view"][data-v="Waveform"]');
+      await until('the waveform (a view: not a step)', () => QA.settings().thd.view === 'Waveform' && /Frequency/.test($('.bar [data-act="settings-undo"]').title));
+      await click('.bar [data-act="settings-undo"]');
+      await until('undone: the frequency back, the view where it was', () => QA.settings().thd.freq === f0 && QA.settings().thd.view === 'Waveform' && !$('.bar [data-act="settings-redo"]').disabled);
+      await click('.bar [data-act="settings-redo"]');
+      await until('done again', () => QA.settings().thd.freq === 333);
+      await click('[data-set="thd.view"][data-v="Spectrum"]');
+      // a panel's Defaults: its own changed settings back in one step
+      await choose('select[data-set="thd.fft"]', fft0 === 16384 ? 8192 : 16384);
+      await choose('select[data-set="thd.win"]', 'Flat top');
+      const btn = await until('Defaults offered by the panel that holds them', () => { const b = $$('.panel-defaults:not([disabled])').find((x) => /thd\.fft/.test(x.dataset.keys) && /thd\.win/.test(x.dataset.keys)); return QA.settings().thd.win === 'Flat top' ? b : null; });
+      btn.click();
+      await until('the panel at its defaults', () => QA.settings().thd.win === 'Hann' && QA.settings().thd.fft === QA.S.schema.groups.thd.fft.default);
+      await click('.bar [data-act="settings-undo"]');
+      await until('one Undo brings both back', () => QA.settings().thd.win === 'Flat top' && QA.settings().thd.fft !== QA.S.schema.groups.thd.fft.default);
+      await QA.set('thd', 'win', 'Hann');
+      await QA.set('thd', 'fft', fft0);
+      await QA.set('thd', 'freq', f0);
+      return 'a frequency undone and made again with the view left alone; Defaults undone in one step';
+    });
     await step('typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason', async () => {
       const P = QA.parseTyped, near = (a, b) => Math.abs(a - b) < 1e-9;
       const cases = [['1k', 'Hz', 1000], ['1.5 kHz', 'Hz', 1500], ['20', 'Hz', 20], ['100 mV', 'V', 0.1], ['2.83 V', 'V', 2.83], ['0 dBV', 'V', 1], ['1 V', 'dBV', 0], ['100 mV', 'dBV', -20], ['−10', 'dBV', -10],

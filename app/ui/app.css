@@ -119,6 +119,13 @@ main > * { flex: 0 0 auto; }
 .chain { font-size: 12px; color: var(--text-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .nav-meas .nav-item { flex: 1 1 0; min-width: 0; }
 .nav-meas .status-tag { margin-right: 2px; }
+.undo-pair { display: inline-flex; align-items: center; gap: 2px; }
+.undo-pair .tool { min-width: 30px; padding: 0 7px; font-size: 15px; line-height: 1; }
+.undo-pair .tool:disabled { opacity: .35; cursor: default; }
+.panel-defaults { border: 0; background: transparent; color: var(--text-3); font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.panel-defaults:hover:not(:disabled) { color: var(--accent); background: var(--accent-weak); }
+.panel-defaults:disabled { opacity: .0; cursor: default; }
+.panel:hover .panel-defaults:disabled { opacity: .35; }
 .layout-pick { height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: 12px; padding: 0 6px; }
 .titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }

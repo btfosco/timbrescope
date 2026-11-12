@@ -123,6 +123,8 @@
     if (!proj) return brand + projChip + anaChip + '<span class="grow"></span>' + themeBtn;    // the welcome screen
     return brand + projChip + anaChip
       + `<span class="grow"></span>`
+      + (() => { const H = st.history || {}, say = (x, verb) => (x ? verb + ': ' + x.labels.join(', ') + (x.n > x.labels.length ? ' and ' + (x.n - x.labels.length) + ' more' : '') + ' (' + x.where.join(', ') + ')' : 'Nothing to ' + verb.toLowerCase());
+        return `<span class="undo-pair"><button type="button" class="tool" data-act="settings-undo" ${H.undo ? '' : 'disabled'} title="${esc(say(H.undo, 'Undo'))} · ⌥⌘Z" aria-label="Undo the last change to the settings">↶</button><button type="button" class="tool" data-act="settings-redo" ${H.redo ? '' : 'disabled'} title="${esc(say(H.redo, 'Redo'))} · ⌥⇧⌘Z" aria-label="Redo">↷</button>${QA.infoBtn('undo', 'About Undo, Redo and Defaults')}</span>`; })()
       + `<button type="button" class="tool${QA.S.ui.explain ? ' on' : ''}" data-act="explain" aria-pressed="${QA.S.ui.explain}" title="Number the parts of this window and explain them">Explain</button>`
       + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide">Guide</button>`
       + `<select id="layoutPick" class="layout-pick" title="How a measurement’s page is arranged" aria-label="Layout">${[['A', 'Settings on the right'], ['B', 'Settings on the left'], ['C', 'Settings above']].map((o) => `<option value="${o[0]}"${QA.S.ui.arr === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`

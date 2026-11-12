@@ -2306,6 +2306,16 @@
     "Under a measurement’s title: what the next run will play, out of which outputs and how they are wired, through what (cables, the device named, its load), into which inputs on what range, and how it is read (block size, window, band, weighting). It is the page’s settings read as a sentence, left to right, so that one glance says whether the page is set for what is on the bench.",
     "The line above it describes the run on show; this one describes the next run. Where they differ, the amber Next run note says which settings changed."
    ]
+  },
+  "undo": {
+   "title": "Undo, Redo and Defaults",
+   "paras": [
+    "Every change to a setting is a step you can take back. Undo, in the top bar (⌥⌘Z), takes back the last one; Redo (⌥⇧⌘Z) makes it again. Point at either to see what it would change. Sixty steps are kept for the project, for as long as the app is open.",
+    "A step is a change to what is measured or how it is read: a frequency, a level, a range, a limit, the wiring. Choosing which graph to look at is not a step, so Undo never just flips a view back.",
+    "Typing in a field has its own undo, the Mac’s usual ⌘Z, while the cursor is in the field. Undo in the top bar is for settings already made.",
+    "Defaults, in a panel’s heading, puts that panel’s own settings back to what a new project has. It is one step: Undo brings them all back. The button is greyed out when the panel is already at its defaults. Wiring and what’s connected are not a panel’s to reset: they are changed on their own pages.",
+    "The notes beside the title, Next run and Applied, are a different undo: they put the page back as the run on show had it."
+   ]
   }
  },
  "guides": {

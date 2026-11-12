@@ -237,6 +237,23 @@
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
   QA.on('wkind', (t) => { QA.S.ui.wKind = t.dataset.v; QA.render(); });
   QA.on('mono', () => { QA.command('mono-toggle'); });
+  const stepSettings = async (which) => {
+    const r = await call(() => QA.post('/api/v1/settings/' + which, {}));
+    if (!r) return false;
+    if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; QA.S.server.history = { undo: r.undo, redo: r.redo, depth: r.depth }; }
+    QA.S.ui.fieldErr = {};
+    QA.toast((which === 'undo' ? 'Undone: ' : 'Done again: ') + r.did.labels.join(', ') + (r.did.n > r.did.labels.length ? ' and ' + (r.did.n - r.did.labels.length) + ' more' : '') + ' (' + r.did.where.join(', ') + ').', 4000);
+    return true;
+  };
+  QA.on('settings-undo', () => stepSettings('undo'));
+  QA.on('settings-redo', () => stepSettings('redo'));
+  QA.on('panel-defaults', async (t) => {
+    const r = await call(() => QA.post('/api/v1/settings/defaults', { keys: t.dataset.keys.split(',') }));
+    if (!r) return;
+    if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; }
+    QA.S.ui.fieldErr = {};
+    QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? '' : 's') + ' back to the defaults. Undo brings ' + (r.changed === 1 ? 'it' : 'them') + ' back.' : t.dataset.title + ' is at its defaults.', 5000);
+  });
   QA.on('ticks-toggle', () => { QA.S.ui.ticks = !QA.S.ui.ticks; QA.saveUi(); QA.render(); });
   QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.recipeEdit = null; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
   document.addEventListener('input', (e) => {
@@ -584,6 +601,7 @@
   // Commands: what the keys and the menu bar both call. Each returns true when it did something.
   QA.keyCommand = (e) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.altKey) return e.code === 'KeyZ' ? (e.shiftKey ? 'redo' : 'undo') : null;       // (with Option the key's letter isn't z: its place on the keyboard is)
     if (e.shiftKey) return { r: 'once', l: 'layout-next', d: 'theme-toggle' }[k] || null;
     if (/^[0-9]$/.test(k)) return 'page-' + k;
     return { r: 'run', '.': 'stop', k: 'check', '/': 'guide', f: 'find', '[': 'run-older', ']': 'run-newer' }[k] || null;
@@ -596,6 +614,8 @@
     if (name === 'stop') return press('.bar [data-act="stop"]') || press('.bar [data-act="outputs-off"]');
     if (name === 'check') return press('.bar [data-act="check"]');
     if (name === 'guide') return press('.bar [data-act="guide"]');
+    if (name === 'undo') return press('.bar [data-act="settings-undo"]');
+    if (name === 'redo') return press('.bar [data-act="settings-redo"]');
     if (name === 'explain') return press('.bar [data-act="explain"]');
     if (name === 'find') { const f = document.getElementById('navFind'); if (f) { f.focus(); f.select(); return true; } return false; }
     if (/^topic-/.test(name)) { const k = name.slice(6); if (!QA.S.help.topics[k]) return false; QA.S.ui.guide = true; QA.S.ui.topic = k; QA.saveUi(); QA.render(); return true; }
@@ -766,7 +786,7 @@
       const main = document.querySelector('#sheet:not(.hidden) .dialog-buttons .primary');           // a sheet: Return is its main button
       if (main) { e.preventDefault(); if (!main.disabled) main.click(); return; }
     }
-    if (e.metaKey && !e.altKey && !e.ctrlKey && QA.command && QA.command(QA.keyCommand(e))) { e.preventDefault(); return; }
+    if (e.metaKey && !e.ctrlKey && QA.command && QA.command(QA.keyCommand(e))) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
       else if (QA.S.ui.sheet) QA.S.ui.sheet = null;

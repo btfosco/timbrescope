@@ -13,10 +13,11 @@ from typing import List, Optional, Tuple
 
 from . import settings as ST
 
-Item = Optional[Tuple[str, str, str, bool]]          # (title, command, key, with Shift); None: a separator
+Item = Optional[tuple]                               # (title, command, key, with Shift[, with Option]); None: a separator
 
 MEASURE: List[Item] = [("Run", "run", "r", False), ("Run Once", "once", "r", True), ("Stop", "stop", ".", False), None,
                        ("Check the Hookup…", "check", "k", False), None,
+                       ("Undo the Last Setting", "undo", "z", False, True), ("Redo the Setting", "redo", "z", True, True), None,
                        ("Older Run", "run-older", "[", False), ("Newer Run", "run-newer", "]", False)]
 GO: List[Item] = ([("Project", "page-session", "0", False), ("Recipes", "page-recipes", "", False),
                    ("Analyzer", "page-analyzer", "", False), ("Signal Path", "page-signal", "", False), None]
@@ -35,8 +36,8 @@ MERGE_INTO_VIEW = "Arrange"                          # this menu's items go into
 
 
 def keys() -> dict:
-    """{title: (key, shift)} for every item with a key."""
-    return {it[0]: (it[2], it[3]) for _, items in MENUS for it in items if it and it[2]}
+    """{title: (key, shift, option)} for every item with a key."""
+    return {it[0]: (it[2], it[3], bool(it[4]) if len(it) > 4 else False) for _, items in MENUS for it in items if it and it[2]}
 
 
 def build(window) -> list:
@@ -80,7 +81,8 @@ def polish() -> List[str]:
             k = want.get(str(it.title()))
             if k:
                 it.setKeyEquivalent_(k[0])
-                it.setKeyEquivalentModifierMask_(AppKit.NSEventModifierFlagCommand | (AppKit.NSEventModifierFlagShift if k[1] else 0))
+                it.setKeyEquivalentModifierMask_(AppKit.NSEventModifierFlagCommand | (AppKit.NSEventModifierFlagShift if k[1] else 0)
+                                                 | (AppKit.NSEventModifierFlagOption if k[2] else 0))
                 n += 1
     done.append(f"{n} keys")
     src, view = tops.get(MERGE_INTO_VIEW), tops.get("View")
