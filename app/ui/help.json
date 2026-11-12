@@ -2012,6 +2012,29 @@
     "Where every entry begins with a number the graph puts each reading at that number (a unit after it is let be: 9 o’clock, 35 mA). Where they are names, or two are the same, the graph goes by reading, 1, 2, 3, and the table under it carries the names.",
     "The outputs are off while the app waits, and come back for the reading. On Auto, the input range is chosen afresh at every reading, since the level can be anything after a turn of a volume control. Because the bench was changed during the run, the hookup has to be confirmed again before the next one."
    ]
+  },
+  "load_rating": {
+   "title": "What the load is rated for",
+   "paras": [
+    "The power the load on the device’s output can take continuously, in watts, as printed on it (derate a resistor that has no heatsink or airflow: half its printed rating is a common rule). 0 means not given.",
+    "With a rating, the app keeps the output inside it: the volts that put that power into the load are a limit of their own. A level set at the output (so many watts or volts) beyond the rating is refused before anything plays. A sweep or a search for maximum output stops short of it, saying why. And where a level set at the generator turns out to drive the load past its rating, the result says so in red.",
+    "A resistor well past its rating gets hot enough to burn skin, drift in value and, in the end, fail open: and a valve amplifier must never be left running into an open load. A rating typed here is the cheapest protection the bench has.",
+    "Loads you use often can be kept in the parts list below, with their ratings; choosing one sets both. A ticked run through several loads takes each one’s rating from that list."
+   ]
+  },
+  "ext_max": {
+   "title": "The most a divider takes",
+   "paras": [
+    "The largest voltage, RMS, that the divider or probe before the inputs may have across it: its resistors’ voltage and power ratings set it. 0 means not given, and it only counts while a gain before the inputs is negative (something divides).",
+    "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, sweeps and searches stop short of it and a level beyond it is refused, as for the load’s rating."
+   ]
+  },
+  "parts": {
+   "title": "Your parts",
+   "paras": [
+    "The loads and dividers on your bench, kept with the app for every project: each load with its ohms and the watts it is rated for, each divider with its dB and the volts it takes. Choose one and the page takes its values; Keep adds the values on the page to the list; Remove takes the chosen one off it.",
+    "The list is at /api/v1/parts for scripts."
+   ]
   }
  },
  "guides": {

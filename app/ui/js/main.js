@@ -321,6 +321,22 @@
     const r = await call(() => QA.del('/api/v1/recipes/' + t.dataset.id));
     if (r) QA.toast('Recipe deleted.');
   });
+  // The bench's parts: the list is the app's own, for every project
+  const partsNow = () => JSON.parse(JSON.stringify(QA.S.server.parts || { loads: [], dividers: [] }));
+  QA.on('part-keep', async (t) => {
+    const p = partsNow(), s = QA.settings(), kind = t.dataset.kind;
+    if (kind === 'loads') p.loads.push({ ohms: s.session.load, watts: s.session.loadWatts || 0 });
+    else p.dividers.push({ db: s.path.extL, maxV: s.path.extMaxV || 0 });
+    const r = await call(() => QA.api('PUT', '/api/v1/parts', p));
+    if (r) QA.toast('Kept in your parts: ' + r[kind][r[kind].length - 1].name);
+  });
+  QA.on('part-remove', async (t) => {
+    const p = partsNow(), kind = t.dataset.kind, i = +t.dataset.i;
+    if (!(i >= 0)) return;
+    const gone = p[kind].splice(i, 1)[0];
+    const r = await call(() => QA.api('PUT', '/api/v1/parts', p));
+    if (r) QA.toast('Taken off your parts: ' + gone.name);
+  });
   // Limits on other readings: the whole list is sent each time one changes
   const rulesNow = () => JSON.parse(JSON.stringify((QA.S.server.settings.moreLimits || {}).rules || []));
   const putRules = (rules) => call(() => QA.api('PUT', '/api/v1/limits/rules', { rules }));
@@ -617,6 +633,12 @@
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.dataset && t.dataset.part) {                                // one of the bench's parts chosen: its values go onto the page
+      const p = ((QA.S.server.parts || {})[t.dataset.part] || [])[+t.value];
+      if (!p || t.value === '') return;
+      call(() => QA.api('PATCH', '/api/v1/settings', t.dataset.part === 'loads' ? { session: { load: p.ohms, loadWatts: p.watts } } : { path: { extL: p.db, extR: p.db, extMaxV: p.maxV } }));
+      return;
+    }
     if (t.dataset && t.dataset.rule) {                                // a field of a limit on a reading
       const rules = rulesNow(), r = rules[+t.dataset.i], f = t.dataset.rule;
       if (!r) return;

@@ -962,6 +962,40 @@
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
       return 'Check the analyzer: 4 of 4 pass · a changed copy asked, noted “42” and ran';
     });
+    await step('the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused', async () => {
+      const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load, watts: QA.settings().session.loadWatts };
+      await QA.set('session', 'dut', 'device');
+      await QA.set('session', 'device', 'Demo amplifier');
+      await QA.set('session', 'load', 8);
+      await QA.set('session', 'loadWatts', 2);
+      await nav('session');
+      await until('the rating and what it means', () => /kept under 4\.00 V RMS/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
+      await click('[data-act="part-keep"][data-kind="loads"]');
+      const kept = await until('kept in the parts', () => { const l = (QA.S.server.parts || {}).loads || []; return l.find((p) => p.ohms === 8 && p.watts === 2); });
+      await QA.set('session', 'load', 4);
+      await QA.set('session', 'loadWatts', 0);
+      await until('the page has the other load', () => QA.settings().session.load === 4 && QA.settings().session.loadWatts === 0);
+      await until('the list offers it', () => { const e = $('select[data-part="loads"]'); return e && e.options.length >= 2 && e.value === '' ? e : null; });
+      await frame();
+      await choose('select[data-part="loads"]', QA.S.server.parts.loads.findIndex((p) => p.ohms === 8 && p.watts === 2));
+      await until('choosing it sets the load and its rating', () => QA.settings().session.load === 8 && QA.settings().session.loadWatts === 2);
+      // 4 W asked of a load rated for 2: refused before anything plays, the reason on the page
+      await QA.set('thd', 'drive', 'Output watts');
+      await QA.set('thd', 'outW', 4);
+      let refused = null;
+      try { await QA.post('/api/v1/hookup/confirm', { checks: QA.S.server.hookup.checks.map(() => true), by: 'the self-test' }); await QA.post('/api/v1/run', { measurement: 'thd' }); } catch (e) { refused = e; }
+      if (!refused || !/rated for/.test(refused.message || '')) throw new Error('4 W into a load rated for 2 W wasn’t refused: ' + (refused && refused.message));
+      await QA.set('thd', 'drive', 'Generator');
+      await until('Remove offered for the chosen one', () => $('[data-act="part-remove"][data-kind="loads"]:not([disabled])'));
+      await click('[data-act="part-remove"][data-kind="loads"]');
+      await until('off the list', () => !((QA.S.server.parts || {}).loads || []).some((p) => p.ohms === 8 && p.watts === 2));
+      await QA.post('/api/v1/hookup/revoke', {});
+      await QA.set('session', 'loadWatts', was.watts || 0);
+      await QA.set('session', 'load', was.load || 0);
+      await QA.set('session', 'device', was.device || '');
+      await QA.set('session', 'dut', was.dut);
+      return 'an 8 Ω, 2 W load kept and chosen; 4 W into it refused: ' + String(refused.message).slice(0, 80);
+    });
     await step('readings by hand: three typed and read, the balance, the table, and nothing typed ends it', async () => {
       await nav('trend');
       await click('[data-set="trend.by"][data-v="By hand"]');
