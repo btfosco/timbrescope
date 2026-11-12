@@ -4,7 +4,15 @@ html, body { margin: 0; min-height: 100%; }
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased;
   height: 100vh; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
 /* The header and the footer stay put: the navigator, the page and the guide each scroll on their own between them. */
-#app.light { --bg:#ECEEF2; --chrome:#F7F8FA; --panel:#FFFFFF; --panel-2:#F2F4F7; --line:#DCE0E6; --line-strong:#C3C9D3; --grid:#EDF0F4; --grid-major:#D6DBE3; --text:#12151B; --text-2:#4A5160; --text-3:#5D6574; --accent:#1B64D8; --accent-weak:rgba(27,100,216,0.10); --trace-l:#1B64D8; --trace-r:#C8741C; --ov1:#7A4FD6; --ov2:#128C80; --ov3:#B8326F; --ov4:#4E8A1A; --danger:#D2392B; --danger-weak:rgba(210,57,43,0.10); --ok:#18935F; --ok-weak:rgba(24,147,95,0.10); --warn:#8F6400; --warn-weak:rgba(143,100,0,0.08); --overlay:rgba(18,21,27,0.38); --shadow:0 12px 40px rgba(18,21,27,0.18); }
+#app.light { --bg:#F4F6F9; --chrome:#EEF1F5; --side:#E6EAF0; --panel:#FFFFFF; --panel-2:#EFF2F7; --line:#CDD3DC; --line-strong:#B4BCC8; --grid:#EAEEF3; --grid-major:#D3D9E2; --text:#171B22; --text-2:#414A59; --text-3:#5A6474; --accent:#0A5FD0; --accent-weak:rgba(10,95,208,0.12); --trace-l:#0A5FD0; --trace-r:#C2660A; --ov1:#7A4FD6; --ov2:#128C80; --ov3:#B8326F; --ov4:#4E8A1A; --danger:#B8261E; --danger-weak:rgba(184,38,30,0.10); --ok:#17703A; --ok-weak:rgba(23,112,58,0.11); --warn:#8A5200; --warn-weak:rgba(138,82,0,0.10); --overlay:rgba(18,21,27,0.38); --shadow:0 12px 40px rgba(18,21,27,0.18); }
+/* Light, rebuilt for contrast: the list at the left a step darker than the window, the top bar between the two, white
+   cards with a line that shows and a trace of shadow, so the three regions and the cards on them read apart. */
+#app.light { color-scheme: light; }
+#app.dark { color-scheme: dark; }
+#app.light .nav { background: var(--side); border-right-color: var(--line-strong); }
+#app.light .bar { border-bottom-color: var(--line-strong); }
+#app.light .panel, #app.light .tile, #app.light .card { box-shadow: 0 1px 2px rgba(23,27,34,0.06); }
+#app.light .nav-meas.current, #app.light .nav-item.current { background: #CFDDF2; }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-3); } .muted2 { color: var(--text-2); }
 .grow { flex: 1 1 auto; }
