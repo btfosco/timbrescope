@@ -41,7 +41,7 @@ def _args(argv):
     ap.add_argument("--no-connect", action="store_true", help="don't connect to the analyzer at start")
     ap.add_argument("--smoke", action="store_true", help="hidden self-test in demo mode, then exit")
     ap.add_argument("--smoke-hw", action="store_true", help="hidden self-test on the QA403 with the outputs off, then exit")
-    ap.add_argument("--smoke-timeout", type=float, default=420.0, help="seconds the self-test may take (default 420)")
+    ap.add_argument("--smoke-timeout", type=float, default=900.0, help="seconds the self-test may take (default 900: it takes about eight minutes)")
     return ap.parse_args(argv)
 
 
