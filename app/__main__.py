@@ -183,6 +183,7 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
             from . import menus as MN
             menu = MN.build(window)
             MN.install(lambda text: print(text, flush=True))
+            MN.follow(window, lambda text: print(text, flush=True))      # greyed out when a command would do nothing, ticked when in force
         except Exception as e:
             print("Menu bar: not built:", e, flush=True)
             menu = None

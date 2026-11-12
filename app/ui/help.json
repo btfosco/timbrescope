@@ -2114,7 +2114,7 @@
     "⌘K opens Check, the hookup drawn and its list. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
     "⌘1 to ⌘9 open the first nine measurements in the list’s order; ⌘0 the Project page. ⌘[ and ⌘] step through the runs of the page on show, older and newer.",
     "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the three layouts; ⌘⇧D switches between dark and light.",
-    "Every one of these is also in the menu bar, under Measure, View and Help, where a command that can’t be used just now is greyed out."
+    "Every one of these is also in the menu bar, under Measure, Go, View and Help. There a command that would do nothing just now is greyed out (Stop with nothing playing, Undo with nothing to take back, a page with no project open), and the layout and the appearance in force are ticked."
    ]
   },
   "typing": {

@@ -4,6 +4,11 @@ The window is a web page, and its commands live there (QA.command in main.js; th
 item sends its command's name to the page. The menus are built through pywebview's own menu support; afterwards, on
 the main thread, the items are given their key equivalents and the arrangement and appearance items are moved into
 the View menu pywebview already makes (PyObjC; if any of that fails the menus simply stay as built, without keys).
+
+The items follow the window: one that would do nothing just now is greyed out (Stop with nothing running, Undo with
+nothing to take back, a page with no project open), and the arrangement, the appearance and Traces Without Colour wear
+a tick when they are the ones in force. The page says which (QA.usable in main.js); it is asked a little over once a
+second and the items are set from its answer on the main thread.
 """
 from __future__ import annotations
 
@@ -33,6 +38,74 @@ HELP: List[Item] = [("Guide", "guide", "/", False), None, ("A First Measurement"
                     ("Safety with Valve Gear", "topic-hb_safety", "", False)]
 MENUS = [("Measure", MEASURE), ("Go", GO), ("Arrange", VIEW), ("Help", HELP)]
 MERGE_INTO_VIEW = "Arrange"                          # this menu's items go into the View menu that is already there
+
+
+FOLLOW_EVERY_S = 0.7                                 # how often the page is asked what its commands could do
+_items: dict = {}                                    # command -> its NSMenuItem, filled each time the menus are polished
+
+
+def commands() -> dict:
+    """{title: command} for every item."""
+    return {it[0]: it[1] for _, items in MENUS for it in items if it}
+
+
+def plan(state: Optional[dict]) -> dict:
+    """{command: (enabled, ticked)} for every command, from what the page said: {"off": [commands that would do nothing],
+    "on": [commands in force]}. Nothing said (no page yet): everything enabled, nothing ticked."""
+    off = set((state or {}).get("off") or [])
+    on = set((state or {}).get("on") or [])
+    return {c: (c not in off, c in on) for c in commands().values()}
+
+
+def apply(state: Optional[dict]) -> Tuple[int, int]:
+    """Set the items from the page's answer. On the main thread. Returns how many are greyed out and how many ticked, as
+    the items themselves then say."""
+    for command, (enabled, tick) in plan(state).items():
+        it = _items.get(command)
+        if it is not None:
+            it.setEnabled_(bool(enabled))
+            it.setState_(1 if tick else 0)
+    return sum(1 for it in _items.values() if not it.isEnabled()), sum(1 for it in _items.values() if it.state() == 1)
+
+
+def follow(window, report=print) -> None:
+    """Keep the items in step with the window: a thread that asks the page and hands the answer to the main thread."""
+    import os
+
+    from PyObjCTools import AppHelper
+    every = bool(os.environ.get("TIMBRESCOPE_MENU_LOG"))       # say every change, not only the first (for checking by hand)
+    stop = threading.Event()
+    last = {"said": "", "state": None, "told": False, "items": 0}
+
+    def set_items():
+        try:
+            grey, ticked = apply(last["state"])
+            if (every or not last["told"]) and _items:
+                last["told"] = True
+                report(f"Menu bar: follows the window ({len(_items)} items; just now {grey} greyed out, {ticked} ticked)"
+                       + (": " + ", ".join(sorted(c for c, it in _items.items() if not it.isEnabled())) + " | "
+                          + ", ".join(sorted(c for c, it in _items.items() if it.state() == 1)) if every else ""))
+        except Exception as e:
+            if not last["told"]:
+                last["told"] = True
+                report(f"Menu bar: doesn't follow the window: {e}")
+
+    def loop():
+        while not stop.wait(FOLLOW_EVERY_S):
+            try:
+                said = window.evaluate_js("window.QA && QA.usable ? JSON.stringify(QA.usable()) : ''") or ""
+            except Exception:
+                continue
+            if said == last["said"] and last["items"] == id(_items.get("run")):
+                continue                              # nothing changed, and the items are the ones already set
+            try:
+                last["state"] = json.loads(said) if said else None
+            except ValueError:
+                continue
+            last["said"], last["items"] = said, id(_items.get("run"))
+            AppHelper.callAfter(set_items)
+    window.events.closed += lambda: stop.set()
+    threading.Thread(target=loop, name="qa403-menu-follow", daemon=True).start()
 
 
 def keys() -> dict:
@@ -66,6 +139,8 @@ def polish() -> List[str]:
     if main is None:
         return ["no main menu"]
     want = keys()
+    named = commands()
+    _items.clear()
     tops = {}
     for i in range(main.numberOfItems()):               # a top item is known by its menu's title (the item's own may be empty)
         it = main.itemAtIndex_(i)
@@ -76,8 +151,11 @@ def polish() -> List[str]:
         sub = top.submenu() if top is not None else None
         if sub is None:
             continue
+        sub.setAutoenablesItems_(False)                 # greyed out or not is ours to say (apply, above)
         for i in range(sub.numberOfItems()):
             it = sub.itemAtIndex_(i)
+            if str(it.title()) in named:
+                _items[named[str(it.title())]] = it
             k = want.get(str(it.title()))
             if k:
                 it.setKeyEquivalent_(k[0])
@@ -88,6 +166,7 @@ def polish() -> List[str]:
     src, view = tops.get(MERGE_INTO_VIEW), tops.get("View")
     if src is not None and view is not None and src.submenu() is not None and view.submenu() is not None:
         vm, sm = view.submenu(), src.submenu()
+        vm.setAutoenablesItems_(False)
         vm.addItem_(AppKit.NSMenuItem.separatorItem())
         while sm.numberOfItems():
             it = sm.itemAtIndex_(0)

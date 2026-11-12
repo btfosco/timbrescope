@@ -1165,6 +1165,26 @@
       await QA.set('thd', 'freq', f0);
       return 'a frequency undone and made again with the view left alone; Defaults undone in one step';
     });
+    await step('what the menu bar is told: the commands that would do nothing, and those in force', async () => {
+      await nav('thd');
+      const u = QA.usable();
+      const bad = ['run', 'check', 'guide', 'find', 'page-thd', 'page-session', 'page-recipes'].filter((c) => u.off.indexOf(c) >= 0);
+      if (bad.length) throw new Error('reported as doing nothing: ' + bad.join(', '));
+      if ((u.off.indexOf('undo') < 0) !== !!QA.S.server.history.undo || (u.off.indexOf('redo') < 0) !== !!QA.S.server.history.redo) throw new Error('Undo and Redo don’t follow the history: ' + u.off.join(' '));
+      if (u.on.indexOf('layout-' + QA.S.ui.arr) < 0 || u.on.indexOf('theme-' + QA.theme()) < 0 || u.on.filter((c) => /^layout-|^theme-/.test(c)).length !== 2) throw new Error('in force: ' + u.on.join(' '));
+      // every command it calls useless does nothing when sent
+      const did = u.off.filter((c) => QA.command(c));
+      if (did.length) throw new Error('greyed out, yet it did something: ' + did.join(', '));
+      // the runs of the page: Older and Newer follow where the run on show stands among them
+      const mine = QA.runs().filter((r) => r.meas === 'thd').map((r) => r.id), i = mine.indexOf(QA.S.server.current.thd);
+      if ((u.off.indexOf('run-older') < 0) !== (i > 0) || (u.off.indexOf('run-newer') < 0) !== (i >= 0 && i < mine.length - 1)) throw new Error('Older and Newer: run ' + (i + 1) + ' of ' + mine.length + ', ' + u.off.join(' '));
+      // a tick follows its command
+      const mono0 = QA.S.ui.mono;
+      QA.command('mono-toggle');
+      if ((QA.usable().on.indexOf('mono-toggle') >= 0) !== !mono0) throw new Error('Traces Without Colour isn’t ticked when on');
+      QA.command('mono-toggle');
+      return u.off.length + ' greyed out (' + u.off.filter((c) => !/^page-/.test(c)).join(', ') + '), ' + u.on.join(' and ') + ' ticked';
+    });
     await step('typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason', async () => {
       const P = QA.parseTyped, near = (a, b) => Math.abs(a - b) < 1e-9;
       const cases = [['1k', 'Hz', 1000], ['1.5 kHz', 'Hz', 1500], ['20', 'Hz', 20], ['100 mV', 'V', 0.1], ['2.83 V', 'V', 2.83], ['0 dBV', 'V', 1], ['1 V', 'dBV', 0], ['100 mV', 'dBV', -20], ['−10', 'dBV', -10],

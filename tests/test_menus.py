@@ -39,3 +39,25 @@ def test_keys_are_used_once_and_match_the_window_s_own():
             assert "'page-' + k" in kc
         else:
             assert re.search(r"['\"]?" + re.escape(key) + r"['\"]?: '" + re.escape(cmd) + "'", kc), (title, key, cmd)
+
+
+def test_the_items_follow_what_the_page_says():
+    """Greyed out when the page says a command would do nothing, ticked when it is in force; nothing said, nothing greyed."""
+    p = MN.plan({"off": ["stop", "undo", "page-thd"], "on": ["layout-B", "theme-dark"]})
+    assert set(p) == {it[1] for _, items in MN.MENUS for it in items if it}
+    assert p["stop"] == (False, False) and p["undo"] == (False, False) and p["page-thd"] == (False, False)
+    assert p["run"] == (True, False) and p["layout-B"] == (True, True) and p["layout-A"] == (True, False) and p["theme-dark"] == (True, True)
+    assert all(v == (True, False) for v in MN.plan(None).values()) and all(v == (True, False) for v in MN.plan({}).values())
+    # the page reports on every command that can be useless or in force (QA.usable): the rest (the Guide's topics, the switches) always work
+    block = MAIN_JS[MAIN_JS.index("QA.usable = () =>"):MAIN_JS.index("QA.arrange = (v) =>")]
+    for c in [it[1] for _, items in MN.MENUS for it in items if it]:
+        if c.startswith("page-"):
+            assert "'page-' + p" in block and (c[5:] in ST.MEASUREMENTS or f"'{c[5:]}'" in block)
+        elif re.fullmatch(r"layout-[ABC]", c) or c in ("theme-dark", "theme-light"):
+            assert "'layout-' +" in block and "'theme-' +" in block
+        elif c.startswith("topic-") or c in ("layout-next", "theme-toggle"):
+            continue
+        elif c in ("check", "guide", "explain"):
+            assert "['check', 'guide', 'explain']" in block
+        else:
+            assert f"'{c}'" in block, c

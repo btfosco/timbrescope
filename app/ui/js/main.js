@@ -658,13 +658,42 @@
       return pg ? press('[data-act="nav"][data-page="' + pg + '"]') : false;
     }
     if (name === 'run-older' || name === 'run-newer') {
-      const pg = QA.page(), mine = QA.runs().filter((r) => r.meas === pg).map((r) => r.id), i = mine.indexOf(st.current[pg]);
-      const to = mine[i + (name === 'run-older' ? -1 : 1)];
-      if (!QA.isMeas(pg) || i < 0 || !to) return false;
+      const to = runBeside(name === 'run-older' ? -1 : 1);
+      if (!to) return false;
       call(() => QA.post('/api/v1/runs/' + to + '/open', {}));
       return true;
     }
     return false;
+  };
+  // The run of the page on show one older (-1) or newer (1) than the one on show, or null.
+  const runBeside = (by) => {
+    const st = QA.S.server, pg = QA.page();
+    if (!st || !QA.isMeas(pg)) return null;
+    const mine = QA.runs().filter((r) => r.meas === pg).map((r) => r.id), i = mine.indexOf(st.current[pg]);
+    return i < 0 ? null : mine[i + by] || null;
+  };
+  // What the menu bar is told (app/menus.py asks a little over once a second): the commands that would do nothing just
+  // now, to grey out, and those in force, to tick. The same tests QA.command makes.
+  QA.usable = () => {
+    const st = QA.S.server, off = [], on = [];
+    if (!st) return { off, on };
+    const can = (sel) => { const b = document.querySelector(sel); return !!(b && !b.disabled); };
+    const need = (name, ok) => { if (!ok) off.push(name); };
+    need('run', can('.bar [data-act="run"]'));
+    need('once', can('.bar [data-act="single"]') || can('.bar [data-act="run"]'));
+    need('stop', can('.bar [data-act="stop"]') || can('.bar [data-act="outputs-off"]'));
+    ['check', 'guide', 'explain'].forEach((k) => need(k, can('.bar [data-act="' + k + '"]')));
+    need('undo', can('.bar [data-act="settings-undo"]'));
+    need('redo', can('.bar [data-act="settings-redo"]'));
+    need('find', !!document.getElementById('navFind'));
+    ['session', 'recipes', 'analyzer', 'signal'].concat(QA.MEAS).forEach((p) => need('page-' + p, !!st.project && !!document.querySelector('[data-act="nav"][data-page="' + p + '"]')));
+    need('run-older', !!runBeside(-1));
+    need('run-newer', !!runBeside(1));
+    on.push('layout-' + (QA.S.ui.arr || 'A'), 'theme-' + QA.theme());
+    if (QA.S.ui.mono) on.push('mono-toggle');
+    if (QA.S.ui.guide) on.push('guide');
+    if (QA.S.ui.explain) on.push('explain');
+    return { off, on };
   };
   QA.arrange = (v) => { if (['A', 'B', 'C'].indexOf(v) < 0 || v === QA.S.ui.arr) return; QA.S.ui.arr = v; QA.saveUi(); QA.graph.invalidate(); QA.render(); };
   QA.on('theme', (t) => { QA.S.ui.theme = t.dataset.v || { dark: 'light', light: 'auto', auto: 'dark' }[QA.S.ui.theme] || 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
