@@ -29,8 +29,8 @@ What it measures:
   **switching transients**, a **signal generator** (sines, two tones, bursts, AM, FM, noise, a WAV file) and
   **impedance** through a series-resistor jig.
 - **Recipes**: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must
-  and are graded: built in for the analyzer itself, valve and solid-state line stages and power amplifiers, and a
-  headphone amplifier; copied, changed, or written from nothing. **Ticked runs** and **Repeat** remain.
+  and are graded: built in for the analyzer itself, line stages, power amplifiers and headphone amplifiers, each valve and
+  solid-state; copied, changed, or written from nothing. **Ticked runs** and **Repeat** remain.
 - **Reading what was measured**: a sentence in plain words over every result and what counts as good; the analyzer's
   own **baseline**, with how far above it a result stands; **hum split from hiss** and what a THD+N is made of; the
   hum by itself over two mains cycles; polarity, the two peaks, the transfer curve's bend; what lies above the audio

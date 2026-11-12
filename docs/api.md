@@ -297,7 +297,7 @@ levels, 19 s.
 
 A recipe measures a kind of device whole: a list of steps run in order as one job. `GET /api/v1/recipes` lists them:
 `kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
-headphone amplifier, a quick check), `user` (your own, kept with the app for every project) and `planned` (shown, not
+valve and solid-state headphone amplifiers, a quick check), `user` (your own, kept with the app for every project) and `planned` (shown, not
 to be run: the phono stage). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
 for a device) and `steps`.
 

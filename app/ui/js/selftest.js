@@ -95,12 +95,12 @@
   async function makeProject(name) {
     await step('what are you testing: the kinds on the welcome screen', async () => {
       await until('the welcome screen', () => $('#welcome:not(.hidden) .wkinds'));
-      if ($$('.wkind').length !== 7 || !$('.wkind.on') || $('.wkind.on').dataset.v !== '') throw new Error('the kinds: ' + $$('.wkind').length + ', chosen ' + ($('.wkind.on') && $('.wkind.on').dataset.v));
+      if ($$('.wkind').length !== 8 || !$('.wkind.on') || $('.wkind.on').dataset.v !== '') throw new Error('the kinds: ' + $$('.wkind').length + ', chosen ' + ($('.wkind.on') && $('.wkind.on').dataset.v));
       await click('.wkind[data-v="amp-valve"]');
       await until('a valve power amplifier chosen', () => QA.S.ui.wKind === 'amp-valve' && $('.wkind.on').dataset.v === 'amp-valve' && /Its recipe opens/.test($('#welcome').textContent));
       await click('.wkind[data-v=""]');
       await until('something else again', () => !QA.S.ui.wKind);
-      return '7 kinds offered; choosing one promises its recipe';
+      return '8 kinds offered; choosing one promises its recipe';
     });
     await step('a new project from the welcome screen', async () => {
       await until('the welcome screen', () => $('#welcome .welcome') && !QA.S.server.project);
@@ -959,7 +959,7 @@
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load };
       await QA.set('session', 'dut', 'none');
       await click('[data-act="nav"][data-page="recipes"]');
-      await until('the recipes listed, the phono one greyed out', () => $$('.recipe-card').length >= 8 && $('.recipe-card.planned') && !$('.recipe-card.planned [data-act="recipe-run"]'));
+      await until('the recipes listed, the phono one greyed out', () => $$('.recipe-card').length >= 9 && $('.recipe-card.planned') && !$('.recipe-card.planned [data-act="recipe-run"]'));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('[data-act="recipe-run"][data-id="analyzer"]');
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);

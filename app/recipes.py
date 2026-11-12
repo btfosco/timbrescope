@@ -126,31 +126,45 @@ def _power_amp(valve: bool) -> dict:
     }
 
 
-def _headphone() -> dict:
+def _headphone(valve: bool) -> dict:
+    v = valve
+    steps = [
+        _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A"}},
+              limit=-80.0 if v else -95.0, ask="Short the amplifier's inputs, with its volume where it will be used."
+              + (" Its load stays connected." if v else "")),
+        _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
+                                                           "fft": 32768, "avg": 1, "xtalk": "Off"}}, limit=-46.0 if v else -80.0,
+              ask="Connect the analyzer's outputs to the amplifier's inputs again."),
+        _step("Response", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
+                                        "len": 262144}}, limit=0.5 if v else 0.1),
+        _step("Distortion against level", "tvl", {"tvl": {"freq": 1000.0, "drive": "Output volts", "fromV": 0.05, "toV": 20.0, "step": 2.0,
+                                                         "plan": "Steps", "stopAt": 3 if v else 1, "range": "Auto", "fft": 16384}}, limit=False),
+        _step("Maximum output at 1 %", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1,
+                                                            "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
+    ]
+    if v:
+        steps.append(_step("Maximum output at 3 %", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 3,
+                                                                         "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}))
+    steps += [
+        _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
+                                               "outV": 1.0, "range": "Auto", "fft": 32768}}, limit=-50.0 if v else -70.0),
+        _step("Output impedance", "zout", {"zout": {"load2": {"timesLoad": 2.0 if v else 0.1}, "start": 20.0, "stop": 20000.0, "pts": "1",
+                                                    "drive": "Output volts", "outV": 0.5, "range": "Auto", "fft": 16384, "show": "Impedance"}}),
+    ]
     return {
-        "id": "headphone", "name": "Headphone amplifier", "device": "headphone",
-        "about": "A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, "
-                 "a reading at 1 V, response, distortion against level, the most it gives at 1 %, crosstalk, and its output "
-                 "impedance from a second resistor a tenth of the first.",
-        "needs": "A resistor in place of the headphone on each channel, and a second pair a tenth of that.",
+        "id": "headphone-valve" if v else "headphone-solid",
+        "name": "Headphone amplifier, valve" if v else "Headphone amplifier, solid-state", "device": "headphone",
+        "about": ("A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, "
+                  "a reading at 1 V, response, distortion against level, the most it gives at 1 %"
+                  + (" and at 3 %, crosstalk, and its output impedance from a second resistor twice the first, the load never off. "
+                     "The limits are what a healthy valve amplifier meets: 0.5 % THD+N at 1 V, ±0.5 dB. A valve amplifier without an "
+                     "output transformer has tens of ohms of output impedance, made for headphones of 300 Ω and more: measure it into "
+                     "the load it was made for." if v else
+                     ", crosstalk, and its output impedance from a second resistor a tenth of the first. The limits are what a good "
+                     "solid-state amplifier meets: 0.01 % THD+N at 1 V, ±0.1 dB.")),
+        "needs": "A resistor in place of the headphone on each channel, and a second pair " + ("twice that." if v else "a tenth of that."),
         "session": {"dut": "device"},
-        "steps": [
-            _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A"}}, limit=-95.0,
-                  ask="Short the amplifier's inputs, with its volume where it will be used."),
-            _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
-                                                               "fft": 32768, "avg": 1, "xtalk": "Off"}}, limit=-80.0,
-                  ask="Connect the analyzer's outputs to the amplifier's inputs again."),
-            _step("Response", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
-                                            "len": 262144}}, limit=0.1),
-            _step("Distortion against level", "tvl", {"tvl": {"freq": 1000.0, "drive": "Output volts", "fromV": 0.05, "toV": 20.0, "step": 2.0,
-                                                             "plan": "Steps", "stopAt": 1, "range": "Auto", "fft": 16384}}, limit=False),
-            _step("Maximum output at 1 %", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1,
-                                                                "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
-            _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
-                                                   "outV": 1.0, "range": "Auto", "fft": 32768}}, limit=-70.0),
-            _step("Output impedance", "zout", {"zout": {"load2": {"timesLoad": 0.1}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
-                                                        "outV": 0.5, "range": "Auto", "fft": 16384, "show": "Impedance"}}),
-        ],
+        "steps": steps,
     }
 
 
@@ -189,7 +203,7 @@ def _quick() -> dict:
 
 
 def builtin() -> List[dict]:
-    out = [_analyzer(), _line_stage(True), _line_stage(False), _power_amp(True), _power_amp(False), _headphone(), _quick()]
+    out = [_analyzer(), _line_stage(True), _line_stage(False), _power_amp(True), _power_amp(False), _headphone(True), _headphone(False), _quick()]
     for r in out:
         r["kind"] = "builtin"
     return out

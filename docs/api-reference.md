@@ -147,7 +147,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `name` | Name | text, up to 500 characters | `"Bench session"` |  | label | always |
 | `dut` | What's connected | "none", "device", "jig" | `"none"` |  | label | always |
-| `kind` | What it is | "", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone" | `""` |  | label | always |
+| `kind` | What it is | "", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid" | `""` |  | label | always |
 | `device` | Device | text, up to 500 characters | `""` |  | label | always |
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |

@@ -598,6 +598,8 @@ class Controller:
                 for k, v in kv.items():
                     if k in s[g]:
                         s[g][k] = v
+        if s["session"].get("kind") not in ST.SCHEMA["session"]["kind"].choices:
+            s["session"]["kind"] = ""                # a kind that is no longer one (the headphone amplifier before it was two): none put forward
         imd = saved.get("imd")
         if isinstance(imd, dict) and "sum" not in imd and imd.get("ccifRef") == "One tone":
             # Saved before the IMD conventions became settings (November 2026), when "One tone" was simply the default:

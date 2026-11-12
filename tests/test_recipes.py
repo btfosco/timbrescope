@@ -13,7 +13,7 @@ from qa403.fake import FakeAnalyzer
 
 def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     built = RC.builtin()
-    assert [r["id"] for r in built] == ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone", "quick"]
+    assert [r["id"] for r in built] == ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "quick"]
     for r in built:
         clean = RC.check(r)                                              # each passes the check a user's recipe gets
         assert clean["steps"] and all(st["meas"] in ST.MEASUREMENTS for st in clean["steps"])
@@ -78,7 +78,7 @@ def through(c, job, answers=None, limit=40):
 def test_the_analyzer_s_own_recipe_runs_through_on_a_loopback(tmp_path):
     c = controller(tmp_path)
     listed = c.recipes()
-    assert [r["kind"] for r in listed].count("builtin") == 7 and listed[-1]["kind"] == "planned"
+    assert [r["kind"] for r in listed].count("builtin") == 8 and listed[-1]["kind"] == "planned"
     with pytest.raises(ApiError) as e:
         c.run_recipe("analyzer")
     assert e.value.code == "hookup_not_confirmed"
