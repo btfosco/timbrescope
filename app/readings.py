@@ -194,8 +194,21 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
             if any((ch.get(c) or {}).get(key) for c in "LR"):
                 rows.append([label, cm("L", key), cm("R", key)])
+    elif m == "trend" and r.get("hand"):
+        h = r["hand"]
+        rows.append(["Readings by hand", str(r.get("points")), f"against {h['what'][0].lower() + h['what'][1:]}"])
+        bal = r.get("balance")
+        if bal:
+            rows.append(["Balance, R−L, at most", _fmt(bal["worst"], 3, "dB"), f"at {bal['at']}"])
+        tone = r.get("signal") == "Tone"
+        for row in h["rows"]:
+            rows.append([f"Reading at {row['label']}"] + [
+                _fmt(row[c]["level"], 3, "dBV") + (f" · THD+N {_fmt(row[c]['thdn'], 1, 'dB')}" if tone and row[c]["thdn"] is not None else "") for c in "LR"])
+            rows.append([f"  balance at {row['label']}", _fmt(row["balance"], 3, "dB"), ""])
     elif m == "trend":
         rows.append(["Readings", str(r.get("points")), f"over {r.get('duration'):g} s"])
+        if r.get("balance"):
+            rows.append(["Balance, R−L, first and last", _fmt(r["balance"]["first"], 3, "dB"), _fmt(r["balance"]["last"], 3, "dB")])
         for key, label, dp, unit, scale in (("level", "Level", 3, "dBV", 1), ("thdn", "THD+N", 1, "dB", 1), ("thd", "THD", 1, "dB", 1),
                                             ("hz", "Frequency", 3, "Hz", 1), ("dc", "DC", 3, "mV", 1000)):
             if not any((ch.get(c) or {}).get(key) for c in "LR"):
@@ -372,9 +385,12 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                 w.writerow([fq] + [(g[c][k][i] if g.get(c) else None) for c in "LR" for k in ("cmrr", "floor", "gainDiff", "gainCm")])
         elif m == "trend":
             g = r["graph"]
-            w.writerow(["seconds"] + [f"{c} {k}" for c in "LR" for k in ("level dBV", "fundamental dBV", "THD+N dB", "THD dB", "frequency Hz", "DC V")])
+            hand = r.get("hand")
+            w.writerow(([hand["what"], "place on the graph"] if hand else ["seconds"])
+                       + [f"{c} {k}" for c in "LR" for k in ("level dBV", "fundamental dBV", "THD+N dB", "THD dB", "frequency Hz", "DC V")] + ["balance R-L dB"])
             for i, t in enumerate(g["t"]):
-                w.writerow([t] + [g[c][k][i] for c in "LR" for k in ("level", "fund", "thdn", "thd", "hz", "dc")])
+                w.writerow(([hand["labels"][i], t] if hand else [t]) + [g[c][k][i] for c in "LR" for k in ("level", "fund", "thdn", "thd", "hz", "dc")]
+                           + [(g.get("balance") or [None] * len(g["t"]))[i]])
         elif m == "maxout":
             w.writerow(["step", "frequency Hz", "level at device dBV", "input range"] +
                        [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "THD dB", "THD+N dB")])

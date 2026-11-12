@@ -1521,7 +1521,9 @@ class Controller:
                         qa.arm(E.arm_dbv(m, snap), output=w["out"])
 
                     def pause(text, info, w=w):
+                        job.answer = None
                         self._pause(job, qa, w["out"], text, info)
+                        return job.answer              # what was typed with the Continue, where the prompt asked for something
                     demo_fake = getattr(qa, "transport", None) if snap["analyzer"]["demo"] else None
                     if m == "pop" and hasattr(demo_fake, "thumps"):
                         # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in

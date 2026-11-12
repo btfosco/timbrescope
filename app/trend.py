@@ -22,6 +22,7 @@ from .settings import WINDOW_KEYS, wiring
 
 KEYS = ("level", "fund", "thdn", "thd", "hz", "dc")
 MAX_POINTS = 20000
+MAX_HAND = 200                  # readings in one run by hand
 
 
 def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win: str, wt: str) -> Dict[str, float]:
@@ -43,9 +44,90 @@ def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win
             "hz": float(hz), "dc": dc}
 
 
+def acquire_by_hand(ctx: E.Ctx) -> E.Raw:
+    """A sweep stepped by hand: the person at the bench sets something the analyzer can't (a volume control's position,
+    a bias current, the next valve of a batch), types what it now is, and one reading is taken; and again, until they
+    Continue with nothing typed. The outputs are silent while it waits. What was typed is each reading's place on the
+    graph where every entry is a number, and its name otherwise. On Auto the input range is chosen afresh at every step:
+    the level may be anything after a turn of a volume control."""
+    s, qa = ctx.settings, ctx.qa
+    g, w = s["trend"], wiring(s["path"])
+    fs, n, chans = qa.sample_rate, int(g["fft"]), w["channels"]
+    tone = g["signal"] == "Tone"
+    lo, hi = E.band_of(g, fs)
+    win, wt = WINDOW_KEYS[g["win"]], E.weighting_of(g, s)
+    what = str(g.get("what") or "").strip() or "The setting"
+    if ctx.pause is None:
+        raise E.MeasureError("Readings by hand need someone at the bench to say when: run it from the window or the API, as a job.")
+    f, dbv = (float(g["freq"]), float(g["level"])) if tone else (None, None)
+    labels, cols = [], {c + k: [] for c in "LR" for k in KEYS}
+    ranges, over, cancelled = [], 0, False
+    while len(labels) < MAX_HAND:
+        k = len(labels)
+        ctx.progress(k, max(k + 1, 2), f"Reading {k + 1}: waiting for {what[0].lower() + what[1:]}")
+        try:
+            ans = ctx.pause((f"Reading {k + 1}. Set {what[0].lower() + what[1:]}, type what it now is, then Continue for a reading."
+                             if k == 0 else f"Reading {k + 1}. Set the next one and type it, then Continue."
+                             + (" Continue with nothing typed to finish." if k >= 2 else "")) + " The outputs are off while you do.",
+                            {"measurement": "trend", "step": "hand", "note": what, "reading": k + 1})
+        except E.Cancelled:
+            cancelled = True                         # Stop while it waits: the readings so far are the run
+            break
+        ans = str(ans or "").strip()
+        if not ans:
+            if k >= 2:
+                break
+            raise E.MeasureError("Nothing was typed" + (" for the first reading" if k == 0 else " and there is only one reading")
+                                 + ": a run by hand needs at least two, each with what it was set to.")
+        if tone:
+            if g["range"] == "Auto":
+                E._set_range(ctx, E._auto_measure_range(ctx, f, dbv, chans, False))
+            else:
+                E._set_range(ctx, int(g["range"]))
+            rec = E._record_tone(ctx, n, f, dbv, chans, False)
+            f_read = getattr(rec, "tone_hz", None) or f
+        else:
+            rec = E._quiet_range(ctx, g["range"], n)
+            f_read = None
+        over += bool(rec.overloaded)
+        ranges.append(int(qa.input_range))
+        for c, x in (("L", rec.left[:n]), ("R", rec.right[:n])):
+            r = _read(x, fs, f_read, lo, hi, win, wt)
+            for key in KEYS:
+                cols[c + key].append(r[key])
+        labels.append(ans[:60])
+    if len(labels) < 2:
+        if cancelled:
+            raise E.Cancelled("cancelled")
+        raise E.MeasureError("fewer than two readings")
+    arrays = {"t": np.arange(len(labels), dtype=np.float64)}
+    arrays.update({key: np.asarray(v, dtype=np.float64) for key, v in cols.items()})
+    return E.Raw("trend", fs, arrays, {"signal": g["signal"], "f": f, "dbv": dbv, "channels": chans, "fft": n, "every": 0.0,
+                                       "duration": float(len(labels)), "input_range": max(ranges), "input_ranges": ranges,
+                                       "overloaded": over, "cancelled": cancelled, "band": [lo, hi], "weighting": g["weight"],
+                                       "window": g["win"], "out_wiring": w["out"], "in_wiring": w["in"],
+                                       "load_ohms": E.load_ohms(s), "hand": {"what": what, "labels": labels,
+                                                                             "stopped": cancelled}})
+
+
+def hand_places(labels: List[str]) -> Optional[List[float]]:
+    """Where each reading goes on the graph: the numbers typed (a unit after one is let be: "3 o'clock", "35 mA"), if
+    every entry starts with one and no two are the same; None otherwise (they are names: the graph goes by reading)."""
+    import re
+    xs = []
+    for t in labels:
+        m = re.match(r"^\s*([-+−]?(?:\d+[.,]?\d*|[.,]\d+))", t)
+        if not m:
+            return None
+        xs.append(float(m.group(1).replace("−", "-").replace(",", ".")))
+    return xs if len(set(xs)) == len(xs) else None
+
+
 def acquire(ctx: E.Ctx) -> E.Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["trend"], wiring(s["path"])
+    if g.get("by") == "By hand":
+        return acquire_by_hand(ctx)
     fs, n, chans = qa.sample_rate, int(g["fft"]), w["channels"]
     tone = g["signal"] == "Tone"
     dur, every = float(g["duration"]), float(g["every"])
@@ -148,6 +230,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         chans[c]["listening"] = not tone or c not in played
     c0 = played[0]
     lv = chans[c0]["level"]
+    # the balance: the right input's level less the left's, reading by reading (a volume control's tracking, a pair's match)
+    bal = raw.arrays["Rlevel"].astype(float) - raw.arrays["Llevel"].astype(float)
+    balance = [None if not math.isfinite(v) else round(float(v), 4) for v in bal]
+    fin = np.isfinite(bal)
+    worst = int(np.argmax(np.where(fin, np.abs(bal), -1))) if fin.any() else None
+    hand = meta.get("hand")
+    if hand:
+        return _analyse_by_hand(raw, meta, t, chans, series, balance, worst, played, tone)
     summary = (f"{len(t)} readings over {_clock(float(t[-1]))} · level " + " / ".join(
         f"{chans[c]['level']['drift']:+.3f}" for c in "LR" if chans[c]["level"]) + " dB from first to last"
         + (" · THD+N " + " / ".join(f"{chans[c]['thdn']['min']:.1f} to {chans[c]['thdn']['max']:.1f}" for c in played if chans[c]["thdn"]) + " dB"
@@ -161,6 +251,37 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "channelsPlayed": played, "inputRange": meta["input_range"], "fft": meta["fft"], "every": meta["every"],
             "duration": E.num(float(t[-1]), 2), "asked": meta["duration"], "points": len(t), "band": meta["band"],
             "weighting": meta["weighting"], "window": meta["window"], "loadOhms": meta.get("load_ohms") or None,
-            "channels": chans, "graph": {"t": [round(float(v), 3) for v in t], "L": series["L"], "R": series["R"]},
+            "channels": chans, "graph": {"t": [round(float(v), 3) for v in t], "L": series["L"], "R": series["R"], "balance": balance},
+            "balance": None if worst is None else {"worst": balance[worst], "at": round(float(t[worst]), 3),
+                                                   "first": balance[0], "last": balance[-1]},
             "stopped": "cancelled" if meta.get("cancelled") else None, "summary": summary, "checks": checks,
             "levelSpan": lv["span"] if lv else None}
+
+
+def _analyse_by_hand(raw, meta, t, chans, series, balance, worst, played, tone) -> dict:
+    hand = meta["hand"]
+    labels = list(hand["labels"])
+    places = hand_places(labels)
+    x = places if places is not None else [float(i + 1) for i in range(len(labels))]
+    rows = []
+    for i, lab in enumerate(labels):
+        rows.append({"label": lab, "x": x[i], "balance": balance[i],
+                     **{c: {k: series[c][k][i] for k in KEYS} for c in "LR"}})
+    what = hand["what"]
+    summary = (f"{len(labels)} readings by hand against {what[0].lower() + what[1:]}"
+               + (f" · balance within {max(abs(b) for b in balance if b is not None):.2f} dB" if any(b is not None for b in balance) and len(played) == 2 else "")
+               + (" · THD+N " + " / ".join(f"{chans[c]['thdn']['min']:.1f} to {chans[c]['thdn']['max']:.1f}" for c in played if chans[c]["thdn"]) + " dB" if tone else ""))
+    checks = []
+    if meta.get("overloaded"):
+        checks.append({"level": "bad", "text": f"The input clipped in {meta['overloaded']} reading(s): choose a higher input range."})
+    if hand.get("stopped"):
+        checks.append({"level": "warn", "text": "Stopped while it waited for the next reading: the readings so far are kept."})
+    return {"meas": "trend", "fs": raw.fs, "signal": meta["signal"], "freq": E.num(meta.get("f"), 4), "level": meta.get("dbv"),
+            "channelsPlayed": played, "inputRange": meta["input_range"], "inputRanges": meta.get("input_ranges"), "fft": meta["fft"],
+            "every": 0.0, "duration": float(len(labels)), "asked": float(len(labels)), "points": len(labels), "band": meta["band"],
+            "weighting": meta["weighting"], "window": meta["window"], "loadOhms": meta.get("load_ohms") or None,
+            "channels": chans, "hand": {"what": what, "labels": labels, "numeric": places is not None, "rows": rows},
+            "graph": {"t": [round(float(v), 6) for v in x], "L": series["L"], "R": series["R"], "balance": balance},
+            "balance": None if worst is None else {"worst": balance[worst], "at": labels[worst], "first": balance[0], "last": balance[-1]},
+            "stopped": "cancelled" if hand.get("stopped") else None, "summary": summary, "checks": checks,
+            "levelSpan": chans[played[0]]["level"]["span"] if chans[played[0]]["level"] else None}

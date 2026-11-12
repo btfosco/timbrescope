@@ -500,8 +500,10 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `signal` | Signal | "Tone", "Listen" | `"Tone"` |  | run | always |
 | `freq` | Frequency | 10 … 96000 | `1000.0` | Hz | run | signal == "Tone" |
 | `level` | Level at the device | -120 … 0 | `-10.0` | dBV | run | signal == "Tone" |
-| `duration` | Run for | 2 … 86400 | `60.0` | s | run | always |
-| `every` | A reading every | 0, 1, 2, 5, 10, 30, 60 | `0` | s | run | always |
+| `by` | A reading | "Time", "By hand" | `"Time"` |  | run | always |
+| `what` | What you step | text, up to 500 characters | `""` |  | run | by == "By hand" |
+| `duration` | Run for | 2 … 86400 | `60.0` | s | run | by == "Time" |
+| `every` | A reading every | 0, 1, 2, 5, 10, 30, 60 | `0` | s | run | by == "Time" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | Block | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14" | `"Hann"` |  | run | always |
@@ -510,7 +512,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | run | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | run | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | run | always |
-| `show` | Graph shows | "Level", "THD+N", "THD", "Frequency", "DC" | `"Level"` |  | view | always |
+| `show` | Graph shows | "Level", "THD+N", "THD", "Frequency", "DC", "Balance" | `"Level"` |  | view | always |
 
 ### `limits`
 

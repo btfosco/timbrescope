@@ -675,6 +675,15 @@ bins) and `dc` (volts); and per channel, for each of those, `{first, last, min, 
 step, stepAt}` (`drift` last less first, `step` the largest jump between two readings and `stepAt` when, in seconds).
 No verdict.
 
+With `trend.by` `By hand` the readings are not timed: the job stops before each one (`state` `waiting`, `prompt {step:
+"hand", note, reading, text}`, the outputs off) for something to be set at the bench, and `POST
+/api/v1/jobs/{id}/continue` `{by, answer}` gives what it was set to and takes one reading; an empty `answer` ends the run
+once there are two readings, and a cancel while it waits keeps the readings so far. `trend.what` names what is stepped
+("Volume, o'clock"). The results then carry `hand {what, labels, numeric, rows: [{label, x, balance, L: {level, fund,
+thdn, thd, hz, dc}, R: {...}}]}`, and `graph.t` holds each reading's place: the number typed, where every entry begins
+with one and no two are the same (`numeric`), else 1, 2, 3. Either way `graph.balance` is the right input's level less
+the left's, reading by reading, and `balance {worst, at, first, last}` sums it up (`trend.show` `Balance` graphs it).
+
 **Intermodulation, your own pair and the orders read**: `imd.std` `Custom` plays `imd.f1` and `imd.f2` at `imd.ratio`:1,
 read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
 against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9) sets how far up products are read:
