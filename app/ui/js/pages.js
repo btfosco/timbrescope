@@ -215,6 +215,21 @@
   }
 
   // -- the title bar: what's on show, and how the settings differ from it -----------------------------------------------------
+  // The signal's path as the page is set, left to right: what plays, out of where, through what, into where, read how.
+  function chainLine(page) {
+    const S = QA.settings(), g = S[page] || {}, w = QA.wiring(S.path), ss = S.session;
+    const arrow = ' → ';
+    const plays = QA.needsTone(page) ? QA.playText(page).replace(/ \(.*$/, '') : 'Nothing played';
+    const outs = QA.needsTone(page) ? 'OUT ' + (S.path.chan === 'Both' ? 'L, R' : S.path.chan === 'Left' ? 'L' : 'R') + ' ' + (w.out === 'balanced' ? 'balanced' : 'unbalanced') : null;
+    const through = ss.dut === 'device' ? (ss.device || 'the device') + (+ss.load > 0 ? ' into ' + ss.load + ' Ω' : '') : ss.dut === 'jig' ? 'the jig, ' + ss.rs + ' Ω' : 'cables only';
+    const ext = +S.path.extL || +S.path.extR ? ' behind ' + sg(Math.min(+S.path.extL || 0, +S.path.extR || 0), 0) + ' dB' : '';
+    const range = g.range === undefined ? '' : g.range === 'Auto' ? ', range automatic' : ', ' + (+g.range ? '+' + g.range : '0') + ' dBV range';
+    const ins = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + ext + range;
+    const n = g.fft || g.len;
+    const read = [n ? QA.kpts(n) + ' points' : '', g.win || '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ') + 'Hz') : '', g.weight && g.weight !== 'None' ? g.weight + '-weighted' : ''].filter(Boolean).join(', ');
+    return [plays, outs, through, ins, read].filter(Boolean).join(arrow);
+  }
+
   function runLine(page) {
     const st = QA.S.server;
     if (st.live && st.live.measurement === page) {
@@ -258,8 +273,10 @@
     let title = QA.titles[page] || titles[page];
     let sub = '';
     const notes = [];
+    let chain = '';
     if (QA.isMeas(page)) {
       sub = runLine(page);
+      chain = chainLine(page);
       const ch = st.changes[page] || { run: [], applied: [] };
       const uniq = (list) => list.map((c) => c.label).filter((v, i, a) => a.indexOf(v) === i);
       if (ch.run.length) notes.push(`<span class="note amber" title="These settings changed since the run on show: they apply to the next run">Next run: ${esc(uniq(ch.run).join(', '))}<button type="button" class="undo" data-act="revert" data-kind="run" title="Put them back as the run on show had them">Undo</button>${QA.infoBtn('changed', 'About changed settings')}</span>`);
@@ -279,7 +296,7 @@
       const n = (st.recipes || []).filter((r) => r.kind !== 'planned').length, runs = (st.recipeRuns || []).length;
       sub = n + ' recipes: built in for each kind of device, and your own' + (runs ? ' · run ' + runs + ' time' + (runs === 1 ? '' : 's') + ' in this project' : '');
     } else sub = 'How the analyzer and the device connect, both channels';
-    return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${esc(sub)}</div></div><div class="chips">${notes.join('')}</div>`;
+    return `<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><h1>${esc(title)}</h1><div class="sub num">${esc(sub)}</div>${chain ? `<div class="chain num" title="${esc('Next run: ' + chain)}">Next run: ${esc(chain)}${QA.infoBtn('chain', 'About this line')}</div>` : ''}</div><div class="chips">${notes.join('')}</div>`;
   }
 
   // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------

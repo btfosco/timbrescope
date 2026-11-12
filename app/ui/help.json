@@ -2292,6 +2292,20 @@
      "The most the outputs may ever play in this project."
     ]
    ]
+  },
+  "mono": {
+   "title": "Traces without colour",
+   "paras": [
+    "The left and right traces are told apart by colour: blue and orange. With Traces without colour on (No colour beside the graph’s legend, or the View menu), they are told apart by line instead: the left solid, the right dashed, both in the text’s own colour. For anyone who doesn’t see the two colours as different, for a projector that washes them out, and for a screenshot that will be printed in black and white.",
+    "The window remembers the choice. Overlaid runs keep their own colours and dashes."
+   ]
+  },
+  "chain": {
+   "title": "The signal’s path, in a line",
+   "paras": [
+    "Under a measurement’s title: what the next run will play, out of which outputs and how they are wired, through what (cables, the device named, its load), into which inputs on what range, and how it is read (block size, window, band, weighting). It is the page’s settings read as a sentence, left to right, so that one glance says whether the page is set for what is on the bench.",
+    "The line above it describes the run on show; this one describes the next run. Where they differ, the amber Next run note says which settings changed."
+   ]
   }
  },
  "guides": {

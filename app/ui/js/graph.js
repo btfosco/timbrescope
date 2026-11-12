@@ -1388,11 +1388,13 @@
     // traces
     ctx.save();
     ctx.beginPath(); ctx.rect(PAD.l, PAD.t, pw, ph); ctx.clip();
+    const mono = !!QA.S.ui.mono;                       // traces without colour: the left solid, the right dashed, both in the text's colour
     M.series.forEach((s) => {
-      ctx.strokeStyle = css(s.color);
+      const isL = s.color === '--trace-l', isR = s.color === '--trace-r';
+      ctx.strokeStyle = css(mono && (isL || isR) ? '--text' : s.color);
       ctx.globalAlpha = s.alpha === undefined ? 1 : s.alpha;
       ctx.lineWidth = s.width || 1;
-      ctx.setLineDash(s.dash || []);
+      ctx.setLineDash(mono && isR && !s.dash ? [7, 4] : mono && isR ? [2, 3] : s.dash || []);
       ctx.lineJoin = 'round';
       ctx.beginPath();
       if (s.type === 'heat') {
@@ -1669,7 +1671,7 @@
     else ['L', 'R'].forEach((c) => {
       const on = chOn(c);
       const note = res && page !== 'noise' && played.indexOf(c) < 0 ? ' (not playing)' : '';
-      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${chColor(c)})${on ? '' : '; opacity: .35'}"></span>IN ${c}${note}</button>`);
+      legend.push(`<button type="button" class="legend${on ? ' on' : ''}" data-act="toggle-ch" data-ch="${c}" aria-pressed="${on}" title="Show or hide the ${c === 'L' ? 'left' : 'right'} channel"><span class="swatch" style="border-color: var(${QA.S.ui.mono ? '--text' : chColor(c)})${QA.S.ui.mono && c === 'R' ? '; border-top-style: dashed' : ''}${on ? '' : '; opacity: .35'}"></span>${page === 'xtalk' ? (c === 'L' ? 'L→R' : 'R→L') : 'IN ' + c}${note}</button>`);
     });
     if (page === 'fr' || page === 'thd') (QA.S.server.references || []).filter((r) => (r.kind === 'tran') === (page === 'thd')).forEach((r) => legend.push(`<button type="button" class="legend${r.shown ? ' on' : ''}" data-act="lt-toggle" data-id="${esc(r.id)}" aria-pressed="${!!r.shown}" title="${r.shown ? 'Hide' : 'Show'} the simulation ${esc(r.name)}"><span class="swatch" style="border-color: var(--text-2); border-style: dashed${r.shown ? '' : '; opacity: .35'}"></span>LTspice: ${esc(r.name)}</button>`));
     (QA.S.server.overlays[page] || []).forEach((id, k) => {
@@ -1701,6 +1703,7 @@
       + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass ? 'held' : 'broken') : '');
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? ' at most ' + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
+    legend.push(`<button type="button" class="legend${QA.S.ui.mono ? ' on' : ''}" data-act="mono" aria-pressed="${!!QA.S.ui.mono}" title="Tell the traces apart by line, not colour: the left solid, the right dashed">No colour</button>`);
     const snapBtn = M && M.kind === 'spectrum' ? `<button type="button" class="legend${QA.S.ui.snap !== false ? ' on' : ''}" data-act="snap-toggle" aria-pressed="${QA.S.ui.snap !== false}" title="The cursor snaps to the nearest peak">Snap</button>` : '';
     const pinNote = M ? QA.pins.delta(page, M) : '';
     const zoomBtns = (snapBtn) + (pinNote ? `<span class="legend on" title="Click the graph to pin a reading; click a pin's number to remove it">${esc(pinNote)}</span>` : '') + (M && M.fine ? '<span class="legend on" title="This stretch was fetched again: every FFT bin shows">Full resolution</span>' : '') + (M && M.zoomDepth ? `<span class="legend on" style="gap: 6px">Zoomed${M.zoomDepth > 1 ? ' ×' + M.zoomDepth : ''}<button type="button" class="small-btn" data-act="zoom-back" title="One step out">Back</button><button type="button" class="small-btn" data-act="zoom-reset" title="The whole graph (or double-click it)">Reset</button></span>` : '');
