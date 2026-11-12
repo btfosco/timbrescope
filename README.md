@@ -22,8 +22,8 @@ What it measures:
 - **Stepped sweeps** against frequency and level: THD+N, harmonics, gain, phase, with a noise-floor trace, adaptive
   FFT sizes, lists of your own, a parameter stepped across several runs, and levels set at the device's output in
   volts or watts (a quiet probe reads the gain first, so "THD at 1 W into 8 Ω" works on an amplifier).
-- **Crosstalk** against frequency (stepped or swept), **output impedance** and damping factor (two loads),
-  **common-mode rejection**, **square and triangle waves** (rise time, overshoot, ringing, tilt), **intermodulation**
+- **Crosstalk** against frequency (stepped or swept), **output impedance** and damping factor (two loads), a
+  device's **input impedance** (a known resistor in series, read at the device's output), **common-mode rejection**, **square and triangle waves** (rise time, overshoot, ringing, tilt), **intermodulation**
   (SMPTE, DIN, CCIF, DIM, tones of your own, multitone; against level or frequency), **maximum output** (the level
   for a given distortion, at one frequency, across the band, or with bursts after CEA-2006), **readings over time**,
   **switching transients**, a **signal generator** (sines, two tones, bursts, AM, FM, noise, a WAV file) and
@@ -35,17 +35,20 @@ What it measures:
   own **baseline**, with how far above it a result stands; **hum split from hiss** and what a THD+N is made of; the
   hum by itself over two mains cycles; polarity, the two peaks, the transfer curve's bend; what lies above the audio
   band; **overload recovery** after a burst; the **response into a loudspeaker** worked out from the output impedance;
-  runs **side by side** with their differences; **limits on any reading** and limit curves; readings taken **by hand**
+  runs **side by side** with their differences; **limits on any reading** and limit curves (from a file, a run, or
+  typed point by point); the harmonics as bars; the spectrum on a log or a linear frequency axis; readings taken **by hand**
   (a volume control's tracking, valves in turn); the bench's own **parts with their ratings**, which cap what a run
   may reach.
 - **The window**: three arrangements (settings beside the graph or above it), dark and a light rebuilt for contrast,
   Check before Run with the hookup drawn, a list that finds a measurement by any of its settings, fields that take
-  1k or 100 mV as written and keep a refused value in view, a Guide that can be searched with a first measurement
-  step by step, a menu bar and keys.
+  1k or 100 mV as written and keep a refused value in view, undo and redo of settings with Defaults on every panel,
+  a Guide that can be searched with a first measurement step by step, a menu bar that greys out what would do
+  nothing and ticks what is in force, and keys. An analyzer that is unplugged is looked for and comes back by itself.
 
 Around the measurements: projects on disk with every run's recording, overlays, notes and names on runs, notes on
 graphs, saved setups per measurement, runs copied between projects, reports (PDF and CSV: every view, results graded
-against limits, a contents page, harmonics, runs together), pictures and WAV files of any run, LTspice simulations
+against limits, a contents page, harmonics, runs together and side by side), pictures (carrying the app's mark in a
+margin) and WAV files of any run, LTspice simulations
 beside the measurements (AC analyses over the response, a transient's harmonics beside the measured ones), suspect
 runs marked, and logs that are kept as they grow.
 
@@ -78,6 +81,16 @@ To do, and not done:
   On the simulated analyzer only, for want of a device: the parts' ratings capping a run, overload recovery of
   something actually overloaded, the response into a loudspeaker (it needs an output impedance run), and the
   device recipes with their loads. The menu bar's keys were checked in the window; its items were not clicked through.
+- Built on 12 Nov 2026. Checked on the QA403 on the loopback (`captures/2026-11-12_bench_pass_hw`, the section
+  "added" of `scripts/bench_pass.py`): the spectrum on a linear axis with the same readings as on the log one, undo,
+  redo and defaults over the API, the mark on a saved picture, a report with two runs side by side, and input
+  impedance refused where there is no device. On the simulated analyzer only: input impedance itself (it needs a
+  device and resistors; the simulation stands in a 47 kΩ input), a limit curve typed by hand, the harmonics as
+  bars. The menu bar's greying and ticks were watched in the real window on a demo project, the items read back from
+  the menu itself; nobody clicked them. Looking for a lost analyzer has only ever met a simulated unplug.
+- Unfinished, on the branch `merged-title-bar` and off unless asked for: the window's close, minimise and zoom buttons
+  in the app's own bar. On macOS 27 the title bar's strip still drew over the bar and presses near the top were
+  taken for a window move; `app/titlebar.py` there says what was seen. The window keeps its standard title bar.
 - Left out on purpose: simulated devices beyond the demo ones, pushed updates to the window, manual axis ranges,
   microphones, phono, and the QA451.
 
