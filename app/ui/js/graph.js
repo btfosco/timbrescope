@@ -481,6 +481,8 @@
         ['lo3', 'hi3'].forEach((k) => { const x = K[k]; if (x && !x.beyond && x.hz > flo && x.hz < fhi) M.series.push({ type: 'line', pts: [[x.hz, y.lo], [x.hz, y.hi]], color: chColor(c), width: 1, dash: [3, 4] }); });
       });
     }
+    const curve = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() ? ((QA.S.server.settings.moreLimits || {}).curves || {}).fr : null;
+    if (curve) [1, 2].forEach((side) => { const pts = curve.points.filter((p) => p[side] !== null && p[0] >= flo && p[0] <= fhi).map((p) => [p[0], p[side]]); if (pts.length > 1) M.series.push({ type: 'line', pts, color: '--danger', width: 1.2, dash: [2, 3] }); });
     if (showLim) {
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), lim], [Math.min(20000, fhi), lim]], color: '--danger', width: 1.2, dash: [6, 4] });
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), -lim], [Math.min(20000, fhi), -lim]], color: '--danger', width: 1.2, dash: [6, 4] });
@@ -711,6 +713,8 @@
       (sh.more || []).forEach((x) => M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), x.key(r, c)]), color: x.grey ? '--text-3' : chColor(c), width: x.width, dash: x.dash, alpha: x.alpha }));
       M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), sh.key(r, c)]), color: chColor(c), width: 1.9, dots: true });
     });
+    const tvfCurve = tvf && S.show === 'THD+N' && !pct && limitsShown() ? ((QA.S.server.settings.moreLimits || {}).curves || {}).tvf : null;
+    if (tvfCurve) { const pts = tvfCurve.points.filter((p) => p[2] !== null && p[0] >= x.lo && p[0] <= x.hi).map((p) => [p[0], p[2]]); if (pts.length > 1) M.series.push({ type: 'line', pts, color: '--danger', width: 1.2, dash: [2, 3] }); }
     if (showLim) {
       const x1 = tvf || okey ? x.lo : Math.max(-20, x.lo), x2 = tvf || okey ? x.hi : Math.min(0, x.hi);
       if (x2 > x1) {
@@ -1580,7 +1584,11 @@
       views = `<select data-set="${page}.show" aria-label="Graph shows" style="height: 28px">${opts.map((o) => `<option value="${esc(o)}"${S.show === o ? ' selected' : ''}>${esc(o === 'THD+N' ? 'THD+N and THD' : o)}</option>`).join('')}</select>`;
     }
     const v = r && r.verdict;
-    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? 'pass' : 'fail'}" title="${esc(v.metric)} at most ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'} · ${esc(v.metric)} ≤ ${esc(m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1))}</span>` : '';
+    // the page's own limit, then the limits on other readings and the limit curve where there are any
+    const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
+    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + ' ≤ ' + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
+      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass ? 'held' : 'broken') : '');
+    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? ' at most ' + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
     const snapBtn = M && M.kind === 'spectrum' ? `<button type="button" class="legend${QA.S.ui.snap !== false ? ' on' : ''}" data-act="snap-toggle" aria-pressed="${QA.S.ui.snap !== false}" title="The cursor snaps to the nearest peak">Snap</button>` : '';
     const pinNote = M ? QA.pins.delta(page, M) : '';

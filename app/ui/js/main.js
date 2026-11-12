@@ -61,7 +61,7 @@
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
     const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
-    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.session.dut, pass, st.baseline ? st.baseline.at : 0]);
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.moreLimits || 0, st.settings.session.dut, pass, st.baseline ? st.baseline.at : 0]);
   };
   async function syncResults(page) {
     if (!QA.isMeas(page)) return;
@@ -72,6 +72,7 @@
       const r = await QA.get('/api/v1/results/' + page);
       QA.S.results[page] = r.results ? r : null;
       QA.S.resultsKey[page] = key;
+      if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { QA.S.readings[page] = rd; QA.render(); }).catch(() => {});
     } catch (e) { QA.report('results', e); }
     if (inflight[page] === key) delete inflight[page];
     QA.render();
@@ -204,6 +205,8 @@
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
     if (page === 'fr' || page === 'thd') loadRefs();
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
+    const mlHtml = isMeas ? QA.pages.moreLimits(page) : '';
+    if (show('moreLimits', !!mlHtml) && mlHtml) QA.setHTML($('moreLimits'), mlHtml);
     const cmpHtml = isMeas ? QA.pages.compare(page) : '';
     if (show('compare', !!cmpHtml) && cmpHtml) QA.setHTML($('compare'), cmpHtml);
     const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : QA.isThd(page) || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : '';
@@ -318,6 +321,24 @@
     const r = await call(() => QA.del('/api/v1/recipes/' + t.dataset.id));
     if (r) QA.toast('Recipe deleted.');
   });
+  // Limits on other readings: the whole list is sent each time one changes
+  const rulesNow = () => JSON.parse(JSON.stringify((QA.S.server.settings.moreLimits || {}).rules || []));
+  const putRules = (rules) => call(() => QA.api('PUT', '/api/v1/limits/rules', { rules }));
+  QA.on('rule-add', async () => {
+    const pg = QA.page(), rows = ((QA.S.readings[pg] || {}).rows || []), used = rulesNow().filter((r) => r.meas === pg).map((r) => r.reading);
+    const row = rows.find((r) => used.indexOf(r[0]) < 0 && /^\s*[-+−]?\d/.test(r[1] || r[2] || '')) || rows[0];
+    if (!row) return;
+    const v = QA.num(row[1]) || QA.num(row[2]) || 0;
+    await putRules(rulesNow().concat([{ meas: pg, reading: row[0], channel: 'LR', min: null, max: Math.ceil(v * 10 + 1e-9) / 10, margin: 0 }]));
+  });
+  QA.on('rule-del', async (t) => { const rules = rulesNow(); rules.splice(+t.dataset.i, 1); await putRules(rules); });
+  QA.on('curve-import', async () => {
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Limit curves (*.txt;*.csv)'], start: QA.S.server.app.dataDir }));
+    if (!d || !d.path) return;
+    const r = await call(() => QA.api('PUT', '/api/v1/limits/curve/' + QA.page(), { path: d.path }));
+    if (r) QA.toast('Limit curve: ' + r.curves[QA.page()].name + ', ' + r.curves[QA.page()].points.length + ' points.');
+  });
+  QA.on('curve-remove', async () => { await call(() => QA.del('/api/v1/limits/curve/' + QA.page())); });
   QA.on('compare-save', async () => {
     const r = await call(() => QA.post('/api/v1/compare/' + QA.page() + '/save', {}));
     if (r) QA.toast('Saved ' + r.name + ' (' + r.rows + ' readings, ' + r.runs.length + ' runs)');
@@ -596,6 +617,15 @@
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.dataset && t.dataset.rule) {                                // a field of a limit on a reading
+      const rules = rulesNow(), r = rules[+t.dataset.i], f = t.dataset.rule;
+      if (!r) return;
+      if (f === 'reading' || f === 'channel') r[f] = t.value;
+      else r[f] = t.value.trim() === '' ? (f === 'margin' ? 0 : null) : QA.num(t.value);
+      if (f !== 'reading' && f !== 'channel' && r[f] !== null && !isFinite(r[f])) { QA.toast('“' + t.value + '” isn’t a number.'); QA.render(); return; }
+      putRules(rules).then((ok) => { if (!ok) QA.render(); });
+      return;
+    }
     if (t.dataset && t.dataset.re && QA.S.ui.recipeEdit) {          // a field of the recipe being edited
       const ed = QA.S.ui.recipeEdit, k = t.dataset.re;
       if (t.dataset.i === undefined) ed[k] = t.value;

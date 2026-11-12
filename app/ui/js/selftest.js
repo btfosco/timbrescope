@@ -239,6 +239,30 @@
       await until('the spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
       return 'ok';
     });
+    await step('a limit on another reading: added, failed by asking for gain, marginal, removed', async () => {
+      await nav('thd');
+      if (!QA.settings().limits.on) await QA.set('limits', 'on', true);
+      await until('the limits card and the readings to choose from', () => $('#moreLimits:not(.hidden) [data-act="rule-add"]:not([disabled])'));
+      await click('[data-act="rule-add"]');
+      await until('a limit of this page', () => $('#moreLimits select[data-rule="reading"]') && (QA.settings().moreLimits || {}).rules);
+      const sel = $('#moreLimits select[data-rule="reading"]');
+      sel.value = 'Gain';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await until('the limit is on Gain', () => QA.settings().moreLimits.rules[0].reading === 'Gain');
+      await type('#moreLimits input[data-rule="max"]', '100');
+      await until('at most 100', () => QA.settings().moreLimits.rules[0].max === 100);
+      await type('#moreLimits input[data-rule="min"]', '6');
+      await until('gain at least 6 dB: a loopback fails it, though its THD+N passes', () => { const v = QA.S.results.thd && QA.S.results.thd.verdict; return v && v.more && v.more[0].state === 'fail' && v.own === true && !v.pass && /FAIL/.test($('#moreLimits').textContent) && /0 of 1 limits on readings/.test($('#graphHead').textContent); });
+      await type('#moreLimits input[data-rule="min"]', '-0.1');
+      await until('at least -0.1', () => QA.settings().moreLimits.rules[0].min === -0.1);
+      await type('#moreLimits input[data-rule="max"]', '0.1');
+      await until('at most 0.1', () => QA.settings().moreLimits.rules[0].max === 0.1);
+      await type('#moreLimits input[data-rule="margin"]', '0.5');
+      await until('passes, inside its margin: marginal', () => { const v = QA.S.results.thd.verdict; return v.pass && v.marginal && /MARGINAL/.test($('#graphHead').textContent); });
+      await click('#moreLimits [data-act="rule-del"]');
+      await until('the limit gone, the verdict as it was', () => !QA.settings().moreLimits && QA.S.results.thd.verdict && !QA.S.results.thd.verdict.more);
+      return 'gain at least 6 dB failed the loopback; ±0.1 with a margin read marginal';
+    });
     await step('live, Keep, Stop', async () => {
       const runs0 = QA.S.server.session.runs;
       await click('[data-act="run"]');

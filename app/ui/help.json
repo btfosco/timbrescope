@@ -1986,6 +1986,23 @@
     "A column is headed by the run’s name if it has one; by its load where the loads differ, as after a run through several loads; otherwise by its number and time. So the output at 1, 3 and 10 % distortion into 8 and 4 Ω, the output impedance of two taps, or the noise before and after a change read across one line.",
     "Copy as CSV puts the table on the clipboard, for a spreadsheet; the API gives the same at /api/v1/compare/{measurement}."
    ]
+  },
+  "more_limits": {
+   "title": "Limits on other readings",
+   "paras": [
+    "Each measurement has one limit of its own: THD+N at most, flat within, noise at most. Here any other reading of this page can be given one too, and the run’s Pass or Fail then answers for all of them together.",
+    "Choose the reading by its name, the channels it holds for, and a least value, a most value, or both, in the reading’s own unit: gain at least 19.5 and at most 20.5 dB; output at 1 % THD+N at least 8 W; output impedance at 1 kHz at most 0.2 Ω. A margin is optional: a reading that passes, but by less than the margin, shows as marginal, a warning that it is close.",
+    "A limit on a reading the run on show doesn’t have (another mode of the page, a channel that didn’t play) says not read and fails nothing. The limits are the project’s: they are kept with each run, travel with a setup file, and a recipe’s steps are graded by them too, unless a step is marked not graded.",
+    "The API has them at /api/v1/limits."
+   ]
+  },
+  "limit_curve": {
+   "title": "A limit curve",
+   "paras": [
+    "A pair of lines the frequency response must stay between: for each frequency a lowest and a highest gain, in dB against the gain at the reference frequency. It is how an equalisation’s tolerance or a filter’s shape is checked: RIAA within ±0.5 dB, a tone control’s lift within its window, a crossover’s slope. For the frequency sweep the curve has a highest only: THD+N at most, frequency by frequency.",
+    "Import it from a text file: a line for each point, frequency in Hz, then lowest, then highest, separated by spaces, tabs or commas. A dash leaves a side open; two numbers on a line are frequency and highest. Between points the lines run straight on the graph’s logarithmic frequency scale. The response is only held to the curve between its first and last points.",
+    "The graph draws the curve dashed, and the result says how much room is left at the tightest place, or how far outside the response goes and where."
+   ]
   }
  },
  "guides": {

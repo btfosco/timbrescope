@@ -408,6 +408,41 @@
   }
 
   // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------
+  // Limits on other readings of this page, and (response, frequency sweep) a limit curve: shown with the limits.
+  function moreLimits(page) {
+    const st = QA.S.server;
+    if (!QA.isMeas(page) || !st.settings.limits.on || (QA.S.live && QA.S.live.measurement === page)) return '';
+    const ml = st.settings.moreLimits || {}, all = ml.rules || [], curved = page === 'fr' || page === 'tvf', curve = (ml.curves || {})[page];
+    const r = QA.S.results[page], v = r && r.verdict, graded = (v && v.more) || [];
+    const names = ((QA.S.readings[page] || {}).rows || []).map((row) => row[0]);
+    const grid = 'grid-template-columns: minmax(170px, 2.2fr) 84px minmax(90px, 1fr) minmax(90px, 1fr) minmax(80px, 0.8fr) minmax(150px, 1.8fr) 34px';
+    let k = -1;
+    const rows = all.map((rule, i) => {
+      if (rule.meas !== page) return '';
+      k += 1;
+      const g = graded[k] && graded[k].reading === rule.reading ? graded[k] : null;
+      const opts = (names.indexOf(rule.reading) < 0 ? [rule.reading] : []).concat(names);
+      const val = g && g.state !== 'not read' ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + m(g.values[c], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
+      const badge = !g ? '' : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
+      const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
+      return `<div class="table-row" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.map((o) => `<option${o === rule.reading ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`
+        + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${[['LR', 'Both'], ['L', 'Left'], ['R', 'Right']].map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
+        + `<span>${num('min', 'at least')}</span><span>${num('max', 'at most')}</span><span>${num('margin', 'margin')}</span>`
+        + `<span class="num">${badge} <span class="muted">${esc(val)}</span></span><span><button type="button" class="tool" data-act="rule-del" data-i="${i}" title="Remove this limit" aria-label="Remove this limit">×</button></span></div>`;
+    }).join('');
+    const mine = all.filter((x) => x.meas === page).length;
+    let cv = '';
+    if (curved) {
+      const cg = v && v.curve;
+      const how = !curve ? 'none' : esc(curve.name) + ' · ' + curve.points.length + ' points, ' + esc(QA.hzShort(curve.points[0][0])) + ' to ' + esc(QA.hzShort(curve.points[curve.points.length - 1][0]))
+        + (cg ? ' · ' + ['L', 'R'].filter((c) => cg.channels[c]).map((c) => c + (cg.channels[c].pass ? ' inside by ' + m(cg.channels[c].by, 2) : ' outside by ' + m(-cg.channels[c].by, 2)) + ' dB at ' + esc(QA.hzShort(cg.channels[c].at))).join(' · ') : '');
+      cv = `<div class="row" style="margin-top: 10px; align-items: center; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${v && v.curve ? `<span class="verdict ${v.curve.pass ? 'pass' : 'fail'}">${v.curve.pass ? 'PASS' : 'FAIL'}</span>` : ''}<span class="grow"></span>`
+        + `<button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import…</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}</div>`;
+    }
+    return `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
+      + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>The run on show</span><span></span></div>${rows}</div>` : '') + cv;
+  }
+
   // Runs side by side: the runs laid over the graph and the run on show, every reading, and what changed.
   function compare(page) {
     const st = QA.S.server, ov = (st.overlays[page] || []).filter((id) => id !== st.current[page]);
@@ -693,5 +728,5 @@
       + ed.steps.map(row).join('') + `<div><button type="button" class="tool" data-act="recipe-step-add">Add a step</button></div></div></section>`;
   }
 
-  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare };
+  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits };
 })();
