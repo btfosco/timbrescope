@@ -48,7 +48,13 @@
   // A row's badge: a channel's in its colour; any other letter plain (chPlain: a page whose R and L are resistance and inductance)
   let chPlain = false;
   const ch = (c) => `<span class="ch ${chPlain ? 'n' : c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>`;
-  const row = (c, value, unit, sub, fail, dim) => `<div class="trow">${ch(c)}<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${esc(value)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}</div>`;
+  // A value of several numbers ("lowest / highest") is set smaller, its note on a line of its own: a pair then stays on one line
+  // in the narrowest tile, and what is longer runs on under itself, beside the channel's badge and not under it.
+  const row = (c, value, unit, sub, fail, dim) => {
+    const two = /\S \/ \S/.test(String(value));
+    const inner = `<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${esc(value)}</span>${unit ? `${two ? ' ' : ''}<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}`;
+    return `<div class="trow${two ? ' two' : ''}">${ch(c)}${two ? `<span class="tflow">${inner}</span>` : inner}</div>`;
+  };
   // Which tiles show is the window's own choice, page by page: a hidden tile isn't drawn, except while choosing.
   let tileEdit = false, tileOff = {}, tileSeen = {}, tileShown = 0;
   const TILES_FIRST = 8;          // a page shows this many readings until asked for all of them: the graph stays in sight
