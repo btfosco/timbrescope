@@ -15,6 +15,7 @@ Each start writes the address and a fresh token to ~/.mac-qa403/api.json (readab
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import signal
@@ -120,8 +121,28 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
     _dress_as_qa403()
 
     url = srv.url + (f"/?selftest={smoke}" if smoke else "/")
-    window = webview.create_window("QA403", url, width=1440, height=980, min_size=(1024, 700), hidden=bool(smoke),
-                                   background_color="#0E1014", text_select=True)
+    # The window comes back where it was left and as large (a self-test's window is always the same size).
+    place_file = Path.home() / ".mac-qa403" / "window.json"
+    place = {}
+    if not smoke:
+        try:
+            saved = json.loads(place_file.read_text(encoding="utf-8"))
+            if 1024 <= int(saved["width"]) <= 8000 and 700 <= int(saved["height"]) <= 5000:
+                place = {"width": int(saved["width"]), "height": int(saved["height"])}
+                if isinstance(saved.get("x"), (int, float)) and isinstance(saved.get("y"), (int, float)) and -50 <= saved["x"] <= 8000 and 0 <= saved["y"] <= 5000:
+                    place.update(x=int(saved["x"]), y=int(saved["y"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            place = {}
+    window = webview.create_window("QA403", url, min_size=(1024, 700), hidden=bool(smoke), background_color="#0E1014", text_select=True,
+                                   **{"width": 1440, "height": 980, **place})
+    if not smoke:
+        def remember_place():
+            try:
+                place_file.parent.mkdir(parents=True, exist_ok=True)
+                place_file.write_text(json.dumps({"width": window.width, "height": window.height, "x": window.x, "y": window.y}), encoding="utf-8")
+            except Exception:
+                pass
+        window.events.closing += remember_place
 
     def close():
         try:
