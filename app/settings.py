@@ -278,7 +278,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "avg": E("run", 1, "Averages", NOISE_AVERAGES, "avg"),
         "liveHop": E("view", "Faster", "Live updates", ("Faster", "Every block"), "live_hop"),
         "avgType": E("analysis", "Power", "Averaging", ("Power", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
-        "floors": E("run", "Off", "Floors on +6 and +42 dBV", ("On", "Off"), "floors"),
+        "floors": E("run", "Off", "Floors on other ranges", ("On", "Off", "Every range"), "floors"),      # On: +6 and +42 dBV
         "band": E("analysis", "20-20k", "Band", BANDS, "band"),
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),

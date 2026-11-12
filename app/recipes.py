@@ -158,11 +158,14 @@ def _analyzer() -> dict:
     return {
         "id": "analyzer", "name": "Check the analyzer", "device": "analyzer",
         "about": "Cables only, each output to its input. Reads the analyzer's own noise, distortion, response and crosstalk and "
-                 "grades them against what a healthy QA403 gives: the place to start, and after anything on the bench has changed.",
+                 "grades them against what a healthy QA403 gives: the place to start, and after anything on the bench has changed. "
+                 "When it passes, the readings are kept as the analyzer's baseline, and later noise and distortion readings say how "
+                 "far above it they stand.",
         "needs": "Nothing but the loopback cables.",
         "session": {"dut": "none"},
         "steps": [
-            _step("Its noise", "noise", {"noise": {"range": 0, "fft": 32768, "avg": 8, "band": "20-20k", "weight": "None"}}, limit=-108.0),
+            _step("Its noise, and the floor of every input range", "noise",
+                  {"noise": {"range": 0, "fft": 32768, "avg": 8, "band": "20-20k", "weight": "None", "floors": "Every range"}}, limit=-108.0),
             _step("Level and distortion at 0 dBV", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Generator", "level": 0.0, "range": 6,
                                                                   "fft": 131072, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "On"}},
                   limit=-100.0),

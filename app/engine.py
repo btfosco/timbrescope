@@ -1060,8 +1060,8 @@ def acquire_noise(ctx: Ctx) -> Raw:
     fft, n_avg = int(g["fft"]), int(g["avg"])
     if fft * n_avg > MAX_FRAMES:
         raise MeasureError(f"averages x FFT size is {fft * n_avg} frames; at most {MAX_FRAMES}")
-    floors = g["floors"] == "On"
-    total = 1 + (2 if floors else 0)
+    floors = {"On": (6, 42), "Every range": tuple(ST.RANGES)}.get(g["floors"], ())
+    total = 1 + len(floors)
     ctx.progress(0, total, "Listening")
     per = max(1, min(n_avg, max(1, (1 << 22) // fft)))
     first = _quiet_range(ctx, g["range"], per * fft)
@@ -1081,9 +1081,9 @@ def acquire_noise(ctx: Ctx) -> Raw:
     rng = qa.input_range
     arrays = {"L": np.stack(blocks_l), "R": np.stack(blocks_r)}
     if floors:
-        for k, r in enumerate((6, 42), 1):
+        for k, r in enumerate(floors, 1):
             ctx.check()
-            ctx.progress(k, total, f"Floor on +{r} dBV")
+            ctx.progress(k, total, f"Floor on {r:+d} dBV" if r else "Floor on 0 dBV")
             _set_range(ctx, r)
             f = qa.record(32768)
             arrays[f"F{r}L"], arrays[f"F{r}R"] = f.left.astype(np.float32), f.right.astype(np.float32)
@@ -1150,15 +1150,21 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
                     "biggestLine": big, "snr": num(float(g["snrRef"]) - rms, 3), "spurs": spurs(sp, None, float(g["mains"])),
                     "density": noise_density(sp, float(g.get("extGain") or 0.0))}
-    floors = None
+    floors = own = None
     if "F6L" in raw.arrays:
-        floors = {}
-        for r in (6, 42):
-            floors[str(r)] = {c: num(_band_rms(M.spectrum(raw.arrays[f"F{r}{c}"].astype(float), fs, "hann"), lo, hi, wt), 2) for c in "LR"}
+        floors, own = {}, {}
+        for r in ST.RANGES:
+            if f"F{r}L" not in raw.arrays:
+                continue
+            fsp = {c: M.spectrum(raw.arrays[f"F{r}{c}"].astype(float), fs, "hann") for c in "LR"}
+            floors[str(r)] = {c: num(_band_rms(fsp[c], lo, hi, wt), 2) for c in "LR"}
+            # the same floors as a baseline keeps them: 20 Hz to 20 kHz, unweighted and A-weighted, whatever this run's band
+            own[str(r)] = {c: {"flat": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "none"), 2),
+                               "a": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "A"), 2)} for c in "LR"}
     first = {c: raw.arrays[c][0].astype(float) for c in "LR"}
     return {"meas": "noise", "fs": fs, "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
-            "channels": chans, "floors": floors, "mains": g["mains"],
+            "channels": chans, "floors": floors, "floorsOwn": own, "mains": g["mains"],
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom")), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": waveform_graph(first, fs, dc_removed=True),

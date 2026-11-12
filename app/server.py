@@ -325,6 +325,14 @@ class Handler(BaseHTTPRequestHandler):
     def get_recipe_runs(self):
         self._json(200, {"recipeRuns": self.ctl.recipe_runs()})
 
+    @route("GET", r"/api/v1/baseline", "The connected analyzer's own readings as \"Check the analyzer\" last kept them, for the sample rate and wiring in use.")
+    def get_baseline(self):
+        self._json(200, self.ctl.baseline())
+
+    @route("DELETE", r"/api/v1/baseline", "Forget that baseline.")
+    def delete_baseline(self):
+        self._json(200, self.ctl.forget_baseline())
+
     @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One recipe, with its steps.")
     def get_recipe(self, rid):
         self._json(200, RC.public(self.ctl.recipe(rid)))

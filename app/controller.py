@@ -32,6 +32,7 @@ from qa403.fake import FakeAnalyzer
 from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
 from . import APP_VERSION
+from . import baseline as BL
 from . import engine as E
 from . import recipes as RC
 from . import settings as ST
@@ -1351,6 +1352,89 @@ class Controller:
         del runs[:-200]
         self.session.save()
 
+    # -- the analyzer's own readings, as a baseline ------------------------------------------------------------------------
+    def _keep_baseline(self, job: Job, qa) -> None:
+        """After "Check the analyzer" ran through (the lock held): its readings kept as this analyzer's baseline for the
+        sample rate and wiring it ran at, if its noise and distortion passed (a loopback with a fault is no baseline)."""
+        rows = {r["measurement"]: r for r in job.results}
+        if "noise" not in rows or "thd" not in rows:
+            return
+        if not all((rows[m].get("verdict") or {}).get("pass") for m in ("noise", "thd")):
+            self._log("job", "No baseline kept: the analyzer's noise or distortion failed its limit, so this isn't what a "
+                             "healthy analyzer on good cables reads.", job=job.id)
+            return
+        base = BL.collect({m: self.run_record(r["runId"])["results"] for m, r in rows.items()})
+        if base is None:
+            return
+        rec = self.analyzer_record(qa)
+        wiring = ST.wiring(self.settings["path"])["in"]
+        base.update({"serial": rec.get("serial") or "", "firmware": rec.get("firmware"), "rate": rec.get("rate"), "wiring": wiring,
+                     "demo": bool(rec.get("demo")), "at": _now(), "project": self.session.name if self.session else None,
+                     "recipeRun": job.recipe_run, "runs": {m: r["runId"] for m, r in rows.items()}})
+        allb = self.store.baselines()
+        allb.setdefault(base["serial"], {})[BL.key(base["rate"], wiring)] = base
+        self.store.save_baselines(allb)
+        self._baselines = allb
+        f0 = base["floors"].get("0") or {}
+        self._log("job", "Baseline kept for this analyzer at {:g} kHz, {}: noise {} dBV on the 0 dBV range, THD+N {} dB at 0 dBV.".format(
+            base["rate"] / 1000, wiring, " / ".join(f"{(f0.get(c) or {}).get('flat')}" for c in "LR"),
+            " / ".join(f"{(base['thd'].get(c) or {}).get('thdn')}" for c in "LR")), job=job.id)
+
+    def _baseline_of(self, serial: str, rate, wiring: str) -> Optional[dict]:
+        if getattr(self, "_baselines", None) is None:
+            self._baselines = self.store.baselines()
+        return (self._baselines.get(serial or "") or {}).get(BL.key(rate or 0, wiring))
+
+    def baseline(self) -> dict:
+        """The connected analyzer's baseline at the sample rate and wiring in use (None: none kept), and the others kept
+        for it."""
+        with self.lock:
+            if getattr(self, "_baselines", None) is None:
+                self._baselines = self.store.baselines()
+            serial = self.qa.info.serial if self.qa is not None and self.qa.info else ""
+            rate = self.qa.sample_rate if self.qa is not None else self.settings["analyzer"]["rate"]
+            wiring = ST.wiring(self.settings["path"])["in"]
+            mine = self._baselines.get(serial or "") or {}
+            return {"baseline": copy.deepcopy(mine.get(BL.key(rate, wiring))), "serial": serial, "rate": rate, "wiring": wiring,
+                    "kept": [BL.summary(b) for b in mine.values()]}
+
+    def forget_baseline(self) -> dict:
+        """Forget the connected analyzer's baseline at the sample rate and wiring in use."""
+        with self.lock:
+            now = self.baseline()
+            if now["baseline"] is None:
+                raise ApiError(404, "no_baseline", "No baseline is kept for this analyzer at this sample rate and wiring.")
+            allb = self.store.baselines()
+            (allb.get(now["serial"]) or {}).pop(BL.key(now["rate"], now["wiring"]), None)
+            self.store.save_baselines(allb)
+            self._baselines = allb
+            self._log("job", f"Baseline forgotten ({now['rate'] / 1000:g} kHz, {now['wiring']})")
+            self._bump()
+            return {"forgotten": True}
+
+    def _own(self, m: str, rid: Optional[str], res: dict) -> Optional[dict]:
+        """How the result on show stands against the baseline of the analyzer that measured it (the lock held)."""
+        if m not in ("thd", "noise") or not rid:
+            return None
+        who = self._own_who.get(rid) if hasattr(self, "_own_who") else None
+        if who is None:
+            if not hasattr(self, "_own_who"):
+                self._own_who = {}
+            try:
+                rec = self.run_record(rid)
+                a = rec.get("analyzer") or {}
+                who = (a.get("serial") or "", a.get("rate") or res.get("fs"), ST.wiring(rec["settings"]["path"])["in"],
+                       (rec["settings"].get("session") or {}).get("dut"))
+            except Exception:
+                who = ("", None, "", None)
+            if len(self._own_who) > 400:
+                self._own_who.clear()
+            self._own_who[rid] = who
+        base = self._baseline_of(who[0], who[1], who[2])
+        if base is None or rid in (base.get("runs") or {}).values():      # the baseline's own runs are it, not above it
+            return None
+        return BL.against(m, res, base)
+
     def sequence_loads(self) -> List[float]:
         """The loads a ticked run goes through: the ones listed on the Project page, the named one last; one load (or
         none) when nothing is listed."""
@@ -1507,6 +1591,11 @@ class Controller:
                 job.prompt = None
                 if job.kind == "recipe" and self.session is not None:
                     self._keep_recipe_run(job)
+                    if job.recipe["id"] == "analyzer" and job.state == "done":
+                        try:
+                            self._keep_baseline(job, qa)
+                        except Exception as e:           # a baseline not kept is no reason to lose the run's ending
+                            self._log("error", f"The baseline wasn't kept: {e}", job=job.id)
                 restore = getattr(job, "demo_restore", None)
                 if restore is not None:                # demo mode: the first load back on the simulated stage
                     restore[0].load_ohm = restore[1]
@@ -1990,7 +2079,7 @@ class Controller:
             if res is None:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
             return {"measurement": m, "runId": rid, "results": res, "verdict": E.verdict(m, res, self.settings["limits"]),
-                    "changes": self.all_changes()[m], "annotations": self.annotations(rid)}
+                    "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": self._own(m, rid, res)}
 
     def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None) -> dict:
         """The spectrum of the run on show (or run `rid`) from fmin to fmax Hz at the graph's full number of columns:
@@ -2821,6 +2910,7 @@ class Controller:
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": self.recipes(), "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
+                    "baseline": BL.summary(self.baseline()["baseline"]),
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]

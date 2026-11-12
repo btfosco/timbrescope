@@ -172,6 +172,14 @@ class Client:
     def recipe_runs(self):
         return self.get("/api/v1/recipe-runs")["recipeRuns"]
 
+    def baseline(self):
+        """The analyzer's own readings as "Check the analyzer" last kept them: {baseline (None: none kept), serial, rate,
+        wiring, kept: [...]}."""
+        return self.get("/api/v1/baseline")
+
+    def forget_baseline(self):
+        return self.request("DELETE", "/api/v1/baseline")
+
     def continue_job(self, jid: str, by: str, answer: Optional[str] = None):
         """A waiting job: carry on, only once the person at the bench has done what its prompt asks. answer: what they
         typed, where the prompt asks for something to note down."""

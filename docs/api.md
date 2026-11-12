@@ -328,10 +328,30 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `{name?}` copies any recipe, a built-in one too, as yours to change. A built-in recipe can't be changed or deleted
   (409 `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
 
+### The analyzer's baseline
+
+When the built-in recipe `analyzer` ("Check the analyzer", cables only) runs through and its noise and distortion
+pass, its readings are kept as that analyzer's baseline, per serial, sample rate and input wiring, with the app (not
+the project): the noise on every input range (its noise step runs with `noise.floors` `Every range`), THD and THD+N at
+0 dBV, the response's flatness and the crosstalk.
+
+- `GET /api/v1/baseline`: `{baseline, serial, rate, wiring, kept}`. `baseline` is the one for the connected analyzer
+  at the rate and wiring in use, or null: `{at, serial, firmware, rate, wiring, project, recipeRun, runs, floors
+  {range: {L|R: {flat, a}}} (dBV, 20 Hz to 20 kHz, unweighted and A-weighted), thd {level, inputRange, L|R: {thd, thdn,
+  level}}, response {L|R: [min, max]}, crosstalk {L|R}}`. `kept` summarises every one kept for this analyzer. The
+  state carries the summary as `baseline`.
+- `DELETE /api/v1/baseline` forgets it (404 `no_baseline` when there is none).
+- `GET /api/v1/results/noise` and `/results/thd` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
+  least, close, same, text, at}`. `own` is what the analyzer itself reads there (noise: its floor on the run's input
+  range; THD+N: about, from that floor under the tone's level and its distortion at 0 dBV), `above` how many dB the
+  reading stands over it, `alone` (noise, 1 to 10 dB above) the reading with the analyzer's own taken off as powers.
+  `close` is under 6 dB above, `same` under 1 dB. Null when nothing is kept for the run's analyzer, rate and wiring,
+  for other bands than 20 Hz to 20 kHz, and for a weighted THD+N.
+
 ## Results
 
 - `GET /api/v1/results/{m}`: the run on show, analysed with the current settings: `{measurement, runId, results,
-  verdict, changes}`. `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
+  verdict, changes, annotations, own}`. `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
 - `GET /api/v1/results/{m}/readings`: the readings as a table, as the report prints them:
   `{measurement, runId, summary, verdict, checks, rows: [[reading, L, R], ...]}`. The quickest way to read a run.
 

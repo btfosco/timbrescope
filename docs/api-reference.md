@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 106 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 108 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -32,6 +32,8 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run). |
 | POST | `/api/v1/recipes` | Keep a recipe of your own: {name, about?, needs?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}]}. |
 | GET | `/api/v1/recipe-runs` | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
+| GET | `/api/v1/baseline` | The connected analyzer's own readings as "Check the analyzer" last kept them, for the sample rate and wiring in use. |
+| DELETE | `/api/v1/baseline` | Forget that baseline. |
 | GET | `/api/v1/recipes/{id}` | One recipe, with its steps. |
 | PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
@@ -262,7 +264,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100, 200, 500, 1000 | `1` |  | run | always |
 | `liveHop` | Live updates | "Faster", "Every block" | `"Faster"` |  | view | always |
 | `avgType` | Averaging | "Power", "Exponential" | `"Power"` |  | analysis | avg > 1 |
-| `floors` | Floors on +6 and +42 dBV | "On", "Off" | `"Off"` |  | run | always |
+| `floors` | Floors on other ranges | "On", "Off", "Every range" | `"Off"` |  | run | always |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
