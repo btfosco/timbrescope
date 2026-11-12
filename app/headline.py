@@ -6,6 +6,7 @@ verdict (the project's limits are the verdict). Figures are for line-level and p
 """
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 GOOD = {
@@ -106,4 +107,5 @@ def headline(m: str, results: Optional[dict], own: Optional[dict] = None) -> Opt
         text = results.get("summary") or ""
     if text and not text.endswith((".", "?", "!")):
         text += "."
+    text = re.sub(r"(?<![\w.])-(?=\d)", "−", text)       # a minus sign before a number, as the tiles print it
     return {"text": text, "good": GOOD.get(m, "")}

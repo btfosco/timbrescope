@@ -226,7 +226,7 @@
     const range = g.range === undefined ? '' : g.range === 'Auto' ? ', range automatic' : ', ' + (+g.range ? '+' + g.range : '0') + ' dBV range';
     const ins = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + ext + range;
     const n = g.fft || g.len;
-    const read = [n ? QA.kpts(n) + ' points' : '', g.win || '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ') + 'Hz') : '', g.weight && g.weight !== 'None' ? g.weight + '-weighted' : ''].filter(Boolean).join(', ');
+    const read = [n ? QA.kpts(n) + ' points' : '', g.win || '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight && g.weight !== 'None' ? g.weight + '-weighted' : ''].filter(Boolean).join(', ');
     return [plays, outs, through, ins, read].filter(Boolean).join(arrow);
   }
 
