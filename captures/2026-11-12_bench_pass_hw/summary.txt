@@ -1,0 +1,624 @@
+Timbrescope bench pass · 2026-11-12 00:46 · QA403 · sections: added, compare, data, found, hand, hum, limits, modes, new, oob, rates, recipes, shape
+Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
+  - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
+  - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
+  - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
+  - An input pair with nothing on it is terminated; nothing but the device is connected to an output.
+  - Nothing connected to the analyzer is above +/-50 V.
+
+== The measurements added after the first bench checks ==
+
+Crosstalk, stepped, one point an octave, 0 dBV · r0001 · 19.1 s · Crosstalk, worst: L→R -112.9 at 20 kHz · R→L -111.5 at 20 kHz dB
+    Worst, L→R / R→L                                -112.9 dB          -111.5 dB
+    At 1 kHz, L→R / R→L                             -133.2 dB          -123.5 dB
+    At 10 kHz, L→R / R→L                            -118.6 dB          -117.4 dB
+    At 20 kHz, L→R / R→L                            -112.9 dB          -111.5 dB
+      worst at                                       20000 Hz           20000 Hz
+
+Crosstalk, swept · r0002 · 8.0 s · Crosstalk, worst: L→R -113.5 at 18.1 kHz · R→L -112.1 at 18.1 kHz dB
+
+Square, 1 kHz, 1 V peak to peak · r0003 · 8.0 s · Square 1000 Hz · rise 47.0 / 47.0 µs · overshoot 0.0 / 0.0 % · tilt 0.10 / 0.10 %
+    Level, peak to peak                              0.9992 V           0.9982 V
+    Gain                                             0.000 dB          -0.009 dB
+    Rise time, 10-90 %                               47.05 µs           47.05 µs
+    Fall time                                        47.05 µs           47.05 µs
+      the stimulus's own                             47.07 µs           47.07 µs
+    Overshoot                                          0.04 %             0.04 %
+    Undershoot                                         0.04 %             0.04 %
+    Ringing                                                 —                  —
+    Settling to 1 %                                   42.9 µs            42.9 µs
+    Tilt                                              0.096 %            0.095 %
+      a low corner near                                     —                  —
+    Slew rate                                      0.022 V/µs         0.021 V/µs
+      rising                                       0.022 V/µs         0.021 V/µs
+      falling                                      0.022 V/µs         0.021 V/µs
+    [ok] The stimulus's own edges rise in 47.1 µs at 48 kHz: the device can't read faster than that. 192 kHz gives edges four times faster.
+
+Triangle, 1 kHz, 1 V peak to peak · r0004 · 8.0 s · Triangle 1000 Hz · linearity 0.01 / 0.01 %
+
+Intermodulation, SMPTE, -6 dBV · r0005 · 1.5 s · SMPTE IMD under 0.00016 % / 0.000216 %
+    IMD                                                     —         -113.33 dB
+      the floor under it                            -115.7 dB          -116.9 dB
+    d2                                                      —          -113.3 dB
+    d3                                                      —                  —
+      read against                             the upper tone                   
+      summed                               an order's products added as voltages, the orders as powers                   
+    Tone 1, 60.0586 Hz                              -7.94 dBV          -7.95 dBV
+    Tone 2, 6999.76 Hz                             -19.98 dBV         -19.99 dBV
+    Level, peak as a sine                           -6.00 dBV          -6.01 dBV
+    read against the upper tone; an order's products added as voltages, the orders as powers
+    ok   SMPTE IMD under -85 dB on a loopback: [None, -113.328], floors [-115.734, -116.874]
+    the same recording, every product as a power: [None, -116.316] (every product added as a power)
+
+Intermodulation, DIN, -6 dBV · r0006 · 1.6 s · DIN IMD 7.94e-05 % / 0.000215 %
+
+Intermodulation, CCIF, -6 dBV · r0007 · 1.6 s · CCIF IMD under 2.7e-05 % / 3.56e-05 %
+    against both tones, their RMS sum: d2 [None, None], d3 [None, -128.966], IMD [None, -128.966], floor [-131.325, -131.774]
+    against both tones, their voltages summed: d2 [None, None], d3 [None, -131.977], IMD [None, -131.977], floor [-134.335, -134.785]
+    against one tone: d2 [None, None], d3 [None, -125.956], IMD [None, -125.956], floor [-128.314, -128.763]
+
+Intermodulation, your own pair 9 + 10 kHz, to the 5th order · r0008 · 1.6 s · Custom IMD under 3.8e-05 % / under 4e-05 %
+
+Multitone, 31 tones, -6 dBV peak · r0009 · 8.9 s · Multitone TD+N 0.00179 % / 0.00164 %
+    TD+N                                            -94.97 dB          -95.72 dB
+      in the even gaps                               -95.0 dB           -95.8 dB
+      in the odd gaps                                -94.9 dB           -95.6 dB
+    Response, lowest against 1 kHz                  -0.004 dB          -0.004 dB
+    Response, highest                                0.014 dB           0.013 dB
+    RMS level                                      -14.83 dBV         -14.84 dBV
+    SNR, the tones over the noise with nothing playing            85.7 dB            88.8 dB
+      that noise                                   -100.6 dBV         -103.7 dBV
+    Crosstalk at the tones, worst, L→R / R→L -113.9 dB at 20.0002 kHz -111.3 dB at 20.0002 kHz
+    Level, peak as a sine                           -6.00 dBV          -6.01 dBV
+
+Noise power ratio, three notches · r0010 · 4.4 s · NPR 93.5 / 94.1 dB, worst notch
+    NPR, worst notch                                 93.47 dB           94.11 dB
+      notch at 250 Hz                                104.8 dB           104.9 dB
+      notch at 1000 Hz                                98.7 dB            99.7 dB
+      notch at 4000 Hz                                93.5 dB            94.1 dB
+    RMS level                                      -16.17 dBV         -16.18 dBV
+    Level, peak as a sine                           -6.00 dBV          -6.01 dBV
+
+SMPTE against level, -30 to 0 dBV · r0011 · 13.3 s · SMPTE IMD 0.000956 % / 0.000408 % at worst
+
+CCIF pair moved across frequency · r0012 · 8.1 s · CCIF IMD 2.53e-05 % / 2.91e-05 % at worst
+
+Maximum output, 1 % THD+N: a loopback never gets there, the search ends at the ceiling · r0013 · 2.9 s · Maximum output at 1 % THD+N: more than 0.9999 V / more than 0.999 V
+    Maximum output at 1 % THD+N, 1 kHz     more than 0.9999 V more than 0.9990 V
+      as a level                                     0.00 dBV          -0.01 dBV
+    Input for it                                     0.00 dBV           0.00 dBV
+    Gain there                                        0.00 dB           -0.01 dB
+    [warn] IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000419 % at the last level).
+    [warn] IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000438 % at the last level).
+    suspect: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000419 % at the last level).; IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000438 % at the last level).
+    ok   the search's highest level is the ceiling, 0 dBV: 0.0
+    ok   neither channel reached 1 %
+
+Maximum output with the burst after it · r0014 · 5.3 s · Maximum output at 1 % THD+N: more than 0.9999 V / more than 0.999 V
+    [warn] IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000436 % at the last level).
+    [warn] IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000445 % at the last level).
+    suspect: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000436 % at the last level).; IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000445 % at the last level).
+
+Maximum output across frequency · r0015 · 18.0 s · Maximum output at 1 % THD+N: more than 0.9998 V / more than 0.9989 V
+    [warn] IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000423 % at the last level).
+    [warn] IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000441 % at the last level).
+    suspect: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000423 % at the last level).; IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000441 % at the last level).
+
+Readings over time, 1 kHz at -10 dBV for 12 s · r0016 · 14.9 s · 19 readings over 0:12 · level +0.000 / +0.000 dB from first to last · THD+N -101.9 to -101.7 / -101.8 to -101.6 dB
+    Readings                                               19       over 12.29 s
+    Balance, R−L, first and last                    -0.009 dB          -0.009 dB
+    Level, first                                  -10.000 dBV        -10.009 dBV
+    Level, last                                   -10.000 dBV        -10.009 dBV
+    Level, lowest                                 -10.000 dBV        -10.009 dBV
+    Level, highest                                -10.000 dBV        -10.009 dBV
+    Level, span                                      0.000 dB           0.000 dB
+    Level, largest jump                              0.000 dB           0.000 dB
+    THD+N, first                                    -101.7 dB          -101.8 dB
+    THD+N, last                                     -101.7 dB          -101.7 dB
+    THD+N, lowest                                   -101.9 dB          -101.8 dB
+    THD+N, highest                                  -101.7 dB          -101.6 dB
+    THD+N, span                                        0.2 dB             0.2 dB
+    THD+N, largest jump                                0.2 dB             0.1 dB
+    THD, first                                      -118.2 dB          -114.2 dB
+    THD, last                                       -116.7 dB          -113.9 dB
+    THD, lowest                                     -118.9 dB          -114.3 dB
+    THD, highest                                    -116.7 dB          -113.4 dB
+    THD, span                                          2.2 dB             0.9 dB
+    THD, largest jump                                  1.1 dB             0.8 dB
+    Frequency, first                              1000.488 Hz        1000.488 Hz
+    Frequency, last                               1000.488 Hz        1000.488 Hz
+    Frequency, lowest                             1000.488 Hz        1000.488 Hz
+    Frequency, highest                            1000.488 Hz        1000.488 Hz
+    Frequency, span                                  0.000 Hz           0.000 Hz
+    Frequency, largest jump                          0.000 Hz           0.000 Hz
+    DC, first                                       -1.283 mV           8.652 mV
+    DC, last                                        -1.282 mV           8.649 mV
+    DC, lowest                                      -1.298 mV           8.639 mV
+    DC, highest                                     -1.279 mV           8.657 mV
+    DC, span                                         0.019 mV           0.018 mV
+    DC, largest jump                                 0.010 mV           0.008 mV
+
+Readings over time, listening for 5 s · r0017 · 7.7 s · 9 readings over 0:05 · level +0.139 / -0.017 dB from first to last
+
+Switching transients, listening for 5 s on +42 dBV (nothing is switched: the peak is the noise) · r0018 · 6.0 s · Pop 6.6 mV / -9.5 mV peak, 4.28 s in
+    Pop, largest peak                                0.0066 V          -0.0095 V
+      at                                              2.670 s            4.276 s
+      lasts                                        5120.00 ms         5120.00 ms
+    Quietest quarter second                         -75.8 dBV          -76.3 dBV
+    Listened for                                       5.12 s      input +42 dBV
+
+Signal generator: Sine, -10 dBV (peak as a sine), 3 s · r0019 · 4.7 s · Played sine, 1000.49 Hz at -10.0 dBV for 3.41 s · back -10.0 / -10.0 dBV
+    Played                                   sine, 1000.49 Hz  -10.0 dBV, 3.41 s
+    Level                                         -10.000 dBV        -10.009 dBV
+    Fundamental                                   -10.000 dBV        -10.009 dBV
+    Gain                                                    —                  —
+    THD                                             -117.9 dB          -114.1 dB
+    THD+N                                           -101.5 dB          -101.6 dB
+    SNR                                              101.6 dB           101.8 dB
+    Positive peak                                   0.44721 V          0.44676 V
+    Negative peak                                  -0.44721 V         -0.44676 V
+    Peaks, positive over negative                    0.000 dB           0.000 dB
+    THD+N is made of: distortion              2 % (-117.9 dB)    6 % (-114.1 dB)
+    THD+N is made of: hum                     0 % (-128.2 dB)                0 %
+    THD+N is made of: noise                  97 % (-101.7 dB)   94 % (-101.8 dB)
+    SINAD                                            101.5 dB           101.6 dB
+    ENOB                                           16.57 bits         16.58 bits
+    Phase                                                   —                  —
+    THD, even harmonics                             -128.6 dB          -128.2 dB
+    THD, odd harmonics                              -118.0 dB          -114.0 dB
+    THD, H2 to H5                                   -118.2 dB          -114.3 dB
+    THD+N as a level                              -111.55 dBV        -111.60 dBV
+    THD as a level                                -127.92 dBV        -124.08 dBV
+    Noise alone                                   -111.65 dBV        -111.85 dBV
+    Noise density at 1 kHz, tone on              27.30 nV/√Hz       27.79 nV/√Hz
+    Wideband RMS                                  -10.000 dBV        -10.009 dBV
+    Peak                                            0.44721 V          0.44677 V
+    Crest factor                                      3.01 dB            3.01 dB
+    Channel match, R−L                             -0.0088 dB           -0.002 °
+
+Signal generator: Square, -10 dBV (peak as a sine), 3 s · r0020 · 5.0 s · Played square, 1000.49 Hz at -10.0 dBV for 3.41 s · back -8.5 / -8.5 dBV
+
+Signal generator: Triangle, -10 dBV (peak as a sine), 3 s · r0021 · 5.0 s · Played triangle, 1000.49 Hz at -10.0 dBV for 3.41 s · back -11.6 / -11.6 dBV
+
+Signal generator: Sawtooth, -10 dBV (peak as a sine), 3 s · r0022 · 5.0 s · Played sawtooth, 1000.49 Hz at -10.0 dBV for 3.41 s · back -13.0 / -13.0 dBV
+
+Signal generator: Two tones, -10 dBV (peak as a sine), 3 s · r0023 · 5.0 s · Played 1000.49 Hz and 7000 Hz, 1:1 at -10.0 dBV for 3.41 s · back -13.0 / -13.0 dBV
+
+Signal generator: White noise, -10 dBV (peak as a sine), 3 s · r0024 · 5.0 s · Played white noise at -10.0 dBV for 3.41 s · back -19.3 / -19.3 dBV
+    Played                                        white noise  -10.0 dBV, 3.41 s
+    Level                                         -19.290 dBV        -19.299 dBV
+    Fundamental                                   -52.727 dBV        -52.736 dBV
+    Gain                                                    —                  —
+    THD                                                     —                  —
+    THD+N                                             29.2 dB            29.2 dB
+    SNR                                              -29.2 dB           -29.2 dB
+    Positive peak                                   0.51789 V          0.51741 V
+    Negative peak                                  -0.46572 V         -0.46531 V
+    Peaks, positive over negative                    0.922 dB           0.922 dB
+    THD+N is made of: distortion                          0 %                0 %
+    THD+N is made of: hum                                 0 %                0 %
+    THD+N is made of: noise                   100 % (29.2 dB)    100 % (29.2 dB)
+    SINAD                                            -29.2 dB           -29.2 dB
+    ENOB                                           -5.15 bits         -5.15 bits
+    Phase                                                   —                  —
+    THD, even harmonics                                     —                  —
+    THD, odd harmonics                                      —                  —
+    THD, H2 to H5                                           —                  —
+    THD+N as a level                               -23.48 dBV         -23.49 dBV
+    THD as a level                                          —                  —
+    Noise alone                                    -23.48 dBV         -23.49 dBV
+    Noise density at 1 kHz, tone on          863559.71 nV/√Hz   862686.06 nV/√Hz
+    Wideband RMS                                  -18.983 dBV        -18.991 dBV
+    Peak                                            0.51789 V          0.51741 V
+    Crest factor                                     13.27 dB           13.27 dB
+    Channel match, R−L                             -0.0090 dB           -0.025 °
+
+Signal generator: Pink noise, -10 dBV (peak as a sine), 3 s · r0025 · 5.0 s · Played pink noise at -10.0 dBV for 3.41 s · back -19.8 / -19.8 dBV
+
+Signal generator: Burst, -10 dBV (peak as a sine), 3 s · r0026 · 5.0 s · Played 1000 Hz burst, 10 cycles in 100 at -10.0 dBV for 3.41 s · back -19.6 / -19.6 dBV
+
+Signal generator: AM, -10 dBV (peak as a sine), 3 s · r0027 · 5.0 s · Played 1000.49 Hz, AM 50 % at 100 Hz at -10.0 dBV for 3.41 s · back -13.0 / -13.0 dBV
+
+Signal generator: FM, -10 dBV (peak as a sine), 3 s · r0028 · 5.0 s · Played 1000.49 Hz, FM ±100 Hz at 100 Hz at -10.0 dBV for 3.41 s · back -10.0 / -10.0 dBV
+
+== Live, Repeat and a ticked run that stops to ask ==
+
+Live Level & distortion: 8 readings in 8.1 s, left level -6.002 to -6.002 dBV; kept as r0029
+    ok   live levels steady, within 0.05 dB of -6 dBV
+    ok   outputs disarmed after live stops
+Live Noise & hum: Noise -112.1 / -112.2 dBV
+    ok   live noise readings arrive
+Repeat of Frequency response: done, passes None, kept ['r0030']
+    ok   Repeat stops when told
+    asked: Bench pass: nothing to do, press Continue
+
+A ticked run of five, asking before Noise & hum · ['r0031', 'r0032', 'r0033', 'r0034', 'r0035'] · 14.9 s
+    thd: THD+N -102.9 / -103.2 dB · pass
+    fr: Flat within ±0.014 dB, 20 Hz – 20 kHz · pass
+    noise: Noise -112.0 / -112.2 dBV · pass
+    wave: Square 1000 Hz · rise 47.0 / 47.0 µs · overshoot 0.0 / 0.0 % · tilt 0.10 / 0.10 % · pass
+    imd: SMPTE IMD 9.67e-05 % / 0.000107 % · pass
+    ok   five runs kept
+
+== 96 kHz ==
+
+DIM 30 at 96 kHz · r0036 · 46.2 s · DIM30 IMD 9.25e-05 % / 0.00021 %
+    IMD                                            -120.67 dB         -113.56 dB
+      the floor under it                            -111.5 dB          -113.0 dB
+    d2                                              -120.7 dB          -113.6 dB
+    d3                                                      —                  —
+      read against                            the 15 kHz sine                   
+      summed                               every product added as a power                   
+    Tone 1, 3149.41 Hz                              -6.60 dBV          -6.61 dBV
+    Tone 2, 15000 Hz                               -20.71 dBV         -20.72 dBV
+    Level, peak as a sine                           -6.02 dBV          -6.03 dBV
+
+CCIF at 96 kHz · r0037 · 0.9 s · CCIF IMD under 3.4e-05 % / under 3.5e-05 %
+
+Square at 96 kHz · r0038 · 4.6 s · Square 1000 Hz · rise 23.6 / 23.6 µs · overshoot 0.1 / 0.1 % · tilt 0.07 / 0.07 %
+    Level, peak to peak                              0.9991 V           0.9981 V
+    Gain                                            -0.001 dB          -0.009 dB
+    Rise time, 10-90 %                               23.59 µs           23.59 µs
+    Fall time                                        23.59 µs           23.59 µs
+      the stimulus's own                             23.54 µs           23.54 µs
+    Overshoot                                          0.07 %             0.07 %
+    Undershoot                                         0.07 %             0.07 %
+    Ringing                                                 —                  —
+    Settling to 1 %                                   21.4 µs            21.4 µs
+    Tilt                                              0.075 %            0.075 %
+      a low corner near                                     —                  —
+    Slew rate                                      0.043 V/µs         0.043 V/µs
+      rising                                       0.043 V/µs         0.043 V/µs
+      falling                                      0.043 V/µs         0.043 V/µs
+    [ok] The stimulus's own edges rise in 23.5 µs at 96 kHz: the device can't read faster than that. 192 kHz gives edges four times faster.
+
+Crosstalk to 40 kHz · r0039 · 12.6 s · Crosstalk, worst: L→R -107.0 at 40 kHz · R→L -105.3 at 40 kHz dB
+
+Generator, white noise at 96 kHz · r0040 · 4.5 s · Played white noise at -10.0 dBV for 3.07 s · back -22.3 / -22.3 dBV
+    [warn] The left input has a tone at 43.13 kHz, -54.1 dBV, 90 dB over the noise around it: above the audio band and not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.
+    [warn] The right input has a tone at 43.13 kHz, -54.2 dBV, 87 dB over the noise around it: above the audio band and not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.
+    suspect: The left input has a tone at 43.13 kHz, -54.1 dBV, 90 dB over the noise around it: above the audio band and not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.; The right input has a tone at 43.13 kHz, -54.2 dBV, 87 dB over the noise around it: above the audio band and not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.
+
+Readings over time at 96 kHz · r0041 · 7.7 s · 19 readings over 0:06 · level -0.000 / -0.000 dB from first to last · THD+N -101.9 to -101.6 / -101.8 to -101.5 dB
+
+Maximum output at 96 kHz · r0042 · 2.0 s · Maximum output at 1 % THD+N: more than 0.9998 V / more than 0.9989 V
+    [warn] IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000401 % at the last level).
+    [warn] IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000414 % at the last level).
+    suspect: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000401 % at the last level).; IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000414 % at the last level).
+
+== 192 kHz ==
+
+DIM 30 at 192 kHz · r0043 · 45.8 s · DIM30 IMD 0.000155 % / under 0.00035 %
+    IMD                                            -116.22 dB                  —
+      the floor under it                            -108.5 dB          -109.2 dB
+    d2                                              -116.2 dB                  —
+    d3                                                      —                  —
+      read against                            the 15 kHz sine                   
+      summed                               every product added as a power                   
+    Tone 1, 3149.41 Hz                              -6.33 dBV          -6.33 dBV
+    Tone 2, 15000 Hz                               -20.44 dBV         -20.45 dBV
+    Level, peak as a sine                           -6.02 dBV          -6.03 dBV
+
+DIM 100 at 192 kHz · r0044 · 0.5 s · DIM100 IMD under 0.00037 % / 0.000242 %
+
+CCIF at 192 kHz · r0045 · 0.5 s · CCIF IMD under 5.1e-05 % / under 5e-05 %
+
+Square at 192 kHz · r0046 · 2.9 s · Square 999 Hz · rise 11.9 / 11.9 µs · overshoot 0.0 / 0.0 % · tilt 0.12 / 0.12 %
+    Level, peak to peak                              0.9990 V           0.9980 V
+    Gain                                             0.000 dB          -0.009 dB
+    Rise time, 10-90 %                               11.93 µs           11.93 µs
+    Fall time                                        11.93 µs           11.93 µs
+      the stimulus's own                             11.77 µs           11.77 µs
+    Overshoot                                          0.04 %             0.04 %
+    Undershoot                                         0.04 %             0.04 %
+    Ringing                                                 —                  —
+    Settling to 1 %                                   10.7 µs            10.7 µs
+    Tilt                                              0.124 %            0.123 %
+      a low corner near                                     —                  —
+    Slew rate                                      0.085 V/µs         0.085 V/µs
+      rising                                       0.085 V/µs         0.085 V/µs
+      falling                                      0.085 V/µs         0.085 V/µs
+    [ok] The stimulus's own edges rise in 11.8 µs at 192 kHz: the device can't read faster than that.
+
+Crosstalk to 80 kHz · r0047 · 9.1 s · Crosstalk, worst: L→R -100.9 at 80 kHz · R→L -99.4 at 80 kHz dB
+
+Generator, white noise at 192 kHz · r0048 · 4.4 s · Played white noise at -10.0 dBV for 3.07 s · back -27.1 / -27.1 dBV
+    [warn] The left input has a tone at 86.25 kHz, -56.5 dBV, 82 dB over the noise around it: above the audio band and not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.
+    [warn] The right input has a tone at 86.25 kHz, -56.6 dBV, 82 dB over the noise around it: above the audio band and not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.
+    suspect: The left input has a tone at 86.25 kHz, -56.5 dBV, 82 dB over the noise around it: above the audio band and not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.; The right input has a tone at 86.25 kHz, -56.6 dBV, 82 dB over the noise around it: above the audio band and not a harmonic of the signal. The device may be oscillating, or a switching supply or a transmitter is getting in.
+
+Readings over time at 192 kHz · r0049 · 7.3 s · 37 readings over 0:06 · level +0.000 / +0.000 dB from first to last · THD+N -102.0 to -101.5 / -101.9 to -101.4 dB
+
+Maximum output at 192 kHz · r0050 · 1.6 s · Maximum output at 1 % THD+N: more than 0.9998 V / more than 0.9989 V
+    [warn] IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000425 % at the last level).
+    [warn] IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.00042 % at the last level).
+    suspect: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000425 % at the last level).; IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.00042 % at the last level).
+
+== What every run gives back ==
+    ok   fr r0030: record, CSV 304 lines, re-analysis, 13/13 views, WAV 1024 kB
+    ok   gen r0019: record, CSV 999 lines, re-analysis, 7/7 views, WAV 256 kB
+    ok   imd r0005: record, CSV 29 lines, re-analysis, 1/1 views, WAV 512 kB
+    ok   maxout r0013: record, CSV 21 lines, re-analysis, 2/2 views, WAV 640 kB
+    ok   noise r0033: record, CSV 987 lines, re-analysis, 5/5 views, WAV 256 kB
+    ok   pop r0018: record, CSV 7213 lines, re-analysis, 2/2 views, WAV 1920 kB
+    ok   thd r0029: record, CSV 1020 lines, re-analysis, 6/6 views, WAV 256 kB
+    ok   trend r0016: record, CSV 63 lines, re-analysis, 6/6 views, no WAV (no_recording)
+    ok   wave r0003: record, CSV 4119 lines, re-analysis, 3/3 views, WAV 2048 kB
+    ok   xtalk r0001: record, CSV 25 lines, re-analysis, 1/1 views, WAV 2816 kB
+    ok   a report of 12 runs: 23 pages, graded [{'grade': 'pass', 'byDb': 51.51, 'metric': 'Worst crosstalk', 'limit': -60.0, 'unit': 'dB', 'values': {'L': -112.86, 'R': -111.51}, 'runId': 'r0001', 'measurement': 'xtalk'}, {'grade': 'pass', 'byDb': 52.12, 'metric': 'Worst crosstalk', 'limit': -60.0, 'unit': 'dB', 'values': {'L': -113.54, 'R': -112.12}, 'runId': 'r0002', 'measurement': 'xtalk'}, {'grade': 'pass', 'byDb': 48.61, 'metric': 'Overshoot', 'limit': 10.0, 'unit': '%', 'values': {'L': 0.03713, 'R': 0.03703}, 'runId': 'r0003', 'measurement': 'wave'}, {'grade': 'pass', 'byDb': 63.33, 'metric': 'IMD', 'limit': -50.0, 'unit': 'dB', 'values': {'R': -113.328}, 'runId': 'r0005', 'measurement': 'imd'}, {'grade': 'pass', 'byDb': 63.36, 'metric': 'IMD', 'limit': -50.0, 'unit': 'dB', 'values': {'L': -121.999, 'R': -113.365}, 'runId': 'r0006', 'measurement': 'imd'}, {'grade': 'pass', 'byDb': 78.97, 'metric': 'IMD', 'limit': -50.0, 'unit': 'dB', 'values': {'R': -128.966}, 'runId': 'r0007', 'measurement': 'imd'}, {'grade': 'pass', 'byDb': 44.97, 'metric': 'IMD', 'limit': -50.0, 'unit': 'dB', 'values': {'L': -94.967, 'R': -95.722}, 'runId': 'r0009', 'measurement': 'imd'}, {'grade': 'pass', 'byDb': 43.47, 'metric': 'IMD', 'limit': -50.0, 'unit': 'dB', 'values': {'L': -93.47, 'R': -94.11}, 'runId': 'r0010', 'measurement': 'imd'}, {'grade': 'pass', 'byDb': 50.39, 'metric': 'Worst IMD', 'limit': -50.0, 'unit': 'dB', 'values': {'L': -100.391, 'R': -107.794}, 'runId': 'r0011', 'measurement': 'imd'}, {'grade': 'pass', 'byDb': 80.73, 'metric': 'Worst IMD', 'limit': -50.0, 'unit': 'dB', 'values': {'L': -131.945, 'R': -130.727}, 'runId': 'r0012', 'measurement': 'imd'}]
+    ok   3 runs out to a file (7992 kB), one back in as [{'id': 'r0051', 'from': 'r0001', 'measurement': 'xtalk'}]
+    ok   a saved setup brings its settings back
+    suspect runs: [('r0013', ['check', 'check']), ('r0014', ['check', 'check']), ('r0015', ['check', 'check']), ('r0040', ['check', 'check']), ('r0042', ['check', 'check']), ('r0048', ['check', 'check']), ('r0050', ['check', 'check'])]
+    ok   a run to the trash and back
+    project log: 117 entries, last: r0050 (Maximum output) restored from the trash
+
+== Hum and hiss; what THD+N is made of ==
+
+Noise on the loopback, split into hum and hiss · r0052 · 53.3 s · Noise -112.0 / -112.2 dBV
+    L: noise -112.05 dBV · hum -140.8 dBV · hiss -112.05 dBV · hum's share 0.13 % · p-p 2.365e-06 V · lines [(1, -142.89, 10.4), (2, -143.88, 10.1)] · a mix of multiples
+    ok   L: hum and hiss add up to the noise
+    ok   L: a loopback's noise is mostly hiss (0.1 % hum)
+    R: noise -112.22 dBV · hum -142.68 dBV · hiss -112.23 dBV · hum's share 0.09 % · p-p 1.7704e-05 V · lines [(1, -142.3, 11.5)] · the mains frequency itself
+    ok   R: hum and hiss add up to the noise
+    ok   R: a loopback's noise is mostly hiss (0.1 % hum)
+    mains found at 60.0571 Hz · the hum graph: locked True, 480 points over 33.30 ms, p-p {'L': 2.365e-06, 'R': 1.7704e-05}
+    ok   the hum graph spans two cycles of the mains
+    ok   the mains found within 0.2 Hz of 60: 60.0571
+
+THD+N at -40 dBV, and what it is made of · r0053 · 2.7 s · THD+N -72.0 / -72.2 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    L: THD+N -72.0 dB = distortion -98.27 dB (0.2 %) + hum -97.9 dB (0.3 %) + noise -72.07 dB (99.5 %) · mostly noise
+    ok   L: the three shares add up
+    ok   L: a loopback's THD+N at -40 dBV is mostly noise
+    R: THD+N -72.2 dB = distortion -98.27 dB (0.2 %) + hum -99.44 dB (0.2 %) + noise -72.22 dB (99.6 %) · mostly noise
+    ok   R: the three shares add up
+    ok   R: a loopback's THD+N at -40 dBV is mostly noise
+
+THD+N at +0 dBV, and what it is made of · r0054 · 2.6 s · THD+N -107.6 / -107.5 dB
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    L: THD+N -107.6 dB = distortion -116.96 dB (11.7 %) + hum -145.2 dB (0.0 %) + noise -108.18 dB (88.3 %) · mostly noise
+    ok   L: the three shares add up
+    ok   L: a loopback's THD+N at +0 dBV is mostly noise
+    R: THD+N -107.5 dB = distortion -114.32 dB (21.0 %) + hum None dB (0.0 %) + noise -108.57 dB (79.0 %) · mostly noise
+    ok   R: the three shares add up
+    ok   R: a loopback's THD+N at +0 dBV is mostly noise
+
+== Runs side by side; noise in three bands ==
+
+Level & distortion at -20 dBV · r0055 · 1.9 s · THD+N -92.0 / -92.1 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+
+Level & distortion at -10 dBV · r0056 · 2.0 s · THD+N -101.6 / -101.7 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    Level                              L    -20.000 dBV    -10.000 dBV             +10.000 dB   R    -20.009 dBV    -10.009 dBV             +10.000 dB
+    Fundamental                        L    -20.000 dBV    -10.000 dBV             +10.000 dB   R    -20.009 dBV    -10.009 dBV             +10.000 dB
+    Gain                               L     -0.0003 dB     -0.0003 dB             +0.0000 dB   R     -0.0091 dB     -0.0091 dB             +0.0000 dB
+    THD                                L      -116.3 dB      -117.6 dB                -1.3 dB   R      -114.4 dB      -114.3 dB                +0.1 dB
+    THD+N                              L       -92.0 dB      -101.6 dB                -9.6 dB   R       -92.1 dB      -101.7 dB                -9.6 dB
+    SNR                                L        92.0 dB       101.7 dB                +9.7 dB   R        92.2 dB       101.9 dB                +9.7 dB
+    Positive peak                      L      0.14142 V      0.44720 V  +0.30578 V (+216.2 %)   R      0.14127 V      0.44675 V  +0.30548 V (+216.2 %)
+    Negative peak                      L     -0.14142 V     -0.44720 V  -0.30578 V (-216.2 %)   R     -0.14127 V     -0.44675 V  -0.30548 V (-216.2 %)
+    Peaks, positive over negative      L       0.000 dB       0.000 dB              +0.000 dB   R       0.000 dB       0.000 dB              +0.000 dB
+    SINAD                              L        92.0 dB       101.6 dB                +9.6 dB   R        92.1 dB       101.7 dB                +9.6 dB
+    ENOB                               L     14.98 bits     16.59 bits   +1.61 bits (+10.7 %)   R     15.01 bits     16.59 bits   +1.58 bits (+10.5 %)
+    Phase                              L        0.017 °        0.017 °               +0.000 °   R        0.016 °        0.016 °               +0.000 °
+    THD, even harmonics                L      -119.4 dB      -128.6 dB                -9.2 dB   R      -122.4 dB      -136.6 dB               -14.2 dB
+    THD, odd harmonics                 L      -116.9 dB      -117.3 dB                -0.4 dB   R      -114.3 dB      -114.1 dB                +0.2 dB
+    THD, H2 to H5                      L      -117.8 dB      -117.6 dB                +0.2 dB   R      -114.4 dB      -114.5 dB                -0.1 dB
+    THD+N as a level                   L    -111.97 dBV    -111.62 dBV               +0.35 dB   R    -112.14 dBV    -111.66 dBV               +0.48 dB
+    THD as a level                     L    -136.34 dBV    -127.62 dBV               +8.72 dB   R    -134.45 dBV    -124.32 dBV              +10.13 dB
+    Noise alone                        L    -111.98 dBV    -111.74 dBV               +0.24 dB   R    -112.17 dBV    -111.91 dBV               +0.26 dB
+    Noise density at 1 kHz, tone on    L   21.35 nV/√Hz   28.64 nV/√Hz +7.29 nV/√Hz (+34.1 %)   R   22.62 nV/√Hz   29.23 nV/√Hz +6.61 nV/√Hz (+29.2 %)
+    Wideband RMS                       L    -20.000 dBV    -10.000 dBV             +10.000 dB   R    -20.009 dBV    -10.009 dBV             +10.000 dB
+    Peak                               L      0.14157 V      0.44733 V  +0.30576 V (+216.0 %)   R      0.14229 V      0.44777 V  +0.30548 V (+214.7 %)
+    Crest factor                       L        3.02 dB        3.01 dB               -0.01 dB   R        3.07 dB        3.03 dB               -0.04 dB
+    Channel match, R−L                 L     -0.0088 dB     -0.0088 dB             +0.0000 dB   R       -0.002 °       -0.002 °               +0.000 °
+    ok   the level's change reads +10 dB: +10.000 dB
+    ok   THD+N falls about 10 dB with 10 dB more signal over the same noise: -9.6 dB
+    ok   saved as reports/compare_thd_2026-11-12_005335.csv
+    ok   the same table as CSV over HTTP
+
+Noise in three bands · r0057 · 5.8 s · Noise -112.0 / -112.2 dBV
+    L: 20 Hz – 20 kHz -112.03 · 400 Hz – 20 kHz -112.13 · 10 Hz – 21 kHz -111.80 dBV
+    ok   L: the three bands in order, the hum band worth under 1 dB on a loopback
+    R: 20 Hz – 20 kHz -112.24 · 400 Hz – 20 kHz -112.35 · 10 Hz – 21 kHz -112.01 dBV
+    ok   R: the three bands in order, the hum band worth under 1 dB on a loopback
+
+== Limits on other readings; a limit curve ==
+
+Level & distortion with three limits on readings · r0058 · 2.0 s · THD+N -101.8 / -101.7 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    Gain                     LR  at least -0.05 at most 0.05 margin 0.02: {'L': -0.0002, 'R': -0.009} dB · pass (room {'L': 0.0498, 'R': 0.041})
+    Channel match, R−L       L   at least -0.05 at most 0.05 margin 0.0: {'L': -0.0088} dB · pass (room {'L': 0.0412})
+    Level                    LR  at least 0.0 at most None margin 0.0: {'L': -10.0, 'R': -10.009} dBV · fail (room {'L': -10.0, 'R': -10.009})
+    ok   the loopback's gain and match are inside ±0.05 dB, and a level of at least 0 dBV fails a -10 dBV tone: ['pass', 'pass', 'fail'], pass False
+
+Frequency response inside a limit curve · r0059 · 3.2 s · Flat within ±0.015 dB, 20 Hz – 20 kHz
+    [ok] Reads like a straight loopback: gain -0.004 dB, delay 46.30 frames.
+    curve Loopback ±0.05, ±0.02 at 1 kHz: {'L': {'pass': True, 'by': 0.02, 'at': 992.62, 'points': 240}, 'R': {'pass': True, 'by': 0.02, 'at': 992.62, 'points': 240}}
+    ok   the loopback's response stays inside ±0.05 dB narrowing to ±0.02 dB at 1 kHz
+    a curve asking for 0.5 dB of lift above 5 kHz: {'L': {'pass': False, 'by': -0.5, 'at': 5299.62, 'points': 240}, 'R': {'pass': False, 'by': -0.5, 'at': 5299.62, 'points': 240}}
+    ok   and is outside that one by about 0.5 dB
+    ok   the limits are cleared again
+
+== Readings by hand ==
+    ok   the outputs are off and disarmed while it waits for reading 1
+    ok   the outputs are off and disarmed while it waits for reading 2
+    ok   the outputs are off and disarmed while it waits for reading 3
+    ok   the outputs are off and disarmed while it waits for reading 4
+    ok   the outputs are off and disarmed while it waits for reading 5
+    ok   four readings typed and read, the fifth Continue with nothing typed ends it: done, 5 stops, 7.7 s
+    4 readings by hand against position · balance within 0.01 dB · THD+N -101.8 to -101.7 / -101.6 to -101.5 dB
+    at 1    L -10.000 dBV, R -10.009 dBV, R−L -0.0088 dB, THD+N -101.7 / -101.6 dB
+    at 2    L -10.000 dBV, R -10.009 dBV, R−L -0.0088 dB, THD+N -101.8 / -101.6 dB
+    at 3    L -10.000 dBV, R -10.009 dBV, R−L -0.0088 dB, THD+N -101.7 / -101.6 dB
+    at 4    L -10.000 dBV, R -10.009 dBV, R−L -0.0088 dB, THD+N -101.7 / -101.5 dB
+    ok   nothing was changed, and nothing changes: level within 0.0002 dB over the four, balance -0.0088 dB
+    ok   the hookup is withdrawn after a run that stopped for the bench
+
+== Polarity, the two peaks, the transfer curve; overload recovery ==
+
+Level & distortion at 0 dBV: polarity, peaks, transfer · r0061 · 2.6 s · THD+N -107.3 / -107.2 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    L: polarity same (phase 0.0276°) · peaks +1.41396 / -1.41395 V, +0.0000 dB
+    ok   L: the loopback's cables don't invert
+    ok   L: the two peaks are alike within 0.01 dB (+0.0000)
+    R: polarity same (phase 0.0257°) · peaks +1.41270 / -1.41270 V, +0.0000 dB
+    ok   R: the loopback's cables don't invert
+    ok   R: the two peaks are alike within 0.01 dB (+0.0000)
+    L: the transfer curve departs from straight by at most 2.10 ppm of the peak over 162 places
+    ok   L: straight within 50 ppm of the peak
+    R: the transfer curve departs from straight by at most 2.60 ppm of the peak over 162 places
+    ok   R: straight within 50 ppm of the peak
+
+A burst with the tone 20 dB lower after it: recovery · r0062 · 4.4 s · Played 1000 Hz burst, 20 cycles in 200 at -10.0 dBV for 2.73 s · back -19.6 / -19.6 dBV
+    Not overloaded: the burst stands 20.00 dB over the quiet tone, as played (20 dB), and the quiet tone is there at once. For its recovery, raise the level until the burst is squashed.
+    L: burst -10.00 dBV, quiet tone -30.00 dBV, stands 20.000 dB (played 20), back within 1 dB after 0 ms, within 0.1 dB after 0.0 ms, mean shift 1.36e-05 V, over 6 periods
+    ok   L: a loopback isn't overloaded and has nothing to recover from
+    R: burst -10.01 dBV, quiet tone -30.01 dBV, stands 20.000 dB (played 20), back within 1 dB after 0 ms, within 0.1 dB after 0.0 ms, mean shift -1.61e-05 V, over 6 periods
+    ok   R: a loopback isn't overloaded and has nothing to recover from
+
+== Above the audio band ==
+
+noise at 192 kHz: above the audio band · r0063 · 46.9 s · Noise -112.0 / -111.9 dBV
+    L: 20 to 86.4 kHz: -106.8 dBV · largest peak None · flagged False
+    ok   L: the analyzer's own loopback isn't taken for an oscillation at 192 kHz
+    R: 20 to 86.4 kHz: -107.0 dBV · largest peak {'hz': 65004.69, 'dbv': -135.43, 'above': 10.4} · flagged False
+    ok   R: the analyzer's own loopback isn't taken for an oscillation at 192 kHz
+
+thd at 192 kHz: above the audio band · r0064 · 1.5 s · THD+N -101.8 / -101.3 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    L: 20 to 86.4 kHz: -106.8 dBV · largest peak None · flagged False
+    ok   L: the analyzer's own loopback isn't taken for an oscillation at 192 kHz
+    R: 20 to 86.4 kHz: -106.9 dBV · largest peak None · flagged False
+    ok   R: the analyzer's own loopback isn't taken for an oscillation at 192 kHz
+
+noise at 96 kHz: above the audio band · r0065 · 48.3 s · Noise -112.0 / -112.3 dBV
+    L: 20 to 43.2 kHz: -111.3 dBV · largest peak None · flagged False
+    ok   L: the analyzer's own loopback isn't taken for an oscillation at 96 kHz
+    R: 20 to 43.2 kHz: -111.5 dBV · largest peak None · flagged False
+    ok   R: the analyzer's own loopback isn't taken for an oscillation at 96 kHz
+
+thd at 96 kHz: above the audio band · r0066 · 1.9 s · THD+N -101.9 / -101.7 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    L: 20 to 43.2 kHz: -111.3 dBV · largest peak None · flagged False
+    ok   L: the analyzer's own loopback isn't taken for an oscillation at 96 kHz
+    R: 20 to 43.2 kHz: -111.4 dBV · largest peak None · flagged False
+    ok   R: the analyzer's own loopback isn't taken for an oscillation at 96 kHz
+
+noise at 48 kHz: above the audio band · r0067 · 51.0 s · Noise -112.0 / -112.2 dBV
+    ok   L: nothing is claimed above the band at 48 kHz
+    ok   R: nothing is claimed above the band at 48 kHz
+
+thd at 48 kHz: above the audio band · r0068 · 2.7 s · THD+N -101.7 / -101.7 dB
+    [ok] Reads like a straight loopback: gain -0.004 dB.
+    ok   L: nothing is claimed above the band at 48 kHz
+    ok   R: nothing is claimed above the band at 48 kHz
+
+== Added on 12 November: the linear axis, undo and defaults, the mark on pictures, runs side by side, input impedance's refusal ==
+
+Level & distortion at 1 kHz, for the linear axis · r0069 · 2.0 s · THD+N -101.8 / -101.6 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    log: 10 to 24000 Hz in 960 columns · linear: 10 to 24000 Hz, the tallest column at 997 Hz
+    ok   on the linear axis the tone stands in the column that holds 1 kHz
+    ok   and the readings are the same on either axis
+    picture r0069_thd_spectrum_light.png: 1800 x 780, 569 pixels of the mark's blue in the bottom margin at the left
+    ok   the picture of it carries the app's mark, in the margin and off the plot
+    Undo offered for: ['Frequency'] · undone: 1000 Hz · done again: 333 Hz
+    ok   a change to the settings is taken back and made again
+    ok   three settings go back to their defaults as one step, and one Undo returns all three (131072, Hann, 1000 Hz)
+
+the same at -20 dBV · r0070 · 2.0 s · THD+N -92.1 / -92.2 dB
+    [ok] Reads like a straight loopback: gain -0.004 dB.
+    report of two runs with Runs together: 7 pages, 117672 bytes
+    ok   a report of two runs of one page has their pages, the two graphs together, and the two side by side
+    input impedance on a loopback: Input impedance measures a device: name it on the Project page.
+    ok   input impedance is refused without a device, with nothing played
+    a lost analyzer would be looked for: setting On, looking now False
+    ok   the analyzer is connected, and nothing is being looked for
+
+== Recipes ==
+
+Check the analyzer (the built-in recipe for cables only) · q0001 · 47.4 s
+    1. Its noise, and the floor of every input range Noise -112.1 / -112.2 dBV                                                pass (limit -108: L -112.05, R -112.23)
+    2. Level and distortion at 0 dBV      THD+N -107.6 / -107.5 dB                                                 pass (limit -100: L -107.60, R -107.47)
+    3. Response                           Flat within ±0.015 dB, 20 Hz – 20 kHz                                    pass (limit 0.1: L 0.01, R 0.01)
+    4. Crosstalk                          Crosstalk, worst: L→R -112.8 at 20 kHz · R→L -111.4 at 20 kHz dB         pass (limit -100: L -112.83, R -111.39)
+    ok   this QA403 passes its own recipe, 4 steps of 4
+    ok   the run is kept in the project: q0001, 4 passed
+    ok   the baseline is kept (48000 Hz, balanced)
+    baseline, noise 20 Hz to 20 kHz on each input range (dBV, left / right, unweighted · A-weighted):
+         +0 dBV    -111.93 /  -112.18   ·    -114.05 /  -114.24
+         +6 dBV    -109.95 /  -110.55   ·    -112.02 /  -112.65
+        +12 dBV    -106.46 /  -107.34   ·    -108.56 /  -109.33
+        +18 dBV    -101.61 /  -102.37   ·    -103.70 /  -104.47
+        +24 dBV     -82.15 /   -81.73   ·     -84.21 /   -83.75
+        +30 dBV     -81.63 /   -81.26   ·     -83.70 /   -83.37
+        +36 dBV     -79.88 /   -80.02   ·     -81.89 /   -82.12
+        +42 dBV     -76.66 /   -77.06   ·     -78.78 /   -79.15
+    baseline, at 0 dBV: THD -116.9 / -114.5 dB, THD+N -107.6 / -107.5 dB
+    ok   the +42 dBV range is the noisiest by far: -76.7 against -111.9 dBV
+
+Noise on the +18 dBV range, against the baseline · r0075 · 3.3 s · Noise -101.7 / -102.4 dBV
+    Noise here can't be told from the analyzer's own (-101.6 / -102.4 dBV on the +18 dBV range): what is read is the analyzer, and the device is at least that good.
+    ok   the loopback's noise on +18 dBV can't be told from the baseline's: [-0.1, -0.1] dB above
+
+THD+N at -20 dBV, against the baseline · r0076 · 3.6 s · THD+N -92.0 / -92.2 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    THD+N here can't be told from the analyzer's own (about -91.9 / -92.1 dB on the 0 dBV range): what is read is the analyzer, and the device is at least that good.
+    ok   THD+N at -20 dBV is within 3 dB of what the baseline says the analyzer reads there: [(-91.9, -0.1), (-92.1, -0.0)]
+    ok   a recipe of one's own stops to ask and to have something typed: {'measurement': 'thd', 'step': 'prompt', 'note': 'Room temperature', 'recipeStep': 0, 'text': 'Nothing to change on a loopback. Type room temperature to keep with the run, then Continue.'}
+    [('At -10 dBV', True), ('At 100 Hz', True), ('Level sweep, not graded', None), ('Asked the impossible', False)] · Stopped after step 4, Asked the impossible: it failed its limit, and the recipe says to stop there.
+    ok   it noted the answer, ran the same measurement twice, left the sweep ungraded and stopped at the fail
+    ok   the two Level & distortion steps ran at 1000 and 100 Hz
+
+== What bench passes found and what was fixed, checked again ==
+
+Multitone (read -72 dB on 11 Nov 2026: the inputs' coupling still settling) · r0081 · 8.9 s · Multitone TD+N 0.00173 % / 0.00165 %
+    ok   multitone TD+N under -88 dB through cables: [-95.218, -95.653]
+
+Noise power ratio (read 72 dB for the same reason) · r0082 · 4.4 s · NPR 93.2 / 93.9 dB, worst notch
+    ok   NPR over 85 dB: [93.23, 93.94]
+
+Crosstalk, stepped (so that both inputs have just been driven) · r0083 · 19.1 s · Crosstalk, worst: L→R -112.6 at 20 kHz · R→L -111.4 at 20 kHz dB
+
+Crosstalk, swept (read -83 dB at 31 Hz: the listening input had just been driven) · r0084 · 8.0 s · Crosstalk, worst: L→R -113.5 at 18.1 kHz · R→L -112.4 at 18.1 kHz dB
+    ok   the worst swept crosstalk is the coupling at the top of the band: {'LR': {'hz': 18082.6365, 'db': -113.45}, 'RL': {'hz': 18082.6365, 'db': -112.43}}
+
+Readings over time, 14 s (16 readings or more came out as a 196-byte WAV) · r0085 · 17.0 s · 22 readings over 0:14 · level +0.000 / +0.000 dB from first to last · THD+N -101.8 to -101.6 / -101.8 to -101.6 dB
+    ok   a trend run has no recording to give: Readings over time keeps readings, not a recording: r0085 has no audio to export.
+
+Level sweep from -100 dBV with the stop at 1 %: it starts in the noise (the stop used to end it at step 1) · r0086 · 4.1 s · 7 levels · worst THD+N from −20 dBV -12.1 dB
+    ok   all 7 levels measured, THD+N from -12.163 to -72.088 dB: None
+
+Level & distortion, 10 kHz at 96 kHz, harmonics to H10 (the SNR read 300 dB with a harmonic above the band) · r0087 · 45.7 s · THD+N -103.1 / -102.5 dB
+    [ok] Reads like a straight loopback: gain -0.013 dB.
+    THD [-127.05, -117.347], THD+N [-103.062, -102.482], SNR [103.062, 102.549]
+    ok   the SNR is a real figure: [103.062, 102.549]
+
+Response sweep, 65536 frames at 96 kHz (read THD -55 dB at 23 Hz from its own ringing) · r0088 · 1.2 s · Flat within ±0.029 dB, 20 Hz – 20 kHz
+    [ok] Reads like a straight loopback: gain -0.006 dB, delay 46.48 frames.
+    ok   the sweep's worst THD is the analyzer's: [{'hz': 4587.1582, 'db': -105.41}, {'hz': 3338.3789, 'db': -106.36}]
+
+Level & distortion, 10 kHz at 192 kHz, harmonics to H10 (the SNR read 300 dB with a harmonic above the band) · r0089 · 45.5 s · THD+N -102.8 / -99.1 dB
+    [ok] Reads like a straight loopback: gain -0.016 dB.
+    THD [-119.406, -115.254], THD+N [-102.835, -99.143], SNR [102.837, 99.15]
+    ok   the SNR is a real figure: [102.837, 99.15]
+
+Response sweep, 65536 frames at 192 kHz (read THD -55 dB at 23 Hz from its own ringing) · r0090 · 1.0 s · Flat within ±0.038 dB, 20 Hz – 20 kHz
+    [ok] Reads like a straight loopback: gain -0.005 dB, delay 46.83 frames.
+    ok   the sweep's worst THD is the analyzer's: [{'hz': 2973.6328, 'db': -105.23}, {'hz': 2361.3281, 'db': -106.84}]
+
+Live, range on Auto, -6 dBV: on the 0 dBV range, level -6.0008
+    ok   live at -6 dBV settles on the 0 dBV range (3 dB to spare) and reads -6 dBV
+Live, the level raised to 0 dBV: on the 6 dBV range, level -0.0018
+    ok   raised to 0 dBV it goes up to +6 dBV at once and reads 0 dBV
+    ok   lowered to -20 dBV it comes back down to 0 dBV after a moment
+
+Level & distortion with the tone kept playing afterwards · r0091 · 0.9 s · THD+N -103.0 / -103.3 dB
+    [ok] Reads like a straight loopback: gain -0.006 dB.
+    ok   the tone between runs plays (idle tone) until Outputs off stops it: {'job': None, 'live': False, 'idle': True, 'outputOn': None}
+
+Hookup confirmation withdrawn; outputs off: True · input range 6 dBV, output range -2 dBV
+
+0 expectations not met.

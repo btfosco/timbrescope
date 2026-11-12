@@ -32,13 +32,13 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--wiring", default="Balanced", choices=("Balanced", "Unbalanced"))
     ap.add_argument("--raised", action="store_true", help="also take the ceiling above 0 dBV, a step at a time (loopback only)")
-    ap.add_argument("--only", default="", help="sections to run, comma-separated: new,modes,rates,data,recipes,found,raised (default: all but raised)")
+    ap.add_argument("--only", default="", help="sections to run, comma-separated: new,modes,rates,data,recipes,hum,compare,limits,hand,shape,oob,added,found,raised (default: all but raised)")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "shape", "oob", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "shape", "oob", "added", "found"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -484,6 +484,79 @@ def main() -> int:
                     say(f"    {k}: {o['from'] / 1000:g} to {o['to'] / 1000:g} kHz: {o['rms']:.1f} dBV · largest peak {o['peak']} · flagged {o['suspect']}")
                     expect(o is not None and not o["suspect"], f"{k}: the analyzer's own loopback isn't taken for an oscillation at {rate // 1000} kHz")
         c.set(analyzer={"rate": 48000})
+
+    if "added" in want:
+        say("\n== Added on 12 November: the linear axis, undo and defaults, the mark on pictures, runs side by side, input impedance's refusal ==")
+        if not c.hookup()["confirmed"]:
+            c.confirm_hookup(by=a.by)
+        c.set(analyzer={"rate": 48000})
+        c.set(thd={"drive": "Generator", "level": -10.0, "freq": 1000.0, "range": "Auto", "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off",
+                   "fscale": "Log"})
+        r1 = run("thd", "Level & distortion at 1 kHz, for the linear axis", quiet=True)
+        if r1:
+            g0 = c.results("thd")["results"]
+            c.set(thd={"fscale": "Linear"})
+            g1 = c.results("thd")["results"]
+            sp0, sp1 = g0["graph"]["spectrum"], g1["graph"]["spectrum"]
+            peak = max(range(sp1["cols"]), key=lambda i: sp1["Lmx"][i])
+            at = sp1["fmin"] + (sp1["fmax"] - sp1["fmin"]) * (peak + 0.5) / sp1["cols"]
+            say(f"    log: {sp0['fmin']:g} to {sp0['fmax']:g} Hz in {sp0['cols']} columns · linear: {sp1['fmin']:g} to {sp1['fmax']:g} Hz, the tallest column at {at:.0f} Hz")
+            expect(not sp0["lin"] and sp1["lin"] and abs(at - 1000.0) <= 1.5 * (sp1["fmax"] - sp1["fmin"]) / sp1["cols"],
+                   "on the linear axis the tone stands in the column that holds 1 kHz")
+            expect(all(g0["channels"][k][key] == g1["channels"][k][key] for k in "LR" for key in ("thdn", "thd", "level")), "and the readings are the same on either axis")
+            png = c.export_png(measurement="thd", view="spectrum", stamp=True)
+            pic = Path(png["path"])
+            (out / "spectrum_linear.png").write_bytes(pic.read_bytes())
+            from PIL import Image
+            im = Image.open(pic).convert("RGB")
+            w_, h_ = im.size
+            mark = tuple(int(plots.BRAND_BLUE[i:i + 2], 16) for i in (1, 3, 5))
+            blue = sum(1 for x in range(0, w_ // 3) for y in range(int(h_ * 0.88), h_) if im.getpixel((x, y)) == mark)
+            say(f"    picture {pic.name}: {w_} x {h_}, {blue} pixels of the mark's blue in the bottom margin at the left")
+            expect(blue > 100, "the picture of it carries the app's mark, in the margin and off the plot")
+            c.set(thd={"fscale": "Log"})
+        # undo, redo and defaults, over HTTP
+        f0 = c.settings()["thd"]["freq"]
+        c.set(thd={"freq": 333.0})
+        h1 = c.state()["history"]
+        u = c.undo()
+        after_undo = c.settings()["thd"]["freq"]
+        c.redo()
+        after_redo = c.settings()["thd"]["freq"]
+        say(f"    Undo offered for: {h1['undo'] and h1['undo']['labels']} · undone: {after_undo:g} Hz · done again: {after_redo:g} Hz")
+        expect(h1["undo"] and "Frequency" in " ".join(h1["undo"]["labels"]) and after_undo == f0 and after_redo == 333.0 and u["did"]["n"] == 1,
+               "a change to the settings is taken back and made again")
+        c.set(thd={"fft": 8192, "win": "Flat top"})
+        c.set_defaults(["thd.fft", "thd.win", "thd.freq"])
+        d = c.settings()["thd"]
+        c.undo()
+        d2 = c.settings()["thd"]
+        expect(d["win"] == "Hann" and d["freq"] == 1000.0 and d2["win"] == "Flat top" and d2["fft"] == 8192 and d2["freq"] == 333.0,
+               f"three settings go back to their defaults as one step, and one Undo returns all three ({d['fft']}, {d['win']}, {d['freq']:g} Hz)")
+        c.set(thd={"fft": 32768, "win": "Hann", "freq": 1000.0})
+        # two more runs of the same page, and a report with them side by side
+        c.set(thd={"level": -20.0})
+        r2 = run("thd", "the same at -20 dBV", quiet=True)
+        c.set(thd={"level": -10.0})
+        if r1 and r2:
+            rep = c.report("pdf", run_ids=[r1["_run"], r2["_run"]], views="shown", sections={"combined": True})
+            pdf = c.download(rep["files"][-1])
+            (out / "report_side_by_side.pdf").write_bytes(pdf)
+            say(f"    report of two runs with Runs together: {rep.get('pages')} pages, {len(pdf)} bytes")
+            expect(pdf[:4] == b"%PDF" and rep.get("pages", 0) >= 4, "a report of two runs of one page has their pages, the two graphs together, and the two side by side")
+        # a device's input impedance: refused here (a loopback is not a device), before anything plays
+        c.set(zout={"side": "Input", "rs": 10000.0})
+        try:
+            job = c.run("zout")
+            c.cancel(job["id"])
+            expect(False, "input impedance ran on a loopback")
+        except ClientError as e:
+            say(f"    input impedance on a loopback: {e.message}")
+            expect("Input impedance measures a device" in e.message and not c.status().get("outputOn"), "input impedance is refused without a device, with nothing played")
+        c.set(zout={"side": "Output"})
+        st2 = c.status()
+        say(f"    a lost analyzer would be looked for: setting {c.settings()['analyzer'].get('reconnect')}, looking now {st2.get('reconnecting')}")
+        expect(c.settings()["analyzer"].get("reconnect") in (True, "On") and not st2.get("reconnecting"), "the analyzer is connected, and nothing is being looked for")
 
     if "recipes" in want:
         say("\n== Recipes ==")
