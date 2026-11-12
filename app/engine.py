@@ -1019,6 +1019,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             f0, strongest = _fundamental(g, meta, sps[c], lo, hi), peak_c
     for c in "LR":
         sp = sps[c]
+        blocks = raw.arrays[c].astype(float)      # this channel's own (they were the right input's for both: the phases, the
+        #                                           peaks and the wideband level of the left were read from the right)
         r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh, harm_hi)
         rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED)
         fund = r.fundamental_dbv
