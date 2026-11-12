@@ -66,6 +66,16 @@ window.QA = (() => {
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
   QA.KINDS = [['analyzer', 'The analyzer itself', 'Cables only: a check of the QA403 and its baseline'], ['line-valve', 'A valve line stage', 'Preamplifier or buffer'], ['line-solid', 'A solid-state line stage', 'Preamplifier, DAC output, buffer'], ['amp-valve', 'A valve power amplifier', 'Into a load, never without one'], ['amp-solid', 'A solid-state power amplifier', 'Into a load'], ['headphone-valve', 'A valve headphone amplifier', 'Into a resistor in place of the headphone'], ['headphone-solid', 'A solid-state headphone amplifier', 'Into a resistor in place of the headphone'], ['', 'Something else', 'No recipe put forward']];
   QA.tname = '<span class="tname"><b>Timbre</b><i>scope</i></span>';        // the app's name as the window writes it: one word, two weights
+  // The limit curve to draw for a page: the one being edited by hand, if one is, else the project's
+  QA.curveNow = (page) => {
+    const ed = QA.S.ui.curveEdit;
+    if (ed && ed.page === page) {
+      const num = (v) => (v === '' || v === null || v === undefined || !isFinite(+v) ? null : +v);
+      const pts = ed.points.map((p) => [num(p[0]), num(p[1]), num(p[2])]).filter((p) => p[0] > 0 && (p[1] !== null || p[2] !== null)).sort((a, b) => a[0] - b[0]);
+      return pts.length > 1 ? { name: ed.name, points: pts } : null;
+    }
+    return ((QA.S.server.settings.moreLimits || {}).curves || {})[page] || null;
+  };
   QA.num = (s) => parseFloat(String(s).replace('−', '-'));
   // What was typed into a field with a unit, as a number in that unit: 1k, 1 kHz, 100 mV, 0 dBu, 4k7, 500 ms. NaN: not understood.
   QA.parseTyped = (text, unit) => {

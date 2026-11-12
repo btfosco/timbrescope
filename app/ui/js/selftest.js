@@ -1114,6 +1114,32 @@
       await until('by the clock again, the hookup withdrawn', () => QA.settings().trend.by === 'Time' && !QA.S.server.hookup.confirmed);
       return r.results.summary;
     });
+    await step('a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed', async () => {
+      await nav('fr');
+      if (!QA.settings().limits.on) await QA.set('limits', 'on', true);
+      if (QA.settings().fr.view !== 'Gain') await click('[data-set="fr.view"][data-v="Gain"]');
+      await until('the response on show, and the way to a curve', () => QA.S.results.fr && QA.S.results.fr.results && $('#moreLimits [data-act="curve-edit"]'));
+      await click('#moreLimits [data-act="curve-edit"]');
+      await until('the table of points', () => $('.curve-editor') && $$('.curve-editor .table-row').length === 3 && !$('[data-act="curve-save"]').disabled);
+      await type('.curve-editor input[data-curve="tol"]', '0.3');
+      await click('[data-act="curve-from-run"]');
+      const n = await until('filled from the run, ±0.3 dB', () => { const ed = QA.S.ui.curveEdit; return ed && ed.points.length >= 8 && Math.abs((ed.points[3][2] - ed.points[3][1]) - 0.6) < 0.011 ? ed.points.length : null; });
+      const dashed0 = QA.graph.model().series.filter((s) => s.dash && s.dash[0] === 2 && s.color === '--danger').length;
+      if (dashed0 < 2) throw new Error('the curve isn’t drawn while it is edited: ' + dashed0 + ' dashed lines');
+      await click('[data-act="curve-save"]');
+      await until('kept, and the response inside it', () => !QA.S.ui.curveEdit && ((QA.settings().moreLimits || {}).curves || {}).fr && QA.S.results.fr.verdict && QA.S.results.fr.verdict.curve && QA.S.results.fr.verdict.curve.pass, 15000);
+      // a point asking for 3 dB of lift at 1 kHz's neighbour: the same run is now outside
+      await click('#moreLimits [data-act="curve-edit"]');
+      await until('the table again, with the saved points', () => $('.curve-editor') && QA.S.ui.curveEdit.points.length === n);
+      const i5 = QA.S.ui.curveEdit.points.findIndex((p) => p[0] === 5000);
+      await type('.curve-editor input[data-curve="1"][data-i="' + i5 + '"]', '2.5');
+      await type('.curve-editor input[data-curve="2"][data-i="' + i5 + '"]', '3.5');
+      await click('[data-act="curve-save"]');
+      await until('outside the curve at 5 kHz: fail', () => { const v = QA.S.results.fr.verdict; return !QA.S.ui.curveEdit && v && v.curve && !v.curve.pass && !v.pass && /curve broken/.test($('#graphHead').textContent); }, 15000);
+      await click('#moreLimits [data-act="curve-remove"]');
+      await until('the curve gone', () => !QA.settings().moreLimits && QA.S.results.fr.verdict && !QA.S.results.fr.verdict.curve, 15000);
+      return n + ' points from the run at ±0.3 dB passed it; 3 dB asked at 5 kHz failed it';
+    });
     await step('undo and redo of settings; a panel’s Defaults as one step', async () => {
       await nav('thd');
       const f0 = QA.settings().thd.freq, fft0 = QA.settings().thd.fft;

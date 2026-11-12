@@ -2003,7 +2003,8 @@
    "paras": [
     "A pair of lines the frequency response must stay between: for each frequency a lowest and a highest gain, in dB against the gain at the reference frequency. It is how an equalisation’s tolerance or a filter’s shape is checked: RIAA within ±0.5 dB, a tone control’s lift within its window, a crossover’s slope. For the frequency sweep the curve has a highest only: THD+N at most, frequency by frequency.",
     "Import it from a text file: a line for each point, frequency in Hz, then lowest, then highest, separated by spaces, tabs or commas. A dash leaves a side open; two numbers on a line are frequency and highest. Between points the lines run straight on the graph’s logarithmic frequency scale. The response is only held to the curve between its first and last points.",
-    "The graph draws the curve dashed, and the result says how much room is left at the tightest place, or how far outside the response goes and where."
+    "The graph draws the curve dashed, and the result says how much room is left at the tightest place, or how far outside the response goes and where.",
+    "Or make it by hand: Edit points opens the curve as a table, a frequency with its lowest and highest on each line (leave one empty for an open side). From this run fills the table from the run on show, so many dB either side of it at the usual frequencies: a quick way to turn a good unit into the limit for the next ones. The dashed lines on the graph follow the table as you type; Save keeps it, Cancel leaves the curve as it was."
    ]
   },
   "trend_hand": {

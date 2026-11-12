@@ -485,7 +485,7 @@
         ['lo3', 'hi3'].forEach((k) => { const x = K[k]; if (x && !x.beyond && x.hz > flo && x.hz < fhi) M.series.push({ type: 'line', pts: [[x.hz, y.lo], [x.hz, y.hi]], color: chColor(c), width: 1, dash: [3, 4] }); });
       });
     }
-    const curve = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() ? ((QA.S.server.settings.moreLimits || {}).curves || {}).fr : null;
+    const curve = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() ? QA.curveNow('fr') : null;
     if (curve) [1, 2].forEach((side) => { const pts = curve.points.filter((p) => p[side] !== null && p[0] >= flo && p[0] <= fhi).map((p) => [p[0], p[side]]); if (pts.length > 1) M.series.push({ type: 'line', pts, color: '--danger', width: 1.2, dash: [2, 3] }); });
     if (showLim) {
       M.series.push({ type: 'line', pts: [[Math.max(20, flo), lim], [Math.min(20000, fhi), lim]], color: '--danger', width: 1.2, dash: [6, 4] });
@@ -717,7 +717,7 @@
       (sh.more || []).forEach((x) => M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), x.key(r, c)]), color: x.grey ? '--text-3' : chColor(c), width: x.width, dash: x.dash, alpha: x.alpha }));
       M.series.push({ type: 'line', pts: rs.map((r) => [xOf(r, c), sh.key(r, c)]), color: chColor(c), width: 1.9, dots: true });
     });
-    const tvfCurve = tvf && S.show === 'THD+N' && !pct && limitsShown() ? ((QA.S.server.settings.moreLimits || {}).curves || {}).tvf : null;
+    const tvfCurve = tvf && S.show === 'THD+N' && !pct && limitsShown() ? QA.curveNow('tvf') : null;
     if (tvfCurve) { const pts = tvfCurve.points.filter((p) => p[2] !== null && p[0] >= x.lo && p[0] <= x.hi).map((p) => [p[0], p[2]]); if (pts.length > 1) M.series.push({ type: 'line', pts, color: '--danger', width: 1.2, dash: [2, 3] }); }
     if (showLim) {
       const x1 = tvf || okey ? x.lo : Math.max(-20, x.lo), x2 = tvf || okey ? x.hi : Math.min(0, x.hi);

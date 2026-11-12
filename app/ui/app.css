@@ -140,6 +140,9 @@ main > * { flex: 0 0 auto; }
 .hb-bar.hatch { background: repeating-linear-gradient(45deg, var(--text) 0 2px, transparent 2px 5px); outline: 1px solid var(--text); }
 #app:has(.hb-bar.hatch) .hb-bar.l { background: var(--text); }
 .hb-floor { position: absolute; left: -1px; right: -1px; height: 0; border-top: 1px dashed var(--text-3); opacity: .7; }
+.curve-editor { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.curve-editor .table-row input { width: 100%; min-width: 0; }
+.curve-editor .table-scroll { max-height: 260px; margin-top: 8px; }
 .layout-pick { height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: 12px; padding: 0 6px; }
 .titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }

@@ -398,6 +398,36 @@
     const r = await call(() => QA.api('PUT', '/api/v1/limits/curve/' + QA.page(), { path: d.path }));
     if (r) QA.toast('Limit curve: ' + r.curves[QA.page()].name + ', ' + r.curves[QA.page()].points.length + ' points.');
   });
+  // A limit curve made or changed by hand: a table of points, drawn on the graph as it is typed, kept on Save
+  QA.on('curve-edit', () => {
+    const pg = QA.page(), cur = ((QA.S.server.settings.moreLimits || {}).curves || {})[pg];
+    QA.S.ui.curveEdit = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === pg ? null : { page: pg, name: cur ? cur.name : (pg === 'tvf' ? 'THD+N at most' : 'Response window'), tol: pg === 'tvf' ? 6 : 0.5,
+      points: cur ? cur.points.map((p) => p.slice()) : (pg === 'tvf' ? [[20, null, -60], [20000, null, -60]] : [[20, -1, 1], [1000, -0.5, 0.5], [20000, -1, 1]]) };
+    QA.graph.invalidate(); QA.render();
+  });
+  QA.on('curve-cancel', () => { QA.S.ui.curveEdit = null; QA.graph.invalidate(); QA.render(); });
+  QA.on('curve-point-add', () => { const ed = QA.S.ui.curveEdit; if (!ed) return; const last = ed.points[ed.points.length - 1]; ed.points.push([last && +last[0] > 0 ? Math.min(96000, +last[0] * 2) : 1000, last ? last[1] : null, last ? last[2] : null]); QA.graph.invalidate(); QA.render(); });
+  QA.on('curve-point-del', (t) => { const ed = QA.S.ui.curveEdit; if (!ed) return; ed.points.splice(+t.dataset.i, 1); QA.graph.invalidate(); QA.render(); });
+  QA.on('curve-from-run', () => {
+    const ed = QA.S.ui.curveEdit, pg = QA.page(), r = QA.S.results[pg] && QA.S.results[pg].results;
+    if (!ed || !r) return;
+    const tol = Math.abs(QA.num(ed.tol)) || (pg === 'tvf' ? 6 : 0.5), pts = [];
+    if (pg === 'fr') {
+      const c = (r.channelsPlayed || 'L').charAt(0), g = r.graph[c] || r.graph.L, ref = r.refHz || 1000;
+      const at = (hz) => { let i = 0; g.f.forEach((f, k) => { if (Math.abs(Math.log(f / hz)) < Math.abs(Math.log(g.f[i] / hz))) i = k; }); return g.gain[i]; };
+      const g0 = at(ref);
+      [20, 31.5, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 16000, 20000].filter((hz) => hz >= g.f[0] && hz <= g.f[g.f.length - 1]).forEach((hz) => { const v = at(hz) - g0; pts.push([hz, +(v - tol).toFixed(2), +(v + tol).toFixed(2)]); });
+    } else (r.steps || []).forEach((st) => { const v = Math.max.apply(null, ['L', 'R'].map((c) => (st[c] && st[c].thdn !== null && st[c].thdn !== undefined ? st[c].thdn : -999))); if (v > -900) pts.push([+st.f.toPrecision(4), null, +(v + tol).toFixed(1)]); });
+    if (pts.length < 2) { QA.toast('The run on show has too few points to make a curve from.'); return; }
+    ed.points = pts; ed.tol = tol;
+    QA.graph.invalidate(); QA.render();
+  });
+  QA.on('curve-save', async () => {
+    const ed = QA.S.ui.curveEdit, good = ed && QA.curveNow(ed.page);
+    if (!good) return;
+    const r = await call(() => QA.api('PUT', '/api/v1/limits/curve/' + ed.page, { name: ed.name, points: good.points }));
+    if (r) { QA.S.ui.curveEdit = null; QA.toast('Limit curve kept: ' + r.curves[QA.page()].name + ', ' + r.curves[QA.page()].points.length + ' points.'); QA.graph.invalidate(); QA.render(); }
+  });
   QA.on('curve-remove', async () => { await call(() => QA.del('/api/v1/limits/curve/' + QA.page())); });
   QA.on('compare-save', async () => {
     const r = await call(() => QA.post('/api/v1/compare/' + QA.page() + '/save', {}));
@@ -731,6 +761,14 @@
       const p = ((QA.S.server.parts || {})[t.dataset.part] || [])[+t.value];
       if (!p || t.value === '') return;
       call(() => QA.api('PATCH', '/api/v1/settings', t.dataset.part === 'loads' ? { session: { load: p.ohms, loadWatts: p.watts } } : { path: { extL: p.db, extR: p.db, extMaxV: p.maxV } }));
+      return;
+    }
+    if (t.dataset && t.dataset.curve && QA.S.ui.curveEdit) {          // a field of the limit curve being made by hand
+      const ed = QA.S.ui.curveEdit, k = t.dataset.curve;
+      if (k === 'name') ed.name = t.value;
+      else if (k === 'tol') ed.tol = t.value;
+      else if (ed.points[+t.dataset.i]) { const v = +k === 0 ? QA.parseTyped(t.value, 'Hz') : QA.num(t.value); ed.points[+t.dataset.i][+k] = t.value.trim() === '' ? null : isFinite(v) ? v : t.value; }
+      QA.graph.invalidate(); QA.render();
       return;
     }
     if (t.dataset && t.dataset.rule) {                                // a field of a limit on a reading
