@@ -452,7 +452,24 @@
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
     const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
+    // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
+    const okv = (v) => v !== null && v !== undefined && isFinite(v);
+    const shownBars = rows.filter((x) => x.n <= 12);
+    const levels = [];
+    shownBars.forEach((x) => ['L', 'R'].forEach((c) => { if (okv(x[c].dbc)) levels.push(x[c].dbc); if (okv(x[c].floorDbc)) levels.push(x[c].floorDbc); }));
+    let bars = '';
+    if (seen && levels.length) {
+      const top = Math.min(0, Math.ceil((Math.max.apply(null, levels) + 2) / 10) * 10), bottom = Math.min(top - 40, Math.floor(Math.min.apply(null, levels) / 10) * 10);
+      const hOf = (v) => Math.max(0, Math.min(100, 100 * (v - bottom) / (top - bottom)));
+      const grid2 = [];
+      for (let g = top; g >= bottom; g -= (top - bottom > 80 ? 20 : 10)) grid2.push(`<span class="hb-grid" style="bottom: ${hOf(g)}%"><i>${m(g, 0)}</i></span>`);
+      const col = (x) => `<div class="hb-col" title="H${x.n} · ${esc(QA.hz(x.hz))} · L ${esc(lvl(x.L))} · R ${esc(lvl(x.R))}">`
+        + ['L', 'R'].map((c) => `<span class="hb-slot">${okv(x[c].floorDbc) ? `<i class="hb-floor" style="bottom: ${hOf(x[c].floorDbc)}%"></i>` : ''}${okv(x[c].dbc) ? `<b class="hb-bar ${c === 'L' ? 'l' : 'r'}${QA.S.ui.mono && c === 'R' ? ' hatch' : ''}" style="height: ${hOf(x[c].dbc)}%"></b>` : ''}</span>`).join('')
+        + `<em>H${x.n}</em></div>`;
+      bars = `<div class="harm-bars" role="img" aria-label="Harmonics as bars, dB against the tone"><div class="hb-plot">${grid2.join('')}<div class="hb-cols">${shownBars.map(col).join('')}</div></div><div class="hb-unit muted">dBc ${QA.infoBtn('harm_bars', 'About the bars')}</div></div>`;
+    }
     return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${rows[rows.length - 1].n} · ${seen} above the noise · level against the tone, and phase against it</span></div>`
+      + bars
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order'], ['', 'Frequency'], ['dbcL', 'L level', cl], ['', 'L dBV', cl], ['phL', 'L phase', cl], ['dbcR', 'R level', cr], ['', 'R dBV', cr], ['phR', 'R phase', cr]].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)']] : []), 'n', 1)}</div>${body}</div>`;
   }
 

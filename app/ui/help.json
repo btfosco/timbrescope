@@ -2316,6 +2316,14 @@
     "Defaults, in a panel’s heading, puts that panel’s own settings back to what a new project has. It is one step: Undo brings them all back. The button is greyed out when the panel is already at its defaults. Wiring and what’s connected are not a panel’s to reset: they are changed on their own pages.",
     "The notes beside the title, Next run and Applied, are a different undo: they put the page back as the run on show had it."
    ]
+  },
+  "harm_bars": {
+   "title": "The harmonics as bars",
+   "paras": [
+    "Each harmonic’s level against the tone as a pair of bars, left and right, from the second harmonic up. The scale is in dB below the tone: a bar twice as tall is not twice the distortion, it is so many dB more. The faint tick on a bar’s column is the noise there: a harmonic under it can’t be read and has no bar.",
+    "The shape is the device’s signature. Bars falling steadily from H2: a single-ended stage, the benign kind. H3 standing over H2 with the odd ones prominent: a push-pull or balanced stage, or one near clipping. Tall bars far out (H7 and beyond): crossover distortion or hard clipping, the kind that is heard at small amounts.",
+    "Point at a bar for its figures; the table under the bars has every harmonic with its phase."
+   ]
   }
  },
  "guides": {

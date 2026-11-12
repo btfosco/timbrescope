@@ -166,6 +166,15 @@
       if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt || !/%\s*(noise|distortion|hum)/.test(mt.textContent)) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
       return r.results.summary;
     });
+    await step('the harmonics as bars over their table', async () => {
+      await until('bars for the harmonics', () => $('#steps .harm-bars') && $$('#steps .hb-col').length >= 4);
+      const res = QA.S.results.thd.results, hs = res.channels.L.harmonics.filter((h) => h.n <= 12);
+      const withBar = hs.filter((h) => h.dbc !== null).length, drawn = $$('#steps .hb-bar.l').length;
+      if (drawn !== withBar) throw new Error(drawn + ' left bars for ' + withBar + ' harmonics above the noise');
+      const cols = $$('#steps .hb-col');
+      if (!/^H2/.test(cols[0].title) || !/dBc|—/.test(cols[0].title)) throw new Error('the first column: ' + cols[0].title);
+      return cols.length + ' harmonics, ' + drawn + ' with a bar on the left';
+    });
     await step('a harmonic marker and its card', async () => {
       const mk = await until('markers', () => $('.marker[data-id="H2"]') || $('.marker[data-id="H3"]'));
       mk.click();
