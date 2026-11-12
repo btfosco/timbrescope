@@ -38,7 +38,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "found"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -399,6 +399,34 @@ def main() -> int:
             expect(not v["curve"]["pass"] and not v["pass"] and v["own"] is True and -0.6 < v["curve"]["channels"]["L"]["by"] < -0.4, "and is outside that one by about 0.5 dB")
         c.delete_limit_curve("fr")
         expect(c.limits() == {"rules": [], "curves": {}}, "the limits are cleared again")
+
+    if "hand" in want:
+        say("\n== Readings by hand ==")
+        c.set(analyzer={"rate": 48000})
+        c.set(trend={"by": "By hand", "what": "Position", "signal": "Tone", "freq": 1000.0, "level": -10.0, "range": "Auto", "fft": 32768,
+                     "band": "20-20k", "weight": "None"})
+        c.confirm_hookup(by=a.by)
+        t0 = time.monotonic()
+        job, typed, asked = c.run("trend"), iter(["1", "2", "3", "4", ""]), []
+        for _ in range(8):
+            job = c.wait(job["id"], 120)
+            if job["state"] != "waiting":
+                break
+            asked.append(job["prompt"]["text"])
+            stn = c.status()
+            expect(not stn["outputOn"] and stn["armed"] is False, f"the outputs are off and disarmed while it waits for reading {len(asked)}")
+            c.continue_job(job["id"], by="scripts/bench_pass.py: nothing changes on a loopback", answer=next(typed))
+        expect(job["state"] == "done" and len(asked) == 5, f"four readings typed and read, the fifth Continue with nothing typed ends it: {job['state']}, {len(asked)} stops, {time.monotonic() - t0:.1f} s")
+        if job["state"] == "done":
+            r = c.results("trend", graph=False)["results"]
+            say(f"    {r['summary']}")
+            for row in r["hand"]["rows"]:
+                say(f"    at {row['label']:<4} L {row['L']['level']:.3f} dBV, R {row['R']['level']:.3f} dBV, R−L {row['balance']:+.4f} dB, THD+N {row['L']['thdn']:.1f} / {row['R']['thdn']:.1f} dB")
+            lv = [row["L"]["level"] for row in r["hand"]["rows"]]
+            expect(r["hand"]["numeric"] and max(lv) - min(lv) < 0.01 and abs(r["balance"]["worst"]) < 0.03,
+                   f"nothing was changed, and nothing changes: level within {max(lv) - min(lv):.4f} dB over the four, balance {r['balance']['worst']:+.4f} dB")
+            expect(c.hookup()["confirmed"] is False, "the hookup is withdrawn after a run that stopped for the bench")
+        c.set(trend={"by": "Time"})
 
     if "recipes" in want:
         say("\n== Recipes ==")
