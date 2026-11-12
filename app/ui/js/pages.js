@@ -625,14 +625,14 @@
     const pick = rs.scope === 'pick' ? `<div class="rs-pick">${runs.slice().reverse().map((r) => `<label class="check"><input type="checkbox" data-act="rs-pick" data-id="${esc(r.id)}" ${rs.pick[r.id] ? 'checked' : ''}><span class="num">${esc(r.id)} · ${esc(QA.titles[r.meas] || r.meas)} · ${esc((r.created || '').slice(5, 16).replace('T', ' '))} · ${esc(r.summary || '')}</span></label>`).join('')}</div>` : '';
     const pdf = rs.format !== 'csv', anySec = RS_SECTIONS.some((s) => rs.sections[s[0]]);
     const ok = n > 0 && (!pdf || anySec);
-    return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report</h2>`
+    return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2>`
       + `<div class="row"><label class="rl" for="rsTitle">Title</label><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
       + `<div class="rs-grid"><div><h3>Runs</h3>${radio('scope', 'shown', 'The runs on show', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
       + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}</div>`
       + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}</span></label>`).join('')}`
       + `<h3>Graphs</h3>${radio('views', 'shown', 'The view each run was left on')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
       + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`
-      + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} run${n === 1 ? '' : 's'} · saved in the project’s reports folder</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'}>Make the report</button></div></div>`;
+      + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under What goes in.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? '' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
   }
 
   // Runs out to a file, or in from one: tick which

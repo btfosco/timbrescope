@@ -45,7 +45,9 @@
     return Math.min(cap, Math.floor(hi / res.fundamentalHz + 1e-9));
   };
 
-  const ch = (c) => `<span class="ch ${c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>`;
+  // A row's badge: a channel's in its colour; any other letter plain (chPlain: a page whose R and L are resistance and inductance)
+  let chPlain = false;
+  const ch = (c) => `<span class="ch ${chPlain ? 'n' : c === 'L' ? 'l' : c === 'R' ? 'r' : 'n'}">${esc(c)}</span>`;
   const row = (c, value, unit, sub, fail, dim) => `<div class="trow">${ch(c)}<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${esc(value)}</span>${unit ? `<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}</div>`;
   // Which tiles show is the window's own choice, page by page: a hidden tile isn't drawn, except while choosing.
   let tileEdit = false, tileOff = {}, tileSeen = {}, tileShown = 0;
@@ -282,12 +284,15 @@
       const ohm = (z) => (z === null || z === undefined ? [DASH, ''] : z >= 1e6 ? [(z / 1e6).toPrecision(4), 'MΩ'] : z >= 1000 ? [(z / 1000).toPrecision(4), 'kΩ'] : z >= 1 ? [z.toPrecision(4), 'Ω'] : [(z * 1000).toPrecision(4), 'mΩ']);
       const one = (label, p, sub) => row(label, p[0], p[1], sub || '');
       const a = Z ? Z.at1k : null;
-      return [
+      chPlain = true;                                 // R and L here are resistance and inductance, not the right and left channels
+      try {
+        return [
         tile('|Z| at 1 kHz', 'imp', [one('Z', Z ? ohm(Z.z1k) : [DASH, ''], Z ? sg(Z.phase1k, 1) + '°' : '')], res ? (res.part || 'The part') + ' through ' + res.rs + ' Ω' : 'Run to measure'),
         tile('As a series circuit at 1 kHz', 'imp', [one('R', a ? ohm(a.r) : [DASH, '']), one(a && a.cF ? 'C' : 'L', a ? (a.lH ? [QA.si(a.lH, 'H'), ''] : a.cF ? [QA.si(a.cF, 'F'), ''] : [DASH, '']) : [DASH, ''])], 'R plus a reactance as L or C'),
         tile('Lowest and highest', 'imp', [one('min', Z ? ohm(Z.min.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.min.hz) : ''), one('max', Z ? ohm(Z.max.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.max.hz) : '')], 'A loudspeaker’s peak is its resonance'),
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
-      ];
+        ];
+      } finally { chPlain = false; }
     },
     gen(res, S, v, all) { return T.thd(res, S, v, all); },
     pop(res, S, v) {
