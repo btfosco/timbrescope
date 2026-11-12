@@ -59,6 +59,17 @@
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
     return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
   };
+  // How the reading stands against the analyzer's own (its baseline, kept by Check the analyzer): only where one is kept.
+  let ownNow = null;
+  const ownTile = () => {
+    const o = ownNow;
+    if (!o) return '';
+    const rows = ['L', 'R'].filter((c) => o.channels[c]).map((c) => {
+      const x = o.channels[c];
+      return row(c, x.above < 1 ? 'under 1' : m(x.above, 1), 'dB', 'its own ' + m(x.own, 1) + ' ' + o.unit + (x.alone !== null && x.alone !== undefined ? ' · the device alone ' + m(x.alone, 1) : ''), false, o.close);
+    });
+    return tile('Above the analyzer’s own', 'baseline', rows, o.same ? 'Can’t be told from the analyzer: the device is at least this good' : o.close ? 'Part of what is read is the analyzer’s' : o.what + ' against the baseline of ' + QA.fmtDay(o.at));
+  };
   const menus = (meas, S) => {
     const c = (k) => QA.changeOf(meas, k, meas);
     const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
@@ -84,6 +95,7 @@
         tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
         tile('THD', 'thd', lr3((c) => QA.fmtRatio(C[c].thd, S.thdUnit)), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + wtText(res.weighting) : ''),
         tile('THD+N', 'thdn', lr3((c) => QA.fmtRatio(C[c].thdn, S.thdUnit), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
+        ownTile(),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
         ...(res && C.L.snrMeasured !== undefined ? [tile('SNR, measured', 'snr_measured', lr((c) => m(C[c].snrMeasured, 1), 'dB', (c) => 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].dynamicRange !== null ? ' · DR ' + m(C[c].dynamicRange, 1) : '')),
           'Generator off' + (C.L.ein !== null ? ' · input noise ' + m(C.L.ein, 1) + ' / ' + m(C.R.ein, 1) + ' dBV' : '') + ' · DR: the tone 60 dB down')] : []),
@@ -122,6 +134,7 @@
       const fl = res && res.floors;
       return [
         tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : ''), 'noise', lr3((c) => QA.fmtLevel(C[c].rms, S, res, 'noise'), v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
+        ownTile(),
         tile('A- and C-weighted', 'weight', lr((c) => m(C[c].a, 1) + ' / ' + m(C[c].c, 1), 'dBV'), res ? 'Same band; unweighted ' + m(C.L.unweighted, 1) + ' / ' + m(C.R.unweighted, 1) + ' dBV' : ''),
         tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? QA.hzShort(C[c].biggestLine.hz) : 'none')),
           res ? res.mains + ' Hz family · over the noise: ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : ''),
@@ -129,7 +142,7 @@
         tile('Noise density at 1 kHz', 'noise_density', lr((c) => (C[c].density && C[c].density.at['1000'] !== undefined ? m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 2 : 1) : DASH), 'nV/√Hz', (c) => { const d = C[c].density; if (!d) return ''; const inp = d.input && d.input['1000']; return inp !== null && inp !== undefined ? m(inp, 2) + ' at its input' : '100 Hz ' + m(d.at['100'], 1) + ' · 10 kHz ' + m(d.at['10000'], 1); }),
           res ? (S.extGain ? 'Input-referred: the output’s, less the ' + S.extGain + ' dB external gain' : 'Type the device’s gain under Display for its input noise') : ''),
         tile('Offset at the inputs', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'The analyzer’s own · a device’s DC doesn’t show (AC-coupled)' : ''),
-        tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', '')), fl ? 'Higher ranges, more noise' : 'Turn on Floors under Analysis'),
+        tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', '')), fl ? (Object.keys(fl).length > 2 ? 'Every range: ' + Object.keys(fl).sort((a, b) => a - b).map((r) => m(fl[r].L, 0)).join(' ') + ' (left)' : 'Higher ranges, more noise') : 'Turn on Floors under Run'),
       ];
     },
     fr(res, S, v) {
@@ -452,6 +465,7 @@
     tileOff = {};
     offList.forEach((k) => { tileOff[k] = 1; });
     tileSeen = {};
+    ownNow = !live && r && r.results ? r.own || null : null;
     const html = T[page](res, settings[page], r ? r.verdict : null, settings).join('');
     const n = offList.length;
     return html + (tileEdit

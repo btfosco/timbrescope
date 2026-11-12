@@ -60,7 +60,7 @@
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
     const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
-    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.session.dut, pass]);
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.session.dut, pass, st.baseline ? st.baseline.at : 0]);
   };
   async function syncResults(page) {
     if (!QA.isMeas(page)) return;
@@ -299,6 +299,10 @@
     QA.S.ui.recipeAsk = null;
     const r = await call(() => QA.del('/api/v1/recipes/' + t.dataset.id));
     if (r) QA.toast('Recipe deleted.');
+  });
+  QA.on('baseline-forget', async () => {
+    const r = await call(() => QA.del('/api/v1/baseline'));
+    if (r) QA.toast('Baseline forgotten. Check the analyzer keeps a new one.');
   });
   QA.on('recipe-save', async () => {
     const ed = QA.S.ui.recipeEdit;

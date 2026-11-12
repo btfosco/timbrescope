@@ -68,7 +68,7 @@
   QA.estimate = (meas) => {
     const S = QA.settings(), rate = QA.rate();
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0) + (S.thd.snr === 'Measured' && S.thd.wave === 'Sine' ? 2 * S.thd.fft / rate + 1 : 0);
-    if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'On' ? 2 * 32768 / rate + 2 * S.analyzer.settle : 0);
+    if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'Off' ? 0 : (S.noise.floors === 'On' ? 2 : 8) * (32768 / rate + S.analyzer.settle));
     if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? S.fr.nfft * (S.fr.navg + 1) / 2 / rate + 0.5 : (S.fr.len / rate + 0.5) * (S.fr.sweeps || 1);
     if (meas === 'imp') return S.imp.len / rate + 0.6;
     if (meas === 'trend') return S.trend.duration + S.trend.fft / rate + 1.5;
@@ -629,12 +629,18 @@
     }
     if (ui.recipeEdit) return runCard + recipeEditor(ui.recipeEdit);
     const dut = st.settings.session.dut;
+    const baselineLine = (st) => {
+      const b = st.baseline, lr = (o) => ['L', 'R'].map((c) => (o && o[c] !== null && o[c] !== undefined ? m(o[c], 1) : '—')).join(' / ');
+      if (!b) return `<p class="muted rc-baseline"><b style="font-weight: 600">Baseline:</b> none kept at this sample rate and wiring. Run this once on the loopback and later readings say how far above the analyzer’s own they stand. ${QA.infoBtn('baseline', 'About the baseline')}</p>`;
+      return `<p class="rc-baseline"><b style="font-weight: 600">Baseline</b> kept ${esc(QA.fmtDay(b.at, true))}${b.demo ? ' (simulated)' : ''}: noise <span class="num">${lr(b.noise)}</span> dBV on the 0 dBV range, THD+N <span class="num">${lr(b.thdn)}</span> dB at 0 dBV · ${b.rate / 1000} kHz, ${esc(b.wiring)} ${QA.infoBtn('baseline', 'About the baseline')} <button type="button" class="link" data-act="baseline-forget" title="Forget this baseline: results stop being set against it">Forget</button></p>`;
+    };
     const card = (r) => {
       const planned = r.kind === 'planned', own = r.kind === 'user';
       const want = (r.session || {}).dut, wrong = want && want !== dut;
       const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: the Project page says a device is connected' : 'For a device: the Project page says none is connected') : '';
       return `<div class="recipe-card${planned ? ' planned' : ''}"><div class="rc-head"><b>${esc(r.name)}</b>${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
         + `<p>${esc(r.about || '')}</p>${r.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(r.needs)}</p>` : ''}`
+        + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : `<ol class="rc-steps">${r.steps.map((s) => `<li>${esc(s.name)}${s.load ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`).join('')}</ol>`)
         + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || 'Run its steps in order; it stops to ask whatever it needs')}">Run</button>`}`
         + (planned ? '' : `<button type="button" class="tool" data-act="recipe-copy" data-id="${esc(r.id)}" title="A copy of your own, to change">Copy…</button>`)

@@ -879,6 +879,16 @@
       const j = await jobDone(240000, before);
       if (j.kind !== 'recipe' || j.results.length !== 4 || !j.results.every((r) => r.verdict && r.verdict.pass)) throw new Error('Check the analyzer: ' + JSON.stringify(j.results.map((r) => [r.name, r.verdict && r.verdict.pass])));
       await until('its run on the page, four passes', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 4 && ($('.recipe-run').textContent.match(/✓ Pass/g) || []).length === 4);
+      // it passed: its readings are the analyzer's baseline, and a noise run on the same loopback can't be told from it
+      const base = await until('the baseline kept and on its card', () => QA.S.server.baseline && /Baseline kept/.test(($('.rc-baseline') || {}).textContent || '') && QA.S.server.baseline);
+      if (Object.keys(base.floors).length !== 8) throw new Error('the baseline has the floor of ' + Object.keys(base.floors).length + ' ranges, not 8');
+      await nav('noise');
+      await QA.set('noise', 'floors', 'Off');
+      await runOnce('noise', 60000);
+      const ownT = await until('the tile: above the analyzer’s own', () => $('[data-tile="baseline"]'));
+      if (!QA.S.results.noise.own || !QA.S.results.noise.own.close) throw new Error('the loopback against its own baseline: ' + ownT.textContent);
+      await click('[data-act="nav"][data-page="recipes"]');
+      await until('the recipes again', () => $('.recipe-card'));
       // a copy, changed: one step fewer, the first asks and has something typed
       await click('[data-act="recipe-copy"][data-id="quick"]');
       await until('the editor on the copy', () => $('.recipe-editor') && QA.S.ui.recipeEdit && QA.S.ui.recipeEdit.steps.length === 3);
@@ -912,7 +922,9 @@
     });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');
-      const n0 = $$('#tiles .tile').length;
+      // the run on show may still be arriving (its tile against the analyzer's baseline with it): count once it has stood still
+      let n0 = -1, since = 0;
+      await until('the tiles to stand still', () => { const n = $$('#tiles .tile').length; if (n !== n0) { n0 = n; since = Date.now(); } return n > 0 && Date.now() - since > 800; });
       await click('#tiles [data-act="tiles-edit"]');
       await until('every tile with its button', () => $$('#tiles [data-act="tile-toggle"]').length === n0 && $('#tiles .tiles-bar'));
       const key = $$('#tiles [data-act="tile-toggle"]')[1].dataset.key;
