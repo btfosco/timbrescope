@@ -26,6 +26,7 @@ This page says how to use them.
 - [Runs on file, overlays, plots and reports](#runs-on-file-overlays-plots-and-reports)
 - [Projects and the log](#projects-and-the-log)
 - [The window and the API, page for page](#the-window-and-the-api-page-for-page)
+- [The window shows what a script does](#the-window-shows-what-a-script-does)
 - [The window: pages, self-test, quitting](#the-window-pages-self-test-quitting)
 - [Errors](#errors)
 - [Workflows for Claude Code](#workflows-for-claude-code)
@@ -139,6 +140,9 @@ The app enforces these; a script must also respect them in what it asks for.
 | `runs` | The project's last 60 runs (the film strip) |
 | `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded) and `dropped` (live mode lost blocks or the output ran dry), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one or both |
 | `error` | The last error worth showing, or `null` |
+| `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
+| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
+| `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 
 `live` also carries `recording` (`{path, seconds, of, done}` while the recorder runs or after) and `glitches` (the
 last five caught: `{at, peakV, times, clusters, snippet, snippetMs, channel, block, when}`). `alerts.glitch` counts
@@ -259,7 +263,10 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
 
 ## Runs and jobs
 
-- `POST /api/v1/run` `{measurement}` → `202` with the job.
+- `POST /api/v1/run` `{measurement, show?}` → `202` with the job. The window, if one is open, goes to the measurement's
+  page, so whoever sits there sees it run and its results come up (see [The window shows what a script
+  does](#the-window-shows-what-a-script-does)); `show: false` leaves the window where it is. `show` is taken the
+  same way by `/repeat`, `/sequence`, `/recipes/{id}/run` and `/live/start`.
 - `POST /api/v1/sequence` `{measurements?: [...]}` → `202` with the job. Without a list it runs the ticked ones
   (`settings.sequence`), in the order thd, fr, noise, tvf, tvl. Output impedance (`zout`) can't be in a sequence
   (`400 not_in_sequence`): it stops for a load swap.
@@ -1000,7 +1007,9 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
 - `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
 - `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched.
-- `PATCH /api/v1/prefs` `{openLastAtStart?: bool}`.
+- `PATCH /api/v1/prefs` `{openLastAtStart?: bool, followRuns?: bool}`. `followRuns` (on unless turned off; in the window
+  under Scripts and the API on the Analyzer page): the window goes to whatever starts running. The state carries the
+  preferences as `prefs`.
 - `POST /api/v1/dialog` `{start?}` → `{path}` (`null` if cancelled): ask the person at the window to choose a folder,
   for a location. Only with a window (409 `no_window` when headless): from a script, give paths.
 - `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
@@ -1016,7 +1025,9 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
 The window has no way into the app but this API, so nothing it shows is out of a script's reach. The table says, for
 each page, how to start what it measures and where its data comes back. `tests/test_api_audit.py` holds the app to
 it: it runs every measurement over HTTP on the simulated analyzer and fetches each item below, checks that every route
-has a method in the Python client, and that every address the window's code calls is a route.
+has a method in the Python client, that every address the window's code calls is a route, and that every click the
+window answers is listed with the route it comes to (or as a draft that a named route sends, or as looks only): a
+click added without its route fails the test.
 
 Every measurement is started the same way and gives its data the same way:
 
@@ -1035,7 +1046,14 @@ Every measurement is started the same way and gives its data the same way:
 | WAV | `GET /api/v1/runs/{id}/audio.wav`, `POST /api/v1/runs/{id}/audio` |
 | Overlay, note, name, notes on the graph, delete, restore | `PUT /api/v1/overlays/{m}`, `PUT /api/v1/runs/{id}/note`, `/name`, `/annotations`, `DELETE /api/v1/runs/{id}`, `POST /api/v1/trash/{id}/restore` |
 | Limits and PASS/FAIL | `limits.*` in the settings; `verdict` beside every result |
-| Report… | `POST /api/v1/report` |
+| More limits: a limit on any reading, a limit curve typed, imported or drawn on the graph | `PUT /api/v1/limits/rules`; `PUT`/`DELETE /api/v1/limits/curve/{fr\|tvf}` (`{points: [[Hz, lowest, highest]]}` or `{path}`); `GET /api/v1/limits` |
+| Undo, redo, a panel's Defaults, the Undo beside a changed setting | `POST /api/v1/settings/undo`, `/redo`, `/defaults` `{keys}`, `/revert` |
+| A spectrum on a linear frequency axis | the setting `fscale` (`thd`, `noise`); the columns of `graph.spectrum` follow it (`lin`) |
+| The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
+| Runs side by side under the graph, and as a file | `GET /api/v1/compare/{m}`, `POST /api/v1/compare/{m}/save`; in a report, `sections.combined` (the runs of one measurement on one chart, their readings side by side after it) |
+| Report… | `POST /api/v1/report` (every choice of the sheet is a field of the body) |
+| The warnings that stay up (clipped, lost data, a glitch) | `alerts` in the state; `POST /api/v1/alerts/clear` |
+| The Guide's topics | `GET /api/v1/help` |
 
 What differs from page to page:
 
@@ -1046,7 +1064,7 @@ What differs from page to page:
 | Noise & hum | `noise` | live, as Level & distortion |
 | Frequency sweep, Level sweep | `tvf`, `tvl` | nested runs come back as several `runIds` of one job; repeat |
 | Crosstalk sweep | `xtalk` | repeat |
-| Output impedance | `zout` | stops for the load swap: continue the job |
+| Output & input impedance | `zout` | stops for the load swap, or (`zout.side` `Input`) for the series resistors: continue the job; into a loudspeaker: `/api/v1/speaker` |
 | Common-mode rejection | `cmrr` | stops for the rewiring: continue the job |
 | Square & triangle | `wave` | repeat |
 | Intermodulation | `imd` | repeat |
@@ -1056,11 +1074,48 @@ What differs from page to page:
 | Signal generator | `gen` | a file to play is the setting `gen.file`; repeat |
 | Impedance | `imp` | needs `session.dut` `"jig"`; repeat |
 | Ticked measurements | — | `POST /api/v1/sequence`; several loads and lines to ask: `session.loadList`, `prompts.*` |
-| Analyzer, Signal path, Project | — | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle` |
+| Recipes | — | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
+| Analyzer, Signal path, Project | — | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle`, `/parts`, `/prefs`; what to do when the analyzer is unplugged: `analyzer.reconnect` |
 
-What stays in the window, because it is only how the window looks: the theme and date form, folded panels, which
-tiles show, the order a table is sorted in, the graph's height, cursors and pins (they read the same arrays the API
-returns), and the native file dialogs (`POST /api/v1/dialog` opens one in the window for whoever sits at the Mac).
+What stays in the window, because it is only how the window looks: the date form, folded panels, which tiles show,
+the order a table is sorted in, the graph's height, which channel's trace is hidden, cursors and pins (they read the
+same arrays the API returns), and the native file dialogs (`POST /api/v1/dialog` opens one in the window for whoever
+sits at the Mac). The rest of its looks a script can ask for: see the next section.
+
+## The window shows what a script does
+
+The window is one more client of this API: it follows the state and fetches what its page needs. So with the window
+open, whatever a script does shows there as it happens, without a click:
+
+| A script | The window |
+| --- | --- |
+| changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" line and the changed-since-the-run marks follow |
+| confirms or withdraws the hookup | the hookup chip, and Check in the bar |
+| starts a run, a repeat, a ticked run, a recipe | goes to the measurement's page (each one's in turn), shows the progress line step by step and Stop in the bar; when it ends, the tiles, the graph, the verdict and a new card in the film strip |
+| a job waits for the bench | the waiting banner with what to do, and Continue (either side may answer) |
+| starts live mode, changes a level while live, keeps, stops | goes to the page and reads live, block after block |
+| puts a run on show, lays runs over the graph, names, notes, deletes or restores one, writes notes on its graph | the page, the graph and the film strip follow |
+| chooses a graph's view (`{m}.view`, `{m}.show`…), a limit, a limit curve, a correction or weighting curve | the graph and the verdict are redrawn |
+| shows a page (`PUT /api/v1/view`), opens, renames or closes a project, changes a preference | the same in the window |
+
+Going to the page of what runs is the one thing done for a script's sake. `show: false` with the call leaves the
+window where it is; the preference `followRuns` (`PATCH /api/v1/prefs`, or Scripts and the API on the window's
+Analyzer page) turns it off for every call that doesn't say `show: true`. The window's own ticked runs and recipes
+pass `show: false`: whoever started them there stays on the page they were on.
+
+`POST /api/v1/window` `{command, args?, timeout?}` asks the window to do something of its own, the things its menus
+do: `theme-dark`, `theme-light`, `theme-auto`, `theme-toggle`; `layout-A`, `layout-B`, `layout-C`, `layout-next`
+(where the settings sit); `guide`, `explain`, `topic-KEY` (open a Guide topic, keys as in `GET /api/v1/help`);
+`mono-toggle` (no colour); `find`; `page-PAGE`; `run-older`, `run-newer`; `undo`, `redo`; `zoom` with `args` `{x0, x1,
+y0?, y1?}` in the graph's own units (Hz and dB on a spectrum), `zoom-back`, `zoom-reset`; and `run`, `once`, `stop`,
+`check`, which press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't
+confirmed). The reply is `{n, command, done, reason}`: `done` is true once the window has done it; false, with
+`reason`, when no window answered within `timeout` seconds (3 unless given; the app is headless, or the window is
+still loading) or the command had nothing to do just now (no zoom to take back, a page that has no such button).
+400 `bad_command` for anything else.
+
+`scripts/window_follows_api.py` checks all of this against the real window (kept off screen) on the simulated
+analyzer: it drives the app over HTTP and reads the window's own page after each step; `--shots DIR` keeps pictures.
 
 ## The window: pages, self-test, quitting
 
@@ -1135,6 +1190,19 @@ The app starts with no project open. Open the one the person is working on, or m
 .venv/bin/python -m app.client plot thd --view spectrum --out /tmp/thd.png    # then look at the PNG
 ```
 
+### Let the person watch
+
+With the window open nothing more is needed: each run brings its page up there, running and then with its results.
+To point at something afterwards:
+
+```python
+c.open_run("r0007")                              # that run on show, its page up
+c.set(thd={"view": "Spectrum"})                  # the view of its graph
+c.overlays("thd", ["r0003"])                     # an earlier run laid over it
+c.window("zoom", x0=40, x1=400)                  # the mains hum region, in the window's graph
+c.window("topic-hum")                            # and the Guide open at what it means
+```
+
 ### Try analysis settings on one acquisition
 
 ```python
@@ -1191,8 +1259,8 @@ Stop live mode, let jobs finish or cancel them, withdraw the hookup confirmation
 `export_png`, `step_preview`, `live_record`, `live_record_stop`, `diagnostics_bundle`, `live_peak_reset`,
 `live_latest`, `live_keep`, `results`, `spectrum`, `compare`, `save_compare`, `readings`, `plot`, `runs`, `run_audio`,
 `export_run_audio`, `run_csv`, `download`, `set_prefs`, `forget_recent`, `dialog`, `run_record`, `run_results`,
-`reveal`, `selftest`, `quit`, `open_run`, `delete_run`, `overlays`, `view`, `project`, `projects`, `new_project`,
-`open_project`, `save_project_as`, `close_project`, `edit_project`, `log`, `report`, `help`; each has a line in the
+`reveal`, `selftest`, `quit`, `open_run`, `delete_run`, `overlays`, `window`, `view`, `project`, `projects`, `new_project`,
+`open_project`, `save_project_as`, `close_project`, `delete_project`, `edit_project`, `log`, `report`, `help`; each has a line in the
 source saying what it takes. It raises `ClientError`
 (`status`, `code`, `message`, `body`) on errors. It finds the app through `~/.timbrescope/api.json`.
 
@@ -1203,7 +1271,7 @@ state | status | connect [--demo] [--rate R] | disconnect | schema | settings
 set group.key=value ...          values are JSON where they parse (numbers, null, true) or text
 revert thd run|applied
 hookup | confirm --by "who, how" | revoke
-run thd|fr|noise|tvf|tvl [--wait] | sequence [m ...] [--wait] | job ID | wait ID | cancel ID
+run M [--wait] [--no-show] | sequence [m ...] [--wait] [--no-show] | job ID | wait ID | cancel ID
 live start thd|noise | live latest | live keep | live stop
 results M [--graph] | readings M | run-results RUN | plot [M] [--run RUN] [--view V] --out FILE [--theme T]
 runs | open RUN | view [--page P] [--mode M] | report [pdf|csv|both] | log [--after N] | projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit

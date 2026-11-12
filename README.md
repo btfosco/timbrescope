@@ -88,6 +88,9 @@ To do, and not done:
   device and resistors; the simulation stands in a 47 kΩ input), a limit curve typed by hand or drawn on the graph, the harmonics as
   bars. The menu bar's greying and ticks were watched in the real window on a demo project, the items read back from
   the menu itself; nobody clicked them. Looking for a lost analyzer has only ever met a simulated unplug.
+- The window as a display for the API (12 Nov 2026, `captures/2026-11-12_window_follows_api`): on the QA403, what
+  listens only (a noise run and live listening started over HTTP, the outputs off throughout); with tones, runs,
+  recipes and the rest, on the simulated analyzer.
 - Unfinished, on the branch `merged-title-bar` and off unless asked for: the window's close, minimise and zoom buttons
   in the app's own bar. On macOS 27 the title bar's strip still drew over the bar and presses near the top were
   taken for a window move; `app/titlebar.py` there says what was seen. The window keeps its standard title bar.
@@ -104,7 +107,7 @@ To do, and not done:
 | `scripts/` | `app_api_check.py` (every measurement through the API on a loopback, with a summary), `app_snapshots.py` (pictures of the window), `gen_api_reference.py`, and the hardware checks of the driver |
 | `mockup/` | clickable design mockup of the main window |
 | `docs/protocol.md` | everything known about the analyzer's USB interface, with sources |
-| `tests/` | tests against a simulated analyzer, so most of the code can be checked without hardware; `test_api_audit.py` runs every measurement through the HTTP API and checks the API covers everything the window does |
+| `tests/` | tests against a simulated analyzer, so most of the code can be checked without hardware; `test_api_audit.py` runs every measurement through the HTTP API and holds every click of the window to a route; `test_every_route.py` calls every route over HTTP |
 
 [tube-bench](https://github.com/btfosco/tube-bench) (bench automation for the tube projects) will use the `qa403`
 package for its measurement scripts.
@@ -176,11 +179,16 @@ time, so not while QuantAsylum's application or a Parallels VM has it).
 `~/.timbrescope/api.json`. `python -m app.client` is a command line for every endpoint (`status`, `set thd.level=-6`,
 `run thd --wait`, `readings thd`, `plot thd --out x.png`, `report` …) and `app.client.Client` the same from Python.
 A tone plays only after the hookup is confirmed, and a script confirms it only after the person at the bench has said
-how it is wired. See [docs/api.md](docs/api.md).
+how it is wired. With the window open, whatever a script does shows there as it happens: a run it starts brings its
+page up, running and then with its results (a ticked run or a recipe page by page, live mode live), and a setting, a
+run put on show, an overlay or a limit changed from outside is redrawn. A script can also ask the window for a zoom,
+a Guide topic or the appearance (`POST /api/v1/window`). Under Scripts and the API on the Analyzer page the window
+can be told to stay where it is instead. See [docs/api.md](docs/api.md).
 
 **Self-tests.** `python -m pytest -q` (no hardware). `python -m app --smoke` opens the window hidden in demo mode and
 lets it click through every page and measurement by itself (six or seven minutes; exits 0 when all pass);
-`--smoke-hw` does the same on the QA403 with the outputs off. `scripts/app_api_check.py --by "who confirmed the
+`--smoke-hw` does the same on the QA403 with the outputs off. `scripts/window_follows_api.py` drives the app over
+HTTP with the window open and reads the window's own page after each step (`--hw`: on the QA403, listening only). `scripts/app_api_check.py --by "who confirmed the
 hookup" --out captures/...` runs everything through the API on a loopback and writes a summary to compare;
 `scripts/drive_check.py` does the same for levels set at the output, `scripts/wave_check.py` for square and triangle
 waves, and `imd_check.py`, `xtalk_check.py`, `ir_check.py`, `analysis_check.py`, `peaks_noise_check.py`,
