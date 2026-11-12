@@ -109,6 +109,10 @@ main > * { flex: 0 0 auto; }
 .wkind b { font-size: 12.5px; font-weight: 600; } .wkind small { font-size: 11px; color: var(--text-3); line-height: 1.35; }
 .wkind:hover { border-color: var(--line-strong); }
 .wkind.on { border-color: var(--accent); background: var(--accent-weak); box-shadow: 0 0 0 1px var(--accent); }
+.guide-find { display: flex; gap: 6px; }
+.guide-find input { flex: 1; min-width: 0; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; padding: 0 9px; }
+.guide-find input:focus { outline: none; border-color: var(--accent); }
+.guide-hits { max-height: 300px; overflow-y: auto; }
 .layout-pick { height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: 12px; padding: 0 6px; }
 .titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }

@@ -20,7 +20,20 @@
   }
 
   QA.guide = () => {
-    const H = QA.S.help, page = QA.page(), parts = [];
+    const H = QA.S.help, page = QA.page(), parts = [], ui = QA.S.ui;
+    // Search every topic, or browse them all by title
+    const q = (ui.guideFind || '').trim().toLowerCase();
+    parts.push(`<div class="guide-find"><input id="guideFind" data-live type="search" value="${esc(ui.guideFind || '')}" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button type="button" class="tool${ui.guideAll ? ' on' : ''}" data-act="guide-all" aria-pressed="${!!ui.guideAll}" title="Every topic, by title">All</button></div>`);
+    if (q || ui.guideAll) {
+      const keys = Object.keys(H.topics);
+      const text = (k) => { const T = H.topics[k]; return ((T.paras || []).join(' ') + ' ' + (T.items || []).join(' ') + ' ' + (T.table || []).map((r) => r.join(' ')).join(' ')).toLowerCase(); };
+      let hits = q ? keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) >= 0).concat(keys.filter((k) => H.topics[k].title.toLowerCase().indexOf(q) < 0 && text(k).indexOf(q) >= 0)) : keys.slice().sort((a, b) => H.topics[a].title.localeCompare(H.topics[b].title));
+      const n = hits.length;
+      if (q) hits = hits.slice(0, 40);
+      const seen = {};
+      hits = hits.filter((k) => { const t = H.topics[k].title; if (seen[t]) return false; seen[t] = 1; return true; });
+      parts.push(`<div class="gsec"><div class="ghead">${q ? (n ? n + ' topic' + (n === 1 ? '' : 's') + ' with “' + esc(ui.guideFind.trim()) + '”' : 'Nothing with “' + esc(ui.guideFind.trim()) + '”') : 'Every topic'}</div><div class="hb-links guide-hits">${hits.map((k) => `<button type="button" data-topic="${esc(k)}"${ui.topic === k ? ' class="on"' : ''}>${esc(H.topics[k].title)}</button>`).join('')}</div></div>`);
+    }
     const T = QA.S.ui.topic ? H.topics[QA.S.ui.topic] : null;
     if (T) {
       const body = (T.paras || []).map((p) => `<p>${esc(p)}</p>`).join('')
@@ -38,8 +51,8 @@
       parts.push(`<div class="gsec"><div class="ghead">Steps</div><ol class="steps-list">${G.steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></div>`);
       parts.push(`<div class="gsec"><div class="ghead">Reading it</div>${G.reading.map((s) => `<p>${esc(s)}</p>`).join('')}</div>`);
     }
-    parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['hb_safety', 'Safety with valve gear'], ['hb_amp', 'Testing a valve power amplifier'], ['hb_line', 'Testing a line stage'], ['hb_trouble', 'Troubleshooting from the readings'], ['standards', 'Standards this app names']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);
-    parts.push(`<div class="hv"><span>⚠</span><span>Over ±50 V only through the HVIF jig. The outputs never play above 0.0 dBV at the device, and only after the hookup check.</span></div>`);
+    parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['tutorial', 'A first measurement, step by step'], ['glossary', 'Words used here'], ['keys', 'Keys'], ['typing', 'Typing values'], ['arrange', 'Arranging the window'], ['hb_safety', 'Safety with valve gear'], ['hb_amp', 'Testing a valve power amplifier'], ['hb_line', 'Testing a line stage'], ['hb_trouble', 'Troubleshooting from the readings'], ['standards', 'Standards this app names']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);
+    parts.push(`<div class="hv"><span>⚠</span><span>Over ±50 V only through the HVIF jig. The outputs never play above ${esc(QA.sg(QA.ceiling(), 1))} dBV at the device in this project, and only after the hookup check.</span></div>`);
     return parts.join('');
   };
 })();

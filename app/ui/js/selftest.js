@@ -1093,6 +1093,26 @@
       await until('a good value clears it', () => QA.settings().thd.freq === f0 && !$('input[data-set="thd.freq"]').closest('.field').classList.contains('bad'));
       return cases.length + ' ways of writing a value read; 90k refused: ' + why;
     });
+    await step('the Guide: searched, browsed, the tutorial and the glossary', async () => {
+      if (!QA.S.ui.guide) await click('.bar [data-act="guide"]');
+      const box = await until('the Guide with its search', () => $('#guide:not(.hidden) #guideFind'));
+      box.value = 'damping factor';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await until('topics found', () => $$('.guide-hits [data-topic]').length >= 2 && /topics? with/.test($('#guide').textContent));
+      const found = $$('.guide-hits [data-topic]').length;
+      $('#guideFind').value = '';
+      $('#guideFind').dispatchEvent(new Event('input', { bubbles: true }));
+      await click('[data-act="guide-all"]');
+      await until('every topic listed', () => $$('.guide-hits [data-topic]').length > 150);
+      await click('[data-act="guide-all"]');
+      await click('#guide [data-topic="tutorial"]');
+      await until('the tutorial, in steps', () => QA.S.ui.topic === 'tutorial' && $$('#guide .topic .steps-list li').length >= 8);
+      await click('#guide [data-topic="glossary"]');
+      await until('the glossary, as a table', () => QA.S.ui.topic === 'glossary' && $$('#guide .topic .hb-row').length > 25);
+      await click('[data-act="topic-close"]');
+      await click('.bar [data-act="guide"]');
+      return found + ' topics for “damping factor”; ' + Object.keys(QA.S.help.topics).length + ' in all';
+    });
     await step('the list: Find narrows it by name and by setting; a recipe opens from it; tick boxes only when asked for', async () => {
       await nav('thd');
       if (QA.S.ui.ticks && !QA.MEAS.some((x) => QA.settings().sequence[x])) await click('[data-act="ticks-toggle"]');

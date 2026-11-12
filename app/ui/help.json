@@ -2142,6 +2142,156 @@
     "Something else: no recipe is put forward. Every measurement is there to run by itself, and a recipe of your own can be made from any of them.",
     "It can be changed on the Project page at any time; nothing measured depends on it."
    ]
+  },
+  "tutorial": {
+   "title": "A first measurement: the analyzer by itself",
+   "paras": [
+    "Ten minutes, cables only, nothing at risk. It shows the analyzer and your cables are sound, teaches the window, and leaves a baseline that every later result is set against.",
+    "When this passes, make a project for a real device: choose what it is on the welcome screen and its recipe is put forward, with limits that fit."
+   ],
+   "items": [
+    "Connect each output to its own input with nothing between: OUT L to IN L, OUT R to IN R. Balanced cables (XLR) if you have them; otherwise BNC, + to +.",
+    "On the welcome screen, name a project (Bench check will do), choose The analyzer itself under What are you testing?, and press Make the project.",
+    "Open Signal path in the list and set Wiring to match the cables: Balanced for XLR, Unbalanced for single BNC leads.",
+    "Press Check in the top bar. Compare the drawing with the bench, tick each line that is true, and Confirm. Nothing plays until this is done.",
+    "Open Recipes. Check the analyzer is marked: press Run. It reads the noise on every input range, then level and distortion at 0 dBV (1 V), the response, and the crosstalk: under a minute.",
+    "Read the result: four passes mean the analyzer and cables are sound. A fail names its step: a noisy or humming reading is nearly always a cable or a ground; a level far from 0 dBV is the wrong wiring setting.",
+    "Open Level & distortion. The sentence above the tiles says what was measured in plain words; the tiles give the numbers; the graph is the spectrum. Point at the graph to read any frequency; drag to zoom; double-click to come back.",
+    "Press Once. It runs straight away now that the hookup is confirmed, and its run joins the film strip under the graph. Click an older run’s Overlay to lay it over this one and get a table of both.",
+    "Press the (i) beside anything for what it is. Guide in the top bar keeps this panel open; its search finds any topic."
+   ]
+  },
+  "glossary": {
+   "title": "Words used here",
+   "paras": [
+    "The terms this app uses, each in a line. The (i) beside a reading says more."
+   ],
+   "table": [
+    [
+     "Word",
+     "What it means"
+    ],
+    [
+     "dBV",
+     "A voltage in decibels against 1 V RMS: 0 dBV is 1 V, −20 dBV is 100 mV, +6 dBV is 2 V."
+    ],
+    [
+     "dBu",
+     "The same against 0.775 V: 0 dBu is −2.2 dBV; +4 dBu, studio line level, is 1.23 V."
+    ],
+    [
+     "dBc, dB",
+     "A ratio. dBc: against the tone (the carrier). −60 dB is a thousandth, 0.1 %."
+    ],
+    [
+     "RMS",
+     "The voltage that heats a resistor as the same DC voltage would. A sine’s RMS is its peak ÷ 1.414."
+    ],
+    [
+     "THD",
+     "Total harmonic distortion: the tone’s harmonics, together, against the tone."
+    ],
+    [
+     "THD+N",
+     "Everything in the band that isn’t the tone, harmonics and noise and hum, against the tone."
+    ],
+    [
+     "SNR",
+     "Signal to noise: the tone against the noise alone, harmonics left out."
+    ],
+    [
+     "SINAD, ENOB",
+     "THD+N upside down, and the number of bits a perfect converter with that figure would have."
+    ],
+    [
+     "Harmonic",
+     "A multiple of the tone’s frequency. H2 is twice it. Even ones come from asymmetry, odd ones from symmetrical limiting."
+    ],
+    [
+     "IMD",
+     "Intermodulation: two tones through a nonlinear device make new tones at sums and differences of their frequencies."
+    ],
+    [
+     "Noise floor",
+     "The level below which a signal can’t be told from noise: the analyzer’s own, or the device’s."
+    ],
+    [
+     "Weighting",
+     "A filter shaped like hearing (A, C, ITU-R 468) applied before a noise reading, so it tracks how loud the noise sounds."
+    ],
+    [
+     "Band",
+     "The frequencies a reading counts: 20 Hz to 20 kHz unless said otherwise."
+    ],
+    [
+     "FFT, bin",
+     "The spectrum is worked out in slices of frequency, bins: a 32k FFT at 48 kHz has bins 1.5 Hz wide."
+    ],
+    [
+     "Window",
+     "The shaping of each block before the FFT so a tone between bins doesn’t smear: Hann for general use."
+    ],
+    [
+     "Balanced",
+     "A signal on two conductors, + and −, read as their difference: hum picked up by both cancels."
+    ],
+    [
+     "Unbalanced",
+     "A signal on one conductor against ground: simple, and open to ground loops."
+    ],
+    [
+     "Crosstalk",
+     "How much of one channel’s signal appears in the other."
+    ],
+    [
+     "Output impedance",
+     "What the device’s output looks like to its load: the higher, the more the load changes the level."
+    ],
+    [
+     "Damping factor",
+     "The load’s impedance ÷ the output impedance. High means the amplifier controls the loudspeaker; valve amplifiers are often under 10."
+    ],
+    [
+     "Load",
+     "What the device’s output drives: a resistor on the bench in place of a loudspeaker or the next input."
+    ],
+    [
+     "Headroom",
+     "The room between the working level and where the device clips."
+    ],
+    [
+     "Clipping",
+     "The output can go no higher and its tops flatten: distortion shoots up."
+    ],
+    [
+     "Crest factor",
+     "Peak ÷ RMS. 3 dB for a sine; more for music and for noise."
+    ],
+    [
+     "Hum, hiss",
+     "Noise that repeats with the mains, and noise that is random. Different causes, different cures."
+    ],
+    [
+     "Loopback",
+     "The analyzer’s outputs wired straight to its inputs: it measures itself."
+    ],
+    [
+     "Baseline",
+     "The analyzer’s own readings, kept, so a device’s can be set against them."
+    ],
+    [
+     "Recipe",
+     "A named set of measurements for a kind of device, run as one."
+    ],
+    [
+     "Hookup",
+     "What is connected to what on the bench. The app can’t see it: it asks."
+    ],
+    [
+     "Ceiling",
+     "The most the outputs may ever play in this project."
+    ]
+   ]
   }
  },
  "guides": {

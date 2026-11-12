@@ -229,7 +229,16 @@ window.QA = (() => {
     if (!el) return;
     if (last[el.id] === html) return;
     const active = document.activeElement;
-    if (active && el.contains(active) && (active.tagName === 'INPUT' && active.type !== 'checkbox' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+    if (active && el.contains(active) && (active.tagName === 'INPUT' && active.type !== 'checkbox' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+      // being typed into: left alone, except a search box whose list must follow each key (data-live): redrawn, the cursor put back
+      if (!(active.dataset && active.dataset.live !== undefined && active.id)) return;
+      const id = active.id, a = active.selectionStart, b = active.selectionEnd;
+      last[el.id] = html;
+      el.innerHTML = html;
+      const again = document.getElementById(id);
+      if (again) { again.focus(); try { again.setSelectionRange(a, b); } catch (e) { /* a field without a selection */ } }
+      return;
+    }
     last[el.id] = html;
     el.innerHTML = html;
   };

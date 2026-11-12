@@ -238,7 +238,11 @@
   QA.on('wkind', (t) => { QA.S.ui.wKind = t.dataset.v; QA.render(); });
   QA.on('ticks-toggle', () => { QA.S.ui.ticks = !QA.S.ui.ticks; QA.saveUi(); QA.render(); });
   QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.recipeEdit = null; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
-  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'navFind') { QA.S.ui.navFind = e.target.value; QA.render(); } });
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'navFind') { QA.S.ui.navFind = e.target.value; QA.render(); }
+    if (e.target && e.target.id === 'guideFind') { QA.S.ui.guideFind = e.target.value; QA.render(); }
+  });
+  QA.on('guide-all', () => { QA.S.ui.guideAll = !QA.S.ui.guideAll; QA.render(); });
 
   const canLive = () => QA.page() === 'thd' || QA.page() === 'noise';
   async function start(action) {
