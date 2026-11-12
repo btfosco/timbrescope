@@ -1,4 +1,4 @@
-"""python -m app: the QA403 app (the window, the local API, the analyzer).
+"""python -m app: Timbrescope (the window, the local API, the analyzer).
 
   python -m app               open the window; connect to the QA403 if it's plugged in
   python -m app --demo        a simulated QA403 (a balanced stereo loopback): no hardware needed
@@ -9,9 +9,9 @@
 
 The window opens on the welcome screen (recent projects, New, Open) unless a project is given or the preference to
 reopen the last one is on. Options: --port N (default 8403, or a free one if it's taken), --project PATH (open that
-project), --projects-dir PATH (the projects folder, default ~/Documents/QA403), --rate 48000|96000|192000,
+project), --projects-dir PATH (the projects folder, default ~/Documents/Timbrescope), --rate 48000|96000|192000,
 --no-connect (don't connect at start).
-Each start writes the address and a fresh token to ~/.mac-qa403/api.json (readable by you only)."""
+Each start writes the address and a fresh token to ~/.timbrescope/api.json (readable by you only)."""
 from __future__ import annotations
 
 import argparse
@@ -24,7 +24,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import APP_VERSION
+from . import APP_NAME, APP_VERSION, LEGACY_CONFIG_DIR, adopt_legacy_config
 from . import settings as ST
 from .controller import ApiError, Controller
 from .server import API_FILE, DEFAULT_PORT, AppServer
@@ -32,11 +32,11 @@ from .store import CONFIG_DIR, Store
 
 
 def _args(argv):
-    ap = argparse.ArgumentParser(prog="python -m app", description="The QA403 app: window, local API and analyzer.")
+    ap = argparse.ArgumentParser(prog="python -m app", description="Timbrescope: window, local API and analyzer for the QA403.")
     ap.add_argument("--demo", action="store_true", help="use a simulated QA403 (no hardware)")
     ap.add_argument("--headless", action="store_true", help="no window: serve the API only")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"API port (default {DEFAULT_PORT})")
-    ap.add_argument("--projects-dir", "--data-dir", dest="data_dir", help="the projects folder (default ~/Documents/QA403)")
+    ap.add_argument("--projects-dir", "--data-dir", dest="data_dir", help="the projects folder (default ~/Documents/Timbrescope)")
     ap.add_argument("--project", help="open this project (its folder) at start")
     ap.add_argument("--rate", type=int, choices=(48000, 96000, 192000), help="sample rate at start")
     ap.add_argument("--no-connect", action="store_true", help="don't connect to the analyzer at start")
@@ -60,14 +60,14 @@ def _print_selftest(report) -> None:
     print("Self-test", "passed" if report.get("ok") else "FAILED", f"({report.get('mode')})")
 
 
-def _dress_as_qa403() -> None:
-    """The menu bar and the Dock say QA403, with its icon, rather than Python (the app runs on the venv's Python)."""
+def _dress_as_app() -> None:
+    """The menu bar and the Dock say Timbrescope, with its icon, rather than Python (the app runs on the venv's Python)."""
     try:
         from AppKit import NSApplication, NSImage
         from Foundation import NSBundle
         info = NSBundle.mainBundle().infoDictionary()
         if info is not None:
-            info["CFBundleName"] = "QA403"
+            info["CFBundleName"] = APP_NAME
         icon = Path(__file__).parent / "ui" / "icon.png"
         if icon.exists():
             NSApplication.sharedApplication().setApplicationIconImage_(NSImage.alloc().initWithContentsOfFile_(str(icon)))
@@ -118,11 +118,11 @@ def _keep_running_hidden(window) -> None:
 def _window(srv: AppServer, smoke, timeout: float) -> int:
     import webview
 
-    _dress_as_qa403()
+    _dress_as_app()
 
     url = srv.url + (f"/?selftest={smoke}" if smoke else "/")
     # The window comes back where it was left and as large (a self-test's window is always the same size).
-    place_file = Path.home() / ".mac-qa403" / "window.json"
+    place_file = CONFIG_DIR / "window.json"
     place = {}
     if not smoke:
         try:
@@ -133,7 +133,7 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
                     place.update(x=int(saved["x"]), y=int(saved["y"]))
         except (OSError, ValueError, KeyError, TypeError):
             place = {}
-    window = webview.create_window("QA403", url, min_size=(1024, 700), hidden=bool(smoke), background_color="#0E1014", text_select=True,
+    window = webview.create_window(APP_NAME, url, min_size=(1024, 700), hidden=bool(smoke), background_color="#0E1014", text_select=True,
                                    **{"width": 1440, "height": 980, **place})
     if not smoke:
         def remember_place():
@@ -174,7 +174,7 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
             srv.selftest_event.wait(timeout)
             close()
         threading.Thread(target=watch, name="qa403-smoke-watch", daemon=True).start()
-    storage = Path.home() / ".mac-qa403" / "webview"
+    storage = CONFIG_DIR / "webview"
     if not smoke:
         storage.mkdir(parents=True, exist_ok=True)
     menu = None
@@ -216,6 +216,10 @@ def _headless(srv: AppServer) -> int:
 def main(argv=None) -> int:
     args = _args(argv)
     smoke = "hw" if args.smoke_hw else "demo" if args.smoke else None
+    if not smoke:
+        moved = adopt_legacy_config()                # what the app kept under its first name comes along, once
+        if moved:
+            print(f"Brought over from {LEGACY_CONFIG_DIR}: {', '.join(moved)}", flush=True)
     tmp = tempfile.mkdtemp(prefix="qa403-smoke-") if smoke else None
     # A self-test keeps everything, its recent list included, in a throwaway folder.
     store = Store(Path(tmp) if tmp else Path(args.data_dir).expanduser() if args.data_dir else None,
@@ -230,7 +234,7 @@ def main(argv=None) -> int:
     srv.request_trace = {"inflight": {}, "done": []}           # the last 40 requests: for the diagnostics bundle too
     if smoke:
         srv.selftest_trace = []
-    print(f"QA403 app {APP_VERSION} · API {srv.url}/api/v1 · data {store.root}" + ("" if smoke else f" · token in {API_FILE}"), flush=True)
+    print(f"{APP_NAME} {APP_VERSION} · API {srv.url}/api/v1 · data {store.root}" + ("" if smoke else f" · token in {API_FILE}"), flush=True)
     if not args.no_connect:
         try:
             st = ctl.connect()

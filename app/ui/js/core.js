@@ -65,6 +65,7 @@ window.QA = (() => {
   QA.secs = (t) => (t < 1 ? Math.round(t * 1000) + ' ms' : t < 10 ? t.toFixed(2) + ' s' : t < 120 ? t.toFixed(1) + ' s' : (t / 60).toFixed(1) + ' min');
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
   QA.KINDS = [['analyzer', 'The analyzer itself', 'Cables only: a check of the QA403 and its baseline'], ['line-valve', 'A valve line stage', 'Preamplifier or buffer'], ['line-solid', 'A solid-state line stage', 'Preamplifier, DAC output, buffer'], ['amp-valve', 'A valve power amplifier', 'Into a load, never without one'], ['amp-solid', 'A solid-state power amplifier', 'Into a load'], ['headphone-valve', 'A valve headphone amplifier', 'Into a resistor in place of the headphone'], ['headphone-solid', 'A solid-state headphone amplifier', 'Into a resistor in place of the headphone'], ['', 'Something else', 'No recipe put forward']];
+  QA.tname = '<span class="tname"><b>Timbre</b><i>scope</i></span>';        // the app's name as the window writes it: one word, two weights
   QA.num = (s) => parseFloat(String(s).replace('−', '-'));
   // What was typed into a field with a unit, as a number in that unit: 1k, 1 kHz, 100 mV, 0 dBu, 4k7, 500 ms. NaN: not understood.
   QA.parseTyped = (text, unit) => {

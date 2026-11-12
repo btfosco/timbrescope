@@ -2,7 +2,7 @@
 
 Local only: it listens on 127.0.0.1, answers only requests whose Host is this machine, refuses API calls carrying
 another site's Origin, and every /api call needs the token (Authorization: Bearer <token>, or X-QA403-Token). The
-token, port and URL are written to ~/.mac-qa403/api.json (readable by this user only) each time the app starts."""
+token, port and URL are written to ~/.timbrescope/api.json (readable by this user only) each time the app starts."""
 from __future__ import annotations
 
 import json
@@ -19,13 +19,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import APP_VERSION
+from . import APP_VERSION, CONFIG_DIR
 from . import recipes as RC
 from . import settings as ST
 from .controller import ApiError, Controller
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
-API_FILE = Path.home() / ".mac-qa403" / "api.json"
+API_FILE = CONFIG_DIR / "api.json"
 DEFAULT_PORT = 8403
 
 ROUTES: List[Tuple[str, str, str, str]] = []      # (method, pattern, handler name, one-line description)
@@ -43,7 +43,7 @@ def route(method: str, pattern: str, doc: str):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = f"mac-qa403/{APP_VERSION}"
+    server_version = f"timbrescope/{APP_VERSION}"
     protocol_version = "HTTP/1.1"
 
     # -- plumbing ------------------------------------------------------------------------------------------------------
@@ -146,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._origin_ok():
                 return self._error(403, "bad_origin", "Cross-origin API calls are refused.")
             if not self._authorised():
-                return self._error(401, "unauthorised", "Send the token from ~/.mac-qa403/api.json as 'Authorization: Bearer <token>'.")
+                return self._error(401, "unauthorised", "Send the token from ~/.timbrescope/api.json as 'Authorization: Bearer <token>'.")
             for m, pattern, name, _ in ROUTES:
                 mt = re.fullmatch(pattern, path)
                 if mt and m == method:

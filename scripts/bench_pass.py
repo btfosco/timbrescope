@@ -99,7 +99,7 @@ def main() -> int:
     st = c.status()
     if not st["connected"]:
         st = c.connect(demo=False)
-    say(f"QA403 bench pass · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403'} · sections: {', '.join(sorted(want))}")
+    say(f"Timbrescope bench pass · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403'} · sections: {', '.join(sorted(want))}")
     proj = c.new_project(f"Bench pass {time.strftime('%d %b %H.%M')}", dut="none", notes="scripts/bench_pass.py: " + a.by)
     c.set(path={"mode": a.wiring, "chan": "Both"}, analyzer={"rate": 48000, "idle": "Off"}, session={"ceiling": 0.0})
     h = c.confirm_hookup(by=a.by)

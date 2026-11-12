@@ -1,11 +1,11 @@
-# QA403 app: API reference
+# Timbrescope: API reference
 
 Generated from the code by `scripts/gen_api_reference.py`; don't edit it by hand (tests/test_docs.py checks it).
 How to use the API, the safety rules and worked examples are in [api.md](api.md).
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 119 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 119 in all.
 
 | Method | Path | What it does |
 |---|---|---|

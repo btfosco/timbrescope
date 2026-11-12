@@ -1,4 +1,4 @@
-# mac-qa403
+# Timbrescope
 
 A Mac app for the QuantAsylum QA403 audio analyzer. It talks to the analyzer directly over USB — no Windows, no
 virtual machine, no QA40x application — and aims to look and work like a professional instrument while explaining
@@ -134,16 +134,16 @@ Then:
     .venv/bin/python -m app --demo        # on a simulated QA403: no hardware (Analyzer page: a loopback, a line
                                           # stage, an EL84 or 300B amp, or a feedback loop on its outputs)
     .venv/bin/python -m app --headless    # no window: the API only, for scripts and Claude Code
-    .venv/bin/python scripts/make_app.py  # QA403.app in ~/Applications: double-click to open the window
+    .venv/bin/python scripts/make_app.py  # Timbrescope.app in ~/Applications: double-click to open the window
 
-**QA403.app** is a small launcher for this checkout: it runs `python -m app` with the `.venv`, so it always has the
+**Timbrescope.app** is a small launcher for this checkout: it runs `python -m app` with the `.venv`, so it always has the
 latest code and needs no rebuild after a change, but moving the folder breaks it until `make_app.py` is run again.
-With no Terminal, what the app prints goes to `~/.mac-qa403/app.log`, and a failed start shows an alert. It isn't
+With no Terminal, what the app prints goes to `~/.timbrescope/app.log`, and a failed start shows an alert. It isn't
 signed, which is fine on the Mac it was built on; another Mac would need a notarized build.
 
 **Projects.** The window opens on a welcome screen: the projects opened lately, the ones in the projects folder, and a
 new one (it can open the last project instead: the "At start" choice). A project is a folder, `Name.qa403`, by
-default in `~/Documents/QA403`, holding everything about one device: its settings and limits, what's connected, every
+default in `~/Documents/Timbrescope`, holding everything about one device: its settings and limits, what's connected, every
 run's settings, results and raw recordings (so any analysis setting can be applied again later), its reports and its
 log. Everything is written as it happens; "Save a copy" makes another project, with or without the runs (a template).
 The analyzer connects without a project, but measuring needs one. A project's setup (every setting and the device's
@@ -160,7 +160,7 @@ apply here. No driver, kext or entitlement is needed: macOS leaves the QA403 to 
 time, so not while QuantAsylum's application or a Parallels VM has it).
 
 **Driving it from a script or Claude Code.** Each start writes the address and a fresh token to
-`~/.mac-qa403/api.json`. `python -m app.client` is a command line for every endpoint (`status`, `set thd.level=-6`,
+`~/.timbrescope/api.json`. `python -m app.client` is a command line for every endpoint (`status`, `set thd.level=-6`,
 `run thd --wait`, `readings thd`, `plot thd --out x.png`, `report` …) and `app.client.Client` the same from Python.
 A tone plays only after the hookup is confirmed, and a script confirms it only after the person at the bench has said
 how it is wired. See [docs/api.md](docs/api.md).
@@ -180,7 +180,7 @@ summaries are in `captures/`.
 in live mode (a crackle, a dropout); a run whose numbers may not be the device's is marked Suspect, with the reasons;
 live mode can record what the inputs hear to a WAV file, and any run's own recording can be written to one; the
 Analyzer page makes a diagnostics bundle (logs, settings, recent runs, the analyzer's status and calibration,
-versions) in one zip. The app's events are in `~/.mac-qa403/events.log`, turned over as it fills.
+versions) in one zip. The app's events are in `~/.timbrescope/events.log`, turned over as it fills.
 
 ## Credits
 

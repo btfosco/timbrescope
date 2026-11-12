@@ -31,7 +31,7 @@ from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403.fake import FakeAnalyzer
 from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
-from . import APP_VERSION
+from . import APP_VERSION, CONFIG_DIR
 from . import baseline as BL
 from . import engine as E
 from . import headline as HL
@@ -548,7 +548,7 @@ class Controller:
                 handler.setFormatter(logging.Formatter("%(message)s"))
                 self._file_log = logging.Logger(f"qa403.app.{id(self)}", logging.INFO)     # its own: nothing else writes here
                 self._file_log.addHandler(handler)
-                self._to_file("app", f"mac-qa403 {APP_VERSION} started" + (" (demo)" if demo else ""))
+                self._to_file("app", f"Timbrescope {APP_VERSION} started" + (" (demo)" if demo else ""))
             except OSError:
                 self._file_log = None
         if project is None and store.prefs().get("openLastAtStart"):
@@ -857,10 +857,10 @@ class Controller:
             self._bump()
             return dict(self.alerts)
 
-    APP_LOG_BYTES, APP_LOG_FILES = 1_000_000, 3       # ~/.mac-qa403/events.log and app.log: turned over at this size, this many old ones kept
+    APP_LOG_BYTES, APP_LOG_FILES = 1_000_000, 3       # ~/.timbrescope/events.log and app.log: turned over at this size, this many old ones kept
 
     def _turn_over_console_log(self, p: Path) -> None:
-        """app.log is what the app prints when QA403.app starts it (the launcher appends to it, and holds it open): past
+        """app.log is what the app prints when Timbrescope.app starts it (the launcher appends to it, and holds it open): past
         the size, its contents are copied to app.log.1 (the older ones moving up) and the file emptied in place, so the
         launcher carries on writing to the same file."""
         try:
@@ -1819,7 +1819,7 @@ class Controller:
                     except KeyError:
                         pass
         where.parent.mkdir(parents=True, exist_ok=True)
-        log_dir = self.store.config_dir or Path.home() / ".mac-qa403"
+        log_dir = self.store.config_dir or CONFIG_DIR
         with zipfile.ZipFile(where, "w", zipfile.ZIP_DEFLATED) as z:
             for name, obj in parts.items():
                 z.writestr(name, json.dumps(obj, indent=1, default=str))

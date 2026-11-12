@@ -1,7 +1,7 @@
 """A client for the app's HTTP API, for scripts and for Claude Code (see docs/api.md).
 
     from app.client import Client
-    c = Client()                         # finds the running app through ~/.mac-qa403/api.json
+    c = Client()                         # finds the running app through ~/.timbrescope/api.json
     c.connect(demo=False)
     c.set(thd={"freq": 1000, "level": -6})
     c.confirm_hookup(by="Brian, in chat: balanced stereo loopback")
@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional
 
 from .settings import MEASUREMENTS
 
-API_FILE = Path.home() / ".mac-qa403" / "api.json"
+API_FILE = Path.home() / ".timbrescope" / "api.json"       # app.CONFIG_DIR (spelt out: the client stands alone)
 
 
 class ClientError(Exception):
@@ -549,7 +549,7 @@ def _parse_value(v: str):
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m app.client", description="Drive the running QA403 app (docs/api.md).")
+    ap = argparse.ArgumentParser(prog="python -m app.client", description="Drive the running Timbrescope app (docs/api.md).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("state", help="the whole app state")
     sub.add_parser("status", help="the analyzer")

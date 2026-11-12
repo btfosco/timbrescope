@@ -1,11 +1,11 @@
-"""Build a double-clickable QA403.app: a small launcher bundle that runs this checkout's app (python -m app) with its
+"""Build a double-clickable Timbrescope.app: a small launcher bundle that runs this checkout's app (python -m app) with its
 virtual environment, so it always runs the latest code and needs no rebuild after a change.
 
-    python scripts/make_app.py                       # ~/Applications/QA403.app
+    python scripts/make_app.py                       # ~/Applications/Timbrescope.app
     python scripts/make_app.py --dest /Applications  # elsewhere
 
 What it means: the app runs the code in this folder, so moving or deleting the folder (or its .venv) breaks it until it
-is built again. There is no Terminal: what the app prints goes to ~/.mac-qa403/app.log, and a failed start shows an
+is built again. There is no Terminal: what the app prints goes to ~/.timbrescope/app.log, and a failed start shows an
 alert. It isn't signed: fine on this Mac, where it was built; another Mac would need it notarized (an Apple developer
 account) or allowed once under System Settings > Privacy & Security (Open Anyway). The icon is drawn here (app/ui/icon.png), and the window uses it too."""
 from __future__ import annotations
@@ -49,7 +49,7 @@ def draw_icon(path: Path, size: int = 1024) -> None:
 
 def make_icns(png: Path, icns: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        iconset = Path(tmp) / "QA403.iconset"
+        iconset = Path(tmp) / "Timbrescope.iconset"
         iconset.mkdir()
         for px in (16, 32, 128, 256, 512):
             for scale in (1, 2):
@@ -60,12 +60,12 @@ def make_icns(png: Path, icns: Path) -> None:
 
 
 LAUNCHER = """#!/bin/bash
-# QA403.app: run the app from its checkout (built by scripts/make_app.py; build it again if the checkout moves).
+# Timbrescope.app: run the app from its checkout (built by scripts/make_app.py; build it again if the checkout moves).
 REPO={repo}
-LOG="$HOME/.mac-qa403/app.log"
-mkdir -p "$HOME/.mac-qa403"
+LOG="$HOME/.timbrescope/app.log"
+mkdir -p "$HOME/.timbrescope"
 if [ ! -x "$REPO/.venv/bin/python" ]; then
-  osascript -e "display alert \\"QA403 can't start\\" message \\"There is no app at $REPO (or its .venv is missing). Build QA403.app again with scripts/make_app.py.\\"" >/dev/null 2>&1
+  osascript -e "display alert \\"Timbrescope can't start\\" message \\"There is no app at $REPO (or its .venv is missing). Build Timbrescope.app again with scripts/make_app.py.\\"" >/dev/null 2>&1
   exit 1
 fi
 cd "$REPO"
@@ -73,7 +73,7 @@ echo "=== $(date '+%Y-%m-%d %H:%M:%S') start" >>"$LOG"
 "$REPO/.venv/bin/python" -m app "$@" >>"$LOG" 2>&1
 code=$?
 if [ $code -ne 0 ]; then
-  osascript -e "display alert \\"QA403 stopped with an error ($code)\\" message \\"What it said is at the end of ~/.mac-qa403/app.log.\\"" >/dev/null 2>&1
+  osascript -e "display alert \\"Timbrescope stopped with an error ($code)\\" message \\"What it said is at the end of ~/.timbrescope/app.log.\\"" >/dev/null 2>&1
 fi
 exit $code
 """
@@ -81,7 +81,7 @@ exit $code
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--dest", default=str(Path.home() / "Applications"), help="folder to put QA403.app in")
+    ap.add_argument("--dest", default=str(Path.home() / "Applications"), help="folder to put Timbrescope.app in")
     args = ap.parse_args()
     if not (ROOT / ".venv" / "bin" / "python").exists():
         print("No .venv in", ROOT, file=sys.stderr)
@@ -90,18 +90,18 @@ def main() -> int:
         draw_icon(ICON_PNG)
     dest = Path(args.dest).expanduser()
     dest.mkdir(parents=True, exist_ok=True)
-    app = dest / "QA403.app"
+    app = dest / "Timbrescope.app"
     if app.exists():
         shutil.rmtree(app)
     (app / "Contents" / "MacOS").mkdir(parents=True)
     (app / "Contents" / "Resources").mkdir()
-    make_icns(ICON_PNG, app / "Contents" / "Resources" / "QA403.icns")
-    exe = app / "Contents" / "MacOS" / "QA403"
+    make_icns(ICON_PNG, app / "Contents" / "Resources" / "Timbrescope.icns")
+    exe = app / "Contents" / "MacOS" / "Timbrescope"
     exe.write_text(LAUNCHER.format(repo="'" + str(ROOT).replace("'", "'\\''") + "'"))
     exe.chmod(0o755)
     with open(app / "Contents" / "Info.plist", "wb") as f:
-        plistlib.dump({"CFBundleName": "QA403", "CFBundleDisplayName": "QA403", "CFBundleExecutable": "QA403",
-                       "CFBundleIdentifier": "com.btfosco.mac-qa403", "CFBundleIconFile": "QA403",
+        plistlib.dump({"CFBundleName": "Timbrescope", "CFBundleDisplayName": "Timbrescope", "CFBundleExecutable": "Timbrescope",
+                       "CFBundleIdentifier": "com.btfosco.timbrescope", "CFBundleIconFile": "Timbrescope",
                        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": _version(),
                        "CFBundleVersion": _version(), "LSMinimumSystemVersion": "12.0",
                        "NSHighResolutionCapable": True}, f)

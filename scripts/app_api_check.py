@@ -69,7 +69,7 @@ def main() -> int:
     st = c.status()
     if not st["connected"]:
         st = c.connect(demo=False)
-    say(f"QA403 app API check · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403'} · {st['rate'] // 1000} kHz")
+    say(f"Timbrescope API check · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403'} · {st['rate'] // 1000} kHz")
     c.new_project(f"API check {time.strftime('%d %b %H.%M')}", dut="none", notes="scripts/app_api_check.py: " + a.by)
     c.set(path={"mode": a.wiring, "chan": "Both"}, analyzer={"rate": 48000, "idle": "Off"},
           thd={"wave": "Sine", "freq": 1000, "level": 0, "range": 6, "fft": 131072, "avg": 1, "xtalk": "On", "win": "Hann", "band": "20-20k", "weight": "None"},

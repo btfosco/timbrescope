@@ -858,7 +858,7 @@
   "project": {
    "title": "Projects",
    "paras": [
-    "A project keeps everything about one device or one investigation: what’s connected and its details, the settings and limits, every run with its raw recordings, the reports and a log of what happened. It is a folder named “Name.qa403”, by default in Documents/QA403, which you can copy, back up or keep beside the schematic.",
+    "A project keeps everything about one device or one investigation: what’s connected and its details, the settings and limits, every run with its raw recordings, the reports and a log of what happened. It is a folder named “Name.qa403”, by default in Documents/Timbrescope, which you can copy, back up or keep beside the schematic.",
     "Everything is saved as it happens, so there is no Save: Save a copy makes another project from this one and carries on in it, with or without its runs. Without them it is a template for the next unit of the same design.",
     "The app starts on the welcome screen: the projects opened lately, the ones in the projects folder, and a new one. It can open the last project instead (At start). The analyzer connects without a project, but measuring needs one."
    ]
@@ -1896,7 +1896,7 @@
    "title": "Logs, and how they are kept",
    "paras": [
     "Each project keeps a log of what happened: connections, hookup confirmations, runs, errors. The window shows the latest; older entries move to a file beside the project (log.old.jsonl, and numbered files as that fills) rather than being dropped.",
-    "The app also writes its own log, across projects, to ~/.mac-qa403/events.log, turning it over at about a megabyte and keeping the last three; what it prints when QA403.app starts it goes to app.log beside that, turned over the same way at each start. A diagnostics bundle includes the recent part of both."
+    "The app also writes its own log, across projects, to ~/.timbrescope/events.log, turning it over at about a megabyte and keeping the last three; what it prints when Timbrescope.app starts it goes to app.log beside that, turned over the same way at each start. A diagnostics bundle includes the recent part of both."
    ]
   },
   "capture384": {

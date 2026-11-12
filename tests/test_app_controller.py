@@ -1026,7 +1026,7 @@ def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
     import app.store as store_mod
     monkeypatch.setattr(Controller, "APP_LOG_BYTES", 2000)
     (tmp_path / "cfg").mkdir()
-    (tmp_path / "cfg" / "app.log").write_text("printed by the app\n" * 200)           # the console log QA403.app's launcher appends to
+    (tmp_path / "cfg" / "app.log").write_text("printed by the app\n" * 200)           # the console log Timbrescope.app's launcher appends to
     (tmp_path / "cfg" / "app.log.1").write_text("older\n")
     c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
     assert (tmp_path / "cfg" / "app.log").read_text() == "" and (tmp_path / "cfg" / "app.log.1").read_text().startswith("printed by the app")

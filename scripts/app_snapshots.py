@@ -114,7 +114,7 @@ def main() -> int:
     if a.set:
         import json as _json
         ctl.patch_settings(_json.loads(a.set))
-    window = webview.create_window("QA403", srv.url + "/", width=a.width, height=a.height, hidden=a.hidden)
+    window = webview.create_window("Timbrescope", srv.url + "/", width=a.width, height=a.height, hidden=a.hidden)
     if a.hidden:
         from app.__main__ import _keep_running_hidden
         _keep_running_hidden(window)

@@ -236,7 +236,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
                                            ", ".join(x for x in (session.get("device"), session.get("model"), session.get("serial"), session.get("tubes")) if x)),
                   f"Operator: {session.get('operator') or '—'}", f"Notes: {session.get('notes') or '—'}", None,
                   job["analyzer"],
-                  f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by mac-qa403 {APP_VERSION}", None]
+                  f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by Timbrescope {APP_VERSION}", None]
     if sec["summary"]:
         passed = sum(1 for r in recs if r.get("verdict") and r["verdict"]["pass"])
         failed = sum(1 for r in recs if r.get("verdict") and not r["verdict"]["pass"])

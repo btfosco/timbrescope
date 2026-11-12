@@ -1922,7 +1922,7 @@ class Component extends DCLogic {
       const rateHint = { '48000': 'Captures to 24 kHz: the audio band, with the most resolution per second.', '96000': 'Captures to 48 kHz: harmonics of high tones, ultrasonic junk from class-D and switching supplies.', '192000': 'Captures to 96 kHz: wide-band checks, such as a tube stage to 80 kHz.' }[A.rate]
         + (A.rate !== this.defaults.analyzer.rate ? ' The change clicks the outputs and the inputs’ DC settles for a few seconds; the data on show is at 48 kHz.' : '');
       return [
-        panel('Connection', 'analyzer', [row.txt('Analyzer', 'QuantAsylum QA403 · serial 1234_ABCD', 'var(--text)', 'analyzer'), row.txt('Link', 'USB high speed, straight from the Mac', 'var(--text)', 'link'), row.txt('Driver', 'mac-qa403 0.0.1', 'var(--text-2)')],
+        panel('Connection', 'analyzer', [row.txt('Analyzer', 'QuantAsylum QA403 · serial 1234_ABCD', 'var(--text)', 'analyzer'), row.txt('Link', 'USB high speed, straight from the Mac', 'var(--text)', 'link'), row.txt('Driver', 'Timbrescope 0.0.1', 'var(--text-2)')],
           [demo ? 'Demo' : 'Live', demo ? 'var(--warn-weak)' : 'var(--ok-weak)', demo ? 'var(--warn)' : 'var(--ok)']),
         panel('Sample rate', 'rate', [row.seg('analyzer', 'rate', 'Rate', [{ v: '48000', label: '48 kHz' }, { v: '96000', label: '96 kHz' }, { v: '192000', label: '192 kHz' }], 'rate', rateHint, A.rate !== '48000' ? warn : null)]),
         panel('Generator safety', 'ceiling', [
@@ -2297,7 +2297,7 @@ class Component extends DCLogic {
         + ' · ' + (W.balIn ? 'balanced' : 'unbalanced') + ', L and R',
       statusOutput: sel === 'noise' ? 'Outputs not used' : 'Outputs ' + (W.bal ? 'balanced' : 'unbalanced') + ', ' + (W.both ? 'L and R' : W.outs[0] + ' only') + ' · range automatic',
       rateText: (rate / 1000) + ' kHz · 32-bit',
-      footRight: 'QA403 1234_ABCD · calibration loaded · mac-qa403 0.0.1 · ' + si.title,
+      footRight: 'QA403 1234_ABCD · calibration loaded · Timbrescope 0.0.1 · ' + si.title,
       hasToast: !!s.toast, toast: s.toast,
       sheet: s.sheet, sheetLead: s.sheetFor === 'sequence' ? seqLead : benchLead,
       sheetChecks: checkTexts.map((t, i) => ({ id: 'v2-hook-' + i, text: t, checked: !!s.checks[i],

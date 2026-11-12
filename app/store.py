@@ -1,5 +1,5 @@
 """Projects on disk. A project is a folder named "<Name>.qa403", wherever its owner puts it (by default in the projects
-folder, ~/Documents/QA403):
+folder, ~/Documents/Timbrescope):
 
     <Name>.qa403/project.json        the project's fields, settings, limits, run index and event log
     <Name>.qa403/runs/r0001.json     one run: the settings it was taken with, its results, its verdict, its analyzer
@@ -7,7 +7,7 @@ folder, ~/Documents/QA403):
     <Name>.qa403/reports/            PDF and CSV reports
 
 Everything is written as it happens, so nothing is lost if the app quits: there is no Save, only Save As (a copy, with
-or without its runs, to continue in). The app's own memory, apart from any project, is in ~/.mac-qa403: the recent
+or without its runs, to continue in). The app's own memory, apart from any project, is in ~/.timbrescope: the recent
 projects and the preferences. Folders from before projects (a session.json, no .qa403) still open."""
 from __future__ import annotations
 
@@ -25,8 +25,11 @@ import numpy as np
 
 from .engine import Raw
 
-DEFAULT_ROOT = Path.home() / "Documents" / "QA403"     # the projects folder
-CONFIG_DIR = Path.home() / ".mac-qa403"                 # recent projects, preferences
+from . import APP_NAME, CONFIG_DIR, LEGACY_PROJECTS_DIR       # noqa: E402,F401 (CONFIG_DIR is taken from here by others)
+
+# The projects folder: ~/Documents/Timbrescope, or the folder of the app's first name where that is the one in use
+DEFAULT_ROOT = (LEGACY_PROJECTS_DIR if LEGACY_PROJECTS_DIR.is_dir() and not (Path.home() / "Documents" / APP_NAME).exists()
+                else Path.home() / "Documents" / APP_NAME)
 SESSION_VERSION = 1             # project.json format; a newer one is refused rather than misread
 PROJECT_EXT = ".qa403"
 PROJECT_FILE = "project.json"

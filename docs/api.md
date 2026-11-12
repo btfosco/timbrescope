@@ -1,4 +1,4 @@
-# Driving the QA403 app: the HTTP API
+# Driving Timbrescope: the HTTP API
 
 Everything the app's window does goes through a local HTTP API, so a script or Claude Code can do anything the window
 can: connect, change any setting, confirm the hookup (after the person at the bench has), run measurements and
@@ -40,7 +40,7 @@ This page says how to use them.
 ```
 
 Options: `--port N` (default 8403; a free port is used if 8403 is taken), `--data-dir PATH` (default
-`~/Documents/QA403`, also `--projects-dir`), `--project PATH` (open that project), `--rate 48000|96000|192000`,
+`~/Documents/Timbrescope`, also `--projects-dir`), `--project PATH` (open that project), `--rate 48000|96000|192000`,
 `--no-connect`.
 
 Self-tests: `--smoke` opens the window hidden, in demo mode with a throwaway data folder, lets the window click through
@@ -52,11 +52,11 @@ script that opens the analyzer itself, and untick the QA403 in Parallels if the 
 
 ## Connecting to the API
 
-Each start writes `~/.mac-qa403/api.json` (readable by you only):
+Each start writes `~/.timbrescope/api.json` (readable by you only):
 
 ```json
 {"url": "http://127.0.0.1:8403", "token": "9f2c…", "pid": 35836, "version": "0.1.0",
- "started": "2026-11-10T03:11:02", "dataDir": "/Users/btf/Documents/QA403"}
+ "started": "2026-11-10T03:11:02", "dataDir": "/Users/you/Documents/Timbrescope"}
 ```
 
 Every `/api/...` request needs the token: `Authorization: Bearer <token>` (or `X-QA403-Token: <token>`). The token
@@ -66,7 +66,7 @@ The server listens on 127.0.0.1 only, answers only requests whose `Host` is `127
 calls carrying another site's `Origin`: a web page in a browser can't drive the analyzer.
 
 ```sh
-TOKEN=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.mac-qa403/api.json")))["token"])')
+TOKEN=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.timbrescope/api.json")))["token"])')
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8403/api/v1/status
 ```
 
@@ -947,7 +947,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 
 A project is everything about one device or investigation: its fields (name, what's connected, device details), its
 settings and limits, its runs and their raw recordings, its reports and its event log. It is a folder named
-`<Name>.qa403`, by default in the projects folder (`~/Documents/QA403`), or wherever the `location` says:
+`<Name>.qa403`, by default in the projects folder (`~/Documents/Timbrescope`), or wherever the `location` says:
 `project.json`, `runs/` (per run a JSON record and an `.npz` of the raw recordings) and `reports/`. Everything is
 written as it happens: there is no Save, only Save As. Folders from before projects (a `session.json`) still open.
 
@@ -977,8 +977,8 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own.
   The project file keeps the latest 500; older entries are moved, a line of JSON each, to `log.old.jsonl` beside it
   (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
-  app's own log across projects is the file `~/.mac-qa403/events.log` (one line an event, with the project's name;
-  turned over at about 1 MB, three old files kept). `~/.mac-qa403/app.log`, what the app prints when QA403.app starts
+  app's own log across projects is the file `~/.timbrescope/events.log` (one line an event, with the project's name;
+  turned over at about 1 MB, three old files kept). `~/.timbrescope/app.log`, what the app prints when Timbrescope.app starts
   it, is turned over at the same size when the app starts. The diagnostics bundle carries the last 3000 lines of each.
 
 ## The window and the API, page for page
@@ -1089,7 +1089,7 @@ The app starts with no project open. Open the one the person is working on, or m
 
 ```sh
 .venv/bin/python -m app.client projects                  # the projects folder, the recent list
-.venv/bin/python -m app.client open-project "$HOME/Documents/QA403/Line stage.qa403"
+.venv/bin/python -m app.client open-project "$HOME/Documents/Timbrescope/Line stage.qa403"
 .venv/bin/python -m app.client new-project "Line stage, unit 2"    # or a fresh one, in the projects folder
 ```
 
@@ -1164,7 +1164,7 @@ Stop live mode, let jobs finish or cancel them, withdraw the hookup confirmation
 `reveal`, `selftest`, `quit`, `open_run`, `delete_run`, `overlays`, `view`, `project`, `projects`, `new_project`,
 `open_project`, `save_project_as`, `close_project`, `edit_project`, `log`, `report`, `help`; each has a line in the
 source saying what it takes. It raises `ClientError`
-(`status`, `code`, `message`, `body`) on errors. It finds the app through `~/.mac-qa403/api.json`.
+(`status`, `code`, `message`, `body`) on errors. It finds the app through `~/.timbrescope/api.json`.
 
 From the shell, `python -m app.client --help`:
 

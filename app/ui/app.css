@@ -33,7 +33,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 /* header */
 .bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--chrome); border-bottom: 1px solid var(--line); flex-wrap: wrap; position: relative; }
 .brand { display: flex; align-items: center; gap: 10px; margin-right: 4px; }
-.brand-text { display: flex; flex-direction: column; line-height: 1.15; } .brand-text b { font-size: 14px; } .brand-text small { font-size: 11px; color: var(--text-3); }
+.brand-text { display: grid; grid-template-columns: auto 1fr; line-height: 1.15; } .brand-text b { font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; } .brand-text .scope { font-size: 14.5px; font-weight: 300; letter-spacing: -.01em; } .brand-text small { grid-column: 1 / -1; font-size: 11px; color: var(--text-3); }
+/* The name wherever it is written in the window: Timbre heavy, scope light, one word */
+.welcome-brand { display: flex; align-items: center; gap: 14px; padding: 18px 20px 6px; } .welcome-brand .wb-name { font-size: 26px; letter-spacing: -.02em; line-height: 1.1; } .welcome-brand .muted { font-size: 12.5px; }
+.tname { white-space: nowrap; } .tname b { font-weight: 700; } .tname i { font-style: normal; font-weight: 300; }
 .chip { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; white-space: nowrap; }
 .seg { position: relative; display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
 .seg button { height: 26px; padding: 0 12px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 600; background: transparent; color: var(--text-3); }
