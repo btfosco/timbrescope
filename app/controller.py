@@ -34,6 +34,7 @@ from qa403.sweep import LOOPBACK_DELAY_FRAMES
 from . import APP_VERSION
 from . import baseline as BL
 from . import engine as E
+from . import headline as HL
 from . import limits as LM
 from . import recipes as RC
 from . import settings as ST
@@ -2097,8 +2098,9 @@ class Controller:
             res = self._results[m]
             if res is None:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
+            own = self._own(m, rid, res)
             return {"measurement": m, "runId": rid, "results": res, "verdict": LM.grade(m, res, self.settings["limits"], self.settings.get("moreLimits")),
-                    "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": self._own(m, rid, res)}
+                    "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own)}
 
     def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None) -> dict:
         """The spectrum of the run on show (or run `rid`) from fmin to fmax Hz at the graph's full number of columns:

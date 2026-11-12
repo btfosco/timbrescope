@@ -395,7 +395,9 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 ## Results
 
 - `GET /api/v1/results/{m}`: the run on show, analysed with the current settings: `{measurement, runId, results,
-  verdict, changes, annotations, own}`. `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
+  verdict, changes, annotations, own, headline}`. `headline {text, good}` is the run in a sentence of plain words (what
+  the reading is, what it is mostly made of, whether it is the analyzer's own) and the figures usual for that kind of
+  reading: a yardstick, not a verdict. `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
 - `GET /api/v1/compare/{m}`: runs of one measurement side by side. `?runs=r0003,r0007` names them in column order (at
   most eight); left out, they are the runs laid over the graph, then the run on show. `{measurement, runs: [{id, label,
   created, name, load, summary}], rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta}`: every reading the

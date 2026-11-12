@@ -1,0 +1,109 @@
+"""A result in a sentence, and what counts as good: for someone who doesn't yet read the tiles at a glance.
+
+headline(m, results, own) -> {"text": the run on show in plain words, "good": the figures usual for this kind of
+reading}. The first is worked out from the result; the second is fixed text per measurement, a yardstick and not a
+verdict (the project's limits are the verdict). Figures are for line-level and power audio electronics.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+GOOD = {
+    "thd": "For scale: under 0.01 % (−80 dB) is usual for solid-state line gear; 0.05 to 1 % (−66 to −40 dB) for valve stages at working level, mostly second harmonic; above 1 % can be heard on most music.",
+    "noise": "For scale: a quiet line stage is under −90 dBV (32 µV) unweighted, and −100 dBV A-weighted is very quiet. Hum that stands out of the hiss is heard long before the total says so.",
+    "fr": "For scale: ±0.1 dB from 20 Hz to 20 kHz is flat for solid-state gear; ±0.5 dB for valve gear with transformers. A droop of 1 dB at 20 Hz or 20 kHz is common and hard to hear; a peak above 20 kHz points at a transformer resonance or too little stability margin.",
+    "tvf": "For scale: distortion that rises toward 20 Hz is a transformer or a coupling capacitor running out; toward 20 kHz, feedback running out. Flat across the band is the ideal.",
+    "tvl": "For scale: at low levels THD+N falls 1 dB for each dB of level (it is noise); where it turns and rises, distortion has taken over; where it shoots up, the stage clips. The lowest point is its best working level.",
+    "xtalk": "For scale: −60 dB is inaudible in normal listening. Valve stereo gear is typically −50 to −70 dB at 1 kHz and 20 dB worse at 20 kHz (capacitance between the channels); solid-state line gear −80 dB or better.",
+    "zout": "For scale: solid-state power amplifiers are under 0.1 Ω (a damping factor over 80 against 8 Ω); valve amplifiers with feedback 0.5 to 2 Ω, without 2 to 8 Ω. A line stage under 1 kΩ drives any cable and any input.",
+    "imd": "For scale: SMPTE under 0.1 % (−60 dB) is clean; valve gear reads 0.3 to 2 %. The high-frequency pair (CCIF) shows what the SMPTE pair doesn’t: trouble near the top of the band.",
+    "maxout": "For scale: rated output is usually quoted at 1 % distortion for solid-state amplifiers and at 3 to 10 % for valve amplifiers, which clip softly.",
+    "cmrr": "For scale: 40 dB is a plain balanced input; 60 dB a good one; 80 dB or more needs a transformer or trimmed resistors, and matters most at mains frequency.",
+    "wave": "For scale: a square wave’s overshoot under 10 % with ringing that dies in a cycle or two is well behaved; tilt on a low square is the low-frequency rolloff; ringing that doesn’t die is too little stability margin.",
+    "trend": "For scale: a valve amplifier’s level and bias drift for 10 to 30 minutes from cold; a few hundredths of a dB afterwards is steady.",
+    "pop": "For scale: a switch-on thump under 100 mV at a power amplifier’s input is harmless; a volt or more wants a muting delay.",
+    "imp": "For scale: a line input is usually 10 kΩ to 1 MΩ, falling at high frequencies with its capacitance; a loudspeaker swings between about 0.8 and 5 times its nominal impedance.",
+    "gen": "",
+}
+ORDINAL = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}
+
+
+def _pct(db: float) -> str:
+    p = 100 * 10 ** (db / 20)
+    return f"{p:.3g} %" if p >= 0.001 else f"{p:.1e} %"
+
+
+def _both(vals, fmt) -> str:
+    vals = [v for v in vals if v is not None]
+    if not vals:
+        return "—"
+    return fmt(vals[0]) if len(vals) == 1 or abs(vals[0] - vals[1]) < 0.05 else " / ".join(fmt(v) for v in vals)
+
+
+def _thd(r: dict, own: Optional[dict]) -> str:
+    ch = [c for c in (r.get("channels") or {}).values() if c and c.get("thdn") is not None]
+    if not ch:
+        return r.get("summary") or ""
+    worst = max(ch, key=lambda c: c["thdn"])
+    text = f"THD+N is {_both([c['thdn'] for c in ch], lambda v: f'{v:.1f} dB')} ({_pct(worst['thdn'])})"
+    lv = worst.get("level")
+    if lv is not None:
+        text += f" at {10 ** (lv / 20):.3g} V"
+        if worst.get("watts"):
+            text += f", {worst['watts']:.3g} W"
+    made = worst.get("made")
+    if made:
+        share = made["share"][made["most"]]
+        what = {"thd": "distortion", "hum": "hum", "noise": "noise"}[made["most"]]
+        text += f": {'nearly all' if share > 0.9 else 'mostly' if share > 0.6 else 'the largest part'} {what}"
+        if made["most"] == "thd":
+            hs = [h for h in (worst.get("harmonics") or []) if h.get("dbc") is not None]
+            if hs:
+                top = max(hs, key=lambda h: h["dbc"])
+                text += f", the {ORDINAL.get(top['n'], str(top['n']) + 'th')} harmonic largest"
+        elif made["most"] == "hum" and made.get("humKind"):
+            text += f" ({made['humKind']['name']})"
+    text += "."
+    if own and own.get("same"):
+        text += " That is the analyzer’s own floor: the device is at least this good."
+    elif own and own.get("close"):
+        text += f" Only {own['least']:.0f} dB above the analyzer’s own: part of it is the analyzer’s."
+    if any(c.get("polarity") == "inverted" for c in ch):
+        text += " The output is inverted." if all(c.get("polarity") == "inverted" for c in ch) else " One channel is inverted against the other."
+    return text
+
+
+def _noise(r: dict, own: Optional[dict]) -> str:
+    ch = [c for c in (r.get("channels") or {}).values() if c and c.get("rms") is not None]
+    if not ch:
+        return r.get("summary") or ""
+    worst = max(ch, key=lambda c: c["rms"])
+    uv = 1e6 * 10 ** (worst["rms"] / 20)
+    wt = {"None": "unweighted", "A": "A-weighted", "C": "C-weighted"}.get(r.get("weighting"), f"{r.get('weighting')}-weighted")
+    text = f"Noise is {_both([c['rms'] for c in ch], lambda v: f'{v:.1f} dBV')} ({uv:.3g} µV), {wt}"
+    share = worst.get("humShare")
+    if share is not None:
+        if share > 0.5:
+            text += f": {'nearly all' if share > 0.9 else 'mostly'} hum" + (f" ({worst['humKind']['name']})" if worst.get("humKind") else "")
+        elif share > 0.05:
+            text += f": mostly hiss, with {100 * share:.0f} % hum" + (f" ({worst['humKind']['name']})" if worst.get("humKind") else "")
+        else:
+            text += ": hiss, with no hum to speak of"
+    text += "."
+    if own and own.get("same"):
+        text += " That is the analyzer’s own noise on this input range: the device is at least this quiet."
+    elif own and own.get("close"):
+        text += f" Only {own['least']:.0f} dB above the analyzer’s own noise: part of it is the analyzer’s."
+    return text
+
+
+def headline(m: str, results: Optional[dict], own: Optional[dict] = None) -> Optional[dict]:
+    if not results:
+        return None
+    try:
+        text = _thd(results, own) if m == "thd" else _noise(results, own) if m == "noise" else (results.get("summary") or "")
+    except (KeyError, TypeError, ValueError):
+        text = results.get("summary") or ""
+    if text and not text.endswith((".", "?", "!")):
+        text += "."
+    return {"text": text, "good": GOOD.get(m, "")}
