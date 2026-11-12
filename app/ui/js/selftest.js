@@ -691,6 +691,7 @@
       // tick two measurements while a third page is on show: Run runs the ticked ones, not the page
       await nav('fr');
       if ($('[data-act="run"]').textContent.trim() !== 'Run') throw new Error('nothing ticked, but Run says ' + $('[data-act="run"]').textContent);
+      if (!QA.S.ui.ticks) { await click('[data-act="ticks-toggle"]'); await until('the tick boxes shown', () => QA.S.ui.ticks && !$('.no-ticks')); }
       for (const x of ['thd', 'noise']) { const c = $(`input[data-set="sequence.${x}"]`); if (!c.checked) { c.click(); await until('tick ' + x, () => QA.settings().sequence[x] === true); } }
       await until('the ticked card and the Run label', () => QA.mode() === 'sequence' && $('#sequence .table-head') && /Run 2 ticked/.test($('[data-act="run"]').textContent) && $('[data-act="single"]'));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
@@ -1082,6 +1083,29 @@
       await type('input[data-set="thd.freq"]', String(f0));
       await until('a good value clears it', () => QA.settings().thd.freq === f0 && !$('input[data-set="thd.freq"]').closest('.field').classList.contains('bad'));
       return cases.length + ' ways of writing a value read; 90k refused: ' + why;
+    });
+    await step('the list: Find narrows it by name and by setting; a recipe opens from it; tick boxes only when asked for', async () => {
+      await nav('thd');
+      if (QA.S.ui.ticks && !QA.MEAS.some((x) => QA.settings().sequence[x])) await click('[data-act="ticks-toggle"]');
+      await until('no tick boxes to be seen', () => $('.no-ticks') && getComputedStyle($('.nav-meas > input')).display === 'none');
+      const all = $$('.nav .nav-meas').length;
+      const box = $('#navFind');
+      box.value = 'dwell';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await until('only the pages with a dwell setting', () => { const n = $$('.nav .nav-meas').length; return n > 0 && n < all && /has Dwell/.test($('.nav').textContent); });
+      const few = $$('.nav .nav-meas').length;
+      $('#navFind').value = 'zzzz';
+      $('#navFind').dispatchEvent(new Event('input', { bubbles: true }));
+      await until('nothing, and it says so', () => $$('.nav .nav-meas').length === 0 && /Nothing has/.test($('.nav').textContent));
+      $('#navFind').value = '';
+      $('#navFind').dispatchEvent(new Event('input', { bubbles: true }));
+      await until('the whole list again', () => $$('.nav .nav-meas').length === all);
+      const sub = await until('recipes under Recipes', () => $('.nav-sub[data-act="recipe-open"]'));
+      const rid = sub.dataset.id;
+      sub.click();
+      await until('its card on the Recipes page, marked', () => QA.page() === 'recipes' && $('.recipe-card.focus') && $('.recipe-card.focus [data-act="recipe-run"][data-id="' + rid + '"]'));
+      await nav('thd');
+      return all + ' measurements; “dwell” finds ' + few + '; ' + rid + ' opened from the list';
     });
     await step('Check: the hookup drawn and confirmed without running anything', async () => {
       await nav('thd');

@@ -235,6 +235,9 @@
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
+  QA.on('ticks-toggle', () => { QA.S.ui.ticks = !QA.S.ui.ticks; QA.saveUi(); QA.render(); });
+  QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.recipeEdit = null; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
+  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'navFind') { QA.S.ui.navFind = e.target.value; QA.render(); } });
 
   const canLive = () => QA.page() === 'thd' || QA.page() === 'noise';
   async function start(action) {
@@ -749,6 +752,7 @@
     if (e.key === 'Escape') {
       if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
       else if (QA.S.ui.sheet) QA.S.ui.sheet = null;
+      else if (QA.S.ui.navFind) { QA.S.ui.navFind = ''; const nf = document.getElementById('navFind'); if (nf) { nf.value = ''; nf.blur(); } }
       else if (QA.S.ui.mk) QA.S.ui.mk = null;
       else if (QA.S.ui.topic) QA.S.ui.topic = null;
       else if (QA.S.ui.explain) QA.S.ui.explain = false;

@@ -152,9 +152,23 @@
       return null;
     };
     const tagCss = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' };
+    // Find: a measurement stays in the list when its name, its line, or the name of one of its settings has what was typed
+    const q = (QA.S.ui.navFind || '').trim().toLowerCase();
+    const found = (id, title, sub) => {
+      if (!q) return '';
+      if ((title + ' ' + sub).toLowerCase().indexOf(q) >= 0) return ' ';
+      const grp = (QA.S.schema && QA.S.schema.groups[id]) || {};
+      const k = Object.keys(grp).find((x) => grp[x].label && grp[x].label.toLowerCase().indexOf(q) >= 0);
+      return k ? 'has ' + grp[k].label : null;
+    };
+    let shownMeas = 0;
     const meas = (id, title, sub) => {
       const s = status(id);
       const seq = QA.SEQ.indexOf(id) >= 0;
+      const hit = found(id, title, sub);
+      if (hit === null) return '';
+      shownMeas += 1;
+      if (hit && hit !== ' ') sub = hit;
       return `<div class="nav-meas${page === id ? ' current' : ''}">${seq ? `<input type="checkbox" data-set="sequence.${id}" ${S.sequence[id] ? 'checked' : ''} aria-label="Tick ${esc(title)}: Run runs the ticked measurements" title="Tick it and Run runs it, with the others ticked, in order">` : `<input type="checkbox" disabled aria-label="${esc(title)} runs on its own" title="Runs on its own: it stops for you to change the hookup, or needs the jig">`}`
         + `<button type="button" class="nav-item" data-act="nav" data-page="${id}" aria-current="${page === id}"><span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span>${s ? `<span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${s[0]}</span>` : ''}</button></div>`;
     };
@@ -166,23 +180,37 @@
     const frSub = S.fr.method === 'Stepped' ? 'Stepped · ' + QA.stepPoints(S.fr, 'fr').length + ' tones' : (S.fr.method === 'Noise' ? S.fr.noise + ' noise · ' : 'Log sweep · ') + QA.hzShort(S.fr.start) + ' – ' + QA.hzShort(S.fr.stop);
     const nf = QA.stepPoints(S.tvf, 'tvf').length, nl = QA.stepPoints(S.tvl, 'tvl').length;
     const ticked = QA.MEAS.filter((x) => S.sequence[x]);
-    return badge(1, 'top: 6px; right: 8px')
-      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Recipes', (() => { const rr = (QA.S.server.recipeRuns || []); const l = rr[rr.length - 1]; const j = QA.S.server.job; return j && j.kind === 'recipe' && QA.jobActive(j) ? j.recipe.name + ' · step ' + (j.progress.index + 1) + ' of ' + j.progress.of : l ? l.name + ' · ' + l.passed + ' passed, ' + l.failed + ' failed' : 'A kind of device, measured whole'; })(), 'M5 6.5h14M5 12h14M5 17.5h8', 'Recipes: a list of steps run as one job, built in for each kind of device or your own')}</div>`
-      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
-      + `<div><div class="nav-head" style="position: relative">${badge(2, 'top: -8px; left: -6px')}<span class="grow">Measurements</span><span style="text-transform: none; letter-spacing: 0; font-weight: 400">${ticked.length ? ticked.length + ' ticked' : 'tick to run several'}</span>${QA.infoBtn('mode', 'About ticking measurements')}</div>`
-      + meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range))
-      + `<div class="nav-head sub">Stepped sweeps${QA.infoBtn('stepped', 'About stepped sweeps')}</div>`
-      + meas('tvf', 'Frequency sweep', nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
-      + meas('xtalk', 'Crosstalk sweep', 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop))
-      + `<div class="nav-head sub">Other tests</div>` + meas('zout', 'Output impedance', (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
+    const ticksOn = QA.S.ui.ticks || ticked.length > 0;
+    // the recipes that fit what is connected, and one's own: a click opens it on the Recipes page
+    const want = sess.dut === 'jig' ? '-' : sess.dut;
+    const fits = (st.recipes || []).filter((r) => r.kind !== 'planned' && (r.kind === 'user' || !(r.session || {}).dut || (r.session || {}).dut === want));
+    const kind = sess.kind || '';
+    fits.sort((a, b) => (b.id === kind) - (a.id === kind) || (b.kind === 'user') - (a.kind === 'user'));
+    const recipeList = fits.slice(0, 4).map((r) => `<button type="button" class="nav-sub${QA.S.ui.recipeFocus === r.id && page === 'recipes' ? ' current' : ''}" data-act="recipe-open" data-id="${esc(r.id)}" title="${esc(r.about || r.name)}">${esc(r.name)}${r.id === kind ? '<span class="later-tag">for this project</span>' : ''}</button>`).join('');
+    const measList = [
+      meas('thd', 'Level & distortion', thdSub) + meas('fr', 'Frequency response', frSub) + meas('noise', 'Noise & hum', 'No signal · ' + rangeText(S.noise.range)),
+      meas('tvf', 'Frequency sweep', nf + ' frequencies · ≈ ' + QA.secs(QA.estimate('tvf'))) + meas('tvl', 'Level sweep', nl + ' levels · ≈ ' + QA.secs(QA.estimate('tvl')))
+      + meas('xtalk', 'Crosstalk sweep', 'Each channel alone · ' + QA.hzShort(S.xtalk.start) + ' – ' + QA.hzShort(S.xtalk.stop)),
+      meas('zout', 'Output impedance', (QA.loadOhms() > 0 ? QA.loadOhms() + ' Ω' : 'no load') + ' then ' + (+S.zout.load2 > 0 ? S.zout.load2 + ' Ω' : 'no load') + ' · damping factor')
       + meas('cmrr', 'Common-mode rejection', 'Two passes · you rewire the input between them')
       + meas('wave', 'Square & triangle', S.wave.shape + ' · ' + QA.hzShort(S.wave.freq) + ' · ' + (S.wave.drive === 'Output volts' ? S.wave.outVpp + ' Vpp out' : S.wave.vpp + ' Vpp'))
       + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('maxout', 'Maximum output', S.maxout.target + ' % ' + S.maxout.metric + ' · ' + (S.maxout.mode === 'Across frequency' ? 'across frequency' : QA.hzShort(S.maxout.freq) + (S.maxout.mode === 'Burst' ? ' · burst' : '')))
-      + meas('trend', 'Readings over time', (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + QA.clock(S.trend.duration))
+      + meas('trend', 'Readings over time', (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + (S.trend.by === 'By hand' ? 'by hand' : QA.clock(S.trend.duration)))
       + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ' + QA.clock(S.gen.duration))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
-      + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig')
+      + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig'),
+    ];
+    const findBox = `<div class="nav-find"><input id="navFind" type="search" value="${esc(QA.S.ui.navFind || '')}" placeholder="Find a measurement or a setting" aria-label="Find a measurement or a setting" autocomplete="off" spellcheck="false"></div>`;
+    return badge(1, 'top: 6px; right: 8px')
+      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Recipes', (() => { const rr = (QA.S.server.recipeRuns || []); const l = rr[rr.length - 1]; const j = QA.S.server.job; return j && j.kind === 'recipe' && QA.jobActive(j) ? j.recipe.name + ' · step ' + (j.progress.index + 1) + ' of ' + j.progress.of : l ? l.name + ' · ' + l.passed + ' passed, ' + l.failed + ' failed' : 'A kind of device, measured whole'; })(), 'M5 6.5h14M5 12h14M5 17.5h8', 'Recipes: a list of steps run as one job, built in for each kind of device or your own')}${recipeList ? `<div class="nav-subs">${recipeList}</div>` : ''}</div>`
+      + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
+      + `<div class="${ticksOn ? '' : 'no-ticks'}"><div class="nav-head" style="position: relative">${badge(2, 'top: -8px; left: -6px')}<span class="grow">Measurements</span>${QA.infoBtn('nav_find', 'About the list')}</div>${findBox}`
+      + `<div class="nav-ticks"><button type="button" class="link" data-act="ticks-toggle" ${ticked.length ? 'disabled' : ''} title="${ticked.length ? 'Untick them all to hide the boxes' : ticksOn ? 'Hide the tick boxes' : 'Show a tick box beside each measurement: Run then runs the ticked ones in order'}">${ticked.length ? ticked.length + ' ticked: Run runs them' : ticksOn ? 'Hide the tick boxes' : 'Tick several…'}</button>${QA.infoBtn('mode', 'About ticking measurements')}</div>`
+      + (q && !shownMeas ? `<div class="muted" style="font-size: 12px; padding: 6px 8px">Nothing has “${esc(QA.S.ui.navFind.trim())}” in its name or its settings.</div>` : '')
+      + measList[0]
+      + (measList[1] ? `<div class="nav-head sub">Stepped sweeps${QA.infoBtn('stepped', 'About stepped sweeps')}</div>` + measList[1] : '')
+      + (measList[2] ? `<div class="nav-head sub">Other tests</div>` + measList[2] : '')
       + `</div>`;
   }
 
@@ -753,7 +781,7 @@
       const planned = r.kind === 'planned', own = r.kind === 'user';
       const want = (r.session || {}).dut, wrong = want && want !== dut;
       const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: the Project page says a device is connected' : 'For a device: the Project page says none is connected') : '';
-      return `<div class="recipe-card${planned ? ' planned' : ''}"><div class="rc-head"><b>${esc(r.name)}</b>${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
+      return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}"><div class="rc-head"><b>${esc(r.name)}</b>${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
         + `<p>${esc(r.about || '')}</p>${r.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(r.needs)}</p>` : ''}`
         + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : `<ol class="rc-steps">${r.steps.map((s) => `<li>${esc(s.name)}${s.load ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`).join('')}</ol>`)

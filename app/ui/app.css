@@ -92,6 +92,17 @@ main > * { flex: 0 0 auto; }
 .hookup-dialog .dialog-buttons { position: sticky; bottom: -18px; background: var(--panel); padding: 10px 0 18px; margin-bottom: -18px; border-top: 1px solid var(--line); }
 .hookup-dialog .check { padding-top: 8px; padding-bottom: 8px; }
 .tool.confirmed { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.nav-find { padding: 2px 6px 6px; }
+.nav-find input { width: 100%; box-sizing: border-box; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; padding: 0 9px; }
+.nav-find input:focus { outline: none; border-color: var(--accent); }
+.nav-ticks { display: flex; align-items: center; gap: 2px; padding: 0 4px 4px; }
+.no-ticks .nav-meas > input { display: none; }
+.no-ticks .nav-meas .nav-item { padding-left: 8px; }
+.nav-subs { display: flex; flex-direction: column; gap: 1px; margin: 0 0 4px 38px; }
+.nav-sub { text-align: left; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-sub:hover { color: var(--text); background: var(--accent-weak); }
+.nav-sub.current { color: var(--accent); }
+.recipe-card.focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .layout-pick { height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: 12px; padding: 0 6px; }
 .titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }

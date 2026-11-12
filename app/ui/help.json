@@ -18,7 +18,8 @@
    "paras": [
     "With nothing ticked, Run runs the page on show. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a tube, a cable) shows up within seconds; Once takes a single run.",
     "Tick measurements in the navigator and Run runs those, once each and in order, whichever page you happen to be looking at; the button says how many. Each reading is checked against its limit on both channels, and Report makes a PDF. Use it for a repeatable check of a finished device, or to compare one tube against another.",
-    "While measurements are ticked, Only this runs just the page on show, and Live runs it continuously, without changing the ticks. Output impedance and Impedance stop for you to swap a load or a part, so they can’t be ticked: they run by themselves."
+    "While measurements are ticked, Only this runs just the page on show, and Live runs it continuously, without changing the ticks. Output impedance and Impedance stop for you to swap a load or a part, so they can’t be ticked: they run by themselves.",
+    "The tick boxes are hidden until asked for: Tick several, above the list, shows them. A recipe does the same job with more to it: each step has its own settings, loads and limits, and the set is kept under a name."
    ]
   },
   "run": {
@@ -2121,6 +2122,15 @@
     "A field takes a plain number in its own unit, and also the way you would write it on paper: 1k or 1 kHz for a frequency; 100 mV, 2.83 V or 0 dBu where volts are wanted; 500 mW; 4k7 or 10k for ohms; 500 ms or 2 min for a time.",
     "A level in dBV also takes volts and dBu and converts: 1 V is 0 dBV, 100 mV is −20 dBV, 0 dBu is −2.2 dBV, +4 dBu is +1.8 dBV.",
     "A value the app can’t accept stays in the field, marked red, with the reason under it, until you change it: nothing is quietly put back. The setting itself is unchanged meanwhile."
+   ]
+  },
+  "nav_find": {
+   "title": "The list at the left",
+   "paras": [
+    "Every page of the project: the project itself, the analyzer and how it is wired, the recipes, and each measurement with the essentials of how it is set and a Pass or Fail from its last run.",
+    "Type in Find to narrow the list. It looks in the measurements’ names and in the names of their settings, so “window”, “dwell” or “weighting” finds the pages that have one, and says which setting matched. ⌘F puts the cursor there; Esc or emptying the box brings the whole list back.",
+    "Under Recipes are the ones that fit what the Project page says is connected, and your own: click one to open it on the Recipes page, ready to run.",
+    "Running several measurements in a row is what recipes are for. The older way is still here: Tick several shows a tick box beside each measurement, and Run then runs the ticked ones in order."
    ]
   }
  },
