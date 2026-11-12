@@ -2003,6 +2003,15 @@
     "Import it from a text file: a line for each point, frequency in Hz, then lowest, then highest, separated by spaces, tabs or commas. A dash leaves a side open; two numbers on a line are frequency and highest. Between points the lines run straight on the graph’s logarithmic frequency scale. The response is only held to the curve between its first and last points.",
     "The graph draws the curve dashed, and the result says how much room is left at the tightest place, or how far outside the response goes and where."
    ]
+  },
+  "trend_hand": {
+   "title": "Readings by hand",
+   "paras": [
+    "A sweep of something the analyzer can’t set: you set it, type what it now is, and Continue takes one reading. Then the next. Continue with nothing typed ends the run (after at least two readings); Stop ends it too and keeps what there is.",
+    "What it is for: a volume control’s tracking (type the position, 7 to 5 o’clock or the dial’s numbers, and read the Balance graph: the right channel’s level less the left’s at each position); the bias or the heater voltage against distortion (type the milliamps or volts, read THD+N); a batch of valves in one socket (type each one’s name, read the table for level and distortion, valve by valve).",
+    "Where every entry begins with a number the graph puts each reading at that number (a unit after it is let be: 9 o’clock, 35 mA). Where they are names, or two are the same, the graph goes by reading, 1, 2, 3, and the table under it carries the names.",
+    "The outputs are off while the app waits, and come back for the reading. On Auto, the input range is chosen afresh at every reading, since the level can be anything after a turn of a volume control. Because the bench was changed during the run, the hookup has to be confirmed again before the next one."
+   ]
   }
  },
  "guides": {

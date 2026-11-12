@@ -962,6 +962,37 @@
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
       return 'Check the analyzer: 4 of 4 pass · a changed copy asked, noted “42” and ran';
     });
+    await step('readings by hand: three typed and read, the balance, the table, and nothing typed ends it', async () => {
+      await nav('trend');
+      await click('[data-set="trend.by"][data-v="By hand"]');
+      await type('input[data-set="trend.what"]', 'Volume, o’clock');
+      await choose('select[data-set="trend.fft"]', 8192);
+      await until('by hand, on volume', () => QA.settings().trend.by === 'By hand' && /Volume/.test(QA.settings().trend.what) && QA.settings().trend.fft === 8192);
+      const before = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('[data-act="run"]');
+      await until('the sheet or the first stop', () => $('#sheet:not(.hidden) .dialog') || $('#jobAnswer'), 20000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      for (const a of ['9', '12', '3', '']) {
+        const n = ['9', '12', '3', ''].indexOf(a) + 1;
+        const box = await until('it waits for reading ' + n, () => QA.S.server.job && QA.S.server.job.state === 'waiting' && QA.S.server.job.prompt.reading === n && $('#jobAnswer'), 30000);
+        if (QA.S.server.analyzer.outputOn) throw new Error('an output played while it waited for reading ' + n);
+        box.value = a;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        await click('[data-act="job-continue"]');
+        await until('it goes on', () => QA.S.server.job.state !== 'waiting' || QA.S.server.job.prompt.reading !== n, 15000);
+      }
+      const j = await jobDone(60000, before);
+      const r = await resultsFor('trend', j.runIds[j.runIds.length - 1]);
+      if (!r.results.hand || r.results.points !== 3 || r.results.hand.labels.join() !== '9,12,3' || !r.results.hand.numeric) throw new Error('by hand: ' + JSON.stringify(r.results.hand).slice(0, 300));
+      await until('its table: three rows', () => $$('#steps .hand-table .table-row').length === 3);
+      await click('[data-set="trend.show"][data-v="Balance"]');
+      const M = await until('the balance against volume', () => { const x = QA.graph.model(); return x && /Balance/.test(x.title) && /volume/.test(x.title) && x; });
+      if (M.x.lo > 3 || M.x.hi < 12) throw new Error('the axis: ' + M.x.lo + ' to ' + M.x.hi);
+      await click('[data-set="trend.show"][data-v="Level"]');
+      await click('[data-set="trend.by"][data-v="Time"]');
+      await until('by the clock again, the hookup withdrawn', () => QA.settings().trend.by === 'Time' && !QA.S.server.hookup.confirmed);
+      return r.results.summary;
+    });
     await step('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');
       // the run on show may still be arriving (its tile against the analyzer's baseline with it): count once it has stood still

@@ -209,7 +209,7 @@
     if (show('moreLimits', !!mlHtml) && mlHtml) QA.setHTML($('moreLimits'), mlHtml);
     const cmpHtml = isMeas ? QA.pages.compare(page) : '';
     if (show('compare', !!cmpHtml) && cmpHtml) QA.setHTML($('compare'), cmpHtml);
-    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : QA.isThd(page) || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : '';
+    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : QA.isThd(page) || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : page === 'trend' ? QA.pages.hand(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) {
       QA.setHTML($('steps'), stepsHtml);
       const pk = QA.S.ui.stepPick, pv = pk && QA.S.stepPrev[pk.run + ':' + pk.i];

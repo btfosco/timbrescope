@@ -897,7 +897,40 @@
   }
 
   // Readings over time: one reading per channel against seconds or minutes.
+  // Readings by hand, or the balance (one line: right less left): the same readings against what was typed, or time.
+  function trendOther(res, S) {
+    const g = res.graph, H = res.hand, bal = S.show === 'Balance';
+    const key = bal ? null : { Level: 'level', 'THD+N': 'thdn', THD: 'thd', Frequency: 'hz', DC: 'dc' }[S.show] || 'level';
+    const k = key === 'dc' ? 1000 : 1, unit = bal ? 'dB' : { level: 'dBV', thdn: 'dB', thd: 'dB', hz: 'Hz', dc: 'mV' }[key];
+    const mins = !H && g.t[g.t.length - 1] > 300, div = mins ? 60 : 1;
+    const series = bal ? [['B', g.balance || []]] : ['L', 'R'].filter((c) => g[c] && g[c][key].some((v) => ok(v))).map((c) => [c, g[c][key]]);
+    if (!series.length || !series.some((s) => s[1].some((v) => ok(v)))) return null;
+    const vals = [];
+    series.forEach((s) => s[1].forEach((v) => { if (ok(v)) vals.push(v * k); }));
+    if (bal) vals.push(0);
+    const xs = g.t.map((t) => t / div), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), pad = H ? Math.max((x1 - x0) * 0.04, 1e-6) : 0;
+    const order = xs.map((x, i) => i).sort((a, b) => xs[a] - xs[b]);                 // typed in any order: drawn in the order of their places
+    const M = { kind: 'trend', x: linAxis(H ? x0 - pad : 0, Math.max(x1 + pad, H ? x0 + 1e-6 : 0.1), niceStep(Math.max(x1 - (H ? x0 : 0), 0.1), 8)), y: fitAxis(vals, bal ? 0.02 : { level: 0.02, thdn: 2, thd: 2, hz: 0.001, dc: 0.01 }[key], { fmt: key === 'hz' ? (v, dp) => m(v, dp) : sgFmt }),
+      xUnit: H ? (H.numeric ? H.what : 'reading') : mins ? 'minutes' : 'seconds', yUnit: unit, series: [], markers: [] };
+    if (bal) M.series.push({ type: 'line', pts: [[M.x.lo, 0], [M.x.hi, 0]], color: '--text-3', width: 1, dash: [3, 4] });
+    series.slice().reverse().forEach((s) => { if (s[0] === 'B' || chOn(s[0])) M.series.push({ type: 'line', pts: order.map((i) => [xs[i], ok(s[1][i]) ? s[1][i] * k : null]), color: s[0] === 'B' ? '--accent' : chColor(s[0]), width: 1.6, dots: g.t.length <= 120 }); });
+    M.cursor = (t) => {
+      const tx = M.x.inv(t);
+      let i = 0;
+      xs.forEach((v, q) => { if (Math.abs(v - tx) < Math.abs(xs[i] - tx)) i = q; });
+      const parts = [{ t: (H ? H.labels[i] : QA.clock(g.t[i]) + ' in') + ' · reading ' + (i + 1) + ' of ' + g.t.length, head: true }];
+      series.forEach((s) => { if (s[0] === 'B' || chOn(s[0])) parts.push({ t: (s[0] === 'B' ? 'R−L ' : s[0] + ' ') + (ok(s[1][i]) ? (bal ? sg(s[1][i], 3) : m(s[1][i] * k, { level: 3, thdn: 1, thd: 1, hz: 3, dc: 3 }[key])) + ' ' + unit : '—'), color: s[0] === 'B' ? '--accent' : chColor(s[0]) }); });
+      return { x: xs[i], parts };
+    };
+    M.title = (bal ? 'Balance, right less left' : { level: 'Level', thdn: 'THD+N', thd: 'THD', hz: 'Frequency of the largest tone', dc: 'DC at the input' }[key]) + ' against ' + (H ? H.what.charAt(0).toLowerCase() + H.what.slice(1) : 'time');
+    M.hint = unit + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' + (H ? ', playing for each reading' : ', playing throughout') : 'listening, nothing played');
+    M.chip = H ? res.points + ' readings by hand' + (H.numeric ? '' : ' · the entries are names: placed by reading, listed under the graph') + (res.stopped ? ' · stopped early' : '')
+      : res.points + ' readings, ' + (res.every ? 'one every ' + res.every + ' s' : 'every block') + ' of ' + QA.kpts(res.fft) + ' points' + (res.stopped ? ' · stopped early' : '');
+    return M;
+  }
+
   function trendModel(res, S) {
+    if (res.hand || S.show === 'Balance') return trendOther(res, S);
     const g = res.graph, key = { Level: 'level', 'THD+N': 'thdn', THD: 'thd', Frequency: 'hz', DC: 'dc' }[S.show] || 'level';
     const k = key === 'dc' ? 1000 : 1, mins = g.t[g.t.length - 1] > 300, div = mins ? 60 : 1;
     const chans = ['L', 'R'].filter((c) => g[c] && g[c][key].some((v) => ok(v)));
@@ -1574,7 +1607,7 @@
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'pop') views = seg('view', ['The pop', 'Whole recording']);
-    else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Frequency', 'DC']));
+    else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC']));
     else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
     else if (page === 'imd' || page === 'xtalk' || page === 'cmrr') views = '';
     else if (page === 'imp') views = seg('view', ['Impedance', 'Phase', 'R and X']);

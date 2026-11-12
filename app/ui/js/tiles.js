@@ -297,7 +297,18 @@
       const st = (c, k) => (C && C[c] ? C[c][k] : null);
       const two = (k, fn, unit, sub) => ['L', 'R'].map((c) => { const x = st(c, k); return row(c, x ? fn(x) : DASH, x ? unit : '', x && sub ? sub(x) : ''); });
       const tone = res ? res.signal === 'Tone' : S.signal === 'Tone';
+      const B = res && res.balance;
+      if (res && res.hand) {
+        const H = res.hand;
+        const tl = [
+          tile('Readings by hand', 'trend_hand', two('level', (x) => m(x.min, 2) + ' to ' + m(x.max, 2), 'dBV', (x) => 'span ' + m(x.span, 2) + ' dB'), res.points + ' readings against ' + H.what.charAt(0).toLowerCase() + H.what.slice(1)),
+          tile('Balance, R−L, at most', 'trend_hand', [row('R−L', B ? sg(B.worst, 2) : DASH, 'dB', B ? 'at ' + B.at : '')], B ? 'first ' + sg(B.first, 2) + ' · last ' + sg(B.last, 2) + ' dB' : ''),
+        ];
+        if (tone) tl.push(tile('THD+N, lowest to highest', 'trend', two('thdn', (x) => m(x.min, 1) + ' / ' + m(x.max, 1), 'dB', (x) => 'last ' + m(x.last, 1)), 'Against the tone'));
+        return tl;
+      }
       const tiles = [
+        tile('Balance, R−L', 'trend_show', [row('R−L', B ? sg(B.last, 3) : DASH, 'dB', B ? 'first ' + sg(B.first, 3) + ' · at most ' + sg(B.worst, 3) : '')], 'The right input’s level less the left’s'),
         tile('Level, first to last', 'trend', two('level', (x) => sg(x.drift, 3), 'dB', (x) => m(x.first, 2) + ' → ' + m(x.last, 2) + ' dBV'), res ? res.points + ' readings over ' + QA.clock(res.duration) : 'Run to measure'),
         tile('Level, span', 'trend', two('level', (x) => m(x.span, 3), 'dB', (x) => 'jump ' + m(x.step, 3) + ' at ' + QA.clock(x.stepAt)), 'Highest less lowest · the largest jump between two readings'),
       ];

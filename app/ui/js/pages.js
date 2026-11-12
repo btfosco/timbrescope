@@ -408,6 +408,18 @@
   }
 
   // -- other peaks: the largest that are neither the tone nor its harmonics -------------------------------------------------------
+  // Readings by hand: each one as a row, by what was typed for it.
+  function hand(page) {
+    const r = QA.S.results[page], res = r && r.results;
+    if (page !== 'trend' || !res || !res.hand || (QA.S.live && QA.S.live.measurement === page)) return '';
+    const H = res.hand, tone = res.signal === 'Tone';
+    const grid = 'grid-template-columns: minmax(120px, 1.6fr) repeat(' + (tone ? 5 : 3) + ', minmax(90px, 1fr))';
+    const body = H.rows.map((x, i) => `<div class="table-row num" style="${grid}"><span>${esc(x.label)}<span class="muted"> · ${i + 1}</span></span><span style="color: var(--trace-l)">${m(x.L.level, 3)}</span><span style="color: var(--trace-r)">${m(x.R.level, 3)}</span><span style="font-weight: 600">${x.balance === null ? '—' : sg(x.balance, 3)}</span>`
+      + (tone ? `<span style="color: var(--trace-l)">${m(x.L.thdn, 1)}</span><span style="color: var(--trace-r)">${m(x.R.thdn, 1)}</span>` : '') + '</div>').join('');
+    return `<div class="card-head"><b>Every reading</b>${QA.infoBtn('trend_hand', 'About readings by hand')}<span class="muted num" style="font-size: 12px">${H.rows.length} readings against ${esc(H.what.charAt(0).toLowerCase() + H.what.slice(1))}, in the order taken</span></div>`
+      + `<div class="table-scroll hand-table"><div class="table-head num" style="${grid}"><span>${esc(H.what)}</span><span style="color: var(--trace-l)">L · dBV</span><span style="color: var(--trace-r)">R · dBV</span><span>R−L · dB</span>${tone ? '<span style="color: var(--trace-l)">L · THD+N dB</span><span style="color: var(--trace-r)">R · THD+N dB</span>' : ''}</div>${body}</div>`;
+  }
+
   // Limits on other readings of this page, and (response, frequency sweep) a limit curve: shown with the limits.
   function moreLimits(page) {
     const st = QA.S.server;
@@ -728,5 +740,5 @@
       + ed.steps.map(row).join('') + `<div><button type="button" class="tool" data-act="recipe-step-add">Add a step</button></div></div></section>`;
   }
 
-  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits };
+  QA.pages = { bar, nav, titlebar, banners, sequence, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
 })();

@@ -453,13 +453,14 @@
       return [
         panel('Signal', 'trend', [R.seg('trend', 'signal', 'Signal', [{ v: 'Tone', label: 'Tone' }, { v: 'Listen', label: 'Listen only' }], 'trend', tone ? 'A tone plays the whole time, between readings too.' : 'The outputs stay off: for a device making its own signal, or for noise and DC alone.')]
           .concat(tone ? [R.inp('trend', 'freq', 'Frequency', 'Hz', 'st_freq'), R.inp('trend', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], X.level > 0, (v) => m(v, 1))] : [], tone ? c.outRows(X.level) : c.wiringRows())),
-        panel('Time', 'trend_time', [R.inp('trend', 'duration', 'Run for', 's', 'trend_time', QA.clock(X.duration) + (n > 20000 ? ': more than 20 000 readings, too many.' : ' · about ' + n + ' readings.'), n > 20000 ? 'bad' : '', n > 20000),
+        panel(X.by === 'By hand' ? 'Readings' : 'Time', 'trend_time', [R.seg('trend', 'by', 'A reading', [{ v: 'Time', label: 'By the clock' }, { v: 'By hand', label: 'By hand' }], 'trend_hand', X.by === 'By hand' ? 'You set something, type what it is, and Continue takes a reading. Nothing typed ends the run.' : 'Readings at steady intervals, for as long as set.')]
+          .concat(X.by === 'By hand' ? [R.inp('trend', 'what', 'What you step', '', 'trend_hand', X.what ? 'Asked for at each reading. Numbers place the readings on the graph; names list them.' : 'For example: Volume, o’clock · Bias, mA · Valve')] : [R.inp('trend', 'duration', 'Run for', 's', 'trend_time', QA.clock(X.duration) + (n > 20000 ? ': more than 20 000 readings, too many.' : ' · about ' + n + ' readings.'), n > 20000 ? 'bad' : '', n > 20000),
           R.sel('trend', 'every', 'A reading every', [{ v: 0, label: 'Every block (' + QA.secs(X.fft / c.rate) + ')' }, { v: 1, label: '1 s' }, { v: 2, label: '2 s' }, { v: 5, label: '5 s' }, { v: 10, label: '10 s' }, { v: 30, label: '30 s' }, { v: 60, label: '1 minute' }], 'trend_time', X.every && X.every < X.fft / c.rate ? 'A block takes longer than that: every block, then.' : ''),
-          R.sel('trend', 'fft', 'Block', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'One reading is one block: ' + QA.secs(X.fft / c.rate) + '.'),
+          ], [R.sel('trend', 'fft', 'Block', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', 'One reading is one block: ' + QA.secs(X.fft / c.rate) + '.'),
           c.rangeRow('trend', tone ? X.level : NaN),
-          R.sel('trend', 'win', 'Window', c.winOpts, 'win', c.winHint(X.win))]),
+          R.sel('trend', 'win', 'Window', c.winOpts, 'win', c.winHint(X.win))])),
         c.bandPanel('trend'),
-        panel('Graph', 'trend_show', [R.sel('trend', 'show', 'Graph shows', tone ? ['Level', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Frequency', 'DC'], 'trend_show', { Level: 'The RMS in the band.', 'THD+N': 'Distortion and noise against the tone.', THD: 'The harmonics alone.', Frequency: 'Of the largest tone, to a fraction of a bin.', DC: 'The average voltage at the input.' }[X.show]),
+        panel('Graph', 'trend_show', [R.sel('trend', 'show', 'Graph shows', tone ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC'], 'trend_show', { Balance: 'The right input’s level less the left’s.', Level: 'The RMS in the band.', 'THD+N': 'Distortion and noise against the tone.', THD: 'The harmonics alone.', Frequency: 'Of the largest tone, to a fraction of a bin.', DC: 'The average voltage at the input.' }[X.show]),
           R.txt('Kept', 'The readings, not the audio: the band, weighting and window belong to the run', 'var(--text-2)', 'trend')]),
       ];
     },
