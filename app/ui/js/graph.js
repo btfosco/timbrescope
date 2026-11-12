@@ -86,6 +86,10 @@
   };
   const chOn = (c) => (c === 'L' ? QA.S.ui.showL : c === 'R' ? QA.S.ui.showR : true);
   const chColor = (c) => (c === 'L' ? '--trace-l' : '--trace-r');
+  // A spectrum's columns: evenly spaced in octaves, or (g.lin) in hertz. The frequency at the middle of column i, and the column a frequency falls in.
+  const colF = (g, i) => (g.lin ? g.fmin + (g.fmax - g.fmin) * (i + 0.5) / g.cols : g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols));
+  const colOf = (g, f) => Math.floor((g.lin ? (f - g.fmin) / (g.fmax - g.fmin) : Math.log(f / g.fmin) / Math.log(g.fmax / g.fmin)) * g.cols);
+  const hzFmt = (v) => (v >= 1000 ? +(v / 1000).toPrecision(4) + 'k' : String(+v.toPrecision(4)));
   const playedOf = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
   const limitsShown = () => { const s = QA.S.server; return !!s && (s.settings.limits.on || s.view.mode === 'sequence'); };
   const limitValue = (page) => (QA.S.ui.drag && QA.S.ui.drag.page === page && ok(QA.S.ui.drag.value) ? QA.S.ui.drag.value : QA.settings().limits[page]);
@@ -138,7 +142,7 @@
     const off = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
     const unit = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units) + (dens ? '/√Hz' : '');
     const win = imd ? (res.std === 'Multitone' || res.std === 'NPR' ? 'rectangular' : 'Blackman-Harris') : S.win;
-    const fAt = (i, g) => g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols);
+    const fAt = (i, g) => colF(g, i);
     let peak = -Infinity;
     const mins = [];
     ['L', 'R'].forEach((c) => sp[c + 'mx'].forEach((v, i) => { if (fAt(i, sp) >= 20 && v / 10 > peak) peak = v / 10; }));
@@ -152,7 +156,7 @@
     const minSpan = deep ? 120 : 60, maxSpan = deep ? 220 : 140;
     if (top - bot < minSpan) bot = top - minSpan;
     if (top - bot > maxSpan) bot = top - maxSpan;
-    const M = { kind: 'spectrum', x: logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
+    const M = { kind: 'spectrum', x: sp.lin ? linAxis(sp.fmin, sp.fmax, niceStep(sp.fmax - sp.fmin, 10), hzFmt) : logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
     ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off, alpha: c === 'L' ? 1 : 0.5 }); }); });
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
     if (S.peak === 'On' && (QA.isThd(page) || page === 'noise')) {
@@ -189,7 +193,7 @@
       if (ch && res.std === 'NPR') {
         // each notch, at the floor inside it
         (ch.notches || []).forEach((x, i) => {
-          const j = Math.floor(Math.log(x.hz / sp.fmin) / Math.log(sp.fmax / sp.fmin) * sp.cols);
+          const j = colOf(sp, x.hz);
           if (j >= 0 && j < sp.cols) M.markers.push({ id: 'n' + i, x: x.hz, y: sp.Lmn[j] / 10 + off, name: 'NPR ' + m(x.npr, 0), prio: 2 });
         });
       } else if (ch && res.std !== 'Multitone') {
@@ -208,10 +212,10 @@
     }
     M.cursor = (t) => {
       // the column under the pointer on the axis as it stands (zoomed or not), then the nearest peak, if snapping
-      const col = (f) => Math.min(sp.cols - 1, Math.max(0, Math.floor(Math.log(f / sp.fmin) / Math.log(sp.fmax / sp.fmin) * sp.cols)));
+      const col = (f) => Math.min(sp.cols - 1, Math.max(0, colOf(sp, f)));
       let i = col(M.x.inv(t));
       if (QA.S.ui.snap !== false) {
-        const reach = Math.max(2, Math.round(0.012 * sp.cols * Math.log(M.x.hi / M.x.lo) / Math.log(sp.fmax / sp.fmin)));
+        const reach = Math.max(2, Math.round(0.012 * sp.cols * (sp.lin ? (M.x.hi - M.x.lo) / (sp.fmax - sp.fmin) : Math.log(M.x.hi / M.x.lo) / Math.log(sp.fmax / sp.fmin))));
         const top = (j) => Math.max(chOn('L') ? sp.Lmx[j] : -1e9, chOn('R') ? sp.Rmx[j] : -1e9);
         for (let j = Math.max(0, i - reach), best = top(i); j <= Math.min(sp.cols - 1, i + reach); j++) if (top(j) > best) { best = top(j); i = j; }
       }
@@ -221,7 +225,7 @@
       ovs.forEach((o, k) => {
         const g = o.res.graph && o.res.graph.spectrum;
         if (!g) return;
-        const j = Math.floor(Math.log(f / g.fmin) / Math.log(g.fmax / g.fmin) * g.cols);
+        const j = colOf(g, f);
         if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m(g.Lmx[j] / 10 + off, 1), color: OVC[k % 4] });
       });
       return { x: f, parts, vals, unit };
@@ -1430,7 +1434,7 @@
         const g = s.g, mx = g[s.c + 'mx'], mn = g[s.c + 'mn'], off = s.off || 0;
         const xs = [], top = [], bot = [];
         for (let i = 0; i < g.cols; i++) {
-          const f = g.fmin * Math.pow(g.fmax / g.fmin, (i + 0.5) / g.cols);
+          const f = colF(g, i);
           if (f < M.x.lo || f > M.x.hi) continue;
           xs.push(X(f)); top.push(Y(mx[i] / 10 + off)); bot.push(Y(mn[i] / 10 + off));
         }
@@ -1703,6 +1707,7 @@
       + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass ? 'held' : 'broken') : '');
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? ' at most ' + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
+    if (M && M.kind === 'spectrum' && (page === 'noise' || QA.isThd(page))) { const lin = QA.settings()[page].fscale === 'Linear'; legend.push(`<button type="button" class="legend${lin ? ' on' : ''}" data-set="${page}.fscale" data-v="${lin ? 'Log' : 'Linear'}" aria-pressed="${lin}" title="${lin ? 'The frequency axis is linear: each hertz the same width. Click for log' : 'A linear frequency axis: each hertz the same width, harmonics evenly spaced'}">Linear</button>`); }
     legend.push(`<button type="button" class="legend${QA.S.ui.mono ? ' on' : ''}" data-act="mono" aria-pressed="${!!QA.S.ui.mono}" title="Tell the traces apart by line, not colour: the left solid, the right dashed">No colour</button>`);
     const snapBtn = M && M.kind === 'spectrum' ? `<button type="button" class="legend${QA.S.ui.snap !== false ? ' on' : ''}" data-act="snap-toggle" aria-pressed="${QA.S.ui.snap !== false}" title="The cursor snaps to the nearest peak">Snap</button>` : '';
     const pinNote = M ? QA.pins.delta(page, M) : '';

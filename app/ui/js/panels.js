@@ -232,7 +232,8 @@
       return [R.sel(meas, 'scopeMs', 'Scope shows', [{ v: 'Auto', label: 'Auto: 10 ms, or two cycles' }].concat([1, 2, 5, 10, 20, 50, 100, 200, 500].map((v) => ({ v, label: v + ' ms' }))), 'scope'),
         R.seg(meas, 'trig', 'Trigger', ['Tone', 'Rising', 'Falling', 'Free'], 'scope', { Tone: 'Where the fundamental rises through zero.', Rising: 'Where the channel rises through the level.', Falling: 'Where it falls through the level.', Free: 'The start of the block.' }[G.trig])]
         .concat(edge ? [R.inp(meas, 'trigV', 'Trigger level', 'V', 'scope'), R.seg(meas, 'trigCh', 'Trigger on', [{ v: 'L', label: 'IN L' }, { v: 'R', label: 'IN R' }], 'scope')] : [],
-          [R.sel(meas, 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'X–Y'].filter((v) => v !== G.view), 'panes', G.panes === 'None' || G.panes === G.view ? 'Another view of the same run, under the graph.' : G.panes + ', under the graph.')]);
+          [R.seg(meas, 'fscale', 'Spectrum’s frequency axis', ['Log', 'Linear'], 'fscale', G.fscale === 'Linear' ? 'Each hertz the same width: harmonics evenly spaced.' : 'Each octave the same width, as hearing has it.'),
+          R.sel(meas, 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'X–Y'].filter((v) => v !== G.view), 'panes', G.panes === 'None' || G.panes === G.view ? 'Another view of the same run, under the graph.' : G.panes + ', under the graph.')]);
     };
     return { w, rate, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
   }
@@ -360,6 +361,7 @@
           R.seg('noise', 'floors', 'Floors on other ranges', ['On', 'Off', 'Every range'], 'floors', N.floors === 'On' ? 'Two short extra acquisitions, on +6 and +42 dBV.' : N.floors === 'Every range' ? 'Eight short extra acquisitions, one on each input range.' : 'Only the measurement’s own range.')]),
         panel('Display', 'display', [R.seg('noise', 'units', 'Units', ['dBV', 'dBu', 'V', 'W'], 'units', { dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS.', V: 'Microvolts for noise this small; the graph stays in dBV.', W: QA.loadOhms() ? 'The noise’s power into the ' + QA.loadOhms() + ' Ω load; the graph in dBW.' : 'Watts need a load: name it on the Project page.' }[N.units], N.units === 'W' && !QA.loadOhms() ? 'warn' : ''),
           ...(N.view === 'Bands' ? [R.seg('noise', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', N.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + N.rta + ' octave wide.')] : []),
+          R.seg('noise', 'fscale', 'Spectrum’s frequency axis', ['Log', 'Linear'], 'fscale', N.fscale === 'Linear' ? 'Each hertz the same width: mains multiples like a comb.' : 'Each octave the same width, as hearing has it.'),
           R.sel('noise', 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram'].filter((v) => v !== N.view), 'panes', 'Another view of the same run, under the graph.'),
           R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? 'Noise reads ' + N.extGain + ' dB lower: the device’s equivalent input noise.' : 'Noise as the analyzer sees it.'),
           R.inp('noise', 'snrRef', 'SNR against', 'dBV', 'snrref', 'SNR is ' + m(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1)),

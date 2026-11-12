@@ -166,6 +166,20 @@
       if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt || !/%\s*(noise|distortion|hum)/.test(mt.textContent)) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
       return r.results.summary;
     });
+    await step('the spectrum on a linear frequency axis, and back', async () => {
+      const M0 = QA.graph.model();
+      if (!M0 || M0.kind !== 'spectrum' || !M0.x.log) throw new Error('the spectrum starts on a log axis');
+      await click('#graph [data-set="thd.fscale"][data-v="Linear"]');
+      const M1 = await until('a linear axis, its columns evenly spaced in hertz', () => { const M = QA.graph.model(), sp = QA.S.results.thd && QA.S.results.thd.results.graph.spectrum; return M && M.kind === 'spectrum' && !M.x.log && sp && sp.lin ? M : null; }, 15000);
+      const mid = (M1.x.lo + M1.x.hi) / 2;
+      if (Math.abs(M1.x.inv(0.5) - mid) > 1) throw new Error('half way across is ' + M1.x.inv(0.5) + ' Hz, not ' + mid);
+      const h3 = M1.markers.find((k) => /^H3$/.test(k.name || '')), h2 = M1.markers.find((k) => /^H2$/.test(k.name || '')), tone = M1.markers.find((k) => /^Tone/.test(k.name || ''));
+      if (tone && h2 && h3 && Math.abs((h3.x - h2.x) - (h2.x - tone.x)) > 2) throw new Error('the harmonics aren’t evenly spaced: ' + [tone.x, h2.x, h3.x].join(', '));
+      const thdn = QA.S.results.thd.results.channels.L.thdn;
+      await click('#graph [data-set="thd.fscale"][data-v="Log"]');
+      await until('log again, the readings as they were', () => { const M = QA.graph.model(); return M && M.x.log && !QA.S.results.thd.results.graph.spectrum.lin && QA.S.results.thd.results.channels.L.thdn === thdn; }, 15000);
+      return 'linear from ' + Math.round(M1.x.lo) + ' Hz to ' + Math.round(M1.x.hi) + ' Hz, then log again';
+    });
     await step('the harmonics as bars over their table', async () => {
       await until('bars for the harmonics', () => $('#steps .harm-bars') && $$('#steps .hb-col').length >= 4);
       const res = QA.S.results.thd.results, hs = res.channels.L.harmonics.filter((h) => h.n <= 12);

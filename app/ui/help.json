@@ -2324,6 +2324,14 @@
     "The shape is the device’s signature. Bars falling steadily from H2: a single-ended stage, the benign kind. H3 standing over H2 with the odd ones prominent: a push-pull or balanced stage, or one near clipping. Tall bars far out (H7 and beyond): crossover distortion or hard clipping, the kind that is heard at small amounts.",
     "Point at a bar for its figures; the table under the bars has every harmonic with its phase."
    ]
+  },
+  "fscale": {
+   "title": "The spectrum’s frequency axis",
+   "paras": [
+    "Log, the default, gives each octave the same width, as hearing does: 20 to 40 Hz takes as much room as 10 to 20 kHz. It is the axis for anything about how a device sounds, and the one every other graph here uses.",
+    "Linear gives each hertz the same width. Harmonics then stand at even spacing, so a missing or extra one shows at once; sidebands sit symmetrically about their carrier; mains multiples line up like a comb; and the top octave, where a converter’s or a switching supply’s products gather, gets half the graph instead of a sliver. The bottom of the band is squeezed into the left edge: zoom in for it, or go back to Log.",
+    "Only the axis changes: the readings are the same either way. Pictures and reports follow the choice."
+   ]
   }
  },
  "guides": {
