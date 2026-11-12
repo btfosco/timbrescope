@@ -1668,6 +1668,8 @@ class Controller:
             if self.settings["analyzer"]["demo"] and "cmrr" in (job.measurements or []) and hasattr(fake, "cm_wired"):
                 fake.cm_wired = True                 # demo mode: the simulation rewires its own input for common mode
                 job.demo_cm = fake
+            job.state, job.prompt = "running", None      # at once: a wait on the job that follows doesn't see the old stop
+            self._bump()
             job.resume.set()
             return job.public()
 
@@ -1686,7 +1688,11 @@ class Controller:
             job = self.jobs.get(jid)
             if job is None:
                 raise ApiError(404, "no_such_job", f"No job {jid}.")
-        job.done.wait(max(0.0, min(timeout, 600.0)))
+        # until it ends, or stops to wait for the person at the bench (only they can carry it on: see continue_job)
+        deadline = time.monotonic() + max(0.0, min(timeout, 600.0))
+        while not job.done.wait(0.05):
+            if (job.state == "waiting" and not job.cancel.is_set()) or time.monotonic() >= deadline:
+                break
         return self.job_info(jid)
 
     def cancel_job(self, jid: str) -> dict:

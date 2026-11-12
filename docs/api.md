@@ -261,7 +261,7 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
 - `POST /api/v1/sequence` `{measurements?: [...]}` → `202` with the job. Without a list it runs the ticked ones
   (`settings.sequence`), in the order thd, fr, noise, tvf, tvl. Output impedance (`zout`) can't be in a sequence
   (`400 not_in_sequence`): it stops for a load swap.
-- `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes (default 120 s,
+- `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes or stops to wait for the bench (`state` `waiting`: its `prompt` says for what; default 120 s,
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
 - `POST /api/v1/jobs/{id}/continue` `{by}`: a job in state `waiting` carries on. Its `prompt` `{text, ...}` says what the
   person at the bench must do first (swap a load); a script sends this **only after they have said they did it**, and
