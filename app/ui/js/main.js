@@ -236,6 +236,7 @@
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
   QA.on('wkind', (t) => { QA.S.ui.wKind = t.dataset.v; QA.render(); });
+  QA.on('mono', () => { QA.command('mono-toggle'); });
   QA.on('ticks-toggle', () => { QA.S.ui.ticks = !QA.S.ui.ticks; QA.saveUi(); QA.render(); });
   QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.recipeEdit = null; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
   document.addEventListener('input', (e) => {
@@ -597,6 +598,8 @@
     if (name === 'guide') return press('.bar [data-act="guide"]');
     if (name === 'explain') return press('.bar [data-act="explain"]');
     if (name === 'find') { const f = document.getElementById('navFind'); if (f) { f.focus(); f.select(); return true; } return false; }
+    if (/^topic-/.test(name)) { const k = name.slice(6); if (!QA.S.help.topics[k]) return false; QA.S.ui.guide = true; QA.S.ui.topic = k; QA.saveUi(); QA.render(); return true; }
+    if (name === 'mono-toggle') { QA.S.ui.mono = !QA.S.ui.mono; QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
     if (name === 'layout-next') { QA.arrange({ A: 'B', B: 'C', C: 'A' }[QA.S.ui.arr] || 'A'); return true; }
     if (/^layout-[ABC]$/.test(name)) { QA.arrange(name.slice(-1)); return true; }
     if (name === 'theme-toggle' || name === 'theme-dark' || name === 'theme-light') { QA.S.ui.theme = name === 'theme-toggle' ? (QA.theme() === 'dark' ? 'light' : 'dark') : name.slice(6); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }

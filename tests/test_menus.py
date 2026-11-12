@@ -1,0 +1,38 @@
+"""The menu bar: every command it sends is one the window knows, and every key is used once."""
+import re
+from pathlib import Path
+
+from app import menus as MN
+from app import settings as ST
+
+MAIN_JS = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "main.js").read_text(encoding="utf-8")
+HELP = (Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8")
+
+
+def test_every_menu_command_is_one_the_window_knows():
+    commands = [it[1] for _, items in MN.MENUS for it in items if it]
+    assert len(commands) == len(set(commands)) and len(commands) > 40
+    block = MAIN_JS[MAIN_JS.index("QA.command = (name) =>"):MAIN_JS.index("QA.arrange = (v) =>")]
+    for c in commands:
+        if c.startswith("page-"):
+            assert c[5:] in ST.MEASUREMENTS + ("session", "recipes", "analyzer", "signal") and "/^page-/" in block
+        elif c.startswith("topic-"):
+            assert f'"{c[6:]}"' in HELP and "/^topic-/" in block
+        elif re.fullmatch(r"layout-[ABC]", c):
+            assert "/^layout-[ABC]$/" in block
+        else:
+            assert f"'{c}'" in block, c
+
+
+def test_keys_are_used_once_and_match_the_window_s_own():
+    ks = MN.keys()
+    assert len(set(ks.values())) == len(ks)                               # no key twice
+    assert ks["Run"] == ("r", False) and ks["Run Once"] == ("r", True) and ks["Stop"] == (".", False) and ks["Check the Hookup…"] == ("k", False)
+    assert [ks[ST.TITLES[m]][0] for m in ST.MEASUREMENTS[:9]] == list("123456789") and ST.TITLES[ST.MEASUREMENTS[9]] not in ks
+    # the same keys the page answers to by itself (QA.keyCommand), so a key does one thing whichever gets it first
+    kc = MAIN_JS[MAIN_JS.index("QA.keyCommand = (e) =>"):MAIN_JS.index("QA.command = (name) =>")]
+    for title, cmd, key, shift in [it for _, items in MN.MENUS for it in items if it and it[2]]:
+        if cmd.startswith("page-"):
+            assert "'page-' + k" in kc
+        else:
+            assert re.search(r"['\"]?" + re.escape(key) + r"['\"]?: '" + re.escape(cmd) + "'", kc), (title, key, cmd)

@@ -177,7 +177,23 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
     storage = Path.home() / ".mac-qa403" / "webview"
     if not smoke:
         storage.mkdir(parents=True, exist_ok=True)
-    webview.start(private_mode=bool(smoke), storage_path=None if smoke else str(storage))
+    menu = None
+    if not smoke:                                    # the menu bar: every command of the window, with its key (app/menus.py)
+        try:
+            from . import menus as MN
+            menu = MN.build(window)
+
+            def polish_menus():
+                try:
+                    from PyObjCTools import AppHelper
+                    AppHelper.callAfter(lambda: print("Menu bar:", ", ".join(MN.polish()), flush=True))
+                except Exception as e:
+                    print("Menu bar: left as built:", e, flush=True)
+            window.events.loaded += polish_menus
+        except Exception as e:
+            print("Menu bar: not built:", e, flush=True)
+            menu = None
+    webview.start(private_mode=bool(smoke), storage_path=None if smoke else str(storage), **({"menu": menu} if menu else {}))
     if smoke:
         _print_selftest(srv.selftest)
         if srv.selftest and not srv.selftest.get("done", True) and srv.selftest_trace:
