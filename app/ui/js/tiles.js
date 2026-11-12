@@ -92,6 +92,13 @@
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
     return tile('Hum and hiss', 'hum_hiss', rows, res ? (kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : 'No multiple of the mains stands clear of the noise') : '');
   };
+  // Overload recovery, from the Signal generator's burst
+  const recoveryTile = (res) => {
+    const rv = res && res.recovery;
+    if (!rv) return '';
+    const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; return row(c, rv.overloaded ? m(x.recoveryMs, x.recoveryMs < 10 ? 1 : 0) : m(x.compression, 2), rv.overloaded ? 'ms' : 'dB', rv.overloaded ? 'squashed ' + m(x.compression, 1) + ' dB · dip ' + sg(x.dip, 1) + ' dB' + (x.baselineMs ? ' · mean ' + m(1000 * Math.abs(x.baselineV), 1) + ' mV, ' + m(x.baselineMs, 0) + ' ms' : '') : 'the burst as played: not overloaded'); });
+    return tile(rv.overloaded ? 'Back within 1 dB after' : 'Burst squashed by', 'recovery', rows, rv.overloaded ? 'After the burst ends · the Recovery graph shows it' : 'Raise the level until the burst is squashed to read its recovery');
+  };
   const menus = (meas, S) => {
     const c = (k) => QA.changeOf(meas, k, meas);
     const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
@@ -124,6 +131,8 @@
           'Generator off' + (C.L.ein !== null ? ' · input noise ' + m(C.L.ein, 1) + ' / ' + m(C.R.ein, 1) + ' dBV' : '') + ' · DR: the tone 60 dB down')] : []),
         tile('Even, odd and group', 'harm_groups', lr((c) => (C[c].thdEven === null ? 'under' : m(C[c].thdEven, 1)) + ' / ' + (C[c].thdOdd === null ? 'under' : m(C[c].thdOdd, 1)), 'dB', (c) => 'H' + res.harmonicGroup[0] + '–H' + res.harmonicGroup[1] + ' ' + (C[c].thdGroup === null ? 'under' : m(C[c].thdGroup, 1))), res ? 'Even harmonics / odd harmonics, against the tone' : ''),
         tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 1 : 0) + ' nV/√Hz' : '')), res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : ''),
+        recoveryTile(res),
+        tile('The two peaks', 'peaks', lr((c) => (C[c].asym === null || C[c].asym === undefined ? DASH : sg(C[c].asym, 2)), 'dB', (c) => (C[c].peakPos !== undefined && C[c].peakPos !== null ? '+' + QA.vParts(C[c].peakPos).join(' ') + ' / −' + QA.vParts(-C[c].peakNeg).join(' ') : '')), res ? 'Positive over negative: 0 for a wave treated alike both ways' : ''),
         tile('Wideband level', 'wideband', lr((c) => m(C[c].rmsWide, 2), 'dBV', (c) => 'peak ' + QA.vParts(C[c].peakV).join(' ') + ' · crest ' + m(C[c].crest, 2) + ' dB'), res ? 'Everything, no band or weighting: RMS, peak, crest factor' : ''),
         tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => m(C[c].enob, 2) + ' bits'), res ? 'The tone against everything else · the bits that equals' : ''),
       ];
@@ -137,6 +146,9 @@
         }), d ? 'Target ' + d.text + ' · generator ' + sg(d.generatorDbv, 2) + ' dBV' : 'Into ' + res.loadOhms + ' Ω'));
       }
       if (!res || tone) {
+        const POL = { same: 'not inverted', inverted: 'inverted', unclear: 'unclear here' };
+        if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? sg(C[c].phase, 1) + '° against the generator' : '', C[c] && C[c].polarity === 'inverted' && C.L.polarity !== C.R.polarity)),
+          C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ' : 'From the tone’s phase, the analyzer’s delay removed'));
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
           const x = C ? C[c] : null;
           const on = res && tone.channels.indexOf(c) >= 0;

@@ -235,8 +235,13 @@
       await until('the waveform', () => QA.graph.model() && QA.graph.model().kind === 'wave');
       await click('[data-set="thd.view"][data-v="Residual"]');
       await until('the residual', () => QA.graph.model() && QA.graph.model().kind === 'residual');
+      await click('[data-set="thd.view"][data-v="Transfer"]');
+      const tm = await until('the transfer curve', () => QA.graph.model() && QA.graph.model().kind === 'transfer' && QA.graph.model());
+      if (tm.x.lo !== -100 || tm.x.hi !== 100 || tm.series.length < 3) throw new Error('the transfer curve: ' + tm.series.length + ' lines over ' + tm.x.lo + ' to ' + tm.x.hi);
       await click('[data-set="thd.view"][data-v="Spectrum"]');
       await until('the spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
+      const pol = $('[data-tile="polarity"]'), pk = $('[data-tile="peaks"]');
+      if (!pol || !/not inverted/.test(pol.textContent) || !pk || !/dB/.test(pk.textContent)) throw new Error('polarity and peaks: ' + (pol && pol.textContent) + ' · ' + (pk && pk.textContent));
       return 'ok';
     });
     await step('a limit on another reading: added, failed by asking for gain, marginal, removed', async () => {
@@ -461,6 +466,27 @@
       const h3 = (r.results.channels.L.harmonics || []).find((h) => h.n === 3);
       if (!h3 || h3.dbc === null || Math.abs(h3.dbc + 9.54) > 1) throw new Error('a square wave’s third harmonic should be 9.5 dB down, not ' + (h3 && h3.dbc));
       return r.results.summary;
+    });
+    await step('overload recovery: a burst with a quieter tone after it, read on a loopback', async () => {
+      await nav('gen');
+      await choose('select[data-set="gen.signal"]', 'Burst');
+      await QA.set('gen', 'down', 20);
+      await QA.set('gen', 'on', 20);
+      await QA.set('gen', 'period', 200);
+      await choose('select[data-set="gen.fft"]', 65536);
+      await until('settings', () => QA.settings().gen.signal === 'Burst' && QA.settings().gen.down === 20 && QA.settings().gen.period === 200 && QA.settings().gen.fft === 65536);
+      const r = await runOnce('gen', 90000);
+      const rv = r.results.recovery;
+      if (!rv || rv.overloaded || Math.abs(rv.channels.L.compression) > 0.2 || rv.channels.L.recoveryMs > 2) throw new Error('recovery on a loopback: ' + JSON.stringify(rv && rv.channels));
+      await until('its tile', () => $('[data-tile="recovery"]') && /not overloaded/.test($('[data-tile="recovery"]').textContent));
+      await click('[data-set="gen.view"][data-v="Recovery"]');
+      const M = await until('the recovery graph', () => QA.graph.model() && QA.graph.model().kind === 'recovery' && QA.graph.model());
+      if (!/Not overloaded/.test(M.chip) || Math.abs(M.x.hi - 200) > 1) throw new Error('the recovery graph: ' + M.chip + ' · to ' + M.x.hi + ' ms');
+      await click('[data-set="gen.view"][data-v="Spectrum"]');
+      await choose('select[data-set="gen.signal"]', 'Sine');
+      await choose('select[data-set="gen.fft"]', 8192);
+      await until('a sine again', () => QA.settings().gen.signal === 'Sine' && QA.settings().gen.fft === 8192);
+      return rv.text;
     });
     await step('switching transients: the demo thumps while the app listens', async () => {
       await nav('pop');

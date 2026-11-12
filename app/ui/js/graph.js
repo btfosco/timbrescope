@@ -897,6 +897,53 @@
   }
 
   // Readings over time: one reading per channel against seconds or minutes.
+  // The transfer curve's bend: the output less its fitted fundamental, against where in the swing the fundamental is.
+  function transferModel(res) {
+    const g = res.graph.transfer, chans = ['L', 'R'].filter((c) => g[c]);
+    if (!chans.length) return null;
+    const vals = [0];
+    chans.forEach((c) => ['up', 'down'].forEach((h) => g[c][h].forEach((v) => { if (ok(v)) vals.push(v); })));
+    const big = Math.max.apply(null, vals.map(Math.abs)), k = big < 0.05 ? 1e4 : 1, unit = big < 0.05 ? 'ppm of the peak' : '% of the peak';
+    const M = { kind: 'transfer', x: linAxis(-100, 100, 25, sgFmt), y: fitAxis(vals.map((v) => v * k), big < 0.05 ? 2 : 0.01, { fmt: sgFmt }), xUnit: '% of the tone’s peak', yUnit: unit, series: [], markers: [] };
+    M.series.push({ type: 'line', pts: [[-100, 0], [100, 0]], color: '--text-3', width: 1, dash: [3, 4] });
+    chans.slice().reverse().forEach((c) => { if (chOn(c)) { M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].down[i]) ? g[c].down[i] * k : null]), color: chColor(c), width: 1.2, dash: [5, 4] }); M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].up[i]) ? g[c].up[i] * k : null]), color: chColor(c), width: 1.6 }); } });
+    M.cursor = (t) => {
+      const x = M.x.inv(Math.min(1, Math.max(0, t)));
+      let i = 0;
+      g.x.forEach((v, q) => { if (Math.abs(v - x) < Math.abs(g.x[i] - x)) i = q; });
+      const parts = [{ t: sg(g.x[i], 0) + ' % of the peak', head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' up ' + (ok(g[c].up[i]) ? sg(g[c].up[i] * k, 2) : '—') + ' · down ' + (ok(g[c].down[i]) ? sg(g[c].down[i] * k, 2) : '—') + (k > 1 ? ' ppm' : ' %'), color: chColor(c) }); });
+      return { x: g.x[i], parts };
+    };
+    M.title = 'Transfer curve: departure from a straight line';
+    M.hint = unit + ' against the tone’s own value · solid: the wave going up, dashed: coming down · ' + QA.hzShort(res.fundamentalHz);
+    M.chip = 'Flat at zero: linear · ends bending inward: compression · a kink at the middle: crossover · the two halves apart: distortion that depends on direction or time';
+    return M;
+  }
+
+  // Overload recovery: the tone's level against where it settles, across one burst period (the periods laid over each other).
+  function recoveryModel(res) {
+    const rv = res.recovery, g = rv.graph, chans = ['L', 'R'].filter((c) => g[c]);
+    if (!chans.length) return null;
+    const vals = [0, 1, -1];
+    chans.forEach((c) => g[c].env.forEach((v) => { if (ok(v)) vals.push(v); }));
+    const M = { kind: 'recovery', x: linAxis(0, rv.periodMs, niceStep(rv.periodMs, 10)), y: fitAxis(vals, 1, { fmt: sgFmt }), xUnit: 'ms from the burst’s start', yUnit: 'dB against the settled quiet tone', series: [], markers: [] };
+    M.series.push({ type: 'line', pts: [[rv.onMs, -1], [rv.periodMs, -1]], color: '--text-3', width: 1, dash: [3, 4] }, { type: 'line', pts: [[rv.onMs, 1], [rv.periodMs, 1]], color: '--text-3', width: 1, dash: [3, 4] });
+    M.series.push({ type: 'line', pts: [[rv.onMs, M.y.lo], [rv.onMs, M.y.hi]], color: '--text-3', width: 1, dash: [2, 3] });
+    chans.slice().reverse().forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: g.ms.map((t, i) => [t, ok(g[c].env[i]) ? g[c].env[i] : null]), color: chColor(c), width: 1.6 }); });
+    M.cursor = (t) => {
+      const x = M.x.inv(Math.min(1, Math.max(0, t)));
+      const i = Math.max(0, Math.min(g.ms.length - 1, Math.round(x / rv.cycleMs)));
+      const parts = [{ t: m(g.ms[i], 1) + ' ms' + (g.ms[i] >= rv.onMs ? ' · ' + m(g.ms[i] - rv.onMs, 1) + ' ms after the burst' : ' · in the burst'), head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(g[c].env[i], 2) + ' dB', color: chColor(c) }); });
+      return { x: g.ms[i], parts };
+    };
+    M.title = 'Recovery after the burst';
+    M.hint = 'the tone’s level, a cycle at a time, against where the quiet tone settles · burst ' + m(rv.onMs, 1) + ' ms in every ' + m(rv.periodMs, 0) + ' ms, the quiet tone ' + rv.downDb + ' dB down · dashed: ±1 dB';
+    M.chip = rv.text;
+    return M;
+  }
+
   // Readings by hand, or the balance (one line: right less left): the same readings against what was typed, or time.
   function trendOther(res, S) {
     const g = res.graph, H = res.hand, bal = S.show === 'Balance';
@@ -1235,6 +1282,8 @@
   function dispatch(page, res, S, ovs, cvId) {
     if ((QA.isThd(page) || page === 'noise') && S.view === 'Bands') return res.graph.bands ? bandsModel(page, res, S) : null;
     if (page === 'noise' && S.view === 'Hum') return res.graph.mains ? waveModel(page, res, false, true) : null;
+    if (QA.isThd(page) && S.view === 'Transfer') return res.graph.transfer ? transferModel(res) : null;
+    if (page === 'gen' && S.view === 'Recovery') return res.recovery ? recoveryModel(res) : null;
     if ((QA.isThd(page) || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, QA.isThd(page) && S.view === 'Residual');
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
     if (QA.isThd(page) || page === 'noise') return own(spectrumModel(page, res, S, ovs));
@@ -1601,7 +1650,7 @@
     });
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
-    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y']);
+    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);

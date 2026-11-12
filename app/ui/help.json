@@ -2035,6 +2035,39 @@
     "The loads and dividers on your bench, kept with the app for every project: each load with its ohms and the watts it is rated for, each divider with its dB and the volts it takes. Choose one and the page takes its values; Keep adds the values on the page to the list; Remove takes the chosen one off it.",
     "The list is at /api/v1/parts for scripts."
    ]
+  },
+  "polarity": {
+   "title": "Polarity",
+   "paras": [
+    "Whether the device’s output goes up when its input goes up (not inverted) or down (inverted). It is read from the tone’s phase against the generator, the analyzer’s own delay taken out: within 45° of 0° is not inverted, within 45° of 180° is inverted. Between the two a single tone can’t say, and it reads unclear: measure nearer the middle of the device’s band, where its own phase shift is small.",
+    "A stage with an odd number of inverting stages inverts; whether that matters is a matter of taste for one channel, but the two channels must agree, and so must everything in a system that sums or shares a ground. A balanced connection with its two legs swapped inverts as well: worth knowing before blaming the device."
+   ]
+  },
+  "peaks": {
+   "title": "The two peaks",
+   "paras": [
+    "The signal’s highest and lowest points, DC removed, and their ratio in dB. A clean sine has them equal: 0 dB.",
+    "A difference means the two halves of the wave are treated differently. A single-ended stage bends one half before the other, a push-pull pair with unmatched halves does the same, and a stage near its limit clips on one side first. It shows here before it is plain on the waveform, and goes with even harmonics on the spectrum. Hum or a slow drift under the tone also moves the peaks: read it with the tone well above the noise."
+   ]
+  },
+  "transfer": {
+   "title": "The transfer curve’s bend",
+   "paras": [
+    "How far the output departs from a straight line, against where in its swing the signal is. Across: the tone’s own instantaneous value, from its negative peak (−100 %) to its positive peak (+100 %). Up: what is left when the fitted fundamental is taken away, as a percentage of the peak, averaged over every cycle in the block so the noise falls away.",
+    "A perfectly linear device gives a flat line at zero. Ends that bend toward zero: compression at the peaks, the start of clipping (odd harmonics when both ends bend alike, even when only one does). A tilt from one end to the other with a bow: second harmonic, a single-ended stage’s signature. A kink in the middle: crossover distortion.",
+    "The going-up half of the wave is drawn solid and the coming-down half dashed. Where they lie on each other the distortion depends only on the signal’s value. A gap between them, a loop, means it depends on direction or on time as well: harmonics shifted in phase, a transformer’s magnetising current, a bias that moves with the signal.",
+    "It is the same information as the harmonics’ levels and phases, seen as the shape of the fault. It needs a tone the app knows the frequency of."
+   ]
+  },
+  "recovery": {
+   "title": "Overload recovery",
+   "paras": [
+    "What the device does in the moments after it has been driven hard. Choose Burst under Signal, with a quieter tone between bursts (10, 20 or 40 dB down): a tone at full level for some cycles, then the same tone lower until the next burst.",
+    "A device that isn’t overloaded passes both at the same gain: the burst comes back exactly as far above the quiet tone as it was played, and the result says so. Raise the level until the burst is squashed and the rest of the reading comes alive: how many dB the burst lost, how long after it the quiet tone takes to come back within 1 dB (and 0.1 dB) of where it settles, how far it dipped, and how far the output’s mean was thrown and for how long.",
+    "A valve stage driven into grid current charges its coupling capacitor, and afterwards sits with its bias shifted until the capacitor discharges: the quiet tone comes back small or not at all for tens or hundreds of milliseconds, and the mean wanders. That is blocking, and it is what makes an amplifier sound far worse when clipped than its steady-state figures suggest. A supply that sags and a protection circuit that mutes show the same way.",
+    "The Recovery graph lays the burst periods in the block over each other: the tone’s level against where it settles, across one period. The block must hold at least two periods (FFT size against cycles in the period).",
+    "Mind the device and its load: this drives it past its limit on purpose, in short bursts. Start low."
+   ]
   }
  },
  "guides": {
