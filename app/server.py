@@ -325,6 +325,21 @@ class Handler(BaseHTTPRequestHandler):
     def get_recipe_runs(self):
         self._json(200, {"recipeRuns": self.ctl.recipe_runs()})
 
+    @route("GET", r"/api/v1/speaker", "The project's own loudspeaker impedance, for the response Output impedance predicts into it.")
+    def get_speaker(self):
+        self._json(200, self.ctl.speaker())
+
+    @route("PUT", r"/api/v1/speaker", "Set it: {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}.")
+    def put_speaker(self):
+        b = self._body()
+        if not (isinstance(b.get("points"), list) or b.get("path") or b.get("run")):
+            raise ApiError(400, "bad_curve", "Give points, a path or a run.")
+        self._json(200, self.ctl.set_speaker(b.get("points"), b.get("name"), b.get("path"), b.get("run")))
+
+    @route("DELETE", r"/api/v1/speaker", "Remove it.")
+    def delete_speaker(self):
+        self._json(200, self.ctl.set_speaker())
+
     @route("GET", r"/api/v1/parts", "The bench's own parts: loads with their power ratings, dividers with what they take.")
     def get_parts(self):
         self._json(200, self.ctl.parts())

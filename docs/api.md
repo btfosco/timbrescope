@@ -328,6 +328,18 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `{name?}` copies any recipe, a built-in one too, as yours to change. A built-in recipe can't be changed or deleted
   (409 `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
 
+### The response into a loudspeaker
+
+- `zout.spk`: `Off`, `Simulated 8 Ω`, `Simulated 4 Ω` (a generic two-way) or `Imported` (the project's own). With one
+  chosen, an Output impedance result also carries `speaker {name, refHz, which}`, per channel `spk {min, minAt, max,
+  maxAt, span}` and `graph.L|R.spk` (dB against its value at 1 kHz) with `graph.spkZ` (the loudspeaker's |Z| at the
+  sweep's frequencies): the response the measured output impedance gives into that loudspeaker, Zs ÷ (Zs + Zout). No
+  loudspeaker is connected; it is worked out, and worked out again when the choice changes (`zout.show` `Into a
+  loudspeaker` graphs it).
+- `GET /api/v1/speaker`: `{speaker: {name, points: [[Hz, ohms, degrees]]} | null}`. `PUT /api/v1/speaker` sets the
+  project's own from `{points}`, `{path}` (a ZMA-style text file: frequency, ohms, degrees on each line) or `{run}` (an
+  Impedance run of this project), with `{name?}`; 400 `bad_curve` when it isn't one. `DELETE` removes it.
+
 ### The bench's parts and their ratings
 
 - `session.loadWatts`: the power the load on the device's output is rated for (0: not given). `path.extMaxV`: the most

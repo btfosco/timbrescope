@@ -40,7 +40,7 @@ from . import settings as ST
 from .store import ProjectExists, Session, SessionUnreadable, Store, project_folder_name
 
 
-ANALYSIS_EXTRAS = ("userWeighting", "frCorrection")     # kept in the settings beside the groups, and applied to a run analysed again
+ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
 
 
 def _wiring_of(settings: dict) -> str:
@@ -606,6 +606,8 @@ class Controller:
             s["userWeighting"] = saved["userWeighting"]
         if isinstance(saved.get("frCorrection"), dict):      # and its response calibration and correction curve
             s["frCorrection"] = saved["frCorrection"]
+        if isinstance(saved.get("speaker"), dict):           # and the loudspeaker impedance it predicts responses into
+            s["speaker"] = saved["speaker"]
         if isinstance(saved.get("moreLimits"), dict):        # and its limits on other readings and its limit curves
             s["moreLimits"] = saved["moreLimits"]
         return s
@@ -2327,6 +2329,48 @@ class Controller:
             self._save_settings()
             self._bump()
             return {"userWeighting": self.settings.get("userWeighting")}
+
+    # -- a loudspeaker's impedance, for the response an output impedance gives into it ----------------------------------------
+    def speaker(self) -> dict:
+        with self.lock:
+            sp = self.settings.get("speaker")
+            return {"speaker": copy.deepcopy(sp) if sp else None}
+
+    def set_speaker(self, points=None, name: Optional[str] = None, path: Optional[str] = None, run: Optional[str] = None) -> dict:
+        """The project's own loudspeaker impedance: points [[Hz, ohms, degrees], ...], a ZMA-style text file (path), or an
+        Impedance run of this project (run); none of them: removed. Output impedance then predicts the response into it
+        (zout.spk "Imported")."""
+        from . import speaker as SPK
+        if path:
+            p = Path(path).expanduser()
+            try:
+                if p.stat().st_size > 5_000_000:
+                    raise ApiError(400, "bad_file", f"{p.name} is too big to be an impedance curve.")
+                points = SPK.parse_text(p.read_text(encoding="utf-8", errors="replace"))
+            except OSError as e:
+                raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
+            name = name or p.stem
+        with self.lock:
+            self._need_project("set a loudspeaker")
+            if run:
+                rec = self.run_record(str(run))
+                if rec["meas"] != "imp":
+                    raise ApiError(400, "wrong_measurement", f"Run {run} isn't an Impedance run.")
+                gr = rec["results"]["graph"]
+                points = [[f, m, ph] for f, m, ph in zip(gr["f"], gr["mag"], gr["phase"]) if m]
+                name = name or (rec.get("name") or (rec["settings"]["session"].get("device") or "").strip() or f"Impedance run {run}")
+            if points is None:
+                self.settings.pop("speaker", None)
+            else:
+                try:
+                    self.settings["speaker"] = {"name": (str(name or "Loudspeaker").strip() or "Loudspeaker")[:60], "points": SPK.check_points(points)}
+                except ValueError as e:
+                    raise ApiError(400, "bad_curve", str(e))
+            if self.current["zout"]:
+                self._reanalyse("zout")
+            self._save_settings()
+            self._bump()
+            return self.speaker()
 
     # -- the bench's parts: loads with their ratings, dividers with what they take -------------------------------------------
     def parts(self) -> dict:

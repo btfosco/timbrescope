@@ -18,6 +18,7 @@ from qa403 import sweep as SW
 from qa403.measure import window
 
 from . import engine as E
+from . import speaker as SPK
 from .settings import wiring
 
 SMALL_CHANGE_DB = 0.003          # a level change below this between the passes: the load was probably never swapped
@@ -132,6 +133,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     steps = meta["steps"]
     f = [st["f"] for st in steps]
     chans, graph, checks, still = {}, {"f": [E.num(x, 4) for x in f]}, [], {}
+    zs, spk_name = SPK.speaker_z(g.get("spk", "Off"), s.get("speaker"))
+    if zs is None and spk_name:
+        checks.append({"level": "warn", "text": spk_name + " Import one (a file, or an Impedance run of this project), or choose a simulated one."})
+    if zs is not None:
+        graph["spkZ"] = [E.num(float(x), 4) for x in np.abs(zs(np.asarray(f, dtype=float)))]
     for c in "LR":
         if c not in played:
             chans[c] = None
@@ -156,6 +162,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                     "watts2": E.num(float(np.max(np.abs(v2) ** 2 / 2 / r2)), 5) if r2 > 0 else None}
         graph[c] = {"mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in ph], "r": [E.num(x, 6) for x in z.real],
                     "x": [E.num(x, 6) for x in z.imag], "df": [E.num(x, 4) for x in df], "change": [E.num(x, 5) for x in change]}
+        if zs is not None:
+            # into the loudspeaker: the divider its impedance makes with this output's, against 1 kHz
+            rel = SPK.response(f, z, zs)
+            lo_i, hi_i = int(np.argmin(rel)), int(np.argmax(rel))
+            chans[c]["spk"] = {"min": E.num(float(rel[lo_i]), 3), "minAt": E.num(f[lo_i], 4), "max": E.num(float(rel[hi_i]), 3),
+                               "maxAt": E.num(f[hi_i], 4), "span": E.num(float(rel[hi_i] - rel[lo_i]), 3)}
+            graph[c]["spk"] = [E.num(x, 4) for x in rel]
         side = "left" if c == "L" else "right"
         still[c] = bool(float(np.max(np.abs(change))) < SMALL_CHANGE_DB)
         if still[c]:
@@ -175,6 +188,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     else:
         summary = ("Zout " + " / ".join("—" if v is None else f"{v:.3g}" for v in z1) + " Ω at 1 kHz · damping factor "
                    + " / ".join("—" if v is None else f"{v:.3g}" for v in d1))
+    spans = [chans[c]["spk"] for c in played if chans.get(c) and chans[c].get("spk")]
+    if spans and not (still and all(still.values())):
+        summary += " · into " + spk_name + ": " + " / ".join(f"{x['max']:+.2f} to {x['min']:+.2f}" for x in spans) + " dB"
     return {"meas": "zout", "fs": fs, "channelsPlayed": played, "level": meta["dbv"], "drive": meta.get("drive"),
+            "speaker": {"name": spk_name, "refHz": SPK.REF_HZ, "which": g.get("spk")} if zs is not None else None,
             "loads": [r1, r2], "inputOhms": rin, "nominal": nominal, "inputRange": meta.get("input_range"),
             "channels": chans, "graph": graph, "summary": summary, "checks": checks}

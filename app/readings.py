@@ -327,6 +327,11 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both(f"Damping factor at 1 kHz, against {r.get('nominal', 8):g} Ω", "df1k", 2); both("Lowest damping factor", "dfMin", 2)
         both("Series R", "seriesR", 4, "Ω"); both("Series L", "seriesLuH", 1, "µH")
         both("Level change at 1 kHz, second load", "change1k", 4, "dB")
+        if r.get("speaker"):
+            rows.append([f"Into {r['speaker']['name']}, highest against 1 kHz"] + [
+                "—" if not (ch.get(c) or {}).get("spk") else f"{ch[c]['spk']['max']:+.2f} dB at {_hz(ch[c]['spk']['maxAt'])}" for c in "LR"])
+            rows.append(["  lowest"] + ["—" if not (ch.get(c) or {}).get("spk") else f"{ch[c]['spk']['min']:+.2f} dB at {_hz(ch[c]['spk']['minAt'])}" for c in "LR"])
+            rows.append(["  from highest to lowest"] + [_fmt(((ch.get(c) or {}).get("spk") or {}).get("span"), 2, "dB") for c in "LR"])
         if any((ch.get(c) or {}).get("watts2") is not None for c in "LR"):
             both("Power into the second load, at most", "watts2", 3, "W")
     elif m == "tvl" and d:

@@ -391,7 +391,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
         "rin": E("analysis", 100000, "The analyzer's input across the load", (100000, 200000), "zout_rin", "Ω"),
         "nominal": N("analysis", 8.0, "Damping factor against", 0.1, 1e6, "Ω", "zout_df"),
-        "show": E("view", "Impedance", "Graph shows", ("Impedance", "Damping factor", "Phase", "R and X"), "zout_show"),
+        "spk": E("analysis", "Off", "Response into a loudspeaker", ("Off", "Simulated 8 Ω", "Simulated 4 Ω", "Imported"), "zout_spk"),
+        "show": E("view", "Impedance", "Graph shows", ("Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker"), "zout_show"),
     },
     "wave": {
         "shape": E("run", "Square", "Shape", ("Square", "Triangle"), "wave_shape"),

@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 116 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), every one needing `Authorization: Bearer <token>`. 119 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -32,6 +32,9 @@ All under `http://127.0.0.1:8403` (or the port in `~/.mac-qa403/api.json`), ever
 | GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run). |
 | POST | `/api/v1/recipes` | Keep a recipe of your own: {name, about?, needs?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}]}. |
 | GET | `/api/v1/recipe-runs` | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
+| GET | `/api/v1/speaker` | The project's own loudspeaker impedance, for the response Output impedance predicts into it. |
+| PUT | `/api/v1/speaker` | Set it: {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}. |
+| DELETE | `/api/v1/speaker` | Remove it. |
 | GET | `/api/v1/parts` | The bench's own parts: loads with their power ratings, dividers with what they take. |
 | PUT | `/api/v1/parts` | Replace the parts list: {loads: [{name?, ohms, watts}], dividers: [{name?, db, maxV}]}. |
 | GET | `/api/v1/limits` | The project's limits beyond each measurement's own: rules on any reading, and limit curves. |
@@ -404,7 +407,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
 | `rin` | The analyzer's input across the load | 100000, 200000 | `100000` | Ω | analysis | always |
 | `nominal` | Damping factor against | 0.1 … 1e+06 | `8.0` | Ω | analysis | always |
-| `show` | Graph shows | "Impedance", "Damping factor", "Phase", "R and X" | `"Impedance"` |  | view | always |
+| `spk` | Response into a loudspeaker | "Off", "Simulated 8 \u03a9", "Simulated 4 \u03a9", "Imported" | `"Off"` |  | analysis | always |
+| `show` | Graph shows | "Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker" | `"Impedance"` |  | view | always |
 
 ### `wave`
 

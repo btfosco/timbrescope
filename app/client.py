@@ -172,6 +172,17 @@ class Client:
     def recipe_runs(self):
         return self.get("/api/v1/recipe-runs")["recipeRuns"]
 
+    def speaker(self):
+        """The project's own loudspeaker impedance: {speaker: {name, points: [[Hz, ohms, degrees]]} or None}."""
+        return self.get("/api/v1/speaker")
+
+    def set_speaker(self, points=None, name: Optional[str] = None, path: Optional[str] = None, run: Optional[str] = None):
+        """Set it from points, a ZMA-style text file, or an Impedance run of the project; zout.spk "Imported" then uses it."""
+        return self.request("PUT", "/api/v1/speaker", {k: v for k, v in {"points": points, "name": name, "path": path, "run": run}.items() if v is not None})
+
+    def delete_speaker(self):
+        return self.request("DELETE", "/api/v1/speaker")
+
     def parts(self):
         """The bench's own parts, kept with the app: {loads: [{name, ohms, watts}], dividers: [{name, db, maxV}]}."""
         return self.get("/api/v1/parts")
