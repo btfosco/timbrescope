@@ -101,9 +101,10 @@ def weighting_of(g: dict, s: Optional[dict] = None) -> str:
     return name
 
 
-def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: float = FMIN) -> Tuple[list, list]:
-    """dB per bin -> the max and min in each log-spaced column, in tenths of a dB."""
-    edges = fmin * (fmax / fmin) ** (np.arange(cols + 1) / cols)
+def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: float = FMIN, linear: bool = False) -> Tuple[list, list]:
+    """dB per bin -> the max and min in each column, in tenths of a dB: the columns evenly spaced on a logarithmic
+    frequency scale, or (linear) on a linear one."""
+    edges = fmin + (fmax - fmin) * np.arange(cols + 1) / cols if linear else fmin * (fmax / fmin) ** (np.arange(cols + 1) / cols)
     idx = np.searchsorted(f, edges)
     lo, hi = idx[:-1], idx[1:]
     mx, mn = np.empty(cols), np.empty(cols)
@@ -113,7 +114,7 @@ def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: 
         mx[full] = np.maximum.reduceat(db[:end], lo[full])
         mn[full] = np.minimum.reduceat(db[:end], lo[full])
     if (~full).any():
-        centre = np.sqrt(edges[:-1] * edges[1:])[~full]
+        centre = ((edges[:-1] + edges[1:]) / 2 if linear else np.sqrt(edges[:-1] * edges[1:]))[~full]
         near = np.clip(np.round(centre / (f[1] - f[0])).astype(int), 0, len(f) - 1)
         mx[~full] = mn[~full] = db[near]
     return np.round(mx * 10).astype(int).tolist(), np.round(mn * 10).astype(int).tolist()
@@ -145,20 +146,20 @@ def band_graph(sps: Dict[str, M.Spectrum], fs: int, per_octave: int = 3) -> dict
     return out
 
 
-def spectrum_graph(sps: Dict[str, M.Spectrum], fs: int, zoom: Optional[Tuple[float, float]] = None) -> dict:
-    """The spectra as log-spaced columns for the graph: the whole band, or, zoomed, just (from, to) Hz at the same
-    number of columns: every bin of a narrow stretch."""
+def spectrum_graph(sps: Dict[str, M.Spectrum], fs: int, zoom: Optional[Tuple[float, float]] = None, linear: bool = False) -> dict:
+    """The spectra as columns for the graph, log-spaced or (linear: "lin" true in what is returned) evenly spaced in
+    hertz: the whole band, or, zoomed, just (from, to) Hz at the same number of columns: every bin of a narrow stretch."""
     fmin, fmax = FMIN, fs / 2
     if zoom:
         fmin, fmax = max(FMIN, float(zoom[0])), min(fs / 2, float(zoom[1]))
         if not fmax > fmin * 1.0001:
             fmin, fmax = FMIN, fs / 2
-    out = {"fmin": fmin, "fmax": fmax, "cols": COLS, "binHz": num(next(iter(sps.values())).bin_hz, 6) if sps else None}
+    out = {"fmin": fmin, "fmax": fmax, "cols": COLS, "lin": bool(linear), "binHz": num(next(iter(sps.values())).bin_hz, 6) if sps else None}
     for c, sp in sps.items():
         db = 20 * np.log10(np.maximum(sp.amp, 1e-12))
-        out[c + "mx"], out[c + "mn"] = columns(sp.f, db, fmax, COLS, fmin)
+        out[c + "mx"], out[c + "mn"] = columns(sp.f, db, fmax, COLS, fmin, linear)
         if sp.peak_amp is not None:                    # peak hold: the loudest any one block reached, per column
-            out[c + "pk"] = columns(sp.f, 20 * np.log10(np.maximum(sp.peak_amp, 1e-12)), fmax, COLS, fmin)[0]
+            out[c + "pk"] = columns(sp.f, 20 * np.log10(np.maximum(sp.peak_amp, 1e-12)), fmax, COLS, fmin, linear)[0]
     return out
 
 
@@ -1176,7 +1177,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channels": chans, "match": match, "crosstalk": xtalk,
-            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom")), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
+            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": scope_graph(first, fs, f0 if (tone or meta.get("f")) else None, (meta.get("channels") or "L")[0],
                                               None if g.get("scopeMs", "Auto") == "Auto" else float(g["scopeMs"]), g.get("trig", "Tone"),
                                               float(g.get("trigV", 0.0)), g.get("trigCh", "L")),
@@ -1532,7 +1533,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "channels": chans, "floors": floors, "floorsOwn": own, "mains": g["mains"],
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
-            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom")), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
+            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": waveform_graph(first, fs, dc_removed=True),
                       "mains": cycle,
                       "spectrogram": spectrogram_graph(raw.arrays, fs, win)},

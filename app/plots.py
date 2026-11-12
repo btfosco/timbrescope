@@ -195,12 +195,20 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     elif m in ("thd", "noise") and view == "spectrum":
         sp = g["spectrum"]
         n = sp["cols"]
-        f = sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n)
+        lin = bool(sp.get("lin"))                      # the columns are evenly spaced in hertz, not in octaves
+        f = (sp["fmin"] + (sp["fmax"] - sp["fmin"]) * (np.arange(n) + 0.5) / n if lin
+             else sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n))
         for c in "RL":
             ax.plot(f, np.array(sp[c + "mx"]) / 10, color=t[c], linewidth=0.7, label="IN " + c)
         top = 10 if m == "thd" else max(-90, math.ceil(max(max(sp["Lmx"]), max(sp["Rmx"])) / 100) * 10 + 10)
         ax.set_ylim(top - (190 if m == "thd" else 90), top)
-        _freq_axis(ax, sp["fmin"], sp["fmax"])
+        if lin:
+            from matplotlib.ticker import FuncFormatter
+            ax.set_xlim(sp["fmin"], sp["fmax"])
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v >= 1000 else f"{v:g}"))
+            ax.set_xlabel("Hz, linear")
+        else:
+            _freq_axis(ax, sp["fmin"], sp["fmax"])
         ax.set_ylabel("dBV")
         if m == "thd" and settings["thd"]["markers"] == "On":
             L = results["channels"]["L"]

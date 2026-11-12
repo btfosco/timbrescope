@@ -954,8 +954,8 @@ class Controller:
             if reconnect:
                 self.connect()
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
-                if self.current[m] and self._analysis_changed(m, old, new):
-                    self._reanalyse(m)
+                if self.current[m] and (self._analysis_changed(m, old, new) or old[m].get("fscale") != new[m].get("fscale")):
+                    self._reanalyse(m)                 # (the spectrum's columns are made for its frequency axis: log or linear)
             self._save_settings()
             self._bump()
             return {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason}

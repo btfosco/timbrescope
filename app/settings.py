@@ -233,6 +233,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "markers": E("view", "On", "Harmonic markers", ("On", "Off"), "markers"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Residual", "X–Y", "Transfer"), "graph"),
+        "fscale": E("view", "Log", "Spectrum's frequency axis", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
         "scopeMs": E("analysis", "Auto", "Scope shows", ("Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500), "scope", "ms"),
         "trig": E("analysis", "Tone", "Trigger", ("Tone", "Rising", "Falling", "Free"), "scope"),
@@ -296,6 +297,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Hum", "Spectrogram"), "graph"),
+        "fscale": E("view", "Log", "Spectrum's frequency axis", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
         "panes": E("view", "None", "Second pane", ("None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram"), "panes"),
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
@@ -521,7 +523,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
 # The signal generator page: its own signal settings, and Level & distortion's analysis and display settings under the
 # same names (the analysis is that page's, listening).
 _GEN_SHARED = ("range", "fft", "avg", "avgType", "band", "lo", "hi", "weight", "weightUser", "win", "fund", "fundHz", "harm", "hFrom",
-               "hTo", "thdUnit", "units", "dbrRef", "dbrVal", "extGain", "markers", "peak", "view", "rta", "scopeMs", "trig", "trigV", "trigCh", "panes")
+               "hTo", "thdUnit", "units", "dbrRef", "dbrVal", "extGain", "markers", "peak", "view", "fscale", "rta", "scopeMs", "trig", "trigV", "trigCh", "panes")
 GEN_SIGNALS = ("Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File")
 _gs = lambda *kinds: cond("signal in " + repr(kinds), lambda g: g["signal"] in kinds)       # noqa: E731
 SCHEMA["gen"] = {
