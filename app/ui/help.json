@@ -2068,6 +2068,15 @@
     "The Recovery graph lays the burst periods in the block over each other: the tone’s level against where it settles, across one period. The block must hold at least two periods (FFT size against cycles in the period).",
     "Mind the device and its load: this drives it past its limit on purpose, in short bursts. Start low."
    ]
+  },
+  "zout_spk": {
+   "title": "The response into a loudspeaker",
+   "paras": [
+    "An amplifier’s output impedance and the loudspeaker’s own impedance form a divider: the loudspeaker gets Zs ÷ (Zs + Zout) of the amplifier’s open-circuit output. Into a resistor that fraction is the same at every frequency, which is why the bench response is flat. A loudspeaker’s impedance swings severalfold: a peak at the bass resonance, another around the crossover, a rise with the voice coil’s inductance. So the fraction changes with frequency, and the amplifier’s response into that loudspeaker follows the loudspeaker’s impedance curve: up where the impedance is high, down where it is low.",
+    "How much depends on the output impedance. At 0.1 Ω the change is a few hundredths of a decibel. At the 2 or 3 Ω of a valve amplifier without much feedback it is one to two decibels, shaped like the impedance curve: plainly audible as a difference in tonal balance, and a good part of why such amplifiers sound different on different loudspeakers.",
+    "Choose a loudspeaker and the Output impedance run predicts that response, against its own value at 1 kHz, from the impedance it measured: no loudspeaker is connected. Simulated 8 Ω and 4 Ω are a generic two-way (bass resonance at 50 Hz, crossover bump at 1.8 kHz, an inductive rise). Imported is your own loudspeaker’s impedance: a text file of frequency, ohms and degrees on each line (the ZMA files measuring programs write), or an Impedance run of this project made with the jig on the loudspeaker itself.",
+    "It is the response at the loudspeaker’s terminals, relative to what a perfect amplifier would give there: what the amplifier adds to the loudspeaker’s own response. It assumes the output impedance measured at this level holds in use."
+   ]
   }
  },
  "guides": {

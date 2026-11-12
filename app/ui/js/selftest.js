@@ -583,6 +583,16 @@
       if (QA.S.server.analyzer.outputOn) throw new Error('an output played while waiting');
       await click('.banner.wait [data-act="job-continue"]');
       const j = await until('the job to finish', () => { const x = QA.S.server.job; return x && x.state !== 'running' && x.state !== 'waiting' ? x : null; }, 90000);
+      // into a simulated loudspeaker: worked out from the run on show, on a tile and a graph of its own
+      await choose('select[data-set="zout.spk"]', 'Simulated 8 Ω');
+      const sr = await until('the response into a loudspeaker', () => { const x = QA.S.results.zout; return x && x.results && x.results.speaker && x.results.channels.L.spk ? x : null; }, 15000);
+      if (!/simulated 8 Ω two-way/.test(sr.results.speaker.name)) throw new Error('into a loudspeaker: ' + JSON.stringify(sr.results.speaker));
+      await until('its tile', () => $('[data-tile="zout_spk"]'));
+      await click('[data-set="zout.show"][data-v="Into a loudspeaker"]');
+      await until('its graph', () => QA.graph.model() && QA.graph.model().kind === 'zoutspk' && /prediction/.test(QA.graph.model().chip));
+      await click('[data-set="zout.show"][data-v="Impedance"]');
+      await choose('select[data-set="zout.spk"]', 'Off');
+      await until('off again', () => QA.settings().zout.spk === 'Off');
       if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
       await until('the run', () => QA.S.server.session.runs > runs0);
       const r = await resultsFor('zout', j.runIds[0]);

@@ -61,7 +61,7 @@
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
     const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
-    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.moreLimits || 0, st.settings.session.dut, pass, st.baseline ? st.baseline.at : 0]);
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], g, st.settings.limits, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, pass, st.baseline ? st.baseline.at : 0]);
   };
   async function syncResults(page) {
     if (!QA.isMeas(page)) return;
@@ -321,6 +321,20 @@
     const r = await call(() => QA.del('/api/v1/recipes/' + t.dataset.id));
     if (r) QA.toast('Recipe deleted.');
   });
+  // The project's own loudspeaker impedance, for the response Output impedance predicts into it
+  QA.on('speaker-import', async () => {
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Impedance curves (*.zma;*.txt;*.csv)'], start: QA.S.server.app.dataDir }));
+    if (!d || !d.path) return;
+    const r = await call(() => QA.api('PUT', '/api/v1/speaker', { path: d.path }));
+    if (r) { QA.toast('Your loudspeaker: ' + r.speaker.name + ', ' + r.speaker.points.length + ' points.'); QA.set('zout', 'spk', 'Imported'); }
+  });
+  QA.on('speaker-run', async () => {
+    const rid = QA.S.server.current.imp;
+    if (!rid) return;
+    const r = await call(() => QA.api('PUT', '/api/v1/speaker', { run: rid }));
+    if (r) { QA.toast('Your loudspeaker: ' + r.speaker.name + ', from Impedance run ' + rid + '.'); QA.set('zout', 'spk', 'Imported'); }
+  });
+  QA.on('speaker-remove', async () => { await call(() => QA.del('/api/v1/speaker')); });
   // The bench's parts: the list is the app's own, for every project
   const partsNow = () => JSON.parse(JSON.stringify(QA.S.server.parts || { loads: [], dividers: [] }));
   QA.on('part-keep', async (t) => {

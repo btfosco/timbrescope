@@ -450,6 +450,7 @@
         tile('At 20 Hz / 20 kHz', 'zout_z', lr((c) => { const a = ohm(C[c].z20), b = ohm(C[c].z20k); return a[1] && a[1] === b[1] ? [(+a[0]).toPrecision(3) + ' / ' + (+b[0]).toPrecision(3), a[1]] : [a.join(' ').trim() + ' / ' + b.join(' ').trim(), '']; })),
         tile('Largest', 'zout_z', lr((c) => ohm(C[c].worst), (c) => 'at ' + QA.hzShort(C[c].worstAt)), res ? 'Across the sweep' : ''),
         tile('Damping factor at 1 kHz', 'zout_df', lr((c) => [C[c].df1k === null ? DASH : m(C[c].df1k, C[c].df1k < 10 ? 2 : 1), ''], (c) => 'lowest ' + m(C[c].dfMin, 2)), res ? 'Against ' + res.nominal + ' Ω' : ''),
+        res && res.speaker ? tile('Into a loudspeaker', 'zout_spk', lr((c) => [C[c].spk ? m(C[c].spk.span, 2) : DASH, 'dB'], (c) => (C[c].spk ? sg(C[c].spk.max, 2) + ' at ' + QA.hzShort(C[c].spk.maxAt) + ' · ' + sg(C[c].spk.min, 2) + ' at ' + QA.hzShort(C[c].spk.minAt) : '')), 'From highest to lowest, against 1 kHz · ' + res.speaker.name) : '',
         tile('Series R and L', 'zout_rl', lr((c) => [ohm(C[c].seriesR).join(' '), ''], (c) => m(C[c].seriesLuH, 1) + ' µH'), res ? 'The best fit: R + j2πfL' : ''),
         tile('Level change', 'zout_change', lr((c) => [sg(C[c].change1k, 3), 'dB']), res ? 'Load 2 against load 1, at 1 kHz' + (pl.split('').some((c) => C[c] && C[c].watts2 !== null) ? ' · at most ' + QA.wParts(Math.max.apply(null, pl.split('').map((c) => (C[c] && C[c].watts2) || 0))).join(' ') + ' into load 2' : '') : ''),
       ];

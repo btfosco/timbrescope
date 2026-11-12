@@ -1129,7 +1129,36 @@
     return M;
   }
 
+  // What the output impedance does to the response into a loudspeaker: dB against 1 kHz, the loudspeaker's |Z| faint behind.
+  function spkModel(res) {
+    const g = res.graph, f = g.f || [], chans = ['L', 'R'].filter((c) => g[c] && g[c].spk);
+    if (!chans.length || !res.speaker) return null;
+    const vals = [0];
+    chans.forEach((c) => g[c].spk.forEach((v) => { if (ok(v)) vals.push(v); }));
+    const lo = f[0] / 1.15, hi = f[f.length - 1] * 1.15;
+    const M = { kind: 'zoutspk', x: logAxis(lo, hi), y: fitAxis(vals, 0.1, { fmt: sgFmt }), xUnit: 'Hz', yUnit: 'dB against 1 kHz', series: [], markers: [] };
+    M.series.push({ type: 'line', pts: [[lo, 0], [hi, 0]], color: '--text-3', width: 1, dash: [3, 4] });
+    if (g.spkZ) {                                                   // the loudspeaker's own impedance, scaled into the plot: its shape is what the response follows
+      const zl = g.spkZ.map((v) => Math.log10(v)), z0 = Math.min.apply(null, zl), z1 = Math.max.apply(null, zl);
+      M.series.push({ type: 'line', pts: f.map((x, i) => [x, M.y.lo + (M.y.hi - M.y.lo) * (0.06 + 0.5 * (z1 > z0 ? (zl[i] - z0) / (z1 - z0) : 0))]), color: '--text-3', width: 1, alpha: 0.6 });
+    }
+    chans.slice().reverse().forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: f.map((x, i) => [x, g[c].spk[i]]), color: chColor(c), width: 1.9, dots: true }); });
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let i = 0;
+      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
+      const parts = [{ t: QA.hz(f[i]) + (g.spkZ ? ' · the loudspeaker ' + m(g.spkZ[i], 1) + ' Ω' : ''), head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(g[c].spk[i], 2) + ' dB · Zout ' + m(g[c].mag[i], 3) + ' Ω', color: chColor(c) }); });
+      return { x: f[i], parts };
+    };
+    M.title = 'Response into ' + res.speaker.name;
+    M.hint = 'worked out from the output impedance measured: Zs ÷ (Zs + Zout), against its value at 1 kHz · the faint line is the loudspeaker’s impedance, to its own scale';
+    M.chip = chans.map((c) => { const x = res.channels[c].spk; return c + ' ' + sg(x.max, 2) + ' dB at ' + QA.hzShort(x.maxAt) + ' to ' + sg(x.min, 2) + ' dB at ' + QA.hzShort(x.minAt); }).join(' · ') + ' · no loudspeaker is connected: this is a prediction';
+    return M;
+  }
+
   function zoutModel(res, S) {
+    if (S.show === 'Into a loudspeaker') return spkModel(res);
     const g = res.graph, f = g.f || [];
     const chans = ['L', 'R'].filter((c) => g[c]);
     const view = S.show || 'Impedance';
@@ -1653,7 +1682,7 @@
     if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
-    else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X']);
+    else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'pop') views = seg('view', ['The pop', 'Whole recording']);
     else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC']));
@@ -1695,6 +1724,9 @@
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'trend') return 'THD and THD+N need a tone playing: this run only listened.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
+    if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Readings.' : 'This needs a loudspeaker chosen under Readings (Response into a loudspeaker): it is worked out from this run, nothing is played.';
+    if (QA.isThd(page) && v === 'Transfer') return 'The transfer curve needs a tone whose frequency the app knows: play one from the generator, or type the fundamental under Analysis.';
+    if (page === 'gen' && v === 'Recovery') return 'Recovery needs a burst with a quieter tone between bursts, and a block that holds at least two burst periods (a larger FFT size, or fewer cycles in the period).';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';
     return 'This view has nothing to show for the run on show. Press Run.';
   }
