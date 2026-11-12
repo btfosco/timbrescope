@@ -1,0 +1,46 @@
+QA403 bench pass · 2026-11-11 16:03 · QA403 1234_ABCD · sections: recipes
+Hookup confirmed by: Brian, in chat 11 Nov 2026: "still connected full differential stereo loopback"
+  - Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device.
+  - OUT L+ and OUT L-; OUT R+ and OUT R- go to the device's balanced inputs, left and right (XLR: + to pin 2, - to pin 3, the shells to pin 1).
+  - The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators.
+  - An input pair with nothing on it is terminated; nothing but the device is connected to an output.
+  - Nothing connected to the analyzer is above +/-50 V.
+
+== Recipes ==
+
+Check the analyzer (the built-in recipe for cables only) · q0001 · 46.6 s
+    1. Its noise, and the floor of every input range Noise -111.9 / -111.0 dBV                                                pass (limit -108: L -111.91, R -110.96)
+    2. Level and distortion at 0 dBV      THD+N -107.5 / -107.3 dB                                                 pass (limit -100: L -107.55, R -107.31)
+    3. Response                           Flat within ±0.014 dB, 20 Hz – 20 kHz                                    pass (limit 0.1: L 0.01, R 0.01)
+    4. Crosstalk                          Crosstalk, worst: L→R -113.3 at 20 kHz · R→L -111.7 at 20 kHz dB         pass (limit -100: L -113.31, R -111.73)
+    ok   this QA403 passes its own recipe, 4 steps of 4
+    ok   the run is kept in the project: q0001, 4 passed
+    ok   the baseline is kept (1234_ABCD, 48000 Hz, balanced)
+    baseline, noise 20 Hz to 20 kHz on each input range (dBV, left / right, unweighted · A-weighted):
+         +0 dBV    -112.08 /  -111.84   ·    -114.19 /  -114.11
+         +6 dBV    -110.13 /  -110.35   ·    -112.27 /  -112.53
+        +12 dBV    -106.85 /  -107.39   ·    -108.89 /  -109.40
+        +18 dBV    -101.99 /  -102.47   ·    -104.07 /  -104.58
+        +24 dBV     -82.19 /   -81.66   ·     -84.36 /   -83.71
+        +30 dBV     -81.63 /   -81.25   ·     -83.71 /   -83.35
+        +36 dBV     -80.15 /   -80.08   ·     -82.26 /   -82.13
+        +42 dBV     -76.91 /   -77.10   ·     -79.10 /   -79.22
+    baseline, at 0 dBV: THD -116.9 / -114.3 dB, THD+N -107.5 / -107.3 dB
+    ok   the +42 dBV range is the noisiest by far: -76.9 against -112.1 dBV
+
+Noise on the +18 dBV range, against the baseline · r0005 · 3.3 s · Noise -101.9 / -102.3 dBV
+    Noise here can't be told from the analyzer's own (-102.0 / -102.5 dBV on the +18 dBV range): what is read is the analyzer, and the device is at least that good.
+    ok   the loopback's noise on +18 dBV can't be told from the baseline's: [0.0, 0.2] dB above
+
+THD+N at -20 dBV, against the baseline · r0006 · 3.6 s · THD+N -91.6 / -89.4 dB
+    [ok] Reads like a straight loopback: gain -0.005 dB.
+    THD+N here can't be told from the analyzer's own (about -92.1 / -91.8 dB on the 0 dBV range): what is read is the analyzer, and the device is at least that good.
+    ok   THD+N at -20 dBV is within 3 dB of what the baseline says the analyzer reads there: [(-92.1, 0.5), (-91.8, 2.4)]
+    ok   a recipe of one's own stops to ask and to have something typed: {'measurement': 'thd', 'step': 'prompt', 'note': 'Room temperature', 'recipeStep': 0, 'text': 'Nothing to change on a loopback. Type room temperature to keep with the run, then Continue.'}
+    [('At -10 dBV', True), ('At 100 Hz', True), ('Level sweep, not graded', None), ('Asked the impossible', False)] · Stopped after step 4, Asked the impossible: it failed its limit, and the recipe says to stop there.
+    ok   it noted the answer, ran the same measurement twice, left the sweep ungraded and stopped at the fail
+    ok   the two Level & distortion steps ran at 1000 and 100 Hz
+
+Hookup confirmation withdrawn; outputs off: True · input range 0 dBV, output range -12 dBV
+
+0 expectations not met.

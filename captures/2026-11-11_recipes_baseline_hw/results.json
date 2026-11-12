@@ -1,0 +1,695 @@
+{
+ "by": "Brian, in chat 11 Nov 2026: \"still connected full differential stereo loopback\"",
+ "project": {
+  "id": "Bench pass 11 Nov 16.03.qa403",
+  "name": "Bench pass 11 Nov 16.03",
+  "path": "/private/tmp/claude-501/-Users-btf-Code-tube-bench/90889386-c0b4-4425-8242-0ba7bcf3e22f/scratchpad/bench-projects/Bench pass 11 Nov 16.03.qa403",
+  "created": "2026-11-11T16:03:46",
+  "fields": {
+   "name": "Bench pass 11 Nov 16.03",
+   "dut": "none",
+   "device": "",
+   "model": "",
+   "serial": "",
+   "tubes": "",
+   "load": 0.0,
+   "ceiling": 0.0,
+   "loadList": "",
+   "rs": 1000.0,
+   "operator": "",
+   "notes": "scripts/bench_pass.py: Brian, in chat 11 Nov 2026: \"still connected full differential stereo loopback\""
+  },
+  "runs": 0
+ },
+ "failed": [],
+ "data": {
+  "noise": [
+   {
+    "label": "Noise on the +18 dBV range, against the baseline",
+    "runId": "r0005",
+    "seconds": 3.27,
+    "results": {
+     "meas": "noise",
+     "fs": 48000,
+     "band": [
+      20.0,
+      20000.0
+     ],
+     "weighting": "None",
+     "window": "Hann",
+     "averages": 4,
+     "inputRange": 18,
+     "overloaded": false,
+     "channels": {
+      "L": {
+       "rms": -101.948,
+       "unweighted": -101.948,
+       "a": -104.027,
+       "c": -105.388,
+       "itu468": -94.687,
+       "dc_mv": -0.768,
+       "lines": [
+        {
+         "hz": 60.0,
+         "dbv": -134.44,
+         "above": 5.42
+        },
+        {
+         "hz": 120.0,
+         "dbv": -139.0,
+         "above": 2.06
+        },
+        {
+         "hz": 180.0,
+         "dbv": -136.91,
+         "above": 4.97
+        }
+       ],
+       "biggestLine": {
+        "hz": 60.0,
+        "dbv": -134.44,
+        "above": 5.42
+       },
+       "snr": 101.948,
+       "spurs": [],
+       "density": {
+        "at": {
+         "100": 65.582,
+         "1000": 59.203,
+         "10000": 56.196
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       }
+      },
+      "R": {
+       "rms": -102.277,
+       "unweighted": -102.277,
+       "a": -104.444,
+       "c": -105.817,
+       "itu468": -95.121,
+       "dc_mv": 8.105,
+       "lines": [
+        {
+         "hz": 60.0,
+         "dbv": -137.37,
+         "above": 3.29
+        },
+        {
+         "hz": 120.0,
+         "dbv": -142.61,
+         "above": -1.4
+        },
+        {
+         "hz": 180.0,
+         "dbv": -136.44,
+         "above": 4.24
+        }
+       ],
+       "biggestLine": {
+        "hz": 180.0,
+        "dbv": -136.44,
+        "above": 4.24
+       },
+       "snr": 102.277,
+       "spurs": [],
+       "density": {
+        "at": {
+         "100": 51.427,
+         "1000": 52.164,
+         "10000": 53.002
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       }
+      }
+     },
+     "floors": null,
+     "floorsOwn": null,
+     "mains": 60,
+     "densityOffsetDb": -3.419,
+     "summary": "Noise -101.9 / -102.3 dBV",
+     "checks": []
+    }
+   }
+  ],
+  "thd": [
+   {
+    "label": "THD+N at -20 dBV, against the baseline",
+    "runId": "r0006",
+    "seconds": 3.61,
+    "results": {
+     "meas": "thd",
+     "fs": 48000,
+     "tone": {
+      "hz": 1000.4883,
+      "dbv": -20.0,
+      "channels": "LR"
+     },
+     "fundamentalHz": 1000.4883,
+     "band": [
+      20.0,
+      20000.0
+     ],
+     "weighting": "None",
+     "window": "Hann",
+     "harmonicGroup": [
+      2,
+      5
+     ],
+     "averages": 1,
+     "averaging": "Power",
+     "inputRange": 0,
+     "outputRange": -12,
+     "overloaded": false,
+     "drive": null,
+     "loadOhms": null,
+     "channels": {
+      "L": {
+       "spurs": [
+        {
+         "hz": 18382.401,
+         "dbv": -131.21,
+         "dbc": -111.21,
+         "above": 18.8,
+         "what": "spur"
+        },
+        {
+         "hz": 12254.872,
+         "dbv": -131.22,
+         "dbc": -111.22,
+         "above": 19.9,
+         "what": "spur"
+        },
+        {
+         "hz": 16339.879,
+         "dbv": -131.46,
+         "dbc": -111.46,
+         "above": 18.5,
+         "what": "spur"
+        },
+        {
+         "hz": 14297.465,
+         "dbv": -131.55,
+         "dbc": -111.55,
+         "above": 19.4,
+         "what": "spur"
+        },
+        {
+         "hz": 20424.944,
+         "dbv": -132.28,
+         "dbc": -112.28,
+         "above": 15.9,
+         "what": "spur"
+        },
+        {
+         "hz": 10212.413,
+         "dbv": -134.88,
+         "dbc": -114.88,
+         "above": 15.4,
+         "what": "spur"
+        },
+        {
+         "hz": 119.975,
+         "dbv": -137.28,
+         "dbc": -117.28,
+         "above": 13.7,
+         "what": "mains \u00d7 2"
+        }
+       ],
+       "level": -20.0004,
+       "fundamental": -20.0004,
+       "thd": -119.862,
+       "thdn": -91.555,
+       "snr": 91.562,
+       "peakHz": 1000.488,
+       "harmonics": [
+        {
+         "n": 2,
+         "hz": 2000.977,
+         "dbc": -123.38,
+         "dbv": -143.38,
+         "floorDbc": -125.9,
+         "phase": 119.77
+        },
+        {
+         "n": 3,
+         "hz": 3001.465,
+         "dbc": -122.42,
+         "dbv": -142.42,
+         "floorDbc": -125.9,
+         "phase": -157.76
+        },
+        {
+         "n": 4,
+         "hz": 4001.953,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -125.7,
+         "phase": null
+        },
+        {
+         "n": 5,
+         "hz": 5002.441,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -126.6,
+         "phase": null
+        },
+        {
+         "n": 6,
+         "hz": 6002.93,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -125.0,
+         "phase": null
+        },
+        {
+         "n": 7,
+         "hz": 7003.418,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -125.3,
+         "phase": null
+        },
+        {
+         "n": 8,
+         "hz": 8003.906,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -127.3,
+         "phase": null
+        },
+        {
+         "n": 9,
+         "hz": 9004.395,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -125.4,
+         "phase": null
+        },
+        {
+         "n": 10,
+         "hz": 10004.883,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -126.6,
+         "phase": null
+        },
+        {
+         "n": 11,
+         "hz": 11005.371,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -127.1,
+         "phase": null
+        },
+        {
+         "n": 12,
+         "hz": 12005.859,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -127.3,
+         "phase": null
+        },
+        {
+         "n": 13,
+         "hz": 13006.348,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -125.7,
+         "phase": null
+        },
+        {
+         "n": 14,
+         "hz": 14006.836,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -126.2,
+         "phase": null
+        },
+        {
+         "n": 15,
+         "hz": 15007.324,
+         "dbc": -119.17,
+         "dbv": -139.17,
+         "floorDbc": -126.5,
+         "phase": -77.26
+        },
+        {
+         "n": 16,
+         "hz": 16007.812,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -127.1,
+         "phase": null
+        },
+        {
+         "n": 17,
+         "hz": 17008.301,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -124.8,
+         "phase": null
+        },
+        {
+         "n": 18,
+         "hz": 18008.789,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -124.4,
+         "phase": null
+        },
+        {
+         "n": 19,
+         "hz": 19009.277,
+         "dbc": -126.18,
+         "dbv": -146.18,
+         "floorDbc": -128.8,
+         "phase": -21.6
+        },
+        {
+         "n": 20,
+         "hz": 20009.766,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -125.8,
+         "phase": null
+        }
+       ],
+       "phase": 0.0229,
+       "sinad": 91.555,
+       "enob": 14.916,
+       "thdnLevel": -111.556,
+       "thdLevel": -139.863,
+       "noiseLevel": -111.562,
+       "density": {
+        "at": {
+         "100": 22.602,
+         "1000": 24.572,
+         "10000": 17.455
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       },
+       "thdEven": -123.381,
+       "thdOdd": -116.935,
+       "thdGroup": -119.862,
+       "rmsWide": -20.009,
+       "peakV": 0.142278,
+       "crest": 3.072,
+       "gain": -0.0004,
+       "volts": 0.099995,
+       "watts": null
+      },
+      "R": {
+       "spurs": [
+        {
+         "hz": 16339.892,
+         "dbv": -121.17,
+         "dbc": -101.16,
+         "above": 24.9,
+         "what": "spur"
+        },
+        {
+         "hz": 18382.418,
+         "dbv": -121.76,
+         "dbc": -101.75,
+         "above": 25.3,
+         "what": "spur"
+        },
+        {
+         "hz": 14297.461,
+         "dbv": -121.16,
+         "dbc": -101.15,
+         "above": 27.2,
+         "what": "spur"
+        },
+        {
+         "hz": 20424.939,
+         "dbv": -121.4,
+         "dbc": -101.39,
+         "above": 24.0,
+         "what": "spur"
+        },
+        {
+         "hz": 12255.014,
+         "dbv": -123.0,
+         "dbc": -102.99,
+         "above": 25.5,
+         "what": "spur"
+        },
+        {
+         "hz": 10212.489,
+         "dbv": -125.78,
+         "dbc": -105.77,
+         "above": 23.2,
+         "what": "spur"
+        },
+        {
+         "hz": 8169.93,
+         "dbv": -129.41,
+         "dbc": -109.4,
+         "above": 22.1,
+         "what": "spur"
+        },
+        {
+         "hz": 60.051,
+         "dbv": -132.14,
+         "dbc": -112.13,
+         "above": 13.8,
+         "what": "mains \u00d7 1"
+        },
+        {
+         "hz": 6127.387,
+         "dbv": -133.47,
+         "dbc": -113.46,
+         "above": 16.7,
+         "what": "spur"
+        },
+        {
+         "hz": 120.225,
+         "dbv": -137.5,
+         "dbc": -117.49,
+         "above": 13.9,
+         "what": "mains \u00d7 2"
+        }
+       ],
+       "level": -20.0092,
+       "fundamental": -20.0092,
+       "thd": -114.975,
+       "thdn": -89.403,
+       "snr": 89.415,
+       "peakHz": 1000.488,
+       "harmonics": [
+        {
+         "n": 2,
+         "hz": 2000.977,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -126.5,
+         "phase": null
+        },
+        {
+         "n": 3,
+         "hz": 3001.465,
+         "dbc": -123.31,
+         "dbv": -143.32,
+         "floorDbc": -127.0,
+         "phase": -157.76
+        },
+        {
+         "n": 4,
+         "hz": 4001.953,
+         "dbc": -127.86,
+         "dbv": -147.87,
+         "floorDbc": -129.8,
+         "phase": -87.97
+        },
+        {
+         "n": 5,
+         "hz": 5002.441,
+         "dbc": -117.31,
+         "dbv": -137.32,
+         "floorDbc": -125.1,
+         "phase": -6.3
+        },
+        {
+         "n": 6,
+         "hz": 6002.93,
+         "dbc": -125.4,
+         "dbv": -145.41,
+         "floorDbc": -126.8,
+         "phase": 68.0
+        },
+        {
+         "n": 7,
+         "hz": 7003.418,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -127.7,
+         "phase": null
+        },
+        {
+         "n": 8,
+         "hz": 8003.906,
+         "dbc": -123.94,
+         "dbv": -143.95,
+         "floorDbc": -127.2,
+         "phase": -88.07
+        },
+        {
+         "n": 9,
+         "hz": 9004.395,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -127.0,
+         "phase": null
+        },
+        {
+         "n": 10,
+         "hz": 10004.883,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -126.9,
+         "phase": null
+        },
+        {
+         "n": 11,
+         "hz": 11005.371,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -124.3,
+         "phase": null
+        },
+        {
+         "n": 12,
+         "hz": 12005.859,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -125.1,
+         "phase": null
+        },
+        {
+         "n": 13,
+         "hz": 13006.348,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -125.2,
+         "phase": null
+        },
+        {
+         "n": 14,
+         "hz": 14006.836,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -124.5,
+         "phase": null
+        },
+        {
+         "n": 15,
+         "hz": 15007.324,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -124.3,
+         "phase": null
+        },
+        {
+         "n": 16,
+         "hz": 16007.812,
+         "dbc": -125.49,
+         "dbv": -145.49,
+         "floorDbc": -125.6,
+         "phase": 118.72
+        },
+        {
+         "n": 17,
+         "hz": 17008.301,
+         "dbc": -121.0,
+         "dbv": -141.0,
+         "floorDbc": -124.5,
+         "phase": 7.09
+        },
+        {
+         "n": 18,
+         "hz": 18008.789,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -123.0,
+         "phase": null
+        },
+        {
+         "n": 19,
+         "hz": 19009.277,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -123.4,
+         "phase": null
+        },
+        {
+         "n": 20,
+         "hz": 20009.766,
+         "dbc": null,
+         "dbv": null,
+         "floorDbc": -123.1,
+         "phase": null
+        }
+       ],
+       "phase": 0.0229,
+       "sinad": 89.403,
+       "enob": 14.559,
+       "thdnLevel": -109.413,
+       "thdLevel": -134.984,
+       "noiseLevel": -109.425,
+       "density": {
+        "at": {
+         "100": 21.937,
+         "1000": 21.631,
+         "10000": 18.884
+        },
+        "input": {
+         "100": null,
+         "1000": null,
+         "10000": null
+        }
+       },
+       "thdEven": -119.436,
+       "thdOdd": -115.059,
+       "thdGroup": -116.041,
+       "rmsWide": -20.009,
+       "peakV": 0.142278,
+       "crest": 3.072,
+       "gain": -0.0092,
+       "volts": 0.099894,
+       "watts": null
+      }
+     },
+     "match": {
+      "db": -0.0088,
+      "deg": -0.0017
+     },
+     "crosstalk": {
+      "LR": -132.56,
+      "RL": -115.82
+     },
+     "summary": "THD+N -91.6 / -89.4 dB",
+     "checks": [
+      {
+       "level": "ok",
+       "text": "Reads like a straight loopback: gain -0.005 dB."
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

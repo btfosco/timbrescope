@@ -325,6 +325,31 @@ def main() -> int:
             expect(len(j["results"]) == 4 and all(r.get("verdict") and r["verdict"]["pass"] for r in j["results"]), "this QA403 passes its own recipe, 4 steps of 4")
             kept = c.recipe_runs()[-1]
             expect(kept["passed"] == 4 and kept["failed"] == 0 and kept["state"] == "done", f"the run is kept in the project: {kept['id']}, {kept['passed']} passed")
+            # it passed: its readings are this analyzer's baseline, and later readings are set against them
+            bl = c.baseline()
+            base = bl["baseline"]
+            expect(base is not None and base["recipeRun"] == j["recipe"]["run"] and len(base["floors"]) == 8, f"the baseline is kept ({bl['serial']}, {bl['rate']} Hz, {bl['wiring']})")
+            if base:
+                say("    baseline, noise 20 Hz to 20 kHz on each input range (dBV, left / right, unweighted · A-weighted):")
+                for r in sorted(base["floors"], key=int):
+                    f = base["floors"][r]
+                    say(f"        {int(r):+3d} dBV   {f['L']['flat']:8.2f} / {f['R']['flat']:8.2f}   ·   {f['L']['a']:8.2f} / {f['R']['a']:8.2f}")
+                say(f"    baseline, at 0 dBV: THD {base['thd']['L']['thd']:.1f} / {base['thd']['R']['thd']:.1f} dB, THD+N {base['thd']['L']['thdn']:.1f} / {base['thd']['R']['thdn']:.1f} dB")
+                fl = [base["floors"][str(r)]["L"]["flat"] for r in (0, 6, 12, 18, 24, 30, 36, 42)]
+                expect(fl[-1] > fl[0] + 20, f"the +42 dBV range is the noisiest by far: {fl[-1]:.1f} against {fl[0]:.1f} dBV")
+                c.set(noise={"floors": "Off", "range": 18, "avg": 4, "fft": 32768})
+                if run("noise", "Noise on the +18 dBV range, against the baseline", quiet=True):
+                    own = c.results("noise", graph=False)["own"]
+                    say(f"    {own['text'] if own else 'nothing said'}")
+                    expect(own is not None and own["same"] and abs(own["channels"]["L"]["above"]) < 1.0 and abs(own["channels"]["R"]["above"]) < 1.0,
+                           f"the loopback's noise on +18 dBV can't be told from the baseline's: {own and [own['channels'][k]['above'] for k in 'LR']} dB above")
+                c.set(thd={"drive": "Generator", "level": -20.0, "range": "Auto", "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None"})
+                if run("thd", "THD+N at -20 dBV, against the baseline", quiet=True):
+                    own = c.results("thd", graph=False)["own"]
+                    say(f"    {own['text'] if own else 'nothing said'}")
+                    expect(own is not None and abs(own["channels"]["L"]["above"]) < 3.0 and abs(own["channels"]["R"]["above"]) < 3.0,
+                           f"THD+N at -20 dBV is within 3 dB of what the baseline says the analyzer reads there: {own and [(own['channels'][k]['own'], own['channels'][k]['above']) for k in 'LR']}")
+                c.set(noise={"range": 0})
         mine = c.save_recipe({"name": "Bench pass, asking", "steps": [
             {"meas": "thd", "name": "At -10 dBV", "settings": {"thd": {"drive": "Generator", "level": -10.0, "fft": 32768, "range": "Auto", "xtalk": "Off"}},
              "limit": -95, "ask": "Nothing to change on a loopback.", "note": "Room temperature"},
