@@ -534,6 +534,10 @@ class Client:
             body["location"] = location
         return self.request("POST", "/api/v1/project/save-as", body)["project"]
 
+    def delete_project(self, confirm: str):
+        """Delete the open project's folder and everything in it. confirm: the project's name, as a guard."""
+        return self.request("DELETE", "/api/v1/project", {"confirm": confirm})
+
     def close_project(self):
         return self.request("POST", "/api/v1/project/close", {})
 

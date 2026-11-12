@@ -1,0 +1,224 @@
+"""Every route of the API, called over HTTP at least once, with what it answers looked at: one long session on the
+simulated analyzer that does through the Python client everything the window can do, start to finish. At the end the
+routes it called are set against the server's own list: a route nobody called fails the test, so a new route comes
+with a call here. (tests/test_api_audit.py runs every measurement and fetches all its data; this is every other
+thing: the project, the runs on file, the curves, the recipes, the window's own asks.)"""
+import re
+import threading
+import time
+import types
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("matplotlib")                    # the plots and reports need the app extras (pip install -e '.[app]')
+
+from app import server as SV  # noqa: E402
+from app.client import Client, ClientError  # noqa: E402
+from app.controller import Controller  # noqa: E402
+from app.server import ROUTES, AppServer  # noqa: E402
+from app.store import Store  # noqa: E402
+
+BY = "the route walk, on the simulated analyzer"
+
+
+def test_every_route_answers_over_http(tmp_path, monkeypatch):
+    ctl = Controller(Store(tmp_path / "data"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    called = []
+    plain = c.request
+
+    def request(method, path, *a, **k):
+        called.append((method, path))
+        return plain(method, path, *a, **k)
+    c.request = request
+    revealed = []
+    monkeypatch.setattr(SV, "subprocess", types.SimpleNamespace(Popen=lambda argv, *a, **k: revealed.append(argv)))    # no Finder window from a test
+    srv.dialog = lambda start, kind="folder", types=None, name=None: str(tmp_path / "chosen")     # the person's answer to a dialog
+    try:
+        # -- the app, the analyzer, a project --------------------------------------------------------------------------------
+        assert c.index()["api"] == "v1" and c.status()["connected"] is False and c.help()["topics"]["thdn"]["title"]
+        assert c.project() is None and c.state()["project"] is None
+        assert c.set_prefs(openLastAtStart=True)["openLastAtStart"] is True and c.projects()["prefs"]["openLastAtStart"] is True
+        c.set_prefs(openLastAtStart=False)
+        proj = c.new_project("Route walk", dut="none")
+        assert c.project()["name"] == "Route walk" and c.edit_project(operator="A script")["fields"]["operator"] == "A script"
+        assert c.connect(demo=True)["connected"] and c.calibration() and "thd" in c.schema()["groups"]
+        c.set(analyzer={"settle": 0.1}, thd={"fft": 8192, "level": -6.0, "range": 6}, fr={"len": 65536, "level": -6.0, "range": 6},
+              noise={"fft": 8192, "range": 0}, tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None}, zout={"pts": "1", "fft": 8192, "load2": 4})
+        assert c.settings()["thd"]["fft"] == 8192
+        c.set(thd={"fft": 16384})
+        assert c.undo()["settings"]["thd"]["fft"] == 8192 and c.redo()["settings"]["thd"]["fft"] == 16384
+        assert c.set_defaults(["thd.fft"])["settings"]["thd"]["fft"] != 16384
+        c.set(thd={"fft": 8192})
+        assert c.dialog(kind="save", name="x.json")["path"].endswith("chosen")
+        # -- the hookup, runs and jobs -----------------------------------------------------------------------------------------
+        assert c.hookup()["confirmed"] is False
+        with pytest.raises(ClientError) as e:
+            c.run("thd")
+        assert e.value.code == "hookup_not_confirmed"
+        assert c.confirm_hookup(by=BY)["confirmed"] and c.revoke_hookup()["confirmed"] is False
+        c.confirm_hookup(by=BY)
+        job = c.run("thd")
+        assert c.job(job["id"])["kind"] == "run" and c.wait(job["id"], 60)["state"] == "done"
+        r1 = c.job(job["id"])["runIds"][0]
+        c.set(thd={"win": "Flat top"})
+        assert c.revert("thd", "applied")["settings"]["thd"]["win"] != "Flat top"
+        rep = c.repeat("fr")
+        time.sleep(0.3)
+        c.cancel(rep["id"])
+        assert c.wait(rep["id"], 60)["state"] in ("done", "cancelled")
+        seq = c.sequence(["thd", "noise", "tvf"], wait=True)
+        assert seq["state"] == "done" and len(seq["runIds"]) == 3
+        r2, rn, rt = seq["runIds"]
+        c.run("fr", wait=True)
+        rf = c.state()["current"]["fr"]
+        # -- what a page shows of the run on show ---------------------------------------------------------------------------------
+        assert c.results("thd")["runId"] == r2 and c.readings("thd")["rows"] and c.spectrum("thd", 900.0, 1100.0)["spectrum"]["cols"]
+        assert c.plot("thd", width=500, height=300)[:4] == b"\x89PNG" and c.plot(run=r1, width=500, height=300)[:4] == b"\x89PNG"
+        assert c.view(page="analyzer")["page"] == "analyzer" and c.view()["page"] == "analyzer"
+        assert c.open_run(r1)["runId"] == r1 and c.view()["page"] == "thd"
+        assert c.overlays("thd", [r2])["overlays"] == [r2]
+        table = c.compare("thd")
+        assert table["runs"] and table["rows"] and Path(c.save_compare("thd")["path"]).exists()
+        c.overlays("thd", [])
+        assert c.window("theme-dark", timeout=0.2)["done"] is False                 # no window here to answer
+        # -- runs on file --------------------------------------------------------------------------------------------------------
+        assert [r["id"] for r in c.runs()][:2] == [r1] + [x["id"] for x in c.runs()][1:2] and c.run_record(r1)["meas"] == "thd"
+        assert c.run_results(r1)["results"]["summary"] and c.run_csv(r1).startswith("run," + r1) and c.run_audio(r1)[:4] == b"RIFF"
+        assert Path(c.export_run_audio(r1)["path"]).exists() and c.step_preview(rt, 0)["i"] == 0
+        c.set_note(r1, "a note")
+        c.set_run_name(r1, "the first")
+        mine = [r for r in c.runs() if r["id"] == r1][0]
+        assert mine["note"] == "a note" and mine["name"] == "the first"
+        assert c.set_annotations(r1, [{"view": "Spectrum", "x": 1000.0, "y": -40.0, "text": "here"}])["annotations"][0]["text"] == "here"
+        png = c.export_png(run_id=r1, theme="light", stamp=True)
+        assert Path(png["path"]).exists() and c.reveal(png["path"])["revealed"] and revealed
+        assert c.download(png["path"])[:4] == b"\x89PNG"
+        c.delete_run(rn)
+        assert [r["id"] for r in c.trash()["runs"]] == [rn]
+        c.restore_run(rn)
+        c.delete_run(rn)
+        c.empty_trash()
+        assert rn not in [r["id"] for r in c.runs()]
+        arch = str(tmp_path / "some.qa403runs.zip")
+        c.export_runs([r1, r2], arch)
+        assert len(c.runs_in(arch)["runs"]) == 2
+        n0 = len(c.runs())
+        c.import_runs(arch, [r1])
+        assert len(c.runs()) == n0 + 1
+        rep = c.report("both", run_ids=[r1, r2], sections={"combined": True})
+        assert any(f.endswith(".pdf") for f in rep["files"]) and c.download(rep["files"][-1])
+        assert c.log() and c.log(everything=True) and Path(c.diagnostics_bundle()["path"]).exists()
+        # -- saved setups, templates, the setup as a file, limits -----------------------------------------------------------------
+        c.save_preset("thd", "kept")
+        assert c.presets()["thd"][0]["name"] == "kept" and c.presets("thd")[0]["name"] == "kept"
+        c.apply_preset("thd", "kept")
+        c.delete_preset("thd", "kept")
+        assert c.presets("thd") == []
+        setup = c.setup()
+        assert setup["format"] == "qa403-setup" and "applied" in c.apply_setup(setup=setup)
+        c.export_setup(str(tmp_path / "walk.qa403setup.json"))
+        assert "applied" in c.apply_setup(path=str(tmp_path / "walk.qa403setup.json"))
+        c.save_template("walked")
+        assert [t["name"] for t in c.templates()["templates"]] == ["walked"]
+        c.delete_template("walked")
+        c.set(limits={"thd": -60.0})
+        assert c.results("thd")["verdict"]["pass"] is True
+        c.set_limit_rules([{"meas": "thd", "reading": "Level", "max": -20.0}])
+        c.set_limit_curve("fr", points=[[20, -3, 3], [20000, -3, 3]], name="three dB")
+        lim = c.limits()
+        assert lim["rules"] and lim["curves"]["fr"]["name"] == "three dB"
+        c.delete_limit_curve("fr")
+        c.set_limit_rules([])
+        c.clear_alerts()
+        # -- curves and references ------------------------------------------------------------------------------------------------
+        c.set_weighting(points=[[20, -3.0], [20000, -3.0]], name="three down")
+        c.set_weighting(points=None)
+        c.store_fr_calibration(rf)
+        assert c.fr_correction()["cal"]
+        c.clear_fr_calibration()
+        c.set_fr_curve(points=[[20, 1.0], [20000, 1.0]], name="one up")
+        assert c.fr_correction()["curve"]["name"] == "one up"
+        c.set_fr_curve(points=None)
+        assert c.set_generator_reference(dbv=-6.0) is not None and c.set_generator_reference(run_id=r1) is not None
+        ref = c.import_ltspice(text="Freq.\tV(out)\n1.0e+002\t(0.0e+000dB,0.0e+000°)\n1.0e+003\t(-1.0e+000dB,-1.0e+001°)\n1.0e+004\t(-3.0e+000dB,-4.5e+001°)\n", name="a filter")
+        assert c.reference(ref["id"])["traces"] and c.show_reference(ref["id"], False) is not None
+        c.delete_reference(ref["id"])
+        c.set_speaker(points=[[20, 8.0, 0.0], [1000, 9.0, 10.0], [20000, 16.0, 40.0]], name="a box")
+        assert c.speaker()["speaker"]["name"] == "a box"
+        c.delete_speaker()
+        c.set_parts(loads=[{"name": "big", "ohms": 8, "watts": 100}], dividers=[])
+        assert c.parts()["loads"][0]["ohms"] == 8
+        c.set_parts(loads=[], dividers=[])
+        # -- recipes and the analyzer's baseline ----------------------------------------------------------------------------------
+        assert any(r["id"] == "quick" for r in c.recipes())
+        assert c.recipe("quick")["steps"]
+        own = c.save_recipe({"name": "Mine", "steps": [{"meas": "noise"}]})
+        own = c.save_recipe({"name": "Mine too", "steps": [{"meas": "noise"}, {"meas": "thd"}]}, own["id"])
+        copy = c.copy_recipe("quick", name="Quick, mine")
+        c.delete_recipe(copy["id"])
+        c.confirm_hookup(by=BY)
+        done = c.run_recipe(own["id"], wait=True)
+        assert done["state"] == "done" and c.recipe_runs()
+        c.delete_recipe(own["id"])
+        c.confirm_hookup(by=BY)
+        check = c.run_recipe("analyzer", wait=True, timeout=300)                    # Check the analyzer: passing it keeps the baseline
+        assert check["state"] == "done", check.get("error")
+        assert c.baseline()["baseline"] and c.state()["baseline"]
+        c.forget_baseline()
+        assert c.baseline()["baseline"] is None
+        # -- live mode ------------------------------------------------------------------------------------------------------------
+        c.confirm_hookup(by=BY)
+        c.live_start("thd")
+        seen = None
+        for _ in range(200):
+            seen = c.live_latest()
+            if seen:
+                break
+            time.sleep(0.02)
+        assert seen and c.live_peak_reset() is not None
+        assert c.live_record(seconds=0.5) is not None
+        c.live_record_stop()
+        kept = c.live_keep()
+        c.live_stop()
+        assert kept["id"] in [r["id"] for r in c.runs()]
+        c.live_start("thd")
+        assert c.outputs_off() is not None and c.state()["live"] is None            # the one stop for everything
+        # -- a job that waits for the bench (the load swap of an output impedance) ------------------------------------------------
+        c.edit_project(dut="device", device="an amplifier", load=8)
+        c.confirm_hookup(by=BY)
+        job = c.run("zout")
+        waiting = c.wait(job["id"], 60)
+        assert waiting["state"] == "waiting" and waiting["prompt"]["text"]
+        c.continue_job(job["id"], by=BY)
+        assert c.wait(job["id"], 60)["state"] == "done"
+        # -- the project as a whole -----------------------------------------------------------------------------------------------
+        zipped = str(tmp_path / "walk.zip")
+        c.export_project(zipped)
+        copy = c.save_project_as("Route walk, a copy", include_runs=False)
+        assert c.project()["name"] == "Route walk, a copy" and c.runs() == []
+        assert c.delete_project("Route walk, a copy") is not None and c.project() is None
+        back = c.import_project(zipped, folder=str(tmp_path / "brought in"))
+        assert c.project()["name"] == "Route walk" and len(c.runs()) > 5 and back is not None
+        c.close_project()
+        c.open_project(proj["path"])
+        assert c.project()["path"] == proj["path"]
+        c.forget_recent(proj["path"])
+        assert proj["path"] not in [r["path"] for r in c.projects()["recent"]]
+        # -- the window's own corner, and the end ---------------------------------------------------------------------------------
+        assert c.selftest()["selftest"] is None
+        c.request("POST", "/api/v1/selftest", {"passed": True, "steps": [], "done": True})
+        assert c.selftest()["selftest"]["passed"] is True
+        answered = threading.Event()
+        threading.Thread(target=lambda: (time.sleep(0.2), c.request("POST", "/api/v1/window", {"done": c.state()["windowAsk"]["n"], "ok": True}), answered.set()), daemon=True).start()
+        assert c.window("guide", timeout=5)["done"] is True and answered.wait(5)
+        assert c.disconnect()["connected"] is False
+        assert c.quit()["quitting"] is True
+        # -- every route was called ---------------------------------------------------------------------------------------------------
+        missed = [(m, pat) for m, pat, _, _ in ROUTES if not any(mm == m and re.fullmatch(pat, p.split("?")[0]) for mm, p in called)]
+        assert missed == []
+    finally:
+        ctl.shutdown()
+        srv.stop()
