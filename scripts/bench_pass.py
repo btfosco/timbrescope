@@ -38,7 +38,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "found"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -340,6 +340,34 @@ def main() -> int:
                         f"({100 * md['share']['hum']:.1f} %) + noise {md['noise']} dB ({100 * md['share']['noise']:.1f} %) · mostly {md['most']}")
                     expect(abs(sum(md["share"].values()) - 1) < 0.01, f"{k}: the three shares add up")
                     expect(md["most"] == "noise", f"{k}: a loopback's THD+N at {lvl:+g} dBV is mostly noise")
+
+    if "compare" in want:
+        say("\n== Runs side by side; noise in three bands ==")
+        c.set(analyzer={"rate": 48000})
+        ids = []
+        for lvl in (-20.0, -10.0):
+            c.set(thd={"drive": "Generator", "level": lvl, "freq": 1000.0, "range": "Auto", "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"})
+            r = run("thd", f"Level & distortion at {lvl:+g} dBV", quiet=True)
+            if r:
+                ids.append(r["_run"])
+        if len(ids) == 2:
+            t = c.compare("thd", runs=ids)
+            for row in t["rows"]:
+                if row["deltaL"] or row["deltaR"]:
+                    say(f"    {row['reading']:<34} L {row['L'][0]:>14} {row['L'][1]:>14} {row['deltaL'] or '':>22}   R {row['R'][0]:>14} {row['R'][1]:>14} {row['deltaR'] or '':>22}")
+            rows = {row["reading"]: row for row in t["rows"]}
+            expect(t["delta"] == "difference" and abs(float(rows["Level"]["deltaL"].split()[0]) - 10.0) < 0.02, f"the level's change reads +10 dB: {rows['Level']['deltaL']}")
+            expect(abs(float(rows["THD+N"]["deltaL"].split()[0]) + 10.0) < 1.5, f"THD+N falls about 10 dB with 10 dB more signal over the same noise: {rows['THD+N']['deltaL']}")
+            saved = c.save_compare("thd", runs=ids)
+            expect(saved["rows"] == len(t["rows"]) and saved["name"].startswith("reports/compare_thd_"), f"saved as {saved['name']}")
+            expect(c.compare("thd", runs=ids, csv=True).count("\n") == len(t["rows"]) + 1, "the same table as CSV over HTTP")
+        c.set(noise={"range": 0, "fft": 32768, "avg": 8, "band": "20-20k", "weight": "None", "floors": "Off"})
+        r = run("noise", "Noise in three bands", quiet=True)
+        if r:
+            for k in "LR":
+                b = r["channels"][k]["bands"]
+                say(f"    {k}: 20 Hz – 20 kHz {b['audio']:.2f} · 400 Hz – 20 kHz {b['noHum']:.2f} · 10 Hz – {r['bandsWide'][1] / 1000:g} kHz {b['wide']:.2f} dBV")
+                expect(b["noHum"] <= b["audio"] <= b["wide"] and b["audio"] - b["noHum"] < 1.0, f"{k}: the three bands in order, the hum band worth under 1 dB on a loopback")
 
     if "recipes" in want:
         say("\n== Recipes ==")
