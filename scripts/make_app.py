@@ -7,7 +7,7 @@ virtual environment, so it always runs the latest code and needs no rebuild afte
 What it means: the app runs the code in this folder, so moving or deleting the folder (or its .venv) breaks it until it
 is built again. There is no Terminal: what the app prints goes to ~/.mac-qa403/app.log, and a failed start shows an
 alert. It isn't signed: fine on this Mac, where it was built; another Mac would need it notarized (an Apple developer
-account) or opened with right-click > Open. The icon is drawn here (app/ui/icon.png), and the window uses it too."""
+account) or allowed once under System Settings > Privacy & Security (Open Anyway). The icon is drawn here (app/ui/icon.png), and the window uses it too."""
 from __future__ import annotations
 
 import argparse
