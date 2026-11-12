@@ -272,7 +272,7 @@ window.QA = (() => {
     try {
       const r = await QA.patch('/api/v1/settings', body);
       delete QA.S.ui.fieldErr[group + '.' + key];
-      if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; }
+      if (QA.S.server) { QA.S.server.settings = r.settings; QA.S.server.changes = r.changes; if (r.stamps) QA.S.server.stamps = r.stamps; }
       if (r.liveStopped) QA.toast('Live stopped: ' + r.liveStopped, 7000);
       QA.render();
       return r;

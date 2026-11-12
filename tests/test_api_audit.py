@@ -206,3 +206,38 @@ def test_the_window_goes_to_what_a_script_runs(app):
     with pytest.raises(ClientError) as e:
         c.request("POST", "/api/v1/run", {"measurement": "thd", "show": "yes"})
     assert e.value.status == 400
+
+
+def test_whatever_changes_the_results_on_show_changes_their_stamp(app):
+    """The state's stamps tell whoever shows a measurement's results to fetch them again: after a run, an analysis
+    setting, a correction or weighting curve, a note on the graph, whoever made the change."""
+    c, ctl, tmp = app
+    c.connect()
+    c.set(**{g: QUICK[g] for g in ("analyzer", "thd", "noise", "fr")})
+    c.confirm_hookup(by="the audit")
+    for m in ("fr", "noise", "thd"):
+        c.run(m, wait=True)
+    stamp = lambda m: c.state()["stamps"][m]                  # noqa: E731
+
+    def moved(m, do):
+        before = stamp(m)
+        out = do()
+        assert stamp(m) > before, do
+        return out
+    rid = c.state()["current"]["thd"]
+    moved("thd", lambda: c.run("thd", wait=True))
+    moved("thd", lambda: c.set_annotations(c.state()["current"]["thd"], [{"view": "Spectrum", "x": 1000.0, "y": -50.0, "text": "here"}]))
+    assert c.results("thd")["annotations"][0]["text"] == "here"
+    before = stamp("thd")
+    c.set_annotations(rid, [{"view": "Spectrum", "x": 1000.0, "y": -50.0, "text": "an older run"}])
+    assert stamp("thd") == before                             # a run that isn't on show: nothing shown changed
+    assert moved("thd", lambda: c.set(thd={"win": "Blackman-Harris"}))["stamps"]["thd"] == stamp("thd")     # the reply carries them too
+    c.set(fr={"corr": "On"})
+    moved("fr", lambda: c.set_fr_curve(points=[[20, 5.0], [20000, 5.0]], name="five"))
+    moved("fr", lambda: c.set_fr_curve(points=None))
+    c.set_weighting(points=[[20, -20.0], [20000, -20.0]], name="twenty")
+    c.set(noise={"weight": "User"})
+    moved("noise", lambda: c.set_weighting(points=[[20, -10.0], [20000, -10.0]], name="ten"))
+    before = stamp("noise")
+    c.results("noise")                                        # reading them is not a change
+    assert stamp("noise") == before

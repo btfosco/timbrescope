@@ -62,6 +62,24 @@ def _now() -> str:
     return _dt.datetime.now().isoformat(timespec="seconds")
 
 
+class Shown(dict):
+    """The results on show, by measurement, with a count beside each that goes up whenever they are replaced or set
+    aside to be analysed again (a first analysis, filling an empty place, doesn't count: the run's own id says that).
+    The state carries the counts (stamps), so whoever shows the results knows to fetch them again, whatever the cause:
+    a setting, a curve, a calibration, something a script changed."""
+
+    def __init__(self, stamps: Dict[str, int], keys):
+        super().__init__({k: None for k in keys})
+        self.stamps = stamps
+        for k in keys:
+            stamps[k] = stamps.get(k, 0) + 1
+
+    def __setitem__(self, k, v):
+        if v is None or self.get(k) is not None:
+            self.stamps[k] = self.stamps.get(k, 0) + 1
+        super().__setitem__(k, v)
+
+
 class Job:
     def __init__(self, jid: str, kind: str, measurements: List[str]):
         self.id, self.kind, self.measurements = jid, kind, measurements
@@ -584,7 +602,8 @@ class Controller:
             self.settings["analyzer"]["demo"] = bool(demo)
         self.qa: Optional[QA403] = None
         self.current: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
-        self._results: Dict[str, Optional[dict]] = {m: None for m in ST.MEASUREMENTS}
+        self._stamps: Dict[str, int] = {}
+        self._results: Dict[str, Optional[dict]] = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
         self._undo: List[dict] = []                    # settings changes to step back through, oldest first, and those undone
         self._redo: List[dict] = []
@@ -976,7 +995,7 @@ class Controller:
                     self._reanalyse(m)                 # (the spectrum's columns are made for its frequency axis: log or linear)
             self._save_settings()
             self._bump()
-            return {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason}
+            return {"settings": copy.deepcopy(self.settings), "changes": self.all_changes(), "liveStopped": stop_reason, "stamps": dict(self._stamps)}
 
     def _analysis_changed(self, m: str, old: dict, new: dict) -> bool:
         return any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]
@@ -2123,6 +2142,9 @@ class Controller:
         with self.lock:
             self._need_project("annotate a run")
             try:
+                m = next((r["meas"] for r in self.session.runs if r["id"] == rid), None)
+                if m is not None and self.current.get(m) == rid:
+                    self._stamps[m] = self._stamps.get(m, 0) + 1          # the run on show: its notes are part of what is shown
                 self.session.update_run(rid, annotations=clean)
             except KeyError:
                 raise ApiError(404, "no_run", f"No run {rid} in this project.")
@@ -2968,7 +2990,7 @@ class Controller:
         self.current = {m: None for m in ST.MEASUREMENTS}
         for r in sess.runs if sess else []:
             self.current[r["meas"]] = r["id"]
-        self._results = {m: None for m in ST.MEASUREMENTS}
+        self._results = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays = {m: [] for m in ST.MEASUREMENTS}
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.hookup = None
@@ -3309,7 +3331,7 @@ class Controller:
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": self.recipes(), "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
-                    "prefs": self.store.prefs(),
+                    "prefs": self.store.prefs(), "stamps": dict(self._stamps),
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]
