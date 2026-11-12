@@ -751,7 +751,7 @@
   "dc": {
    "title": "DC offset",
    "paras": [
-    "The average voltage at each input, removed before analysis. This QA403 reads about −1 mV (L) and +9 mV (R) on its own; a device’s output adds its own offset."
+    "The average voltage at each input, removed before analysis. An analyzer reads a few millivolts of its own with nothing connected, not the same on both inputs; a change at a device’s output shows on top of that."
    ]
   },
   "floors": {

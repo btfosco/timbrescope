@@ -1089,8 +1089,8 @@ The app starts with no project open. Open the one the person is working on, or m
 
 ```sh
 .venv/bin/python -m app.client projects                  # the projects folder, the recent list
-.venv/bin/python -m app.client open-project "$HOME/Documents/QA403/PX4 line stage.qa403"
-.venv/bin/python -m app.client new-project "PX4 line stage, unit 2"    # or a fresh one, in the projects folder
+.venv/bin/python -m app.client open-project "$HOME/Documents/QA403/Line stage.qa403"
+.venv/bin/python -m app.client new-project "Line stage, unit 2"    # or a fresh one, in the projects folder
 ```
 
 ### A measurement, from settings to readings

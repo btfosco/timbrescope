@@ -84,7 +84,7 @@ def main() -> int:
     srv = AppServer(ctl, port=0, api_file=None).start()
     ctl.new_project("EL84 amp, rev A", {"dut": "device", "device": "EL84 push-pull amp"})
     ctl.close_project()
-    proj = ctl.new_project("PX4 line stage, unit 1", {"dut": "device", "device": "PX4 line stage", "tubes": "2 x 6SN7"})
+    proj = ctl.new_project("Line stage, unit 1", {"dut": "device", "device": "Line stage", "tubes": "2 x 6SN7"})
     ctl.connect()
     ctl.patch_settings({"thd": {"fft": 32768}, "tvf": {"pts": "ISO3", "fft": 8192, "settle": None}, "tvl": {"fft": 8192}})
     if a.loop:
