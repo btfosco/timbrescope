@@ -30,7 +30,7 @@ HELP: List[Item] = [("Guide", "guide", "/", False), None, ("A First Measurement"
                     ("Words Used Here", "topic-glossary", "", False), ("Keys", "topic-keys", "", False),
                     ("Typing Values", "topic-typing", "", False), ("Arranging the Window", "topic-arrange", "", False),
                     ("Safety with Valve Gear", "topic-hb_safety", "", False)]
-MENUS = [("Measure", MEASURE), ("Go", GO), ("Arrange", VIEW), ("Guide", HELP)]
+MENUS = [("Measure", MEASURE), ("Go", GO), ("Arrange", VIEW), ("Help", HELP)]
 MERGE_INTO_VIEW = "Arrange"                          # this menu's items go into the View menu that is already there
 
 
@@ -65,8 +65,10 @@ def polish() -> List[str]:
     if main is None:
         return ["no main menu"]
     want = keys()
-    tops = {str(main.itemAtIndex_(i).title() or (main.itemAtIndex_(i).submenu().title() if main.itemAtIndex_(i).submenu() else "")): main.itemAtIndex_(i)
-            for i in range(main.numberOfItems())}
+    tops = {}
+    for i in range(main.numberOfItems()):               # a top item is known by its menu's title (the item's own may be empty)
+        it = main.itemAtIndex_(i)
+        tops[str(it.submenu().title() if it.submenu() is not None and it.submenu().title() else it.title())] = it
     n = 0
     for title, _ in MENUS:
         top = tops.get(title)
@@ -91,4 +93,27 @@ def polish() -> List[str]:
             vm.addItem_(it)
         main.removeItem_(src)
         done.append("arrangement under View")
+    done.append("menus: " + ", ".join(t for t in tops if t and t != MERGE_INTO_VIEW))
     return done
+
+
+def install(report=print) -> None:
+    """Have the menus polished every time pywebview builds them (it rebuilds them when a window first becomes key)."""
+    from PyObjCTools import AppHelper
+    from webview.platforms.cocoa import BrowserView
+    if getattr(BrowserView, "_qa403_menus", False):
+        return
+    built = BrowserView._recreate_menus
+
+    def polished():
+        try:
+            report("Menu bar: " + ", ".join(polish()))
+        except Exception as e:
+            report(f"Menu bar: left as built: {e}")
+
+    def recreate(self, user_menu):
+        new = built(self, user_menu)
+        AppHelper.callAfter(polished)                  # once the caller has made it the main menu
+        return new
+    BrowserView._recreate_menus = recreate
+    BrowserView._qa403_menus = True

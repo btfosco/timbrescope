@@ -182,14 +182,7 @@ def _window(srv: AppServer, smoke, timeout: float) -> int:
         try:
             from . import menus as MN
             menu = MN.build(window)
-
-            def polish_menus():
-                try:
-                    from PyObjCTools import AppHelper
-                    AppHelper.callAfter(lambda: print("Menu bar:", ", ".join(MN.polish()), flush=True))
-                except Exception as e:
-                    print("Menu bar: left as built:", e, flush=True)
-            window.events.loaded += polish_menus
+            MN.install(lambda text: print(text, flush=True))
         except Exception as e:
             print("Menu bar: not built:", e, flush=True)
             menu = None
