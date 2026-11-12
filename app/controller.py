@@ -603,6 +603,9 @@ class Controller:
         self.qa: Optional[QA403] = None
         self.current: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
         self._stamps: Dict[str, int] = {}
+        self.window_ask: Optional[dict] = None        # the last thing asked of the window itself: {n, command, args}
+        self._ask_n = 0
+        self._asks: Dict[int, list] = {}              # asks waiting for the window's answer: n -> [event, done]
         self._results: Dict[str, Optional[dict]] = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
         self._undo: List[dict] = []                    # settings changes to step back through, oldest first, and those undone
@@ -2957,6 +2960,45 @@ class Controller:
             self._bump()
             return {"measurement": m, "overlays": self.overlays[m]}
 
+    # What a script may ask of the window itself: the commands of its menus (app/ui/js/main.js, QA.command), by name.
+    WINDOW_COMMANDS = ("run", "once", "stop", "check", "guide", "explain", "find", "undo", "redo", "mono-toggle", "layout-next",
+                       "layout-A", "layout-B", "layout-C", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
+                       "zoom", "zoom-back", "zoom-reset", "topic-KEY", "page-PAGE")
+
+    def ask_window(self, command: str, args: Optional[dict] = None, timeout: float = 3.0) -> dict:
+        """Ask the window to do something of its own: a menu command, a Guide topic opened, a graph zoomed. The ask goes
+        out with the state; the window does it and says so (window_done). done false: no window is open, or the command
+        had nothing to do just now (reason says which)."""
+        command = str(command or "")
+        known = command in self.WINDOW_COMMANDS[:-2] or re.fullmatch(r"topic-[A-Za-z0-9_]+|page-[a-z0-9]+", command)
+        if not known:
+            raise ApiError(400, "bad_command", "command is one of: " + ", ".join(self.WINDOW_COMMANDS) + ".")
+        if args is not None and not isinstance(args, dict):
+            raise ApiError(400, "bad_request", "args is an object, for example {x0: 900, x1: 1100} with zoom.")
+        with self.lock:
+            self._ask_n += 1
+            n = self._ask_n
+            ask = [threading.Event(), None]
+            self._asks[n] = ask
+            self.window_ask = {"n": n, "command": command, "args": args or {}}
+            self._bump()
+        ask[0].wait(max(0.0, min(float(timeout), 30.0)))
+        with self.lock:
+            self._asks.pop(n, None)
+        done = ask[1]
+        return {"n": n, "command": command, "done": done is True,
+                "reason": None if done is True else "No window answered: none is open (the app runs headless, or the window is still loading)." if done is None
+                else "The window had nothing to do for it just now: not on this page, or not in this state."}
+
+    def window_done(self, n, ok) -> dict:
+        """The window's answer to an ask."""
+        with self.lock:
+            ask = self._asks.get(int(n)) if isinstance(n, (int, float)) else None
+            if ask is not None:
+                ask[1] = bool(ok)
+                ask[0].set()
+        return {"received": ask is not None}
+
     def set_view(self, view: dict) -> dict:
         with self.lock:
             page = view.get("page", self.view["page"])
@@ -3331,7 +3373,7 @@ class Controller:
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": self.recipes(), "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
-                    "prefs": self.store.prefs(), "stamps": dict(self._stamps),
+                    "prefs": self.store.prefs(), "stamps": dict(self._stamps), "windowAsk": self.window_ask,
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]

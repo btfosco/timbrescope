@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 122 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 123 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -94,6 +94,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
 | GET | `/api/v1/view` | What the window shows: {page, mode} (mode follows the ticks: sequence while any measurement is ticked). |
 | PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/project/analyzer/signal, mode?: bench/sequence}. |
+| POST | `/api/v1/window` | Ask the window to do something of its own: {command, args?, timeout?}. command: a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A/B/C, layout-next, theme-dark/light/auto/toggle, run-older, run-newer), topic-KEY (open a Guide topic), page-PAGE, zoom {x0, x1, y0?, y1?} (the graph on show, in its own units), zoom-back, zoom-reset. Returns {done, reason}: done false when no window is open or the command had nothing to do. (The window answers here too: {done: n, ok}.) |
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
 | GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |

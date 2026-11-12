@@ -30,10 +30,26 @@
     }
   }
 
+  // What a script asks of the window itself (POST /api/v1/window): it comes with the state, numbered; each is done once
+  // and answered. Whatever was asked before this window opened is not for it.
+  let lastAsk = null;
+  function answerAsk(st) {
+    const ask = st.windowAsk;
+    if (lastAsk === null) { lastAsk = ask ? ask.n : 0; return; }
+    if (!ask || ask.n <= lastAsk) return;
+    lastAsk = ask.n;
+    setTimeout(() => {
+      let ok = false;
+      try { ok = !!QA.command(ask.command, ask.args || {}); } catch (e) { QA.report('window command', e); }
+      QA.post('/api/v1/window', { done: ask.n, ok }).catch(() => {});
+    }, 0);
+  }
+
   function onState(st) {
     const prev = QA.S.server;
     QA.S.server = st;
     rev = st.rev;
+    answerAsk(st);
     const page = st.view.page;
     const pid = (x) => (x && x.project ? x.project.path : null);
     const switched = prev && pid(prev) !== pid(st);
@@ -637,7 +653,7 @@
     if (/^[0-9]$/.test(k)) return 'page-' + k;
     return { r: 'run', '.': 'stop', k: 'check', '/': 'guide', f: 'find', '[': 'run-older', ']': 'run-newer' }[k] || null;
   };
-  QA.command = (name) => {
+  QA.command = (name, args) => {
     if (!name || !QA.S.server) return false;
     const st = QA.S.server, press = (sel) => { const b = document.querySelector(sel); if (b && !b.disabled) { b.click(); return true; } return false; };
     if (name === 'run') return press('.bar [data-act="run"]');
@@ -650,10 +666,23 @@
     if (name === 'explain') return press('.bar [data-act="explain"]');
     if (name === 'find') { const f = document.getElementById('navFind'); if (f) { f.focus(); f.select(); return true; } return false; }
     if (/^topic-/.test(name)) { const k = name.slice(6); if (!QA.S.help.topics[k]) return false; QA.S.ui.guide = true; QA.S.ui.topic = k; QA.saveUi(); QA.render(); return true; }
+    if (name === 'zoom' || name === 'zoom-back' || name === 'zoom-reset') {       // the graph on show, in its own units (a script's way to it; the mouse drags a box)
+      const pg = QA.page(), M = QA.isMeas(pg) && !(QA.S.live && QA.S.live.measurement === pg) ? QA.graph.model() : null;
+      if (!M || !M.x) return false;
+      if (name === 'zoom') {
+        const a = args || {}, x0 = +a.x0, x1 = +a.x1, tall = a.y0 !== undefined && a.y0 !== null && a.y1 !== undefined && a.y1 !== null;
+        if (!(isFinite(x0) && isFinite(x1) && x0 < x1) || (M.x.log && x0 <= 0) || (tall && !(+a.y0 < +a.y1))) return false;
+        QA.zoom.push(pg, M, { x0, x1, y0: tall ? +a.y0 : null, y1: tall ? +a.y1 : null });
+      } else if (!QA.zoom.stack(pg, M).length) return false;
+      else if (name === 'zoom-back') QA.zoom.back(pg, M);
+      else QA.zoom.reset(pg, M);
+      QA.graph.invalidate(); QA.render();
+      return true;
+    }
     if (name === 'mono-toggle') { QA.S.ui.mono = !QA.S.ui.mono; QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
     if (name === 'layout-next') { QA.arrange({ A: 'B', B: 'C', C: 'A' }[QA.S.ui.arr] || 'A'); return true; }
     if (/^layout-[ABC]$/.test(name)) { QA.arrange(name.slice(-1)); return true; }
-    if (name === 'theme-toggle' || name === 'theme-dark' || name === 'theme-light') { QA.S.ui.theme = name === 'theme-toggle' ? (QA.theme() === 'dark' ? 'light' : 'dark') : name.slice(6); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
+    if (name === 'theme-toggle' || name === 'theme-dark' || name === 'theme-light' || name === 'theme-auto') { QA.S.ui.theme = name === 'theme-toggle' ? (QA.theme() === 'dark' ? 'light' : 'dark') : name.slice(6); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
     if (/^page-/.test(name) && st.project) {
       const k = name.slice(5), pg = /^[0-9]$/.test(k) ? (k === '0' ? 'session' : QA.MEAS[+k - 1]) : k;
       return pg ? press('[data-act="nav"][data-page="' + pg + '"]') : false;

@@ -241,3 +241,37 @@ def test_whatever_changes_the_results_on_show_changes_their_stamp(app):
     before = stamp("noise")
     c.results("noise")                                        # reading them is not a change
     assert stamp("noise") == before
+
+
+def test_a_script_asks_the_window_and_the_window_answers(app):
+    c, ctl, tmp = app
+    r = c.window("theme-dark", timeout=0.3)                  # nobody there
+    assert r["done"] is False and "No window" in r["reason"] and c.state()["windowAsk"]["command"] == "theme-dark"
+    answers = []
+
+    def a_window():                                          # what the window's code does: sees the ask in the state, does it, says so
+        seen, rev = c.state()["windowAsk"]["n"], -1
+        for _ in range(3):
+            st = c.state(after=rev, timeout=5)
+            rev, ask = st["rev"], st["windowAsk"]
+            if ask["n"] > seen:
+                seen = ask["n"]
+                answers.append(ask)
+                c.request("POST", "/api/v1/window", {"done": ask["n"], "ok": ask["command"] != "zoom-reset"})
+                if len(answers) == 2:
+                    return
+    import threading
+    t = threading.Thread(target=a_window, daemon=True)
+    t.start()
+    time.sleep(0.3)
+    r = c.window("zoom", x0=900, x1=1100)
+    assert r["done"] is True and r["reason"] is None and answers[-1]["args"] == {"x0": 900, "x1": 1100}
+    r = c.window("zoom-reset")
+    assert r["done"] is False and "nothing to do" in r["reason"]
+    t.join(5)
+    for bad in ("nonsense", "", "topic-", "page-"):
+        with pytest.raises(ClientError) as e:
+            c.window(bad, timeout=0.1)
+        assert e.value.status == 400 and e.value.code == "bad_command"
+    assert c.window("topic-thdn", timeout=0.1)["done"] is False and c.window("page-fr", timeout=0.1)["command"] == "page-fr"
+
