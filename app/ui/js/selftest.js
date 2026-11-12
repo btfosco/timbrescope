@@ -1063,6 +1063,20 @@
       await until('by the clock again, the hookup withdrawn', () => QA.settings().trend.by === 'Time' && !QA.S.server.hookup.confirmed);
       return r.results.summary;
     });
+    await step('Check: the hookup drawn and confirmed without running anything', async () => {
+      await nav('thd');
+      if (QA.S.server.hookup.confirmed) await QA.post('/api/v1/hookup/revoke', {});
+      await until('the hookup withdrawn, Check offered', () => !QA.S.server.hookup.confirmed && $('.bar [data-act="check"]') && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
+      const runs0 = QA.S.server.session.runs, job0 = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('.bar [data-act="check"]');
+      await until('the sheet with its drawing', () => $('#sheet:not(.hidden) .hookup-svg') && $$('#sheet .hookup-svg circle').length === 8 && /At most/.test($('#sheet').textContent));
+      const svgText = $('#sheet .hookup-svg').textContent;
+      if (!/QA403 outputs/.test(svgText) || !/QA403 inputs/.test(svgText) || !/OUT L\+/.test(svgText) || !/IN R−/.test(svgText)) throw new Error('the drawing: ' + svgText);
+      await confirmSheet();
+      await until('confirmed, nothing run', () => QA.S.server.hookup.confirmed && /Checked/.test($('.bar [data-act="check"]').textContent) && !$('#sheet:not(.hidden) .dialog'));
+      if (QA.S.server.session.runs !== runs0 || (QA.S.server.job ? QA.S.server.job.id : null) !== job0) throw new Error('Check ran something');
+      return 'drawn with ' + $$('.hookup-svg path').length + ' wires; confirmed without a run';
+    });
     await step('the three arrangements: settings on the right, on the left, above', async () => {
       await nav('thd');
       const box = (id) => document.getElementById(id).getBoundingClientRect();

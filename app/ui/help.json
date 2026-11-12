@@ -2096,6 +2096,24 @@
     "Settings above: a strip of settings across the top, each group scrolling inside its own card, and the graph as wide as the window. Best on a narrow window or for graphs with a great deal in them.",
     "On a window too narrow for a column of settings the page stacks as in Settings above, whichever is chosen."
    ]
+  },
+  "check": {
+   "title": "Check, before Run",
+   "paras": [
+    "Check opens the hookup sheet without running anything: what the page will play and how loud, the drawing of what should be connected to what, and the list to tick. Confirm there and Run, Once and the recipes go straight ahead until something about the bench changes.",
+    "The drawing follows the Signal path and Project pages: which outputs play and whether each uses one conductor or both, what they feed (cables only, the device named, or the impedance jig), the load on the device’s output with its rating, anything between the device and the inputs, and which inputs listen. A terminal drawn faint is not used. If the drawing isn’t your bench, change those pages, not the bench, until it is.",
+    "The app can’t see the bench. The drawing and the ticks are how it asks."
+   ]
+  },
+  "keys": {
+   "title": "Keys",
+   "paras": [
+    "⌘R runs what Run would: the page on show, or what is ticked. ⌘⇧R runs the page once where Run would go live. ⌘. stops whatever is running and silences the outputs; so does Esc when nothing else is open for it to close.",
+    "⌘K opens Check, the hookup drawn and its list. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
+    "⌘1 to ⌘9 open the first nine measurements in the list’s order; ⌘0 the Project page. ⌘[ and ⌘] step through the runs of the page on show, older and newer.",
+    "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the three layouts; ⌘⇧D switches between dark and light.",
+    "Every one of these is also in the menu bar, under Measure, View and Help, where a command that can’t be used just now is greyed out."
+   ]
   }
  },
  "guides": {

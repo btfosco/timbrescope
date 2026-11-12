@@ -114,6 +114,7 @@
       } else if (canLive) extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
       if (QA.REPEAT(page)) extra.push(`<button type="button" class="tool" data-act="repeat" ${dis} title="Run ${esc(QA.titles[page])} again and again until Stop; the last pass is kept">Repeat</button>`);
     }
+    if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed ? ' confirmed' : ''}" data-act="check" title="${st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed ? '✓ Checked' : 'Check'}</button>`);
     const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>QA403</b><small>Audio analyzer</small></div></div>`;
     const projChip = proj ? `<button type="button" class="chip" data-act="nav" data-page="session" title="The open project: ${esc(proj.path)}">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
       : `<span class="chip"><span class="muted">No project open</span></span>`;
@@ -601,6 +602,52 @@
       + `<div style="display: flex; gap: 8px"><button type="button" class="small-btn" data-act="xfer-all" data-v="1">Tick all</button><button type="button" class="small-btn" data-act="xfer-all" data-v="0">Untick all</button></div>`
       + `<div class="dialog-buttons"><span class="muted grow" style="font-size: 12px">${n} of ${list.length} run${list.length === 1 ? '' : 's'}</span><button type="button" class="plain" data-act="xfer-cancel">Cancel</button><button type="button" class="primary" data-act="xfer-go" ${n ? '' : 'disabled'}>${out ? 'Export…' : 'Import ' + n}</button></div></div>`;
   }
+  // The hookup, drawn: the analyzer's outputs, what they feed, and its inputs, as the Signal path and Project pages have it.
+  function hookupSvg() {
+    const s = QA.settings(), p = s.path, ss = s.session;
+    const mixed = p.mode === 'Mixed', outBal = (mixed ? p.out : p.mode) === 'Balanced', inBal = (mixed ? p.in : p.mode) === 'Balanced';
+    const play = { Left: 'L', Right: 'R', Both: 'LR' }[p.chan] || 'LR';
+    const dut = ss.dut, load = dut === 'device' ? +ss.load || 0 : 0, ext = [+p.extL || 0, +p.extR || 0];
+    const W = 620, H = 236, col = { L: 'var(--trace-l)', R: 'var(--trace-r)' };
+    const yOf = { L: [52, 78], R: [150, 176] };
+    let g = '';
+    const box = (x, y, bw, bh, title, sub) => `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8" style="fill: var(--panel-2); stroke: var(--line-strong)"></rect><text x="${x + bw / 2}" y="${y + 16}" text-anchor="middle" style="fill: var(--text); font-size: 11px; font-weight: 600">${esc(title)}</text>${sub ? `<text x="${x + bw / 2}" y="${y + bh - 8}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${esc(sub)}</text>` : ''}`;
+    const term = (x, y, label, on, side, c) => `<circle cx="${x}" cy="${y}" r="4" style="fill: ${on ? c : 'var(--panel)'}; stroke: ${on ? c : 'var(--line-strong)'}"></circle><text x="${side === 'r' ? x - 9 : x + 9}" y="${y + 3.5}" text-anchor="${side === 'r' ? 'end' : 'start'}" style="fill: ${on ? 'var(--text-2)' : 'var(--text-3)'}; font-size: 10px; opacity: ${on ? 1 : 0.55}">${label}</text>`;
+    const wire = (x1, y1, x2, y2, c, dash) => `<path d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}" style="fill: none; stroke: ${c}; stroke-width: 1.6${dash ? '; stroke-dasharray: 4 3' : ''}"></path>`;
+    g += box(8, 22, 112, 190, 'QA403 outputs', outBal ? 'balanced' : 'unbalanced');
+    g += box(W - 120, 22, 112, 190, 'QA403 inputs', inBal ? 'balanced' : 'unbalanced');
+    const midX = 232, midW = 156;
+    const midTitle = dut === 'device' ? (ss.device || 'The device') : dut === 'jig' ? 'Impedance jig' : 'Cables only';
+    g += dut === 'none' ? `<text x="${W / 2}" y="${H / 2 + 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 11px">cables only: each output to its input</text>`
+      : box(midX, 36, midW, 162, midTitle.length > 24 ? midTitle.slice(0, 23) + '…' : midTitle, dut === 'jig' ? 'series resistor ' + ss.rs + ' Ω' : load ? 'load ' + load + ' Ω' + (+ss.loadWatts ? ', ' + ss.loadWatts + ' W' : '') + ' on each output' : 'no load named');
+    ['L', 'R'].forEach((c) => {
+      const on = play.indexOf(c) >= 0, y = yOf[c], cc = col[c];
+      g += term(120, y[0], 'OUT ' + c + '+', on, 'r', cc) + term(120, y[1], 'OUT ' + c + '−', on && outBal, 'r', cc);
+      const listens = dut !== 'jig' || true;
+      g += term(W - 120, y[0], 'IN ' + c + '+', listens, 'l', cc) + term(W - 120, y[1], 'IN ' + c + '−', listens && inBal, 'l', cc);
+      const x0 = 124, x3 = W - 124, a = dut === 'none' ? x3 : midX, b = dut === 'none' ? x0 : midX + midW;
+      if (on) { g += wire(x0, y[0], a, y[0], cc); if (outBal) g += wire(x0, y[1], a, dut === 'none' && !inBal ? y[0] : y[1], cc, !inBal && dut === 'none'); }
+      if (dut !== 'none') {
+        g += wire(b, y[0], x3, y[0], cc, !on); if (inBal) g += wire(b, y[1], x3, y[1], cc, !on);
+        const e = ext[c === 'L' ? 0 : 1];
+        if (e) g += `<rect x="${x3 - 62}" y="${y[0] - 9}" width="46" height="${inBal ? 44 : 18}" rx="4" style="fill: var(--panel); stroke: var(--warn)"></rect><text x="${x3 - 39}" y="${y[0] + (inBal ? 17 : 4)}" text-anchor="middle" style="fill: var(--warn); font-size: 10px">${e > 0 ? '+' : '−'}${Math.abs(e)} dB</text>`;
+      }
+      if (!on) g += `<text x="${midX + midW / 2}" y="${(y[0] + y[1]) / 2 + 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${c === 'L' ? 'left' : 'right'}: not playing, input listens</text>`;
+    });
+    if (!outBal) g += `<text x="64" y="${H - 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 9.5px">shells are ground</text>`;
+    return `<svg class="hookup-svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="The hookup as the Signal path and Project pages have it">${g}</svg>`;
+  }
+  // What the page will play, at its loudest, in words: the level at the device, in volts too, and against the ceiling.
+  function playLine(meas) {
+    const s = QA.settings(), top = QA.ceiling ? QA.ceiling() : 0;
+    const g = s[meas] || {};
+    const by = g.drive && g.drive !== 'Generator' ? g.drive : null;
+    const lv = by ? null : (isFinite(+g.level) ? +g.level : isFinite(+g.to) ? +g.to : isFinite(+g.top) ? +g.top : null);
+    const what = by === 'Output watts' ? (g.outW || g.toW) + ' W at the device’s output' : by === 'Output volts' ? (g.outV || g.toV) + ' V at its output'
+      : lv !== null ? sg(lv, 1) + ' dBV (' + QA.vParts(Math.pow(10, lv / 20)).join(' ') + ' RMS) from the generator' : '';
+    return (what ? 'At most ' + what + '. ' : '') + 'The outputs never play above ' + sg(top, 1) + ' dBV in this project.';
+  }
+
   function sheet() {
     if (QA.S.ui.report && QA.S.ui.report.open) return reportSheet();
     if (QA.S.ui.xfer) return xferSheet();
@@ -612,11 +659,14 @@
     const what = sh.action === 'sequence' ? 'The sequence plays ' + QA.MEAS.filter((x) => QA.settings().sequence[x] && QA.needsTone(x)).map((x) => QA.titles[x].toLowerCase()).join(', ') + '.' : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
     const all = sh.checks.every(Boolean);
     const T = QA.S.help.topics.hookup;
-    return `<div class="dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup</h2><p>${esc(what)} ${esc(hk.lead)}</p>`
+    const tone = sh.action === 'check' ? QA.needsTone(sh.meas) : true;
+    return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(sh.action === 'check' && !tone ? QA.titles[sh.meas] + ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.' : what)} ${esc(hk.lead)}</p>`
+      + (tone && sh.action !== 'sequence' && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
+      + hookupSvg()
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`
       + (sh.why && T ? `<div class="why">${T.paras.map((p) => `<p style="margin: 0 0 6px">${esc(p)}</p>`).join('')}</div>` : '')
-      + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${all ? '' : 'disabled'}>${sh.action === 'sequence' ? 'Confirm and run the sequence' : sh.action === 'live' ? 'Confirm and go live' : 'Confirm and run'}</button></div></div>`;
+      + `<div class="dialog-buttons"><button type="button" class="plain" data-act="hookup-cancel">Cancel</button><button type="button" class="primary" data-act="hookup-confirm" ${all ? '' : 'disabled'}>${sh.action === 'check' ? 'Confirm' : sh.action === 'sequence' ? 'Confirm and run the sequence' : sh.action === 'live' ? 'Confirm and go live' : 'Confirm and run'}</button></div></div>`;
   }
 
   // -- the welcome screen: no project open ------------------------------------------------------------------------------------------

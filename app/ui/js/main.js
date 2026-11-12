@@ -284,6 +284,7 @@
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
   QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
   QA.on('hookup-cancel', () => { QA.S.ui.sheet = null; QA.render(); });
+  QA.on('check', () => { QA.S.ui.sheet = { action: 'check', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => !!QA.S.server.hookup.confirmed), why: false, key: QA.S.server.hookup.key }; QA.render(); });
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
     if (!sh || !sh.checks.every(Boolean)) return;
@@ -292,6 +293,7 @@
     QA.S.server.hookup = r;
     QA.S.ui.sheet = null;
     QA.render();
+    if (sh.action === 'check') { QA.toast('Hookup confirmed. Run and Once go straight ahead until the bench changes.'); return; }
     go(sh.action, sh.meas);
   });
   QA.on('hookup-revoke', () => call(() => QA.post('/api/v1/hookup/revoke', {})));
@@ -570,6 +572,39 @@
   QA.on('toggle-ch', (t) => { const k = t.dataset.ch === 'L' ? 'showL' : 'showR'; QA.S.ui[k] = !QA.S.ui[k]; QA.render(); });
   QA.on('explain', () => { QA.S.ui.explain = !QA.S.ui.explain; QA.render(); });
   QA.on('guide', () => { QA.S.ui.guide = !QA.S.ui.guide; if (!QA.S.ui.guide) { QA.S.ui.topic = null; QA.S.ui.explain = false; } QA.saveUi(); QA.render(); });
+  // Commands: what the keys and the menu bar both call. Each returns true when it did something.
+  QA.keyCommand = (e) => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.shiftKey) return { r: 'once', l: 'layout-next', d: 'theme-toggle' }[k] || null;
+    if (/^[0-9]$/.test(k)) return 'page-' + k;
+    return { r: 'run', '.': 'stop', k: 'check', '/': 'guide', f: 'find', '[': 'run-older', ']': 'run-newer' }[k] || null;
+  };
+  QA.command = (name) => {
+    if (!name || !QA.S.server) return false;
+    const st = QA.S.server, press = (sel) => { const b = document.querySelector(sel); if (b && !b.disabled) { b.click(); return true; } return false; };
+    if (name === 'run') return press('.bar [data-act="run"]');
+    if (name === 'once') return press('.bar [data-act="single"]') || press('.bar [data-act="run"]');
+    if (name === 'stop') return press('.bar [data-act="stop"]') || press('.bar [data-act="outputs-off"]');
+    if (name === 'check') return press('.bar [data-act="check"]');
+    if (name === 'guide') return press('.bar [data-act="guide"]');
+    if (name === 'explain') return press('.bar [data-act="explain"]');
+    if (name === 'find') { const f = document.getElementById('navFind'); if (f) { f.focus(); f.select(); return true; } return false; }
+    if (name === 'layout-next') { QA.arrange({ A: 'B', B: 'C', C: 'A' }[QA.S.ui.arr] || 'A'); return true; }
+    if (/^layout-[ABC]$/.test(name)) { QA.arrange(name.slice(-1)); return true; }
+    if (name === 'theme-toggle' || name === 'theme-dark' || name === 'theme-light') { QA.S.ui.theme = name === 'theme-toggle' ? (QA.theme() === 'dark' ? 'light' : 'dark') : name.slice(6); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
+    if (/^page-/.test(name) && st.project) {
+      const k = name.slice(5), pg = /^[0-9]$/.test(k) ? (k === '0' ? 'session' : QA.MEAS[+k - 1]) : k;
+      return pg ? press('[data-act="nav"][data-page="' + pg + '"]') : false;
+    }
+    if (name === 'run-older' || name === 'run-newer') {
+      const pg = QA.page(), mine = QA.runs().filter((r) => r.meas === pg).map((r) => r.id), i = mine.indexOf(st.current[pg]);
+      const to = mine[i + (name === 'run-older' ? -1 : 1)];
+      if (!QA.isMeas(pg) || i < 0 || !to) return false;
+      call(() => QA.post('/api/v1/runs/' + to + '/open', {}));
+      return true;
+    }
+    return false;
+  };
   QA.arrange = (v) => { if (['A', 'B', 'C'].indexOf(v) < 0 || v === QA.S.ui.arr) return; QA.S.ui.arr = v; QA.saveUi(); QA.graph.invalidate(); QA.render(); };
   QA.on('theme', (t) => { QA.S.ui.theme = t.dataset.v || { dark: 'light', light: 'auto', auto: 'dark' }[QA.S.ui.theme] || 'dark'; QA.saveUi(); QA.graph.invalidate(); QA.render(); });
   QA.on('dates', (t) => { QA.S.ui.dates = t.dataset.v; QA.saveUi(); QA.render(); });
@@ -694,6 +729,11 @@
   document.addEventListener('keydown', (e) => {
     if (QA.notesKey && QA.notesKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.target.blur(); return; }
+    if (e.key === 'Enter' && !e.metaKey && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
+      const main = document.querySelector('#sheet:not(.hidden) .dialog-buttons .primary');           // a sheet: Return is its main button
+      if (main) { e.preventDefault(); if (!main.disabled) main.click(); return; }
+    }
+    if (e.metaKey && !e.altKey && !e.ctrlKey && QA.command && QA.command(QA.keyCommand(e))) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
       else if (QA.S.ui.sheet) QA.S.ui.sheet = null;
