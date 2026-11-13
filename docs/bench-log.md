@@ -1,0 +1,81 @@
+# Bench log
+
+The passes made on a real QA403: what was run, what it showed, what it found. One unit, on loopbacks (cables only,
+each output to its own input), so the figures are that analyzer's own. Each pass's summary is in `captures/`, by
+date; the scripts that made them are in `scripts/` and take `--by "who confirmed the hookup, and how"`.
+
+What a loopback cannot show is listed in the README under "Checked on the simulated analyzer only".
+
+## 12 November 2026, evening
+
+Balanced stereo loopback, cables untouched since the pass before.
+
+- `captures/2026-11-12_evening_bench_pass_hw` (`scripts/bench_pass.py`, every section): everything that runs on a
+  loopback, again, on the day's code, at 48, 96 and 192 kHz. No expectation unmet. New in it: each stepped
+  measurement run with its points read over HTTP meanwhile (the stepped frequency sweep: 31 points for 31 steps, the
+  gain as it was drawn within 0.0005 dB of the finished reading; the level sweep, the stepped response, crosstalk
+  tone by tone, intermodulation against level, the Maximum output search and readings over time likewise); a log
+  sweep has no points; the settings of the ticked measurements are refused and `POST /sequence` wants its list; a
+  wrong sample rate is refused with the analyzer still held. (Its line "session is gone from the settings" means
+  `session.loadList`; the script says so now.)
+- `captures/2026-11-12_evening_app_api_hw` (`scripts/app_api_check.py --rates`): THD+N −107.4 / −107.3 dB at 1 kHz
+  and 0 dBV, three runs within 0.3 dB; the analyzer's own noise −112.2 / −112.2 dBV; flat within ±0.015 dB (log
+  sweep) and ±0.014 dB (stepped) from 20 Hz to 20 kHz; THD+N −107.6 / −107.5 dB at 96 kHz and −107.5 / −107.1 dB
+  at 192 kHz.
+- `captures/2026-11-12_evening_window_hw`: the window as a display for the API, this time with tones
+  (`scripts/window_follows_api.py --hw --tones`, the real window kept off screen): 84 steps followed, none unmet.
+  A run started over HTTP brought its page up; a sweep drew itself point by point; a list of measurements and a
+  recipe took the window through their pages; live mode read live and followed a level change; runs, limits, curves
+  and the project followed; and every look a script can ask for (a cursor and pins with their readings, a marker, a
+  channel hidden, tiles, a panel folded, dates, the graph's height, a table sorted, the ranges typed under Axes) was
+  done and read back. With it, the window's own self-test on the QA403 with the outputs off: 23 steps passed.
+- Not run this evening, for want of anything but cables: see "Checked on the simulated analyzer only" in the README.
+
+## 12 November 2026, early
+
+Balanced stereo loopback.
+
+- `captures/2026-11-12_bench_pass_hw` (the section "added" of `scripts/bench_pass.py`): the spectrum on a linear
+  axis with the same readings as on the log one; undo, redo and defaults over the API; the app's mark on a saved
+  picture; a report with two runs side by side; input impedance refused where there is no device.
+- `captures/2026-11-12_window_follows_api`: the window as a display for the API, on the QA403 for what only listens
+  (a noise run and live listening started over HTTP, the outputs off throughout): the window went to the page, read
+  live, and showed −112.1 / −112.2 dBV.
+- The menu bar's greying and marks were watched in the real window on a demo project, the items read back from the
+  menu itself; nobody clicked them.
+
+## 11 November 2026
+
+Balanced stereo loopback (`captures/2026-11-11_*`).
+
+- Everything that runs on a loopback ran on the QA403, at 48, 96 and 192 kHz, with every run's record, CSV, views,
+  recording and a report fetched; and a project's raised ceiling was taken to +17.4 dBV (the +18 dBV output range).
+- It found, and the fixes are in: distortion read from a short response sweep at the bottom of the band (the sweep's
+  own ringing); the multitone and noise power ratio read before the inputs' coupling had settled; swept crosstalk
+  reading an input still settling from the sweep before; a readings-over-time run exporting a 196-byte "recording".
+  `scripts/bench_pass.py` repeats the pass and re-checks each of those.
+- Built that day and checked where a loopback can show it (`_recipes_baseline_hw`, `_hum_hiss_hw`,
+  `_shape_recovery_hw`, `_out_of_band_hw`): recipes and the baseline, hum and hiss, runs side by side, limits and a
+  limit curve, readings by hand, polarity, peaks and the transfer curve, the recovery reading on a burst that isn't
+  overloaded, what lies above the audio band at 96 and 192 kHz.
+
+## 10 November 2026
+
+Balanced stereo loopback (`captures/2026-11-10_app_api_hw` and the others of that date).
+
+- The app end to end through its API: THD+N −107.5 / −107.4 dB at 1 kHz and 0 dBV, level within 0.011 dB, flatness
+  −0.004 / +0.015 dB from 20 Hz to 20 kHz, the analyzer's own noise −112.1 / −112.3 dBV.
+- The driver's checks: levels set at the output, square and triangle waves, intermodulation, crosstalk, the impulse
+  response views, the analysis settings applied again to stored recordings, peaks and noise, live mode's overlap and
+  its glitch catcher, the link check at each rate, settling after range and rate changes, the stepped sweeps.
+
+## 9 November 2026
+
+Unbalanced, then balanced stereo loopback (`captures/2026-11-09_*`).
+
+- The driver against QuantAsylum's own application on the same analyzer and cables: level within 0.011 dB, THD+N
+  within 0.1 dB, the noise floors the same. The third harmonic reads about 3 dB lower through this path than through
+  the application; the arithmetic agrees on the application's own samples, so the difference is in the signal, and
+  its cause is not known.
+- Coming down into the 0 dBV input range from an attenuated one produced a burst on both inputs about a second
+  later; going by way of +6 dBV avoids it, and the driver now does.
