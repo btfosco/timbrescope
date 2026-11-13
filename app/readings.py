@@ -337,7 +337,10 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         std = r.get("std")
         if std == "Multitone":
             both("TD+N" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB")
-            both("  in the even gaps", "even", 1, "dB"); both("  in the odd gaps", "odd", 1, "dB")
+            both("  second order (the gaps on multiples of 4)", "even", 1, "dB"); both("  third order (the gaps between the tones)", "odd", 1, "dB")
+            if any((ch.get(c) or {}).get("noise") is not None for c in "LR"):
+                both("  noise, with the tones playing (the odd bins)", "noise", 1, "dB"); both("    as a level", "noiseDbv", 1, "dBV")
+                both("  distortion alone (TD+N less that noise)", "td", 1, "dB")
             both("Response, lowest against 1 kHz", "flatMin", 3, "dB"); both("Response, highest", "flatMax", 3, "dB")
             both("RMS level", "rms", 2, "dBV")
             if any((ch.get(c) or {}).get("snr") is not None for c in "LR"):

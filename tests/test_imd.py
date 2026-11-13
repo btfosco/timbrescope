@@ -100,7 +100,7 @@ def _periodic(std, distortion=(0.0, 0.0), level=-10.0, fft=65536):
 def test_multitone_separates_the_orders_and_reads_the_response():
     from app import imd as I
     plan = I.periodic_plan("Multitone", 48000, 65536)
-    assert len(plan["bins"]) == 31 and all(k % 2 for k in plan["bins"]) and plan["bins"] == sorted(set(plan["bins"]))
+    assert len(plan["bins"]) == 31 and all(k % 4 == 2 for k in plan["bins"]) and plan["bins"] == sorted(set(plan["bins"]))
     x, rms = I.periodic_wave("Multitone", plan, 65536)
     assert np.max(np.abs(x)) == pytest.approx(1.0) and np.allclose(rms, rms[0])           # equal tones, peak 1 V
     clean = _periodic("Multitone")
@@ -113,6 +113,9 @@ def test_multitone_separates_the_orders_and_reads_the_response():
     assert even["even"] > L["even"] + 30 and abs(even["odd"] - L["odd"]) < 1.0
     odd = _periodic("Multitone", (0.0, 0.01))["channels"]["L"]                                # third order only
     assert odd["odd"] > L["odd"] + 20 and abs(odd["even"] - L["even"]) < 1.0
+    # the odd bins: the noise alone, the same whatever the distortion (Metzler, AMH p.75)
+    assert abs(L["noise"] - L["even"]) < 1.5 and abs(even["noise"] - L["noise"]) < 1.0 and abs(odd["noise"] - L["noise"]) < 1.0
+    assert (L["td"] is None or L["td"] < L["imd"]) and even["td"] > L["noise"] + 25
     assert "TD+N" in clean["summary"]
 
 

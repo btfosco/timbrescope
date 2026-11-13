@@ -23,11 +23,14 @@ limit, as the level sweep does at THD+N.
 
 Two more signals fill the band, more like music than two tones:
 
-  Multitone      31 tones a third of an octave apart, 20 Hz to 20 kHz, each on an odd FFT bin, equal in level, their
-                 phases by Newman's rule (crest factor 12 dB). Every product of two tones (sum, difference, second harmonic)
-                 lands on an even bin, so the empty bins between the tones hold the distortion: TD+N is their mean
-                 power spread over the whole band, against the tones' total, and the even and odd bins split it by
-                 order (noise falls in both). Each tone's own level gives the response at a glance.
+  Multitone      31 tones a third of an octave apart, 20 Hz to 20 kHz, equal in level, their phases by Newman's rule
+                 (crest factor 12 dB), each on a bin twice an odd number (2, 6, 10 ... ). A sum or difference of two such
+                 bins is a multiple of 4: the second-order products land there; three of them land on bins twice an
+                 odd number again, between the tones: the third-order products. No product of any order reaches an
+                 odd bin, so the odd bins hold the noise alone, read while the signal plays (Metzler, AMH p.75,
+                 FASTTEST). TD+N is the gaps' mean power spread over the whole band, against the tones' total; the
+                 two kinds of gap split it by order, and the odd bins say how much of it is noise. Each tone's own
+                 level gives the response at a glance.
   NPR            pink noise across the band with three notches a sixth of an octave wide (250 Hz, 1 and 4 kHz): what a
                  nonlinear device puts back into them is distortion, all orders at once. The noise power ratio is the
                  noise's density beside the notch over the density inside it.
@@ -77,12 +80,12 @@ def periodic_plan(std: str, fs: int, n: int) -> dict:
     if std == "Multitone":
         ks = []
         for f in np.geomspace(BAND[0], _top(fs), MULTI_TONES):
-            k = int(round(f / hz)) | 1                    # odd: two tones' products land on even bins
-            k = max(k, 3)
+            k = 4 * int(round((f / hz - 2) / 4)) + 2      # twice an odd number: no product of any order lands on an odd bin
+            k = max(k, 6)
             if not ks or k > ks[-1]:
                 ks.append(k)
             else:
-                ks.append(ks[-1] + 2)
+                ks.append(ks[-1] + 4)
         return {"bins": ks, "notches": []}
     k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
     notches = []
@@ -133,11 +136,16 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
     if std == "Multitone":
         band = np.arange(k0, k1 + 1)
         gap = band[~np.isin(band, ks)]
-        even, odd = gap[gap % 2 == 0], gap[gap % 2 == 1]
+        # second order on multiples of 4, third between the tones (twice an odd number), and the odd bins: noise alone
+        even, odd, quiet = gap[gap % 4 == 0], gap[gap % 4 == 2], gap[gap % 2 == 1]
         nb = len(band)
 
         def tdn(bins):
             return E.num(M.db_power(float(p[bins].mean()) * nb / sig), 3) if len(bins) and sig > 0 else None
+        nq = float(p[quiet].mean()) if len(quiet) else 0.0            # the noise per bin with the signal on
+        prod = float(p[gap[gap % 2 == 0]].mean()) if len(gap[gap % 2 == 0]) else 0.0
+        out.update(noise=tdn(quiet), noiseDbv=E.num(M.db_power(nq * nb), 3) if nq > 0 else None,
+                   td=E.num(M.db_power(max(prod - nq, 1e-30) * nb / sig), 3) if sig > 0 and prod > nq else None)
         gains = [M.db_power(float(p[k]) / float(r) ** 2) if p[k] > 0 else None for k, r in zip(ks, played_rms)]
         ref = gains[int(np.argmin(np.abs(ks * hz - 1000.0)))]
         rel = [g - ref for g in gains if g is not None and ref is not None]
@@ -587,7 +595,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             continue
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
-        extra = {k: last[k] for k in ("even", "odd", "tones", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
+        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
         chans[c] = {**extra, "imd": last["imd"], "floor": last["floor"], "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
