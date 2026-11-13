@@ -128,6 +128,12 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "fr":
         ref = _hz(r.get("refHz") or 1000.0)
         both("Gain at 1 kHz", "gain1k", 4, "dB")
+        mt = r.get("match") or {}
+        if mt.get("phaseDevDeg") is not None:           # one figure for the pair: in both columns
+            rows.append(["Channel match, R−L, at 1 kHz"] + [_fmt(mt.get("at1kDb"), 4, "dB")] * 2)
+            rows.append(["  largest across 20 Hz – 20 kHz"] + [_fmt(mt.get("bandDevDb"), 4, "dB")] * 2)
+            rows.append(["Phase between the channels, R−L, largest"] + [_fmt(mt["phaseDevDeg"], 2, "°") + " at " + _hz(float(f"{mt['phaseDevAt']:.3g}"))] * 2)
+            rows.append(["  at 1 kHz / 10 kHz / 20 kHz"] + [" / ".join(_fmt(mt.get(k), 2, "°") for k in ("phase1kDeg", "phase10kDeg", "phase20kDeg"))] * 2)
         if (r.get("refHz") or 1000.0) != 1000.0:
             both(f"Gain at {ref}, the reference", "gainRef", 4, "dB")
         if r.get("target") == "RIAA":

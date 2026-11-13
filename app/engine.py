@@ -2287,6 +2287,14 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         r1 = _interp(fL, dg, 1000.0)
         dev = [abs(v - r1) for f, v in zip(fL, dg) if 20 <= f <= 20000] if r1 is not None else []
         match = {"at1kDb": num(-r1 if r1 is not None else None), "bandDevDb": num(max(dev) if dev else None)}
+        # the phase between the two channels across the band, right against left: what a stereo spec quotes as "±2° 20 Hz -
+        # 20 kHz", and what sets a stereo image; both channels have had the same delay taken out, so it is the device's
+        rp = (-dp + 180.0) % 360.0 - 180.0
+        inb = [(f, v) for f, v in zip(fL, rp) if 20 <= f <= 20000]
+        if inb:
+            fw, pw = max(inb, key=lambda x: abs(x[1]))
+            match.update(phase1kDeg=num(_interp(fL, rp, 1000.0), 3), phase10kDeg=num(_interp(fL, rp, 10000.0), 3),
+                         phase20kDeg=num(_interp(fL, rp, 20000.0), 3), phaseDevDeg=num(pw, 3), phaseDevAt=num(fw, 4))
     else:
         match = None
     # the series the graph shows, with the display settings applied

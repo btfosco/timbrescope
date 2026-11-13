@@ -2509,6 +2509,13 @@
     "Choose what is there, and the result carries it: in the tile, the readings, the summary and the report. Shorted is the usual for a spec sheet (a shorting plug, or a 50 Ω terminator, which is as good as a short for most inputs). Terminated takes the resistance: a moving-magnet cartridge’s DC resistance (about 1 kΩ), 600 Ω for a balanced line, 10 kΩ for a high-impedance source. Generator, silent leaves the analyzer’s outputs connected, playing nothing, as Level & distortion’s measured SNR does. The recipes short the inputs and say so.",
     "On a loopback check (nothing connected) it doesn’t matter, and the tile doesn’t ask."
    ]
+  },
+  "frmatch_phase": {
+   "title": "Phase between the channels",
+   "paras": [
+    "How far the right channel’s phase is from the left’s at each frequency, from the same sweep: the largest across 20 Hz – 20 kHz, where it is, and at 10 kHz. Both channels have had the same delay taken out, so this is the device’s own difference. Stereo gear is quoted as “±2° 20 Hz – 20 kHz”, or as a single figure at 10 kHz; a difference between the channels’ coupling capacitors shows at the bottom of the band, a difference in their bandwidth at the top.",
+    "It is what places a sound between two loudspeakers: the image wanders when the channels differ in phase as much as in level. On tape it is how the playback head’s azimuth is set: flat phase between the channels across the band, coarse adjustment at a low frequency first so as not to land a whole cycle out (Metzler, Audio Measurement Handbook, pp.103–106). For a graph of it, set Reference to Right input (L over R)."
+   ]
   }
  },
  "guides": {
