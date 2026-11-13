@@ -1036,38 +1036,43 @@
    ]
   },
   "hb_safety": {
-   "title": "Safety with valve gear",
+   "title": "Safety at the bench",
    "paras": [
-    "Valve amplifiers run 250 to 500 V on their plates and keep it in their filter capacitors long after switch-off. Before touching anything inside: switch off, unplug, discharge each capacitor through a resistor, and check with a meter. Keep one hand away.",
-    "The QA403’s inputs take 40 V RMS at most, on every range, with no more than ±40 V DC and never more than ±56 V of peak and DC together; this app treats ±50 V as the line never to cross. Connect them only across the load at the speaker terminals, or to a line output: never to a plate, a grid, a cathode or the B+. Anything above ±50 V goes through the HVIF jig, never straight in.",
-    "Never run a valve power amplifier without its load: an output transformer with signal on it and no load can flash over. The app asks for the load on the Project page and in the hookup check, refuses watts without one, and allows a pass with no load only for line stages.",
-    "Rate the load for the test: a 1 W reading needs nothing special, but a level sweep to clipping on a 30 W amplifier needs a 50 W load (or two 25 W in series), and the same drive into 4 Ω takes twice the power it does into 8 Ω.",
-    "A repaired amplifier’s first power-up goes through a dim-bulb tester or a variac. Let the valves warm up 15 to 30 minutes before measurements that matter: noise and bias drift until then.",
-    "Measure across the load with the inputs balanced (IN+ to the hot terminal, IN− to the common one): it ignores ground loops between the amplifier, the analyzer and the Mac, and works for outputs that aren’t grounded on one side."
+    "The QA403’s inputs take 40 V RMS at most, on every range, with no more than ±40 V DC and never more than ±56 V of peak and DC together; this app treats ±50 V as the line never to cross. Connect them only to a line output or across the load at an amplifier’s output terminals. Anything higher goes through a divider or an interface built and rated for it, declared under Something before an input on the Signal path page, never straight in.",
+    "The outputs play 1 V RMS at most unless the project raises its ceiling, and only after the hookup check. They are 100 Ω a leg and meant for inputs of 200 Ω or more: don’t short them, and don’t leave a terminator on one.",
+    "Rate the load for the test and tell the app its rating (Project page): a 1 W reading needs nothing special, but a level sweep to clipping on a 30 W amplifier needs a 50 W load, and the same drive into 4 Ω takes twice the power it does into 8 Ω. A resistor past its rating burns skin, drifts and in the end fails open.",
+    "Measure a power amplifier across its load with the inputs balanced (IN+ to the hot terminal, IN− to the common one): it ignores ground loops between the amplifier, the analyzer and the Mac, and it is the only safe way with a bridged or class-D output, where neither terminal is ground.",
+    "With valve gear: plates run at 250 to 500 V and the filter capacitors keep it long after switch-off. Before touching anything inside, switch off, unplug, discharge each capacitor through a resistor, and check with a meter; keep one hand away. Never connect the analyzer to a plate, a grid, a cathode or the B+.",
+    "Never run a valve power amplifier without its load: an output transformer with signal on it and no load can flash over. The app asks for the load on the Project page and in the hookup check, refuses watts without one, and allows a pass with no load only where you say so. A repaired amplifier’s first power-up goes through a dim-bulb tester or a variac, and valves want 15 to 30 minutes to warm up before measurements that matter."
    ]
   },
   "hb_amp": {
-   "title": "Testing a valve power amplifier",
+   "title": "Testing a power amplifier",
    "items": [
-    "Project page: name the amplifier and its valves, choose A device, and type the load (8 Ω). Wire both outputs’ loads across IN L and IN R, balanced.",
+    "The recipes Power amplifier, valve and solid-state (Recipes page) run this list in order, stopping for each load, with limits that fit; the steps below are the same by hand.",
+    "Project page: A device, its name, the load (8 Ω) and the load’s power rating. Wire each channel’s load across IN L and IN R, balanced. A valve amplifier must never play without its load.",
     "Noise & hum with the inputs shorted: the hum lines at the mains frequency and twice it, and the noise into the load.",
-    "Level & distortion at 1 W into 8 Ω (Set the level by: Watts out): THD+N, the H2 and H3 balance, and the residual view for crossover spikes.",
-    "Stepped level sweep in watts, 0.01 W up to the rated power, stopping at 3 % or 10 %: the power at 1 %, 3 % and 10 % THD+N, and where the gain starts to compress.",
-    "Frequency response at 1 W: the −3 dB corners. Repeat at 192 kHz to see the transformer’s top end.",
-    "Stepped frequency sweep at rated power: THD against frequency shows the transformer saturating at the bottom.",
-    "Output impedance, 8 Ω then 4 Ω: the damping factor, and the leakage inductance in the rise at the top.",
+    "Level & distortion at 1 W into 8 Ω (Set the level by: Watts out): THD+N, the H2 and H3 balance, and the Residual view for crossover spikes.",
+    "Frequency response at 1 W: the −3 dB corners. Repeat at 192 kHz to see the top end: an output transformer’s resonance, a class-D filter’s peak.",
+    "Stepped level sweep in watts, from 0.01 W, stopping at 3 % or 10 %: where the gain starts to compress, and how distortion climbs.",
+    "Maximum output: the power at 1 % THD+N found by search (3 % and 10 % for valve amplifiers), at 1 kHz or across the band.",
+    "Stepped frequency sweep at a third of rated power: distortion against frequency shows a transformer saturating at the bottom, or feedback running out at the top.",
+    "Intermodulation, SMPTE at 1 W, and CCIF for the top of the band.",
+    "Output impedance, 8 Ω then 4 Ω: the damping factor, and the rise at the top (a transformer’s leakage inductance, an output inductor).",
     "Square waves at 192 kHz: 1 kHz for ringing and overshoot, 40 Hz for tilt."
    ]
   },
   "hb_line": {
-   "title": "Testing a line stage",
+   "title": "Testing a line stage or preamplifier",
    "items": [
-    "Project page: the device and its load, the input of whatever it drives (10 to 100 kΩ), or none (the analyzer’s 100 kΩ).",
-    "Frequency response at 0.5 V out: gain, the −3 dB corners, and channel match.",
-    "Level & distortion at 1 V out, and a level sweep in volts. A unity-gain stage can’t be driven past the generator’s 0 dBV ceiling (1 V), so its clipping point stays out of reach.",
-    "Noise & hum with the input shorted: the noise against 2 V out is its signal-to-noise ratio.",
-    "Output impedance from no load to 10 kΩ (allow a pass with no load): a cathode follower reads a few hundred ohms, a plain 12AX7 stage tens of kΩ.",
-    "Crosstalk (Level & distortion, both channels): L to R and R to L at 1 kHz."
+    "The recipes Line stage, valve and Line stage, solid-state (Recipes page) run this list in order with limits that fit; the steps below are the same by hand.",
+    "Project page: A device, its name and its load: the input of whatever it drives (10 to 100 kΩ), or none (the analyzer’s own 100 kΩ).",
+    "Noise & hum with the stage’s inputs shorted: the noise against its normal output (2 V, say) is its signal-to-noise ratio.",
+    "Level & distortion at 1 V out (Set the level by: Volts out): gain, channel balance, THD+N and which harmonics lead.",
+    "Frequency response at 1 V out: the −3 dB corners and the channel match.",
+    "Stepped frequency sweep, then a stepped level sweep in volts up to clipping. A stage of little gain needs more than 1 V in to clip: raise the project’s ceiling on the Project page (+17.5 dBV at most) and set the level at the output, or use Maximum output.",
+    "Crosstalk sweep: left to right and right to left against frequency.",
+    "Output impedance from the load to ten times it (or to no load: allow a pass with no load). An op-amp output reads tens of ohms, a cathode follower a few hundred, a plain valve gain stage tens of kΩ. Its input: choose Its input on the same page and put a known resistor in series."
    ]
   },
   "hb_trouble": {
@@ -1080,23 +1085,23 @@
     ],
     [
      "A hum line at the mains frequency (50 or 60 Hz)",
-     "Heater hum, or a ground loop",
-     "Balanced inputs across the load; the Mac on battery; heater wiring and its reference"
+     "A ground loop or magnetic pickup; in valve gear, heater hum",
+     "Balanced inputs across the load; the Mac on battery; one ground at a time; heater wiring and its reference"
     ],
     [
      "A hum line at twice the mains",
-     "Ripple on the B+",
-     "Filter capacitors and the rectifier; the ripple through the HVIF jig"
+     "Ripple on the supply",
+     "Filter capacitors and the rectifier; the supply’s ripple, through a divider rated for its voltage"
     ],
     [
      "Spikes at the zero crossings in the residual",
-     "Crossover distortion: a push-pull stage biased too cold",
-     "Each output valve’s bias current"
+     "Crossover distortion: a push-pull output stage biased too cold",
+     "The output stage’s bias current"
     ],
     [
      "H2 well above H3, rising with level",
      "A single-ended stage (normal), or a push-pull stage out of balance",
-     "Output valve match; the phase splitter’s balance"
+     "Output device match; the phase splitter’s or driver’s balance"
     ],
     [
      "THD far worse at 40 Hz than at 1 kHz at power",
@@ -1120,13 +1125,13 @@
     ],
     [
      "The channels’ gains differ by more than 0.5 dB",
-     "Valve gain mismatch, or a part out of tolerance",
-     "Swap the valves left and right: does the difference follow them?"
+     "A part out of tolerance, a volume control’s tracking, or mismatched valves",
+     "Swap what can be swapped left and right: does the difference follow it?"
     ],
     [
      "Noise or crackle that rises as it warms up",
-     "A noisy valve or resistor (often a plate resistor)",
-     "Swap valves between channels; tap the valves gently (microphony)"
+     "A noisy resistor, capacitor, connector or valve",
+     "Freeze spray and a gentle tap on each part; swap valves between channels"
     ],
     [
      "A damping factor under 1",
@@ -1144,7 +1149,7 @@
    "title": "Intermodulation distortion",
    "paras": [
     "Two tones at once. A nonlinear device multiplies them, and the products land at sums and differences of the two: places where a single tone’s harmonics never fall, often in the middle of the band, where the ear catches them more readily. It is the closest a bench test gets to music.",
-    "The level is set as the sine with the same peak: the composite of two tones peaks higher than either, and the ceiling is a peak. Every product is read like a harmonic, the noise beside it taken off, and counts only 6 dB clear of the floor: a clean device reads “under”, with the floor’s own sum beside it."
+    "The level is set as the sine with the same peak: the composite of two tones peaks higher than either, and the ceiling is a peak. Two-tone runs are read through a Blackman-Harris window (a multitone or notched noise repeats exactly once a block, and needs none). Every product is read like a harmonic, the noise beside it taken off, and counts only 6 dB clear of the floor: a clean device reads “under”, with the floor’s own sum beside it."
    ]
   },
   "imd_std": {
@@ -1215,7 +1220,7 @@
    "title": "The waterfall",
    "paras": [
     "Cumulative spectral decay: the first slice is the device’s whole response; each later one is the spectrum of what is left of its impulse response from a little later on, drawn a little lower. A flat device dies away evenly at every frequency; a resonance (an output transformer’s, a speaker’s) stands out as a ridge that lasts.",
-    "Two settings under Display shape it. The span is how long after the impulse the last slice starts: 2 ms shows ringing at the top of the band, 50 ms a resonance in the bass. The window is how much of the impulse response each slice takes in; the lowest frequency drawn is two cycles of it (8 ms: 250 Hz; 128 ms: 16 Hz), so a longer window reaches lower and blurs time a little more. More slices draw a denser picture.",
+    "Three settings under Display shape it: Waterfall span, Slice window and Slices. The span is how long after the impulse the last slice starts: 2 ms shows ringing at the top of the band, 50 ms a resonance in the bass. The window is how much of the impulse response each slice takes in; the lowest frequency drawn is two cycles of it (8 ms: 250 Hz; 128 ms: 16 Hz), so a longer window reaches lower and blurs time a little more. More slices draw a denser picture.",
     "One channel at a time: hide L to see R."
    ]
   },
@@ -1371,8 +1376,8 @@
    "title": "Spectrogram",
    "paras": [
     "Each block the run recorded, one row each, oldest at the bottom, newest at the top; colour is the level per bin, dark violet for quiet through teal to yellow for loud, over the 90 dB below the loudest. Where the spectrum shows the average, this shows how it changed.",
-    "A line straight up is steady (hum at 60 Hz and its harmonics); one that wanders is drift; a bright streak across is a burst, a click, a valve’s microphonic ring when you tap it (a bright band near its resonance that fades upward), or interference that came and went.",
-    "For a long look, a small FFT and many averages: 4096 × 1000 at 48 kHz is 85 s in 85 ms rows (merged in fives to 160 rows). In live mode it rolls over the last blocks averaged. The cursor gives, at each frequency, the loudest moment and the mean."
+    "A line straight up is steady (hum at the mains frequency and its multiples); one that wanders is drift; a bright streak across is a burst, a click, a valve’s microphonic ring when you tap it (a bright band near its resonance that fades upward), or interference that came and went.",
+    "For a long look, a small FFT and many averages: 4096 × 1000 at 48 kHz is 85 s. The graph has 160 rows at most, so the blocks are then averaged in sevens: 142 rows of 0.6 s each. In live mode it rolls over the last blocks averaged. The cursor gives, at each frequency, the loudest moment and the mean."
    ]
   },
   "peak_hold": {
@@ -1410,7 +1415,7 @@
    "title": "What demo mode simulates",
    "paras": [
     "In demo mode the simulated analyzer’s outputs feed a simulated device, and its inputs read what comes out, with the analyzer’s own noise and calibration. Choose one to try the measurements on something that behaves like what you’ll test; the Project page’s device, load and wiring follow your choice.",
-    "Loopback: cables only. Line stage: a valve stage at unity gain, a little second harmonic, a low hum and noise. Push-pull amp: an EL84 pair into 8 Ω, 20 dB of gain, third harmonic first, about 0.1 % at 1 W and 1 % near 8 W, then clipping, an output impedance near 1.1 Ω (Output impedance swaps the simulated load when you press Continue), and ripple hum at twice the mains. Single-ended amp: a 300B into 8 Ω, second harmonic first, about 1 % at 1 W, softer clipping near 7 W, about 3 Ω out and more hum. Feedback loop: an amplifier’s loop gain by injection, for the stability views.",
+    "Loopback: cables only. Line stage: a valve stage at unity gain, a little second harmonic, a low hum and noise. Push-pull amp: an EL84 pair into 8 Ω, 20 dB of gain, third harmonic first, about 0.1 % at 1 W and 1 % near 8 W, then clipping, an output impedance near 1.1 Ω (Output impedance swaps the simulated load when you press Continue), and ripple hum at twice the mains. Single-ended amp: a 300B into 8 Ω, second harmonic first, about 1 % at 1 W, softer clipping near 6 W, about 3 Ω out and more hum. Feedback loop: an amplifier’s loop gain by injection, for the stability views.",
     "The figures are typical of such designs, from published measurements of them, not of any one unit."
    ]
   },
@@ -1583,7 +1588,7 @@
    "paras": [
     "The waterfall with time counted in cycles instead of milliseconds: how many periods of each frequency the device keeps sounding after a short burst of it stops. Each frequency is read through a third-octave band, as if a few cycles of that tone had been played.",
     "Because a resonance of a given sharpness rings for the same number of cycles wherever it sits, burst decay shows resonances across the whole band on equal terms: a ridge still up after ten periods is a high-Q resonance, whether at 100 Hz or 10 kHz. A flat device is gone within about three periods, which is the burst’s own length.",
-    "The lowest frequency drawn is the one whose last period still fits in a third of a second. One channel at a time: hide L to see R."
+    "Burst decay shows, under Display, sets how many periods the graph runs to: 10, 20 or 40. The lowest frequency drawn is the one whose last period still fits in a third of a second. One channel at a time: hide L to see R."
    ]
   },
   "fr_sweeps": {
@@ -1612,8 +1617,8 @@
   "xtalk_method": {
    "title": "Stepped tones, or one log sweep each way",
    "paras": [
-    "Stepped: a steady tone at each frequency, the listening channel read at that tone alone. The most sensitive way, down to the analyzer’s own −130 dB, and it takes a second or so a point each way.",
-    "Log sweep: one sweep on the left output and one on the right, a few seconds in all, with every frequency read from the same two recordings, 6 points to the octave. The listening channel’s share of the sweep is found the way a frequency response is, and only the part of it that arrives with the sweep counts (a 50 ms gate), which keeps most of the noise out; the same gate moved away from the sweep reads the floor. A log sweep spends less energy on each hertz the higher it goes, so its floor rises 3 dB an octave: in loopback, about −130 dB at 1 kHz and −120 dB at 10 kHz at the default length, 3 dB lower for each doubling. Right for a quick look, and for most devices; the stepped tones read just as far down at the top of the band as at the bottom."
+    "Stepped: a steady tone at each frequency, the listening channel read at that tone alone. The most sensitive way, down to about −130 dB on a QA403’s own loopback, and it takes a second or so a point each way.",
+    "Log sweep: one sweep on the left output and one on the right, a few seconds in all, with every frequency read from the same two recordings, 6 points to the octave. The listening channel’s share of the sweep is found the way a frequency response is, and only the part of it that arrives with the sweep counts (a gate from 10 ms before it to 40 ms after), which keeps most of the noise out; the same gate moved away from the sweep reads the floor. A log sweep spends less energy on each hertz the higher it goes, so its floor rises 3 dB an octave: in loopback, about −130 dB at 1 kHz and −120 dB at 10 kHz at the default length, 3 dB lower for each doubling. Right for a quick look, and for most devices; the stepped tones read just as far down at the top of the band as at the bottom."
    ]
   },
   "rta": {
@@ -1664,7 +1669,7 @@
   "trend_show": {
    "title": "What the graph follows",
    "paras": [
-    "Level: the RMS in the band, in dBV. THD+N and THD: against the tone, in dB (with a tone playing). Frequency: of the largest tone in the band, interpolated between FFT bins to a small fraction of a bin: with Listen, a device’s own oscillator or a player’s clock drifting shows here. DC: the average voltage at the input, in millivolts; the analyzer’s inputs are AC-coupled, so only a changing DC gets through, as a slow wander."
+    "Level: the RMS in the band, in dBV. Balance: the right input’s level less the left’s, in dB, for a volume control’s tracking or a channel that drifts. THD+N and THD: against the tone, in dB (with a tone playing). Frequency: of the largest tone in the band, interpolated between FFT bins to a small fraction of a bin: with Listen, a device’s own oscillator or a player’s clock drifting shows here. DC: the average voltage at the input, in millivolts; the analyzer’s inputs are AC-coupled, so only a changing DC gets through, as a slow wander."
    ]
   },
   "cmrr": {
@@ -1682,7 +1687,7 @@
     "What a device puts out when it is switched on or off, when a relay closes or a mute lifts. Nothing plays: press Run, throw the switch while the app listens, and it finds the largest excursion in the recording.",
     "The peak is in volts, with its sign: it is what a loudspeaker’s cone or the next stage’s input has to take. Lasts is the time from the first sample to the last that stands over a tenth of the peak. With a load named on the Project page, the energy the pop put into it is worked out too: a few millijoules is a click, tens of millijoules is a thump you would not want through a tweeter.",
     "The analyzer’s inputs are AC-coupled, so a steady DC offset doesn’t show; its arrival does, as a step that decays over a fraction of a second.",
-    "The input range is fixed for the run, since a pop can’t be tried twice: start on +42 dBV, whose full scale is far above anything the inputs may see, and come down if the pop turns out small. If the input clips, the app says so. The inputs themselves take 40 V RMS at most, and never more than ±56 V of peak and DC together, whatever the range: a valve stage’s switch-on surge through a coupling capacitor can pass that, so use the HVIF jig or a divider where it might."
+    "The input range is fixed for the run, since a pop can’t be tried twice: start on +42 dBV, whose full scale is far above anything the inputs may see, and come down if the pop turns out small. If the input clips, the app says so. The inputs themselves take 40 V RMS at most, and never more than ±56 V of peak and DC together, whatever the range: a valve stage’s switch-on surge through a coupling capacitor can pass that, so use a divider rated for it where it might (Something before an input, on the Signal path page, tells the app it is there)."
    ]
   },
   "pop_view": {
@@ -1803,7 +1808,7 @@
   "runs_xfer": {
    "title": "Runs to and from other projects",
    "paras": [
-    "Export runs… writes the runs you tick, recordings and all, to one file (a .qa403runs.zip) that another project, or another Mac, can take in. Import runs… reads such a file, or a whole project’s export (.zip), or a project folder on this Mac (Name.qa403), shows the runs in it and brings in the ones you tick.",
+    "Export runs… writes the runs you tick, recordings and all, to one file (a .qa403runs.zip) that another project, or another Mac, can take in. Import from a file… reads such a file, or a whole project’s export (.zip); Import from a project… reads a project folder on this Mac (Name.qa403). Either shows the runs in it and brings in the ones you tick.",
     "An imported run is a copy: it gets the next number in this project, keeps its date, settings, note, name and recordings, and says where it came from on its card. It can be put on show, overlaid on this project’s runs, re-analysed and reported like any other; the project it came from is not touched.",
     "Use it to lay last month’s amplifier over this month’s, to collect the best runs of several projects in one for a report, or to hand a colleague just the runs that matter."
    ]
@@ -1863,14 +1868,15 @@
    "title": "Standards this app names",
    "paras": [
     "Where a setting or a reading names a standard (AES17, IEC 60268-3, CEA-2006, ITU-R 468, SMPTE RP 120, DIN 45403), the app follows the method as it is generally described: in the makers’ application notes, in other analyzers’ manuals, in the published summaries. The standards’ own texts have not been checked against it, most being sold rather than published.",
-    "So a figure here is “after” the standard: made the same way as far as those descriptions go, and comparable with other analyzers’ figures made that way. It is not a claim of compliance. Where the app knowingly departs (a detector read RMS where the standard wants quasi-peak, a band’s sharp edges, one burst instead of a train), the help for that setting says so, and each result carries the conditions it was read under."
+    "So a figure here is “after” the standard: made the same way as far as those descriptions go, and comparable with other analyzers’ figures made that way. It is not a claim of compliance. Where the app knowingly departs (a detector read RMS where the standard wants quasi-peak, a band’s sharp edges, one burst instead of a train, dynamic intermodulation read from the spectrum, a burst’s headroom set against the device’s own steady maximum), the help for that setting says so, and each result carries the conditions it was read under."
    ]
   },
   "recipes": {
    "title": "Recipes",
    "paras": [
     "A recipe measures a kind of device whole: a list of steps, run in order as one job. Each step is a measurement with the settings it should run with, and it can ask for a load to be connected, ask you something first, have you type something to keep with the run (the mains voltage, the bias, the tap), be graded against a limit, and end the recipe if it fails.",
-    "The built-in ones each take a kind of device through what is usually measured of it, building up slowly: noise first, a reading at a modest level, then the sweeps and the power. Choose one and press Run. They can’t be changed, but any recipe can be copied, and the copy is yours to change: its steps, their order, the loads, the limits. Your recipes are kept with the app, so every project has them.",
+    "The built-in ones each take a kind of device through what is usually measured of it, building up slowly: noise first, a reading at a modest level, then the sweeps and the power. Choose one and press its Run: if the hookup isn’t confirmed, its sheet comes up first. A recipe for a device is greyed out while the Project page says Loopback, and the one for the analyzer itself while it says A device: the reason is written beside the button.",
+    "The built-in ones can’t be changed, but any recipe can be copied (Copy…), and the copy is yours to change with Edit…: its steps, their order, the loads, the limits. New recipe… starts one from nothing. Your recipes are kept with the app, so every project has them.",
     "A step puts its settings on the measurement’s own page before it runs, as if you had set them there, so afterwards each page shows what was measured, and the same measurement can appear twice with different settings. Its limit goes to the page too.",
     "Where a step needs a load, the recipe stops with the outputs off and says which; Continue is your word that it is connected, and the Project page’s load follows. A recipe that stopped to ask anything ends with the hookup check withdrawn, since the bench is no longer as you confirmed it."
    ]
@@ -1880,7 +1886,8 @@
    "paras": [
     "Measurement: which page’s measurement runs. Settings: “As the page stands” uses whatever that page is set to when the step runs; “Its own” are settings kept in the step (press Take the page’s settings to copy them from the page as it is now); a saved setup by name uses that setup.",
     "Load: a resistance in ohms if this step needs a different load from the step before; the recipe stops for you to connect it. Ask first: a line shown before the step, with the outputs off. Note down: something for you to type, kept with the step’s run.",
-    "Limit: a number in the measurement’s own unit to grade the step against; empty uses the project’s limit for that measurement; “not graded” for a step that isn’t a pass or a fail, such as a sweep taken up to clipping. On a fail: carry on with the next step, or stop the recipe there."
+    "Limit: a number in the measurement’s own unit to grade the step against; empty uses the project’s limit for that measurement; “not graded” for a step that isn’t a pass or a fail, such as a sweep taken up to clipping. On a fail: carry on with the next step, or stop the recipe there.",
+    "Every measurement but Impedance (it needs the jig in place of a device) can be a step, as often as wanted, up to forty steps. A limit grades the measurements that have one of their own: Level & distortion, Frequency response, Noise & hum, the two stepped sweeps, Crosstalk, Square & triangle, Intermodulation and Switching transients; the others are run and kept, not graded. To measure into several loads, give the steps their own loads: the recipe stops for each swap and keeps each run with its load."
    ]
   },
   "baseline": {
@@ -1915,7 +1922,7 @@
    "paras": [
     "THD+N is everything in the band that isn’t the tone. This tile splits its power three ways: distortion (the tone’s harmonics), hum (the multiples of the mains that stand clear of the noise, other than where one falls on the tone or a harmonic) and noise (the rest). The three shares add up to the whole.",
     "It says what to work on. A THD+N of −60 dB that is nine-tenths hum is a wiring or supply matter, and the amplifier’s distortion is far better than the figure suggests. At low levels THD+N is nearly always noise; near full output, distortion. The level where distortion overtakes noise is where THD+N is lowest.",
-    "The shares are in the reading’s own band and weighting. Each part is also given in dB against the fundamental under Results."
+    "The shares are in the reading’s own band and weighting. The API’s results give each part in dB against the fundamental as well."
    ]
   },
   "noise_bands": {
@@ -1930,8 +1937,8 @@
    "paras": [
     "Every reading of this measurement as a table, with a column for each run: the runs laid over the graph, then the run on show. Lay a run over the graph from the runs under it (Overlay) and it joins the table.",
     "With two runs the last column is the second less the first: a change in dB for levels and ratios, and a difference with its percentage for volts, watts and ohms. With more, it is the spread between the least and the most. A difference is only given where every run has a number in the same unit.",
-    "A column is headed by the run’s name if it has one; by its load where the loads differ, as after a run through several loads; otherwise by its number and time. So the output at 1, 3 and 10 % distortion into 8 and 4 Ω, the output impedance of two taps, or the noise before and after a change read across one line.",
-    "Copy as CSV puts the table on the clipboard, for a spreadsheet; the API gives the same at /api/v1/compare/{measurement}."
+    "A column is headed by the run’s name if it has one; by its load where the loads differ, as after a recipe that went through several loads; otherwise by its number and time. So the output at 1, 3 and 10 % distortion into 8 and 4 Ω, the output impedance of two taps, or the noise before and after a change read across one line.",
+    "Save as CSV writes the table to the project’s reports folder, for a spreadsheet; the API gives the same at /api/v1/compare/{measurement}."
    ]
   },
   "more_limits": {
@@ -2048,7 +2055,7 @@
   "check": {
    "title": "Check, before Run",
    "paras": [
-    "Check opens the hookup sheet without running anything: what the page will play and how loud, the drawing of what should be connected to what, and the list to tick. Confirm there and Run, Once and the recipes go straight ahead until something about the bench changes.",
+    "Check, in the top bar of a measurement’s page (⌘K), opens the hookup sheet without running anything: what the page will play and how loud, the drawing of what should be connected to what, and the list to tick. Confirm there and Run, Once and the recipes go straight ahead until something about the bench changes.",
     "The drawing follows the Signal path and Project pages: which outputs play and whether each uses one conductor or both, what they feed (cables only, the device named, or the impedance jig), the load on the device’s output with its rating, anything between the device and the inputs, and which inputs listen. A terminal drawn faint is not used. If the drawing isn’t your bench, change those pages, not the bench, until it is.",
     "The app can’t see the bench. The drawing and the ticks are how it asks."
    ]
@@ -2057,7 +2064,7 @@
    "title": "Keys",
    "paras": [
     "⌘R runs what Run would: the page on show. ⌘⇧R runs the page once where Run would go live. ⌘. stops whatever is running and silences the outputs; so does Esc when nothing else is open for it to close.",
-    "⌘K opens Check, the hookup drawn and its list. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
+    "⌘K opens Check, the hookup drawn and its list, on a measurement’s page. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
     "⌘1 to ⌘9 open the first nine measurements in the list’s order; ⌘0 the Project page. ⌘[ and ⌘] step through the runs of the page on show, older and newer.",
     "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the three layouts; ⌘⇧D switches between dark and light.",
     "Every one of these is also in the menu bar, under Measure, Go, View and Help. There a command that would do nothing just now is greyed out (Stop with nothing playing, Undo with nothing to take back, a page with no project open), and the layout and the appearance in force are ticked."
@@ -2075,7 +2082,7 @@
    "title": "The list at the left",
    "paras": [
     "Every page of the project: the project itself, the analyzer and how it is wired, the recipes, and each measurement with the essentials of how it is set and a Pass or Fail from its last run.",
-    "Type in Find to narrow the list. It looks in the measurements’ names and in the names of their settings, so “window”, “dwell” or “weighting” finds the pages that have one, and says which setting matched. ⌘F puts the cursor there; Esc or emptying the box brings the whole list back.",
+    "Type in the search box above the measurements to narrow the list. It looks in the measurements’ names and in the names of their settings, so “window”, “dwell” or “weighting” finds the pages that have one, and says which setting matched. ⌘F puts the cursor there; Esc or emptying the box brings the whole list back.",
     "Under Recipes are the ones that fit what the Project page says is connected, and your own: click one to open it on the Recipes page, ready to run.",
     "Running several measurements in a row is what recipes are for: a list of steps run as one job, each with settings of its own."
    ]
@@ -2097,15 +2104,15 @@
     "When this passes, make a project for a real device: choose what it is on the welcome screen and its recipe is put forward, with limits that fit."
    ],
    "items": [
-    "Connect each output to its own input with nothing between: OUT L to IN L, OUT R to IN R. Balanced cables (XLR) if you have them; otherwise BNC, + to +.",
+    "Plug the QA403 into the Mac. The chip in the top bar turns green and says QA403 with the sample rate when it is connected. No analyzer to hand: carry on, and once the project is made press Use demo mode in the banner that says no analyzer is connected (or start the app with --demo). The simulated one is wired as a loopback already.",
+    "Connect each output to its own input with nothing between. Balanced: two leads a channel, OUT L+ to IN L+ and OUT L− to IN L−, the same for R. Unbalanced: one lead a channel, OUT L+ to IN L+ and OUT R+ to IN R+, with a terminator (a shorting cap will do) on each IN−.",
     "On the welcome screen, name a project (Bench check will do), choose The analyzer itself under What are you testing?, and press Make the project.",
-    "Open Signal path in the list and set Wiring to match the cables: Balanced for XLR, Unbalanced for single BNC leads.",
-    "Press Check in the top bar. Compare the drawing with the bench, tick each line that is true, and Confirm. Nothing plays until this is done.",
-    "Open Recipes. Check the analyzer is marked: press Run. It reads the noise on every input range, then level and distortion at 0 dBV (1 V), the response, and the crosstalk: under a minute.",
-    "Read the result: four passes mean the analyzer and cables are sound. A fail names its step: a noisy or humming reading is nearly always a cable or a ground; a level far from 0 dBV is the wrong wiring setting.",
+    "Open Signal path in the list and set Wiring to match the cables: Balanced for two leads a channel, Unbalanced for one.",
+    "Open Recipes. Check the analyzer is marked: press its Run. The hookup sheet comes up first: compare the drawing with the bench, tick each line that is true, and press Confirm and run. Nothing plays until this is done.",
+    "It reads the noise on every input range, then level and distortion at 0 dBV (1 V), the response, and the crosstalk: a minute or two. Four passes mean the analyzer and cables are sound. A fail names its step: a noisy or humming reading is nearly always a cable or a ground; a level far from 0 dBV is the wrong wiring setting.",
     "Open Level & distortion. The sentence above the tiles says what was measured in plain words; the tiles give the numbers; the graph is the spectrum. Point at the graph to read any frequency; drag to zoom; double-click to come back.",
-    "Press Once. It runs straight away now that the hookup is confirmed, and its run joins the film strip under the graph. Click an older run’s Overlay to lay it over this one and get a table of both.",
-    "Press the (i) beside anything for what it is. Guide in the top bar keeps this panel open; its search finds any topic."
+    "Press Once: a single run, kept in the film strip under the graph. (Run on this page reads continuously, live, until Stop; Keep saves what live shows.) Click an older run’s Overlay to lay it over this one and get a table of both.",
+    "Press the (i) beside anything for what it is. Guide in the top bar keeps this panel open; its search finds any topic, and Words used here explains the terms."
    ]
   },
   "glossary": {
@@ -2237,6 +2244,110 @@
     [
      "Ceiling",
      "The most the outputs may ever play in this project."
+    ],
+    [
+     "Project",
+     "A folder holding everything about one device: its settings, every run with its recording, its reports and its log."
+    ],
+    [
+     "Run, film strip",
+     "One measurement, kept. The strip under the graph holds every run of the page: click one to put it on show."
+    ],
+    [
+     "Overlay",
+     "An earlier run laid over the one on show, on the graph and in a table of both."
+    ],
+    [
+     "Live",
+     "Run on Level & distortion and Noise & hum: readings that keep updating, several times a second, until Stop."
+    ],
+    [
+     "Limit, Pass, Fail, marginal",
+     "A limit is the value a reading must stay on the right side of. Marginal: it passes, but by less than the margin asked for."
+    ],
+    [
+     "Demo mode",
+     "A simulated analyzer and device, for trying the app with nothing connected."
+    ],
+    [
+     "Sample rate",
+     "How many times a second the analyzer reads its inputs: 48, 96 or 192 kHz. It captures up to just under half of that."
+    ],
+    [
+     "Input range",
+     "The largest sine an input reads before it clips, in dBV. Lower ranges are quieter."
+    ],
+    [
+     "Block, averages",
+     "A block is one stretch of recording the size of the FFT. Averages combine several into one steadier reading."
+    ],
+    [
+     "Fundamental",
+     "The tone itself, H1: what the harmonics and the noise are set against."
+    ],
+    [
+     "Residual",
+     "What is left of the recording when the tone is taken out: harmonics, hum and noise together."
+    ],
+    [
+     "Spur",
+     "A line in the spectrum that is neither the tone, a harmonic nor a mains line: interference, a switching supply, an oscillation."
+    ],
+    [
+     "dBr, dBrG",
+     "A level against a reference of your choosing (dBr), or against the generator’s level (dBrG)."
+    ],
+    [
+     "Log sweep, stepped sweep",
+     "A log sweep is one tone gliding through the band, read from a single recording. A stepped sweep plays a steady tone at each point and measures each on its own."
+    ],
+    [
+     "Dwell, settling",
+     "Dwell: a wait at each step before it is measured. Settling: measuring a step again until two readings agree."
+    ],
+    [
+     "Terminator",
+     "A plug that shorts an unused input (or loads it with 50 Ω), so it picks nothing up."
+    ],
+    [
+     "Jig",
+     "A small fixture between the analyzer and what is measured: here, a series resistor for reading a part’s impedance."
+    ],
+    [
+     "Coherence",
+     "How much of the output is explained by the input, from 0 to 1, band by band: near 1, the response there can be trusted."
+    ],
+    [
+     "Phase margin, gain margin",
+     "How far a feedback loop is from oscillating: the phase left at unity loop gain, and the gain left where the phase has turned right round."
+    ],
+    [
+     "CMRR",
+     "Common-mode rejection: how much less a balanced input passes a signal on both legs alike than one between them."
+    ],
+    [
+     "EIN",
+     "Equivalent input noise: the output noise divided by the gain, as if all of it came in at the input."
+    ],
+    [
+     "Dynamic range",
+     "The largest signal against the noise with a small signal present: here after AES17, with the tone 60 dB down."
+    ],
+    [
+     "Rise time, slew rate",
+     "How long an edge takes from 10 % to 90 % of its height, and the fastest the output moves, in volts per microsecond."
+    ],
+    [
+     "Polarity",
+     "Whether a positive voltage in comes out positive (in phase) or negative (inverted)."
+    ],
+    [
+     "d2, d3",
+     "The second- and third-order intermodulation products: asymmetry makes d2, symmetrical limiting d3."
+    ],
+    [
+     "Setup, saved setup, template",
+     "A setup is every setting of a project, as a file. A saved setup is one measurement’s settings under a name. A template is a whole setup that new projects start from."
     ]
    ]
   },
@@ -2257,7 +2368,7 @@
   "undo": {
    "title": "Undo, Redo and Defaults",
    "paras": [
-    "Every change to a setting is a step you can take back. Undo, in the top bar (⌥⌘Z), takes back the last one; Redo (⌥⇧⌘Z) makes it again. Point at either to see what it would change. Sixty steps are kept for the project, for as long as the app is open.",
+    "Every change to a setting is a step you can take back. Undo, the ↶ arrow in the top bar (⌥⌘Z), takes back the last one; Redo, the ↷ beside it (⌥⇧⌘Z), makes it again. Point at either to see what it would change. Sixty steps are kept for the project, for as long as the app is open.",
     "A step is a change to what is measured or how it is read: a frequency, a level, a range, a limit, the wiring. Choosing which graph to look at is not a step, so Undo never just flips a view back.",
     "Typing in a field has its own undo, the Mac’s usual ⌘Z, while the cursor is in the field. Undo in the top bar is for settings already made.",
     "Defaults, in a panel’s heading, puts that panel’s own settings back to what a new project has. It is one step: Undo brings them all back. The button is greyed out when the panel is already at its defaults. Wiring and what’s connected are not a panel’s to reset: they are changed on their own pages.",
@@ -2321,33 +2432,33 @@
   "thd": {
    "what": "Plays a pure tone through your device, both channels at once, and measures what the device adds: harmonics (THD), harmonics plus noise (THD+N), the balance between the channels, and the crosstalk between them.",
    "steps": [
-    "Wire the hookup",
-    "Press Run and confirm the hookup",
+    "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
+    "Press Run for live readings, or Once for a single run that is kept; confirm the hookup when asked",
     "Read THD and THD+N per channel; point at the spectrum for any frequency"
    ],
    "reading": [
     "−60 dB is 0.1 %, −80 dB is 0.01 %.",
     "If THD+N is far above THD, noise dominates: try Noise & hum.",
-    "Through cables alone the analyzer reads about −114 to −117 dB THD balanced, −122 dB unbalanced: its own limit."
+    "Through cables alone a QA403 reads about −114 to −117 dB THD balanced, −122 dB unbalanced: its own limit. Check the analyzer (Recipes) keeps your own unit’s figures as the baseline."
    ]
   },
   "fr": {
    "what": "Measures gain and phase across the band, both channels: with one log sweep, or tone by tone with the stepped method.",
    "steps": [
-    "Wire the hookup",
+    "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
     "Choose the method: log sweep for speed, stepped for slow devices, noise for a music-like signal and a coherence check",
     "Press Run and confirm the hookup"
    ],
    "reading": [
     "The gain is shown relative to 1 kHz unless Display says Absolute.",
-    "Where a curve falls 3 dB below 1 kHz are the edges of the device’s bandwidth.",
+    "Where a curve falls 3 dB below the passband are the edges of the device’s bandwidth: the corners tile reads them.",
     "Turn on Loop gain under Analysis to read a feedback loop’s stability from an injection or a broken-loop measurement: phase and gain margins on both sides of the band, Nyquist and Nichols (the (i) beside it explains the hookup)."
    ]
   },
   "tvf": {
    "what": "Steps a steady tone through the band at one level and measures every step like a single reading: level, gain, THD and THD+N, both channels.",
    "steps": [
-    "Wire the hookup",
+    "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
     "Set the points, the level and the range",
     "Press Run and confirm the hookup"
    ],
@@ -2360,7 +2471,7 @@
   "tvl": {
    "what": "Steps the level up at one frequency and measures every step: THD+N, THD, output level and gain, both channels. It can stop by itself before the device clips.",
    "steps": [
-    "Wire the hookup",
+    "Wire it as the Hookup section above shows (Check, in the top bar, has the drawing)",
     "Set the levels and a stop limit; the input range follows the level",
     "Press Run and confirm the hookup"
    ],
@@ -2374,21 +2485,23 @@
    "steps": [
     "Terminate the device inputs; device outputs to IN L and IN R",
     "Choose the most sensitive range that doesn’t overload",
-    "Press Run"
+    "Press Run for live readings, or Once for a single run that is kept: nothing plays"
    ],
    "reading": [
     "Noise against the device’s normal output level is its signal-to-noise ratio.",
-    "The analyzer’s own floor is about −117 dBV on the 0 dBV range with terminators."
+    "A QA403’s own floor is about −117 dBV on the 0 dBV range with terminators."
    ]
   },
   "analyzer": {
-   "what": "The analyzer this window talks to over USB, straight from the Mac.",
+   "what": "The analyzer this window talks to over USB: connecting it, its sample rate and what it carries.",
    "steps": [
-    "Plug the QA403 into the Mac",
-    "If Parallels has it, untick it under Devices > USB & Bluetooth"
+    "Plug the QA403 into the Mac: the app connects by itself, and the chip in the top bar turns green",
+    "No analyzer: turn on Demo mode here to try everything on a simulated one",
+    "If it doesn’t connect, see that no other program has it: QuantAsylum’s own application, or a virtual machine the USB device is passed to"
    ],
    "reading": [
-    "The calibration is read from the analyzer each time it connects."
+    "The calibration is read from the analyzer each time it connects.",
+    "48 kHz is right for nearly everything in the audio band; a change of rate is followed by a wait while the analyzer’s clock settles."
    ]
   },
   "signal": {
@@ -2405,8 +2518,8 @@
    "what": "The open project: its name, what is connected between the outputs and the inputs, who is measuring, and notes. Every run is kept in it.",
    "steps": [
     "Name the project",
-    "Say what is connected: nothing (a loopback check) or a device, with its tubes",
-    "Wire it as Signal path lists, then run",
+    "Say what it is and what is connected: Loopback, A device (with its details and its load) or the Impedance jig",
+    "Wire it as Signal path lists, then run a measurement or a recipe",
     "Save a copy for the next unit of the same design (without its runs, it’s a template)"
    ],
    "reading": [
@@ -2425,7 +2538,8 @@
    ],
    "reading": [
     "A valve amp at its 8 Ω tap reads about 0.5 to 3 Ω: a damping factor of 3 to 15. A rise at the top is the transformer’s leakage inductance.",
-    "The level change under the tiles is the raw measurement: hundredths of a dB mean the output impedance is far below the loads."
+    "The level change under the tiles is the raw measurement: hundredths of a dB mean the output impedance is far below the loads.",
+    "Choose Its input under The impedance of to measure the device’s input instead: the same sweep twice, the second with a known resistor in series (the (i) there explains)."
    ]
   },
   "wave": {
@@ -2438,18 +2552,18 @@
    ],
    "reading": [
     "The stimulus’s own rise time is the floor: 47 µs at 48 kHz, 12 µs at 192 kHz.",
-    "On its own loopback the analyzer tilts a 50 Hz square by 1.9 % (a 0.3 Hz corner): a device’s tilt reads on top."
+    "On its own loopback a QA403 tilts a 50 Hz square by about 1.9 % (a 0.3 Hz corner): a device’s tilt reads on top."
    ]
   },
   "imd": {
-   "what": "Plays two tones at once and measures the products a nonlinear device makes between them: SMPTE, DIN or CCIF, at one level or stepped against level.",
+   "what": "Plays two tones at once, or a multitone or notched noise, and measures the products a nonlinear device makes between them: at one level, against level, or against frequency.",
    "steps": [
-    "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band",
-    "At one level for the spectrum, or against level for a curve",
+    "Choose the standard: SMPTE for an amplifier, CCIF for the top of the band, DIM for slewing, Multitone or NPR for a load like music",
+    "At one level for the spectrum, against level or against frequency for a curve",
     "Press Run and confirm the hookup"
    ],
    "reading": [
-    "−40 dB is 1 %. A clean loopback reads under the floor: about −120 dB.",
+    "−40 dB is 1 %. A clean loopback reads under the floor: about −120 dB on a QA403.",
     "d2 rising faster than d3: an asymmetric (single-ended) stage. d3 rising sharply near the top: clipping."
    ]
   },
@@ -2458,6 +2572,7 @@
    "steps": [
     "Short or terminate the device’s inputs on the channel that listens (both, really: each listens in turn)",
     "Load both outputs as in use",
+    "Choose the method: stepped tones to read deepest, a log sweep each way for a quick look",
     "Press Run and confirm the hookup"
    ],
    "reading": [
@@ -2476,6 +2591,80 @@
    "reading": [
     "The tiles give |Z| at 1 kHz, the part as R plus L or C there, and the lowest and highest impedance with their frequencies.",
     "A loudspeaker’s rated impedance is about its lowest above resonance."
+   ]
+  },
+  "recipes": {
+   "what": "A recipe measures a kind of device whole: its steps run in order as one job, each with its own settings, load and limit.",
+   "steps": [
+    "Say what is connected on the Project page",
+    "Choose a recipe and press its Run",
+    "Confirm the hookup when the sheet comes up",
+    "Connect each load and answer each question when the recipe stops to ask, then press Done: continue"
+   ],
+   "reading": [
+    "Each step shows its result and a Pass or Fail; click a step’s name to put its run on show.",
+    "Copy… makes a recipe of your own to change; New recipe… starts one from nothing."
+   ]
+  },
+  "maxout": {
+   "what": "Finds the most the device puts out before distortion reaches a figure you choose (1 % THD+N, say): at one frequency, across the band, or with bursts for its short-term reserve.",
+   "steps": [
+    "Name the load and its rating on the Project page: watts are worked out across it, and the search stays inside the rating",
+    "Choose the distortion that counts as the limit, and where to search: one frequency, across frequency, or a burst",
+    "Press Run and confirm the hookup: the level climbs a step at a time from a low start, then closes in"
+   ],
+   "reading": [
+    "The tiles give the output at the limit in volts and watts, and the level it took at the input.",
+    "If it stops at the ceiling instead, the device needs more than the outputs may play: raise the project’s ceiling on the Project page, or accept the figure as a least."
+   ]
+  },
+  "trend": {
+   "what": "Takes the same reading again and again and draws it against time: warm-up drift, a level that wanders, a hum that comes and goes. By hand, it takes one reading each time you say, for a volume control’s tracking or valves tried in turn.",
+   "steps": [
+    "Choose a tone to play, or Listen for a device that makes its own signal",
+    "Set how long to run and how often to read; or By hand, with a name for each reading",
+    "Press Run and confirm the hookup; the curve grows as the readings come"
+   ],
+   "reading": [
+    "The tiles give the first and last reading, the drift between them and the spread.",
+    "Stop keeps the readings so far."
+   ]
+  },
+  "cmrr": {
+   "what": "Measures how well a balanced input rejects a signal that is the same on both legs: the common-mode rejection ratio, against frequency. Two passes, with the input rewired between them.",
+   "steps": [
+    "Wire the generator to the device’s balanced input in the normal way",
+    "Press Run and confirm the hookup: the first pass reads the gain",
+    "When the banner asks, tie both legs of the input together to one generator leg as it describes, then press Done: continue",
+    "Afterwards put the wiring back and confirm the hookup again"
+   ],
+   "reading": [
+    "Higher is better: 60 dB is ordinary, 80 dB good, and it usually falls towards the top of the band.",
+    "A reading that hardly changes between the passes means the input isn’t balanced, or wasn’t rewired."
+   ]
+  },
+  "pop": {
+   "what": "Listens while you switch the device on or off, or a relay or mute acts, and finds the largest excursion: the pop or thump a loudspeaker would be handed. Nothing plays.",
+   "steps": [
+    "Start on a high input range (+42 dBV): a pop can’t be tried twice",
+    "Press Run, then throw the switch while the app listens",
+    "Come down a range and try again if the pop turned out small"
+   ],
+   "reading": [
+    "The peak is in volts with its sign; with a load named, its energy too: a few millijoules is a click, tens a thump.",
+    "If the input clipped, the app says so: go up a range."
+   ]
+  },
+  "gen": {
+   "what": "Plays a signal for as long as you ask, as a bench generator does: sines, two tones, bursts, AM, FM, noise or a WAV file. What comes back is shown as Level & distortion shows it.",
+   "steps": [
+    "Choose the signal and its level (the level is the peak a sine would have)",
+    "Set how long to play",
+    "Press Run and confirm the hookup; Stop silences it at once"
+   ],
+   "reading": [
+    "Use it to feed a device while you probe it with other instruments, or to hear what it does.",
+    "A burst with a quieter tone between bursts adds the Recovery view: how fast the device comes back after an overload."
    ]
   }
  },

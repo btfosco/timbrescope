@@ -44,14 +44,14 @@
     if (QA.S.ui.explain) {
       parts.push(`<div class="explain"><div class="ghead">The parts of this window</div>${H.explain.map((e, i) => `<button type="button" data-topic="${esc(e[1])}"><span class="n">${i + 1}</span><span>${esc(e[0])}</span></button>`).join('')}</div>`);
     }
-    const G = H.guides[QA.isMeas(page) ? page : page === 'analyzer' || page === 'session' ? page : 'signal'];
+    const G = H.guides[page] || null;                             // every page has its own; none, and the handbook follows
     if (G) {
       parts.push(`<div class="gsec"><div class="ghead">${esc(QA.titles[page] || 'Guide')}</div><p>${esc(G.what)}</p></div>`);
       parts.push(`<div class="gsec"><div class="ghead">Hookup</div>${hookupBoxes(page)}</div>`);
       parts.push(`<div class="gsec"><div class="ghead">Steps</div><ol class="steps-list">${G.steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></div>`);
       parts.push(`<div class="gsec"><div class="ghead">Reading it</div>${G.reading.map((s) => `<p>${esc(s)}</p>`).join('')}</div>`);
     }
-    parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['tutorial', 'A first measurement, step by step'], ['glossary', 'Words used here'], ['keys', 'Keys'], ['typing', 'Typing values'], ['arrange', 'Arranging the window'], ['hb_safety', 'Safety with valve gear'], ['hb_amp', 'Testing a valve power amplifier'], ['hb_line', 'Testing a line stage'], ['hb_trouble', 'Troubleshooting from the readings'], ['standards', 'Standards this app names']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);
+    parts.push(`<div class="gsec"><div class="ghead">Handbook</div><div class="hb-links">${[['tutorial', 'A first measurement, step by step'], ['glossary', 'Words used here'], ['keys', 'Keys'], ['typing', 'Typing values'], ['arrange', 'Arranging the window'], ['hb_safety', 'Safety at the bench'], ['hb_amp', 'Testing a power amplifier'], ['hb_line', 'Testing a line stage or preamplifier'], ['hb_trouble', 'Troubleshooting from the readings'], ['standards', 'Standards this app names']].map((x) => `<button type="button" data-topic="${x[0]}">${esc(x[1])}</button>`).join('')}</div></div>`);
     parts.push(`<div class="hv"><span>⚠</span><span>Nothing over ±50 V reaches the analyzer except through a divider rated for it. The outputs never play above ${esc(QA.sg(QA.ceiling(), 1))} dBV at the device in this project, and only after the hookup check.</span></div>`);
     return parts.join('');
   };

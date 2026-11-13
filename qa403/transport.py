@@ -133,8 +133,8 @@ class UsbTransport(Transport):
             raise AnalyzerBusy("The QA403 is there but can't be opened: another program has it.") from None
         if h is None:
             self._abandon()
-            raise AnalyzerNotFound("No QA403 on USB. Check the cable; if Parallels is running, untick the QA403 under "
-                                   "Devices > USB & Bluetooth so the Mac can use it.")
+            raise AnalyzerNotFound("No QA403 on USB. Check the cable; if a virtual machine is running, see that the QA403 "
+                                   "isn't passed through to it, so the Mac can use it.")
         self._h = h
         try:
             before = h.getConfiguration()
