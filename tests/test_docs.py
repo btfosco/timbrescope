@@ -3,6 +3,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -42,3 +44,38 @@ def test_every_view_a_setting_offers_has_a_report_plot():
                 s = ST.defaults()
                 s[m][key] = choice
                 assert plots.default_view(m, s) in plots.VIEWS[m], (m, key, choice)
+
+
+def test_every_client_method_says_what_it_does_and_is_listed_in_the_guide():
+    import ast
+    src = (ROOT / "app" / "client.py").read_text(encoding="utf-8")
+    cls = next(n for n in ast.parse(src).body if isinstance(n, ast.ClassDef) and n.name == "Client")
+    methods = [f for f in cls.body if isinstance(f, ast.FunctionDef) and not f.name.startswith("_") and f.name not in ("request", "get")]
+    assert [f.name for f in methods if not ast.get_docstring(f)] == []
+    guide = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
+    table = guide[guide.index("| For | Methods |"):guide.index("From the shell, `python -m app.client --help`")]
+    listed = set(re.findall(r"`([a-z_]+)`", table))
+    assert listed == {f.name for f in methods}
+
+
+def test_the_command_line_explains_every_command():
+    import argparse
+    from app import client as CL
+    seen = {}
+    real = argparse.ArgumentParser.parse_args
+
+    def grab(self, argv=None):                               # the parser as main() builds it, without running a command
+        seen["parser"] = self
+        raise SystemExit(0)
+    argparse.ArgumentParser.parse_args = grab
+    try:
+        with pytest.raises(SystemExit):
+            CL.main(["status"])
+    finally:
+        argparse.ArgumentParser.parse_args = real
+    sub = next(a for a in seen["parser"]._actions if isinstance(a, argparse._SubParsersAction))
+    assert len(sub.choices) >= 40 and {c.dest for c in sub._choices_actions} == set(sub.choices)      # every command has its help line
+    for name, p in sub.choices.items():
+        for act in p._actions:
+            if act.dest != "help":
+                assert act.help or act.choices, (name, act.dest)                                    # and every argument says what it is, or lists its choices

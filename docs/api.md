@@ -1274,7 +1274,7 @@ and another window (or none) has others. For numbers to compute with, use the re
 ```python
 c.open_run("r0007")                                   # the run on show, its page up
 w = c.window("cursor", x=1000)["window"]              # None if no window is open
-print(w["cursor"]["readings"])                        # ['1.000 kHz', 'L −6.01 dBV', 'R −6.02 dBV']
+print(w["cursor"]["readings"])                        # ['995.9 Hz', 'L −12.0 dBV', 'R −12.0 dBV'] (snapped to the tone's bin)
 c.window("pin", x=3000); c.window("zoom", x0=500, x1=5000)
 ```
 
@@ -1418,35 +1418,40 @@ Stop live mode, let jobs finish or cancel them, withdraw the hookup confirmation
 
 ## The Python client and the command line
 
-`app/client.py` has a `Client` with a method per endpoint: `index`, `state`, `status`, `connect`, `disconnect`,
-`calibration`, `schema`, `settings`, `set`, `revert`, `hookup`, `confirm_hookup`, `revoke_hookup`, `clear_alerts`,
-`run`, `repeat`, `sequence`, `job`, `wait`, `cancel`, `recipes`, `recipe`, `save_recipe`, `copy_recipe`,
-`delete_recipe`, `run_recipe`, `recipe_runs`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`,
-`limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `baseline`, `forget_baseline`, `continue_job`,
-`live_start`, `live_stop`, `outputs_off`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`,
-`fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`,
-`set_generator_reference`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`,
-`export_project`, `import_project`, `set_note`, `export_runs`, `runs_in`, `import_runs`, `set_run_name`, `presets`,
-`save_preset`, `apply_preset`, `delete_preset`, `trash`, `restore_run`, `empty_trash`, `set_annotations`,
-`export_png`, `step_preview`, `live_record`, `live_record_stop`, `diagnostics_bundle`, `live_peak_reset`,
-`live_latest`, `live_keep`, `results`, `spectrum`, `compare`, `save_compare`, `readings`, `plot`, `runs`, `run_audio`,
-`export_run_audio`, `run_csv`, `download`, `set_prefs`, `forget_recent`, `dialog`, `run_record`, `run_results`,
-`reveal`, `selftest`, `quit`, `open_run`, `delete_run`, `overlays`, `window`, `view`, `project`, `projects`, `new_project`,
-`open_project`, `save_project_as`, `close_project`, `delete_project`, `edit_project`, `log`, `report`, `help`; each has a line in the
-source saying what it takes. It raises `ClientError`
-(`status`, `code`, `message`, `body`) on errors. It finds the app through `~/.timbrescope/api.json`.
+`app/client.py` has a `Client` with a method per endpoint, each with a line saying what it does (`help(Client)`
+prints them all). It finds the app through `~/.timbrescope/api.json`, raises `ClientError` (`status`, `code`,
+`message`, `body`) when the app refuses, and works from this repository's folder with its `.venv`.
 
-From the shell, `python -m app.client --help`:
+| For | Methods |
+|---|---|
+| The app and the analyzer | `index`, `state`, `status`, `connect`, `disconnect`, `calibration`, `help`, `selftest`, `quit`, `diagnostics_bundle` |
+| Settings | `schema`, `settings`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
+| The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
+| Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
+| Recipes and the baseline | `recipes`, `recipe`, `save_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline` |
+| Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
+| Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview` |
+| Runs on file | `runs`, `run_record`, `run_results`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
+| Limits, curves and references | `limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference` |
+| Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |
+| The window | `view`, `window` |
+
+From the shell, `python -m app.client --help` lists the commands with what each does, and `python -m app.client
+COMMAND --help` its arguments. In short:
 
 ```
 state | status | connect [--demo] [--rate R] | disconnect | schema | settings
 set group.key=value ...          values are JSON where they parse (numbers, null, true) or text
-revert thd run|applied
-hookup | confirm --by "who, how" | revoke
-run M [--wait] [--no-show] | sequence [m ...] [--wait] [--no-show] | job ID | wait ID | cancel ID
+undo | redo | revert M run|applied
+hookup | confirm --by "who, how" | revoke | outputs-off
+run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
+recipes | recipe ID [--wait] [--no-show]
+job ID | points ID [--after N] | wait ID | cancel ID | continue ID --by "who, how" [--answer TEXT]
 live start thd|noise | live latest | live keep | live stop
 results M [--graph] | readings M | run-results RUN | plot [M] [--run RUN] [--view V] --out FILE [--theme T]
-runs | open RUN | view [--page P] [--mode M] | report [pdf|csv|both] | log [--after N] | projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
+runs | open RUN | view [--page P] | window COMMAND [key=value ...] | report [pdf|csv|both] | log [--after N]
+projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
 ```
 
-Each prints JSON (readings prints a table) and exits 1 on an error.
+Each prints JSON (readings prints a table; `results` leaves the graph's arrays out unless `--graph`) and exits 1 on an
+error, with `{"error": {status, code, message}}`.

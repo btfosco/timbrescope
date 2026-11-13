@@ -766,7 +766,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("projects", help="the projects folder, the recent list, the preferences")
     sub.add_parser("project", help="the open project")
     p = sub.add_parser("new-project", help="make a project and open it")
-    p.add_argument("name")
+    p.add_argument("name", help="the project's name: its folder is Name.qa403")
     p.add_argument("--location", help="the folder to make it in (the projects folder unless given)")
     p = sub.add_parser("open-project", help="open a project folder")
     p.add_argument("path", help="the project's folder (Name.qa403)")

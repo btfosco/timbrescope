@@ -1057,7 +1057,7 @@
   "hb_amp": {
    "title": "Testing a power amplifier",
    "items": [
-    "The recipes Power amplifier, valve and solid-state (Recipes page) run this list in order, stopping for each load, with limits that fit; the steps below are the same by hand.",
+    "The recipes Valve power amplifier and Solid-state power amplifier (Recipes page) run this list in order, stopping for each load, with limits that fit; the steps below are the same by hand.",
     "Project page: A device, its name, the load (8 Ω) and the load’s power rating. Wire each channel’s load across IN L and IN R, balanced. A valve amplifier must never play without its load.",
     "Noise & hum with the inputs shorted: the hum lines at the mains frequency and twice it, and the noise into the load.",
     "Level & distortion at 1 W into 8 Ω (Set the level by: Watts out): THD+N, the H2 and H3 balance, and the Residual view for crossover spikes.",
@@ -2634,7 +2634,7 @@
     "Press Run and confirm the hookup; the curve grows as the readings come"
    ],
    "reading": [
-    "The tiles give the first and last reading, the drift between them and the spread.",
+    "The tiles give the level’s drift from first to last, its span and largest jump, the balance between the channels, and THD+N’s lowest and highest.",
     "Stop keeps the readings so far."
    ]
   },
