@@ -161,9 +161,20 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     drive, gen, gain = E._drive_and_level(ctx, "xtalk", E.PROBE_HZ, "LR")
     rng = "auto" if g["range"] == "Auto" else int(g["range"])
     arrays, meta_steps = {}, {}
+
+    def feed(st, drv):
+        # the point as it is measured: the other input's tone against the driven one's, or the floor it is under
+        x = {"L": st.raw[0].astype(float), "R": st.raw[1].astype(float)}
+        other = "R" if drv == "L" else "L"
+        pd, _ = _tone(x[drv] - x[drv].mean(), st.freq_hz, fs)
+        pv, nv = _tone(x[other] - x[other].mean(), st.freq_hz, fs)
+        if pd > 0:
+            ctx.point({"trace": f"{drv}→{other}", "x": E.num(st.freq_hz, 4), "unit": "Hz",
+                       drv: {"xtalk": E.num(M.db_power(max(pv, nv) / pd), 2), "level": E.num(M.db_power(pd), 3)}})
     for k, drv in enumerate("LR"):
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=drv, input_range=rng, gain_guess_db=gain, dwell_s=float(g["dwell"]),
                                  keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
+                                 on_step=lambda st, drv=drv: feed(st, drv),
                                  progress=lambda i, m, v, k=k, drv=drv: ctx.progress(i + k * m, 2 * m, f"{drv} driven: {v:g} Hz"))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)

@@ -72,6 +72,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
                                  gain_guess_db=0.0 if k == 0 else -40.0, dwell_s=float(g["dwell"]), keep_raw=True,
                                  should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
+                                 on_step=E.step_feed(ctx, trace="Differential" if k == 0 else "Common mode", first="level"),
                                  progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, ("Differential" if k == 0 else "Common mode") + f": {v:g} Hz"))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)

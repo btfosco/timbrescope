@@ -2332,6 +2332,15 @@
     "A script can also say for itself, with each run it starts, whether the window is to go there (show), put any page or any run on show, lay runs over a graph and choose a graph’s view. What belongs to this window alone stays yours: the appearance, the zoom and cursors, which tiles show, folded panels.",
     "The app listens only on this Mac (127.0.0.1). The hookup check still stands: nothing plays, from the window or from outside, until the hookup is confirmed, and a script may confirm it only when the person at the bench has said so."
    ]
+  },
+  "plot_growing": {
+   "title": "A sweep while it runs",
+   "paras": [
+    "While a stepped sweep runs, its curve is drawn point by point as each step is measured, so you see where it is heading without waiting for the end: a response rolling off, distortion rising towards clipping, a reading drifting over minutes. The line above the graph says what is being played, and Stop ends the run at the next step.",
+    "These are the quick readings the sweep takes as it goes, the ones it uses to choose its input ranges. They are close to the finished ones, but they are not yet analysed with the page’s band, weighting and window, they have no noise-floor trace, and a measurement made of two passes (output impedance, common-mode rejection) shows each pass’s level, because its answer only exists once both are in.",
+    "The graph shows the reading the page’s view asks for where the sweep has it (THD+N, THD, gain, phase or level), and otherwise the sweep’s main one. When the run ends, the finished result takes its place, with its readings, its limits and its place in the film strip.",
+    "A sweep made as one chirp (the log sweep of Frequency response, Crosstalk’s log sweep, Impedance) is a single recording and has no points to show until it is over. A script can read the same points while a job runs: GET /api/v1/jobs/{id}/points."
+   ]
   }
  },
  "guides": {

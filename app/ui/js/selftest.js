@@ -419,6 +419,36 @@
       await QA.set('limits', 'tvf', before);
       return r.results.summary + ' · limit dragged ' + before + ' to ' + after + ' dB';
     });
+    await step('a sweep draws itself as it runs: the curve grows point by point, then the finished result takes its place', async () => {
+      await nav('tvf');
+      await choose('select[data-set="tvf.pts"]', '6');
+      await until('six steps to the octave', () => QA.settings().tvf.pts === '6');
+      const before = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('[data-act="run"]');
+      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      const sizes = [];
+      let head = '';
+      const j = await until('the job to end, its curve seen on the way', () => {
+        const x = QA.S.server.job, M = QA.graph.model();
+        if (x && x.id !== before && x.state === 'running' && M && M.growing && QA.S.growing) {
+          const n = M.series.length ? M.series[0].pts.length : 0;
+          if (sizes[sizes.length - 1] !== n) sizes.push(n);
+          head = $('#graphHead').textContent;
+        }
+        return x && x.id !== before && x.state !== 'running' ? x : null;
+      }, 120000);
+      if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
+      if (sizes.length < 3 || sizes.some((n, i) => i && n < sizes[i - 1])) throw new Error('the curve was seen at ' + sizes.join(', ') + ' points');
+      if (!/THD\+N against frequency, so far/.test(head) || !/Measuring/.test(head)) throw new Error('its head said: ' + head.slice(0, 120));
+      const r = await resultsFor('tvf', j.runIds[0]);
+      await until('the finished graph in its place', () => { const M = QA.graph.model(); return M && !M.growing && !QA.S.growing && M.kind !== 'growing'; });
+      if (sizes[sizes.length - 1] > r.results.steps.length) throw new Error(sizes[sizes.length - 1] + ' points drawn of a sweep of ' + r.results.steps.length);
+      if (!QA.S.help.topics.plot_growing) throw new Error('the growing graph has no note in the Guide');
+      await choose('select[data-set="tvf.pts"]', '1');
+      await until('one step to the octave again', () => QA.settings().tvf.pts === '1');
+      return 'seen at ' + sizes.join(', ') + ' of ' + r.results.steps.length + ' points';
+    });
     await step('stepped level sweep', async () => {
       await nav('tvl');
       await type('input[data-set="tvl.from"]', '-20');

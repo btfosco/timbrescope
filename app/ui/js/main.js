@@ -61,6 +61,7 @@
     syncOverlays(page);
     syncCompare(page);
     syncZoom(page);
+    syncGrowing(st);
     if (st.live && st.live.measurement && st.live.seq > QA.S.liveSeq) fetchLive();
     if (!st.live && QA.S.live) { QA.S.live = null; QA.S.liveSeq = 0; }
     if (st.live && QA.S.live && QA.S.live.measurement !== st.live.measurement) { QA.S.live = null; QA.S.liveSeq = 0; }
@@ -68,6 +69,31 @@
     if (!st.analyzer.connected) QA.S.cal = null;
     if (page === 'session') fetchLog();
     QA.render();
+  }
+
+  // A sweep's points while its job runs: fetched as the count in the job's progress goes up (only what is new), dropped
+  // when the job ends or begins another curve. The graph draws them in place of the last run until the result arrives.
+  let growBusy = false;
+  function syncGrowing(st) {
+    const j = st.job, p = j && j.progress;
+    if (!QA.jobActive(j) || !p || !p.points) {
+      if (QA.S.growing && (!QA.jobActive(j) || (p && p.series !== QA.S.growing.series))) { QA.S.growing = null; QA.graph.invalidate(); }
+      return;
+    }
+    const g = QA.S.growing && QA.S.growing.job === j.id && QA.S.growing.series === p.series ? QA.S.growing : null;
+    const have = g ? g.points.length : 0;
+    if (have >= p.points || growBusy) return;
+    growBusy = true;
+    QA.get('/api/v1/jobs/' + j.id + '/points', { after: have, series: p.series }).then((r) => {
+      growBusy = false;
+      const cur = QA.S.server && QA.S.server.job;
+      if (!cur || cur.id !== j.id || !QA.jobActive(cur)) return;
+      const base = r.after && g && r.series === g.series ? g.points.slice(0, r.after) : [];
+      QA.S.growing = { job: j.id, series: r.series, meas: r.measurement, unit: r.xUnit, readings: r.readings || {}, points: base.concat(r.points) };
+      QA.graph.invalidate();
+      QA.render();
+      if (cur.progress && (cur.progress.series !== r.series || cur.progress.points > QA.S.growing.points.length)) syncGrowing(QA.S.server);
+    }).catch(() => { growBusy = false; });
   }
 
   // The run on show for a measurement: fetched again whenever it, or a setting that changes its analysis, changes.

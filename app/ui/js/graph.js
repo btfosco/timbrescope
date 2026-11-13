@@ -1300,9 +1300,56 @@
     return zoomed(page, model0(page));
   }
 
+  // A sweep while it runs: its points so far (QA.S.growing, from the job), one line a channel for each pass or curve.
+  // The reading drawn is the one the page's view asks for where the sweep has it, else the sweep's main one (its first).
+  function growingModel(G, S) {
+    const first = G.points[0], chans = ['L', 'R'].filter((c) => G.points.some((p) => p[c]));
+    const has = Object.keys(first[chans[0]] || first.L || first.R || {});
+    const asked = { 'THD+N': 'thdn', THD: 'thd', Gain: 'gain', Phase: 'phase', Level: 'level', 'Output level': 'level' }[S.view || S.show];
+    const any = (k) => G.points.some((p) => chans.some((c) => p[c] && ok(p[c][k])));         // a reading still under the noise at every point has nothing to draw
+    const q = asked && has.indexOf(asked) >= 0 && any(asked) ? asked : has.find(any) || has[0];
+    const info = G.readings[q] || { label: q, unit: '' };
+    const traces = [];
+    G.points.forEach((p) => { if (traces.indexOf(p.trace) < 0) traces.push(p.trace); });
+    const xs = G.points.map((p) => p.x).filter(ok), vals = [];
+    G.points.forEach((p) => chans.forEach((c) => { if (p[c] && ok(p[c][q])) vals.push(p[c][q]); }));
+    const hz = G.unit === 'Hz';
+    let x;
+    if (hz) {
+      // the whole sweep's span from the page's settings where it has one, so the axis stands still while the curve grows
+      const lo = Math.min.apply(null, xs.concat(ok(S.start) && S.start > 0 ? [S.start] : ok(S.fStart) ? [S.fStart] : [])), hi = Math.max.apply(null, xs.concat(ok(S.stop) && S.stop > 0 ? [S.stop] : ok(S.fStop) ? [S.fStop] : []));
+      x = logAxis(lo / 1.15, Math.max(hi, lo * 2) * 1.15);
+    } else {
+      x = fitAxis(xs, G.unit === 's' ? 10 : 6, { n: 8 });
+    }
+    const M = { kind: 'growing', growing: true, x, y: fitAxis(vals, q === 'gain' || q === 'level' ? 1 : q === 'phase' ? 10 : 20, q === 'phase' ? { fmt: degFmt } : q === 'gain' ? { fmt: sgFmt } : {}),
+      xUnit: hz ? 'Hz' : G.unit === 's' ? 's' : 'dBV', yUnit: info.unit, series: [], markers: [] };
+    traces.forEach((tr, k) => chans.forEach((c) => {
+      if (!chOn(c)) return;
+      const pts = G.points.filter((p) => p.trace === tr && p[c] && ok(p[c][q])).map((p) => [p.x, p[c][q]]);
+      if (pts.length) M.series.push({ type: 'line', pts, color: chColor(c), width: 1.9, dots: true, dash: k % 2 ? [5, 4] : undefined, alpha: k > 1 ? 0.6 : 1 });
+    }));
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let best = null;
+      G.points.forEach((p) => { if (ok(p.x) && (best === null || Math.abs(M.x.map(p.x) - t) < Math.abs(M.x.map(best.x) - t))) best = p; });
+      if (!best) return null;
+      const parts = [{ t: (hz ? QA.hz(best.x) : G.unit === 's' ? QA.secs(best.x) : m(best.x, 1) + ' dBV') + (best.trace ? ' · ' + best.trace : ''), head: true }];
+      chans.forEach((c) => { if (best[c] && ok(best[c][q])) parts.push({ t: c + ' ' + m(best[c][q], q === 'gain' || q === 'level' ? 3 : 1) + ' ' + info.unit, color: chColor(c) }); });
+      return { x: best.x, parts, fx };
+    };
+    const against = hz ? 'frequency' : G.unit === 's' ? 'time' : 'level';
+    M.title = info.label + ' against ' + against + ', so far';
+    M.hint = 'drawn as it is measured · ' + (hz ? 'log frequency' : G.unit === 's' ? 'seconds' : 'dBV at the generator');
+    M.chip = G.points.length + ' point' + (G.points.length === 1 ? '' : 's') + (traces.length > 1 || traces[0] ? ' · ' + traces.map((tr, k) => tr + (k % 2 ? ' (dashed)' : '')).join(' · ') : '') + ' · the finished readings come when the run ends';
+    return M;
+  }
+
   function model0(page, view, cvId) {
     const settings = QA.settings();
     if (!settings || !QA.isMeas(page)) return null;
+    const grow = QA.S.growing;
+    if (grow && grow.meas === page && grow.points.length && !view) return growingModel(grow, settings[page]);
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live ? live : QA.S.results[page];
     const res = r ? r.results : null;
@@ -1748,7 +1795,7 @@
     const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
     const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s recording to a WAV file in the project’s recordings folder">WAV</button>` : '';
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + noteBtn + pngBtn + wavBtn);
-    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? 'plot_' + (M.kind === 'spectrum' ? 'spectrum' : M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${verdict}${views}</div>`
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? 'plot_' + (M.kind === 'spectrum' ? 'spectrum' : M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>`;
   }
 
@@ -1797,7 +1844,7 @@
       if (pb.style.height !== hpx) pb.style.height = hpx;          // the canvas follows: its size is part of the draw key
       const settings = QA.settings();
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-      const key = JSON.stringify([page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.server.view.mode,
+      const key = JSON.stringify([page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.growing && QA.S.growing.meas === page ? QA.S.growing.series + ':' + QA.S.growing.points.length : 0,
         QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
         QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight]);
       if (key !== lastKey) {
@@ -1807,7 +1854,7 @@
         // the second pane: another view of the same run, drawn small, with no cursor or zoom of its own
         const want = (settings[page] || {}).panes, box2 = document.getElementById('plot2Box'), t2 = document.getElementById('plot2Title');
         let M2 = null;
-        if (M && want && want !== 'None' && want !== settings[page].view) { try { M2 = model0(page, want, 'plot2'); } catch (e) { M2 = null; QA.report('graph', e); } }
+        if (M && !M.growing && want && want !== 'None' && want !== settings[page].view) { try { M2 = model0(page, want, 'plot2'); } catch (e) { M2 = null; QA.report('graph', e); } }
         box2.classList.toggle('hidden', !M2);
         t2.classList.toggle('hidden', !M2);
         if (M2) { t2.innerHTML = '<b>' + QA.esc(M2.title || want) + '</b> · ' + QA.esc(M2.hint || ''); draw(document.getElementById('plot2'), M2, true); }
@@ -1816,9 +1863,9 @@
       // the notes of this view, by number, under the graph
       const rr = QA.S.results[page], lab = QA.viewLabel(page), nl = document.getElementById('noteList');
       const mine = (!live && rr && rr.annotations ? rr.annotations : []).filter((a) => a.view === lab);
-      nl.classList.toggle('hidden', !mine.length || !M);
+      nl.classList.toggle('hidden', !mine.length || !M || !!M.growing);
       QA.setHTML(nl, mine.map((a, i) => `<span><b>${i + 1}</b>${QA.esc(a.text)}${a.x2 !== undefined ? ' <span class="muted">(a box)</span>' : ''}</span>`).join(''));
-      QA.setHTML(document.getElementById('plotOverlay'), overlayHtml(page, M));
+      QA.setHTML(document.getElementById('plotOverlay'), M && M.growing ? '' : overlayHtml(page, M));
       const empty = document.getElementById('plotEmpty');
       const job = QA.S.server.job;
       const running = job && job.state === 'running' && job.measurements.indexOf(page) >= 0;

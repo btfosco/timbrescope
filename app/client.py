@@ -147,6 +147,11 @@ class Client:
     def job(self, jid: str):
         return self.get(f"/api/v1/jobs/{jid}")
 
+    def job_points(self, jid: str, after: int = 0, series: Optional[int] = None):
+        """The points of the sweep a job is running, as far as it has got: {measurement, series, xUnit, count, after,
+        points}. Pass the count and the series you hold to get only what is new."""
+        return self.get(f"/api/v1/jobs/{jid}/points", **{k: v for k, v in {"after": after, "series": series}.items() if v is not None})
+
     def wait(self, jid: str, timeout: float = 600):
         """Wait for a job, polling in slices so long jobs don't hit HTTP timeouts. Returns when it finishes, or when it
         waits for the person at the bench (state "waiting": its prompt says what to do; then continue_job)."""

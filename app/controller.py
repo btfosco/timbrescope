@@ -99,6 +99,12 @@ class Job:
         self.error: Optional[str] = None
         self.thread: Optional[threading.Thread] = None
         self.show = False                              # the window goes to each measurement as it starts
+        # The points of the sweep now running, as they are measured (engine.Ctx.point), and which series they are:
+        # the count goes up with every new measurement of the job, pass of a repeat and value of a nested sweep.
+        self.points: List[dict] = []
+        self.series = 0
+        self.points_of: Optional[str] = None
+        self.x_unit: Optional[str] = None
         self.cycle = 0                                 # a repeat job: passes finished so far
         self.recipe: Optional[dict] = None             # a recipe job: the recipe as it stood when it started
         self.answer: Optional[str] = None              # what the person typed with the last Continue
@@ -108,7 +114,7 @@ class Job:
 
     def public(self) -> dict:
         out = {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
-               "created": self.created, "finished": self.finished, "progress": dict(self.step),
+               "created": self.created, "finished": self.finished, "progress": dict(self.step, points=len(self.points), series=self.series),
                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
         if self.recipe is not None:
             out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.note,
@@ -1260,6 +1266,7 @@ class Controller:
                 with self.lock:
                     snap = copy.deepcopy(self.settings)
                     job.step = {"measurement": m, "index": 0, "of": 1, "k": 0, "n": 1, "message": f"Pass {job.cycle + 1}"}
+                    self._new_series(job, m)
                     self._bump()
 
                 def progress(k, n, msg):
@@ -1281,7 +1288,7 @@ class Controller:
                         raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
                     qa.arm(E.arm_dbv(m, snap), output=w["out"])
                 try:
-                    raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress))
+                    raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, point=lambda p: self._point(job, p)))
                 except E.Cancelled:
                     break
                 finally:
@@ -1655,6 +1662,7 @@ class Controller:
                 rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
                 with self.lock:
                     job.step = {"measurement": m, "index": i, "of": len(units), "k": 0, "n": 1, "message": "Starting"}
+                    self._new_series(job, m)
                     if job.show:
                         self._show_page(m)             # each measurement of a sequence or a recipe, as its turn comes
                     self._bump()
@@ -1687,6 +1695,9 @@ class Controller:
                         raise E.Cancelled("cancelled")
                     snap = ST.validate_patch(base, {m: patch}) if patch else base
                     job.nest = f"{vlabel}, {vi + 1} of {len(variants)}: " if len(variants) > 1 else ""
+                    if vi:
+                        with self.lock:
+                            self._new_series(job, m)       # each value of a nested sweep is a curve of its own
                     w = ST.wiring(snap["path"])
                     qa.input_wiring = w["in"]
                     qa.ext_db = E.ext_db(snap)
@@ -1702,7 +1713,8 @@ class Controller:
                         # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in
                         demo_fake.thumps = [(int(1.5 * qa.sample_rate), 0.35, 0.02)]
                     try:
-                        raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause))
+                        raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause,
+                                                 point=lambda p: self._point(job, p)))
                     finally:
                         qa.disarm()
                         if m == "pop" and hasattr(demo_fake, "thumps"):
@@ -1862,6 +1874,42 @@ class Controller:
 
     def _analysis_differs(self, m: str, snap: dict) -> bool:
         return self._analysis_changed(m, snap, self.settings)
+
+    @staticmethod
+    def _new_series(job: Job, m: str) -> None:
+        """A new curve begins (under the lock): the points so far are the last one's."""
+        job.points, job.points_of, job.x_unit = [], m, None
+        job.series += 1
+
+    def _point(self, job: Job, p: dict) -> None:
+        """A point of the sweep that is running, as it is measured."""
+        with self.lock:
+            if job.x_unit is None:
+                job.x_unit = p.get("unit")
+            job.points.append({k: v for k, v in p.items() if k != "unit"})
+            self._bump()
+
+    def job_points(self, jid: str, after: int = 0, series: Optional[int] = None) -> dict:
+        """The points of the sweep a job is running, as far as it has got: what a graph draws while the run goes on.
+        {job, state, measurement, series, xUnit, count, after, points}: points from index `after` on. series counts the
+        curves the job has begun (each measurement of a sequence or a recipe, each pass of a repeat, each value of a
+        nested sweep): when it has moved on, start again from 0. Asking with the series you have gets after 0 whenever
+        it is no longer that one. The readings are the quick ones the sweep takes as it goes (readings: thdn, thd,
+        gain, phase, level, xtalk, imd, by input); the run's results, when it ends, are the ones to keep."""
+        with self.lock:
+            job = self.jobs.get(jid)
+            if job is None:
+                raise ApiError(404, "no_such_job", f"No job {jid}.")
+            try:
+                after = max(0, int(after))
+            except (TypeError, ValueError):
+                raise ApiError(400, "bad_request", "after is a count of points already held: 0 or more.") from None
+            if series is not None and series != job.series:
+                after = 0
+            after = min(after, len(job.points))
+            return {"job": job.id, "state": job.state, "measurement": job.points_of, "series": job.series, "xUnit": job.x_unit,
+                    "count": len(job.points), "after": after, "points": copy.deepcopy(job.points[after:]),
+                    "readings": {k: {"label": v[0], "unit": v[1]} for k, v in E.POINT_READINGS.items()}}
 
     def job_info(self, jid: str) -> dict:
         with self.lock:

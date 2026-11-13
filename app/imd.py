@@ -503,6 +503,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                  for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
         expect = max(levels_seen) if levels_seen else ahead
+        if len(levels) > 1:                           # a sweep: the point as it is measured
+            ctx.point(dict({"trace": "", "x": E.num(across[i][0] if across else lv, 4), "unit": "Hz" if across else "dBV"},
+                           **{c: {"imd": E.num(r["imd"], 2), "level": E.num(r["level"], 3)} for c, r in zip([c for c in "LR" if c in chans], reads)}))
         if rec.overloaded:
             stopped = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}"
             break

@@ -71,6 +71,8 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert c.wait(rep["id"], 60)["state"] in ("done", "cancelled")
         seq = c.sequence(["thd", "noise", "tvf"], wait=True)
         assert seq["state"] == "done" and len(seq["runIds"]) == 3
+        pts = c.job_points(seq["id"])                              # the last sweep's points, as they were measured
+        assert pts["measurement"] == "tvf" and pts["series"] == 3 and pts["count"] == len(pts["points"]) >= 2 and pts["xUnit"] == "Hz"
         r2, rn, rt = seq["runIds"]
         c.run("fr", wait=True)
         rf = c.state()["current"]["fr"]

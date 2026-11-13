@@ -183,6 +183,33 @@ def main() -> int:
                 c.view(page="analyzer")
                 job = c.run("thd", wait=True, show=False)
                 follows("and one that asks not to be leaves the window alone", "QA.page() === 'analyzer' && QA.S.server.current.thd === '" + job["runIds"][-1] + "'", 8)
+            if section("grow"):
+                # -- a sweep drawn as it is measured: the points come with the job, the window draws them ------------------
+                c.view(page="analyzer")
+                c.set(tvf={"show": "THD+N"})
+                job = c.run("tvf")
+                follows("a sweep started over the API draws itself as it runs: three points or more on the graph, the run not over",
+                        "QA.page() === 'tvf' && QA.S.server.job.state === 'running' && QA.graph.model() && QA.graph.model().growing && QA.graph.model().series.length >= 1 && QA.graph.model().series[0].pts.length >= 3 && /so far/.test(document.getElementById('graphHead').textContent)", 30, "growing")
+                n1 = int(js("QA.graph.model() && QA.graph.model().growing ? QA.graph.model().series[0].pts.length : 0") or 0)
+                follows("and grows: more points a moment later", f"QA.graph.model() && QA.graph.model().growing && QA.graph.model().series[0].pts.length >= {n1 + 4}", 30, "growing_more")
+                pts = c.job_points(job["id"])
+                follows("the same points are there for a script while it runs (%d of them over HTTP)" % pts["count"], "true" if pts["count"] >= 3 and pts["xUnit"] == "Hz" and pts["measurement"] == "tvf" else "false", 1)
+                c.set(tvf={"show": "Gain"})
+                follows("another reading of the same points when the view is changed meanwhile", "QA.S.server.job.state !== 'running' || (QA.graph.model() && QA.graph.model().growing && /Gain against frequency, so far/.test(document.getElementById('graphHead').textContent))", 10)
+                c.set(tvf={"show": "THD+N"})
+                end = c.wait(job["id"], 180)
+                follows("when it ends the finished graph takes its place", f"QA.S.results.tvf && QA.S.results.tvf.runId === '{end['runIds'][-1]}' && QA.graph.model() && !QA.graph.model().growing && !QA.S.growing", 15, "grown")
+                steps = c.results("tvf", graph=False)["results"]["steps"]
+                last = c.job_points(job["id"])
+                worst = max(abs(pt[ch]["gain"] - st[ch]["gain"]) for pt, st in zip(last["points"], steps) for ch in "LR" if pt.get(ch) and st.get(ch))
+                print(f"      {last['count']} points for {len(steps)} steps; gain as it was drawn against the finished reading: within {worst:.4f} dB", flush=True)
+                follows("every step had its point, and the quick gain is the finished one", "true" if last["count"] == len(steps) and worst < 0.05 else "false", 1)
+                c.view(page="analyzer")
+                c.set(trend={"signal": "Tone", "level": -10.0, "duration": 12, "every": 1})
+                job = c.run("trend")
+                follows("readings over time are drawn as they are taken", "QA.page() === 'trend' && QA.graph.model() && QA.graph.model().growing && QA.graph.model().series[0].pts.length >= 3 && /against time, so far/.test(document.getElementById('graphHead').textContent)", 30, "growing_trend")
+                c.wait(job["id"], 120)
+                follows("and the finished run takes their place", "QA.graph.model() && !QA.graph.model().growing && QA.S.results.trend && QA.S.results.trend.runId === QA.S.server.current.trend", 15)
             if section("sequence"):
                 # -- several measurements in one job: the page goes with each ----------------------------------------------
                 c.view(page="session")

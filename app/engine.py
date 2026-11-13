@@ -62,6 +62,10 @@ class Ctx:
     # Ask the person at the bench to do something (swap a load) and wait for them: (text, details). The app's controller
     # silences the outputs meanwhile; it raises Cancelled if they cancel. None: no person to ask.
     pause: Optional[Callable[[str, dict], None]] = None
+    # A point of a sweep as it is measured, for whoever shows the curve growing while the job runs:
+    # {"trace": which pass or curve ("" where there is one), "x": where, "unit": "Hz" | "dBV" | "s", "L": {reading: value}, "R": {...}}.
+    # The readings are quick ones (what the sweep itself reads to choose its ranges); the run's results come from its analysis.
+    point: Callable[[dict], None] = lambda p: None
 
     def check(self) -> None:
         if self.should_stop():
@@ -1557,7 +1561,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
             _set_range(ctx, int(rng))
         res = SW.frequency_sweep(qa, pts, dbv, n=32768, channels=chans, input_range="auto" if rng == "Auto" else int(rng),
                                  gain_guess_db=gain, dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
-                                 stop_level_dbv=input_limit_dbv(s),
+                                 stop_level_dbv=input_limit_dbv(s), on_step=step_feed(ctx, first="gain"),
                                  progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
         cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
         if cancelled and len(res.steps) < KEEP_STEPS:
@@ -2151,6 +2155,24 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
 
 
 # -- stepped sweeps --------------------------------------------------------------------------------------------------------
+POINT_READINGS = {"thdn": ("THD+N", "dB"), "thd": ("THD", "dB"), "gain": ("Gain", "dB"), "phase": ("Phase", "°"), "level": ("Level", "dBV"),
+                  "xtalk": ("Crosstalk", "dB"), "imd": ("IMD", "dB")}
+
+
+def step_feed(ctx: Ctx, unit: str = "Hz", trace: str = "", first: str = "thdn") -> Callable:
+    """What a stepped sweep is given to call after each step (qa403.sweep on_step): the step handed on as a point of
+    the growing curve, its readings with `first` leading (the one a graph shows unless asked for another)."""
+    order = [first] + [k for k in ("thdn", "thd", "gain", "phase", "level") if k != first]
+
+    def on_step(st) -> None:
+        p = {"trace": trace, "x": num(st.freq_hz if unit == "Hz" else st.level_dbv, 4), "unit": unit}
+        for c, r in st.readings.items():
+            v = {"thdn": r.thdn_db, "thd": r.thd_db, "gain": r.gain_db, "phase": r.phase_deg, "level": r.fundamental_dbv}
+            p[c] = {k: num(v[k], 3) for k in order}
+        ctx.point(p)
+    return on_step
+
+
 def step_preview(raw: Raw, i: int, win: str = "Hann") -> dict:
     """One step of a stepped sweep as it was recorded: its spectrum and a triggered view of its waveform (with the
     residual), to see a step's harmonics, or clipping arriving, beside the sweep's curves."""
@@ -2251,7 +2273,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
     res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"], averages=int(g.get("avg") or 1), ns=ns,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                              settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
-                             progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
+                             progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)
@@ -2295,7 +2317,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                          settle_db=g["settle"], stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
-                         should_stop=ctx.should_stop, progress=label)
+                         should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)

@@ -97,6 +97,7 @@ def _acquire_input(ctx: E.Ctx) -> E.Raw:
             E._set_range(ctx, rng)
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range=rng, dwell_s=float(g["dwell"]),
                                  keep_raw=True, should_stop=ctx.should_stop,
+                                 on_step=E.step_feed(ctx, trace="Direct" if k == 0 else "Through the resistor", first="level"),
                                  progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, f"{'Direct' if k == 0 else 'Through the resistor'}: {v:g} Hz"))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)
@@ -205,6 +206,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             E._set_range(ctx, rng)
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range=rng, dwell_s=float(g["dwell"]),
                                  keep_raw=True, should_stop=ctx.should_stop,
+                                 on_step=E.step_feed(ctx, trace=f"Load {k + 1}", first="level"),
                                  progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, f"Load {k + 1}: {v:g} Hz"))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)

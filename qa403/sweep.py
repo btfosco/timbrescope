@@ -182,7 +182,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
            weighting: str, delay_frames: Optional[float], stop_thdn_db: Optional[float],
            settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
            stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
-           ns: Optional[Sequence[int]] = None) -> SweepResult:
+           ns: Optional[Sequence[int]] = None, on_step=None) -> SweepResult:
     if channels not in ("L", "R", "LR"):
         raise ValueError("channels is 'L', 'R' or 'LR'")
     if averages < 1 or (ns is not None and len(ns) != len(plan)):
@@ -254,6 +254,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
                           readings, rec.overloaded, retried, tries, settled,
                           (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages))
+        if on_step is not None:
+            on_step(steps[-1])                     # each step as it is measured, for whoever draws the sweep while it runs
         expected = max(r.level_dbv for r in readings.values())
         if rec.overloaded:
             stopped, reason = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}", "overload"
@@ -283,20 +285,21 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
                     settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
                     stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
-                    ns: Optional[Sequence[int]] = None) -> SweepResult:
+                    ns: Optional[Sequence[int]] = None, on_step=None) -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
     from the step before (gain_guess_db for the first) and moves up a range and repeats a step that overloads.
     settle_db measures each step again until two readings in a row agree within it (up to settle_tries).
     stop_level_dbv ends the sweep after a step that put more than that on the inputs (a device with more gain at
     some frequencies than where it was set). averages records that many blocks per step and averages their spectra's
-    power; ns gives each step its own FFT size (see adaptive_n)."""
+    power; ns gives each step its own FFT size (see adaptive_n). on_step is called with each Step as it is measured."""
     plan = [(f, f, level_dbv) for f in freqs]
     return _sweep(qa, "frequency", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, keep_raw=keep_raw,
-                  stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages, ns=ns)
+                  stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages, ns=ns,
+                  on_step=on_step)
 
 
 def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",
@@ -305,7 +308,7 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                 delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
                 settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
                 stop_level_dbv: Optional[float] = None, should_stop=None, progress=None,
-                averages: int = 1) -> SweepResult:
+                averages: int = 1, on_step=None) -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
     step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping.
     stop_level_dbv ends it before a step expected to put more than that on the inputs (from the step before, or
@@ -316,4 +319,5 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, keep_raw=keep_raw,
-                  stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages)
+                  stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages,
+                  on_step=on_step)

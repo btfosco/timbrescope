@@ -167,6 +167,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             st = res.steps[0]
             state["gain"] = max(r.gain_db for r in st.readings.values())
             worst = max(_metric(r, metric) for r in st.readings.values())
+            # each level tried, as the search goes: the distortion it read against the generator's level
+            ctx.point(dict({"trace": f"{f:g} Hz", "x": E.num(lv, 3), "unit": "dBV"},
+                           **{c: {"thdn" if metric == "THD+N" else "thd": E.num(_metric(r, metric), 2), "level": E.num(r.fundamental_dbv, 3)}
+                              for c, r in st.readings.items()}))
             return st, worst, ("overload" if st.overloaded else "level" if res.stop_reason == "level" else None)
 
         def progress(lv, worst, k=k, f=f):

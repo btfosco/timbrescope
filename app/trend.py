@@ -177,6 +177,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 for k in KEYS:
                     cols[c + k].append(r[k])
             c0 = chans[0]
+            ctx.point(dict({"trace": "", "x": E.num(el, 2), "unit": "s"},
+                           **{c: dict({"level": E.num(cols[c + "level"][-1], 3)}, **({"thdn": E.num(cols[c + "thdn"][-1], 2)} if tone else {})) for c in chans}))
             ctx.progress(min(len(t), total), total, f"{_clock(el)} of {_clock(dur)} · IN {c0} {cols[c0 + 'level'][-1]:+.2f} dBV"
                          + (f", THD+N {cols[c0 + 'thdn'][-1]:.1f} dB" if tone else ""))
             if el >= dur - 1e-9 or len(t) >= MAX_POINTS:

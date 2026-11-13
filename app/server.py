@@ -320,6 +320,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_job(self, jid):
         self._json(200, self.ctl.job_info(jid))
 
+    @route("GET", r"/api/v1/jobs/([A-Za-z0-9]+)/points", "The points of the sweep a job is running, as they are measured: ?after=N (the points you hold), ?series=S (the curve you hold them of). {measurement, series, xUnit, count, after, points: [{trace, x, L: {reading: value}, R: {...}}]}. The job's progress carries points and series, so a change in the state says when to ask.")
+    def get_job_points(self, jid):
+        self._json(200, self.ctl.job_points(jid, self._int("after", 0), self._int("series", -1) if "series" in self.query else None))
+
     @route("GET", r"/api/v1/jobs/([A-Za-z0-9]+)/wait", "Wait for a job to finish: ?timeout=S (default 120, at most 600).")
     def get_job_wait(self, jid):
         self._json(200, self.ctl.wait_job(jid, self._float("timeout", 120.0)))
