@@ -31,7 +31,10 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   −65.0 dBV. A wire from the stage's ground post to the analyzer's shell: −64.8 dBV, no change, so not current in the
   shields. Then OUT L+ straight to IN L+ with the stage left in the right channel: a 60 Hz line at −122 dBV in the
   loopback beside −65 dBV through the stage, whose gain at 60 Hz is 60.5 dB. The analyzer's output, taken one leg
-  alone, carries about half a microvolt of mains hum (`docs/protocol.md`); balanced loopbacks cancel it.
+  alone, carries about half a microvolt of mains hum (`docs/protocol.md`); balanced loopbacks cancel it. Moved from
+  the computer's port to a powered hub, it read the same (−122.1 dBV, and −64.9 dBV through the stage).
+- That move was the first real unplugging the app has met: it logged the analyzer lost, looked for it, and was
+  connected again by itself 14 seconds later, the hookup's confirmation withdrawn as it should be.
 - Not run: the built-in recipe from start to finish with its stops, and the moving-coil recipe.
 
 ## 12 November 2026, evening

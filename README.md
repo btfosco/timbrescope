@@ -212,6 +212,8 @@ Last full pass: 12 November 2026, evening, on that day's code (`captures/2026-11
   first (noise with the inputs shorted). Gain 44.35 dB in both channels, within 0.21 dB of the RIAA curve from 20 Hz
   to 20 kHz (a flat sweep with the curve subtracted by hand agreed within 0.03 dB), THD −107 / −111 dB, overload at
   71 mV in. It also showed a fault, since fixed: mains hum under the quiet probe tone stopped a level set at the output.
+- **An analyzer unplugged and plugged in again** (moved to another USB port): lost, looked for, and connected again
+  by itself 14 seconds later, with the hookup's confirmation withdrawn.
 - **The window**: its own self-test with the outputs off (23 steps), and as a display for the API with tones playing
   (84 steps: a run brings its page up, a sweep draws itself point by point with the same gain as the finished run
   to 0.0005 dB, results, live mode, limits and curves, the project, and every look a script can ask of the window).
@@ -227,7 +229,7 @@ These need a device, loads or a jig on the bench, which a loopback is not:
   something with gain.
 - The moving-coil phono recipe (it wants an attenuator and a stage set for it), and the phono recipes' first step.
 - A limit curve typed by hand or drawn on the graph, the harmonics as bars, and the menu bar's items (its keys were
-  checked in the window; nobody clicked the items). Looking for a lost analyzer has only ever met a simulated unplug.
+  checked in the window; nobody clicked the items).
 
 ### Left out, and why
 

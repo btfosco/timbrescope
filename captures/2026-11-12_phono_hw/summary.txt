@@ -107,4 +107,5 @@ The generator connected again, other leads (r0014): 60 Hz -64.97 / -64.99 dBV. W
 OUT L+ straight to IN L+, the stage left in the right channel (r0016, 262144-point FFT, 8 averages): left 60 Hz -122.25 dBV (40.6 dB over its bin's noise), 120 Hz -142.33,
 180 Hz -128.78 dBV, noise -113.90 dBV; right, through the stage, 60 Hz -65.18 dBV. The stage's gain at 60 Hz is 60.5 dB (44.35 + 16.1): -65.2 dBV at its output is -125.7 dBV at its input.
 Nothing played in any of these.
-
+The analyzer moved from the computer's USB port to a powered hub (r0017): left 60 Hz -122.12 dBV, right through the stage -64.89 dBV: no change. USB supply at the analyzer 4.956 V, 865 mA.
+The app's log of the move: 21:33:56 Lost the analyzer; 21:34:10 connected again by itself, the hookup to be confirmed again.

@@ -148,10 +148,10 @@ and **[W]**.
   at the mains frequency of about half a microvolt: −122 dBV in an unbalanced loopback (OUT L+ straight to IN L+,
   IN L− terminated; 180 Hz at −129 dBV, 120 Hz at −142 dBV), 40 dB over the noise in its bin, where a balanced
   loopback reads −140 dBV for all of its hum. It is common to the two legs of an output, so a balanced connection
-  cancels it. Different leads and a wire between the grounds changed nothing. It matters only to something with a
+  cancels it. Different leads, a wire between the grounds, and a powered USB hub in place of the computer's own port changed nothing. It matters only to something with a
   great deal of gain at 60 Hz on an unbalanced input: a phono stage turned it into −65 dBV at its output. An
   attenuator between the analyzer and such an input takes it down with the signal, and the level is set that much
-  higher. Where it comes from (the analyzer, or the computer's supply by way of USB) is not known [T].
+  higher. So it is not the computer's 5 V supply; whether it is made in the analyzer or arrives on the USB ground is not known [T].
 - **Third harmonic:** about 3 dB lower through this path than through QuantAsylum's application (−124.5 against
   −121.6 dBc). The THD arithmetic here reproduces the application's to 0.1 dB on the application's own samples, so the
   difference is in the signal; the cause is not known [T].
