@@ -106,7 +106,7 @@ After that, make a project for a real device: choose what it is on the welcome s
   into a loudspeaker worked out from the output impedance; runs side by side with their differences; limits on any
   reading and limit curves; readings taken by hand (a volume control's tracking, valves in turn); the bench's own
   parts with their ratings, which cap what a run may reach.
-- **The window**: three arrangements, dark and light, Check before Run with the hookup drawn, a list that finds a
+- **The window**: the close, minimise and zoom buttons in the app's own bar, three arrangements, dark and light, Check before Run with the hookup drawn, a list that finds a
   measurement by any of its settings, fields that take 1k or 100 mV as written, undo and redo of settings with
   Defaults on every panel, a Guide that can be searched (a first measurement step by step, the words used, a handbook
   for testing line stages and power amplifiers), a menu bar that greys out what would do nothing, and keys. An
@@ -222,12 +222,6 @@ These need a device, loads or a jig on the bench, which a loopback is not:
   something with gain.
 - A limit curve typed by hand or drawn on the graph, the harmonics as bars, and the menu bar's items (its keys were
   checked in the window; nobody clicked the items). Looking for a lost analyzer has only ever met a simulated unplug.
-
-### Unfinished
-
-- The window's close, minimise and zoom buttons in the app's own bar (branch `merged-title-bar`, off unless asked
-  for). On macOS 27 the title bar's strip still drew over the bar and presses near the top were taken for a window
-  move. It needs someone at the screen. The window keeps its standard title bar.
 
 ### Left out, and why
 

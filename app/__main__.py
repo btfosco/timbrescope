@@ -10,7 +10,8 @@
 The window opens on the welcome screen (recent projects, New, Open) unless a project is given or the preference to
 reopen the last one is on. Options: --port N (default 8403, or a free one if it's taken), --project PATH (open that
 project), --projects-dir PATH (the projects folder, default ~/Documents/Timbrescope), --rate 48000|96000|192000,
---no-connect (don't connect at start).
+--no-connect (don't connect at start), --standard-title-bar (the window keeps its own title bar; its three buttons
+are otherwise in the app's bar).
 Each start writes the address and a fresh token to ~/.timbrescope/api.json (readable by you only)."""
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ def _args(argv):
     ap.add_argument("--no-connect", action="store_true", help="don't connect to the analyzer at start")
     ap.add_argument("--smoke", action="store_true", help="hidden self-test in demo mode, then exit")
     ap.add_argument("--smoke-hw", action="store_true", help="hidden self-test on the QA403 with the outputs off, then exit")
-    ap.add_argument("--merged-title-bar", action="store_true", help="experiment, unfinished: the window's three buttons in the app's own bar")
+    ap.add_argument("--standard-title-bar", action="store_true", help="keep the window's standard title bar (the close, minimise and zoom buttons are otherwise in the app's own bar)")
     ap.add_argument("--smoke-timeout", type=float, default=900.0, help="seconds the self-test may take (default 900: it takes about ten minutes)")
     return ap.parse_args(argv)
 
@@ -117,7 +118,7 @@ def _keep_running_hidden(window) -> None:
     window.events.loaded += loaded
 
 
-def _window(srv: AppServer, smoke, timeout: float, args_merged_title: bool = False) -> int:
+def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True) -> int:
     import webview
 
     _dress_as_app()
@@ -186,12 +187,15 @@ def _window(srv: AppServer, smoke, timeout: float, args_merged_title: bool = Fal
             menu = MN.build(window)
             MN.install(lambda text: print(text, flush=True))
             MN.follow(window, lambda text: print(text, flush=True))      # greyed out when a command would do nothing, ticked when in force
-            if args_merged_title:                    # an experiment, unfinished: the three window buttons in the app's own bar (app/titlebar.py)
-                from . import titlebar as TB
-                TB.install(window, lambda text: print(text, flush=True))
         except Exception as e:
             print("Menu bar: not built:", e, flush=True)
             menu = None
+        if merged_title:                             # the window's three buttons in the app's own bar (app/titlebar.py); it puts the standard bar back if it can't
+            try:
+                from . import titlebar as TB
+                TB.install(window, lambda text: print(text, flush=True))
+            except Exception as e:
+                print("Title bar: left as the standard one:", e, flush=True)
     webview.start(private_mode=bool(smoke), storage_path=None if smoke else str(storage), **({"menu": menu} if menu else {}))
     if smoke:
         _print_selftest(srv.selftest)
@@ -249,7 +253,7 @@ def main(argv=None) -> int:
             print("Not connected:", e.message, flush=True)
     code = 0
     try:
-        code = _headless(srv) if args.headless else _window(srv, smoke, args.smoke_timeout, args.merged_title_bar)
+        code = _headless(srv) if args.headless else _window(srv, smoke, args.smoke_timeout, not args.standard_title_bar)
     finally:
         ctl.shutdown()
         srv.stop()

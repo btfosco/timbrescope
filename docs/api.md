@@ -127,7 +127,8 @@ bench confirmed it and how, and a script never makes that up.
 
 Options: `--port N` (default 8403; a free port is used if 8403 is taken), `--projects-dir PATH` (the projects folder,
 default `~/Documents/Timbrescope`; `--data-dir` is the same option's older name, and `dataDir` its name in the API),
-`--project PATH` (open that project), `--rate 48000|96000|192000`, `--no-connect`.
+`--project PATH` (open that project), `--rate 48000|96000|192000`, `--no-connect`, `--standard-title-bar` (the window keeps macOS's own title bar; otherwise its three buttons sit in
+the app's bar).
 
 Self-tests: `--smoke` opens the window hidden, in demo mode with a throwaway data folder, lets the window click through
 every page and measurement by itself (`app/ui/js/selftest.js`), prints each step and exits 0 if all passed (about

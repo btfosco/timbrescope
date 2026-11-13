@@ -4,8 +4,7 @@ the top bar, as in a Mac app with a unified toolbar, and the title's own strip i
 Done on the window pywebview made, once its page has loaded (PyObjC): the content is let run the window's full height,
 the title bar is made transparent and its text hidden, and the three buttons are moved down to the middle of the app's
 bar (the strip that holds them is made as tall as the bar, and they are centred in it; AppKit puts them back whenever
-it lays the window out, so they are moved again after every resize). A real toolbar would centre them by itself, but
-it draws its own material over the page's bar. The page is told (the class tb on its root element) so its bar leaves
+it lays the window out, so they are moved again after every resize). The page is told (the class tb on its root element) so its bar leaves
 room for the buttons. The bar's empty stretches then have to do what a title bar does, and the page asks for it (main.js): a press
 there moves the window (tb_drag: AppKit's own window drag, begun from the press), a double click zooms it or whatever
 System Settings says a title bar's double click does (tb_zoom). In full screen the buttons are away, and the page is
@@ -15,20 +14,25 @@ It checks its own work: after the change it asks the window which view a click i
 not the web view, the page's buttons up there couldn't be pressed, and everything is put back as it was: the standard
 title bar.
 
-UNFINISHED, and off unless --merged-title-bar is given. As seen on macOS 27 on 12 November 2026:
-  - the title bar's strip still drew its own material over the page's bar (the bar's contents could not be seen under
-    it), with a unified toolbar and without one; the layer suspected is the backdrop inside NSTitlebarView;
-  - presses made up inside the app and sent to the window at 30 points or less from its top were taken as the start
-    of a window move, not given to the page, even with mouseDownCanMoveWindow and
-    _opaqueRectForWindowMoveWhenInTitlebar answered for the web view; the view-under-a-click check above passes all
-    the same, so it doesn't prove what it was meant to;
-  - real presses, a drag and a double click were never tried: the screen had locked.
+What it took (macOS 27, pywebview 6.2, November 2026), for whoever meets it again:
+  - pywebview paints the title bar's container in the window's background colour (cocoa.py: "so that it does not
+    change with the window color"). Opaque, and made as tall as the bar here, it hid the page's bar: a grey strip with
+    the three buttons on it and nothing else. merge() clears it. (It looked like the system's own material, and a
+    whole evening went on the backdrop layer inside NSTitlebarView, which was never the cause.)
+  - presses made up in code and sent to the window near its top are taken for the start of a window move; real
+    presses are not. With a person at the mouse the bar's buttons and chips answer, a drag on an empty stretch moves
+    the window, a double click does what System Settings says, the three buttons light up and work, and they stay
+    put through resizes and full screen. Don't judge this with synthetic events.
+  - the app can take a picture of its own window, title bar and all, without the screen-recording permission
+    (Quartz.CGWindowListCreateImage with its own window number); screencapture can't.
+
+--standard-title-bar keeps the window as pywebview made it.
 """
 from __future__ import annotations
 
 from typing import List
 
-BAR_ROOM_PX = 84                 # what the page's bar leaves at its left for the three buttons
+BAR_ROOM_PX = 96                 # what the page's bar leaves at its left for the three buttons
 BAR_HEIGHT_PT = 53.0             # the page's bar, one row of it: the buttons are centred in this
 BUTTONS_LEFT_PT = 19.0           # the first button's left edge, and
 BUTTONS_STEP_PT = 23.0           # from one button to the next (as a unified toolbar has them)
@@ -53,6 +57,11 @@ def merge() -> List[str]:
     win.setTitlebarAppearsTransparent_(True)
     win.setTitleVisibility_(getattr(AppKit, "NSWindowTitleHidden", 1))
     win.setFrame_display_(before[3], True)               # the window where and as large as it was
+    strip = _strip(win)
+    if strip is not None and strip.respondsToSelector_("setBackgroundColor:"):
+        # pywebview paints the title bar's container in the window's background colour (cocoa.py: "so that it does
+        # not change with the window color"). Opaque, and now as tall as the bar, it hid the page's bar: clear it.
+        strip.setBackgroundColor_(AppKit.NSColor.clearColor())
     place_buttons()
     _presses_belong_to_the_page(type(bv.webview))
     # Where would a click in the page's bar land? Half way along, 20 points down from the top.
@@ -66,12 +75,23 @@ def merge() -> List[str]:
             break
         v = v.superview()
     if not lands_on_page:
+        if strip is not None and strip.respondsToSelector_("setBackgroundColor:"):
+            strip.setBackgroundColor_(AppKit.NSColor.windowBackgroundColor())      # as pywebview had it
         win.setTitleVisibility_(before[2])
         win.setTitlebarAppearsTransparent_(before[1])
         win.setStyleMask_(before[0])
         win.setFrame_display_(before[3], True)
         return [f"standard (a click in the bar would land on {type(hit).__name__ if hit is not None else 'nothing'}, not the page: put back)"]
     return ["merged with the app's bar", "a click there lands on the page"]
+
+
+def _strip(win):
+    """The title bar's container: the view that holds the three buttons' own view."""
+    import AppKit
+    first = win.standardWindowButton_(AppKit.NSWindowCloseButton)
+    if first is None or first.superview() is None:
+        return None
+    return first.superview().superview()
 
 
 def _presses_belong_to_the_page(cls) -> None:
@@ -97,10 +117,9 @@ def place_buttons() -> None:
     _, win = _window()
     if win is None or (win.styleMask() & AppKit.NSWindowStyleMaskFullScreen):
         return                                           # in full screen they are away, in a strip of the system's own
-    first = win.standardWindowButton_(AppKit.NSWindowCloseButton)
-    if first is None or first.superview() is None or first.superview().superview() is None:
+    strip = _strip(win)                                  # the title bar's container: made as tall as the bar
+    if strip is None:
         return
-    strip = first.superview().superview()                # the title bar's container: made as tall as the bar
     f = strip.frame()
     f.size.height = BAR_HEIGHT_PT
     f.origin.y = win.frame().size.height - BAR_HEIGHT_PT
