@@ -600,6 +600,14 @@
     const r = await call(() => QA.post('/api/v1/setup/export', { path: d.path }));
     if (r) QA.toast('Saved ' + r.path.split('/').pop(), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
   });
+  // A WAV file of the frequency sweep's tones, for an outside source to play back
+  QA.on('tvf-testfile', async () => {
+    const F = QA.settings().tvf;
+    const d = await dialog('save', ['WAVE files (*.wav)'], 'test tones, ' + QA.stepPoints(F, 'tvf').length + ' tones, ' + F.fileRate + ' Hz ' + F.fileBits + ' bit.wav');
+    if (!d || !d.path) return;
+    const r = await call(() => QA.post('/api/v1/tvf/testfile', { path: d.path }));
+    if (r) QA.toast('Saved ' + r.path.split('/').pop() + ': ' + r.tones + ' tones, ' + QA.clock(r.seconds) + (r.short ? '. Each tone is shorter than the ' + r.needS + ' s this sweep needs to record one.' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: r.path })) }]);
+  });
   QA.on('setup-import', async () => {
     const d = await dialog('open', ['QA403 setups (*.json)']);
     if (!d || !d.path) return;

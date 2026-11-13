@@ -148,6 +148,9 @@ def cond(text: str, fn: Callable[[dict], bool]) -> Callable[[dict], bool]:
     return fn
 
 
+_outside = cond('source == "Outside source"', lambda g: g.get("source") == "Outside source")
+
+
 by_gen = cond('drive == "Generator"', lambda g: g.get("drive", "Generator") == "Generator")
 by_v = cond('drive == "Output volts"', lambda g: g.get("drive") == "Output volts")
 by_w = cond('drive == "Output watts"', lambda g: g.get("drive") == "Output watts")
@@ -317,6 +320,18 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
     },
     "tvf": {
+        # an outside source (app/outside.py): a test record, CD, tape or DAC plays the tones and the analyzer only listens
+        "source": E("run", "The analyzer", "The tones come from", ("The analyzer", "Outside source"), "st_outside"),
+        "listen": N("run", 120.0, "Listen for at most", 10.0, 1800.0, "s", "st_outside", relevant=_outside),
+        "quiet": N("run", 5.0, "Stop after a silence of", 1.0, 60.0, "s", "st_outside", relevant=_outside),
+        "silence": N("run", -50.0, "Quieter than this is silence", -120.0, 40.0, "dBV", "st_outside", relevant=_outside),
+        "ref": N("analysis", 1000.0, "Levels against the tone nearest", 10.0, 96000.0, "Hz", "st_outside", relevant=_outside),
+        # the test file that plays this sweep's tones (POST /api/v1/tvf/testfile): kept with the project, never marked
+        "fileRate": E("label", 44100, "Test file: sample rate", (44100, 48000, 96000, 192000), "st_testfile", "Hz"),
+        "fileBits": E("label", 24, "Test file: bits", (16, 24), "st_testfile"),
+        "fileTone": N("label", 3.0, "Test file: each tone lasts", 1.0, 60.0, "s", "st_testfile"),
+        "fileGap": N("label", 0.5, "Test file: silence between tones", 0.0, 10.0, "s", "st_testfile"),
+        "fileLevel": N("label", -6.0, "Test file: level", -60.0, 0.0, "dBFS", "st_testfile"),
         "emph": E("run", "None", "Generator shaped by", ("None", "RIAA inv"), "fr_emph"),
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
@@ -581,6 +596,15 @@ SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=32768)
 SCHEMA["gen"]["range"] = dataclasses.replace(SCHEMA["thd"]["range"], default="Auto")
 SCHEMA["gen"]["fund"] = dataclasses.replace(SCHEMA["thd"]["fund"], default="Strongest peak")
 SCHEMA["gen"]["view"] = dataclasses.replace(SCHEMA["thd"]["view"], choices=SCHEMA["thd"]["view"].choices + ("Recovery",))   # a burst's aftermath
+
+# With an outside source playing the tones, what sets the analyzer's own tones doesn't matter to the run.
+for _k in ("emph", "level", "drive", "outV", "outW", "regulate", "dwell", "settle", "floor", "fftMode", "nest", "start", "stop", "pts",
+           "perOct", "count", "list", "spacing"):
+    _f = SCHEMA["tvf"][_k]
+    _was = _f.relevant
+    SCHEMA["tvf"][_k] = dataclasses.replace(_f, relevant=cond(
+        'source == "The analyzer"' + (" and " + _was.when if _was is not None and getattr(_was, "when", "") else ""),
+        (lambda g, w=_was: g.get("source", "The analyzer") != "Outside source" and (w is None or w(g)))))
 
 # What a measurement's run depends on besides its own group.
 SHARED_RUN_KEYS = {

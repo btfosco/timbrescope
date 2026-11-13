@@ -55,6 +55,7 @@ This page says how to use them.
   - [Overlays and exported pictures](#overlays-and-exported-pictures)
   - [The scope, X–Y and a second pane](#the-scope-xy-and-a-second-pane)
   - [Signal generator (gen): what it plays](#signal-generator-gen-what-it-plays)
+  - [A frequency sweep from an outside source (tvf.source)](#a-frequency-sweep-from-an-outside-source-tvfsource)
   - [Switching transients (pop)](#switching-transients-pop)
   - [Wow & flutter (wf)](#wow--flutter-wf)
   - [Readings over time (trend)](#readings-over-time-trend)
@@ -939,6 +940,34 @@ page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics
 `meas` `gen`, `signal {kind, text, hz, dbv, channels, playedS}` and `stopped` (`cancelled` when stopped early: the last
 blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
 
+### A frequency sweep from an outside source (`tvf.source`)
+
+`tvf.source` `"Outside source"`: a test record, CD, tape or a DAC playing a file plays the tones and the analyzer only
+listens (no hookup confirmation is needed; nothing plays). It streams the inputs and looks at the last 0.5 s every
+block (about 85 ms); a tone is one spectral peak holding at least half the power, louder than `tvf.silence` dBV. When
+three looks in a row agree within 0.2 % in frequency and 0.5 dB in level it records `tvf.fft` × `tvf.avg` frames from
+there on and reads them as a step (`app/outside.py`). The next tone is a new step when it moves 1 % in frequency or
+3 dB in level, or after silence or anything that isn't one tone (a glide, music). It ends `tvf.quiet` seconds into a
+silence once a tone has been recorded, at `tvf.listen` seconds, at 400 tones, or when cancelled (kept from two
+tones). `tvf.range` `"Auto"` is set once at Run from what arrives and goes up a range whenever a block clips (the
+tone being recorded is dropped). Nothing heard is a failed job saying what to do.
+
+The run is a `tvf` run: `steps` as usual, in the order heard, `f` the frequency measured; each step's `gain` is its
+fundamental against the step nearest `tvf.ref` Hz (an analysis setting), `phase` is null, `dbv` is 0, `level` (the
+run's) is null, and there is no floor trace. `outside {heardS, ended ("quiet", "time", "full", "cancelled"), raised
+(the ranges it moved up to), dropped, lost, ref {hz, dbv {L, R}}}`. Checks say how it ended, a range that went up, a
+tone that clipped, and a window (Hann, Hamming, Bartlett, Rectangle, Flat top) whose skirts read the tones between
+bins as noise: Kaiser 14 or Blackman-Harris read them right. The settings that set the analyzer's own tones
+(`level`, `drive`, `emph`, `regulate`, `dwell`, `settle`, `floor`, `fftMode`, `nest`, and the points) don't apply to
+such a run.
+
+`POST /api/v1/tvf/testfile` `{path?}` writes a WAV file of the sweep's own points below 0.45 × `tvf.fileRate`: a second
+of silence, then each tone `tvf.fileTone` s (10 ms raised-cosine ends) followed by `tvf.fileGap` s of silence, at
+`tvf.fileLevel` dBFS (the sine's peak), `tvf.fileBits` 16 or 24, both channels, triangular dither of one step; in the
+project's recordings folder without a path. Returns `{path, bytes, rate, bits, tones, frequencies, seconds, toneS,
+gapS, dbfs, needS, short}`: `needS` is how long a tone must last for this sweep's FFT size and averages at the
+analyzer's rate, and `short` whether `fileTone` is less. `400 no_tones` when no point is below the file's top.
+
 ### Switching transients (`pop`)
 
 nothing plays; the analyzer listens for `pop.duration` seconds on the fixed input
@@ -1364,7 +1393,7 @@ What differs from page to page:
 | Level & distortion | `thd` | live: `POST /api/v1/live/start`, `GET /api/v1/live/latest`, `/live/keep`, `/live/record`, `/live/peak/reset`, `/live/stop`; a simulated transient beside it: `POST /api/v1/references` |
 | Frequency response | `fr` | calibration and correction: `/api/v1/fr/calibration`, `/fr/curve`, `/fr/correction`; simulations: `/api/v1/references`; repeat: `POST /api/v1/repeat` |
 | Noise & hum | `noise` | live, as Level & distortion |
-| Frequency sweep, Level sweep | `tvf`, `tvl` | nested runs come back as several `runIds` of one job; repeat |
+| Frequency sweep, Level sweep | `tvf`, `tvl` | nested runs come back as several `runIds` of one job; repeat; tones from an outside source and a test file of them: `tvf.source`, `POST /api/v1/tvf/testfile` |
 | Crosstalk sweep | `xtalk` | repeat |
 | Output & input impedance | `zout` | stops for the load swap, or (`zout.side` `Input`) for the series resistors: continue the job; into a loudspeaker: `/api/v1/speaker` |
 | Common-mode rejection | `cmrr` | stops for the rewiring: continue the job |
@@ -1608,7 +1637,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
 | Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview` |
 | Runs on file | `runs`, `run_record`, `run_results`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
-| Limits, curves and references | `limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference` |
+| Limits, curves and references | `limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
 | Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |
 | The window | `view`, `window` |
 

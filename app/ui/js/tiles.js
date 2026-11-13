@@ -320,11 +320,14 @@
       return [
         tile('Worst THD+N', 'worst', lr((c) => m(C[c].worstThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].worstAt), v), res ? bandText(res.band) + wtText(res.weighting) : 'Run to measure', { verdict: v, menus: menus('tvf', S) }),
         tile('Best THD+N', 'best', lr((c) => m(C[c].bestThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].bestAt))),
-        tile('Phase, first / last step', 'phband', lr((c) => sg(C[c].phaseFirst, 2) + ' / ' + sg(C[c].phaseLast, 2), '°'), first ? QA.hzShort(first.f) + ' / ' + QA.hzShort(steps[steps.length - 1].f) + ', delay removed' : ''),
-        tile('Gain, lowest / highest', 'gainspread', lr((c) => sg(C[c].gainMin, 3) + ' / ' + sg(C[c].gainMax, 3), 'dB'), 'Against the generator'),
+        res && res.outside ? tile('Level, first tone', 'st_outside', lr((c) => m(first && first[c] ? first[c].fundamental : null, 2), 'dBV', () => first ? 'at ' + QA.hzShort(first.f) : ''), 'No phase: the tones came from outside, not the generator')
+          : tile('Phase, first / last step', 'phband', lr((c) => sg(C[c].phaseFirst, 2) + ' / ' + sg(C[c].phaseLast, 2), '°'), first ? QA.hzShort(first.f) + ' / ' + QA.hzShort(steps[steps.length - 1].f) + ', delay removed' : ''),
+        tile(res && res.outside ? 'Response, lowest / highest' : 'Gain, lowest / highest', res && res.outside ? 'st_outside' : 'gainspread', lr((c) => sg(C[c].gainMin, 3) + ' / ' + sg(C[c].gainMax, 3), 'dB'),
+          res && res.outside && res.outside.ref ? 'Against the tone at ' + QA.hzShort(res.outside.ref.hz) : 'Against the generator'),
         tile('THD at the first step', 'thd20', lr((c) => m(C[c].thdFirst, 1), 'dB', (c) => (C[c].thdFirst === null || C[c].thdFirst === undefined ? 'no harmonic above the noise' : QA.pct(C[c].thdFirst))), first ? 'At ' + QA.hzShort(first.f) : ''),
-        tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
-          res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
+        res && res.outside ? tile('Tones heard', 'st_outside', [row('L R', String(steps.length), '', res.stopped ? 'stopped' : 'in ' + QA.secs(res.outside.heardS))], 'Each recorded once it held steady')
+          : tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
+            res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
       ];
     },
     imp(res) {

@@ -525,6 +525,10 @@ class Client:
         """Have the app write a run's recording to a WAV file (the project's recordings folder without a path)."""
         return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (("path", path), ("part", part), ("normalise", normalise)) if v})
 
+    def tvf_testfile(self, path: Optional[str] = None):
+        """Have the app write a WAV file of the frequency sweep's tones, for an outside source to play (tvf.file* settings)."""
+        return self.request("POST", "/api/v1/tvf/testfile", {"path": path} if path else {})
+
     def run_csv(self, run_id: str, out: Optional[str] = None) -> str:
         """A run's data as CSV text (details, readings, every graph point); out: also written there."""
         text = self.request("GET", f"/api/v1/runs/{run_id}/data.csv", raw=True, timeout=120).decode("utf-8")

@@ -819,7 +819,7 @@ def nest_plan(meas: str, s: dict) -> List[Tuple[str, dict]]:
     in the settings last. The frequency sweep nests levels, in the unit its level is set by; the level sweep nests
     frequencies. One entry, changing nothing, without a list."""
     g = s.get(meas) or {}
-    text = str(g.get("nest") or "").strip() if meas in ("tvf", "tvl") else ""
+    text = str(g.get("nest") or "").strip() if meas in ("tvf", "tvl") and g.get("source") != "Outside source" else ""
     if not text:
         return [("", {})]
     if meas == "tvl":
@@ -2627,6 +2627,8 @@ REGULATE_TRIES = 4                 # ... in at most this many readings a step
 def acquire_tvf(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["tvf"], wiring(s["path"])
+    if g.get("source") == "Outside source":            # a record, CD, tape or DAC plays the tones: listen for them
+        return _outside.acquire(ctx)
     top = qa.sample_rate * 0.45
     pts, ns = sweep_sizes([f for f in step_points(g, "tvf") if f <= top], qa.sample_rate, int(g["fft"]), g.get("fftMode") == "Adaptive")
     if not pts:
@@ -2733,14 +2735,14 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
             x = step_block(raw, c, i)
             nk = int(st.get("n") or len(x))
             r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
-            ph = phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
+            ph = None if raw.meta.get("outside") else phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
             high = [10 ** (v / 10) for h, v in hs if h >= 6 and v is not None and math.isfinite(v)]
             # the noise alone, against the tone: the band's residual less the harmonics that lie in it, which is what the
             # SNR is made of (THD+N less THD went wrong once THD counted harmonics above the band)
             noise = -r.snr_db if r.snr_db is not None and math.isfinite(r.snr_db) and r.snr_db < 250 else None
-            row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - st["dbv"], 5),
+            row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5),
                       "phase": num(ph, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
@@ -2783,6 +2785,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
     g = s["tvf"]
     steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvf")
     played = raw.meta.get("channels") or "LR"
+    outside = raw.meta.get("outside")
+    ref = _outside.rebase(steps, played, float(g.get("ref") or 1000.0)) if outside else None
     for c in played:
         normalise_thd(steps, c)
     chans = {}
@@ -2802,12 +2806,14 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c)]
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,
+            "outside": dict(outside, ref=ref) if outside else None,
             "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
             "floors": floors_of(raw, g),
-            "summary": f"{len(steps)} steps · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
+            "summary": f"{len(steps)} {'tones heard' if outside else 'steps'} · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
             "regulated": regulated_summary(raw.meta),
-            "checks": _sweep_checks(steps, played, float(s["noise"]["mains"])) + sweep_hum_checks(steps, played, float(s["noise"]["mains"])) + regulated_checks(raw.meta)
+            "checks": (_outside.outside_checks(raw.meta, steps, g["win"]) if outside else [])
+            + _sweep_checks(steps, played, float(s["noise"]["mains"])) + sweep_hum_checks(steps, played, float(s["noise"]["mains"])) + regulated_checks(raw.meta)
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])}
 
 
@@ -2941,6 +2947,7 @@ ACQUIRE["trend"], ANALYSE["trend"] = _trend.acquire, _trend.analyse
 ACQUIRE["cmrr"], ANALYSE["cmrr"] = _cmrr.acquire, _cmrr.analyse
 ACQUIRE["pop"], ANALYSE["pop"] = _pop.acquire, _pop.analyse
 from . import flutter as _flutter  # noqa: E402
+from . import outside as _outside  # noqa: E402
 ACQUIRE["wf"], ANALYSE["wf"] = _flutter.acquire, _flutter.analyse
 ACQUIRE["gen"], ANALYSE["gen"] = _gen.acquire, _gen.analyse
 
@@ -2969,6 +2976,8 @@ def needs_tone(meas: str, settings: dict) -> bool:
         return settings["trend"]["signal"] == "Tone"
     if meas == "wf":                                  # the analyzer plays its own test tone only when asked to
         return settings["wf"]["source"] == "The analyzer"
+    if meas == "tvf":                                 # an outside source plays the tones: the analyzer only listens
+        return settings["tvf"].get("source") != "Outside source"
     return True
 
 

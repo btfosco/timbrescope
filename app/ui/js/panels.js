@@ -56,6 +56,8 @@
     for (let i = 0; i < n; i++) out.push(lin ? lo + (hi - lo) * i / (n - 1) : lo * Math.pow(hi / lo, i / (n - 1)));
     return out;
   };
+  // how long a tone from an outside source must last to be recorded (app/outside.py least_tone_s)
+  QA.outsideNeed = (G) => { const r = QA.rate(), blk = 4096 * Math.max(1, Math.floor(r / 48000)) / r; return 0.5 + 3 * blk + (G.fft || 32768) * (G.avg || 1) / r + 0.2; };
   QA.stepTime = (n, fft, dwell, settle) => n * ((fft || 32768) / QA.rate() + 0.12 + (dwell || 0)) * (settle ? 2 : 1);
   // Adaptive FFT size: the size chosen, doubled until the tone sits on bin 32 or higher (256k at most).
   QA.adaptN = (f, fft) => { let n = fft; while (n * f / QA.rate() < 32 && n < 262144) n *= 2; return n; };
@@ -765,7 +767,15 @@
       { v: 'PPO', label: 'Any number per octave…' }, { v: 'N', label: 'Any number of points…' }, { v: 'Custom', label: 'Your own list…' }];
     const ownPts = tvf && F.pts === 'Custom';
     const lh = c.levelHint(top);
-    const sweepRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range')]).concat([
+    const outside = tvf && F.source === 'Outside source';
+    const srcRow = R.seg('tvf', 'source', 'The tones come from', ['The analyzer', 'Outside source'], 'st_outside', outside ? 'A test record, CD, tape or DAC plays them; the analyzer only listens, and records each new tone once it holds steady.' : 'The analyzer plays each tone and measures it.');
+    const planRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range')]).concat([
+      R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 points at most.' : '.'), n ? '' : 'bad')],
+      F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
+      F.pts === 'N' ? [R.inp('tvf', 'count', 'Points', '', 'points', 'From 2 to 400.')] : [],
+      ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [
+        R.seg('tvf', 'spacing', 'Spacing', ['Log', 'Linear'], 'spacing', F.pts === 'ISO' || F.pts === 'ISO3' ? 'The ISO frequencies are log-spaced already.' : F.spacing === 'Log' ? 'Equal steps per octave.' : 'Equal steps in hertz.')]) : [];
+    const sweepRows = tvf ? [srcRow].concat(ownPts ? [] : [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range')]).concat([
       R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 points at most.' : '.'), n ? '' : 'bad'),
       R.seg('tvf', 'emph', 'Generator shaped by', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', F.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'The same level at every frequency.')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
@@ -784,7 +794,7 @@
           F.stopAt === 'Off' ? (dr ? 'Runs to the end whatever the distortion: for an amplifier, a stop at 3 % or 10 % spares it hard clipping.' : 'Runs to the end whatever the distortion.') : 'Stops at the first step above ' + F.stopAt + ' % (' + m(20 * Math.log10(F.stopAt / 100), 0) + ' dB), before the device clips hard.', dr && F.stopAt === 'Off' ? 'warn' : '')]);
     const showOpts = ((QA.S.schema && QA.S.schema.groups[kind].show.choices) || ['THD+N']).map((v) => ({ v, label: v === 'THD+N' ? 'THD+N and THD' : v }));
     const showHint = { 'THD+N': 'Solid THD+N, dashed THD, per channel.', Level: 'The level at each input, per step.', Gain: 'Each step’s level against the generator, in dB.', 'Output level': 'Output against input: a straight line until the device compresses.', Linearity: 'How far the gain at each level departs from the gain in the middle of the sweep: 0 is a straight line. Compression or clipping reads below 0 near the top.', Noise: 'The noise while the tone plays, as a level, beside the floor with the generator off: noise that rises with the signal shows as a gap.', Phase: 'How far each frequency is shifted, the analyzer’s own delay removed.', SNR: 'The tone against the noise in the band, harmonics left out.', Harmonics: 'H2 to H5 one by one, H6 and up together, and the noise: which one rises first.', 'Even and odd': 'The even harmonics together and the odd ones together: asymmetry against symmetric bending.', 'Harmonics, normalised': 'H2 to H5, each corrected for the device’s own gain at its frequency.', 'THD, normalised': 'THD with each harmonic corrected for the device’s own gain at its frequency: a roll-off above the band no longer hides distortion.' }[F.show];
-    return [
+    const panels = [
       panel('Sweep', 'stepped', sweepRows.concat([(() => {
         const l = QA.parseList(F.nest), k = l ? l.length : 0, unit = tvf ? (dr ? dr.unit : 'dBV') : 'Hz';
         return R.inp(kind, 'nest', tvf ? 'Also at these levels' : 'Also at these frequencies', unit, 'st_nest',
@@ -802,6 +812,33 @@
         R.seg(kind, 'dist', 'Distortion in', tvf ? ['dB', '%'] : ['dB', '%', 'dBV'], 'st_dist', F.dist === '%' ? 'Percent on a log axis: a decade every 20 dB.' : F.dist === 'dBV' ? 'THD+N and THD as levels at the inputs: noise is a flat line, distortion rises with the level.' : 'dB against the tone.')].concat(tvf ? [] : [
         R.sel('tvl', 'xAxis', 'Drawn against', ['As set', 'Generator level', 'Output level', 'Output volts', 'Output watts'], 'st_xaxis',
           F.show === 'Output level' ? 'Output level is always drawn against the generator.' : F.xAxis === 'Output watts' && !(S.session.load > 0) ? 'Watts need the load, named on the Project page: volts until then.' : { 'As set': 'The way the levels were set.', 'Generator level': 'dBV at the device’s input.', 'Output level': 'dBV at the device’s output, each channel’s own.', 'Output volts': 'Volts RMS at the output, log.', 'Output watts': 'Watts into the load, log.' }[F.xAxis])]).concat([R.txt('Every step', 'In the table under the graph, both channels', 'var(--text-2)', 'steps_table')])),
+    ];
+    if (!outside) return panels;
+    // the tones come from outside: what to listen for, each step's reading, and a test file of this sweep's tones
+    const need = QA.outsideNeed(F), leaky = ['Rectangle', 'Bartlett', 'Hamming', 'Hann', 'Flat top'].indexOf(F.win) >= 0;
+    const short = +F.fileTone < need;
+    return [
+      panel('Sweep', 'st_outside', [srcRow,
+        R.inp('tvf', 'listen', 'Listen for at most', 's', 'st_outside', 'Start the source just before or after Run.'),
+        R.inp('tvf', 'quiet', 'Stop after a silence of', 's', 'st_outside', 'Once a tone has been recorded, this much silence ends the sweep.'),
+        R.inp('tvf', 'silence', 'Quieter than this is silence', 'dBV', 'st_outside', 'Above the hum and hiss between the tones, below the tones themselves.'),
+        R.inp('tvf', 'ref', 'Levels against the tone nearest', 'Hz', 'st_outside', 'Gain is each tone’s level against that tone’s: the response.'),
+        R.txt('Each tone must last', m(need, 1) + ' s or more: shorter ones are passed over. A smaller FFT size or fewer averages need less.', 'var(--text-2)', 'st_outside')],
+        ['up to ' + QA.secs(+F.listen)]),
+      panel('Each step', 'stepped', [c.rangeRow('tvf'),
+        R.sel('tvf', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
+        R.sel('tvf', 'avg', 'Averages per step', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: none' : String(v) })), 'st_avg', F.avg > 1 ? F.avg + ' blocks a step, their spectra averaged: each tone must last longer.' : 'One block a step.'),
+        R.sel('tvf', 'win', 'Window', c.winOpts, 'win', leaky ? 'An outside source’s tones fall between the bins, and this window’s skirts read as noise: choose Kaiser 14.' : c.winHint(F.win), leaky ? 'warn' : ''),
+        R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
+      panels[2], panels[3],
+      panel('A test file to match', 'st_testfile', planRows.concat([
+        R.seg('tvf', 'fileRate', 'Sample rate', [44100, 48000, 96000, 192000].map((v) => ({ v, label: (v / 1000) + ' kHz' })), 'st_testfile', +F.fileRate === 44100 ? 'A CD’s rate.' : 'The tones above ' + QA.hzShort(0.45 * F.fileRate) + ' are left out.'),
+        R.seg('tvf', 'fileBits', 'Bits', [{ v: 16, label: '16' }, { v: 24, label: '24' }], 'st_testfile', +F.fileBits === 16 ? 'A CD’s; dithered.' : 'Dithered.'),
+        R.inp('tvf', 'fileTone', 'Each tone lasts', 's', 'st_testfile', short ? 'Shorter than the ' + m(need, 1) + ' s this sweep needs to record a tone.' : 'Long enough: this sweep needs ' + m(need, 1) + ' s.', short ? 'bad' : ''),
+        R.inp('tvf', 'fileGap', 'Silence between tones', 's', 'st_testfile', 'A gap marks each tone as new, even one at the same frequency.'),
+        R.inp('tvf', 'fileLevel', 'Level', 'dBFS', 'st_testfile', 'The sine’s peak against full scale.'),
+        `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Make the test file…', 'tvf-testfile', 'title="A WAV file of these tones, to play through a DAC or burn to a CD"' + (n ? '' : ' disabled'))}</div></div>`]),
+        [n + ' tones · ' + QA.clock(1 + n * (+F.fileTone + +F.fileGap))]),
     ];
   }
 

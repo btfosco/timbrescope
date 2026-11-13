@@ -511,6 +511,11 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), bool(b.get("normalise"))))
 
+    @route("POST", r"/api/v1/tvf/testfile", "Write a WAV file of the stepped frequency sweep's tones, to play from an outside source (a computer through a DAC, a CD): {path?} (the project's recordings folder without one); its format and timing are the tvf.file* settings. Returns {path, bytes, rate, bits, tones, frequencies, seconds, toneS, gapS, dbfs, needS, short}.")
+    def post_tvf_testfile(self):
+        b = self._body()
+        self._json(200, self.ctl.tvf_testfile(b.get("path")))
+
     @route("GET", r"/api/v1/runs/(r[0-9]+)", "One run: the settings it was taken with, its results, its verdict.")
     def get_run(self, rid):
         self._json(200, self._strip(self.ctl.run_record(rid)))

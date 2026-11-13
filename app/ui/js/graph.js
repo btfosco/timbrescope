@@ -685,6 +685,7 @@
 
   function steppedModel(page, res, S, ovs) {
     const tvf = page === 'tvf';
+    if (tvf && res.outside && S.show === 'Phase') return null;                // no generator: no phase (needs() says so)
     const rows = res.steps || [];
     const played = playedOf(res);
     // a level sweep's distortion as levels, dBV: the residual against the level played, which shows a noise floor as flat
@@ -787,9 +788,13 @@
       if (r.tries > 1 || r.settled === false) parts.push({ t: r.tries + ' readings' + (r.settled === false ? ', never settled' : ''), color: '--warn' });
       return { x: okey ? xOf(r, c0) : r[xkey], parts };
     };
-    M.title = sh.title + ' against ' + (tvf ? 'frequency' : drv ? (drv.unit === 'W' ? 'output power' : 'output level') : okey ? 'output level' : 'level');
-    M.hint = (pct ? 'percent of the tone, log' : sh.hint) + (tvf ? ' · log frequency · ' + (res.drive ? res.drive.text + ' at 1 kHz' : m(res.level, 1) + ' dBV') : ' · ' + QA.hzShort(res.freq) + (drv ? ' · log ' + (drv.unit === 'W' ? 'watts' : 'volts') : ''));
-    M.chip = (sh.chip ? sh.chip + ' · ' : '') + rows.length + ' steps' + (res.stopped ? ' · stopped: ' + res.stopped : '');
+    const ext = tvf && res.outside;                    // the tones came from outside: no generator to measure against
+    M.title = (ext && S.show === 'Gain' ? 'Response' : sh.title) + ' against ' + (tvf ? 'frequency' : drv ? (drv.unit === 'W' ? 'output power' : 'output level') : okey ? 'output level' : 'level');
+    M.hint = (pct ? 'percent of the tone, log' : ext && S.show === 'Gain' ? 'dB against the tone at ' + QA.hzShort(res.outside.ref ? res.outside.ref.hz : 1000) : sh.hint) + (ext ? ' · log frequency · the tones of an outside source' : tvf ? ' · log frequency · ' + (res.drive ? res.drive.text + ' at 1 kHz' : m(res.level, 1) + ' dBV') : ' · ' + QA.hzShort(res.freq) + (drv ? ' · log ' + (drv.unit === 'W' ? 'watts' : 'volts') : ''));
+    // the grey dots are named only when the run has them (an outside source's run, or one with the floor trace off, has none)
+    const dots = rows.some((r) => chans.some((c) => r[c] && (ok(r[c].floor) || ok(r[c].floorLevel))));
+    const chip = sh.chip && !dots ? sh.chip.replace(/ · grey dots: [^.·]*/, '') : sh.chip;
+    M.chip = (chip ? chip + ' · ' : '') + rows.length + (ext ? ' tones heard' : ' steps') + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
   }
 
@@ -1912,6 +1917,7 @@
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'trend') return 'THD and THD+N need a tone playing: this run only listened.';
+    if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: the run on show measured the input’s. Impedance, Phase and R and X show it.';
     if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Readings.' : 'This needs a loudspeaker chosen under Readings (Response into a loudspeaker): it is worked out from this run, nothing is played.';

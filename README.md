@@ -89,7 +89,8 @@ After that, make a project for a real device: choose what it is on the welcome s
 - **Stepped sweeps** against frequency and level: THD+N, harmonics, gain, phase, with a noise-floor trace, adaptive
   FFT sizes, lists of your own, a parameter stepped across several runs, and levels set at the device's output in
   volts or watts (a quiet probe reads the gain first, so "THD at 1 W into 8 Ω" works on an amplifier). The curve is
-  drawn point by point while a sweep runs.
+  drawn point by point while a sweep runs. A frequency sweep can also listen to an outside source (a test record, CD,
+  tape, or a DAC playing a file the app writes), recording each tone as it comes.
 - **Crosstalk** against frequency (stepped or swept), **output impedance** and damping factor (two loads), a
   device's **input impedance** (a known resistor in series), **common-mode rejection**, **square and triangle
   waves** (rise time, overshoot, ringing, tilt), **intermodulation** (SMPTE, DIN, CCIF, DIM, tones of your own,

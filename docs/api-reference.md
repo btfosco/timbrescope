@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 124 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 125 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -71,6 +71,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | GET | `/api/v1/runs` | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
 | GET | `/api/v1/runs/{runId}/audio.wav` | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1. |
 | POST | `/api/v1/runs/{runId}/audio` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}. |
+| POST | `/api/v1/tvf/testfile` | Write a WAV file of the stepped frequency sweep's tones, to play from an outside source (a computer through a DAC, a CD): {path?} (the project's recordings folder without one); its format and timing are the tvf.file* settings. Returns {path, bytes, rate, bits, tones, frequencies, seconds, toneS, gapS, dbfs, needS, short}. |
 | GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |
 | GET | `/api/v1/runs/{runId}/data.csv` | A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds). |
 | GET | `/api/v1/runs/{runId}/plot.png` | A PNG of one run as it was taken: ?view=&width=&height=&theme=. |
@@ -314,23 +315,33 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `emph` | Generator shaped by | "None", "RIAA inv" | `"None"` |  | run | always |
-| `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
-| `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
-| `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | always |
-| `perOct` | Points per octave | 1 … 96 | `24.0` |  | run | pts == "PPO" |
-| `count` | Points | 2 … 400 | `50.0` |  | run | pts == "N" |
-| `list` | Frequencies | text, up to 500 characters | `"20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k"` |  | run | pts == "Custom" |
-| `nest` | Also at these levels | text, up to 500 characters | `""` |  | run | always |
-| `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | pts not in ("ISO", "ISO3") |
-| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
-| `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
-| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
-| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
+| `source` | The tones come from | "The analyzer", "Outside source" | `"The analyzer"` |  | run | always |
+| `listen` | Listen for at most | 10 … 1800 | `120.0` | s | run | source == "Outside source" |
+| `quiet` | Stop after a silence of | 1 … 60 | `5.0` | s | run | source == "Outside source" |
+| `silence` | Quieter than this is silence | -120 … 40 | `-50.0` | dBV | run | source == "Outside source" |
+| `ref` | Levels against the tone nearest | 10 … 96000 | `1000.0` | Hz | analysis | source == "Outside source" |
+| `fileRate` | Test file: sample rate | 44100, 48000, 96000, 192000 | `44100` | Hz | label | always |
+| `fileBits` | Test file: bits | 16, 24 | `24` |  | label | always |
+| `fileTone` | Test file: each tone lasts | 1 … 60 | `3.0` | s | label | always |
+| `fileGap` | Test file: silence between tones | 0 … 10 | `0.5` | s | label | always |
+| `fileLevel` | Test file: level | -60 … 0 | `-6.0` | dBFS | label | always |
+| `emph` | Generator shaped by | "None", "RIAA inv" | `"None"` |  | run | source == "The analyzer" |
+| `start` | From | 1 … 96000 | `20.0` | Hz | run | source == "The analyzer" |
+| `stop` | To | 10 … 96000 | `20000.0` | Hz | run | source == "The analyzer" |
+| `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | source == "The analyzer" |
+| `perOct` | Points per octave | 1 … 96 | `24.0` |  | run | source == "The analyzer" and pts == "PPO" |
+| `count` | Points | 2 … 400 | `50.0` |  | run | source == "The analyzer" and pts == "N" |
+| `list` | Frequencies | text, up to 500 characters | `"20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k"` |  | run | source == "The analyzer" and pts == "Custom" |
+| `nest` | Also at these levels | text, up to 500 characters | `""` |  | run | source == "The analyzer" |
+| `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | source == "The analyzer" |
+| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | source == "The analyzer" and drive == "Generator" |
+| `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | source == "The analyzer" |
+| `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | source == "The analyzer" and drive == "Output volts" |
+| `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | source == "The analyzer" and drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
-| `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
-| `regulate` | Hold the output at every step | "Off", "On" | `"Off"` |  | run | drive != "Generator" and emph != "RIAA inv" |
-| `settle` | Settling | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | always |
+| `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | source == "The analyzer" |
+| `regulate` | Hold the output at every step | "Off", "On" | `"Off"` |  | run | source == "The analyzer" and drive != "Generator" and emph != "RIAA inv" |
+| `settle` | Settling | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | source == "The analyzer" |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14" | `"Hann"` |  | analysis | always |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
@@ -338,9 +349,9 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
-| `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | always |
+| `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | source == "The analyzer" |
 | `avg` | Averages per step | 1, 2, 4, 8, 16 | `1` |  | run | always |
-| `fftMode` | FFT size is | "Fixed", "Adaptive" | `"Fixed"` |  | run | always |
+| `fftMode` | FFT size is | "Fixed", "Adaptive" | `"Fixed"` |  | run | source == "The analyzer" |
 | `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | always |
 | `show` | Graph shows | "THD+N", "Level", "Gain", "Phase", "SNR", "Harmonics", "Even and odd", "THD, normalised", "Harmonics, normalised" | `"THD+N"` |  | view | always |
 
@@ -686,6 +697,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `no_such_project` | 404 | No project at …. |
 | `no_such_run` | 404 | No run … in this project. |
 | `no_template` | 404 | No template …. |
+| `no_tones` | 400 | No frequency of the sweep is below … kHz, the most a … kHz file holds. |
 | `no_window` | 409 | There is no window to show a dialog in (the app is headless): give the path. |
 | `not_a_setup` | 400 | That isn't a QA403 setup (format qa403-setup). |
 | `not_available` | 409 | 384 kHz capture is greyed out for now: it isn't confirmed for the QA403 |

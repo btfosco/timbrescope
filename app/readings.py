@@ -225,8 +225,13 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "tvf":
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Worst THD, normalised", "worstThdNorm", 1, "dB"); both("  at", "worstThdNormAt", 1, "Hz")
-        both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
-        both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
+        if r.get("outside"):                      # no generator: the response against a reference tone, and no phase
+            ref = (r["outside"].get("ref") or {}).get("hz")
+            both("Response, lowest" + (f" (against {_hz(ref)})" if ref else ""), "gainMin", 4, "dB"); both("Response, highest", "gainMax", 4, "dB")
+            rows.append(["Tones heard", str(len(r.get("steps") or [])), f"in {r['outside'].get('heardS', 0):g} s"])
+        else:
+            both("Gain, lowest", "gainMin", 4, "dB"); both("Gain, highest", "gainMax", 4, "dB")
+            both("Phase, first step", "phaseFirst", 3, "°"); both("Phase, last step", "phaseLast", 3, "°")
     elif m == "imp":
         Z = (ch.get("Z") or {})
         one = lambda label, v: rows.append([label, v, ""])            # noqa: E731

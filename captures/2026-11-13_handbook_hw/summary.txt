@@ -130,3 +130,26 @@ own tone, 0.1 % at 20 Hz: done · W&F 0.051 / 0.051 % (the check expects 0.0507:
 own tone 3000 Hz, 0.3 % at 1 Hz: done · W&F 0.184 / 0.184 % (the check expects 0.185); unweighted 2σ 0.299 %; flutter 0.0001 %
 outside source, nothing playing: done · No test tone found, and a check saying what to play
 (Before the band filters ran on the record mirrored end to end, the 1 Hz case showed 0.018 % of flutter that wasn't there.)
+
+== 18. A frequency sweep from an outside source, and the test file to play ==
+The outside-source sweep, unchanged, listening while the analyzer itself played a test program round and round (in the
+place of a DAC or a test CD): 1 s of silence, then each tone 2.5 s with 0.5 s of silence after, at -10 dBV, ending in 5 s
+of silence. Driver level (the app quit, since it holds the analyzer); range Auto; Kaiser 14; FFT 32768.
+9 tones heard · worst THD+N -82.7 dB · ended when the source fell silent (30.9 s)
+       Hz        level     response   THD       THD+N  (L)
+    1000.000   -10.00 dBV   +0.000   -122.2    -102.7
+      20.000   -10.01 dBV   -0.004   -108.3    -102.4
+      31.500   -10.00 dBV   -0.002   -112.3    -102.4
+     100.000   -10.00 dBV   +0.000   -114.3    -102.3
+     315.000   -10.00 dBV   +0.001   -120.5    -102.2
+    1000.000   -30.00 dBV  -20.000   -113.7     -82.7   (the same tone 20 dB down, straight after a gap: a new step)
+    3150.000   -10.00 dBV   +0.002   -121.4    -103.0
+   10000.000   -10.00 dBV   +0.002   -119.2    -102.8
+   20000.000    -9.99 dBV   +0.013   (none)    -103.0
+The same recording read through Hann: THD+N -61.4 dB at 20 Hz, -59.2 at 31.5, -73.9 at 100, -74.3 at 315 (the tones
+fall between bins; the run's checks now say to choose Kaiser 14 or Blackman-Harris).
+Through the app on the analyzer with nothing playing: the job failed with "No steady tone was heard in 12 s of
+listening: start the record, CD, tape or file playing its tones (each at least 1.9 s long) ...". That length now comes
+from the same sum as the panel's, 1.6 s for this FFT size.
+Test file through the API: 7 tones, 25.5 s, 44.1 kHz, 24 bits, written to the project's recordings folder.
+(First pass: frequencies read 0.02 Hz low, 999.977 for 1 kHz; a finer estimate now reads them to a thousandth of a hertz.)

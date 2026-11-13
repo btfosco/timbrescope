@@ -2598,6 +2598,24 @@
     "Spectrum: how much the speed wanders at each rate, % peak against Hz. A line at f Hz is something that goes round f times a second: a platter at 33⅓ rpm is 0.556 Hz, at 45 rpm 0.75 Hz; a belt, an idler, a capstan and a motor each at their own rate (the turns per second of each, from its size). The largest lines are in the readings and in their own tile.",
     "The dashed lines on the deviation graph are the limit, either side of zero."
    ]
+  },
+  "st_outside": {
+   "title": "Sweeps from an outside source",
+   "paras": [
+    "The tones come from: Outside source turns the frequency sweep round. A test record, a test CD, a tape or a DAC playing a file plays the tones, and the analyzer only listens: nothing plays from its outputs. This is how a DAC is measured, or a cartridge and phono stage together, or a tape deck from a test tape.",
+    "Press Run and start the source. The app looks at the last half second over and over; when one tone holds most of what it hears and three looks in a row agree on its frequency (within 0.2 %) and level (within 0.5 dB), it records the tone for one step (the FFT size per step, times the averages) and reads it as the analyzer’s own sweep would: level, THD, THD+N, harmonics. The next tone is a new step when its frequency moves by 1 % or its level by 3 dB, or after a silence. So each tone must last a little longer than that, shown under Sweep; a glide, music or speech is never recorded.",
+    "It ends after Stop after a silence of, once a tone has been recorded, or at Listen for at most. Quieter than this is silence must sit above the hum and hiss between the tones and below the tones themselves: a record’s silent grooves have rumble and hum.",
+    "With no generator to measure against there is no gain or phase: Gain becomes the response, each tone’s level against the tone nearest Levels against the tone nearest (1 kHz unless set), so a flat source draws a line at 0 dB. A test record’s own level steps show up here too: read its sleeve.",
+    "The tones fall between the FFT’s bins, since the analyzer’s clock doesn’t set them. Read them with the Kaiser 14 or Blackman-Harris window: Hann’s skirts read as noise, and THD+N at low frequencies reads high. Input range Auto measures once at Run and moves up if a tone clips; the tone playing then is dropped unless it lasts long enough after."
+   ]
+  },
+  "st_testfile": {
+   "title": "A test file to match",
+   "paras": [
+    "Make the test file writes a WAV file of the sweep’s own tones (From, To and Points under A test file to match), each lasting Each tone lasts with Silence between tones after it, after a second of silence. Play it from a computer through a DAC, or burn it to a CD (44.1 kHz, 16 bits), and run this sweep with the tones coming from Outside source.",
+    "Each tone must last longer than the sweep needs to record it: the panel says when it is too short. The level is the sine’s peak against full scale; −6 dBFS leaves room for a DAC’s filters. Both channels play the same tone. The file is dithered (one step, triangular).",
+    "The sample rate of the file and the analyzer’s needn’t match: the app measures the frequency it hears."
+   ]
   }
  },
  "guides": {
@@ -2638,7 +2656,8 @@
    "reading": [
     "A rise at the low end often comes from coupling capacitors or an output transformer.",
     "Above 10 kHz the harmonics leave the 20 kHz band, so THD has nothing to measure.",
-    "The table under the graph has every step."
+    "The table under the graph has every step.",
+    "To sweep a DAC, a test record or a tape, set The tones come from to Outside source: the analyzer listens and records each tone the source plays; Make the test file writes the tones to play."
    ]
   },
   "tvl": {

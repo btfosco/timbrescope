@@ -2300,6 +2300,36 @@ class Controller:
             self._log("project", f"{rid}'s recording ({info['part']}, {info['seconds']:g} s) written to {p}")
         return dict(info, path=str(p), bytes=len(wav))
 
+    def tvf_testfile(self, path: Optional[str] = None) -> dict:
+        """A WAV file of the frequency sweep's tones (its From, To and Points), each held tvf.fileTone seconds with
+        tvf.fileGap of silence after it, for an outside source to play back to the analyzer (tvf.source "Outside source")."""
+        from . import outside as OUT
+        with self.lock:
+            sess = self._need_project("make a test file")
+            g = dict(self.settings["tvf"])
+            fs_an = int(self.settings["analyzer"]["rate"])
+        rate, bits = int(g["fileRate"]), int(g["fileBits"])
+        freqs = [f for f in E.step_points(g, "tvf") if f < 0.45 * rate]
+        if not freqs:
+            raise ApiError(400, "no_tones", f"No frequency of the sweep is below {0.45 * rate / 1000:g} kHz, the most a {rate // 1000 if rate % 1000 == 0 else rate / 1000:g} kHz file holds.")
+        tone_s, gap_s, dbfs = float(g["fileTone"]), float(g["fileGap"]), float(g["fileLevel"])
+        x = OUT.test_tones(freqs, rate, tone_s, gap_s, dbfs)
+        wav = OUT.wav_bytes(x, rate, bits)
+        lo, hi = int(round(min(freqs))), int(round(max(freqs)))
+        p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"test tones {lo}-{hi} Hz, {len(freqs)} tones, {rate} Hz {bits} bit.wav"
+        if p.suffix.lower() not in (".wav", ".wave"):
+            p = p.with_name(p.name + ".wav")
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(wav)
+        except OSError as e:
+            raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
+        need = OUT.least_tone_s(int(g["fft"]), int(g.get("avg") or 1), fs_an)
+        with self.lock:
+            self._log("project", f"Test file written to {p}: {len(freqs)} tones, {tone_s:g} s each, {rate} Hz, {bits} bits")
+        return {"path": str(p), "bytes": len(wav), "rate": rate, "bits": bits, "tones": len(freqs), "frequencies": [round(f, 3) for f in freqs],
+                "seconds": round(len(x) / rate, 2), "toneS": tone_s, "gapS": gap_s, "dbfs": dbfs, "needS": round(need, 2), "short": tone_s < need}
+
     def step_preview(self, rid: str, i: int) -> dict:
         """A stepped run's step i (from 0): its spectrum and triggered waveform."""
         with self.lock:
