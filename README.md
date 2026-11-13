@@ -208,10 +208,13 @@ Last full pass: 12 November 2026, evening, on that day's code (`captures/2026-11
 - **A raised ceiling**, taken to +17.4 dBV, on the +18 dBV output range (11 November).
 - **What a run gives back**: its record, CSV, every view as a picture, its recording, a report, copies between
   projects.
-- **A phono stage** (one unit, moving-magnet setting, 12 November): the phono recipe's steps at 5 mV, all but its
-  first (noise with the inputs shorted). Gain 44.35 dB in both channels, within 0.21 dB of the RIAA curve from 20 Hz
-  to 20 kHz (a flat sweep with the curve subtracted by hand agreed within 0.03 dB), THD −107 / −111 dB, overload at
-  71 mV in. It also showed a fault, since fixed: mains hum under the quiet probe tone stopped a level set at the output.
+- **A phono stage** (one solid-state unit, 12 November): the phono recipe's steps at 5 mV, and the recipe Phono
+  stage, solid-state, moving coil from start to finish at 0.5 mV, its two stops answered in the window at the bench.
+  Gain 44.35 dB at one setting and 49.24 dB at another, within 0.21 dB of the RIAA curve from 20 Hz to 20 kHz at
+  both (a flat sweep with the curve subtracted by hand agreed within 0.03 dB), THD −107 / −111 dB at 5 mV, noise
+  with the inputs terminated −90 dBV A-weighted, overload at 11.6 V out. It also showed faults, since fixed: mains
+  hum under the quiet probe tone stopped a level set at the output, and the response sweep took that hum for
+  distortion.
 - **An analyzer unplugged and plugged in again** (moved to another USB port): lost, looked for, and connected again
   by itself 14 seconds later, with the hookup's confirmation withdrawn.
 - **The window**: its own self-test with the outputs off (23 steps), and as a display for the API with tones playing
@@ -225,10 +228,10 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 - Output impedance and input impedance (a device, two loads or a series resistor), common-mode rejection (the inputs
   rewired between passes), impedance through the jig.
 - The device recipes with their loads, a load's rating capping a run, overload recovery of something actually
-  overloaded, the response into a loudspeaker (it needs an output impedance run), any level set at the output of
-  something with gain.
-- The moving-coil phono recipes (they want an attenuator and a stage set for it) and the valve ones (the stage on the
-  bench was solid-state); the phono recipes run from start to finish with their stops.
+  overloaded, the response into a loudspeaker (it needs an output impedance run), a level set at the output in
+  watts (in volts it was set at a phono stage's output, above).
+- The valve phono recipes (the stage on the bench was solid-state; they differ from the solid-state ones in their
+  limits and a warm-up line), and a moving-coil level taken through an attenuator.
 - A limit curve typed by hand or drawn on the graph, the harmonics as bars, and the menu bar's items (its keys were
   checked in the window; nobody clicked the items).
 

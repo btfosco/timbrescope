@@ -35,7 +35,27 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   the computer's port to a powered hub, it read the same (−122.1 dBV, and −64.9 dBV through the stage).
 - That move was the first real unplugging the app has met: it logged the analyzer lost, looked for it, and was
   connected again by itself 14 seconds later, the hookup's confirmation withdrawn as it should be.
-- Not run: the built-in recipe from start to finish with its stops, and the moving-coil recipe.
+- Last that night, a built-in recipe from start to finish: Phono stage, solid-state, moving coil, at 0.5 mV, the
+  stage's gain switches moved since the runs above. Its two stops were answered in the window by the person at the
+  bench (the terminators fitted, then the generator's leads back), and the six steps took five minutes with them.
+  Noise with the inputs on 50 Ω: −90.0 / −90.2 dBV A-weighted. Gain 49.24 / 49.25 dB; within −0.09 / +0.19 dB (left)
+  and −0.10 / +0.21 dB (right) of the curve. THD −93 dB in the left channel, under the noise in the right; THD+N
+  −42.6 / −42.8 dB, 99 % of it the generator's 60 Hz line again (half a microvolt beside half a millivolt, where
+  the stage has 16 dB more gain than at 1 kHz). 1 % THD at 11.6 V out, 40 mV in, 38 dB over the nominal level.
+  Crosstalk −80.4 / −79.5 dB at 1 kHz, rising to −65.6 / −59.0 dB at 20 Hz. All five graded steps passed.
+- That run found a fault in the harmonics read from the response sweep: "Worst THD from the sweep −18.3 dB at
+  30 Hz". It was the 60 Hz line, sitting where 30 Hz's second harmonic is looked for (and −23 dB at 20 Hz, its
+  third). Three things were wrong and are fixed. The noise a harmonic is held against was taken from a shorter
+  stretch than the harmonic's own window, so a steady line, and plain noise at the bottom of the band, read higher
+  in the window than in the noise. The harmonics were read against the response after the RIAA curve had been taken
+  out of it, not against what the stage put out. And a harmonic made while the shaped sweep played at one level was
+  deconvolved by the level an octave or more higher. The same recording now reads no harmonic it can vouch for
+  (the stepped tones put the stage's THD 12 dB under the sweep's floor at that level), with the floor at 30 Hz
+  showing the line.
+- Two readings were worded badly and are mended: crosstalk's summary said "at 0.0205 kHz" for 20.5 Hz, and the
+  gain's note "at 999.8 Hz" for a 1 kHz tone moved onto its bin.
+- Not run: the valve phono recipes (there was no valve stage to run them on; they differ from these in their
+  limits and a warm-up line), and a moving-coil level taken through an attenuator.
 
 ## 12 November 2026, evening
 
