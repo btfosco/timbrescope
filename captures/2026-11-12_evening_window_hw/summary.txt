@@ -1,0 +1,119 @@
+Timbrescope: the window as a display for the API, on the QA403 with tones · 2026-11-12, evening
+scripts/window_follows_api.py --hw --tones BY: the real window (kept off screen) driven over HTTP, its own page read after each step.
+Hookup confirmed by: the owner, in chat 12 Nov 2026: "The analyzer is connected in loopback still. I haven't touch the cables in days." (the full differential stereo loopback of 11 Nov)
+
+Self-test window: inactive scheduling none, no hidden-page timer throttling, no growing throttling, no process suppression
+ok    the welcome screen, no project open  (0.0 s)
+ok    a project made over the API opens in the window  (0.1 s)
+ok    the analyzer connected over the API shows as connected  (0.1 s)
+      the analyzer's clock settled after 0 s
+ok    a setting changed over the API shows in its field and in the next run's line  (0.1 s)
+ok    an undo over the API shows  (0.1 s)
+ok    a hookup confirmed over the API shows as confirmed  (0.1 s)
+ok    a page shown over the API  (0.1 s)
+ok    a run started over the API brings its page up  (0.1 s)
+ok    and is seen running: the progress line, step by step  (1.2 s)
+ok    with Stop where Run was  (0.0 s)
+ok    its results come up when it ends: tiles, graph and film strip  (0.1 s)
+ok    a second run, another page: the window is on it with its readings  (0.1 s)
+ok    the preference changed over the API shows in its panel  (0.1 s)
+ok    with the preference off the window stays where it is, the progress line still showing  (0.1 s)
+ok    and is still there when the run ends  (0.1 s)
+ok    a run that asks to be shown is shown all the same  (0.1 s)
+ok    and one that asks not to be leaves the window alone  (0.2 s)
+ok    a sweep started over the API draws itself as it runs: three points or more on the graph, the run not over  (1.3 s)
+ok    and grows: more points a moment later  (1.3 s)
+ok    the same points are there for a script while it runs (7 of them over HTTP)  (0.0 s)
+ok    another reading of the same points when the view is changed meanwhile  (0.1 s)
+ok    when it ends the finished graph takes its place  (0.3 s)
+      31 points for 31 steps; gain as it was drawn against the finished reading: within 0.0005 dB
+ok    every step had its point, and the quick gain is the finished one  (0.0 s)
+ok    readings over time are drawn as they are taken  (4.8 s)
+ok    and the finished run takes their place  (0.2 s)
+ok    several measurements as one job over the API: the window went to each measurement as it ran (fr, noise, thd)  (0.0 s)
+ok    and shows the last one's results  (0.3 s)
+ok    a recipe over the API: the window went to each step's page (fr, noise, thd)  (0.0 s)
+ok    and the Recipes page shows how it ended  (0.3 s)
+ok    live mode started over the API: the window is on the page, reading live  (1.0 s)
+ok    and keeps reading: block after block  (0.9 s)
+ok    a level changed over the API while live is heard and shown  (1.3 s)
+ok    live stopped over the API: the window is back to the run on show, the one kept  (0.1 s)
+ok    a run put on show over the API: its page, its readings  (0.3 s)
+ok    an overlay set over the API is drawn and listed  (0.2 s)
+ok    a run's name and note set over the API show on its card and in the heading  (0.1 s)
+ok    a note put on the graph over the API appears on it  (0.2 s)
+ok    a graph's view chosen over the API  (0.3 s)
+ok    a run deleted over the API leaves the film strip  (0.3 s)
+ok    and comes back when restored  (0.3 s)
+ok    a limit set over the API fails the run on show, in the window  (0.3 s)
+ok    and passes it when eased  (0.2 s)
+ok    a limit curve put over the API is on the graph  (0.3 s)
+ok    a limit on a reading put over the API is graded  (0.3 s)
+ok    the response on show  (0.0 s)
+ok    a correction curve put over the API changes the response on show  (0.2 s)
+ok    another put in its place changes it again  (0.2 s)
+ok    and taking it away puts it back  (0.3 s)
+ok    the noise on show  (0.0 s)
+ok    a weighting curve put over the API is applied to the noise on show  (0.3 s)
+ok    and replacing it re-reads it  (0.3 s)
+ok    the project renamed over the API  (0.3 s)
+ok    a setup saved over the API is on offer  (0.3 s)
+ok    a part added over the API is in the list on the Project page  (0.0 s)
+ok    and the project's log is kept up with  (0.0 s)
+ok    the project closed over the API: the welcome screen  (0.3 s)
+ok    with a preference changed over the API showing as set  (0.0 s)
+ok    and set back  (0.3 s)
+ok    the distortion page, its spectrum  (0.0 s)
+ok    the window asked for its light appearance takes it (done: True)  (0.0 s)
+ok    and its dark one  (0.0 s)
+ok    a Guide topic opened from outside  (0.0 s)
+ok    the spectrum zoomed from outside: 900 Hz to 1.1 kHz  (0.0 s)
+ok    and back to the whole band  (0.0 s)
+ok    an ask with nothing to do says so  (0.0 s)
+ok    the settings moved to the other side from outside  (0.0 s)
+ok    a script reads how the window looks: its page, layout, appearance and the graph's ranges  (0.0 s)
+ok    a cursor placed from outside reads the tone: 995.9 Hz · L −12.0 dBV · R −12.0 dBV  (0.0 s)
+ok    two readings pinned from outside, at the second and third harmonics  (0.0 s)
+ok    one taken off again  (0.0 s)
+ok    a marker's card opened from outside  (0.0 s)
+ok    the right channel's trace hidden from outside  (0.0 s)
+ok    a reading's tile hidden from outside  (0.0 s)
+ok    and every tile brought back  (0.0 s)
+ok    a panel folded from outside  (0.0 s)
+ok    the dates written the ISO way from outside  (0.0 s)
+ok    the graph made taller from outside  (0.0 s)
+ok    the sweep's table of steps  (0.3 s)
+ok    a table sorted from outside: the highest frequency first  (0.0 s)
+ok    Axes opens four fields for the graph's ranges  (0.3 s)
+ok    100 and 10k typed and applied: the graph runs from 100 Hz to 10 kHz  (0.3 s)
+ok    and a script reads the same ranges back  (0.0 s)
+ok    an ask the window can't meet says so and changes nothing  (0.0 s)
+ok    the analyzer let go over the API shows as not connected  (0.3 s)
+84 followed, 0 unmet
+
+== The window's own self-test on the QA403, outputs off (python -m app --smoke-hw) ==
+Self-test window: inactive scheduling none, no hidden-page timer throttling, no growing throttling, no process suppression
+  ok   what are you testing: the kinds on the welcome screen      0.4 s  8 kinds offered; choosing one promises its recipe
+  ok   a new project from the welcome screen                      0.3 s  Self-test (QA403).qa403
+  ok   connect (QA403)
+  ok   page session                                               0.2 s  7 panels
+  ok   page analyzer                                              0.6 s  9 panels
+  ok   page signal                                                0.5 s  6 panels
+  ok   page thd                                                   0.8 s  7 panels
+  ok   page fr                                                    0.8 s  6 panels
+  ok   page noise                                                 0.9 s  6 panels
+  ok   page tvf                                                   0.8 s  5 panels
+  ok   page tvl                                                   0.5 s  5 panels
+  ok   page xtalk                                                 0.8 s  4 panels
+  ok   page zout                                                  0.8 s  5 panels
+  ok   page cmrr                                                  0.8 s  4 panels
+  ok   page wave                                                  0.8 s  5 panels
+  ok   page imd                                                   0.8 s  4 panels
+  ok   page maxout                                                0.8 s  4 panels
+  ok   page trend                                                 0.8 s  5 panels
+  ok   page pop                                                   0.8 s  3 panels
+  ok   page gen                                                   0.7 s  6 panels
+  ok   page imp                                                   0.7 s  5 panels
+  ok   Level & distortion, listening only (outputs off)           3.8 s  THD+N 12.1 / -6.1 dB
+  ok   Noise & hum (outputs off)                                  2.8 s  Noise -112.1 / -112.2 dBV
+Self-test passed (hw)
