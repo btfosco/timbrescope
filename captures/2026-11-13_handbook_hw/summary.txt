@@ -38,3 +38,7 @@ Level & distortion at 1000 Hz, -10 dBV (mains 60 Hz): done · THD+N -102.5 / -10
 Stepped frequency sweep 40-130 Hz, third-octaves, -10 dBV: done · 6 steps · worst THD+N -102.4 dB · checks: ['The steps at 51.3, 64.5, 130 Hz sit on the mains or its multiples: THD+N there leaves any hum out with the tone.']
   THD+N by step (L): 39.6 Hz -102.4, 51.3 Hz -102.8, 64.5 Hz -103.0, 80.6 Hz -102.5, 103 Hz -102.5, 130 Hz -102.5
 (No hum on a balanced-free loopback to make a dip: the dip's check is tested on the simulated analyzer.)
+
+== 7. Line and headphone recipes: input overload, the volume turned down ==
+The recipe's input-overload step (1 kHz, THD+N 1 per cent, from -20 dBV up to the 0 dBV ceiling) on cables: Maximum output at 1 % THD+N: more than 0.9997 V / more than 0.9991 V · input for it 0.0 / 0.0 dBV · ["IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000432 % at the last level).", "IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000417 % at the last level)."]
+(The ask to turn the volume down is tested on the simulated analyzer; nothing on a loopback to turn.)

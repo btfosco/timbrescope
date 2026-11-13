@@ -1091,6 +1091,7 @@
     "Level & distortion at 1 V out (Set the level by: Volts out): gain, channel balance, THD+N and which harmonics lead.",
     "Frequency response at 1 V out: the −3 dB corners and the channel match.",
     "Stepped frequency sweep, then a stepped level sweep in volts up to clipping. A stage of little gain needs more than 1 V in to clip: raise the project’s ceiling on the Project page (+17.5 dBV at most) and set the level at the output, or use Maximum output.",
+    "Input overload: with the volume at full the output clips first; turn the volume down until the output is 10 dB under where it clipped, and raise the input until THD+N rises through 1 % (Maximum output, the level set at the generator): that is the most the input stage takes. Inputs are often good for several volts, more than the project’s 1 V ceiling allows: the search then stops at the ceiling and reads “more than 1 V”, and a raised ceiling (Project page) lets it go further, for an input that is known to take it.",
     "Crosstalk sweep: left to right and right to left against frequency.",
     "Output impedance from the load to ten times it (or to no load: allow a pass with no load). An op-amp output reads tens of ohms, a cathode follower a few hundred, a plain valve gain stage tens of kΩ. Its input: choose Its input on the same page and put a known resistor in series."
    ]

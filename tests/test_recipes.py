@@ -25,6 +25,11 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     valve = next(r for r in built if r["id"] == "amp-valve")
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10]    # the same measurement three times
     assert any(st["note"] for st in valve["steps"]) and "never" in valve["steps"][0]["ask"]
+    for rid in ("line-valve", "line-solid", "headphone-valve", "headphone-solid"):       # the input's own limit, the volume turned down
+        r = next(x for x in built if x["id"] == rid)
+        names = [st["name"] for st in r["steps"]]
+        i = names.index("Input overload, the volume turned down")
+        assert r["steps"][i - 1]["meas"] == "maxout" and "volume down" in r["steps"][i]["ask"] and r["steps"][i]["limit"] is None
     for amp in (valve, next(r for r in built if r["id"] == "amp-solid")):          # separation, as for every stereo device
         xt = [st for st in amp["steps"] if st["meas"] == "xtalk"]
         assert len(xt) == 1 and xt[0]["settings"]["xtalk"]["drive"] == "Output watts" and xt[0]["limit"] in (-40.0, -60.0)

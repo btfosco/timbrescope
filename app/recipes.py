@@ -42,6 +42,18 @@ def _step(name: str, meas: str, settings: Optional[dict] = None, limit=None, ask
             "limit": limit, "onFail": on_fail}
 
 
+def _input_overload() -> dict:
+    """Input overload, after the output's own limit: the volume turned down until the output is 10 dB or more under
+    where it clipped, then the input raised until THD+N rises through 1 %: the level the input stage takes (Metzler,
+    Audio Measurement Handbook, p.89). The input is the generator's level at the end, as far as the project's ceiling."""
+    return _step("Input overload, the volume turned down", "maxout",
+                 {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1, "startLevel": -20.0,
+                             "top": {"ceiling": True}, "range": "Auto", "fft": 16384}},
+                 ask="Turn the volume down until the output is about a third of what it reached in the step before (10 dB under "
+                     "where it clipped), so that the input stage meets its limit first. The steps after this one set their own "
+                     "level at the output: the volume can stay there.")
+
+
 def _line_stage(valve: bool) -> dict:
     v = valve
     return {
@@ -66,6 +78,7 @@ def _line_stage(valve: bool) -> dict:
                                                              "plan": "Steps", "stopAt": 3, "range": "Auto", "fft": 16384}}, limit=False),
             _step("Maximum output at 1 %", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1,
                                                                 "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
+            _input_overload(),
             _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
                                                    "outV": 1.0, "range": "Auto", "fft": 32768}}, limit=-50.0 if v else -80.0),
             _step("Output impedance", "zout", {"zout": {"side": "Output", "load2": {"timesLoad": 10.0}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
@@ -149,6 +162,7 @@ def _headphone(valve: bool) -> dict:
         steps.append(_step("Maximum output at 3 %", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 3,
                                                                          "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}))
     steps += [
+        _input_overload(),
         _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
                                                "outV": 1.0, "range": "Auto", "fft": 32768}}, limit=-50.0 if v else -70.0),
         _step("Output impedance", "zout", {"zout": {"side": "Output", "load2": {"timesLoad": 2.0 if v else 0.1}, "start": 20.0, "stop": 20000.0, "pts": "1",
