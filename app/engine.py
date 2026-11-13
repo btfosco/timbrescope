@@ -80,11 +80,27 @@ def num(v, dp: int = 4) -> Optional[float]:
     return round(v, dp) if math.isfinite(v) else None
 
 
+BAND_EDGES = {"20-20k": (20.0, 20000.0), "22-22k": (22.0, 22000.0), "10-24k": (10.0, 24000.0),
+              "20-30k": (20.0, 30000.0), "20-80k": (20.0, 80000.0)}     # 30 and 80 kHz: "common values of high-frequency cutoff" (AMH p.31)
+
+
 def band_of(g: dict, fs: int) -> Tuple[float, float]:
     b = g.get("band", "20-20k")
-    lo, hi = {"20-20k": (20.0, 20000.0), "22-22k": (22.0, 22000.0), "10-24k": (10.0, 24000.0)}.get(b, (g.get("lo", 20.0), g.get("hi", 20000.0)))
+    lo, hi = BAND_EDGES.get(b, (g.get("lo", 20.0), g.get("hi", 20000.0)))
     hi = min(hi, fs / 2 * 0.999)
     return float(lo), float(hi)
+
+
+def band_checks(g: dict, fs: int) -> List[dict]:
+    """A band asked for beyond what the sample rate captures is cut there: said, with the rate that reaches it."""
+    b = g.get("band", "20-20k")
+    want = BAND_EDGES.get(b, (g.get("lo", 20.0), g.get("hi", 20000.0)))[1]
+    lo, hi = band_of(g, fs)
+    if want <= hi + 1.0 or b in ("10-24k",):
+        return []
+    need = next((r for r in (96000, 192000) if 0.45 * r >= want), None)
+    return [{"level": "warn", "text": f"The band asked for goes to {want / 1000:g} kHz, but at {fs // 1000} kHz the analyzer sees only to "
+                                      f"{hi / 1000:.3g} kHz: it was read to there." + (f" {need // 1000} kHz reaches it." if need else "")}]
 
 
 def weighting_of(g: dict, s: Optional[dict] = None) -> str:
@@ -1344,6 +1360,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                               f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
     if tone:
         checks += hum_checks(meta.get("f"), float(s["noise"]["mains"]))
+    checks += band_checks(g, fs)
     checks += out_of_band_checks(chans)
     over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
             and chans[c]["thd"] > chans[c]["thdn"] + 0.2]
@@ -1774,7 +1791,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
             + (", " + noise_input_text(s) if noise_input_text(s) else ""),
             "checks": ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
-            + out_of_band_checks(chans)}
+            + band_checks(g, fs) + out_of_band_checks(chans)}
 
 
 # -- Frequency response ----------------------------------------------------------------------------------------------------

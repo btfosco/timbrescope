@@ -31,7 +31,7 @@ WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat 
 WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming", "Hann": "hann",
                "Blackman-Harris": "blackmanharris", "Flat top": "flattop", "Kaiser 5": "kaiser5", "Kaiser 7": "kaiser7",
                "Kaiser 14": "kaiser14"}
-BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
+BANDS = ("20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom")      # 30 and 80 kHz: the old THD+N bandwidths, at 96 and 192 kHz
 NOISE_INPUTS = ("Not stated", "Shorted", "Terminated", "Generator, silent")
 WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)

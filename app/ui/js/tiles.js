@@ -133,7 +133,7 @@
   const menus = (meas, S) => {
     const c = (k) => QA.changeOf(meas, k, meas);
     const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
-    const bands = [['20-20k', '20 Hz – 20 kHz'], ['22-22k', '22 Hz – 22 kHz'], ['10-24k', '10 Hz – 24 kHz'], ['Custom', 'Custom band']];
+    const bands = [['20-20k', '20 Hz – 20 kHz'], ['22-22k', '22 Hz – 22 kHz'], ['10-24k', '10 Hz – 24 kHz']].concat(0.45 * QA.rate() >= 30000 ? [['20-30k', '20 Hz – 30 kHz']] : []).concat(0.45 * QA.rate() >= 80000 ? [['20-80k', '20 Hz – 80 kHz']] : []).concat([['Custom', 'Custom band']]);
     const ws = [['None', 'Unweighted'], ['A', 'A-weighted'], ['C', 'C-weighted'], ['468', 'ITU-R 468'], ['ARM', 'CCIR-ARM'], ['RIAA', 'RIAA playback'], ['RIAA inv', 'RIAA inverse']].concat(QA.settings().userWeighting ? [['User', QA.settings().userWeighting.name]] : []);
     const sel = (k, list, cur, cls, lbl) => `<select data-set="${meas}.${k}" class="${cls || ''}" aria-label="${lbl}">${list.map((o) => `<option value="${o[0]}"${o[0] === cur ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`;
     return `<div class="tmenus">${sel('band', bands, S.band, cb, 'Band')}${sel('weight', ws, S.weight, cw, 'Weighting')}</div>`;
