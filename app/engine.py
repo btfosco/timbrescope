@@ -570,7 +570,8 @@ def _auto_measure_range(ctx: Ctx, f: float, dbv: float, chans: str, exact: bool)
     return auto_range(ctx.qa, lv)
 
 
-def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optional[float] = None, fs: int = 48000) -> List[dict]:
+def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optional[float] = None, fs: int = 48000,
+                   at_hz: Optional[float] = None) -> List[dict]:
     """After a run: does the result look like what the Project page says is connected?"""
     if gain_db is None or not math.isfinite(gain_db):
         return []
@@ -585,7 +586,8 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
         return [{"level": "warn", "text": f"The Project page says nothing is connected, but the gain reads {gain_db:+.2f} dB" + (f" and the delay {delay_frames:.1f} frames" if delay_frames is not None else "") + ": is a device in the loop, or a cable missing?"}]
     if loopish:
         return [{"level": "warn", "text": f"A device is named, but this reads like a bare loopback (gain {gain_db:+.3f} dB): is the device in the loop?"}]
-    return [{"level": "ok", "text": f"The device's gain: {gain_db:+.2f} dB."}]
+    where = "" if not at_hz else f" at {at_hz / 1000:g} kHz" if at_hz >= 1000 else f" at {at_hz:g} Hz"     # a gain is a gain at a frequency
+    return [{"level": "ok", "text": f"The device's gain{where}: {gain_db:+.2f} dB."}]
 
 
 # -- the level set at the device's output ------------------------------------------------------------------------------------
@@ -1188,7 +1190,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             return num(20 * math.log10(b / a), 2) if a > 0 and b > 0 else None
         xtalk = {"LR": ratio("L", "R"), "RL": ratio("R", "L")}
     gains = [chans[c]["gain"] for c in meta.get("channels") or "" if chans[c]["gain"] is not None]
-    checks = loopback_check(s, float(np.mean(gains)) if gains else None)
+    checks = loopback_check(s, float(np.mean(gains)) if gains else None, at_hz=round(float(f0), 1) if gains and f0 else None)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     checks += out_of_band_checks(chans)
@@ -2166,7 +2168,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in played if chans[c]["flatMin"] is not None]
     gains = [chans[c]["gain1k"] for c in played if chans[c]["gain1k"] is not None]     # already gains, against the generator
     delays = [chans[c]["fittedDelayFrames"] for c in played if chans[c]["fittedDelayFrames"] is not None]
-    checks = loopback_check(s, float(np.mean(gains)) if gains else None, float(np.mean(delays)) if delays and not stepped else None, fs)
+    checks = loopback_check(s, float(np.mean(gains)) if gains else None, float(np.mean(delays)) if delays and not stepped else None, fs, at_hz=1000.0)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
     if g.get("cal") == "On" and not cal:
