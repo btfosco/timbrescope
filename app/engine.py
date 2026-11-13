@@ -582,7 +582,7 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
     if dut == "none":
         if loopish:
             return [{"level": "ok", "text": f"Reads like a straight loopback: gain {gain_db:+.3f} dB" + (f", delay {delay_frames:.2f} frames" if delay_frames is not None else "") + "."}]
-        return [{"level": "warn", "text": f"The Session says nothing is connected, but the gain reads {gain_db:+.2f} dB" + (f" and the delay {delay_frames:.1f} frames" if delay_frames is not None else "") + ": is a device in the loop, or a cable missing?"}]
+        return [{"level": "warn", "text": f"The Project page says nothing is connected, but the gain reads {gain_db:+.2f} dB" + (f" and the delay {delay_frames:.1f} frames" if delay_frames is not None else "") + ": is a device in the loop, or a cable missing?"}]
     if loopish:
         return [{"level": "warn", "text": f"A device is named, but this reads like a bare loopback (gain {gain_db:+.3f} dB): is the device in the loop?"}]
     return [{"level": "ok", "text": f"The device's gain: {gain_db:+.2f} dB."}]
