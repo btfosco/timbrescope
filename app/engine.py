@@ -591,12 +591,31 @@ def _record_tone(ctx: Ctx, n: int, f: float, dbv: float, chans: str, exact: bool
     return qa.record(n, tone_hz=f, tone_dbv=dbv, channels=chans)
 
 
-def _auto_measure_range(ctx: Ctx, f: float, dbv: float, chans: str, exact: bool) -> int:
-    """Auto range for a tone: measure once on +42 dBV, then the most sensitive range with 3 dB to spare."""
+def _peak_as_sine_dbv(rec) -> float:
+    """The largest peak on either input (DC taken off), as the level of the sine with that peak, dBV at the device: what
+    an input range is rated in. A range chosen from the RMS would clip a wave with a higher crest factor than a sine's
+    (distortion, hum riding on the tone, a pop); "the only safe autoranging scheme uses a peak-responding detector"
+    (Metzler, Audio Measurement Handbook, p.13)."""
+    pk = max(float(np.max(np.abs(x - x.mean()))) if len(x) else 0.0 for x in (rec.left, rec.right))
+    return M.dbv(max(pk, 1e-9) / math.sqrt(2))
+
+
+def _auto_measure_range(ctx: Ctx, f: Optional[float], dbv: Optional[float], chans: str, exact: bool) -> int:
+    """Auto range: measure once on +42 dBV (the tone if one plays, else whatever arrives), then the most sensitive
+    range whose full scale clears the largest peak by 3 dB."""
     _set_range(ctx, 42)
-    rec = _record_tone(ctx, 8192, f, dbv, chans, exact)
-    lv = max(M.dbv(float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in (rec.left, rec.right))
-    return auto_range(ctx.qa, lv)
+    rec = _record_tone(ctx, 8192, f, dbv, chans, exact) if f is not None else ctx.qa.record(8192)
+    return auto_range(ctx.qa, _peak_as_sine_dbv(rec))
+
+
+def _range_up(ctx: Ctx) -> bool:
+    """The next input range up, after a block clipped; False when already on the top one."""
+    rs = SW.P.INPUT_RANGES_DBV
+    i = rs.index(ctx.qa.input_range) if ctx.qa.input_range in rs else len(rs) - 1
+    if i >= len(rs) - 1:
+        return False
+    _set_range(ctx, rs[i + 1])
+    return True
 
 
 def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optional[float] = None, fs: int = 48000,
@@ -932,24 +951,32 @@ def acquire_thd(ctx: Ctx) -> Raw:
         if drive:                                   # the probe found the gain: the output will be the target
             rng = auto_range(ctx.qa, dbv + gain)
         else:
-            rng = _auto_measure_range(ctx, f, dbv, chans, exact) if tone else 0
+            # listening only, the range is found from what arrives as well (it stayed on 0 dBV and could clip)
+            rng = _auto_measure_range(ctx, f if tone else None, dbv if tone else None, chans, exact)
     else:
         rng = int(g["range"])
     _set_range(ctx, rng)
     ctx.check()
     per = max(1, min(n_avg, MAX_FRAMES // fft, max(1, (1 << 22) // fft)))
-    blocks_l, blocks_r, starts, over = [], [], [], False
-    while len(blocks_l) < n_avg:
-        k = min(per, n_avg - len(blocks_l))
-        ctx.progress(steps - 1 if not tone or g["xtalk"] == "Off" or chans != "LR" else steps - 3, steps,
-                     f"Acquiring {len(blocks_l) + 1}–{len(blocks_l) + k} of {n_avg}")
-        rec = _record_tone(ctx, k * fft, f, dbv, chans, exact) if tone else qa.record(k * fft)
-        over = over or rec.overloaded
-        for j in range(k):
-            blocks_l.append(rec.left[j * fft:(j + 1) * fft].astype(np.float32))
-            blocks_r.append(rec.right[j * fft:(j + 1) * fft].astype(np.float32))
-            starts.append(rec.block_start + j * fft)
-        ctx.check()
+    while True:
+        blocks_l, blocks_r, starts, over = [], [], [], False
+        while len(blocks_l) < n_avg:
+            k = min(per, n_avg - len(blocks_l))
+            ctx.progress(steps - 1 if not tone or g["xtalk"] == "Off" or chans != "LR" else steps - 3, steps,
+                         f"Acquiring {len(blocks_l) + 1}–{len(blocks_l) + k} of {n_avg}")
+            rec = _record_tone(ctx, k * fft, f, dbv, chans, exact) if tone else qa.record(k * fft)
+            over = over or rec.overloaded
+            for j in range(k):
+                blocks_l.append(rec.left[j * fft:(j + 1) * fft].astype(np.float32))
+                blocks_r.append(rec.right[j * fft:(j + 1) * fft].astype(np.float32))
+                starts.append(rec.block_start + j * fft)
+            ctx.check()
+            if over and g["range"] == "Auto":
+                break
+        # Auto: a block that clipped after all (a peak the short probe missed) is taken again a range up
+        if not (over and g["range"] == "Auto" and _range_up(ctx)):
+            break
+        meta["reranged"] = meta.get("reranged", 0) + 1
     arrays = {"L": np.stack(blocks_l), "R": np.stack(blocks_r)}
     meta.update(input_range=qa.input_range, output_range=qa.output_range if tone else None, overloaded=over,
                 block_starts=starts)
@@ -1223,6 +1250,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, at_hz=round(float(f0), 1) if gains and f0 else None)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    elif meta.get("reranged"):
+        checks.append({"level": "ok", "text": f"A peak the first look missed clipped the input; the reading was taken again "
+                                              f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
     checks += out_of_band_checks(chans)
     over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
             and chans[c]["thd"] > chans[c]["thdn"] + 0.2]

@@ -1,0 +1,8 @@
+Handbook items on the QA403 · 2026-11-13 · unbalanced stereo loopback: OUT L+ to IN L+, OUT R+ to IN R+, IN L- and IN R- terminated.
+Hookup confirmed by the owner in chat: "test on the hardware which is wire L+ OUT to IN, R+ OUT to IN, - INPUTS terminated".
+
+== 1. Auto input range by the peaks; listening only finds its range; a block that clips is taken again a range up ==
+Level & distortion, 1 kHz, 64k x 2, Auto:
+tone -6 dBV  done · input +0 dBV · overloaded False · THD+N -105.4 / -106.2 dB · ['Reads like a straight loopback: gain -0.004 dB.']
+tone -2 dBV  done · input +6 dBV · overloaded False · THD+N -105.4 / -105.9 dB · ['Reads like a straight loopback: gain -0.005 dB.']
+listen only  done · input +0 dBV · overloaded False · THD+N 4.5 / 6.2 dB · []
