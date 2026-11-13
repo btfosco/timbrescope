@@ -52,7 +52,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 @media (min-width: 1280px) {
   .bar { flex-wrap: nowrap; }
   .bar > * { flex-shrink: 0; }
-  .bar > .chip { flex-shrink: 1; min-width: 44px; overflow: hidden; }
+  .bar > .chip { flex-shrink: 60; min-width: 44px; overflow: hidden; }       /* the chips give way first, and nearly all of it: Run stays whole */
   .bar > .chip > b, .bar > .chip > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .bar > .chip > b { flex: 0 1 auto; } .bar > .chip > b:not(:last-child) { flex: none; } .bar > .chip > .muted { flex: 0 1 auto; }
   .bar > .grow { flex: 1 1 0; min-width: 0; }
