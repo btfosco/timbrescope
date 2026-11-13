@@ -107,7 +107,11 @@ After that, make a project for a real device: choose what it is on the welcome s
   into a loudspeaker worked out from the output impedance; runs side by side with their differences; limits on any
   reading and limit curves; readings taken by hand (a volume control's tracking, valves in turn); the bench's own
   parts with their ratings, which cap what a run may reach.
-- **The window**: the close, minimise and zoom buttons in the app's own bar, three arrangements, dark and light, Check before Run with the hookup drawn, a list that finds a
+- **Around the device**: a probe, divider or preamp before each input, and an attenuator after the outputs, each said
+  in dB, so that every level and reading stays the device's own. The attenuator is for inputs that want millivolts
+  (a phono stage): the analyzer plays that much more and its own hum and noise come down with the signal.
+- **The window**: while a measurement runs its page says so in the graph's place, with that measurement's own
+  progress, and the run before is put away until it ends; the close, minimise and zoom buttons in the app's own bar, three arrangements, dark and light, Check before Run with the hookup drawn, a list that finds a
   measurement by any of its settings, fields that take 1k or 100 mV as written, undo and redo of settings with
   Defaults on every panel, a Guide that can be searched (a first measurement step by step, the words used, a handbook
   for testing line stages and power amplifiers), a menu bar that greys out what would do nothing, and keys. An
@@ -143,6 +147,9 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   0 dBV whatever the project allows; above it the generator only goes where the device's gain has been measured
   first. Levels and the ceiling are the voltage at the device: with a balanced output that is twice either leg, so
   each leg plays half.
+- With an attenuator after the outputs said on the Signal path page, the analyzer plays that many dB more than the
+  device is to get. The hookup check names it and asks again whenever the figure changes: with a figure typed and no
+  attenuator in the lead, the device would get all of it.
 - A level set at the device's output (volts or watts) is found with a probe that climbs from 80 dB under the target,
   and is refused if reaching the target would take the generator above the ceiling, or put more than 40 V peak on
   the inputs. Level sweeps stop before a step would put more than that on the inputs.
@@ -231,7 +238,7 @@ These need a device, loads or a jig on the bench, which a loopback is not:
   overloaded, the response into a loudspeaker (it needs an output impedance run), a level set at the output in
   watts (in volts it was set at a phono stage's output, above).
 - The valve phono recipes (the stage on the bench was solid-state; they differ from the solid-state ones in their
-  limits and a warm-up line), and a moving-coil level taken through an attenuator.
+  limits and a warm-up line), and anything through an attenuator after the outputs (none on the bench yet).
 - A limit curve typed by hand or drawn on the graph, the harmonics as bars, and the menu bar's items (its keys were
   checked in the window; nobody clicked the items).
 
