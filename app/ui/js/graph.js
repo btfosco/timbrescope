@@ -1795,6 +1795,14 @@
     const snapBtn = M && M.kind === 'spectrum' ? `<button type="button" class="legend${QA.S.ui.snap !== false ? ' on' : ''}" data-act="snap-toggle" aria-pressed="${QA.S.ui.snap !== false}" title="The cursor snaps to the nearest peak">Snap</button>` : '';
     const pinNote = M ? QA.pins.delta(page, M) : '';
     const zoomBtns = (snapBtn) + (pinNote ? `<span class="legend on" title="Click the graph to pin a reading; click a pin's number to remove it">${esc(pinNote)}</span>` : '') + (M && M.fine ? '<span class="legend on" title="This stretch was fetched again: every FFT bin shows">Full resolution</span>' : '') + (M && M.zoomDepth ? `<span class="legend on" style="gap: 6px">Zoomed${M.zoomDepth > 1 ? ' ×' + M.zoomDepth : ''}<button type="button" class="small-btn" data-act="zoom-back" title="One step out">Back</button><button type="button" class="small-btn" data-act="zoom-reset" title="The whole graph (or double-click it)">Reset</button></span>` : '');
+    // the ranges by number: four fields under the legend while Axes is open (a typed zoom: Back and Reset undo it)
+    const ax = QA.S.ui.axes && QA.S.ui.axes.page === page ? QA.S.ui.axes : null;
+    const axesBtn = M && M.x && !M.growing && !live ? `<button type="button" class="small-btn${ax ? ' on' : ''}" data-act="axes-toggle" aria-pressed="${!!ax}" title="Set the graph’s ranges by number">Axes</button>` : '';
+    const axNum = (v) => (ok(v) ? String(+(+v).toPrecision(6)) : '');
+    const axField = (k, v, label) => `<label class="axes-field"><span>${label}</span><input type="text" inputmode="decimal" class="num" data-axes="${k}" value="${esc(ax && ax[k] !== undefined ? ax[k] : axNum(v))}" aria-label="${label}"></label>`;
+    const axesRow = ax && M && M.x ? `<div class="axes-row" role="group" aria-label="The graph’s ranges">${axField('x0', M.x.lo, 'Across, from')}${axField('x1', M.x.hi, 'to')}<span class="muted">${esc(M.xUnit || '')}</span>`
+      + `${axField('y0', M.zoomed ? M.y.lo : null, 'Up, from')}${axField('y1', M.zoomed ? M.y.hi : null, 'to')}<span class="muted">${esc(M.yUnit || '')}</span>`
+      + `<button type="button" class="small-btn" data-act="axes-apply" title="Zoom to these ranges">Apply</button>${ax.err ? `<span class="muted" style="color: var(--warn)">${esc(ax.err)}</span>` : '<span class="muted">empty height: the whole height</span>'}</div>` : '';
     const peakBtn = M && M.peak && live ? `<button type="button" class="small-btn" data-act="peak-reset" title="Start the peak hold again">Reset peaks</button>` : '';
     const recOn = live && QA.S.server.live && QA.S.server.live.recording && !QA.S.server.live.recording.done;
     const recBtn = live && !recOn ? `<details class="menu"><summary class="small-btn" title="Record what the inputs hear to a WAV file">Record</summary><div class="menu-items">${[10, 30, 60, 300].map((sec) => `<button type="button" data-act="record" data-s="${sec}">${sec < 60 ? sec + ' s' : sec / 60 + ' min'}</button>`).join('')}</div></details>` : '';
@@ -1802,9 +1810,9 @@
     const noteBtn = rOn ? `<button type="button" class="small-btn${QA.S.ui.annot ? ' on' : ''}" data-act="annot-toggle" aria-pressed="${!!QA.S.ui.annot}" title="Then click the graph where the note goes">${QA.S.ui.annot ? 'Click the graph…' : 'Note'}</button>` : '';
     const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
     const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s recording to a WAV file in the project’s recordings folder">WAV</button>` : '';
-    legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + noteBtn + pngBtn + wavBtn);
+    legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + axesBtn + noteBtn + pngBtn + wavBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
-      + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>`;
+      + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>` + axesRow;
   }
 
   // What a view needs that the run on show doesn't have

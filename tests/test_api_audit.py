@@ -175,7 +175,7 @@ def test_live_listening_repeating_and_several_measurements_as_one_job_over_http(
 # A new click without an entry here fails the test below: it needs its route, or a reason to have none.
 LOOKS = "looks"
 ACTIONS = {
-    "alert-clear": "POST /alerts/clear", "annot-del": "PUT /runs/r0001/annotations", "annot-toggle": "draft: PUT /runs/r0001/annotations",
+    "axes-apply": LOOKS, "axes-toggle": LOOKS, "alert-clear": "POST /alerts/clear", "annot-del": "PUT /runs/r0001/annotations", "annot-toggle": "draft: PUT /runs/r0001/annotations",
     "baseline-forget": "DELETE /baseline", "check": "draft: POST /hookup/confirm", "compare-save": "POST /compare/thd/save",
     "connect": "POST /connect", "connect-demo": "POST /connect", "disconnect": "POST /disconnect",
     "curve-edit": "draft: PUT /limits/curve/fr", "curve-from-run": "draft: PUT /limits/curve/fr", "curve-handle": "draft: PUT /limits/curve/fr",
@@ -224,7 +224,7 @@ ACTIONS = {
 # The clicks that are only looks, and the command of POST /api/v1/window that does the same from outside. None: the click
 # closes or cancels something being filled in, opens the tiles' chooser, or shows more of a list; a script has no use for
 # it (it sends the finished thing, and reads whole lists from their routes).
-LOOKS_BY = {"dates": "dates", "explain": "explain", "guide": "guide", "marker": "marker", "marker-close": "marker-close", "mono": "mono-toggle",
+LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explain": "explain", "guide": "guide", "marker": "marker", "marker-close": "marker-close", "mono": "mono-toggle",
             "panel-fold": "fold", "pin-remove": "pin-remove", "snap-toggle": "snap", "sort": "sort", "theme": "theme-toggle",
             "tile-toggle": "tile", "tiles-all": "tiles-all", "toggle-ch": "channel", "topic-close": "topic-close", "zoom-back": "zoom-back",
             "zoom-reset": "zoom-reset",

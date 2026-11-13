@@ -1054,6 +1054,21 @@
   QA.on('snap-toggle', () => { QA.S.ui.snap = QA.S.ui.snap === false; QA.render(); });
   QA.on('pin-remove', (t) => { QA.pins.remove(QA.page(), +t.dataset.n); QA.render(); });
   QA.on('zoom-back', () => { QA.zoom.back(QA.page(), QA.graph.model()); QA.render(); });
+  // The graph's ranges by number: Axes opens the fields, Apply zooms to what they hold (as POST /api/v1/window zoom does)
+  QA.on('axes-toggle', () => { const pg = QA.page(); QA.S.ui.axes = QA.S.ui.axes && QA.S.ui.axes.page === pg ? null : { page: pg }; QA.render(); });
+  QA.on('axes-apply', () => {
+    const ax = QA.S.ui.axes, M = QA.graph.model();
+    if (!ax || !M || !M.x) return;
+    const read = (k) => { const el = document.querySelector('[data-axes="' + k + '"]'), txt = el ? el.value.trim() : ''; ax[k] = txt; return txt === '' ? null : QA.parseTyped(txt, k[0] === 'x' ? (M.xUnit === 'Hz' || M.xUnit === 's' ? M.xUnit : '') : ''); };
+    const x0 = read('x0'), x1 = read('x1'), y0 = read('y0'), y1 = read('y1'), tall = y0 !== null || y1 !== null;
+    const bad = !(isFinite(x0) && isFinite(x1)) || x0 === null || x1 === null ? 'Across needs two numbers.' : !(x0 < x1) ? 'Across: from is below to.' : M.x.log && x0 <= 0 ? 'A log axis starts above zero.'
+      : tall && !(isFinite(y0) && isFinite(y1) && y0 !== null && y1 !== null && y0 < y1) ? 'Up needs two numbers, from below to; or leave both empty.' : '';
+    if (bad) { ax.err = bad; QA.render(); return; }
+    QA.zoom.push(ax.page, M, { x0, x1, y0: tall ? y0 : null, y1: tall ? y1 : null });
+    QA.S.ui.axes = { page: ax.page };
+    QA.graph.invalidate();
+    QA.render();
+  });
   QA.on('zoom-reset', () => { QA.zoom.reset(QA.page(), QA.graph.model()); QA.render(); });
   // Which tiles show: the window's own choice, page by page
   QA.on('tiles-more', () => { const pg = QA.page(); QA.S.ui.tilesAll = QA.S.ui.tilesAll || {}; QA.S.ui.tilesAll[pg] = !QA.S.ui.tilesAll[pg]; QA.render(); });

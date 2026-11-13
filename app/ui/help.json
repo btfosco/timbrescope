@@ -1399,6 +1399,7 @@
    "title": "Zooming the graph",
    "paras": [
     "Drag across any graph to zoom into that box. A drag that is short in height zooms only across (frequency or time), keeping the whole height. Zoom again inside it as often as you like: Back, above the graph, steps out one level; Reset, or a double-click on the graph, shows it all. Each page and view keeps its own zoom, and a new run keeps it, so you can watch one corner while you work.",
+    "Axes, above the graph, sets the ranges by number: type where the graph should start and end across (Hz, seconds, dBV: the graph’s own unit, and 1k or 20k as elsewhere) and up, and press Apply. Leave the two for the height empty to keep the whole height. It is the same zoom a drag makes, so Back and Reset undo it, and it is kept for that page and view the same way. Use it to put two runs on the same scale, or to look at exactly 20 Hz to 20 kHz and −140 to −60 dB.",
     "Note, above the graph, then a click on it, writes a note at that point: type it and press Return (Escape drops it). Notes belong to the run and to the view they were made on, and appear in its PNGs and in the report; hover one for its ✕. PNG saves the graph as a picture in the project’s reports/graphs folder: colour on light or dark, or black and white with the right channel dashed, for print."
    ]
   },
@@ -1772,7 +1773,8 @@
    "paras": [
     "Point at the graph and a dashed line reads the values there. On a spectrum the line snaps to the nearest peak within a few columns, so you read the top of a harmonic rather than its skirt; the Snap button in the graph’s header turns that off.",
     "Click to pin a reading where the cursor is: a numbered line that stays while you look elsewhere. Up to four; click a pin’s number to remove it. With two or more, the header gives the difference between the first two: how far apart they are (as a ratio and in octaves on a frequency axis) and, on a spectrum or a response, the difference in level.",
-    "Drag a box to zoom (a flat drag zooms across only); Back steps out, double-click shows everything. A zoomed spectrum is fetched again at full resolution for just that stretch, so close-in sidebands and the shape of a peak show bin by bin instead of as the coarse columns of the whole view. A saved picture keeps the zoom."
+    "Drag a box to zoom (a flat drag zooms across only); Back steps out, double-click shows everything. A zoomed spectrum is fetched again at full resolution for just that stretch, so close-in sidebands and the shape of a peak show bin by bin instead of as the coarse columns of the whole view. A saved picture keeps the zoom.",
+    "To set the graph’s ranges by number, use Axes above the graph (see Zooming the graph)."
    ]
   },
   "notes_graph": {

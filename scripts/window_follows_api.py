@@ -415,6 +415,15 @@ def main() -> int:
                 w = c.window("sort", table="steps-tvf", column="x", descending=True)["window"] or {}
                 follows("a table sorted from outside: the highest frequency first", f"document.querySelector('#steps .table-row').textContent.slice(0, 12) !== {json.dumps(first)}" if (w.get("sort") or {}).get("steps-tvf") == {"key": "x", "dir": -1} else "false", 5, "sorted", say="JSON.stringify(QA.S.ui.sort)")
                 c.window("sort", table="steps-tvf", column="i")
+                # the ranges typed in the window itself (Axes, above the graph): the same zoom, by number
+                js("document.querySelector('[data-act=axes-toggle]').click()")
+                follows("Axes opens four fields for the graph's ranges", "document.querySelectorAll('.axes-row input[data-axes]').length === 4", 5)
+                js("(function () { var f = function (k, v) { var e = document.querySelector('[data-axes=' + k + ']'); e.value = v; }; f('x0', '100'); f('x1', '10k'); document.querySelector('[data-act=axes-apply]').click(); return true; })()")
+                follows("100 and 10k typed and applied: the graph runs from 100 Hz to 10 kHz", "QA.graph.model().zoomed && Math.abs(QA.graph.model().x.lo - 100) < 1e-6 && Math.abs(QA.graph.model().x.hi - 10000) < 1e-6", 5, "axes")
+                w = c.window("looks")["window"] or {}
+                follows("and a script reads the same ranges back", "true" if (w.get("graph") or {}).get("x") == [100, 10000] and w["graph"]["zoomed"] == 1 else "false", 1)
+                c.window("zoom-reset")
+                js("document.querySelector('[data-act=axes-toggle]').click()")
                 r = c.window("dates", format="Sideways")
                 follows("an ask the window can't meet says so and changes nothing", "QA.S.ui.dates === 'Auto'" if r["done"] is False and (r["window"] or {}).get("dates") == "Auto" else "false", 2)
                 c.view(page="thd")

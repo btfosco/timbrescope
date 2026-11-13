@@ -449,6 +449,31 @@
       await until('one step to the octave again', () => QA.settings().tvf.pts === '1');
       return 'seen at ' + sizes.join(', ') + ' of ' + r.results.steps.length + ' points';
     });
+    await step('the graph’s ranges typed: Axes, four fields, Apply; Back and Reset undo it as they do a drag', async () => {
+      await nav('tvf');
+      await until('the sweep’s graph, not zoomed', () => { const M = QA.graph.model(); return M && !M.growing && !M.zoomed && $('[data-act="axes-toggle"]'); });
+      await click('[data-act="axes-toggle"]');
+      await until('the four fields, holding the ranges on show', () => $$('.axes-row input[data-axes]').length === 4 && +$('[data-axes="x0"]').value > 0 && $('[data-axes="y0"]').value === '');
+      await type('[data-axes="x0"]', '100');
+      await type('[data-axes="x1"]', '10k');
+      await click('[data-act="axes-apply"]');
+      await until('100 Hz to 10 kHz, the whole height', () => { const M = QA.graph.model(); return M && M.zoomed && Math.abs(M.x.lo - 100) < 1e-6 && Math.abs(M.x.hi - 10000) < 1e-6; });
+      await type('[data-axes="y0"]', '-120');
+      await type('[data-axes="y1"]', '-80');
+      await click('[data-act="axes-apply"]');
+      await until('−120 to −80 dB as well', () => { const M = QA.graph.model(); return M && Math.abs(M.y.lo + 120) < 1e-6 && Math.abs(M.y.hi + 80) < 1e-6 && M.zoomDepth === 2; });
+      await type('[data-axes="x0"]', '5k');
+      await type('[data-axes="x1"]', '50');
+      await click('[data-act="axes-apply"]');
+      await until('from above to: said, and nothing changed', () => /from is below to/.test($('.axes-row').textContent) && QA.graph.model().zoomDepth === 2);
+      await click('[data-act="zoom-back"]');
+      await until('Back: one step out', () => QA.graph.model().zoomDepth === 1);
+      await click('[data-act="zoom-reset"]');
+      await until('Reset: the whole graph', () => !QA.graph.model().zoomed);
+      await click('[data-act="axes-toggle"]');
+      await until('the fields away', () => !$('.axes-row'));
+      return '100 Hz to 10 kHz, then −120 to −80 dB, typed; Back and Reset undid them';
+    });
     await step('stepped level sweep', async () => {
       await nav('tvl');
       await type('input[data-set="tvl.from"]', '-20');
