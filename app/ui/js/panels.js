@@ -280,7 +280,7 @@
             fund === 'Typed' ? [R.inp('thd', 'fundHz', 'Fundamental at', 'Hz', 'fund')] : [],
             [R.inp('thd', 'hFrom', 'Harmonic group, from H', '', 'harm_groups'), R.inp('thd', 'hTo', 'to H', '', 'harm_groups', 'The Even, odd and group tile sums H' + T.hFrom + ' to H' + T.hTo + ' as its group.'),
           R.seg('thd', 'harm', 'Harmonics counted', [{ v: 'Band', label: 'All in band', tip: 'Every harmonic below the top of the band' }, { v: 'H5', label: 'H2 – H5' }, { v: 'H10', label: 'H2 – H10' }], 'harm', harmHint),
-              R.seg('thd', 'thdUnit', 'THD and THD+N in', ['dB', '%'], 'thdunit', ex === null ? 'Tube gear is usually quoted in percent.' : T.thdUnit === '%' ? m(ex, 1) + ' dB shows as ' + QA.pct(ex) + '.' : QA.pct(ex) + ' shows as ' + m(ex, 1) + ' dB.'),
+              R.seg('thd', 'thdUnit', 'THD and THD+N in', ['dB', '%'], 'thdunit', ex === null ? 'Valve gear and loudspeakers are usually quoted in percent, solid-state electronics in dB.' : T.thdUnit === '%' ? m(ex, 1) + ' dB shows as ' + QA.pct(ex) + '.' : QA.pct(ex) + ' shows as ' + m(ex, 1) + ' dB.'),
               R.seg('thd', 'xtalk', 'Crosstalk', ['On', 'Off'], 'xtalk', !xt ? 'Measured when both channels play.' : T.xtalk === 'On' ? 'Two extra acquisitions, each output alone.' : 'Skipped: a little faster.'),
               R.seg('thd', 'snr', 'Signal to noise', [{ v: 'Spectrum', label: 'From the spectrum' }, { v: 'Measured', label: 'Measured' }], 'snr_measured', T.snr === 'Measured' ? 'Two extra acquisitions per run: the generator off (noise, SNR, input noise) and the tone 60 dB down (dynamic range). Not in live mode.' : 'The tone against the noise beside it, in the same spectrum.')])),
         panel('Display', 'display', [R.seg('thd', 'units', 'Units', ['dBV', 'dBu', 'V', 'dBr', 'W'], 'units', unitsHint, T.units === 'W' && !ld ? 'warn' : ''),
@@ -712,7 +712,7 @@
           R.inp('path', 'genRef', '0 dBrG is', 'dBV', 'gen_ref', QA.volts(S.path.genRef) + ' RMS at the device.'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Use this run’s generator level', 'genref-from-run', 'title="The level the Level &amp; distortion run on show played: after a run set at the output, the drive that gave that output"' + (QA.S.server.current && QA.S.server.current.thd ? '' : ' disabled'))}</div></div>`]),
         panel('Wiring, pin by pin', 'pins', pins.map((p) => R.txt(p[0], p[1]))),
-        panel('Device under test', 'dut', [R.txt('Now', dut, 'var(--text)', 'session_dut', 'Set on the Project page.'), R.txt('High voltage', 'Over ±50 V only through the HVIF jig', 'var(--warn)', 'dut')]),
+        panel('Device under test', 'dut', [R.txt('Now', dut, 'var(--text)', 'session_dut', 'Set on the Project page.'), R.txt('High voltage', 'Over ±50 V only through a divider rated for it', 'var(--warn)', 'dut')]),
       ];
     },
   };

@@ -1737,6 +1737,14 @@
     return parts.join('');
   }
 
+  // The note behind the graph's (i): plot_<kind> where there is one, else the note the view already has under another name.
+  const PLOT_NOTE = { hum: 'hum_view', xy: 'xy', transfer: 'transfer', recovery: 'recovery', bands: 'rta', pop: 'pop_view', popwhole: 'pop_view', cmrr: 'cmrr',
+    trend: 'trend_show', maxsearch: 'maxout_view', maxfreq: 'maxout_view', maxburst: 'maxout_view', zoutspk: 'zout_spk' };
+  function plotTopic(page, M) {
+    const k = M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind, T = QA.S.help.topics;
+    return T['plot_' + k] ? 'plot_' + k : PLOT_NOTE[k] && T[PLOT_NOTE[k]] ? PLOT_NOTE[k] : 'graph';
+  }
+
   // -- the head: title, legend, view switch, verdict ---------------------------------------------------------------------------
   function headHtml(page, M) {
     const S = QA.settings()[page];
@@ -1795,7 +1803,7 @@
     const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
     const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s recording to a WAV file in the project’s recordings folder">WAV</button>` : '';
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + noteBtn + pngBtn + wavBtn);
-    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? 'plot_' + (M.kind === 'spectrum' ? 'spectrum' : M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>`;
   }
 

@@ -3,14 +3,14 @@
   "navigator": {
    "title": "The navigator",
    "paras": [
-    "Down the left: the project (what you’re measuring and why), the hardware (the analyzer and how it’s wired to the device), the measurements, and the stepped sweeps. Click any of them to open its page.",
+    "Down the left: the project and its recipes, the hardware (the analyzer and how it’s wired to the device), the measurements, the stepped sweeps and the other tests. Click any of them to open its page.",
     "Each measurement shows the essentials of how it is set, and a Pass or Fail from its last run when limits are on. Under Recipes are the ones that fit what the Project page says is connected, and your own."
    ]
   },
   "conn": {
    "title": "Connection",
    "paras": [
-    "The analyzer this window is using: green when the QA403 answers on USB, amber in demo mode. Click it for the Analyzer page, with the sample rate and the calibration."
+    "The analyzer this window is using: green when a QA403 answers on USB, amber in demo mode (the simulated analyzer), red when none is connected. Click it for the Analyzer page: Connect, the sample rate and the calibration."
    ]
   },
   "mode": {
@@ -47,8 +47,8 @@
   "graph": {
    "title": "The graph",
    "paras": [
-    "Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. Spectrum and Waveform switch views on the level and noise measurements; Gain, Phase and Group delay on the response.",
-    "Waveform is triggered on the tone: it starts where the fundamental rises through zero, so it stands still from run to run and live block to live block, and both channels start on the same frame. Residual shows each channel less its own fitted fundamental: the harmonics, crossover spikes, hum and noise that THD+N sums, in time.",
+    "Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. The buttons above the graph switch between the measurement’s views; each view has its own note behind the graph’s (i).",
+    "Waveform is triggered on the tone unless Trigger says otherwise: it starts where the fundamental rises through zero, so it stands still from run to run and live block to live block, and both channels start on the same frame. Residual shows each channel less its own fitted fundamental: the harmonics, crossover spikes, hum and noise that THD+N sums, in time.",
     "Bands adds the spectrum up into third-octave bars (or octaves, sixths, twelfths), as a real-time analyzer shows it.",
     "X–Y draws one channel against the other; Second pane, under Display, adds another view of the same run below the graph.",
     "The strip under the graph is a handle: drag it to make the graph taller or shorter; double-click it and the graph fills the window, and keeps doing so as the window changes size (double-click again for the height it had). The window remembers."
@@ -164,8 +164,8 @@
    "title": "Signal",
    "paras": [
     "Sine: one pure tone, the classic way to read level, THD, THD+N and SNR.",
-    "Off, listen only: the outputs stay off and the analyzer only listens, for a device that makes its own signal: a DAC playing a test file, a tape deck playing a test tape, an oscillator. The fundamental is then the strongest peak, or one you type.",
-    "Two-tone (for intermodulation), multitone and noise generators are planned. QuantAsylum’s application has them."
+    "Off: listen only. the outputs stay off and the analyzer only listens, for a device that makes its own signal: a DAC playing a test file, a tape deck playing a test tape, an oscillator. The fundamental is then the strongest peak, or one you type.",
+    "Other signals have pages of their own: two tones, a multitone and notched noise on Intermodulation; noise as a way of taking the Frequency response; square and triangle waves on Square & triangle; and the Signal generator page plays any of them, bursts, AM, FM or a WAV file, for as long as you ask."
    ]
   },
   "gen_freq": {
@@ -187,20 +187,6 @@
    "paras": [
     "The signal’s RMS voltage where the device sees it, in dBV: 0 dBV is 1 V RMS, −20 dBV 100 mV, −40 dBV 10 mV. With balanced wiring each leg plays half and the device sees the difference.",
     "A level typed here goes no higher than 0 dBV (1 V RMS); the app won’t play above it. A device that needs more: raise the project’s ceiling on the Project page, and set the level at the device’s output. A tube line stage typically takes −20 to −10 dBV; a phono stage −50 dBV or less."
-   ]
-  },
-  "gen_imd": {
-   "title": "Two-tone presets",
-   "paras": [
-    "SMPTE: 60 Hz and 7 kHz, 4:1. Distortion shows as sidebands around 7 kHz, 60 Hz apart: the low tone modulating the high one.",
-    "ITU-R (CCIF): 19 and 20 kHz, 1:1. Their 1 kHz difference tone lands in the band: a sensitive test for high-frequency nonlinearity.",
-    "DIN: 250 Hz and 8 kHz, 4:1, like SMPTE with different tones."
-   ]
-  },
-  "gen_multi": {
-   "title": "Tones per octave",
-   "paras": [
-    "More tones show the response in more detail but leave less room between them to see distortion and noise. Three per octave is a good start. The crest factor (peak against RMS) is high, so keep the level below a sine’s."
    ]
   },
   "wiring": {
@@ -228,7 +214,7 @@
     "The most the outputs may play at the device: 0 dBV (1 V RMS) unless this project raises it, on its Project page, for a device that needs more than 1 V in to reach full output (a line stage of little gain, a power amplifier of low sensitivity). It can go to +17.5 dBV (7.5 V RMS), half a dB under the analyzer’s largest output. Every signal is checked against it before it plays, whatever its shape.",
     "A level you type at the generator stays at or under 0 dBV whatever the project allows. Above 1 V the app only goes where it has measured the device’s gain first: a level set at the device’s output (volts or watts), a level sweep set that way, or the Maximum output search, which climbs a step at a time. So it always knows what the level will put on the analyzer’s inputs, and stops short of the 40 V peak it drives them to.",
     "Raising it changes the hookup check: it asks you to confirm that the device’s input takes that voltage, that each output sees 200 Ω or more, and that no terminator or shorting cap is on an output. The outputs are 100 Ω a leg and meant for high-impedance inputs: a short on one costs the analyzer’s output stage eight times the current at +18 dBV that it does at 0 dBV.",
-    "Above +7.5 dBV on a leg the analyzer switches to its +18 dBV output range, which this app has not yet been checked with on a real QA403."
+    "Above +7.5 dBV on a leg the analyzer switches to its +18 dBV output range, the noisiest of its four: readings of a quiet device are better taken under it."
    ]
   },
   "input": {
@@ -270,10 +256,9 @@
   "weight": {
    "title": "Weighting",
    "paras": [
-    "A curve applied to the noise and distortion before they are added up, so that what counts matches what’s heard. None: every frequency counts the same.",
-    "A: the ear at low levels. Deep bass and the top octave count much less; on the analyzer’s own floor A reads about 2 dB below unweighted. The usual for noise specs.",
+    "A curve applied to the noise and distortion before they are added up, so that what counts matches what’s heard. None: every frequency counts the same. It shapes the residual only (THD+N, SNR, noise): the tone’s level, THD and the single harmonics stay unweighted, as on an analyzer whose filter follows its notch.",
+    "A: the ear at low levels. Deep bass and the top octave count much less; on a QA403’s own floor A reads about 2 dB below unweighted. The usual for noise specs.",
     "C: nearly flat from 31.5 Hz to 8 kHz, falling at both ends. Unlike A, it keeps hum in the reading.",
-    "User curve: a response from a file, for example inverse RIAA for a phono stage. Planned; QuantAsylum has two user slots.",
     "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter; here it is RMS, a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter; here it is read RMS like every other weighting, about 1 dB higher on hiss than such a meter shows.",
     "User: your own curve, imported from a text file of two columns, frequency in Hz and gain in dB (a microphone’s correction, a filter you want the readings through, a house curve); straight lines between the points in log frequency, the end values beyond. Make it 0 dB at 1 kHz, as the standard ones are, so readings stay comparable. It belongs to the project and goes with each run, so a run is always worked out with the curve it was measured with.",
     "RIAA is the playback curve a phono stage applies (bass up 19 dB at 20 Hz, treble down 20 dB at 20 kHz, 0 dB at 1 kHz; time constants 3180, 318 and 75 µs); RIAA inv is the recording curve, its opposite. Use them to read a flat stage’s noise as it would sound after equalisation, or a phono stage’s output referred back to its input. With the user curve: your own curve applied on top of the standard one chosen, for example A-weighting through a microphone’s correction."
@@ -298,7 +283,7 @@
    "paras": [
     "An FFT treats the block as if it repeated for ever. Unless a signal fits a whole number of cycles, the block’s ends don’t meet and its energy smears across the spectrum: leakage. A window tapers the ends to stop that, at the price of widening each peak.",
     "Hann: the general choice, narrow peaks and skirts that fall fast. Hamming: a slightly narrower peak, skirts that stop falling. Blackman-Harris: lower skirts again and a wider peak, to see small lines beside a big one. Flat top: the widest peak, but reads a tone’s level to 0.01 dB even off-bin, the choice for level and calibration. Rectangle: no taper, the sharpest of all for tones that fit the block exactly and the worst for anything else. Bartlett (a triangle): its skirts fall slowly.",
-    "On the analyzer’s own 1 kHz loopback recording of 9 Nov 2026 (a tone that fits the block): Hann, Hamming, Blackman-Harris and flat top read THD+N between −107.0 and −107.5 dB. Rectangle reads −100.5 dB on the right channel: that input’s larger DC offset (+9 mV) was still settling, a drift below 1 Hz, and with no taper the drift leaks up into the bottom of the band. Bartlett reads −57 dB: its skirts spill the tone past the notch. QuantAsylum offers all of these except Blackman-Harris.",
+    "On a QA403’s own 1 kHz loopback, with a tone that fits the block, Hann, Hamming, Blackman-Harris and flat top agree on THD+N within half a dB. Rectangle can read several dB worse while an input’s DC is still settling: with no taper, a drift below 1 Hz leaks up into the bottom of the band. Bartlett reads far worse (about −57 dB): its skirts spill the tone past the notch.",
     "Kaiser windows trade the two against each other with one number, β: Kaiser 5 is close to Hamming (a narrow peak, skirts 37 dB down), Kaiser 7 close to Hann’s width with skirts 51 dB down, and Kaiser 14 is like Blackman-Harris, a wide peak with skirts 100 dB down, for small lines beside a big one."
    ]
   },
@@ -365,7 +350,7 @@
   "mains": {
    "title": "Mains frequency",
    "paras": [
-    "Which frequency the hum lines are looked for at: 60 Hz in North America, 50 Hz in most other places, with its second and third harmonics. 60 and 180 Hz usually point to magnetic pickup or a ground loop; 120 Hz to ripple from a full-wave rectifier."
+    "Which frequency the hum lines are looked for at: 60 Hz in North America, 50 Hz in most other places, with its second and third harmonics. The mains frequency and its third harmonic (50 and 150 Hz, or 60 and 180 Hz) usually point to magnetic pickup or a ground loop; twice the mains frequency (100 or 120 Hz) to ripple from a full-wave rectifier."
    ]
   },
   "snrref": {
@@ -377,7 +362,7 @@
   "fr_method": {
    "title": "Method",
    "paras": [
-    "Log sweep (chirp): one tone gliding from the lowest frequency to the highest, equal time per octave. Gain and phase at every frequency in 2.7 s, and robust against noise. It can’t tell distortion from response, and a device that needs time to settle (an output transformer, a limiter, coupling capacitors after a level change) follows it badly.",
+    "Log sweep (chirp): one tone gliding from the lowest frequency to the highest, equal time per octave. Gain and phase at every frequency in 2.7 s, and robust against noise. The response is the recording’s spectrum divided by the sweep’s own, read in fractional-octave bands; the delay comes from the impulse response’s peak. Distortion lands ahead of the main response and is cut out of it (the Harmonics view reads it). A device that needs time to settle (an output transformer, a limiter, coupling capacitors after a level change) follows a sweep badly.",
     "Stepped: a steady tone at each point, measured once it has settled. Slower, about 0.8 s a point at 32k, but each point also reads THD, THD+N and SNR, and the dwell gives slow devices time.",
     "Noise: random noise (pink or white) for a few seconds, cut into blocks, and each block’s output compared with what was played; averaging the comparisons cancels noise at the output, and the coherence says how far to trust each band. It drives the device with something like music rather than a single tone, so a device that behaves differently with a full signal shows it. Its peaks are held to a sine’s at the level set, so its RMS is about 10 dB lower. The bass needs a long block: 64k at 48 kHz for 0.7 Hz steps."
    ]
@@ -482,8 +467,8 @@
   "st_show": {
    "title": "Graph shows",
    "paras": [
-    "Which reading the graph draws across the steps: THD+N with THD dashed; level; gain against the generator; phase; SNR; or the harmonics, H2 solid and H3 dashed, with H4 and H5 under the cursor. The table under the graph has gain, phase and THD+N for every step.",
-    "Harmonics shows H2, H3, H4 and H5 one by one, H6 and up summed, and the noise, at every step: which rises first tells the kind of nonlinearity. THD, normalised (frequency sweep) corrects each harmonic for the device’s own gain at its frequency, from the sweep’s gain curve: an output transformer rolling off above the band otherwise makes a high tone’s distortion look smaller than the stage really makes it. Harmonics above the sweep’s top can’t be corrected and aren’t counted there.",
+    "Which reading the graph draws across the steps: THD+N with THD dashed; level; gain against the generator; phase; SNR; the harmonics; the even and odd sums; or, on a frequency sweep, THD or the harmonics normalised to the device’s response. A level sweep has no phase or SNR view, and offers the output level against the level played. The table under the graph has every step.",
+    "Harmonics shows H2 (solid), H3 (dashed), H4 (dotted) and H5 (faint) one by one, H6 and up summed (dash-dot), and the noise (grey dots), at every step: which rises first tells the kind of nonlinearity. THD, normalised (frequency sweep) corrects each harmonic for the device’s own gain at its frequency, from the sweep’s gain curve: an output transformer rolling off above the band otherwise makes a high tone’s distortion look smaller than the stage really makes it. Harmonics above the sweep’s top can’t be corrected and aren’t counted there.",
     "Even and odd sums the even harmonics and the odd ones at every step. Harmonics, normalised (frequency sweep) is H2 to H5, each corrected for the device’s gain at its own frequency, as THD, normalised is for their sum."
    ]
   },
@@ -514,15 +499,15 @@
   "analyzer": {
    "title": "Analyzer",
    "paras": [
-    "The QA403 on USB, straight from the Mac: no virtual machine, no QA40x application. Its sample rate, generator safety, input timing and the calibration it carries."
+    "The QA403 on USB, driven by this app directly: its sample rate, generator safety, input timing and the calibration it carries. Only one program can hold the analyzer at a time, so QuantAsylum’s own application (or a virtual machine the USB device is passed to) must let go of it first."
    ]
   },
   "rate": {
    "title": "Sample rate",
    "paras": [
     "48, 96 or 192 kHz. The analyzer captures up to half the rate: 24, 48 or 96 kHz.",
-    "48 kHz covers the audio band and the second harmonic of a 10 kHz tone, with the most resolution per second. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as a tube stage’s response to 80 kHz.",
-    "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. The data on show is at 48 kHz."
+    "48 kHz covers the audio band and the second harmonic of a 10 kHz tone, with the most resolution per second. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as an amplifier’s response to 80 kHz. If unsure, 48 kHz is right for nearly everything in the audio band.",
+    "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. 384 kHz is greyed out: see 384 kHz capture."
    ]
   },
   "idle": {
@@ -584,7 +569,7 @@
   "dut": {
    "title": "Device under test",
    "paras": [
-    "What sits between the outputs and the inputs, from the Project page. The high-voltage rule stays: nothing above ±50 V reaches the analyzer except through the HVIF jig, with its connect-dead check every time."
+    "What sits between the outputs and the inputs, from the Project page. The high-voltage rule stays whatever is connected: nothing above ±50 V reaches the analyzer except through a divider or an interface built and rated for it, connected with the device switched off and discharged. The app can’t see voltages it isn’t given: Something before an input, on the Signal path page, is where a divider is declared."
    ]
   },
   "level": {
@@ -685,12 +670,6 @@
     "THD at the sweep’s first frequency: the lowest, unless your own list says otherwise. Distortion often rises at the bottom of the band, where transformers saturate and coupling capacitors take more of the signal. A QA403’s own rises a little too: about −108 dB at 20 Hz on one measured."
    ]
   },
-  "thd1k": {
-   "title": "THD at 1.25 kHz",
-   "paras": [
-    "THD at the step nearest 1 kHz, for comparison with Level & distortion."
-   ]
-  },
   "gainspread": {
    "title": "Gain across the band",
    "paras": [
@@ -742,7 +721,9 @@
   "hum": {
    "title": "Hum",
    "paras": [
-    "The biggest of the mains lines (the mains frequency and its second and third harmonics), with how far it stands above the noise around it. 60 and 180 Hz usually point to magnetic pickup or a ground loop; 120 Hz to ripple from a full-wave rectifier. On the analyzer’s own loopback they sit only a few dB above the noise."
+    "The biggest of the mains lines (the mains frequency and its second and third harmonics), with how far it stands above the noise around it. The mains frequency and its third harmonic (50 and 150 Hz, or 60 and 180 Hz) usually point to magnetic pickup or a ground loop; twice the mains frequency (100 or 120 Hz) to ripple from a full-wave rectifier.",
+    "On a QA403’s own loopback the lines sit only a few dB above the noise. More than about 10 dB above it is hum you would hear in a quiet system: move the device away from transformers, try one ground connection at a time, and compare balanced with unbalanced wiring.",
+    "How it is read: the line is the largest bin within 2 Hz of the frequency, the noise the median bin within 30 Hz of it. The figure therefore grows 3 dB with each doubling of the FFT size: compare runs taken at one size."
    ]
   },
   "dc": {
@@ -767,14 +748,14 @@
   "plot_spectrum": {
    "title": "Reading the spectrum",
    "paras": [
-    "Across: frequency on a log scale. Up: the level in each FFT bin, left channel in blue and right in amber. The tall line is the tone; the small lines at 2, 3, 4, 5 kHz are harmonics; the grass along the bottom is noise. Click a marker (Tone, H2 … H5) for its details.",
+    "Across: frequency on a log scale. Up: the level in each FFT bin, left channel in blue and right in amber. The tall line is the tone; the smaller lines at twice, three times and four times its frequency are harmonics (2, 3 and 4 kHz for a 1 kHz tone); the grass along the bottom is noise. Click a marker (Tone, H2, H3 and on) for its details; harmonics not counted in THD are marked faintly.",
     "The window, units and external gain change the picture at once. Point at the graph to read both channels at any frequency; overlay an earlier run from the film strip to compare."
    ]
   },
   "plot_wave": {
    "title": "Reading the waveform",
    "paras": [
-    "The voltage at each input over 10 milliseconds, like an oscilloscope; hide a channel with its legend button. Distortion this low can’t be seen in a waveform: a waveform shows clipping, ringing or a DC shift at a glance."
+    "The voltage at each input against time, like an oscilloscope: 10 ms, or two cycles of a low tone, unless Scope shows says otherwise; hide a channel with its legend button. Distortion under about 1 % can’t be seen in a waveform: what a waveform shows at a glance is clipping, ringing or a DC shift."
    ]
   },
   "plot_wave_noise": {
@@ -792,31 +773,13 @@
   "plot_tvf": {
    "title": "Reading a stepped frequency sweep",
    "paras": [
-    "Each dot is one tone, measured on its own. Graph shows picks the reading: THD+N (solid) with THD (dashed), level, gain, phase, SNR or the harmonics; blue is left, amber right. With THD+N, the dashed horizontal line is the limit; drag its handle. The table underneath has every step."
+    "Each dot is one tone, measured on its own. Graph shows picks the reading: THD+N (solid) with THD (dashed), level, gain, phase, SNR, the harmonics, even and odd, or THD and the harmonics normalised to the response; blue is left, amber right. With THD+N, the dashed horizontal line is the limit; drag its handle. The table underneath has every step."
    ]
   },
   "plot_tvl": {
    "title": "Reading a stepped level sweep",
    "paras": [
     "With THD+N chosen, the straight part on the left is the noise floor: THD+N falls 2 dB for every 2 dB more signal. A device shows its distortion where the curve lifts off that line at the top, and clipping as a sharp rise."
-   ]
-  },
-  "later_xt": {
-   "title": "Crosstalk against frequency (later)",
-   "paras": [
-    "A stepped frequency sweep on one channel, reading how much reaches the other at each frequency. Crosstalk usually rises at high frequencies, through capacitance between the channels’ wiring. The 1 kHz figure is on Level & distortion today."
-   ]
-  },
-  "later_imd": {
-   "title": "Intermodulation (later)",
-   "paras": [
-    "Two tones at once, reading the new tones a nonlinear device makes at their sums and differences: SMPTE (60 Hz and 7 kHz, 4:1), ITU-R or CCIF (19 and 20 kHz, 1:1) and DIN (250 Hz and 8 kHz, 4:1). Planned with the two-tone generator."
-   ]
-  },
-  "later_more": {
-   "title": "More tests (later)",
-   "paras": [
-    "QuantAsylum’s application has more automated tests than this list: input and output impedance, power-amplifier output in watts and its distortion, RLC component values, path delay, RT60 reverberation, a speaker’s Thiele-Small parameters, rub and buzz, and wow and flutter. They’ll come here one at a time, most of them built on the stepped sweeps."
    ]
   },
   "live": {
@@ -835,13 +798,13 @@
   "api": {
    "title": "Driving the app from a script",
    "paras": [
-    "Everything the window does goes through a local, token-protected HTTP API (docs/api.md), so a script, or Claude Code, can drive the app too: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. The window follows along."
+    "Everything the window does goes through a local, token-protected HTTP API (docs/api.md), so a script, or an AI assistant that can run one, can drive the app too: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. The window follows along."
    ]
   },
   "relock": {
    "title": "Wait after a rate change",
    "paras": [
-    "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on the bench here, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
+    "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
     "So measurements wait this long after a rate change, with the time left shown in the progress line, and live mode starts its average only once the wait is over. 45 s covers everything seen so far."
    ]
   },
@@ -849,7 +812,7 @@
    "title": "Firmware, USB supply and temperature",
    "paras": [
     "Read from the analyzer’s status registers, which QuantAsylum’s application polls about once a second. They aren’t published by QuantAsylum: their meaning comes from qa40x-rs’s recordings of that traffic, and the app only reads them, never writes.",
-    "A QA403 draws about 0.9 A from USB at 4.85 V. Its board runs around 25–40 °C; above about 45 °C its own noise floor starts to move."
+    "A QA403 draws about 0.9 A from USB; the supply should read between about 4.75 and 5.25 V, and a lower figure calls for a shorter cable or a powered port. Its board runs around 25–40 °C; above about 45 °C its own noise floor starts to move."
    ]
   },
   "project": {
@@ -963,7 +926,7 @@
   "job_wait": {
    "title": "A measurement waiting for you",
    "paras": [
-    "Some measurements need a change at the bench part way: Output impedance needs the load swapped between its two passes. The outputs are silent and disarmed while it waits.",
+    "Some measurements need a change at the bench part way: Output impedance needs the load swapped between its two passes, input impedance a resistor put in series, Common-mode rejection the inputs rewired, Readings over time by hand whatever you are stepping, and a recipe’s step may ask for a load or put a question. The outputs are silent and disarmed while it waits.",
     "Do what the banner says, then click Done: continue. Cancel stops the measurement. Either way the hookup confirmation is withdrawn afterwards, because the bench no longer matches it."
    ]
   },
@@ -2330,7 +2293,7 @@
   "api_follow": {
    "title": "Scripts, the API and this window",
    "paras": [
-    "Everything this window does it does through the app’s API, on the address shown here, and a script (or an assistant such as Claude Code) can do the same: change settings, confirm the hookup once you have, run measurements, read the results. The window is one more client of the app, so it shows whatever anyone else does as it happens: a setting changed from outside changes in its panel, a run started from outside shows its progress line, and its results come up when it ends.",
+    "Everything this window does it does through the app’s API, on the address shown here, and a script (or an AI assistant driving one) can do the same: change settings, confirm the hookup once you have, run measurements, read the results. The window is one more client of the app, so it shows whatever anyone else does as it happens: a setting changed from outside changes in its panel, a run started from outside shows its progress line, and its results come up when it ends.",
     "Show it here: when something else starts a measurement, the window goes to that measurement’s page, so you watch it run and see its readings without a click; a recipe, or a list of measurements started as one job, takes the window through its measurements one after the other, and live mode started from outside is shown live. Stay on this page: the window stays where you are; the progress line still shows what runs.",
     "A script can also say for itself, with each run it starts, whether the window is to go there (show), put any page or any run on show, lay runs over a graph and choose a graph’s view. What belongs to this window alone stays yours: the appearance, the zoom and cursors, which tiles show, folded panels.",
     "The app listens only on this Mac (127.0.0.1). The hookup check still stands: nothing plays, from the window or from outside, until the hookup is confirmed, and a script may confirm it only when the person at the bench has said so."
@@ -2343,6 +2306,14 @@
     "These are the quick readings the sweep takes as it goes, the ones it uses to choose its input ranges. They are close to the finished ones, but they are not yet analysed with the page’s band, weighting and window, they have no noise-floor trace, and a measurement made of two passes (output impedance, common-mode rejection) shows each pass’s level, because its answer only exists once both are in.",
     "The graph shows the reading the page’s view asks for where the sweep has it (THD+N, THD, gain, phase or level), and otherwise the sweep’s main one. When the run ends, the finished result takes its place, with its readings, its limits and its place in the film strip.",
     "A sweep made as one chirp (the log sweep of Frequency response, Crosstalk’s log sweep, Impedance) is a single recording and has no points to show until it is over. A script can read the same points while a job runs: GET /api/v1/jobs/{id}/points."
+   ]
+  },
+  "reconnect": {
+   "title": "If the analyzer is unplugged",
+   "paras": [
+    "When the analyzer stops answering (a cable pulled, a hub switched off, the Mac asleep) whatever was running ends, the banner at the top says why, and the hookup’s confirmation is withdrawn: the app can’t know the cables are as they were.",
+    "Look for it (as it comes): the app tries to connect again every two seconds for a quarter of an hour, and connects by itself when the analyzer is back; Stop looking, in the banner, ends that. Only say so: it stays disconnected until you press Connect.",
+    "Either way nothing plays again until you confirm the hookup and press Run. The simulated analyzer of demo mode is never lost."
    ]
   }
  },

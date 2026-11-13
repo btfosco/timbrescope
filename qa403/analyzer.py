@@ -17,7 +17,7 @@
   0.25 s (keepalive), during acquisitions and live streams too; the status registers (USB supply and current,
   temperature) once a second.
 
-Nothing here knows about high voltage: the +/-50 V rule and the HVIF jig stay manual."""
+Nothing here knows about high voltage: keeping anything above +/-50 V away from the inputs stays with whoever wires the bench."""
 from __future__ import annotations
 
 import threading
