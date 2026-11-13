@@ -74,6 +74,13 @@
     tileSeen[topic] = (tileSeen[topic] || 0) + 1;
     const key = tileSeen[topic] > 1 ? topic + '#' + tileSeen[topic] : topic, off = !!tileOff[key];
     if (off && !tileEdit) return '';
+    // A foot's key to a sign (" · —: below the noise", " · >, <: beyond the sweep") is printed only when that sign stands in the tile's
+    // rows, a figure or the note beside one: a key to something that isn't there sends the eye looking for it.
+    if (foot) {
+      const figures = (Array.isArray(rows) ? rows.join('') : String(rows)).replace(/<[^>]*>/g, ' ');
+      const there = (s) => figures.indexOf(s === '<' ? '&lt;' : s === '>' ? '&gt;' : s) >= 0;
+      foot = String(foot).split(' · ').filter((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); return !k || k[1].split(', ').some(there); }).join(' · ');
+    }
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
     return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
   };
@@ -544,7 +551,7 @@
     return [
       tile('Output at 1 % THD+N', 'outat', lr((c) => mark(c, '1')), res ? 'Where THD+N first rises through 1 % · ' + QA.hzShort(res.freq) : 'Run to measure', { menus: menus('tvl', S) }),
       tile('At 3 % and 10 %', 'outat', lr((c) => { const t = (x) => (x === null || x === undefined ? '—' : parts(x).join(' ')); return [t(C[c].outAt['3']) + ' / ' + t(C[c].outAt['10']), '']; },
-        null), res ? 'Where THD+N rises through 3 % / 10 %; — not reached' : ''),
+        null), res ? 'Where THD+N rises through 3 % / 10 % · —: not reached' : ''),
       tile('THD+N at ' + one, 'thdnone', lr((c) => [m(C[c].thdnAtOne, 1), C[c].thdnAtOne === null ? '' : 'dB'], (c) => (C[c].thdnAtOne === null ? 'outside the sweep' : QA.pct(C[c].thdnAtOne))), U === 'W' ? 'Into ' + (d.loadOhms || d.R) + ' Ω' : 'At the output'),
       tile('Worst THD+N', 'worst', lr((c) => [m(C[c].worstTopThdn, 1), 'dB'], (c) => QA.pct(C[c].worstTopThdn), v), res && res.stopReason === 'thdn' ? 'Short of the step that stopped the sweep' : 'Every step', { verdict: v }),
       tile('Largest output', 'maxout', lr((c) => parts(C[c].maxOut)), res && d.gainDb ? 'Gain at the probe ' + Object.keys(d.gainDb).map((c) => sg(d.gainDb[c], 2)).join(' / ') + ' dB' : ''),

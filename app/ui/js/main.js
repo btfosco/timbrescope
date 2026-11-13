@@ -53,7 +53,7 @@
   // How this window looks, for a script that asked (the answer to every POST /api/v1/window, and all of what `looks` asks for).
   // What on show can't be read as it stands (the self-test asks after every step, and of every page's tiles at their narrowest):
   // text cut off with an ellipsis or clipped by its box (only a name someone typed may be shortened, and then its title holds all of it);
-  // a tile's content running out of its card; a tile's large figure that is a word where a number belongs; a unit after a dash; a dash with no note beside it saying why.
+  // a tile's content running out of its card; a tile's large figure that is a word where a number belongs; a unit after a dash; a dash with no note beside it saying why; a foot’s key to a sign that isn’t in the tile’s rows.
   QA.WORD_TILES = ['polarity', 'steps', 'hum_kind', 'maxout_search', 'imd_std', 'imd_dim'];      // tiles whose reading is itself a word or a count
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
@@ -70,6 +70,8 @@
       if (!shown(t)) return;
       const R = t.getBoundingClientRect(), key = t.getAttribute('data-tile') || '';
       t.querySelectorAll('.tile-head span, .tval, .tunit, .tsub, .tfoot').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && (r.right > R.right + 1 || r.left < R.left - 1)) out.push('out of its tile (' + key + '): “' + txt(el).slice(0, 50) + '”'); });
+      const figs = Array.prototype.map.call(t.querySelectorAll('.tval, .tsub'), (x) => x.textContent).join(' ');
+      txt(t.querySelector('.tfoot')).split(' · ').forEach((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); if (k && !k[1].split(', ').some((s) => figs.indexOf(s) >= 0)) out.push('a key to a sign that isn’t there (' + key + '): “' + seg.slice(0, 40) + '”'); });
       t.querySelectorAll('.trow').forEach((r) => {
         const v = txt(r.querySelector('.tval')), u = txt(r.querySelector('.tunit'));
         if (v && !/\d/.test(v) && u) out.push('a unit after a dash (' + key + '): “' + v + ' ' + u + '”');
