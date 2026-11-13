@@ -115,6 +115,13 @@ def riaa_weighting(f: np.ndarray, inverse: bool = False) -> np.ndarray:
     return 1.0 / g if inverse else g
 
 
+def riaa_complex(f) -> np.ndarray:
+    """The RIAA playback curve as a complex response, 1 in size at 1 kHz (riaa_response gives it in dB and degrees)."""
+    w = 2j * np.pi * np.asarray(f, dtype=float)
+    w1 = 2j * np.pi * 1000.0
+    return (1 + w * 318e-6) / ((1 + w * 3180e-6) * (1 + w * 75e-6)) / abs((1 + w1 * 318e-6) / ((1 + w1 * 3180e-6) * (1 + w1 * 75e-6)))
+
+
 def riaa_response(f) -> Tuple[np.ndarray, np.ndarray]:
     """The RIAA playback curve as a response, (gain in dB, phase in degrees), 0 dB at 1 kHz: what a phono stage is meant to
     do to what a cartridge sends. Its phase is the curve's own (-48.6 degrees at 1 kHz), not set to zero anywhere."""
@@ -614,12 +621,14 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
 
 def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_frames: float,
                      sweep: Optional[Tuple[float, float, float]] = None, taper: float = 0.1,
-                     gauss_f3: Optional[float] = None) -> np.ndarray:
+                     gauss_f3: Optional[float] = None, against=None) -> np.ndarray:
     """The impulse response by deconvolution, as frequency_response finds it: the analyzer's own delay taken out (time 0
     at index 0, negative times wrapped to the end), the sweep's harmonic echoes gated out when it is long enough, and
     the top `taper` of the swept band rolled off with a raised cosine, so the band's own hard edge doesn't ring.
     gauss_f3 also rolls it off as a Gaussian, -3 dB there, as a scope's bandwidth would: then a flat device's step
-    response doesn't overshoot at all, and only the device's own ringing shows."""
+    response doesn't overshoot at all, and only the device's own ringing shows. `against`, a function of frequency
+    giving a complex response, is divided out: the impulse response of what is left (a phono stage against the RIAA
+    curve: how far it is from the curve, as an impulse)."""
     stimulus = np.asarray(stimulus, dtype=float)
     response = np.asarray(response, dtype=float)
     n = len(stimulus)
@@ -632,6 +641,9 @@ def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_
         if gated is not None:
             H = np.where(strong, gated, 0)
     H = H * np.exp(2j * np.pi * f * float(delay_frames) / fs)
+    if against is not None:
+        T = np.asarray(against(f), dtype=complex)
+        H = np.where(np.abs(T) > 0, H / np.where(np.abs(T) > 0, T, 1), 0)
     if strong.any() and taper > 0:
         top = float(f[strong].max())
         a = top * (1 - taper)

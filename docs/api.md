@@ -704,7 +704,8 @@ the frequencies between which each channel stays inside ± `limits.fr` of its ga
 from the unwrapped phase), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
 what is removed from the phase, so a device's own lag shows), from a log sweep `stepRiseUs`, `stepOvershootPct`,
 `ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; `stepRiseFloorUs` at the top level is a
-flat device's) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
+flat device's; with `fr.target` `RIAA` the impulse, the step and the waterfall are of the response against the curve, as
+the gain is; all three `null` where the step has no settled value to rise to, a response far from flat) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
 Farina: each harmonic's impulse response lands ahead of the main one; `graph.harm.{L,R} {f, h2..h5, thd, floor}` in
 dB against what the device put out at the frequency driven, whatever target the response is read against and
 however the sweep was shaped; `null` where a harmonic doesn't stand clear of the noise beside it, by 3 dB in a wide

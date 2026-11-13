@@ -262,8 +262,10 @@
         tiles.push(tile('Coherence', 'fr_coh', lr((c) => m(C[c].cohMean, 3), '', (c) => 'lowest ' + m(C[c].cohMin, 2) + ', at ' + QA.hzShort(C[c].cohMinAt)), 'Mean, 20 Hz – 20 kHz · 1: the output is all response'));
       }
       if (res && res.stepRiseFloorUs !== null && res.stepRiseFloorUs !== undefined) {
-        tiles.push(tile('Step response', 'fr_step', lr((c) => m(C[c].stepRiseUs, 1) + ' µs', '', (c) => 'over ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings ' + m(C[c].ringKhz, 1) + ' kHz' : '')),
-          'Rise 10–90 %; a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs here'));
+        const rise = (c) => C[c].stepRiseUs !== null && C[c].stepRiseUs !== undefined;
+        tiles.push(tile('Step response', 'fr_step', lr((c) => (rise(c) ? m(C[c].stepRiseUs, 1) : DASH), 'µs',
+          (c) => (rise(c) ? 'overshoot ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings at ' + m(C[c].ringKhz, 1) + ' kHz' : '') : 'no settled step: the response is far from flat')),
+          'Rise time, 10 % to 90 %' + (res.target === 'RIAA' ? ', against the RIAA curve' : '') + ' · a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs here'));
       }
       tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), '20 Hz – 20 kHz: lowest / highest, against ' + QA.hzShort((res && res.refHz) || 1000), { verdict: v }));
       if (v && v.within) {

@@ -1751,8 +1751,19 @@ def ir_views(h: np.ndarray, fs: int, h_full: Optional[np.ndarray] = None, csd_sp
             j = int(i[0])
             return j - 1 + (level - st[j - 1]) / (st[j] - st[j - 1])
         t10, t90 = first_up(0.1), first_up(0.9)
-        if t10 is not None and t90 is not None:
+        if t10 is None or t90 is None:
+            # no clean rise from 10 to 90 % of a settled value (a response far from flat: an equaliser, a tone control):
+            # an "overshoot" against that value would be a number about nothing, so none is given
+            read.update(stepRiseUs=None, stepOvershootPct=None, ringKhz=None)
+            st = None
+        else:
             read["stepRiseUs"] = num((t90 - t10) / fs * 1e6, 2)
+    if settled != 0 and st is not None and (float(st[:b].max()) - 1.0) > 1.0:
+        # more than 100 % over: no resonance does that (a second-order one with no damping at all reaches 100 %). It is a
+        # response that rises with frequency (treble lifted 20 dB, a differentiator), whose step is a spike, not a level
+        read.update(stepRiseUs=None, stepOvershootPct=None, ringKhz=None)
+        st = None
+    if settled != 0 and st is not None:
         read["stepOvershootPct"] = num(max(0.0, float(st[:b].max()) - 1.0) * 100, 2)
         dev = st[pre:a] - 1.0
         k0 = int(np.argmax(st[pre:a])) if a > pre else 0
@@ -2003,8 +2014,12 @@ def corners(f, gain, against: str = "Passband median") -> dict:
 
 
 def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None) -> Tuple[dict, dict, dict, dict]:
-    """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played."""
+    """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played. Where the
+    response is read against the RIAA curve these are too: a phono stage's own step never settles (its bass is 40 dB
+    up on its treble), and its rise and overshoot would say nothing; against the curve they say how the stage differs
+    from it. The ungated response kept for the harmonics is the device's own."""
     g = g or {}
+    against = M.riaa_complex if g.get("target") == "RIAA" else None
     meta, fs = raw.meta, raw.fs
     stim = raw.arrays["stim"].astype(float)
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
@@ -2013,8 +2028,8 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None) -> Tuple[dic
         if c not in played:
             continue
         y = raw.arrays[c].astype(float)
-        h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=IR_EDGE * fs)
-        full = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep)
+        h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=IR_EDGE * fs, against=against)
+        full = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, against=against)
         ir[c], reads[c], csd[c] = ir_views(h, fs, full, float(g.get("csdSpan", CSD_MS)), float(g.get("csdWin", CSD_END_MS)),
                                            int(g.get("csdSlices", CSD_SLICES)))
         burst[c] = burst_decay(full, fs, int(g.get("burstPeriods", 20)))

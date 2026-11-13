@@ -181,3 +181,25 @@ def test_a_sweep_that_finds_no_distortion_says_what_it_was_under():
     assert rows["THD at 1 kHz, from the sweep"][0].endswith(" dB") and not rows["THD at 1 kHz, from the sweep"][0].startswith("<")
     assert "  H2" in rows and "Worst THD from the sweep" in rows
 
+
+def test_the_step_response_of_a_phono_stage_is_read_against_the_curve_too():
+    # an ideal phono stage, made by putting the simulated loopback's recordings through the RIAA curve
+    raw, s = swept({"level": -20.0})
+    n = len(raw.arrays["L"])
+    R = M.riaa_complex(np.fft.rfftfreq(n, 1 / raw.fs))
+    for c in "LR":
+        raw.arrays[c] = np.fft.irfft(np.fft.rfft(raw.arrays[c].astype(float)) * R, n)
+    flat = E.analyse_fr(raw, s)                                    # read as if it were meant to be flat: its step never settles
+    assert flat["channels"]["L"]["stepRiseUs"] is None and flat["channels"]["L"]["stepOvershootPct"] is None
+    r = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"target": "RIAA"}}))
+    L = r["channels"]["L"]
+    assert abs(L["stepRiseUs"] - r["stepRiseFloorUs"]) < 0.05 * r["stepRiseFloorUs"]      # against the curve: a flat device's rise
+    assert L["stepOvershootPct"] < 1.0 and max(abs(v) for v in r["graph"]["ir"]["L"]["step"][-200:]) < 1.2
+    from app import readings as RD
+    rows = {row[0]: row[1:] for row in RD.readings_rows("fr", flat)}
+    assert "Step response, overshoot" not in rows                 # nothing is said about a step that has no settled value
+    assert rows["Step response"][0] == "no settled step: the response is far from flat"
+    # and the other way up (a loopback read against the curve: treble 20 dB up, the step a spike): no "overshoot 1850 %"
+    raw, s = swept({"level": -30.0, "target": "RIAA"})
+    up = E.analyse_fr(raw, s)["channels"]["L"]
+    assert up["stepRiseUs"] is None and up["stepOvershootPct"] is None and up["ringKhz"] is None

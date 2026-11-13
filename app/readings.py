@@ -188,9 +188,15 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["Worst THD from the sweep"] + [(_fmt(w.get("db"), 1, "dB") + " at " + _fmt(w.get("hz"), 0, "Hz")) if w else _fmt(None, 1, "dB")
                                                          for w in ((ch.get(c) or {}).get("sweepThdMax") for c in "LR")])
         if r.get("stepRiseFloorUs") is not None:
-            both("Step response, rise 10-90 %", "stepRiseUs", 2, "µs")
-            rows.append(["  a flat device's, here", _fmt(r["stepRiseFloorUs"], 2, "µs"), _fmt(r["stepRiseFloorUs"], 2, "µs")])
-            both("Step response, overshoot", "stepOvershootPct", 2, "%"); both("Ringing", "ringKhz", 2, "kHz")
+            if any((ch.get(c) or {}).get("stepRiseUs") is not None for c in "LR"):
+                both("Step response, rise 10-90 %", "stepRiseUs", 2, "µs")
+                rows.append(["  a flat device's, here", _fmt(r["stepRiseFloorUs"], 2, "µs"), _fmt(r["stepRiseFloorUs"], 2, "µs")])
+                both("Step response, overshoot", "stepOvershootPct", 2, "%")
+                if any((ch.get(c) or {}).get("ringKhz") is not None for c in "LR"):
+                    both("Ringing", "ringKhz", 2, "kHz")
+            else:
+                why = "no settled step: the response is far from flat"
+                rows.append(["Step response"] + [why if ch.get(c) else _fmt(None) for c in "LR"])
     elif m == "tvf":
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Worst THD, normalised", "worstThdNorm", 1, "dB"); both("  at", "worstThdNormAt", 1, "Hz")
