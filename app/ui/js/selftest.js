@@ -273,6 +273,21 @@
       await click('[data-set="thd.view"][data-v="Transfer"]');
       const tm = await until('the transfer curve', () => QA.graph.model() && QA.graph.model().kind === 'transfer' && QA.graph.model());
       if (tm.x.lo !== -100 || tm.x.hi !== 100 || tm.series.length < 3) throw new Error('the transfer curve: ' + tm.series.length + ' lines over ' + tm.x.lo + ' to ' + tm.x.hi);
+      // the envelope, zoomed by typing, and the spectrum of that stretch under the graph
+      await click('[data-set="thd.view"][data-v="Envelope"]');
+      await until('the envelope, its stretch button waiting for a zoom', () => QA.graph.model() && QA.graph.model().kind === 'envelope' && $('[data-act="stretch"][disabled]'));
+      await click('[data-act="axes-toggle"]');
+      await until('the axes fields', () => $$('.axes-row input[data-axes]').length === 4);
+      await type('[data-axes="x0"]', '20');
+      await type('[data-axes="x1"]', '80');
+      await click('[data-act="axes-apply"]');
+      await until('20 to 80 ms', () => QA.graph.model().zoomed && $('[data-act="stretch"]:not([disabled])'));
+      await click('[data-act="stretch"]');
+      await until('the stretch’s spectrum and waveform under the graph', () => QA.S.stretch && QA.S.stretch.p.frames > 2000 && $('#prevSpec') && $('#prevSpec').width > 0 && /The stretch from 20/.test($('#steps').textContent));
+      await click('[data-act="stretch-close"]');
+      await until('the stretch put away', () => !QA.S.stretch && !$('#prevSpec'));
+      await click('[data-act="zoom-reset"]');
+      await click('[data-act="axes-toggle"]');
       await click('[data-set="thd.view"][data-v="Spectrum"]');
       await until('the spectrum', () => QA.graph.model() && QA.graph.model().kind === 'spectrum');
       const pol = $('[data-tile="polarity"]'), pk = $('[data-tile="peaks"]');

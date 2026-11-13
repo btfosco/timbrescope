@@ -525,6 +525,11 @@ class Client:
         """Have the app write a run's recording to a WAV file (the project's recordings folder without a path)."""
         return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (("path", path), ("part", part), ("normalise", normalise)) if v})
 
+    def run_stretch(self, run_id: str, frm_ms: float, to_ms: float):
+        """A stretch of a Level & distortion, Signal generator or Noise & hum run's first block, from and to in ms: its
+        own spectrum, waveform and level."""
+        return self.request("GET", f"/api/v1/runs/{run_id}/stretch?from={frm_ms:g}&to={to_ms:g}")
+
     def tvf_testfile(self, path: Optional[str] = None):
         """Have the app write a WAV file of the frequency sweep's tones, for an outside source to play (tvf.file* settings)."""
         return self.request("POST", "/api/v1/tvf/testfile", {"path": path} if path else {})

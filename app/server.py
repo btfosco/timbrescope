@@ -511,6 +511,14 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), bool(b.get("normalise"))))
 
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/stretch", "A stretch of a Level & distortion, Signal generator or Noise & hum run's first block: ?from=&to= (ms). Returns {from, to, frames, window, binHz, levels, peaks, spectrum, waveform, blockMs}: the stretch's own spectrum, waveform and level.")
+    def get_run_stretch(self, rid):
+        try:
+            frm, to = float(self.query.get("from", "")), float(self.query.get("to", ""))
+        except ValueError:
+            raise ApiError(400, "bad_stretch", "from and to are milliseconds into the block: ?from=10&to=30")
+        self._json(200, self.ctl.run_stretch(rid, frm, to))
+
     @route("POST", r"/api/v1/tvf/testfile", "Write a WAV file of the stepped frequency sweep's tones, to play from an outside source (a computer through a DAC, a CD): {path?} (the project's recordings folder without one); its format and timing are the tvf.file* settings. Returns {path, bytes, rate, bits, tones, frequencies, seconds, toneS, gapS, dbfs, needS, short}.")
     def post_tvf_testfile(self):
         b = self._body()

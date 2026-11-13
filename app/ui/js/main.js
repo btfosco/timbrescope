@@ -312,11 +312,13 @@
     if (show('moreLimits', !!mlHtml) && mlHtml) QA.setHTML($('moreLimits'), mlHtml);
     const cmpHtml = isMeas ? QA.pages.compare(page) : '';
     if (show('compare', !!cmpHtml) && cmpHtml) QA.setHTML($('compare'), cmpHtml);
-    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : QA.isThd(page) || page === 'noise' ? QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : page === 'trend' ? QA.pages.hand(page) : '';
+    const stepsHtml = page === 'tvf' || page === 'tvl' ? QA.pages.steps(page) : QA.isThd(page) || page === 'noise' ? QA.pages.stretch(page) + QA.pages.harmonics(page) + QA.pages.spurs(page) : page === 'fr' ? QA.pages.marks(page) : page === 'trend' ? QA.pages.hand(page) : '';
     if (show('steps', !!stepsHtml) && stepsHtml) {
       QA.setHTML($('steps'), stepsHtml);
       const pk = QA.S.ui.stepPick, pv = pk && QA.S.stepPrev[pk.run + ':' + pk.i];
-      if (pv && $('prevSpec')) QA.graph.drawPreview(pv);
+      const sx = QA.S.stretch && QA.S.stretch.page === page ? QA.S.stretch.p : null;      // a stretch of the block, on the pages that have one
+      if ((page === 'tvf' || page === 'tvl') && pv && $('prevSpec')) QA.graph.drawPreview(pv);
+      else if (sx && $('prevSpec')) QA.graph.drawPreview(sx);
     }
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
@@ -1237,6 +1239,15 @@
     const out = await call(() => QA.post('/api/v1/runs/' + r.runId + '/audio', {}));
     if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 2).replace('+', '') + ' s at ' + out.rate / 1000 + ' kHz, 1.0 = 1 V' + (out.parts.length > 1 ? ' (the API has its other recordings: ' + out.parts.filter((p) => p !== 'main').join(', ') + ')' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
+  // A stretch of the run's first block: what the zoomed Envelope view shows, read on its own
+  QA.on('stretch', async () => {
+    const page = QA.page(), r = QA.S.results[page], M = QA.graph.model();
+    if (!r || !r.runId || !M || !M.zoomed || M.kind !== 'envelope') return;
+    const k = M.xUnit === 's' ? 1000 : 1;
+    const p = await call(() => QA.get('/api/v1/runs/' + r.runId + '/stretch?from=' + (Math.max(0, M.x.lo) * k).toFixed(3) + '&to=' + (M.x.hi * k).toFixed(3)));
+    if (p) { QA.S.stretch = { page, run: r.runId, p }; QA.render(); }
+  });
+  QA.on('stretch-close', () => { QA.S.stretch = null; QA.render(); });
   QA.on('png', async (t) => {
     const page = QA.page(), r = QA.S.results[page];
     const det = t.closest('details');

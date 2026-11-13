@@ -327,6 +327,28 @@
     return M;
   }
 
+  // The envelope: the level against time over the whole first block, dBV (engine.envelope_graph). Zoomed into a stretch,
+  // the stretch's own spectrum is a click away (Spectrum of this stretch).
+  function envModel(res) {
+    const e = res.graph.envelope, chans = ['L', 'R'].filter((c) => e[c]), long = e.ms > 2000, k = long ? 1 : 1000;
+    const vals = [];
+    chans.forEach((c) => e[c].forEach((v) => { if (v > -250) vals.push(v); }));
+    const T = e.ms / 1000 * k;
+    const M = { kind: 'envelope', x: linAxis(0, T, niceStep(T, 10)), y: fitAxis(vals, 6, { fmt: sgFmt }), xUnit: long ? 's' : 'ms', yUnit: 'dBV', series: [], markers: [] };
+    const tOf = (i) => (e.t0 + i * e.dt) * k;
+    ['R', 'L'].forEach((c) => { if (chOn(c) && e[c]) M.series.push({ type: 'line', pts: e[c].map((v, i) => [tOf(i), v]), color: chColor(c), width: 1.4 }); });
+    M.cursor = (t) => {
+      const n = e[chans[0]].length, i = Math.max(0, Math.min(n - 1, Math.round((M.x.inv(t) / k - e.t0) / e.dt)));
+      const parts = [{ t: m(tOf(i), long ? 3 : 1) + (long ? ' s' : ' ms'), head: true }];
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(e[c][i], 2) + ' dBV', color: chColor(c) }); });
+      return { x: tOf(i), parts };
+    };
+    M.title = 'Envelope';
+    M.hint = 'dBV against time · the level over ' + m(e.winMs, e.winMs < 2 ? 2 : 1) + ' ms windows, the whole first block';
+    M.chip = 'Zoom into a stretch (drag across it, or Axes) for its own spectrum';
+    return M;
+  }
+
   // X–Y: the right input against the left, over the frames the scope shows, on equal scales.
   function xyModel(res, cvId) {
     const w = res.graph.waveform;
@@ -1482,6 +1504,7 @@
     if (QA.isThd(page) && S.view === 'Transfer') return res.graph.transfer ? transferModel(res) : null;
     if (page === 'gen' && S.view === 'Recovery') return res.recovery ? recoveryModel(res) : null;
     if ((QA.isThd(page) || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, QA.isThd(page) && S.view === 'Residual');
+    if ((QA.isThd(page) || page === 'noise') && S.view === 'Envelope') return res.graph && res.graph.envelope ? envModel(res) : null;
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
     if (QA.isThd(page) || page === 'noise') return own(spectrumModel(page, res, S, ovs));
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
@@ -1837,7 +1860,7 @@
   }
 
   // The note behind the graph's (i): plot_<kind> where there is one, else the note the view already has under another name.
-  const PLOT_NOTE = { hum: 'hum_view', xy: 'xy', transfer: 'transfer', recovery: 'recovery', bands: 'rta', pop: 'pop_view', popwhole: 'pop_view', cmrr: 'cmrr',
+  const PLOT_NOTE = { hum: 'hum_view', xy: 'xy', envelope: 'envelope', transfer: 'transfer', recovery: 'recovery', bands: 'rta', pop: 'pop_view', popwhole: 'pop_view', cmrr: 'cmrr',
     trend: 'trend_show', maxsearch: 'maxout_view', maxfreq: 'maxout_view', maxburst: 'maxout_view', zoutspk: 'zout_spk' };
   function plotTopic(page, M) {
     const k = M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind, T = QA.S.help.topics;
@@ -1868,8 +1891,8 @@
     });
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
-    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
-    else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram']);
+    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
+    else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
@@ -1911,7 +1934,8 @@
     const noteBtn = rOn ? `<button type="button" class="small-btn${QA.S.ui.annot ? ' on' : ''}" data-act="annot-toggle" aria-pressed="${!!QA.S.ui.annot}" title="Then click the graph where the note goes">${QA.S.ui.annot ? 'Click the graph…' : 'Note'}</button>` : '';
     const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
     const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s recording to a WAV file in the project’s recordings folder">WAV</button>` : '';
-    legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + axesBtn + noteBtn + pngBtn + wavBtn);
+    const stretchBtn = M && M.kind === 'envelope' && !live ? `<button type="button" class="small-btn" data-act="stretch"${M.zoomed ? '' : ' disabled'} title="${M.zoomed ? 'The spectrum, waveform and level of the stretch on show' : 'Zoom into a stretch first: drag across it, or set it under Axes'}">Spectrum of this stretch</button>` : '';
+    legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + stretchBtn + axesBtn + noteBtn + pngBtn + wavBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>` + axesRow;
   }
@@ -1923,6 +1947,7 @@
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'trend') return 'THD and THD+N need a tone playing: this run only listened.';
+    if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return 'The envelope is worked out from a run made by this version of the app: press Run.';
     if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: the run on show measured the input’s. Impedance, Phase and R and X show it.';

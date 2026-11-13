@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 125 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 126 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -71,6 +71,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | GET | `/api/v1/runs` | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
 | GET | `/api/v1/runs/{runId}/audio.wav` | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1. |
 | POST | `/api/v1/runs/{runId}/audio` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}. |
+| GET | `/api/v1/runs/{runId}/stretch` | A stretch of a Level & distortion, Signal generator or Noise & hum run's first block: ?from=&to= (ms). Returns {from, to, frames, window, binHz, levels, peaks, spectrum, waveform, blockMs}: the stretch's own spectrum, waveform and level. |
 | POST | `/api/v1/tvf/testfile` | Write a WAV file of the stepped frequency sweep's tones, to play from an outside source (a computer through a DAC, a CD): {path?} (the project's recordings folder without one); its format and timing are the tvf.file* settings. Returns {path, bytes, rate, bits, tones, frequencies, seconds, toneS, gapS, dbfs, needS, short}. |
 | GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |
 | GET | `/api/v1/runs/{runId}/data.csv` | A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds). |
@@ -232,7 +233,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer", "Envelope" | `"Spectrum"` |  | view | always |
 | `fscale` | Spectrum's frequency axis | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `scopeMs` | Scope shows | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
@@ -305,7 +306,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `units` | Units | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram", "Envelope" | `"Spectrum"` |  | view | always |
 | `fscale` | Spectrum's frequency axis | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram" | `"None"` |  | view | always |
@@ -624,7 +625,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `markers` | Harmonic markers | "On", "Off" | `"On"` |  | view | always |
 | `peak` | Peak hold | "Off", "On" | `"Off"` |  | view | always |
-| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer", "Recovery" | `"Spectrum"` |  | view | always |
+| `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer", "Envelope", "Recovery" | `"Spectrum"` |  | view | always |
 | `fscale` | Spectrum's frequency axis | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
 | `scopeMs` | Scope shows | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
@@ -668,6 +669,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_request` | 400 | keys: a list of group.key. |
 | `bad_scope` | 400 | scope is shown, latest or all |
 | `bad_section` | 400 | sections are … |
+| `bad_stretch` | 400 | from and to are milliseconds into the block: ?from=10&to=30 |
 | `bad_theme` | 400 | theme is light, dark or bw. |
 | `bad_view` | 400 | … has no view …: |
 | `bad_views` | 400 | views is "shown", "all", a list of views, or …. |
@@ -692,6 +694,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `no_reference` | 404 | No reference … in this project. |
 | `no_run` | 404, 409 | No run … in this project. |
 | `no_spectrum` | 400, 409 | A spectrum belongs to thd, noise, gen and imd (at one level). |
+| `no_stretch` | 400 | A stretch is read from Level & distortion, Signal generator and Noise & hum runs; … is …. |
 | `no_such_file` | 404 | No such file in the projects folder or the open project. |
 | `no_such_job` | 404 | No job …. |
 | `no_such_project` | 404 | No project at …. |
@@ -723,6 +726,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `too_large` | 413 | Request body too large. |
 | `too_many` | 409 | … has 40 setups already: delete one first. |
 | `too_many_runs` | 400 | At most eight runs side by side. |
+| `too_short` | 400 | The stretch holds … frames: 64 at least (… ms at … kHz), within the block's … ms. |
 | `unauthorised` | 401 | Send the token from ~/.timbrescope/api.json as 'Authorization: Bearer <token>'. |
 | `wrong_bench` | 409 | … is for |
 | `wrong_measurement` | 400 | Run … isn't a … run. |

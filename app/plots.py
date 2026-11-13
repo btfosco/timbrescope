@@ -20,17 +20,18 @@ THEMES = {
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall", "Burst decay": "burst",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
-VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
+VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram", "envelope"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
          "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "wf": ("deviation", "spectrum"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
-VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy", "Transfer": "transfer"},
+VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy", "Transfer": "transfer",
+                    "Envelope": "envelope"},
             "gen": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy", "Transfer": "transfer",
-                    "Recovery": "recovery"},
-            "noise": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Hum": "hum", "Spectrogram": "spectrogram"},
+                    "Envelope": "envelope", "Recovery": "recovery"},
+            "noise": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Hum": "hum", "Spectrogram": "spectrogram", "Envelope": "envelope"},
             "fr": FR_VIEWS,
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
@@ -218,6 +219,15 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                     ax.annotate(f"H{h['n']}", (h["hz"], h["dbv"]), textcoords="offset points", xytext=(0, 6), ha="center",
                                 fontsize=7, color=t["muted"])
         title += " · spectrum"
+    elif view == "envelope" and g.get("envelope"):
+        e = g["envelope"]
+        long = e["ms"] > 2000
+        for c in "RL":
+            tt = (e["t0"] + np.arange(len(e[c])) * e["dt"]) * (1 if long else 1000)
+            ax.plot(tt, e[c], color=t[c], linewidth=1.0, label="IN " + c)
+        ax.set_xlabel("seconds" if long else "ms")
+        ax.set_ylabel("dBV")
+        title += f" · envelope: the level over {e['winMs']:g} ms windows"
     elif view == "residual" and g["waveform"].get("rL") is not None:
         w = g["waveform"]
         peak = max(max(abs(v) for v in w["r" + c]) for c in "LR") or 1e-9

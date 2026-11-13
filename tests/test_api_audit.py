@@ -211,7 +211,7 @@ ACTIONS = {
     "settings-redo": "POST /settings/redo", "settings-undo": "POST /settings/undo", "setup-export": "POST /dialog; POST /setup/export", "tvf-testfile": "POST /dialog; POST /tvf/testfile",
     "setup-import": "POST /dialog; POST /setup", "single": "POST /run", "snap-toggle": LOOKS, "sort": LOOKS,
     "speaker-import": "POST /dialog; PUT /speaker", "speaker-remove": "DELETE /speaker", "speaker-run": "PUT /speaker",
-    "step-close": LOOKS, "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
+    "step-close": LOOKS, "stretch": "GET /runs/r0001/stretch", "stretch-close": LOOKS, "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
     "template-apply": "POST /setup", "template-delete": "DELETE /templates/a name", "template-save": "POST /templates",
     "theme": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
     "toast-act": LOOKS, "toggle-ch": LOOKS, "topic-close": LOOKS,
@@ -230,7 +230,7 @@ LOOKS_BY = {"axes-apply": "zoom", "axes-toggle": None, "dates": "dates", "explai
             "tile-toggle": "tile", "tiles-all": "tiles-all", "toggle-ch": "channel", "topic-close": "topic-close", "zoom-back": "zoom-back",
             "zoom-reset": "zoom-reset",
             "curve-cancel": None, "dismiss": None, "film-all": None, "film-more": None, "guide-all": None, "hookup-cancel": None,
-            "hookup-why": None, "note-cancel": None, "recipe-cancel": None, "rs-cancel": None, "step-close": None, "tiles-edit": None,
+            "hookup-why": None, "note-cancel": None, "recipe-cancel": None, "rs-cancel": None, "step-close": None, "stretch-close": None, "tiles-edit": None,
             "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None}
 
 

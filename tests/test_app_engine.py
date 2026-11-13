@@ -744,13 +744,27 @@ def test_bands_add_the_spectrum_up(qa):
 def test_the_scope_span_trigger_and_xy(qa):
     fs = 48000
     t = np.arange(48000) / fs
-    burst = np.where((t > 0.2) & (t < 0.25), np.sin(2 * np.pi * 1000 * t), 0.0) * 0.5
+    # faded in over 1 ms, as a generator's burst is: a hard edge isn't band-limited, and the scope draws a short span
+    # between its samples as the band-limited signal they stand for (with the ripple a hard edge brings)
+    fade = np.clip((t - 0.2) / 0.001, 0, 1) * np.clip((0.25 - t) / 0.001, 0, 1)
+    burst = 0.5 * np.sin(2 * np.pi * 1000 * t) * (0.5 - 0.5 * np.cos(np.pi * fade))
     g = E.scope_graph({"L": burst, "R": 0 * burst}, fs, None, "L", 20.0, "Rising", 0.1, "L")
     assert g["trig"] == {"kind": "Rising", "found": True, "level": 0.1, "ch": "L"} and g["ms"] == pytest.approx(20.0) and g["preMs"] == pytest.approx(2.0)
     i0 = int(round(g["preMs"] / 1000 / g["dt"]))
-    assert max(abs(v) for v in g["L"][:i0 - 1]) < 0.05 and g["L"][i0 + 2] > 0.1 and len(g["L"]) <= E.SCOPE_POINTS + 1     # quiet, then the burst
+    assert max(abs(v) for v in g["L"][:i0 - 1]) < 0.1 and abs(g["L"][i0] - 0.1) < 1e-3 and g["L"][i0 + 2] > 0.1     # under the level, then the burst
+    assert max(abs(v) for v in g["L"][:i0 // 2]) < 1e-3 and len(g["L"]) <= E.SCOPE_MAX_POINTS                       # silence before it
     assert E.scope_graph({"L": burst, "R": burst}, fs, None, "L", 20.0, "Falling", 5.0)["trig"]["found"] is False      # never that high
     assert E.edge_trigger(np.array([0.0, 0.0, 1.0, 0.0, -1.0, 0.0]), -0.5, False, 0, 2) == 4
+    # drawn between its samples: a 17 kHz tone at 48 kHz (2.8 samples a cycle) is the sine it is, from its zero crossing
+    for f in (17000.0, 20000.0, 1000.0):
+        x = 0.5 * np.sin(2 * np.pi * f * np.arange(32768) / fs + 0.3)
+        gw = E.scope_graph({"L": x, "R": x}, fs, f)
+        y = np.array(gw["L"])
+        assert gw["interp"] == E.SCOPE_UP and np.max(np.abs(y - 0.5 * np.sin(2 * np.pi * f * np.arange(len(y)) * gw["dt"]))) < 3e-5
+        assert np.max(np.abs(gw["rL"])) < 3e-5
+        ge = E.scope_graph({"L": x, "R": x}, fs, None, "L", None, "Falling", 0.2)
+        assert abs(ge["L"][round(ge["preMs"] / 1000 / ge["dt"])] - 0.2) < 1e-3                 # on the level, between the samples
+    assert E.scope_graph({"L": x, "R": x}, fs, 1000.0, "L", 200.0)["interp"] == 1                # a long span: every few samples
     free = E.scope_graph({"L": burst, "R": burst}, fs, None, "L", 5.0, "Free")
     assert free["preMs"] == 0 and free["trig"]["kind"] == "Free" and free["ms"] == pytest.approx(5.0)
     # through the page: the tone trigger still starts on a rising zero crossing, whatever the span

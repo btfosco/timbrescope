@@ -386,6 +386,15 @@
   };
 
   // -- the harmonics table: every harmonic to H20, both channels, with phase ---------------------------------------------------------
+  // A stretch of the run's first block on its own (Envelope view, Spectrum of this stretch): its spectrum and waveform, small
+  function stretch(page) {
+    const st = QA.S.stretch, r = QA.S.results[page];
+    if (!st || st.page !== page || !r || st.run !== r.runId) return '';
+    const p = st.p, lv = ['L', 'R'].map((c) => c + ' ' + sg(p.levels[c], 1) + ' dBV').join(' · ');
+    return `<div class="card-head"><b>The stretch from ${m(p.from, 2)} to ${m(p.to, 2)} ms</b>${QA.infoBtn('stretch', 'About a stretch')}<span class="muted num" style="font-size: 12px">${p.frames} frames · ${esc(p.window)} window · bins ${m(p.binHz, 2)} Hz apart · ${esc(lv)}</span><span class="grow"></span><button type="button" class="small-btn" data-act="stretch-close" title="Put the stretch away">Close</button></div>`
+      + `<div class="step-prev"><canvas id="prevSpec"></canvas><canvas id="prevWave"></canvas></div>`;
+  }
+
   function harmonics(page) {
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.S.results[page];
@@ -834,5 +843,5 @@
       + ed.steps.map(row).join('') + `<div><button type="button" class="tool" data-act="recipe-step-add">Add a step</button></div></div></section>`;
   }
 
-  QA.pages = { bar, nav, titlebar, banners, steps, spurs, harmonics, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
+  QA.pages = { bar, nav, titlebar, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
 })();

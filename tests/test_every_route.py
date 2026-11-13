@@ -90,6 +90,8 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert [r["id"] for r in c.runs()][:2] == [r1] + [x["id"] for x in c.runs()][1:2] and c.run_record(r1)["meas"] == "thd"
         assert c.run_results(r1)["results"]["summary"] and c.run_csv(r1).startswith("run," + r1) and c.run_audio(r1)[:4] == b"RIFF"
         assert Path(c.export_run_audio(r1)["path"]).exists() and c.step_preview(rt, 0)["i"] == 0
+        sx = c.run_stretch(r1, 10, 60)
+        assert sx["frames"] == 2400 and sx["spectrum"]["cols"] and set(sx["levels"]) == {"L", "R"}
         tf = c.tvf_testfile(str(tmp_path / "tones.wav"))
         assert Path(tf["path"]).exists() and tf["tones"] >= 10 and tf["short"] is False
         c.set_note(r1, "a note")

@@ -2330,6 +2330,28 @@ class Controller:
         return {"path": str(p), "bytes": len(wav), "rate": rate, "bits": bits, "tones": len(freqs), "frequencies": [round(f, 3) for f in freqs],
                 "seconds": round(len(x) / rate, 2), "toneS": tone_s, "gapS": gap_s, "dbfs": dbfs, "needS": round(need, 2), "short": tone_s < need}
 
+    def run_stretch(self, rid: str, frm_ms: float, to_ms: float) -> dict:
+        """A stretch of a Level & distortion, Signal generator or Noise & hum run's first block, from frm_ms to to_ms:
+        its spectrum, waveform and level (engine.stretch_view)."""
+        with self.lock:
+            rec = self.run_record(rid)
+            if rec["meas"] not in ("thd", "gen", "noise"):
+                raise ApiError(400, "no_stretch", f"A stretch is read from Level & distortion, Signal generator and Noise & hum runs; {rid} is {ST.TITLES[rec['meas']]}.")
+            try:
+                raw = self.session.raw(rid)
+            except Exception as e:
+                raise ApiError(500, "no_recording", f"Couldn't read {rid}'s recordings: {e}")
+        fs = int(raw.fs)
+        xs = {c: (raw.arrays[c][0] if np.ndim(raw.arrays[c]) == 2 else raw.arrays[c]) for c in "LR"}
+        n = min(len(x) for x in xs.values())
+        a, b = sorted((int(round(float(frm_ms) / 1000 * fs)), int(round(float(to_ms) / 1000 * fs))))
+        a, b = max(0, a), min(n, b)
+        if b - a < 64:
+            raise ApiError(400, "too_short", f"The stretch holds {max(0, b - a)} frames: 64 at least ({64 / fs * 1000:.2f} ms at {fs // 1000} kHz), within the block's {n / fs * 1000:.1f} ms.")
+        g = (rec.get("settings") or {}).get(rec["meas"]) or {}
+        f0 = (rec.get("results") or {}).get("fundamentalHz")
+        return dict(E.stretch_view(xs, fs, a, b, g.get("win", "Hann"), f0), runId=rid, measurement=rec["meas"], blockMs=round(n / fs * 1000, 4))
+
     def step_preview(self, rid: str, i: int) -> dict:
         """A stepped run's step i (from 0): its spectrum and triggered waveform."""
         with self.lock:

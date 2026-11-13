@@ -223,6 +223,42 @@ def waveform_graph(xs: Dict[str, np.ndarray], fs: int, dc_removed: bool = False)
     return out
 
 
+ENV_POINTS = 1500                  # the envelope's points at most
+
+
+def envelope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float] = None) -> dict:
+    """The level against time over the whole block, dBV: the RMS of short windows (1 ms, or two periods of a tone
+    below 2 kHz; 5 ms with no tone, so noise reads steadily), DC taken off, at most ENV_POINTS windows spread over the
+    block. Bursts, fades, gating, a compressor pumping, dropouts: what the scope's few milliseconds don't show."""
+    n = min(len(x) for x in xs.values())
+    win = max(int(0.001 * fs), int(round(2 * fs / f0)) if f0 and f0 > 0 else int(0.005 * fs))
+    win = max(8, min(win, n))
+    hop = max(win // 2, int(math.ceil((n - win) / ENV_POINTS)) or 1)
+    starts = np.arange(0, n - win + 1, hop)
+    out = {"dt": hop / fs, "t0": win / 2 / fs, "winMs": round(win / fs * 1000, 4), "ms": round(n / fs * 1000, 4)}
+    for c, x in xs.items():
+        x = np.asarray(x[:n], dtype=float)
+        x = x - x.mean()
+        cs = np.concatenate([[0.0], np.cumsum(x * x)])
+        p = (cs[starts + win] - cs[starts]) / win
+        out[c] = [round(float(v), 3) for v in 10 * np.log10(np.maximum(p, 1e-30))]
+    return out
+
+
+def stretch_view(xs: Dict[str, np.ndarray], fs: int, a: int, b: int, win: str, f0: Optional[float]) -> dict:
+    """Frames a to b of a recording on their own: their spectrum (window `win`, all of them in one transform), their
+    waveform and level, as a sweep step's preview has them, to look into one part of a block (a burst, a click, the
+    moment a tone changes)."""
+    seg = {c: np.asarray(x[a:b], dtype=float) for c, x in xs.items()}
+    w = WINDOW_KEYS.get(win, "hann")
+    sps = {c: M.spectrum(x - x.mean(), fs, w) for c, x in seg.items()}
+    lv = {c: num(20 * math.log10(max(float(np.sqrt(np.mean((x - x.mean()) ** 2))), 1e-15)), 2) for c, x in seg.items()}
+    pk = {c: num(float(np.max(np.abs(x))), 6) for c, x in seg.items()}
+    return {"i": "stretch", "f": num(a / fs * 1000, 4), "dbv": num(b / fs * 1000, 4), "from": num(a / fs * 1000, 4), "to": num(b / fs * 1000, 4),
+            "frames": int(b - a), "window": win, "binHz": num(fs / (b - a), 4), "levels": lv, "peaks": pk, "inputRange": None,
+            "spectrum": spectrum_graph(sps, fs), "waveform": scope_graph(seg, fs, None, ms=min(10.0, (b - a) / fs * 1000), trig="Free")}
+
+
 FIT_FRAMES = 1 << 18               # the fundamental is fitted over at most this much of the block
 
 
@@ -292,47 +328,97 @@ def edge_trigger(x: np.ndarray, level: float, rising: bool, pre: int, n: int) ->
     return int(hit[0]) + 1 if len(hit) else None
 
 
+SCOPE_MAX_POINTS = 4000            # a short span is drawn between its samples, band-limited, up to this many points
+SCOPE_UP = 8                       # at most this many points to a sample
+SCOPE_TAPS = 64                    # the interpolator's reach either side, in samples (Kaiser-windowed sinc): flat to
+                                   # 10 uV in 0.5 V up to 0.44 of the rate (21 kHz at 48 kHz)
+
+
+def scope_interp(x: np.ndarray, i0: int, n: int, up: int, frac: float = 0.0) -> np.ndarray:
+    """n frames of x from i0 (+ frac of a frame), with up - 1 points between each two, band-limited (a Kaiser-windowed sinc reaching
+    SCOPE_TAPS samples either side; reflected at the recording's ends): what the signal does between its samples, so a
+    tone near the top of the band draws as the sine it is, not as straight lines between two or three samples a cycle."""
+    x = np.asarray(x, dtype=float)
+    L = SCOPE_TAPS
+    lo, hi = i0 - L + 1, i0 + n + L
+    idx = np.arange(lo, hi)
+    idx = np.where(idx < 0, -idx, idx)
+    idx = np.where(idx >= len(x), 2 * (len(x) - 1) - idx, idx)
+    seg = x[np.clip(idx, 0, len(x) - 1)]
+    rows = np.lib.stride_tricks.sliding_window_view(seg, 2 * L)[:n]            # row i: x[i0 + i - L + 1 .. i0 + i + L]
+    q = np.arange(-L + 1, L + 1)
+    out = np.empty((n, up))
+    beta = 8.0
+    for j in range(up):
+        t = j / up + frac - q                                                  # from each sample to the point wanted
+        w = np.i0(beta * np.sqrt(np.clip(1 - (t / L) ** 2, 0, 1))) / np.i0(beta)
+        out[:, j] = rows @ (np.sinc(t) * w)
+    return out.ravel()
+
+
 def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: str = "L", ms: Optional[float] = None,
                 trig: str = "Tone", level: float = 0.0, ch: str = "L") -> dict:
     """The scope: `ms` of the recording (None: 10 ms, or two periods of a low tone) from where the trigger says.
     "Tone": the fundamental's first rising zero crossing on `ref` (both channels from the same frame, so their timing
     compares). "Rising", "Falling": where channel `ch` crosses `level` volts, a tenth of the span shown before it.
     "Free": the start of the block. With a fundamental, each channel's residual too: the signal less its own fitted
-    fundamental and DC (harmonics, crossover spikes and noise, in time)."""
+    fundamental and DC (harmonics, crossover spikes and noise, in time). A span short enough is drawn between its
+    samples too (scope_interp), and then starts at least SCOPE_TAPS frames into the recording."""
     span = float(ms) if ms else (max(WAVE_MS, 2000.0 / f0) if f0 else WAVE_MS)
     total = min(len(x) for x in xs.values())
     n = max(16, min(int(span / 1000 * fs), total))
     span = n / fs * 1000
     fits = {c: fit_fundamental(x, f0, fs) for c, x in xs.items()} if f0 else {}
-    i0, pre, found = 0, 0, True
+    step = max(1, n // SCOPE_POINTS)
+    up = 1 if step > 1 else max(1, min(SCOPE_UP, SCOPE_MAX_POINTS // n))      # a short span: points between the samples
+    # drawn between its samples, the trace keeps the interpolator's reach from the recording's ends where it can
+    edge = SCOPE_TAPS if up > 1 and total >= n + 2 * SCOPE_TAPS else 0
+    i0, pre, found, frac = edge, 0, True, 0.0
     if trig in ("Rising", "Falling"):
         pre = int(SCOPE_PRE * n)
-        i = edge_trigger(xs[ch if ch in xs else next(iter(xs))], float(level), trig == "Rising", pre, n)
+        xt = np.asarray(xs[ch if ch in xs else next(iter(xs))], dtype=float)
+        i = edge_trigger(xt, float(level), trig == "Rising", pre + edge, n + 2 * edge)
         found = i is not None
-        i0 = (i - pre) if found else 0
+        i0 = (i - pre) if found else edge
         pre = pre if found else 0
+        if found and up > 1:                                                  # the crossing itself, between the samples
+            fine = scope_interp(xt, i - 2, 2, 64)                              # the two frames before it, 1/64 frame apart
+            d = fine - float(level)
+            hit = np.flatnonzero((d[:-1] < 0) & (d[1:] >= 0)) if trig == "Rising" else np.flatnonzero((d[:-1] > 0) & (d[1:] <= 0))
+            if len(hit):
+                j = int(hit[-1])
+                t = (j + d[j] / (d[j] - d[j + 1])) / 64.0                     # frames after i - 2
+                i0, frac = i - 2 - pre + int(math.floor(t)), t - math.floor(t)
     elif trig == "Tone" and f0:
         if ref not in fits or math.hypot(*fits[ref][:2]) == 0:
             ref = max(fits, key=lambda c: math.hypot(*fits[c][:2]))
         a, b, _ = fits[ref]
         phi = math.atan2(b, a)                            # a sin + b cos = A sin(w t + phi)
         t0 = ((-phi) % (2 * math.pi)) / (2 * math.pi * f0)
-        i0 = min(int(round(t0 * fs)), max(0, total - n))
-    step = max(1, n // SCOPE_POINTS)
-    out = {"ms": round(span, 4), "dt": step / fs, "trigger": trig == "Tone" and bool(f0), "preMs": round(pre / fs * 1000, 4),
+        t0 += math.ceil(max(0.0, edge / fs - t0) * f0) / f0                  # whole periods on, past the edge
+        i0 = min(int(round(t0 * fs)), max(0, total - n - edge))
+        if up > 1 and i0 == int(round(t0 * fs)):                                # drawn between samples: from the crossing itself
+            i0, frac = int(math.floor(t0 * fs)), t0 * fs - math.floor(t0 * fs)
+    out = {"ms": round(span, 4), "dt": step / fs / up, "interp": up, "trigger": trig == "Tone" and bool(f0), "preMs": round(pre / fs * 1000, 4),
            "trig": {"kind": trig if (trig != "Tone" or f0) else "Free", "found": found, "level": float(level), "ch": ch}, "residualRms": {}}
+
+    def trace(x):
+        x = np.asarray(x, dtype=float)
+        m = min(n, len(x) - i0)
+        return scope_interp(x, i0, m, up, frac) if up > 1 else x[i0:i0 + m][::step]
     if not f0:
         for c, x in xs.items():
-            out[c] = [round(float(v), 9) for v in np.asarray(x[i0:i0 + n], dtype=float)[::step]]
+            out[c] = [round(float(v), 9) for v in trace(x)]
         return out
     for c, x in xs.items():
         x = np.asarray(x, dtype=float)
-        k = np.arange(i0, min(len(x), i0 + n))
+        y = trace(x)
+        k = i0 + (np.arange(len(y)) * step if up == 1 else frac + np.arange(len(y)) / up)   # where each point falls, in frames
         a, b, dc = fits[c]
         w = 2 * np.pi * f0 * k / fs
-        res = x[k] - (a * np.sin(w) + b * np.cos(w) + dc)
-        out[c] = [round(float(v), 9) for v in x[k][::step]]
-        out["r" + c] = [round(float(v), 10) for v in res[::step]]
+        res = y - (a * np.sin(w) + b * np.cos(w) + dc)
+        out[c] = [round(float(v), 9) for v in y]
+        out["r" + c] = [round(float(v), 10) for v in res]
         allk = np.arange(min(len(x), FIT_FRAMES))
         wa = 2 * np.pi * f0 * allk / fs
         out["residualRms"][c] = num(float(np.sqrt(np.mean((x[allk] - (a * np.sin(wa) + b * np.cos(wa) + dc)) ** 2))), 10)
@@ -1414,7 +1500,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                       "waveform": scope_graph(first, fs, f0 if (tone or meta.get("f")) else None, (meta.get("channels") or "L")[0],
                                               None if g.get("scopeMs", "Auto") == "Auto" else float(g["scopeMs"]), g.get("trig", "Tone"),
                                               float(g.get("trigV", 0.0)), g.get("trigCh", "L")),
-                      "transfer": transfer_graph(first, f0, fs) if (tone or meta.get("f")) and f0 else None},
+                      "transfer": transfer_graph(first, f0, fs) if (tone or meta.get("f")) and f0 else None,
+                      "envelope": envelope_graph({c: raw.arrays[c][0] for c in "LR"}, fs, f0)},
             "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
             "checks": checks}
 
@@ -1812,6 +1899,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": waveform_graph(first, fs, dc_removed=True),
+                      "envelope": envelope_graph(first, fs),
                       "mains": cycle,
                       "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
             "inputCondition": noise_input_text(s),

@@ -52,6 +52,8 @@
    "paras": [
     "Both channels; click L or R in the legend to hide one. Point at the graph to read values. A dashed line with a round handle is a limit: drag it. The buttons above the graph switch between the measurement’s views; each view has its own note behind the graph’s (i).",
     "Waveform is triggered on the tone unless Trigger says otherwise: it starts where the fundamental rises through zero, so it stands still from run to run and live block to live block, and both channels start on the same frame. Residual shows each channel less its own fitted fundamental: the harmonics, crossover spikes, hum and noise that THD+N sums, in time.",
+    "A short span (10 ms, say) is drawn between its samples as the band-limited signal they stand for, sin x / x as a digital oscilloscope draws it: a 17 kHz tone at 48 kHz has under three samples a cycle and still draws as the sine it is, and the trigger falls on its crossing, not on the nearest sample. A hard edge shows the small ripple either side that the band limit puts there. A longer span is drawn sample by sample.",
+    "Envelope draws the level in dBV against time across the whole block; zoom into a stretch of it for that stretch’s own spectrum (see The envelope).",
     "Bands adds the spectrum up into third-octave bars (or octaves, sixths, twelfths), as a real-time analyzer shows it.",
     "X–Y draws one channel against the other; Second pane, under Display, adds another view of the same run below the graph.",
     "The strip under the graph is a handle: drag it to make the graph taller or shorter; double-click it and the graph fills the window, and keeps doing so as the window changes size (double-click again for the height it had). The window remembers."
@@ -2625,6 +2627,20 @@
     "An expander or a gate does the opposite below its threshold: the output falls faster than the input, 1 : 3 for three dB down for each dB. Upward compression (quiet sounds brought up) and upward expansion are read the same way. A device with no knee reads its slope as a ratio, 1.00 : 1 for a straight wire, with “no knee: linear”.",
     "Sweep wide enough to see both sides of the knee, with steps of 2 to 5 dB around it; steps whose THD+N is above −10 dB (more noise than tone) or that clipped the input are left out of the fit. The Output level view draws the two fitted lines, dotted, over the steps.",
     "The attack and the release come from the Signal generator: Burst under Signal, with a quieter tone between the bursts (10, 20 or 40 dB down), the burst above the threshold and the quiet tone below it, and enough cycles in each for the device to settle (at 1 kHz, 200 cycles on in 2000 is 200 ms in 2 s). Burst within 1 dB after is the attack: how long after the burst starts it stays within 1 dB of where it settles, with how far it overshot first. Back within 1 dB after is the release: how long after the burst the quiet tone has come back. The Recovery graph shows both, the periods laid over each other."
+   ]
+  },
+  "envelope": {
+   "title": "The envelope",
+   "paras": [
+    "The level against time across the whole first block, in dBV: the RMS of short windows (1 ms, or two periods of a tone under 2 kHz; 5 ms on Noise & hum, so noise reads steadily), the DC taken off. It shows what the scope’s few milliseconds can’t: a burst and the quiet between, a fade, a gate opening and closing, a compressor pumping, a dropout or a click somewhere in a second of recording.",
+    "Zoom into a stretch, by dragging across it or by typing it under Axes, and press Spectrum of this stretch: that part of the recording on its own, its spectrum, waveform and level, below the graph. Use it to see what a burst holds, what a click is made of, or how a tone’s harmonics change as a device warms or overloads."
+   ]
+  },
+  "stretch": {
+   "title": "A stretch of the recording",
+   "paras": [
+    "The frames of the stretch on show in the Envelope view, read on their own: their spectrum in one transform through the run’s window, their first 10 ms as a waveform, and their level and peak.",
+    "A short stretch has coarse bins: 10 ms holds 480 frames at 48 kHz, and its bins are 100 Hz apart. Take a longer stretch to resolve tones close together, a shorter one to catch a moment. The stretch is read from the run’s first block, as recorded (the Envelope view shows the same)."
    ]
   }
  },
