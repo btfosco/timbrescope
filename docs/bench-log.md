@@ -51,7 +51,8 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   out of it, not against what the stage put out. And a harmonic made while the shaped sweep played at one level was
   deconvolved by the level an octave or more higher. The same recording now reads no harmonic it can vouch for
   (the stepped tones put the stage's THD 12 dB under the sweep's floor at that level), with the floor at 30 Hz
-  showing the line.
+  showing the line. The sweep played again on the stage with the fix in read the same: gain and RIAA accuracy
+  as before to 0.005 dB, no THD claimed, the floor 46 dB higher at 30 Hz than at 1 kHz.
 - Two readings were worded badly and are mended: crosstalk's summary said "at 0.0205 kHz" for 20.5 Hz, and the
   gain's note "at 999.8 Hz" for a 1 kHz tone moved onto its bin.
 - Not run: the valve phono recipes (there was no valve stage to run them on; they differ from these in their
