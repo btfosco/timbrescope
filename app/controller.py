@@ -1145,10 +1145,13 @@ class Controller:
                  + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else
                 ("; ".join(f"OUT {c}+" for c in outs) + (" go to the device's inputs, left and right" if len(outs) == 2 else " goes to the device's input") + "; OUT- stays open."),
                 "The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators." if bal_in
-                else "The device's outputs go to IN L+ and IN R+, with 50 ohm terminators on IN L- and IN R-.",
+                else "The device's outputs go to IN L+ and IN R+.",
                 "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
                 "Nothing connected to the analyzer is above +/-50 V.",
             ]
+            if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
+                checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
+                                 "them, and left open they pick up hum and noise that is read as the device's.")
             pad = E.pad_db(s)
             if pad:
                 checks.insert(2, f"An attenuator of {pad:g} dB is between each output that plays and the device, at the device's end of the "
@@ -1174,8 +1177,8 @@ class Controller:
                     f"{part} is connected from the jig's node to ground, with nothing else connected to it, and it holds no "
                     "charge: a transformer's amplifier unplugged and its capacitors discharged, a capacitor discharged.",
                     f"OUT L+ drives the {rs:g} ohm series resistor; its other end is the node. OUT L- and OUT R stay open.",
-                    "IN L+ is at OUT L+, before the resistor, and IN R+ at the node; IN L- and IN R- go to ground (or "
-                    "50 ohm terminators).",
+                    "IN L+ is at OUT L+, before the resistor, and IN R+ at the node.",
+                    "IN L- and IN R- each carry a 50 ohm terminator (or go to ground).",
                     "Nothing connected to the analyzer is above +/-50 V.",
                 ]
             top = ST.ceiling(s)

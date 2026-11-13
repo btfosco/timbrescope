@@ -653,6 +653,8 @@
       g += term(120, y[0], 'OUT ' + c + '+', on, 'r', cc) + term(120, y[1], 'OUT ' + c + '−', on && outBal, 'r', cc);
       const listens = dut !== 'jig' || true;
       g += term(W - 120, y[0], 'IN ' + c + '+', listens, 'l', cc) + term(W - 120, y[1], 'IN ' + c + '−', listens && inBal, 'l', cc);
+      // unbalanced inputs: the unused half of each pair wears a 50 Ω terminator, drawn on it
+      if (!inBal) g += `<path d="M${W - 124} ${y[1]} H${W - 134}" style="fill: none; stroke: var(--text-2); stroke-width: 1.4"></path><rect x="${W - 176}" y="${y[1] - 8}" width="42" height="16" rx="4" style="fill: var(--panel); stroke: var(--text-2)"></rect><text x="${W - 155}" y="${y[1] + 3.5}" text-anchor="middle" style="fill: var(--text-2); font-size: 9.5px">50 Ω</text>`;
       const x0 = 124, x3 = W - 124, a = dut === 'none' ? x3 : midX, b = dut === 'none' ? x0 : midX + midW;
       if (on) { g += wire(x0, y[0], a, y[0], cc); if (outBal) g += wire(x0, y[1], a, dut === 'none' && !inBal ? y[0] : y[1], cc, !inBal && dut === 'none'); }
       // an attenuator after the outputs: drawn on the lead, at the device's end, with what it takes away

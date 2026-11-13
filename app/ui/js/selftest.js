@@ -1434,7 +1434,23 @@
       await confirmSheet();
       await until('confirmed, nothing run', () => QA.S.server.hookup.confirmed && /Checked/.test($('.bar [data-act="check"]').textContent) && !$('#sheet:not(.hidden) .dialog'));
       if (QA.S.server.session.runs !== runs0 || (QA.S.server.job ? QA.S.server.job.id : null) !== job0) throw new Error('Check ran something');
-      return 'drawn with ' + $$('.hookup-svg path').length + ' wires; confirmed without a run';
+      const wires = $$('.hookup-svg path').length;
+      if (/50 Ω/.test(svgText) || /terminator is on IN L-/.test($('#sheet').textContent)) throw new Error('balanced inputs were drawn or listed with terminators');
+      // unbalanced: the unused half of each input pair wears a 50 Ω terminator, drawn on it, with a box of its own to tick
+      const mode0 = QA.settings().path.mode;
+      await QA.api('PATCH', '/api/v1/settings', { path: { mode: 'Unbalanced' } });
+      await until('unbalanced: the hookup to be checked again', () => QA.settings().path.mode === 'Unbalanced' && !QA.S.server.hookup.confirmed && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
+      await click('.bar [data-act="check"]');
+      await until('the terminators drawn on IN L− and IN R−, and asked about', () => { const s = $('#sheet:not(.hidden) .hookup-svg'); return s && (s.textContent.match(/50 Ω/g) || []).length === 2
+        && $$('#sheet [data-act="hookup-check"]').some((c) => /50 ohm terminator is on IN L- and another on IN R-/.test(c.closest('label, .check-row, div').textContent)); });
+      await confirmSheet();
+      await until('confirmed', () => QA.S.server.hookup.confirmed && !$('#sheet:not(.hidden) .dialog'));
+      await QA.api('PATCH', '/api/v1/settings', { path: { mode: mode0 } });
+      await until('the wiring as it was, to be checked once more', () => QA.settings().path.mode === mode0 && !QA.S.server.hookup.confirmed && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
+      await click('.bar [data-act="check"]');
+      await confirmSheet();
+      await until('confirmed as before', () => QA.S.server.hookup.confirmed && !$('#sheet:not(.hidden) .dialog'));
+      return 'drawn with ' + wires + ' wires; confirmed without a run; unbalanced, two terminators drawn and ticked';
     });
     await step('the three arrangements: settings on the right, on the left, above', async () => {
       await nav('thd');
