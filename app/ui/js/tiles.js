@@ -55,8 +55,11 @@
   // way is ">". The note beside the figure says which, in words, and why. A dash carries no unit.
   const lt = (v, dp) => '<' + (v < 0 ? '\u00A0' : '') + m(v, dp === undefined ? 0 : dp);
   const BELOW = 'below the noise';
+  let notRun = false;                                      // the page has no run to show: every dash on it says so
   const row = (c, value, unit, sub, fail, dim) => {
     if (!/\d/.test(String(value))) unit = '';             // a dash (or two) is not so many decibels
+    // a dash never stands alone: its note says why. A tile that knows the reason gives it; without one it is at least "not run" or "no reading"
+    if (!sub && String(value).indexOf(DASH) >= 0 && !/\d/.test(String(value))) sub = notRun ? 'not run' : 'no reading';
     const two = /\S \/ \S/.test(String(value));
     const inner = `<span class="tval num${fail ? ' fail' : dim ? ' dim' : ''}">${esc(value)}</span>${unit ? `${two ? ' ' : ''}<span class="tunit">${esc(unit)}</span>` : ''}${sub ? `<span class="tsub num">${esc(sub)}</span>` : ''}`;
     return `<div class="trow${two ? ' two' : ''}">${ch(c)}${two ? `<span class="tflow">${inner}</span>` : inner}</div>`;
@@ -110,7 +113,7 @@
   // What lies above the audio band, as far as the sample rate shows
   const oobTile = (res, C) => {
     const any = C && (C.L.oob || C.R.oob);
-    const rows = ['L', 'R'].map((c) => { const o = C && C[c] ? C[c].oob : null; return row(c, o ? m(o.rms, 1) : DASH, o ? 'dBV' : '', o ? (o.peak ? 'peak ' + m(o.peak.dbv, 1) + ' dBV at ' + QA.hzShort(o.peak.hz) : 'no peak stands clear') : '', o && o.suspect); });
+    const rows = ['L', 'R'].map((c) => { const o = C && C[c] ? C[c].oob : null; return row(c, o ? m(o.rms, 1) : DASH, o ? 'dBV' : '', o ? (o.peak ? 'peak ' + m(o.peak.dbv, 1) + ' dBV at ' + QA.hzShort(o.peak.hz) : 'no peak stands clear') : res ? 'not seen at ' + m((res.fs || 48000) / 1000, 0) + ' kHz' : '', o && o.suspect); });
     return tile('Above the audio band', 'oob', rows, !res ? '' : any ? QA.hzShort(any.from) + ' to ' + QA.hzShort(any.to) + (['L', 'R'].some((c) => C[c].oob && C[c].oob.suspect) ? ' · a strong tone up there: oscillation?' : '') : 'At 48 kHz nothing above 20 kHz is seen: 96 or 192 kHz looks further');
   };
   // Overload recovery, from the Signal generator's burst
@@ -172,8 +175,9 @@
       }
       if (!res || tone) {
         const POL = { same: 'Normal', inverted: 'Inverted', unclear: 'Unclear' };
-        if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? (C[c].polarity === 'same' ? 'not inverted · ' : '') + sg(C[c].phase, 1) + '°' : '', C[c] && C[c].polarity === 'inverted' && C.L.polarity !== C.R.polarity)),
-          C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ' : 'From the tone’s phase, the analyzer’s delay removed'));
+        if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? 'phase ' + sg(C[c].phase, 1) + '°' : '', C[c] && C[c].polarity === 'inverted' && C.L.polarity !== C.R.polarity)),
+          ['L', 'R'].some((c) => C[c] && C[c].polarity === 'unclear') ? 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted. This phase is near neither, so one tone can’t say'
+            : (C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ · ' : '') + 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted'));
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
           const x = C ? C[c] : null;
           const on = res && tone.channels.indexOf(c) >= 0;
@@ -181,8 +185,8 @@
         }), res ? 'Against the generator, the analyzer’s delay removed' : ''));
         tiles.push(tile('Channel match', 'match', [row('R−L', res ? sg(res.match.db, 3) : DASH, 'dB', res && res.match.deg !== null ? sg(res.match.deg, 3) + '°' : '')], res ? 'At ' + QA.hzShort(res.fundamentalHz) : ''));
         const x = res && res.crosstalk;
-        tiles.push(tile('Crosstalk', 'xtalk', [row('L→R', x ? m(x.LR, 1) : DASH, 'dB', x ? 'at ' + QA.hzShort(res.fundamentalHz) : ''), row('R→L', x ? m(x.RL, 1) : DASH, 'dB', '')],
-          x ? 'Each output alone; the other input listens' : res ? (S.xtalk === 'Off' ? 'Off under Analysis' : 'Needs both channels playing') : ''));
+        tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => row(lbl, x ? m(i ? x.RL : x.LR, 1) : DASH, 'dB', x ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : res ? (S.xtalk === 'Off' ? 'disabled' : 'not measured') : '')),
+          x ? 'Each output alone; the other input listens' : res ? (S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : 'Needs both channels playing') : ''));
       }
       return tiles;
     },
@@ -206,7 +210,7 @@
         tile('Noise density at 1 kHz', 'noise_density', lr((c) => (C[c].density && C[c].density.at['1000'] !== undefined ? m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 2 : 1) : DASH), 'nV/√Hz', (c) => { const d = C[c].density; if (!d) return ''; const inp = d.input && d.input['1000']; return inp !== null && inp !== undefined ? m(inp, 2) + ' at its input' : 'at 100 Hz ' + m(d.at['100'], 1) + ' · at 10 kHz ' + m(d.at['10000'], 1); }),
           res ? (S.extGain ? 'Input-referred: the output’s, less the ' + S.extGain + ' dB external gain' : 'Type the device’s gain under Display for its input noise') : ''),
         tile('Offset at the inputs', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'The analyzer’s own · a device’s DC doesn’t show (AC-coupled)' : ''),
-        tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', '')), fl ? (Object.keys(fl).length > 2 ? 'Every range: ' + Object.keys(fl).sort((a, b) => a - b).map((r) => m(fl[r].L, 0)).join(' ') + ' (left)' : 'Higher ranges, more noise') : 'Turn on Floors under Run'),
+        tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', fl || !res ? '' : 'disabled')), fl ? (Object.keys(fl).length > 2 ? 'Every range: ' + Object.keys(fl).sort((a, b) => a - b).map((r) => m(fl[r].L, 0)).join(' ') + ' (left)' : 'Higher ranges, more noise') : 'Floors is disabled under Run'),
       ];
     },
     fr(res, S, v) {
@@ -443,7 +447,7 @@
         ...(res && res.kind === 'DIM' ? [tile('The nine products', 'imd_dim', lr((c) => { const ps = C[c].products || [], seen = ps.filter((x) => x.dbc !== null); return [seen.length + ' of ' + ps.length, '']; }, (c) => { const seen = (C[c].products || []).filter((x) => x.dbc !== null).sort((x, y) => y.dbc - x.dbc); return seen.length ? 'largest ' + m(seen[0].dbc, 1) + ' dB at ' + QA.hzShort(seen[0].hz) : 'all ' + BELOW; }), 'Clear of the floor · the sine against each harmonic of the square')] : [tile('Second order, d2', 'imd_orders', lr((c) => (C[c].d2 === null ? [DASH, '', BELOW] : [m(C[c].d2, 1), 'dB']), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
           tile('Third order, d3', 'imd_orders', lr((c) => (C[c].d3 === null ? [DASH, '', BELOW] : [m(C[c].d3, 1), 'dB']), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? QA.hzShort(2 * res.f1 - res.f2) + ' and ' + QA.hzShort(2 * res.f2 - res.f1) : 'The second sidebands, ±2×') : '')]),
         ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
-          ? [tile('Higher orders', 'imd_orders', lr((c) => { const o = C[c].orders || {}; const ks = Object.keys(o).filter((k) => +k > 3); return [ks.map((k) => (o[k] === null ? '—' : m(o[k], 0))).join(' / '), 'dB']; }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ' · —: ' + BELOW)] : []),
+          ? [tile('Higher orders', 'imd_orders', lr((c) => { const o = C[c].orders || {}; const ks = Object.keys(o).filter((k) => +k > 3); return [ks.map((k) => (o[k] === null ? '—' : m(o[k], 0))).join(' / '), 'dB', ks.length && ks.every((k) => o[k] === null) ? 'all ' + BELOW : undefined]; }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ' · —: ' + BELOW)] : []),
         tile('The two tones', 'imd_std', lr((c) => [m(C[c].tone1, 1) + ' / ' + m(C[c].tone2, 1), 'dBV']), res ? QA.hzShort(res.f1) + ' / ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1' : ''),
         tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].watts !== null && C[c].watts !== undefined ? m(C[c].level, 2) + ' dBV' : QA.volts(C[c].level))), res && res.loadOhms ? 'Into ' + res.loadOhms + ' Ω, the sine with the same peak' : 'The sine with the same peak'),
       ];
@@ -565,6 +569,7 @@
     ownNow = !live && r && r.results ? r.own || null : null;
     const all = !!(QA.S.ui.tilesAll || {})[page];
     // the first eight as they stand on the page; the rest wait behind "All N readings"
+    notRun = !res;
     const list = T[page](res, settings[page], r ? r.verdict : null, settings).filter(Boolean);
     tileShown = list.length;
     const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good ? `<span class="hl-good">${esc(r.headline.good)}</span>` : ''}</div>` : '';

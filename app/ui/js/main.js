@@ -53,7 +53,7 @@
   // How this window looks, for a script that asked (the answer to every POST /api/v1/window, and all of what `looks` asks for).
   // What on show can't be read as it stands (the self-test asks after every step, and of every page's tiles at their narrowest):
   // text cut off with an ellipsis or clipped by its box (only a name someone typed may be shortened, and then its title holds all of it);
-  // a tile's content running out of its card; a tile's large figure that is a word where a number belongs; a unit after a dash.
+  // a tile's content running out of its card; a tile's large figure that is a word where a number belongs; a unit after a dash; a dash with no note beside it saying why.
   QA.WORD_TILES = ['polarity', 'steps', 'hum_kind', 'maxout_search', 'imd_std', 'imd_dim'];      // tiles whose reading is itself a word or a count
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
@@ -73,6 +73,7 @@
       t.querySelectorAll('.trow').forEach((r) => {
         const v = txt(r.querySelector('.tval')), u = txt(r.querySelector('.tunit'));
         if (v && !/\d/.test(v) && u) out.push('a unit after a dash (' + key + '): “' + v + ' ' + u + '”');
+        if (v && v.indexOf('—') >= 0 && !/\d/.test(v) && !txt(r.querySelector('.tsub'))) out.push('a dash with no reason beside it (' + key + ')');
         if (QA.WORD_TILES.indexOf(key.replace(/#\d+$/, '')) < 0 && /[A-Za-z]{3,}/.test(v.replace(/\b(of)\b/g, ''))) out.push('a word where a figure belongs (' + key + '): “' + v + '”');
       });
     });
