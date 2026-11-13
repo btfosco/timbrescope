@@ -25,19 +25,65 @@ This page says how to use them.
 - [Conventions](#conventions)
 - [Following the app: state and revisions](#following-the-app-state-and-revisions)
 - [The analyzer](#the-analyzer)
+  - [A lost analyzer](#a-lost-analyzer)
 - [Settings](#settings)
+  - [The level at the device's output](#the-level-at-the-devices-output)
+  - [Undo, redo and defaults](#undo-redo-and-defaults)
+  - [The bench's parts and their ratings](#the-benchs-parts-and-their-ratings)
 - [The hookup check](#the-hookup-check)
 - [Runs and jobs](#runs-and-jobs)
+  - [A sweep's points while it runs](#a-sweeps-points-while-it-runs)
 - [Recipes](#recipes)
+  - [The analyzer's baseline](#the-analyzers-baseline)
 - [Results](#results)
+  - [Level & distortion (thd)](#level--distortion-thd)
+  - [Signal generator (gen)](#signal-generator-gen)
+  - [Noise & hum (noise)](#noise--hum-noise)
+  - [Frequency response (fr)](#frequency-response-fr)
+  - [Stepped sweeps (tvf, tvl)](#stepped-sweeps-tvf-tvl)
+  - [Output impedance (zout)](#output-impedance-zout)
+  - [Square & triangle (wave)](#square--triangle-wave)
+  - [Impedance (imp)](#impedance-imp)
+  - [Crosstalk sweep (xtalk)](#crosstalk-sweep-xtalk)
+  - [Maximum output (maxout)](#maximum-output-maxout)
+  - [Common-mode rejection (cmrr)](#common-mode-rejection-cmrr)
+  - [Repeat](#repeat)
+  - [A spectrum at full resolution](#a-spectrum-at-full-resolution)
+  - [Notes on a graph](#notes-on-a-graph)
+  - [A generator reference (dBrG)](#a-generator-reference-dbrg)
+  - [Several loads, and asking first](#several-loads-and-asking-first)
+  - [Overlays and exported pictures](#overlays-and-exported-pictures)
+  - [The scope, X–Y and a second pane](#the-scope-xy-and-a-second-pane)
+  - [Signal generator (gen): what it plays](#signal-generator-gen-what-it-plays)
+  - [Switching transients (pop)](#switching-transients-pop)
+  - [Readings over time (trend)](#readings-over-time-trend)
+  - [Intermodulation (imd)](#intermodulation-imd)
+  - [Intermodulation, your own pair and the orders read](#intermodulation-your-own-pair-and-the-orders-read)
+  - [Multitone crosstalk and SNR](#multitone-crosstalk-and-snr)
+  - [DIM (dynamic intermodulation)](#dim-dynamic-intermodulation)
+  - [Intermodulation against frequency](#intermodulation-against-frequency)
+  - [Averaging](#averaging)
+  - [Verdicts](#verdicts)
+  - [A device's input impedance](#a-devices-input-impedance)
+  - [The response into a loudspeaker](#the-response-into-a-loudspeaker)
+  - [Limits on any reading, and limit curves](#limits-on-any-reading-and-limit-curves)
 - [Live mode](#live-mode)
 - [Runs on file, overlays, plots and reports](#runs-on-file-overlays-plots-and-reports)
 - [Projects and the log](#projects-and-the-log)
 - [The window and the API, page for page](#the-window-and-the-api-page-for-page)
 - [The window shows what a script does](#the-window-shows-what-a-script-does)
+  - [Asking the window, and reading how it looks](#asking-the-window-and-reading-how-it-looks)
 - [The window: pages, self-test, quitting](#the-window-pages-self-test-quitting)
 - [Errors](#errors)
 - [Worked examples](#worked-examples)
+  - [Is the app there?](#is-the-app-there)
+  - [A project to measure in](#a-project-to-measure-in)
+  - [A measurement, from settings to readings](#a-measurement-from-settings-to-readings)
+  - [Let the person watch](#let-the-person-watch)
+  - [Try analysis settings on one acquisition](#try-analysis-settings-on-one-acquisition)
+  - [A testing iteration after a code change](#a-testing-iteration-after-a-code-change)
+  - [Output impedance, with the load swap](#output-impedance-with-the-load-swap)
+  - [Leave the bench as you found it](#leave-the-bench-as-you-found-it)
 - [The Python client and the command line](#the-python-client-and-the-command-line)
 
 ## A first script
@@ -263,6 +309,13 @@ Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. `
 it sets the project's device, load and wiring to match, so a script can try a device recipe with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
 a few seconds.
 
+### A lost analyzer
+
+When the analyzer stops answering (unplugged), whatever was running ends, the hookup's confirmation is withdrawn, and
+`status` says `connected: false` with the reason in `error`. With `analyzer.reconnect` `On` (the default; not in demo
+mode) the app then tries to connect again every two seconds for a quarter of an hour: `status.reconnecting` is true
+meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never interrupted to reconnect.
+
 ## Settings
 
 - `GET /api/v1/schema`: every setting with its type, choices or range, default, unit, label, help topic and `kind`.
@@ -325,6 +378,29 @@ and its rating, the ceiling), `path` (wiring and channels: `mode` `Balanced`, `U
 `in` each given; what sits before an input), `analyzer` (rate, demo and its device, idle generator, settling after a
 range change, what to do when unplugged), one group per measurement, and `limits` (the pass/fail limits and whether
 they show). The full table is in [api-reference.md](api-reference.md#settings).
+
+### Undo, redo and defaults
+
+- Every change to the settings is a step that can be taken back: `POST /api/v1/settings/undo` and `POST /api/v1/settings/redo` (409
+  `nothing_to_undo`, `nothing_to_redo`; 409 `cannot_undo` when the step no longer fits the settings as they stand).
+  How a graph is looked at (view settings) is not a step; the limits are. Up to sixty steps, per project, for as long
+  as the app runs. Each answers `{settings, changes, did: {labels, where, n}, undo, redo}`, and the state carries
+  `history {undo, redo, depth}`: what each would do next (`{labels, where, n}` or null).
+- `POST /api/v1/settings/defaults` `{keys: ["thd.fft", "thd.win"]}` puts those settings back to a new project's
+  values, as one step. The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
+
+### The bench's parts and their ratings
+
+- `session.loadWatts`: the power the load on the device's output is rated for (0: not given). `path.extMaxV`: the most
+  a divider before the inputs takes, volts RMS (0: not given; it counts while `path.extL` or `extR` is negative).
+  With either, the most a run may reach at the device's output is the lower of the two (the volts that put the rated
+  power into the load) and what the analyzer's inputs take: a level set at the output beyond it is refused with 400
+  `drive_unmet`, a sweep or a search stops short of it (`stopped` says so), and a run whose readings went past it
+  carries a `bad` check saying by how much. The hookup's check of the load names the rating.
+- `GET /api/v1/parts`: `{loads: [{name, ohms, watts}], dividers: [{name, db, maxV}]}`, kept with the app for every
+  project (the state carries it as `parts`); `PUT /api/v1/parts` replaces the list (400 `bad_parts`). A recipe's step that
+  has another load connected takes that load's rating from this list (the least, where several have the same ohms;
+  none given when it isn't listed).
 
 ## The hookup check
 
@@ -464,80 +540,6 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `{name?}` copies any recipe, a built-in one too, as yours to change. A built-in recipe can't be changed or deleted
   (409 `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
 
-### A device's input impedance
-
-`zout.side` `Input` turns the two-pass measurement to the device's input: one pass direct, a stop (`prompt {step:
-"series", rs}`, the outputs off) for a resistor of `zout.rs` ohms to be put in series with each generator leg that
-plays, then the same pass again. Read at the device's output, the fall gives the input's impedance: `(Rs·r)/(1 − r)`
-less the analyzer's own 100 Ω a leg, `r` the second pass over the first, at each frequency. The result has `side`
-`input`, `rs`, `rsTotal` (both legs of a balanced connection), `sourceOhms`, and per channel `z20`, `z1k`, `z20k`,
-`worst` (here the lowest) and `worstAt`, `rp` and `cpPf` (the best-fitting resistance with a capacitance across it,
-ohms and picofarads) and `change1k`; `graph` as for the output (`mag`, `phase`, `r`, `x`). A fall under 0.05 dB or over
-26 dB brings a check saying the resistor is the wrong size, or was never put in. The page is titled Output & input
-impedance; `side` `Output` (the default) is the measurement between two loads, as before.
-
-### The response into a loudspeaker
-
-- `zout.spk`: `Off`, `Simulated 8 Ω`, `Simulated 4 Ω` (a generic two-way) or `Imported` (the project's own). With one
-  chosen, an Output impedance result also carries `speaker {name, refHz, which}`, per channel `spk {min, minAt, max,
-  maxAt, span}` and `graph.L|R.spk` (dB against its value at 1 kHz) with `graph.spkZ` (the loudspeaker's |Z| at the
-  sweep's frequencies): the response the measured output impedance gives into that loudspeaker, Zs ÷ (Zs + Zout). No
-  loudspeaker is connected; it is worked out, and worked out again when the choice changes (`zout.show` `Into a
-  loudspeaker` graphs it).
-- `GET /api/v1/speaker`: `{speaker: {name, points: [[Hz, ohms, degrees]]} | null}`. `PUT /api/v1/speaker` sets the
-  project's own from `{points}`, `{path}` (a ZMA-style text file: frequency, ohms, degrees on each line) or `{run}` (an
-  Impedance run of this project), with `{name?}`; 400 `bad_curve` when it isn't one. `DELETE` removes it.
-
-### A lost analyzer
-
-When the analyzer stops answering (unplugged), whatever was running ends, the hookup's confirmation is withdrawn, and
-`status` says `connected: false` with the reason in `error`. With `analyzer.reconnect` `On` (the default; not in demo
-mode) the app then tries to connect again every two seconds for a quarter of an hour: `status.reconnecting` is true
-meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never interrupted to reconnect.
-
-### Undo, redo and defaults
-
-- Every change to the settings is a step that can be taken back: `POST /api/v1/settings/undo` and `POST /api/v1/settings/redo` (409
-  `nothing_to_undo`, `nothing_to_redo`; 409 `cannot_undo` when the step no longer fits the settings as they stand).
-  How a graph is looked at (view settings) is not a step; the limits are. Up to sixty steps, per project, for as long
-  as the app runs. Each answers `{settings, changes, did: {labels, where, n}, undo, redo}`, and the state carries
-  `history {undo, redo, depth}`: what each would do next (`{labels, where, n}` or null).
-- `POST /api/v1/settings/defaults` `{keys: ["thd.fft", "thd.win"]}` puts those settings back to a new project's
-  values, as one step. The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
-
-### The bench's parts and their ratings
-
-- `session.loadWatts`: the power the load on the device's output is rated for (0: not given). `path.extMaxV`: the most
-  a divider before the inputs takes, volts RMS (0: not given; it counts while `path.extL` or `extR` is negative).
-  With either, the most a run may reach at the device's output is the lower of the two (the volts that put the rated
-  power into the load) and what the analyzer's inputs take: a level set at the output beyond it is refused with 400
-  `drive_unmet`, a sweep or a search stops short of it (`stopped` says so), and a run whose readings went past it
-  carries a `bad` check saying by how much. The hookup's check of the load names the rating.
-- `GET /api/v1/parts`: `{loads: [{name, ohms, watts}], dividers: [{name, db, maxV}]}`, kept with the app for every
-  project (the state carries it as `parts`); `PUT /api/v1/parts` replaces the list (400 `bad_parts`). A recipe's step that
-  has another load connected takes that load's rating from this list (the least, where several have the same ohms;
-  none given when it isn't listed).
-
-### Limits on any reading, and limit curves
-
-Each measurement has one limit of its own (`settings.limits`). A project can hold more, beside its settings:
-
-- `GET /api/v1/limits`: `{rules, curves}`.
-- `PUT /api/v1/limits/rules` `{rules: [{meas, reading, channel?, min?, max?, margin?}]}` replaces the rules. `reading` is
-  a reading's name as the readings table gives it (`GET /api/v1/results/{m}/readings`: "Gain", "Output at 1 % THD+N",
-  "|Z| at 1 kHz"); `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
-  `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong.
-- `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
-  lines: Hz, lowest, highest, separated by spaces, tabs or commas, a dash for an open side) sets a curve the frequency
-  response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
-  log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it.
-- A `verdict` then carries, beside the measurement's own (`metric`, `limit`, `values`): `own` (the measurement's own
-  limit alone: true, false, or null without one), `more` (each rule: `{reading, channel, min, max, margin, values {L|R},
-  unit, passes {L|R}, by {L|R}, state}`, state `pass`, `marginal`, `fail` or `not read`), `curve` (`{name, pass,
-  channels {L|R: {pass, by, at, points}}}`: the least room left inside the curve, dB, negative when outside, and
-  where) and `marginal`; `pass` is all of them together. With no rule or curve for a measurement its verdict is as before.
-  A rule whose reading a run doesn't have fails nothing. They travel with a setup file and are kept with each run's settings.
-
 ### The analyzer's baseline
 
 When the built-in recipe `analyzer` ("Check the analyzer", cables only) runs through and its noise and distortion
@@ -560,6 +562,11 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 
 ## Results
 
+Start with `GET /api/v1/results/{m}/readings`: every reading of the run on show as rows of text, as the window and
+the report print them. `GET /api/v1/results/{m}` has the same as numbers, with the graph's arrays; the sections
+below say, measurement by measurement, what is in it and which settings shape it. Before any run, `results` is
+`null` (the call still answers 200).
+
 - `GET /api/v1/results/{m}`: the run on show, analysed with the current settings: `{measurement, runId, results,
   verdict, changes, annotations, own, headline}`. `headline {text, good}` is the run in a sentence of plain words (what
   the reading is, what it is mostly made of, whether it is the analyzer's own) and the figures usual for that kind of
@@ -578,7 +585,9 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
 ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels` (per channel, below) and `graph`.
 
-**Level & distortion (`thd`)**: `tone {hz, dbv, channels}` (or `null` when listening only), `fundamentalHz`, `band [lo,
+### Level & distortion (`thd`)
+
+`tone {hz, dbv, channels}` (or `null` when listening only), `fundamentalHz`, `band [lo,
 hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange`, `overloaded`, and per channel:
 
 | Key | Meaning |
@@ -630,7 +639,9 @@ down: [...], peak}}`, each input less its own fitted fundamental, averaged at ea
 (`x`, percent of its peak, -100 to 100), as percent of the peak, the going-up and coming-down halves apart (the view
 `Transfer`).
 
-**Signal generator (`gen`)** reads what came back as Level & distortion does, and with `gen.signal` `Burst` and a quieter
+### Signal generator (`gen`)
+
+reads what came back as Level & distortion does, and with `gen.signal` `Burst` and a quieter
 tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, overloaded, text,
 channels {L|R: {burst, rest (dBV), stands (the burst over the settled quiet tone, dB), compression (how much less than
 played: 0 when not overloaded), recoveryMs, settleMs (after the burst's end until the quiet tone stays within 1 dB and
@@ -639,7 +650,9 @@ the output's mean and how long until it is back to a tenth), periods}}, graph {m
 level a cycle at a time against the settled quiet tone, the burst periods in the first block laid over each other (the
 view `Recovery`). Null when the block holds under two burst periods or no burst came back.
 
-**Noise & hum (`noise`)**: `band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
+### Noise & hum (`noise`)
+
+`band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
 2 kHz; read as RMS), `window`, `averages`, `inputRange`, `overloaded`, `mains`, `densityOffsetDb` (add it to the
 spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`; all eight ranges with `noise.floors` `Every range`), and per channel `rms` (band and
 weighting chosen), `unweighted`, `a`, `c`, `itu468` (dBV), `density {at, input}` (nV/√Hz at "100", "1000", "10000" Hz:
@@ -659,7 +672,9 @@ each its loudest bin): `L` and `R` are base64 bytes, row by row, each whole dBV 
 column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it runs since live started or since
 `POST /api/v1/live/peak/reset`, and `live.peakBlocks` counts the blocks in it.
 
-**Frequency response (`fr`)**: `method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
+### Frequency response (`fr`)
+
+`method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
 for `Noise` `noise` (`Pink`, `White`) and `nfft` (the block) with per channel `cohMean`, `cohMin`, `cohMinAt` (the
 coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (Welch: Hann blocks
 overlapping by half, H1 = Gxy / Gxx against the noise played, the analyzer's delay taken out first; the noise's
@@ -710,7 +725,9 @@ each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and
 ±180° crossing and its gain margin in dB, `null` when the sweep doesn't reach them; `endDb` the loop gain at the sweep's
 end); `graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the band outward. Band frequencies are the mean of the FFT bins each band averages.
 
-**Stepped sweeps (`tvf`, `tvl`)**: `tvf.pts` is `ISO3`, `ISO`, `1`, `3`, `6`, `12` (per octave), `10`, `31` (points),
+### Stepped sweeps (`tvf`, `tvl`)
+
+`tvf.pts` is `ISO3`, `ISO`, `1`, `3`, `6`, `12` (per octave), `10`, `31` (points),
 `PPO` (`tvf.perOct` per octave, 1 to 96), `N` (`tvf.count` points, 2 to 400) or `Custom` (`tvf.list`, text: the
 frequencies as typed, `"20, 50, 100, 1k, 10k"`, played in that order; `start` and `stop` don't apply). `tvl.plan` `Custom` plays `tvl.list` (text) instead of
 `from`/`to`/`step`: the levels in the unit they are set by (dBV at the device, or volts or watts at the output),
@@ -738,7 +755,9 @@ set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, w
 percentage, read between the steps either side; null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
 and `worstTopThdn` over every step but the one that tripped a THD+N stop. `tvf` has `level`; `tvl` has `freq`.
 
-**Output impedance (`zout`)**: two passes of stepped tones (`zout.start` to `zout.stop`, `zout.pts`), the same
+### Output impedance (`zout`)
+
+two passes of stepped tones (`zout.start` to `zout.stop`, `zout.pts`), the same
 generator level (or `drive`, set into the first load) on the same input range: first into the load named on the
 Project page (`session.load`), then, after a pause for the person to swap it, into `zout.load2` (0 is no load, allowed
 only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) without a device, with the same load twice,
@@ -751,7 +770,9 @@ reading comes from), `watts2` (the most power into the second load); and `graph 
 `phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.003 dB (the load was probably not swapped)
 and a change the wrong way (the loads swapped the other way round). No verdict.
 
-**Square & triangle (`wave`)**: `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
+### Square & triangle (`wave`)
+
+`shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
 peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
 gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
 is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %),
@@ -765,13 +786,17 @@ period at 4096 points and each edge at full resolution, the stimulus there scale
 is a twentieth of the rate (a square needs its 9th harmonic). The levels are peak to peak: 2.83 V at most (the 0 dBV
 ceiling is a peak). On the loopback the analyzer's own 0.31 Hz corner tilts a 50 Hz square by 1.9 %.
 
-**Impedance (`imp`)**: through a jig (`session.dut = "jig"`, its series resistor `session.rs`; unbalanced wiring): a
+### Impedance (`imp`)
+
+through a jig (`session.dut = "jig"`, its series resistor `session.rs`; unbalanced wiring): a
 log sweep on OUT L alone, IN L before the resistor and IN R after it, `Z = rs x V(R) / (V(L) - V(R))`, the analyzer's
 input (`imp.rin`, 100 kΩ) taken off. Refused before anything plays without the jig (`400 imp_setup`); with the jig
 named, every other tone is refused (`409 jig_connected`). Results: `rs`, `part`, `inputOhms`, `channels.Z {z20, z1k,
 phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, x, lH, cF}}` and `graph {f, mag, phase, r, x}`. Not in sequences.
 
-**Crosstalk sweep (`xtalk`)**: stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
+### Crosstalk sweep (`xtalk`)
+
+stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
 first on the left output alone, then on the right. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
@@ -782,7 +807,9 @@ less the local noise), `null` within 6 dB of its floor (the `floor`, in dB again
 between the tones either side (log frequency) as `{hz, db, floor}`; `worst {hz, db}`. Per channel `worst` (L: L→R, R:
 R→L) for the verdict against `limits.xtalk`.
 
-**Maximum output (`maxout`)**: a search for the output where `maxout.metric` (`THD+N` or `THD`) reaches
+### Maximum output (`maxout`)
+
+a search for the output where `maxout.metric` (`THD+N` or `THD`) reaches
 `maxout.target` percent: the generator rises from `startLevel` in 3 dB steps until it is passed (never above `top`, nor above the project's
 ceiling, which `top` equals by default), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
 `pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a burst after CEA-2006, 20
@@ -796,7 +823,9 @@ beyond}}` (where maximum output is 3 dB under its value at 1 kHz) and `reachedAt
 cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
-**Common-mode rejection (`cmrr`)**: two passes of stepped tones (`cmrr.start`, `stop`, `pts`, `level`), with a wait
+### Common-mode rejection (`cmrr`)
+
+two passes of stepped tones (`cmrr.start`, `stop`, `pts`, `level`), with a wait
 between them, as Output impedance has: after the first (the hookup as confirmed: differential) the job is `waiting`
 with `prompt.text` asking for both legs of the device's input to be tied together and fed from one generator leg;
 `POST /api/v1/jobs/{id}/continue {by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
@@ -806,50 +835,66 @@ noise lets that step read; the gain across the legs and on both together) and pe
 rejection; null when nothing came through), `floorWorst`, and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
 floor}`, the nearest tone). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
 
-**Repeat**: `POST /api/v1/repeat {measurement}` starts a job of kind `repeat` that runs the measurement again and again;
+### Repeat
+
+`POST /api/v1/repeat {measurement}` starts a job of kind `repeat` that runs the measurement again and again;
 each pass replaces what `GET /api/v1/results/{measurement}` returns (with `runId` null while it repeats) and raises the
 job's `cycle`; settings changed between passes apply to the next. `POST /api/v1/jobs/{id}/cancel` ends it with state
 `done`, and the last pass is saved as a run (its record carries `repeat`, the number of passes). Not for `thd` and
 `noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend` and `pop` (they run for a set
 time).
 
-**A spectrum at full resolution**: the results' `graph.spectrum` holds the whole band as a fixed number of log-spaced
+### A spectrum at full resolution
+
+the results' `graph.spectrum` holds the whole band as a fixed number of log-spaced
 columns (each the largest and smallest bin under it). `GET /api/v1/results/{measurement}/spectrum?fmin=&fmax=` returns
 the same structure for just that stretch (`thd`, `noise`, `gen`, `imd` at one level; `?run=` for a run other than the
 one on show), so a narrow range comes back bin by bin; `binHz` says how far apart the bins are. The window fetches it
 when a spectrum is zoomed.
 
-**Notes on a graph**: `PUT /api/v1/runs/{runId}/annotations {annotations: [{view, x, y, text}, ...]}` (at most 40; `view`
+### Notes on a graph
+
+`PUT /api/v1/runs/{runId}/annotations {annotations: [{view, x, y, text}, ...]}` (at most 40; `view`
 is the label of the view the note belongs to, `x` and `y` are in that view's own units). With `x2` and `y2` as well the
 note is a box from (`x`, `y`) to (`x2`, `y2`). The window numbers a view's notes in order, lists them under the graph,
 and lets a note be dragged; pictures and reports draw them with the same numbers.
 
-**A generator reference (dBrG)**: `path.genRef` holds a generator level in dBV that the window can show levels against
+### A generator reference (dBrG)
+
+`path.genRef` holds a generator level in dBV that the window can show levels against
 (`path.genUnit` `dBrG`: 0 dBrG is the reference; both are view settings). `POST /api/v1/generator-reference` sets it:
 `{dbv}`, or `{runId?, measurement?}` to take the generator level a run used (its own level, or the one its probe found
 when the level was set at the output: `drive.generatorDbv`), by default the Level & distortion run on show. The API
 itself always takes and returns levels in dBV.
 
-**Several loads, and asking first**: a [recipe](#recipes)'s steps do both. A step with `load` stops for that load
+### Several loads, and asking first
+
+a [recipe](#recipes)'s steps do both. A step with `load` stops for that load
 to be connected (`prompt {step: "load", load}`), and one with `ask` or `note` puts a question (`step: "prompt"`), each
 until `POST /api/v1/jobs/{id}/continue`; every run is saved with the load it was made into. A job that waited
 withdraws the hookup when it ends.
 
-**Overlays and exported pictures**: `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
+### Overlays and exported pictures
+
+`PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
 channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
 graph), `zoom {x0, x1, y0, y1}` in the axes' own units, `title` and `stamp` (`true`: the date, the run ids and the
 project along the bottom; or your own text), besides `width` and `height` in pixels; the window's PNG button sends its
 overlays, its zoom and a stamp.
 
-**The scope, X–Y and a second pane** (Level & distortion and the generator's page): `graph.waveform {ms, dt, preMs, trig
+### The scope, X–Y and a second pane
+
+(Level & distortion and the generator's page): `graph.waveform {ms, dt, preMs, trig
 {kind, found, level, ch}, trigger, L, R, rL, rR}` follows the analysis settings `scopeMs` (`Auto`, or the span in
 ms), `trig` (`Tone`: the fundamental's rising zero crossing; `Rising`, `Falling`: where `trigCh` crosses `trigV` volts,
 a tenth of the span, `preMs`, shown before it; `Free`: the start of the block) and holds at most 1200 points per
 channel. The view `X–Y` draws `R` against `L` from the same frames. `panes` (a view setting, also on Noise & hum) adds
 a second view of the same run under the window's graph.
 
-**Signal generator (`gen`)**: plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
+### Signal generator (`gen`): what it plays
+
+plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
 (`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise`;
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,
 `deviation`; `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
@@ -860,7 +905,9 @@ page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics
 `meas` `gen`, `signal {kind, text, hz, dbv, channels, playedS}` and `stopped` (`cancelled` when stopped early: the last
 blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
 
-**Switching transients (`pop`)**: nothing plays; the analyzer listens for `pop.duration` seconds on the fixed input
+### Switching transients (`pop`)
+
+nothing plays; the analyzer listens for `pop.duration` seconds on the fixed input
 range `pop.range` (no Auto: the default is +42 dBV) while the person at the bench switches the device. Results:
 `duration`, `inputRange`, `overloaded`, and per channel `found` (something stood ten times clear of the quietest
 quarter second), `peakV` (the largest excursion, signed, volts), `peakPos`, `peakNeg`, `atS` (when), `startS`,
@@ -870,7 +917,9 @@ envelope (`dt`, `n`, `L`/`R` `{min, max}` per slice) and `zoom {t0, dt, peakS, L
 peak to 250 ms after, in volts. Verdict: the largest |peak| against `limits.pop` (volts). Stopped early, what was
 recorded is kept.
 
-**Readings over time (`trend`)**: a data logger: the analyzer streams without a break for `trend.duration` seconds, its
+### Readings over time (`trend`)
+
+a data logger: the analyzer streams without a break for `trend.duration` seconds, its
 tone (`signal` `Tone`: `freq`, `level`) playing throughout or nothing (`Listen`), and one block of `fft` frames is read
 every `every` seconds (0: every block). Only the readings are kept, so `win`, `band` and `weight` are run settings here.
 Results: `signal`, `freq`, `level`, `points`, `duration` (seconds measured), `asked`, `every`, `fft`, `inputRange`,
@@ -890,45 +939,9 @@ thdn, thd, hz, dc}, R: {...}}]}`, and `graph.t` holds each reading's place: the 
 with one and no two are the same (`numeric`), else 1, 2, 3. Either way `graph.balance` is the right input's level less
 the left's, reading by reading, and `balance {worst, at, first, last}` sums it up (`trend.show` `Balance` graphs it).
 
-**Intermodulation, your own pair and the orders read**: `imd.std` `Custom` plays `imd.f1` and `imd.f2` at `imd.ratio`:1,
-read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
-against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9) sets how far up products are read:
-the standards' own figures stop at the 5th order for sidebands and the 3rd for difference tones. Each step and channel
-carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`.
+### Intermodulation (`imd`)
 
-Two conventions differ between analyzers, so both are analysis settings, stored with the run and named in its results
-(`reference`, `summing`); a run can be read again under another.
-- `imd.sum`: how an order's products add. `Voltages` (the default): an order's two products as voltages, the orders
-  as powers. For sidebands that is the modulation depth SMPTE RP 120 describes, what QuantAsylum's application does
-  from its release 1.198, and what a demodulating analyzer (Audio Precision) reads. `Powers`: every product as a power,
-  3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). DIM's nine products
-  always add as powers.
-- `imd.ccifRef`: what difference products are read against. `Both, RMS` (the default): √(V1² + V2²), as QuantAsylum's
-  ITU test (two tones at −3.01 dBV count as 0 dBV). `Both tones`: V1 + V2, as Audio Precision's CCIF and REW (3.01 dB
-  lower). `One tone`: V1 (3.01 dB higher; this app's default before November 2026).
-
-The results also say `kind` and `maxOrder`.
-
-**Multitone crosstalk and SNR**: with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
-multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
-The results add `crosstalk {LR, RL: {f, db, floor, worst {db, hz}, floorWorst}}` (the listening input at each tone
-against the driven one, null within 9 dB of the noise round it) and per channel `snr` (the tones' total over the noise in
-the band with the generator off, dB) and `noiseOff` (dBV).
-
-**DIM (dynamic intermodulation)**: `imd.std` `DIM30` or `DIM100` plays a 3.15 kHz square wave, rolled off by one pole at
-30 or 100 kHz and built from its odd harmonics below 0.45 × the rate, with a 15 kHz sine a quarter of its size (4:1
-peak to peak), and reads the nine products `|15 kHz − k × 3.15 kHz|`, k = 1..9 (0.75 to 13.35 kHz), summed, against the
-15 kHz sine (after IEC 60268-3). It needs a sample rate of 96 kHz or more and refuses otherwise. `kind` reads `DIM`,
-`reference` `the 15 kHz sine`; `tone1` is the square's fundamental, `tone2` the sine; `orders` holds the products one by
-one, keyed k + 1. At one level or against level, not against frequency.
-
-**Intermodulation against frequency**: `imd.mode` `Frequency` holds the level (`level`, or `outV`/`outW`) and moves the
-tones through `imd.fStart`..`imd.fStop` (`imd.fPts`): a difference pair keeps its spacing and steps its centre, a
-sideband pair keeps its low tone and steps the upper one; points whose tones or products leave the band are left out.
-Each step then carries `f` (where it is drawn), `f1`, `f2`; the results' `mode` is `Frequency`, the channels add
-`worstAt`, and the noise-floor trace (`floorOff`) is read where each step's own products fall. Two tones only.
-
-**Intermodulation (`imd`)**: `imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
+`imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 both tones' RMS sum unless `imd.ccifRef` says otherwise). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
 `level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %,
@@ -950,14 +963,108 @@ gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against 
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 
-**Averaging**: `thd.avgType` and `noise.avgType` `Exponential` weight the blocks (1 − 1/N)^age, N = `avg`: a running
+### Intermodulation, your own pair and the orders read
+
+`imd.std` `Custom` plays `imd.f1` and `imd.f2` at `imd.ratio`:1,
+read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
+against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9) sets how far up products are read:
+the standards' own figures stop at the 5th order for sidebands and the 3rd for difference tones. Each step and channel
+carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`.
+
+Two conventions differ between analyzers, so both are analysis settings, stored with the run and named in its results
+(`reference`, `summing`); a run can be read again under another.
+- `imd.sum`: how an order's products add. `Voltages` (the default): an order's two products as voltages, the orders
+  as powers. For sidebands that is the modulation depth SMPTE RP 120 describes, what QuantAsylum's application does
+  from its release 1.198, and what a demodulating analyzer (Audio Precision) reads. `Powers`: every product as a power,
+  3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). DIM's nine products
+  always add as powers.
+- `imd.ccifRef`: what difference products are read against. `Both, RMS` (the default): √(V1² + V2²), as QuantAsylum's
+  ITU test (two tones at −3.01 dBV count as 0 dBV). `Both tones`: V1 + V2, as Audio Precision's CCIF and REW (3.01 dB
+  lower). `One tone`: V1 (3.01 dB higher; this app's default before November 2026).
+
+The results also say `kind` and `maxOrder`.
+
+### Multitone crosstalk and SNR
+
+with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
+multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
+The results add `crosstalk {LR, RL: {f, db, floor, worst {db, hz}, floorWorst}}` (the listening input at each tone
+against the driven one, null within 9 dB of the noise round it) and per channel `snr` (the tones' total over the noise in
+the band with the generator off, dB) and `noiseOff` (dBV).
+
+### DIM (dynamic intermodulation)
+
+`imd.std` `DIM30` or `DIM100` plays a 3.15 kHz square wave, rolled off by one pole at
+30 or 100 kHz and built from its odd harmonics below 0.45 × the rate, with a 15 kHz sine a quarter of its size (4:1
+peak to peak), and reads the nine products `|15 kHz − k × 3.15 kHz|`, k = 1..9 (0.75 to 13.35 kHz), summed, against the
+15 kHz sine (after IEC 60268-3). It needs a sample rate of 96 kHz or more and refuses otherwise. `kind` reads `DIM`,
+`reference` `the 15 kHz sine`; `tone1` is the square's fundamental, `tone2` the sine; `orders` holds the products one by
+one, keyed k + 1. At one level or against level, not against frequency.
+
+### Intermodulation against frequency
+
+`imd.mode` `Frequency` holds the level (`level`, or `outV`/`outW`) and moves the
+tones through `imd.fStart`..`imd.fStop` (`imd.fPts`): a difference pair keeps its spacing and steps its centre, a
+sideband pair keeps its low tone and steps the upper one; points whose tones or products leave the band are left out.
+Each step then carries `f` (where it is drawn), `f1`, `f2`; the results' `mode` is `Frequency`, the channels add
+`worstAt`, and the noise-floor trace (`floorOff`) is read where each step's own products fall. Two tones only.
+
+### Averaging
+
+`thd.avgType` and `noise.avgType` `Exponential` weight the blocks (1 − 1/N)^age, N = `avg`: a running
 average; live mode then keeps 4 N blocks. `averages` in the results stays the number of blocks used.
 
-**Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
+### Verdicts
+
+`{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), none for the
 others. Verdicts are always worked out; the window shows them when `limits.on` is true.
+
+### A device's input impedance
+
+`zout.side` `Input` turns the two-pass measurement to the device's input: one pass direct, a stop (`prompt {step:
+"series", rs}`, the outputs off) for a resistor of `zout.rs` ohms to be put in series with each generator leg that
+plays, then the same pass again. Read at the device's output, the fall gives the input's impedance: `(Rs·r)/(1 − r)`
+less the analyzer's own 100 Ω a leg, `r` the second pass over the first, at each frequency. The result has `side`
+`input`, `rs`, `rsTotal` (both legs of a balanced connection), `sourceOhms`, and per channel `z20`, `z1k`, `z20k`,
+`worst` (here the lowest) and `worstAt`, `rp` and `cpPf` (the best-fitting resistance with a capacitance across it,
+ohms and picofarads) and `change1k`; `graph` as for the output (`mag`, `phase`, `r`, `x`). A fall under 0.05 dB or over
+26 dB brings a check saying the resistor is the wrong size, or was never put in. The page is titled Output & input
+impedance; `side` `Output` (the default) is the measurement between two loads, as before.
+
+### The response into a loudspeaker
+
+- `zout.spk`: `Off`, `Simulated 8 Ω`, `Simulated 4 Ω` (a generic two-way) or `Imported` (the project's own). With one
+  chosen, an Output impedance result also carries `speaker {name, refHz, which}`, per channel `spk {min, minAt, max,
+  maxAt, span}` and `graph.L|R.spk` (dB against its value at 1 kHz) with `graph.spkZ` (the loudspeaker's |Z| at the
+  sweep's frequencies): the response the measured output impedance gives into that loudspeaker, Zs ÷ (Zs + Zout). No
+  loudspeaker is connected; it is worked out, and worked out again when the choice changes (`zout.show` `Into a
+  loudspeaker` graphs it).
+- `GET /api/v1/speaker`: `{speaker: {name, points: [[Hz, ohms, degrees]]} | null}`. `PUT /api/v1/speaker` sets the
+  project's own from `{points}`, `{path}` (a ZMA-style text file: frequency, ohms, degrees on each line) or `{run}` (an
+  Impedance run of this project), with `{name?}`; 400 `bad_curve` when it isn't one. `DELETE` removes it.
+
+### Limits on any reading, and limit curves
+
+Each measurement has one limit of its own (`settings.limits`). A project can hold more, beside its settings:
+
+- `GET /api/v1/limits`: `{rules, curves}`.
+- `PUT /api/v1/limits/rules` `{rules: [{meas, reading, channel?, min?, max?, margin?}]}` replaces the rules. `reading` is
+  a reading's name as the readings table gives it (`GET /api/v1/results/{m}/readings`: "Gain", "Output at 1 % THD+N",
+  "|Z| at 1 kHz"); `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
+  `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong.
+- `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
+  lines: Hz, lowest, highest, separated by spaces, tabs or commas, a dash for an open side) sets a curve the frequency
+  response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
+  log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it.
+- A `verdict` then carries, beside the measurement's own (`metric`, `limit`, `values`): `own` (the measurement's own
+  limit alone: true, false, or null without one), `more` (each rule: `{reading, channel, min, max, margin, values {L|R},
+  unit, passes {L|R}, by {L|R}, state}`, state `pass`, `marginal`, `fail` or `not read`), `curve` (`{name, pass,
+  channels {L|R: {pass, by, at, points}}}`: the least room left inside the curve, dB, negative when outside, and
+  where) and `marginal`; `pass` is all of them together. With no rule or curve for a measurement its verdict is as before.
+  A rule whose reading a run doesn't have fails nothing. They travel with a setup file and are kept with each run's settings.
 
 ## Live mode
 
