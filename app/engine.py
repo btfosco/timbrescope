@@ -475,6 +475,35 @@ def ext_db(s: dict) -> Tuple[float, float]:
     return float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)
 
 
+def pad_db(s: dict) -> float:
+    """The attenuator after the outputs (Signal path), in dB: every level and the ceiling are the device's, what comes
+    out of it, and the analyzer plays that much more. None with the impedance jig, which is its own network."""
+    if (s.get("session") or {}).get("dut") == "jig":
+        return 0.0
+    return max(0.0, float((s.get("path") or {}).get("pad") or 0.0))
+
+
+def output_limit_dbv(s: dict) -> float:
+    """The largest sine, dBV at the device, the analyzer can give through the wiring and the attenuator after its
+    outputs: its top output range less the margin kept under full scale, twice that across a balanced pair, less the pad."""
+    from qa403 import protocol as P
+    from qa403.analyzer import OUTPUT_MARGIN_DB
+    bal = 20 * math.log10(2.0) if ST.wiring(s["path"])["out"] == "balanced" else 0.0
+    pin = (s.get("analyzer") or {}).get("outRange")
+    top = P.OUTPUT_RANGES_DBV[-1] if pin in (None, "Auto") else float(pin)
+    return top - OUTPUT_MARGIN_DB + bal - pad_db(s) - 0.01      # a hair under, so rounding never tips a level at the limit over it
+
+
+def set_bench(qa, s: dict) -> None:
+    """Tell the driver what sits around the device (Signal path): the gain before each input and the attenuator after
+    the outputs. A simulated analyzer gets the attenuator itself, as a bench that has it fitted would."""
+    qa.ext_db = ext_db(s)
+    qa.pad_db = pad_db(s)
+    fake = getattr(qa, "transport", None)
+    if hasattr(fake, "pad_db") and hasattr(fake, "dut_gain"):
+        fake.pad_db = qa.pad_db
+
+
 def auto_range(qa, dbv_at_device: float) -> int:
     """The input range for a level at the device: what reaches the analyzer is that plus the gain before its inputs."""
     return SW.auto_range(dbv_at_device + max(getattr(qa, "ext_db", (0.0, 0.0))))

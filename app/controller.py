@@ -188,7 +188,7 @@ class LiveBench:
             self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"])
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2])
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
-        self.qa.ext_db = E.ext_db(s)
+        E.set_bench(self.qa, s)
         self.blocks = collections.deque(maxlen=self._keep(g))
         self._cancel = threading.Event()
         if drive:
@@ -1126,7 +1126,9 @@ class Controller:
         before = f"|ext {ext[0]:g} {ext[1]:g}" if any(ext) else ""
         top = ST.ceiling(self.settings)
         raised = f"|ceiling {top:g}" if top > ST.CEILING_DBV else ""
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}{before}{raised}"
+        pad = E.pad_db(self.settings)
+        padded = f"|pad {pad:g}" if pad else ""          # fitted or taken out, the device gets that much less or more: confirm again
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}{before}{raised}{padded}"
 
     def hookup_info(self) -> dict:
         with self.lock:
@@ -1147,6 +1149,11 @@ class Controller:
                 "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
                 "Nothing connected to the analyzer is above +/-50 V.",
             ]
+            pad = E.pad_db(s)
+            if pad:
+                checks.insert(2, f"An attenuator of {pad:g} dB is between each output that plays and the device, at the device's end of the "
+                                 f"lead. The analyzer plays {pad:g} dB more than the device is to get ({10 ** (pad / 20):.3g} times the voltage): "
+                                 "without the attenuator in place the device would get all of it.")
             ext = E.ext_db(s)
             if any(ext):
                 def what(g):
@@ -1219,6 +1226,15 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
             if E.peak_level(meas, self.settings) > E.arm_dbv(meas, self.settings):
                 raise ApiError(400, "above_ceiling", f"Above the {E.arm_dbv(meas, self.settings):+.1f} dBV ceiling at the device.")
+            pad = E.pad_db(self.settings)
+            if pad and meas == "zout" and self.settings["zout"].get("side") == "Input":
+                raise ApiError(400, "pad_in_the_way", "The input's impedance is read through the series resistor from the analyzer's own outputs: "
+                                                      "take the attenuator out and set Attenuator after the outputs to 0 for this measurement.")
+            # (the Maximum output search stops there by itself and says so: "the generator's limit")
+            if pad and meas != "maxout" and E.peak_level(meas, self.settings) > E.output_limit_dbv(self.settings) + 1e-9:
+                raise ApiError(400, "above_output", f"Through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
+                                                    f"{E.output_limit_dbv(self.settings):+.1f} dBV at most; this asks {E.peak_level(meas, self.settings):+.1f} dBV. "
+                                                    "Lower the level, or use a smaller attenuator.")
             problem = E.drive_problem(meas, self.settings)
             if problem:
                 raise ApiError(400, "drive_unmet", problem)
@@ -1284,7 +1300,7 @@ class Controller:
                         break
                 w = ST.wiring(snap["path"])
                 qa.input_wiring = w["in"]
-                qa.ext_db = E.ext_db(snap)
+                E.set_bench(qa, snap)
                 with self.lock:                          # a setting changed between passes may need what a first run needs
                     if E.needs_tone(m, snap) and (self.hookup is None or self.hookup["key"] != self._hookup_key()):
                         raise E.MeasureError("The hookup changed or was withdrawn: confirm it and start Repeat again.")
@@ -1705,7 +1721,7 @@ class Controller:
                             self._new_series(job, m)       # each value of a nested sweep is a curve of its own
                     w = ST.wiring(snap["path"])
                     qa.input_wiring = w["in"]
-                    qa.ext_db = E.ext_db(snap)
+                    E.set_bench(qa, snap)
                     if E.needs_tone(m, snap):
                         qa.arm(E.arm_dbv(m, snap), output=w["out"])
 
@@ -2131,6 +2147,7 @@ class Controller:
                 return
             level = float(d["generatorDbv"])
         try:
+            E.set_bench(self.qa, self.settings)
             self.qa.arm(E.arm_dbv("thd", self.settings), output=w["out"])
             self.idle = self.qa.live(block=8192, tone_hz=float(g["freq"]), tone_dbv=level, channels=w["channels"], queue_blocks=1)
         except (QA403Error, ValueError):

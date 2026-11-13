@@ -146,6 +146,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     lo, hi = E.band_of(g, fs)
     win, wt = WINDOW_KEYS[g["win"]], E.weighting_of(g, s)
     top = min(float(g["top"]), ceiling(s))        # the project's ceiling: the search climbs to it with the gain known at each step
+    if E.pad_db(s):                               # ... and no further than the outputs can give through an attenuator after them
+        top = min(top, E.output_limit_dbv(s))
     freqs = frequencies(g, fs)
     if not freqs:
         raise E.MeasureError("no frequencies between From and To")

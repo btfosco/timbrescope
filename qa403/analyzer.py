@@ -87,6 +87,10 @@ class QA403:
         # The gain (dB) of whatever sits between the device and IN L, IN R: a divider or probe negative, a preamp
         # positive. Recordings are divided by it, so every level is the device's; overload is still the ADC's own.
         self.ext_db: Tuple[float, float] = (0.0, 0.0)
+        # An attenuator (pad) between each output and the device, in dB (0: none). Levels and the ceiling are the
+        # device's, what comes out of the pad; the outputs play that much more to give them. The person at the bench
+        # has to have said the pad is there (the hookup): without it the device would get all of that.
+        self.pad_db: float = 0.0
         self.output_pin: Optional[int] = None  # an output range (dBV) to stay on whatever plays; None: the smallest that fits
         self.connected = False
         self.info: Optional[DeviceInfo] = None
@@ -338,7 +342,10 @@ class QA403:
                 need = rng
                 break
         if need is None:
-            raise AboveCeiling(f"a {peak_volts:.2f} V peak is beyond the analyzer's largest output range")
+            raise AboveCeiling(f"a {peak_volts:.2f} V peak is beyond the analyzer's largest output range"
+                               + (f": through the {self.pad_db:g} dB attenuator after the outputs, the device can be given "
+                                  f"{P.OUTPUT_RANGES_DBV[-1] - OUTPUT_MARGIN_DB - self.pad_db - 20 * np.log10(self.leg_scale):+.1f} dBV at most"
+                                  if self.pad_db else ""))
         if self.output_pin is not None:
             if need > self.output_pin:
                 raise AboveCeiling(f"a {peak_volts:.2f} V peak on an output leg doesn't fit the {self.output_pin:+d} dBV output "
@@ -376,6 +383,12 @@ class QA403:
     def leg_scale(self) -> float:
         """Each output leg's share of the voltage at the device: all of it unbalanced, half of it balanced."""
         return 0.5 if self.output_wiring == "balanced" else 1.0
+
+    @property
+    def out_scale(self) -> float:
+        """Volts on each output leg for one volt at the device: the wiring's share, times what the attenuator after
+        the outputs takes away."""
+        return self.leg_scale * 10 ** (float(self.pad_db) / 20)
 
     # -- acquisition ------------------------------------------------------------------------------------------------
     @property
@@ -448,7 +461,7 @@ class QA403:
         if playing:
             self._no_playing()
             self._check_ceiling(np.concatenate([out_l, out_r]))
-            out_l, out_r = out_l * self.leg_scale, out_r * self.leg_scale       # volts on each leg
+            out_l, out_r = out_l * self.out_scale, out_r * self.out_scale       # volts on each leg, ahead of any attenuator
             self._set_output_range(self.output_range_for(float(max(np.abs(out_l).max(), np.abs(out_r).max()))))
         else:
             # Silent: the quietest output range. The outputs' own noise follows their range (on a loopback, -112 dBV

@@ -444,7 +444,8 @@ def _wiring_text(settings: dict) -> str:
     else:
         mode = mode.lower()
     chan = {"Left": "left only", "Right": "right only", "Both": "stereo"}.get(p.get("chan", ""), "")
-    return f"{mode}, {chan}".strip(", ")
+    pad = float(p.get("pad") or 0.0) if (settings.get("session") or {}).get("dut") != "jig" else 0.0
+    return f"{mode}, {chan}".strip(", ") + (f", through a {pad:g} dB attenuator" if pad > 0 else "")
 
 
 class Store:

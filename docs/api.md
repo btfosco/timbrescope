@@ -180,7 +180,8 @@ The app enforces these; a script must also respect them in what it asks for.
    hookup checks for the current wiring, channels and device have been confirmed (`POST /api/v1/hookup/confirm`).
    A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
    and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`).
-   If the wiring or what's connected changes, the confirmation lapses by itself and must be given again.
+   If the wiring or what's connected changes (an attenuator after the outputs fitted or taken out, `path.pad`,
+   among them), the confirmation lapses by itself and must be given again.
 2. **The ceiling.** Nothing plays above 0.0 dBV at the device (1.00 V RMS; on balanced outputs, half on each leg).
    Settings above it are refused (`invalid_setting`), and so is a run that would exceed it (`above_ceiling`). A level
    set at the device's output ([below](#the-level-at-the-devices-output)) plays a quiet probe first and is refused,
@@ -1122,6 +1123,14 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
 - `analyzer.outRange`: `Auto` (the smallest output range that fits each signal, −12 dBV when silent) or −12, −2, 8, 18
   to pin one; a signal that doesn't fit a pinned range is refused (`AboveCeiling`).
+- `path.pad` (dB, 0 to 60): an attenuator between each output and the device, fitted at the device's end of the lead.
+  Every level, the ceiling and every reading stay the device's; the analyzer plays that much more (through 40 dB,
+  −66 dBV at the device is −26 dBV at the outputs), so what its outputs add of their own, hum and noise, comes down
+  with the signal. The figure is taken at its word: a loopback through the pad reads a gain of 0.00 dB when it is
+  exact. The device can be given `+17.5 dBV − pad` at most unbalanced, 6 dB more balanced (`400 above_output`; the
+  Maximum output search stops there). Changing it withdraws the hookup's confirmation, and the checks then name the
+  attenuator: with a figure set and no pad in the lead the device would get all of it. Not with the impedance jig,
+  nor for an input's impedance (`400 pad_in_the_way`).
 - `path.extL`, `path.extR` (dB): the gain of whatever sits between the device and each input (a 10:1 probe −20, a
   preamp +20). Recordings are divided by it, so every level, gain, power and limit is the device's, on every
   measurement; the input range and the 40 V input limit still follow what the analyzer itself sees. The hookup check
@@ -1420,6 +1429,8 @@ shown to a person.
 |---|---|---|
 | 400 | `invalid_setting` | a setting's value is out of range, of the wrong type, or inconsistent (`group`, `key` say which) |
 | 400 | `above_ceiling` | the measurement would play above the ceiling at the device (0 dBV for a level given at the generator) |
+| 400 | `above_output` | with an attenuator after the outputs (`path.pad`), the level asks more of the analyzer's outputs than they give; the message says the most the device can be given |
+| 400 | `pad_in_the_way` | the input's impedance (`zout.side` `Input`) is read from the analyzer's own outputs: not through an attenuator |
 | 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs |
 | 400 | `imp_setup` | impedance needs the jig named on the Project page, its resistor, and unbalanced wiring |
 | 409 | `jig_connected` | the Project page says the impedance jig is connected: only Impedance plays into it |

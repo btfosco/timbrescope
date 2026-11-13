@@ -172,6 +172,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `out` | Outputs wired | "Unbalanced", "Balanced" | `"Balanced"` |  | run | mode == "Mixed" |
 | `in` | Inputs wired | "Unbalanced", "Balanced" | `"Balanced"` |  | run | mode == "Mixed" |
 | `chan` | Channels that play | "Left", "Right", "Both" | `"Both"` |  | run | always |
+| `pad` | Attenuator after the outputs | 0 … 60 | `0.0` | dB | run | always |
 | `extL` | Gain before IN L | -60 … 60 | `0.0` | dB | run | always |
 | `extR` | Gain before IN R | -60 … 60 | `0.0` | dB | run | always |
 | `extMaxV` | The most a divider before the inputs takes | 0 … 5000 | `0.0` | V | run | always |
@@ -609,6 +610,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | Code | Status | For example |
 |---|---|---|
 | `above_ceiling` | 400 | Above the … dBV ceiling at the device. |
+| `above_output` | 400 | Through the … dB attenuator after the outputs the analyzer can give the device |
 | `analysis_failed` | 500 | Couldn't analyse …: … |
 | `bad_annotations` | 400 | annotations is a list of at most 40 …. |
 | `bad_archive` | 400 | Couldn't read runs from …: … |
@@ -681,6 +683,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `nothing_on_show` | 404, 409 | No … run on show to go back to. |
 | `nothing_to_import` | 400 | There are no runs in …. |
 | `nothing_to_report` | 409 | No runs to report: run a measurement first. |
+| `pad_in_the_way` | 400 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
 | `recording` | 409 | Already recording. |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
 | `too_big` | 400 | That file is too big to read. |

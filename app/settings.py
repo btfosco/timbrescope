@@ -21,6 +21,7 @@ CAPTURE_384_AVAILABLE = False      # 384 kHz capture: built, but greyed out unti
                                    # application shows that rate greyed out; the question is with them). False: the
                                    # app refuses analyzer.capture384 "On", so register 9 = 3 is never written. True brings the switch back.
 CEILING_DBV = 0.0          # 1 V RMS at the device: the ceiling unless a project raises its own, and the most a level typed at the generator may be
+PAD_MAX_DB = 60.0          # the most an attenuator after the outputs may be said to take
 CEILING_MAX_DBV = 17.5     # the most a project's ceiling may be: half a dB under the analyzer's largest output (+18 dBV a leg)
 RANGES = (0, 6, 12, 18, 24, 30, 36, 42)
 FFT_ALL = (1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576)
@@ -185,6 +186,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "out": E("run", "Balanced", "Outputs wired", ("Unbalanced", "Balanced"), "wiring", relevant=lambda g: g["mode"] == "Mixed"),
         "in": E("run", "Balanced", "Inputs wired", ("Unbalanced", "Balanced"), "measures", relevant=lambda g: g["mode"] == "Mixed"),
         "chan": E("run", "Both", "Channels that play", ("Left", "Right", "Both"), "channels"),
+        "pad": N("run", 0.0, "Attenuator after the outputs", 0.0, PAD_MAX_DB, "dB", "pad"),
         "extL": N("run", 0.0, "Gain before IN L", -60.0, 60.0, "dB", "ext_in"),
         "extR": N("run", 0.0, "Gain before IN R", -60.0, 60.0, "dB", "ext_in"),
         "extMaxV": N("run", 0.0, "The most a divider before the inputs takes", 0.0, 5000.0, "V", "ext_max"),
@@ -720,7 +722,7 @@ def wiring(path: dict) -> dict:
 
 
 for _keys in SHARED_RUN_KEYS.values():            # what sits before the inputs changes every run
-    _keys += [("path", "extL"), ("path", "extR"), ("analyzer", "outRange")]
+    _keys += [("path", "pad"), ("path", "extL"), ("path", "extR"), ("analyzer", "outRange")]
 
 
 def changes(meas: str, settings: dict, snapshot: Optional[dict]) -> dict:

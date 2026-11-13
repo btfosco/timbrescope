@@ -213,7 +213,9 @@
     const ins = 'IN L, R ' + (w.in === 'balanced' ? 'balanced' : 'unbalanced') + ext + range;
     const n = g.fft || g.len;
     const read = [n ? QA.kpts(n) + ' points' : '', g.win || '', g.band ? (g.band === 'Custom' ? QA.hzShort(g.lo) + ' – ' + QA.hzShort(g.hi) : g.band.replace('-', ' Hz – ').replace(/k$/, ' kHz')) : '', g.weight && g.weight !== 'None' ? g.weight + '-weighted' : ''].filter(Boolean).join(', ');
-    return [plays, outs, through, ins, read].filter(Boolean).join(arrow);
+    const padDb = ss.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
+    const pad = outs && padDb ? 'a ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB attenuator' : null;
+    return [plays, outs, pad, through, ins, read].filter(Boolean).join(arrow);
   }
 
   function runLine(page) {
@@ -633,7 +635,7 @@
     const s = QA.settings(), p = s.path, ss = s.session;
     const mixed = p.mode === 'Mixed', outBal = (mixed ? p.out : p.mode) === 'Balanced', inBal = (mixed ? p.in : p.mode) === 'Balanced';
     const play = { Left: 'L', Right: 'R', Both: 'LR' }[p.chan] || 'LR';
-    const dut = ss.dut, load = dut === 'device' ? +ss.load || 0 : 0, ext = [+p.extL || 0, +p.extR || 0];
+    const dut = ss.dut, load = dut === 'device' ? +ss.load || 0 : 0, ext = [+p.extL || 0, +p.extR || 0], pad = Math.max(0, +p.pad || 0);
     const W = 620, H = 236, col = { L: 'var(--trace-l)', R: 'var(--trace-r)' };
     const yOf = { L: [52, 78], R: [150, 176] };
     let g = '';
@@ -653,6 +655,8 @@
       g += term(W - 120, y[0], 'IN ' + c + '+', listens, 'l', cc) + term(W - 120, y[1], 'IN ' + c + '−', listens && inBal, 'l', cc);
       const x0 = 124, x3 = W - 124, a = dut === 'none' ? x3 : midX, b = dut === 'none' ? x0 : midX + midW;
       if (on) { g += wire(x0, y[0], a, y[0], cc); if (outBal) g += wire(x0, y[1], a, dut === 'none' && !inBal ? y[0] : y[1], cc, !inBal && dut === 'none'); }
+      // an attenuator after the outputs: drawn on the lead, at the device's end, with what it takes away
+      if (on && pad && dut !== 'jig') { const px = (dut === 'none' ? x0 + 40 : a - 52); g += `<rect x="${px}" y="${y[0] - 9}" width="46" height="${outBal ? 44 : 18}" rx="4" style="fill: var(--panel); stroke: var(--warn)"></rect><text x="${px + 23}" y="${y[0] + (outBal ? 17 : 4)}" text-anchor="middle" style="fill: var(--warn); font-size: 10px">−${pad} dB</text>`; }
       if (dut !== 'none') {
         g += wire(b, y[0], x3, y[0], cc, !on); if (inBal) g += wire(b, y[1], x3, y[1], cc, !on);
         const e = ext[c === 'L' ? 0 : 1];
@@ -666,12 +670,14 @@
   // What the page will play, at its loudest, in words: the level at the device, in volts too, and against the ceiling.
   function playLine(meas) {
     const s = QA.settings(), top = QA.ceiling ? QA.ceiling() : 0;
+    const padDb = s.session.dut === 'jig' ? 0 : Math.max(0, +s.path.pad || 0);
     const g = s[meas] || {};
     const by = g.drive && g.drive !== 'Generator' ? g.drive : null;
     const lv = by ? null : (isFinite(+g.level) ? +g.level : isFinite(+g.to) ? +g.to : isFinite(+g.top) ? +g.top : null);
     const what = by === 'Output watts' ? (g.outW || g.toW) + ' W at the device’s output' : by === 'Output volts' ? (g.outV || g.toV) + ' V at its output'
-      : lv !== null ? sg(lv, 1) + ' dBV (' + QA.vParts(Math.pow(10, lv / 20)).join(' ') + ' RMS) from the generator' : '';
-    return (what ? 'At most ' + what + '. ' : '') + 'The outputs never play above ' + sg(top, 1) + ' dBV in this project.';
+      : lv !== null ? sg(lv, 1) + ' dBV (' + QA.vParts(Math.pow(10, lv / 20)).join(' ') + ' RMS) ' + (padDb ? 'at the device' : 'from the generator') : '';
+    return (what ? 'At most ' + what + '. ' : '') + (padDb ? 'The device never gets more than ' + sg(top, 1) + ' dBV in this project: the outputs play ' + sg(padDb, padDb % 1 ? 1 : 0).replace(/^\+/, '') + ' dB more than that into the attenuator, which has to be in the lead.'
+      : 'The outputs never play above ' + sg(top, 1) + ' dBV in this project.');
   }
 
   function sheet() {

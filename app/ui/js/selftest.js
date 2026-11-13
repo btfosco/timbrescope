@@ -610,6 +610,33 @@
       if (r.results.points < 5) throw new Error('only ' + r.results.points + ' readings');
       return r.results.summary;
     });
+    await step('an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device', async () => {
+      await nav('signal');
+      await type('input[data-set="path.pad"]', '40');
+      await until('40 dB, and what it means said under it', () => QA.settings().path.pad === 40 && /analyzer plays 40 dB more, 100 times the voltage/.test($('#panels').textContent) && /can give the device/.test($('#panels').textContent));
+      await nav('thd');
+      const lv = QA.settings().thd.level;
+      await until('the level’s note names what the analyzer plays', () => /the analyzer plays [+−-]?[\d.]+ dBV into the 40 dB attenuator/.test($('#panels').textContent));
+      await until('the next-run line goes through it', () => /a 40 dB attenuator/.test($('.chain').textContent));
+      await type('input[data-set="thd.level"]', '-30');
+      await until('−30 dBV at the device', () => QA.settings().thd.level === -30);
+      const before = QA.S.server.job ? QA.S.server.job.id : null;
+      (await until('the Once button', () => $('[data-act="single"]:not([disabled])'))).click();
+      await until('the hookup sheet: asked again, the attenuator among its checks and drawn on the leads', () => { const d = $('#sheet:not(.hidden) .dialog'); return d && /attenuator of 40 dB/.test(d.textContent) && /would get all of it/.test(d.textContent) && /−40 dB/.test(d.textContent); });
+      await confirmSheet();
+      const j = await until('the run', () => { const x = QA.S.server.job; return x && x.id !== before && !QA.jobActive(x) ? x : null; }, 60000);
+      if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
+      const r = await resultsFor('thd', j.runIds[0]);
+      const ch = r.results.channels.L;
+      if (Math.abs(ch.gain) > 0.05 || Math.abs(ch.level + 30) > 0.05) throw new Error('through the simulated attenuator the gain read ' + ch.gain + ' dB and the level ' + ch.level + ' dBV');
+      await nav('signal');
+      await type('input[data-set="path.pad"]', '0');
+      await until('taken out again', () => QA.settings().path.pad === 0 && /nothing between the outputs and the device/.test($('#panels').textContent));
+      await nav('thd');
+      await type('input[data-set="thd.level"]', String(lv));
+      await until('the level as it was', () => QA.settings().thd.level === lv);
+      return 'through 40 dB: gain ' + QA.sg(ch.gain, 3) + ' dB at ' + QA.m(ch.level, 2) + ' dBV at the device';
+    });
     await step('maximum output: the search for 1 % THD+N', async () => {
       await nav('maxout');
       await choose('select[data-set="maxout.fft"]', 8192);

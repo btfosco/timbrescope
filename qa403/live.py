@@ -240,10 +240,10 @@ class LiveSession:
             peak = float(max(np.abs(wl).max(), np.abs(wr).max()))
             self._wave = (wl, wr, waveform_hz, tone_dbv, ("L" if np.any(wl) else "") + ("R" if np.any(wr) else ""))
             self._tone = (waveform_hz or 0.0, tone_dbv if tone_dbv is not None else 0.0, self._wave[4] or "L")   # "something plays"
-            self._out_range = qa.output_range_for(peak * qa.leg_scale)
+            self._out_range = qa.output_range_for(peak * qa.out_scale)
         elif tone_hz is not None:
             self._tone = self._checked(tone_hz, tone_dbv, channels)
-            self._out_range = qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * qa.leg_scale)
+            self._out_range = qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * qa.out_scale)
         else:
             from .analyzer import REST_OUTPUT_DBV
             pin = getattr(qa, "output_pin", None)
@@ -264,7 +264,7 @@ class LiveSession:
         a new frequency fades out and back in; a level that needs another output range restarts the stream."""
         chans = channels or (self._tone[2] if self._tone else "L")
         t = self._checked(tone_hz, tone_dbv, chans)
-        rng = self.qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * self.qa.leg_scale)
+        rng = self.qa.output_range_for(np.sqrt(2) * 10 ** (tone_dbv / 20) * self.qa.out_scale)
         with self._lock:
             self._cmds.append(("tone", t, rng))
         return t[0]
@@ -412,7 +412,7 @@ class LiveSession:
             return bytes(len(vl) * P.FRAME_BYTES)
         rng = qa.output_range
         dac_r_db, dac_l_db = qa.calibration.dac_db[rng]  # slot 0 (OUT R) takes the 'left' factor, as in _play
-        s = qa.leg_scale
+        s = qa.out_scale
         return P.interleave_out(P.volts_to_dac(vl * s, rng, dac_l_db), P.volts_to_dac(vr * s, rng, dac_r_db))
 
     def _segment(self) -> None:

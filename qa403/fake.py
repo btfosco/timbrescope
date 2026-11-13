@@ -36,6 +36,7 @@ class FakeAnalyzer(Transport):
         # A device between the outputs and the inputs: a gain, and an output that clips softly at dut_clip_v
         # (v -> clip * tanh(v / clip)), as an amplifier into its load does; None: no clipping.
         self.dut_gain = 10 ** (dut_gain_db / 20)
+        self.pad_db = 0.0                   # an attenuator of this many dB after each output (the bench's, not the driver's)
         self.dut_clip_v = dut_clip_v
         self.dut_out = dut_out              # qa403.dut.OutputStage: its output impedance into a load (None: ideal)
         # Capacitive crosstalk between the channels: each input also gets the other's signal, differentiated (rising
@@ -171,8 +172,9 @@ class FakeAnalyzer(Transport):
         in_range = P.INPUT_RANGES_DBV[self.registers.get(P.REG_INPUT_RANGE, 7)]
         frac_l, frac_r = P.deinterleave_out(out)
         dac_slot0, dac_slot1 = self.cal.dac_db[out_range]
-        outputs = {"OUT L": P.dac_to_volts(frac_l, out_range, dac_slot1),
-                   "OUT R": P.dac_to_volts(frac_r, out_range, dac_slot0)}
+        pad = 10 ** (-float(self.pad_db) / 20)          # an attenuator after each output: what the device is given
+        outputs = {"OUT L": P.dac_to_volts(frac_l, out_range, dac_slot1) * pad,
+                   "OUT R": P.dac_to_volts(frac_r, out_range, dac_slot0) * pad}
         n = len(frac_l)
         adc_l, adc_r = self.cal.adc_db[in_range]
         result = []

@@ -191,7 +191,9 @@ def _phono(valve: bool, mc: bool) -> dict:
                   + ("" if mc else " For a moving-coil input, the recipe beside this one runs the same at 0.5 mV.")),
         "needs": ("Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: "
                   "the analyzer's input is what it is built to drive." + (" An attenuator of 20 to 40 dB between the analyzer and the "
-                  "stage: the analyzer's 100 Ω outputs lose 10 dB into a 47 Ω input and their own noise shows at this level." if mc else "")),
+                  "stage: the analyzer's 100 Ω outputs lose 10 dB into a 47 Ω input and their own noise shows at this level." if mc else "")
+                  + " With an attenuator at the stage's inputs, type what it takes away under Attenuator after the outputs (Signal "
+                    "path): the levels here stay the stage's."),
         "session": {"dut": "device"},
         "steps": [
             _step("Noise and hum, inputs shorted", "noise", {"noise": {"range": "Auto", "fft": 65536, "avg": 8, "band": "20-20k", "weight": "A"}},

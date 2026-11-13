@@ -140,8 +140,11 @@
     const w = QA.wiring(S.path);
     const rate = QA.rate();
     const inText = 'IN L and IN R, always both · ' + (w.balIn ? 'across IN+ and IN−, no terminators' : 'IN+ against ground, terminators on IN−');
-    const legText = (lv) => (!isFinite(lv) ? 'Set from the probe’s gain: never above ' + QA.ceilingText() + ' at the device' : w.bal ? vt(lv - 6.0206) + ' on each leg (' + m(lv - 6.02, 1) + ' dBV), ' + vt(lv) + ' across ' + (w.outs.length === 2 ? 'each pair' : 'the pair') : vt(lv) + ' on ' + (w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open');
-    const levelHint = (lv) => (!isFinite(lv) ? ['Type a level in dBV.', 'bad'] : lv > 0 ? [QA.over0(), 'bad'] : [m(lv, 1) + ' dBV is ' + vt(lv) + ' RMS at the device' + (w.bal ? ', half of it on each leg.' : '.'), '']);
+    // an attenuator after the outputs (Signal path): every level is the device's, and the outputs play that much more
+    const pad = S.session.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
+    const padNote = (lv) => (pad ? '; ' + vt(lv) + ' at the device, after the ' + m(pad, pad % 1 ? 1 : 0) + ' dB attenuator' : '');
+    const legText = (lv) => (!isFinite(lv) ? 'Set from the probe’s gain: never above ' + QA.ceilingText() + ' at the device' : (w.bal ? vt(lv + pad - 6.0206) + ' on each leg (' + m(lv + pad - 6.02, 1) + ' dBV), ' + vt(lv + pad) + ' across ' + (w.outs.length === 2 ? 'each pair' : 'the pair') : vt(lv + pad) + ' on ' + (w.outs.length === 2 ? 'each OUT+' : 'OUT+') + '; OUT− open') + padNote(lv));
+    const levelHint = (lv) => (!isFinite(lv) ? ['Type a level in dBV.', 'bad'] : lv > 0 ? [QA.over0(), 'bad'] : [m(lv, 1) + ' dBV is ' + vt(lv) + ' RMS at the device' + (w.bal ? ', half of it on each leg' : '') + (pad ? '; the analyzer plays ' + m(lv + pad, 1) + ' dBV into the ' + m(pad, pad % 1 ? 1 : 0) + ' dB attenuator' : '') + '.', '']);
     const modeOpts = [{ v: 'Unbalanced', label: 'Unbalanced', tip: 'OUT+ to the device, its output back to IN+, terminators on IN−' },
       { v: 'Balanced', label: 'Balanced', tip: 'OUT+ and OUT− to the device, its + and − back to IN+ and IN−' },
       { v: 'Mixed', label: 'Mixed', tip: 'Outputs and inputs wired differently: set each on the Signal path page' }];
@@ -235,7 +238,9 @@
           [R.seg(meas, 'fscale', 'Spectrum’s frequency axis', ['Log', 'Linear'], 'fscale', G.fscale === 'Linear' ? 'Each hertz the same width: harmonics evenly spaced.' : 'Each octave the same width, as hearing has it.'),
           R.sel(meas, 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'X–Y'].filter((v) => v !== G.view), 'panes', G.panes === 'None' || G.panes === G.view ? 'Another view of the same run, under the graph.' : G.panes + ', under the graph.')]);
     };
-    return { w, rate, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
+    const outPin = S.analyzer.outRange === undefined || S.analyzer.outRange === 'Auto' ? 18 : +S.analyzer.outRange;
+    const outLimit = outPin - 0.5 + (w.bal ? 6.0206 : 0) - pad;      // the most the analyzer can give the device (engine.output_limit_dbv)
+    return { w, rate, pad, outLimit, inText, legText, levelHint, wiringRows, outRows, rangeRow, inputPanel, bandPanel, fftOpts, fftHint, winOpts, winHint, avgOpts, avgHint, dwellRow, settleRow, modeOpts, driveRows, driveSig, liveRow, scopeRows };
   }
 
   // -- the pages ------------------------------------------------------------------------------------------------------------
@@ -704,6 +709,10 @@
           R.seg('path', 'chan', 'Channels that play', ['Left', 'Right', 'Both'], 'channels'),
           R.txt('Level & distortion plays', S.thd.wave === 'Sine' ? QA.hzShort(S.thd.freq) + ' at ' + m(lv, 1) + ' dBV at the device' : 'nothing: listen only', 'var(--text)', 'gen_signal'),
           R.txt('On the outputs', c.legText(lv), 'var(--text-2)', 'legs'),
+          ...(S.session.dut === 'jig' ? [] : [R.inp('path', 'pad', 'Attenuator after the outputs', 'dB', 'pad', +S.path.pad > 0
+            ? 'Every level is the device’s, after the attenuator: the analyzer plays ' + m(+S.path.pad, +S.path.pad % 1 ? 1 : 0) + ' dB more, ' + (+Math.pow(10, +S.path.pad / 20).toPrecision(3)) + ' times the voltage, and can give the device ' + QA.sg(c.outLimit, 1) + ' dBV at most. The hookup check asks whether it is fitted.'
+            : '0: nothing between the outputs and the device. For an input that wants millivolts (a phono stage), a resistive attenuator at the device’s end of the lead takes the analyzer’s own hum and noise down with the signal: type what it takes away, in dB.',
+            +S.path.pad > 0 ? 'warn' : '')]),
           R.txt('Ceiling', ceilLine(), QA.ceiling() > 0 ? 'var(--warn)' : 'var(--text-2)', 'ceiling')], [w.bal ? 'Balanced' : 'Unbalanced', w.bal ? 'var(--accent-weak)' : 'transparent', w.bal ? 'var(--accent)' : 'var(--text-3)']),
         panel('Inputs', 'input', [w.mixed ? R.seg('path', 'in', 'Inputs wired', ['Unbalanced', 'Balanced'], 'measures') : R.txt('Wired', (w.balIn ? 'Balanced' : 'Unbalanced') + ', from Wiring', 'var(--text-2)', 'measures'),
           R.txt('Measures', c.inText, 'var(--text-2)', 'measures'),
