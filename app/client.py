@@ -508,8 +508,11 @@ class Client:
         return self.request("PUT", f"/api/v1/overlays/{measurement}", {"runIds": run_ids})
 
     def window(self, command: str, timeout: float = 3.0, **args):
-        """Ask the window to do something of its own: window("theme-dark"), window("topic-thd"), window("zoom", x0=900,
-        x1=1100), window("zoom-reset"), window("layout-B"). Returns {done, reason}."""
+        """Ask the window to do something of its own, and hear how it then looks: window("looks"), window("theme-dark"),
+        window("topic-thd"), window("zoom", x0=900, x1=1100), window("zoom-reset"), window("cursor", x=1000),
+        window("pin", x=2000), window("channel", channel="R", shown=False), window("tile", tile="thdn", shown=False),
+        window("fold", panel="thd:Generator"), window("dates", format="ISO"), window("layout-B"). Returns {done, reason,
+        window}: window is how it looks afterwards (None when no window is open), with the cursor's and pins' readings."""
         return self.request("POST", "/api/v1/window", {"command": command, "args": args, "timeout": timeout}, timeout=timeout + 10)
 
     def view(self, page: Optional[str] = None):

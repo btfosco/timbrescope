@@ -621,11 +621,11 @@ class Handler(BaseHTTPRequestHandler):
     def put_view(self):
         self._json(200, self.ctl.set_view(self._body()))
 
-    @route("POST", r"/api/v1/window", "Ask the window to do something of its own: {command, args?, timeout?}. command: a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A|B|C, layout-next, theme-dark|light|auto|toggle, run-older, run-newer), topic-KEY (open a Guide topic), page-PAGE, zoom {x0, x1, y0?, y1?} (the graph on show, in its own units), zoom-back, zoom-reset. Returns {done, reason}: done false when no window is open or the command had nothing to do. (The window answers here too: {done: n, ok}.)")
+    @route("POST", r"/api/v1/window", "Ask the window to do something of its own, and hear how it then looks: {command, args?, timeout?}. command: looks (nothing but the answer); a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A|B|C, layout-next, theme-dark|light|auto|toggle, run-older, run-newer); topic-KEY (open a Guide topic), topic-close, page-PAGE; on the graph on show, in its own units: zoom {x0, x1, y0?, y1?}, zoom-back, zoom-reset, cursor {x}, cursor-clear, pin {x}, pin-remove {n}, pins-clear, marker {id}, marker-close, channel {channel: L|R, shown?}, snap {on?}, plot-height {px}; and dates {format: Auto|ISO|Day first|Month first}, fold {panel: 'page:Title', folded?}, tile {tile, shown?}, tiles-all, sort {table, column, descending?}. Returns {n, command, done, reason, window}: done false when no window is open (window null) or the command had nothing to do; window: {page, layout, theme, appearance, dates, mono, channels, snap, guide, topic, folded, tiles, tilesOff, sort, plotHeight, graph: {kind, title, view, x, y, zoomed, markers, marker}, cursor: {x, readings}, pins: [{x, readings}]}.")
     def post_window(self):
         body = self._body()
         if "done" in body:
-            self._json(200, self.ctl.window_done(body.get("done"), body.get("ok")))
+            self._json(200, self.ctl.window_done(body.get("done"), body.get("ok"), body.get("looks")))
             return
         try:
             timeout = float(body.get("timeout", 3.0))

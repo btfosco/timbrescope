@@ -4,7 +4,11 @@ project over HTTP, and after each step the window's own page is read to see that
 On the simulated analyzer, paced as the real one is, so that a run can be caught while it runs.
 
     .venv/bin/python scripts/window_follows_api.py [--shots DIR] [--only words] [--visible]
-    .venv/bin/python scripts/window_follows_api.py --hw        the same on the QA403 itself, listening only: nothing plays
+    .venv/bin/python scripts/window_follows_api.py --hw        on the QA403 itself, listening only: nothing plays
+    .venv/bin/python scripts/window_follows_api.py --hw --tones "who confirmed the hookup, and how"
+                                                               everything, on the QA403: tones at -6 dBV and under into
+                                                               whatever is connected, so only with the hookup confirmed
+                                                               by the person at the bench (a loopback, for these checks)
 
 Ends 0 when the window followed everything. (python -m app --smoke tests what the window does when clicked;
 tests/test_api_audit.py that every click has a route; this, that the window keeps up with someone else's calls.)"""
@@ -40,7 +44,12 @@ def main() -> int:
     ap.add_argument("--only", default="", help="only the checks whose name has one of these words (comma separated)")
     ap.add_argument("--visible", action="store_true", help="show the window (it is kept off screen otherwise)")
     ap.add_argument("--hw", action="store_true", help="on the QA403 itself, and only what listens (Noise & hum, once and live): the outputs stay off")
+    ap.add_argument("--tones", default="", metavar="BY", help="with --hw: everything, tones included, on the QA403. BY: who confirmed the hookup (a loopback) and how; it is kept in the project's log")
     a = ap.parse_args()
+    if a.tones and not a.hw:
+        ap.error("--tones goes with --hw")
+    listen_only = a.hw and not a.tones
+    by = a.tones or BY
     shots = Path(a.shots) if a.shots else None
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
@@ -101,7 +110,7 @@ def main() -> int:
         try:
             time.sleep(2.5)
             follows("the welcome screen, no project open", "!document.getElementById('welcome').classList.contains('hidden')")
-            if a.hw:
+            if listen_only:
                 # -- on the analyzer itself: only what listens, the outputs off throughout -------------------------------------
                 played = []
 
@@ -152,7 +161,7 @@ def main() -> int:
             c.undo()
             follows("an undo over the API shows", "/1\\.000 kHz at .7\\.5 dBV|1\\.000 kHz/.test(document.getElementById('titlebar').textContent) && QA.S.server.settings.thd.freq === 1000")
             c.set(thd={"level": -6.0})
-            c.confirm_hookup(by=BY)
+            c.confirm_hookup(by=by)
             follows("a hookup confirmed over the API shows as confirmed", "/Hookup confirmed/.test(document.getElementById('titlebar').textContent)")
             if section("run"):
                 # -- one run, started while the window shows another page --------------------------------------------------
@@ -233,7 +242,7 @@ def main() -> int:
                     j = c.job(job["id"])
                     if j["state"] == "waiting":
                         follows("a recipe's question shows in the window, with Continue", "(function () { var b = document.querySelector('#banners .banner.wait'); return b && /waiting for you/.test(b.textContent) && !!b.querySelector('[data-act=\"job-continue\"]'); })()", 8, "recipe_asks")
-                        c.continue_job(job["id"], by=BY)
+                        c.continue_job(job["id"], by=by)
                     p = js("QA.page()")
                     if p in ("noise", "fr", "thd"):
                         seen.add(p)
@@ -242,7 +251,7 @@ def main() -> int:
                 follows("a recipe over the API: the window went to each step's page (" + ", ".join(sorted(seen)) + ")", "true" if seen == {"noise", "fr", "thd"} else "false", 1)
                 c.view(page="recipes")
                 follows("and the Recipes page shows how it ended", "/Quick check/.test(document.getElementById('main').textContent) && QA.S.server.recipeRuns.length === 1", 10, "recipe_done")
-                c.confirm_hookup(by=BY)
+                c.confirm_hookup(by=by)
             if section("live"):
                 # -- live mode from outside --------------------------------------------------------------------------------
                 c.view(page="fr")
@@ -358,6 +367,50 @@ def main() -> int:
                 r = c.window("layout-B")
                 follows("the settings moved to the other side from outside", "QA.S.ui.arr === 'B'" if r["done"] else "false", 5)
                 c.window("layout-A")
+                # how the window looks, read back; and the rest of what is the window's own
+                w = c.window("looks")["window"] or {}
+                follows("a script reads how the window looks: its page, layout, appearance and the graph's ranges",
+                        "true" if w.get("page") == "thd" and w.get("layout") == "A" and w.get("appearance") == "dark" and (w.get("graph") or {}).get("kind") == "spectrum" and w["graph"]["x"][0] < 100 and "thdn" in w.get("tiles", []) else "false", 1, say=json.dumps(json.dumps(w)[:300]))
+                f0 = c.results("thd", graph=False)["results"]["channels"]["L"].get("fundamentalHz") or 1000.0
+                w = c.window("cursor", x=f0)["window"] or {}
+                cur = w.get("cursor") or {}
+                follows("a cursor placed from outside reads the tone: " + " · ".join(cur.get("readings", []))[:90], "!!document.querySelector('#plotOverlay .cursor-tip')" if cur and abs(cur["x"] - f0) < 30 and len(cur["readings"]) >= 2 else "false", 5, "cursor")
+                c.window("cursor-clear")
+                w = c.window("pin", x=2 * f0)["window"] or {}
+                w = c.window("pin", x=3 * f0)["window"] or {}
+                follows("two readings pinned from outside, at the second and third harmonics", "document.querySelectorAll('#plotOverlay .pin').length === 2" if len(w.get("pins", [])) == 2 and abs(w["pins"][0]["x"] - 2 * f0) < 60 else "false", 5, "pins")
+                w = c.window("pin-remove", n=0)["window"] or {}
+                follows("one taken off again", "document.querySelectorAll('#plotOverlay .pin').length === 1" if len(w.get("pins", [])) == 1 else "false", 5)
+                c.window("pins-clear")
+                w = c.window("marker", id="tone")["window"] or {}
+                follows("a marker's card opened from outside", "QA.S.ui.mk === 'tone'" if (w.get("graph") or {}).get("marker") == "tone" else "false", 5, "marker")
+                c.window("marker-close")
+                w = c.window("channel", channel="R", shown=False)["window"] or {}
+                follows("the right channel's trace hidden from outside", "QA.S.ui.showR === false" if w.get("channels") == {"L": True, "R": False} else "false", 5)
+                c.window("channel", channel="R", shown=True)
+                w = c.window("tile", tile="thdn", shown=False)["window"] or {}
+                follows("a reading's tile hidden from outside", "!document.querySelector('#tiles .tile[data-tile=\"thdn\"]')" if "thdn" in w.get("tilesOff", []) and "thdn" not in w.get("tiles", ["thdn"]) else "false", 5)
+                w = c.window("tiles-all")["window"] or {}
+                follows("and every tile brought back", "!!document.querySelector('#tiles .tile[data-tile=\"thdn\"]')" if w.get("tilesOff") == [] else "false", 5)
+                w = c.window("fold", panel="thd:Generator", folded=True)["window"] or {}
+                follows("a panel folded from outside", "!!document.querySelector('#panels .panel.folded')" if "thd:Generator" in w.get("folded", []) else "false", 5, "folded")
+                c.window("fold", panel="thd:Generator", folded=False)
+                w = c.window("dates", format="ISO")["window"] or {}
+                follows("the dates written the ISO way from outside", "QA.S.ui.dates === 'ISO'" if w.get("dates") == "ISO" else "false", 5)
+                c.window("dates", format="Auto")
+                w = c.window("plot-height", px=520)["window"] or {}
+                follows("the graph made taller from outside", "Math.abs(document.getElementById('plotBox').getBoundingClientRect().height - 520) < 2" if w.get("plotHeight") == 520 else "false", 5, "taller")
+                c.window("plot-height", px=380)
+                need("tvf")
+                c.view(page="tvf")
+                follows("the sweep's table of steps", "document.querySelectorAll('#steps .table-row').length > 3", 10)
+                first = js("document.querySelector('#steps .table-row').textContent.slice(0, 12)")
+                w = c.window("sort", table="steps-tvf", column="x", descending=True)["window"] or {}
+                follows("a table sorted from outside: the highest frequency first", f"document.querySelector('#steps .table-row').textContent.slice(0, 12) !== {json.dumps(first)}" if (w.get("sort") or {}).get("steps-tvf") == {"key": "x", "dir": -1} else "false", 5, "sorted", say="JSON.stringify(QA.S.ui.sort)")
+                c.window("sort", table="steps-tvf", column="i")
+                r = c.window("dates", format="Sideways")
+                follows("an ask the window can't meet says so and changes nothing", "QA.S.ui.dates === 'Auto'" if r["done"] is False and (r["window"] or {}).get("dates") == "Auto" else "false", 2)
+                c.view(page="thd")
             c.disconnect()
             follows("the analyzer let go over the API shows as not connected", "QA.S.server && !QA.S.server.analyzer.connected", 10)
             errs = js("JSON.stringify(QA.errors || [])")

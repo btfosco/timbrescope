@@ -41,9 +41,39 @@
     setTimeout(() => {
       let ok = false;
       try { ok = !!QA.command(ask.command, ask.args || {}); } catch (e) { QA.report('window command', e); }
-      QA.post('/api/v1/window', { done: ask.n, ok }).catch(() => {});
+      // answered once the page has been drawn again, with how the window now looks
+      setTimeout(() => {
+        let looks = null;
+        try { looks = QA.looks(); } catch (e) { QA.report('window looks', e); }
+        QA.post('/api/v1/window', { done: ask.n, ok, looks }).catch(() => {});
+      }, 170);
     }, 0);
   }
+
+  // How this window looks, for a script that asked (the answer to every POST /api/v1/window, and all of what `looks` asks for).
+  QA.looks = () => {
+    const ui = QA.S.ui, pg = QA.page(), M = QA.isMeas(pg) ? QA.graph.model() : null;
+    const read = (t, exact) => {
+      if (!M || !M.cursor) return null;
+      const save = ui.snap;
+      if (exact) ui.snap = false;
+      let c = null;
+      try { c = M.cursor(t); } catch (e) { c = null; }
+      ui.snap = save;
+      return c ? { x: c.x, readings: c.parts.map((p) => p.t) } : null;
+    };
+    const z = M ? QA.zoom.stack(pg, M) : [];
+    return {
+      page: pg, layout: ui.arr, theme: ui.theme, appearance: QA.theme(), dates: ui.dates, mono: !!ui.mono, channels: { L: !!ui.showL, R: !!ui.showR }, snap: ui.snap !== false,
+      guide: !!ui.guide, topic: ui.topic || null, explain: !!ui.explain, folded: Object.keys(ui.folded || {}), tilesOff: (ui.tilesOff || {})[pg] || [],
+      tiles: Array.prototype.map.call(document.querySelectorAll('#tiles .tile[data-tile]'), (e) => e.dataset.tile), sort: ui.sort || {},
+      plotHeight: QA.plotHeight(), find: ui.navFind || '',
+      graph: M ? { kind: M.kind, title: M.title, view: QA.viewLabel(pg), xUnit: M.xUnit || null, yUnit: M.yUnit || null, x: [M.x.lo, M.x.hi], y: [M.y.lo, M.y.hi], log: !!M.x.log,
+        zoomed: z.length, markers: (M.markers || []).map((k) => k.id), marker: ui.mk || null } : null,
+      cursor: M && ui.cur !== null && ui.cur !== undefined ? read(ui.cur) : null,
+      pins: M && M.cursor ? QA.pins.list(pg).map((x) => read(M.x.map(x), true)).filter(Boolean) : [],
+    };
+  };
 
   function onState(st) {
     const prev = QA.S.server;
@@ -701,6 +731,55 @@
       else QA.zoom.reset(pg, M);
       QA.graph.invalidate(); QA.render();
       return true;
+    }
+    if (name === 'looks') return true;                                          // nothing to do: the answer carries how the window looks
+    const a = args || {}, ui = QA.S.ui, flip = (now, want) => (want === undefined || want === null ? !now : !!want);
+    if (name === 'dates') { if (['Auto', 'ISO', 'Day first', 'Month first'].indexOf(a.format) < 0) return false; ui.dates = a.format; QA.saveUi(); QA.render(); return true; }
+    if (name === 'fold') {                                                      // a panel by its key, "page:Its title"; folded true, false, or left out to flip it
+      const k = String(a.panel || '');
+      if (!/^[a-z]+:./.test(k)) return false;
+      if (flip(!!ui.folded[k], a.folded)) ui.folded[k] = 1; else delete ui.folded[k];
+      QA.saveUi(); QA.render(); return true;
+    }
+    if (name === 'tile' || name === 'tiles-all') {                               // which readings show on the page on show
+      const pg = QA.page();
+      if (!QA.isMeas(pg)) return false;
+      if (name === 'tiles-all') delete ui.tilesOff[pg];
+      else {
+        const k = String(a.tile || ''), cur = (ui.tilesOff[pg] || []).slice(), i = cur.indexOf(k);
+        if (!k) return false;
+        const shown = flip(i < 0, a.shown);
+        if (!shown && i < 0) cur.push(k);
+        if (shown && i >= 0) cur.splice(i, 1);
+        if (cur.length) ui.tilesOff[pg] = cur; else delete ui.tilesOff[pg];
+      }
+      QA.saveUi(); QA.render(); return true;
+    }
+    if (name === 'sort') {                                                      // a table by one of its columns
+      if (!a.table || !a.column || !document.querySelector('[data-act="sort"][data-table="' + String(a.table).replace(/"/g, '') + '"][data-key="' + String(a.column).replace(/"/g, '') + '"]')) return false;
+      (ui.sort || (ui.sort = {}))[a.table] = { key: String(a.column), dir: a.descending ? -1 : 1 };
+      QA.render(); return true;
+    }
+    if (name === 'channel') { if (a.channel !== 'L' && a.channel !== 'R') return false; const k = a.channel === 'L' ? 'showL' : 'showR'; ui[k] = flip(ui[k], a.shown); QA.graph.invalidate(); QA.render(); return true; }
+    if (name === 'snap') { ui.snap = flip(ui.snap !== false, a.on); QA.render(); return true; }
+    if (name === 'plot-height') { const h = +a.px; if (!isFinite(h)) return false; ui.plotFill = false; ui.plotH = Math.max(200, Math.min(1600, Math.round(h))); QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
+    if (name === 'topic-close') { if (!ui.topic) return false; ui.topic = null; QA.render(); return true; }
+    if (name === 'cursor' || name === 'cursor-clear' || name === 'pin' || name === 'pin-remove' || name === 'pins-clear' || name === 'marker' || name === 'marker-close') {
+      const pg = QA.page(), M = QA.isMeas(pg) ? QA.graph.model() : null;        // the graph on show, in its own units
+      if (!M) return false;
+      if (name === 'marker-close') { if (!ui.mk) return false; ui.mk = null; QA.render(); return true; }
+      if (name === 'marker') { if (!(M.markers || []).some((k) => k.id === a.id)) return false; ui.mk = a.id; QA.render(); return true; }
+      if (!M.cursor) return false;
+      if (name === 'cursor-clear') { ui.cur = null; QA.render(); return true; }
+      if (name === 'pins-clear') { const n = QA.pins.list(pg).length; for (let i = 0; i < n; i++) QA.pins.remove(pg, 0); QA.graph.invalidate(); QA.render(); return n > 0; }
+      if (name === 'pin-remove') { const n = +a.n; if (!(n >= 0 && n < QA.pins.list(pg).length)) return false; QA.pins.remove(pg, n); QA.graph.invalidate(); QA.render(); return true; }
+      const x = +a.x;
+      if (!isFinite(x) || x < M.x.lo || x > M.x.hi) return false;
+      if (name === 'cursor') { ui.cur = M.x.map(x); QA.render(); return true; }
+      const c = M.cursor(M.x.map(x));                                          // pin: the reading there (a snapped peak's own x)
+      if (!c) return false;
+      QA.pins.toggle(pg, c.x, () => false);
+      QA.graph.invalidate(); QA.render(); return true;
     }
     if (name === 'mono-toggle') { QA.S.ui.mono = !QA.S.ui.mono; QA.saveUi(); QA.graph.invalidate(); QA.render(); return true; }
     if (name === 'layout-next') { QA.arrange({ A: 'B', B: 'C', C: 'A' }[QA.S.ui.arr] || 'A'); return true; }

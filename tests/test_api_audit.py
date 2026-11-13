@@ -170,7 +170,8 @@ def test_live_listening_repeating_and_several_measurements_as_one_job_over_http(
 #   routes        the click calls them, so a script calls the same;
 #   "draft: ..."  the click only edits something being filled in (a sheet, a table), which the routes named then send;
 #   "looks"       how this window looks, nothing the app knows of: a script asks for these with POST /api/v1/window
-#                 where a command exists, and reads the same data from the routes the page shows.
+#                 (LOOKS_BY says with which command) and reads how the window looks from the same call's answer.
+#                 The few with no command only close or cancel something being filled in, or show more of a list.
 # A new click without an entry here fails the test below: it needs its route, or a reason to have none.
 LOOKS = "looks"
 ACTIONS = {
@@ -219,6 +220,25 @@ ACTIONS = {
     "xfer-import": "POST /dialog; POST /runs/import", "xfer-import-folder": "POST /dialog; POST /runs/import", "xfer-pick": "draft: POST /runs/export",
     "zoom-back": LOOKS, "zoom-reset": LOOKS,
 }
+
+# The clicks that are only looks, and the command of POST /api/v1/window that does the same from outside. None: the click
+# closes or cancels something being filled in, opens the tiles' chooser, or shows more of a list; a script has no use for
+# it (it sends the finished thing, and reads whole lists from their routes).
+LOOKS_BY = {"dates": "dates", "explain": "explain", "guide": "guide", "marker": "marker", "marker-close": "marker-close", "mono": "mono-toggle",
+            "panel-fold": "fold", "pin-remove": "pin-remove", "snap-toggle": "snap", "sort": "sort", "theme": "theme-toggle",
+            "tile-toggle": "tile", "tiles-all": "tiles-all", "toggle-ch": "channel", "topic-close": "topic-close", "zoom-back": "zoom-back",
+            "zoom-reset": "zoom-reset",
+            "curve-cancel": None, "dismiss": None, "film-all": None, "film-more": None, "guide-all": None, "hookup-cancel": None,
+            "hookup-why": None, "note-cancel": None, "recipe-cancel": None, "rs-cancel": None, "step-close": None, "tiles-edit": None,
+            "tiles-more": None, "toast-act": None, "trash-toggle": None, "xfer-cancel": None}
+
+
+def test_what_is_only_looks_can_be_asked_of_the_window_from_outside():
+    from app.controller import Controller
+    assert set(LOOKS_BY) == {k for k, v in ACTIONS.items() if v == LOOKS}
+    assert {v for v in LOOKS_BY.values() if v} <= set(Controller.WINDOW_COMMANDS)
+    # and what the mouse does on the graph with no button to click: a cursor, a pin, a zoom, the graph's height
+    assert {"cursor", "cursor-clear", "pin", "pins-clear", "zoom", "plot-height", "looks"} <= set(Controller.WINDOW_COMMANDS)
 
 
 def test_every_click_in_the_window_has_its_route_or_is_only_looks():
@@ -322,6 +342,7 @@ def test_a_script_asks_the_window_and_the_window_answers(app):
     c, ctl, tmp = app
     r = c.window("theme-dark", timeout=0.3)                  # nobody there
     assert r["done"] is False and "No window" in r["reason"] and c.state()["windowAsk"]["command"] == "theme-dark"
+    assert r["window"] is None                               # and so nothing to say about how it looks
     answers = []
 
     def a_window():                                          # what the window's code does: sees the ask in the state, does it, says so
@@ -332,7 +353,8 @@ def test_a_script_asks_the_window_and_the_window_answers(app):
             if ask["n"] > seen:
                 seen = ask["n"]
                 answers.append(ask)
-                c.request("POST", "/api/v1/window", {"done": ask["n"], "ok": ask["command"] != "zoom-reset"})
+                c.request("POST", "/api/v1/window", {"done": ask["n"], "ok": ask["command"] != "zoom-reset",
+                                                     "looks": {"page": "thd", "layout": "A", "cursor": None, "pins": []}})
                 if len(answers) == 2:
                     return
     import threading
@@ -341,11 +363,20 @@ def test_a_script_asks_the_window_and_the_window_answers(app):
     time.sleep(0.3)
     r = c.window("zoom", x0=900, x1=1100)
     assert r["done"] is True and r["reason"] is None and answers[-1]["args"] == {"x0": 900, "x1": 1100}
+    assert r["window"] == {"page": "thd", "layout": "A", "cursor": None, "pins": []}      # how the window says it looks afterwards
     r = c.window("zoom-reset")
-    assert r["done"] is False and "nothing to do" in r["reason"]
+    assert r["done"] is False and "nothing to do" in r["reason"] and r["window"]["page"] == "thd"      # nothing done: it still says how it looks
     t.join(5)
     for bad in ("nonsense", "", "topic-", "page-"):
         with pytest.raises(ClientError) as e:
             c.window(bad, timeout=0.1)
         assert e.value.status == 400 and e.value.code == "bad_command"
     assert c.window("topic-thdn", timeout=0.1)["done"] is False and c.window("page-fr", timeout=0.1)["command"] == "page-fr"
+    # every command the window knows is one the API lets through, and the other way round
+    main = (ROOT / "app" / "ui" / "js" / "main.js").read_text()
+    body = main[main.index("QA.command = (name, args) =>"):main.index("// The run of the page on show one older")]
+    known = set(re.findall(r"name === '([a-z-]+)'", body)) | {"layout-A", "layout-B", "layout-C"}
+    listed = set(ctl.WINDOW_COMMANDS) - {"topic-KEY", "page-PAGE"}
+    assert known == listed, (sorted(known - listed), sorted(listed - known))
+    for name in sorted(listed):
+        assert c.window(name, timeout=0.01)["command"] == name

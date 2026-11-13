@@ -2974,14 +2974,17 @@ class Controller:
             return {"measurement": m, "overlays": self.overlays[m]}
 
     # What a script may ask of the window itself: the commands of its menus (app/ui/js/main.js, QA.command), by name.
-    WINDOW_COMMANDS = ("run", "once", "stop", "check", "guide", "explain", "find", "undo", "redo", "mono-toggle", "layout-next",
+    WINDOW_COMMANDS = ("looks", "run", "once", "stop", "check", "guide", "explain", "find", "undo", "redo", "mono-toggle", "layout-next",
                        "layout-A", "layout-B", "layout-C", "theme-toggle", "theme-dark", "theme-light", "theme-auto", "run-older", "run-newer",
-                       "zoom", "zoom-back", "zoom-reset", "topic-KEY", "page-PAGE")
+                       "zoom", "zoom-back", "zoom-reset", "cursor", "cursor-clear", "pin", "pin-remove", "pins-clear", "marker", "marker-close",
+                       "channel", "snap", "dates", "fold", "tile", "tiles-all", "sort", "plot-height", "topic-close", "topic-KEY", "page-PAGE")
 
     def ask_window(self, command: str, args: Optional[dict] = None, timeout: float = 3.0) -> dict:
-        """Ask the window to do something of its own: a menu command, a Guide topic opened, a graph zoomed. The ask goes
-        out with the state; the window does it and says so (window_done). done false: no window is open, or the command
-        had nothing to do just now (reason says which)."""
+        """Ask the window to do something of its own: a menu command, a Guide topic opened, a graph zoomed, a cursor
+        placed, a tile hidden. The ask goes out with the state; the window does it and says so (window_done), with how
+        it then looks (window: its page, layout, appearance, the graph's ranges, the cursor's and the pins' readings,
+        which panels are folded and tiles hidden). done false: no window is open (window is then None), or the command
+        had nothing to do just now (reason says which). The command `looks` does nothing but ask how it looks."""
         command = str(command or "")
         known = command in self.WINDOW_COMMANDS[:-2] or re.fullmatch(r"topic-[A-Za-z0-9_]+|page-[a-z0-9]+", command)
         if not known:
@@ -2999,16 +3002,17 @@ class Controller:
         with self.lock:
             self._asks.pop(n, None)
         done = ask[1]
-        return {"n": n, "command": command, "done": done is True,
+        return {"n": n, "command": command, "done": done is True, "window": ask[2],
                 "reason": None if done is True else "No window answered: none is open (the app runs headless, or the window is still loading)." if done is None
                 else "The window had nothing to do for it just now: not on this page, or not in this state."}
 
-    def window_done(self, n, ok) -> dict:
-        """The window's answer to an ask."""
+    def window_done(self, n, ok, looks=None) -> dict:
+        """The window's answer to an ask, with how it looks now."""
         with self.lock:
             ask = self._asks.get(int(n)) if isinstance(n, (int, float)) else None
             if ask is not None:
                 ask[1] = bool(ok)
+                ask[2] = looks if isinstance(looks, dict) else None
                 ask[0].set()
         return {"received": ask is not None}
 
