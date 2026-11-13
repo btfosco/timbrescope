@@ -3,7 +3,7 @@
 Sources: **[P]** PyQa40x (QuantAsylum, MIT) · **[B]** QA40x_BareMetal (QuantAsylum) · **[A]** ASIO401 (Etienne
 Dechamps; the sample-rate register came from private correspondence with QuantAsylum) · **[W]** QuantAsylum's QA40x
 wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769; QuantAsylum's reply of
-6 Aug 2026 shows the register-9 values) · **[T]** a trial of 9 Nov 2026 on one unit, driving it straight over USB beside QuantAsylum's application, and the
+6 Aug 2026 shows the register-9 values; its reply of Nov 2026 says what register 0 and the LINK LED do) · **[T]** a trial of 9 Nov 2026 on one unit, driving it straight over USB beside QuantAsylum's application, and the
 bench checks since (`captures/` here) · **[R]** qa40x-rs
 (github.com/GarageDeveloper/qa40x-rs, MIT/Apache; `doc/device-notes.md` comes from USB captures of QuantAsylum's
 application) · **[TB]** tonebench (github.com/breedj/tonebench-audio-equipment-analyzer, no licence: facts only;
@@ -26,11 +26,11 @@ with bit 7 set and value 0, then read four bytes (big-endian) from endpoint 0x81
 
 | Register | Use | Source |
 |---|---|---|
-| 0 | scratch: write a value and read it back to check the link. Writing it is what keeps the LINK LED lit; QuantAsylum's application does it about once a second [R]. On the unit tested the LED goes out a little under a second after a write, so at 1 Hz it blinks [T]: the driver writes and reads it back every 0.25 s from connect to close, during acquisitions and live streams too (`QA403.keepalive`, `transport.ping`), and checks the link this way at connect, retrying once for a stale answer. | [B][R][T] |
+| 0 | scratch: write a value and read it back to check the link. Writing it is what keeps the LINK LED lit; QuantAsylum's application does it about once a second [R]. QuantAsylum confirms it [F]: any write to register 0 turns the LED on for one second, the register does nothing else, and a write with its read back should complete in tens of microseconds, so it also serves to time the USB link. On the unit tested the LED goes out a little under a second after a write, so at 1 Hz it blinks [T]: the driver writes and reads it back every 0.25 s from connect to close, during acquisitions and live streams too (`QA403.keepalive`, `transport.ping`), and checks the link this way at connect, retrying once for a stale answer. | [B][R][T][F] |
 | 5 | input range: the index of 0, 6, 12 … 42 dBV; 24 dBV and up put the attenuator in (Atten LED) | [P][B][T] |
 | 6 | output range: 0, 1, 2, 3 = −12, −2, +8, +18 dBV | [P][B] |
 | 8 | streaming: 5 starts it (and lights the RUN LED), 0 stops it | [P][B] |
-| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only: the ADC runs at 382.7 kHz with the 192 kHz noise floor, but played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out. Here it is built as capture only and switched off: nothing writes 3 unless `CAPTURE_384_AVAILABLE` (`app/settings.py`) is set. | [A][P][F][TB] |
+| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only: the ADC runs at 382.7 kHz with the 192 kHz noise floor, but played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out; a reply in the same forum thread (Nov 2026) says the application enables it, ADC only, when started as `QA40x.exe -384k`. Here it is built as capture only and switched off: nothing writes 3 unless `CAPTURE_384_AVAILABLE` (`app/settings.py`) is set. | [A][P][F][TB] |
 | 0x0D | calibration page select (0x10) | [P] |
 | 0x19 | calibration data: 128 reads in a row return the 512-byte page | [P] |
 
@@ -148,6 +148,6 @@ and **[W]**.
   −121.6 dBc). The THD arithmetic here reproduces the application's to 0.1 dB on the application's own samples, so the
   difference is in the signal; the cause is not known [T].
 - **Front-panel LEDs:** RUN follows register 8 [B]; Atten follows the input range [T]; Link stays on "if the
-  application is running" [W], because the application writes register 0 about once a second [R]. Until 10 Nov 2026
+  application is running" [W], because the application writes register 0 about once a second [R]; each write lights it for one second [F]. Until 10 Nov 2026
   this code never wrote register 0, and Link never lit; the keepalive now does it.
 - **One owner at a time:** either QuantAsylum's application (or a virtual machine holding the device) or this code.

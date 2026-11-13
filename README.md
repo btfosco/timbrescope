@@ -232,8 +232,9 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 ### Left out, and why
 
 - **384 kHz capture** is built (capture only) and tested on the simulated analyzer, but greyed out: QuantAsylum's own
-  application shows that rate greyed out, and whether the QA403 supports it is a question still with them. Until
-  then the app refuses it and never writes the register that selects it.
+  application shows that rate greyed out and, by a reply on its forum, offers it for the ADC alone behind a start-up
+  flag. It has not been tried on an analyzer here, so the app refuses it and never writes the register that selects
+  it.
 - **A phono stage recipe** is listed as to come. It needs a stage on the bench to settle its levels, loading and
   limits against, and an inverse-RIAA source or network; the RIAA weighting curves it will use are already here.
 - **Microphones and acoustics** (calibration files, SPL, RT60, loudspeaker parameters) and **the QA451** load: no

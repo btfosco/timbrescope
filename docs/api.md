@@ -199,8 +199,8 @@ The app enforces these; a script must also respect them in what it asks for.
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
 5. **What the outputs drive.** They are 100 Ω a leg, meant for inputs of 200 Ω or more: nothing should short one, and
    a raised ceiling's hookup check asks the person to confirm it.
-6. **Unpublished registers.** The app writes only the QA403 registers QuantAsylum's own code uses. Don't add others
-   (the Link LED's, for example) without the explicit OK of whoever owns the analyzer.
+6. **Unpublished registers.** The app writes only the QA403 registers QuantAsylum has published or confirmed.
+   Don't add others without the explicit OK of whoever owns the analyzer.
 
 ## Conventions
 
