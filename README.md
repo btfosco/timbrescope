@@ -95,6 +95,8 @@ After that, make a project for a real device: choose what it is on the welcome s
   waves** (rise time, overshoot, ringing, tilt), **intermodulation** (SMPTE, DIN, CCIF, DIM, tones of your own,
   multitone, noise power ratio; against level or frequency), **maximum output** (the level for a given distortion, at
   one frequency, across the band, or with bursts after CEA-2006), **readings over time**, **switching transients**,
+  **wow & flutter** (from a test record's or tape's tone: weighted and unweighted, peak and RMS, the speed error and
+  the speed's spectrum),
   a **signal generator** (sines, two tones, bursts, AM, FM, noise, a WAV file) and **impedance** of a part through a
   series-resistor jig.
 - **Recipes**: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must

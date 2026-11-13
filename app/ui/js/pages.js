@@ -30,6 +30,8 @@
     if (meas === 'noise') return 'nothing: the outputs stay off';
     if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for ' + QA.clock(S.gen.duration) + ', without a break, ' + where;
     if (meas === 'pop') return 'nothing: it listens for ' + S.pop.duration + ' s while you switch the device';
+    if (meas === 'wf') return S.wf.source === 'The analyzer' ? S.wf.carrier + ' Hz at ' + m(S.wf.level, 1) + ' dBV' + (+S.wf.depth > 0 ? ', its speed swinging ±' + S.wf.depth + ' % at ' + S.wf.rate + ' Hz' : '') + ' for ' + S.wf.duration + ' s, ' + where
+      : 'nothing: it listens for ' + S.wf.duration + ' s to the test record or tape playing its ' + S.wf.carrier + ' Hz';
     if (meas === 'fr') return (S.fr.method === 'Stepped' ? QA.stepPoints(S.fr, 'fr').length + ' steady tones' : S.fr.method === 'Noise' ? (S.fr.noise === 'Pink' ? 'pink' : 'white') + ' noise, peaks as a sine’s,' : 'a log sweep') + ' from ' + QA.hzShort(S.fr.start) + ' to ' + QA.hzShort(S.fr.stop) + ' at ' + atLv(S.fr.level) + ' ' + where;
     if (meas === 'tvf') return QA.stepPoints(S.tvf, 'tvf').length + ' tones ' + (S.tvf.pts === 'Custom' ? 'from your list' : 'from ' + QA.hzShort(S.tvf.start) + ' to ' + QA.hzShort(S.tvf.stop)) + ' at ' + atLv(S.tvf.level) + ' ' + where;
     if (meas === 'cmrr') return QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length + ' tones from ' + QA.hzShort(S.cmrr.start) + ' to ' + QA.hzShort(S.cmrr.stop) + ' at ' + at(S.cmrr.level) + ' ' + where + ', then, after you rewire the input for common mode, the same again';
@@ -77,6 +79,7 @@
     if (meas === 'imp') return S.imp.len / rate + 0.6;
     if (meas === 'trend') return S.trend.duration + S.trend.fft / rate + 1.5;
     if (meas === 'pop') return S.pop.duration + 1;
+    if (meas === 'wf') return S.wf.duration + 1;
     if (meas === 'gen') return Math.max(S.gen.duration, S.gen.fft * S.gen.avg / rate) + 1.5;
     if (meas === 'cmrr') return 2 * QA.stepTime(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length, S.cmrr.fft, S.cmrr.dwell) + 3;
     if (meas === 'maxout') return (S.maxout.mode === 'Across frequency' ? Math.max(1, QA.stepPoints({ start: S.maxout.start, stop: S.maxout.stop, pts: S.maxout.pts, spacing: 'Log' }, 'tvf').length) * 9 : S.maxout.mode === 'Burst' ? 24 : 16) * (S.maxout.fft / rate + 0.15);
@@ -186,6 +189,7 @@
       + meas('trend', 'Readings over time', (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + (S.trend.by === 'By hand' ? 'by hand' : QA.clock(S.trend.duration)))
       + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ' + QA.clock(S.gen.duration))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
+      + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
       + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig'),
     ];
     const findBox = `<div class="nav-find"><input id="navFind" data-live type="search" value="${esc(QA.S.ui.navFind || '')}" placeholder="Find a measurement or a setting" aria-label="Find a measurement or a setting" autocomplete="off" spellcheck="false"></div>`;
@@ -242,6 +246,7 @@
     if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');
     if (page === 'gen') parts.push('played ' + res.signal.text + ' at ' + m(res.signal.dbv, 1) + ' dBV for ' + QA.clock(res.signal.playedS));
     if (page === 'pop') parts.push('listened for ' + m(res.duration, 1) + ' s');
+    if (page === 'wf') parts.push((res.plays ? 'its own ' : 'listened to ') + m(res.carrier, 0) + ' Hz');
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
     if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');

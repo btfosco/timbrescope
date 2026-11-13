@@ -911,6 +911,52 @@
     return M;
   }
 
+  // Wow and flutter: the speed's departure against time (weighted solid, unweighted faint), or its spectrum, whose lines name what turns.
+  function wfModel(res, S) {
+    const g = res.graph || {}, chans = ['L', 'R'].filter((c) => g[c]);
+    if (!chans.length) return null;
+    const lim = limitValue('wf'), showLim = limitsShown() && ok(lim);
+    let M;
+    if (S.view === 'Spectrum') {
+      const vals = [];
+      chans.forEach((c) => g[c].spectrum.pct.forEach((v) => vals.push(v)));
+      const top = Math.max.apply(null, vals.concat([1e-4]));
+      const ys = niceStep(top * 1.15, 6);                // a size: the scale starts at 0
+      M = { kind: 'wfspec', x: logAxis(0.2, 200), y: linAxis(0, Math.ceil(top * 1.15 / ys - 1e-9) * ys, ys, (v, dp) => m(v, Math.max(dp, 2))), xUnit: 'Hz', yUnit: '%', series: [], markers: [] };
+      ['R', 'L'].forEach((c) => { if (chOn(c) && g[c]) M.series.push({ type: 'line', pts: g[c].spectrum.f.map((f, i) => [f, g[c].spectrum.pct[i]]), color: chColor(c), width: 1.4 }); });
+      M.cursor = (t) => {
+        const f = M.x.inv(t), c0 = chans[0], F = g[c0].spectrum.f;
+        let i = 0, best = Infinity; F.forEach((v, k) => { const d = Math.abs(Math.log(v / f)); if (d < best) { best = d; i = k; } });
+        const parts = [{ t: QA.hz(F[i]) + (F[i] > 0 ? ' · once every ' + m(1 / F[i], F[i] < 1 ? 2 : 3) + ' s' : ''), head: true }];
+        chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + m(g[c].spectrum.pct[i], 4) + ' %', color: chColor(c) }); });
+        return { x: F[i], parts };
+      };
+      M.title = 'The speed’s spectrum';
+      M.hint = '% peak against the rate it wanders at: a line at f Hz is something that turns f times a second';
+    } else {
+      const vals = [];
+      chans.forEach((c) => { g[c].weighted.forEach((v) => vals.push(v)); g[c].unweighted.forEach((v) => vals.push(v)); });
+      const n = g[chans[0]].weighted.length, dt = g[chans[0]].dt, T = n * dt;
+      M = { kind: 'wfdev', x: linAxis(0, T, niceStep(T, 8)), y: fitAxis(vals, 0.01, { fmt: sgFmt, include: showLim ? [lim, -lim] : [] }), xUnit: 'seconds', yUnit: '%', series: [], markers: [] };
+      ['R', 'L'].forEach((c) => {
+        if (!chOn(c) || !g[c]) return;
+        M.series.push({ type: 'line', pts: g[c].unweighted.map((v, i) => [i * dt, v]), color: chColor(c), width: 0.8, alpha: 0.35 });
+        M.series.push({ type: 'line', pts: g[c].weighted.map((v, i) => [i * dt, v]), color: chColor(c), width: 1.4 });
+      });
+      if (showLim) [lim, -lim].forEach((v) => M.series.push({ type: 'line', pts: [[0, v], [T, v]], color: '--danger', width: 1.2, dash: [6, 4] }));
+      M.cursor = (t) => {
+        const i = Math.max(0, Math.min(n - 1, Math.round(M.x.inv(t) / dt)));
+        const parts = [{ t: m(i * dt, 2) + ' s', head: true }];
+        chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + sg(g[c].weighted[i], 4) + ' % weighted, ' + sg(g[c].unweighted[i], 4) + ' % unweighted', color: chColor(c) }); });
+        return { x: i * dt, parts };
+      };
+      M.title = 'The speed’s departure';
+      M.hint = '% against time: weighted (solid), unweighted (faint)';
+    }
+    M.chip = (res.plays ? 'The analyzer’s own ' : 'Heard: ') + m(res.carrier, 0) + ' Hz · input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' + (res.overloaded ? ' · the input clipped' : '');
+    return M;
+  }
+
   // Common-mode rejection against frequency: solid per channel, dotted the most the floor lets it read.
   function cmrrModel(res) {
     const g = res.graph, chans = ['L', 'R'].filter((c) => g[c]);
@@ -1443,6 +1489,7 @@
     if (page === 'trend') return trendModel(res, S);
     if (page === 'cmrr') return cmrrModel(res);
     if (page === 'pop') return popModel(res, S);
+    if (page === 'wf') return wfModel(res, S);
     if (page === 'imp') return impModel(res, S);
     if (page === 'imd') return res.mode !== 'Single' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     return own(steppedModel(page, res, S, ovs));
@@ -1816,6 +1863,7 @@
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker']);
     else if (page === 'wave') views = seg('view', ['One period', 'Rising edge', 'Falling edge']);
     else if (page === 'pop') views = seg('view', ['The pop', 'Whole recording']);
+    else if (page === 'wf') views = seg('view', ['Deviation', 'Spectrum']);
     else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC']));
     else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
     else if (page === 'imd' || page === 'xtalk' || page === 'cmrr') views = '';

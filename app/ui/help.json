@@ -2558,6 +2558,46 @@
     "With the level set at the output, the probe at 1 kHz finds the device’s gain and sets the generator once; across the band the output then follows the device’s response, so a tone control turned up gives 10 dB more output at 100 Hz than the target. Hold the output at every step moves the generator at each frequency until the output is back within 0.1 dB of the target, as an analyzer “adjusts its generator output level so as to maintain constant the measured input level on one channel” (Metzler, Audio Measurement Handbook, p.139). The left input (or the only one) is the one held.",
     "Then distortion across the band is read at one output level throughout: the right way to sweep an equaliser, a tone control, a transformer or anything whose gain changes with frequency. Each step takes up to four readings; the gain view shows the response, since the generator’s level is what moved. The generator never goes past the project’s ceiling: where the device’s gain is too low to reach the target, the result says at which steps."
    ]
+  },
+  "wf": {
+   "title": "Wow & flutter: how steady a speed is",
+   "paras": [
+    "How steadily a turntable, a tape deck or a cassette deck turns. Play the wow-and-flutter band of a test record or a test tape: a steady tone, 3150 Hz on most (IEC 386, DIN 45507), 3000 Hz on some (NAB, JIS). The app finds the tone within a fifth of the Test tone either side, follows its frequency for as long as it listens, and reads how far the speed wanders, in % of the speed. Nothing plays from the analyzer unless The tone comes from is The analyzer.",
+    "Wow is the slow part, about 0.5 to 6 Hz: a record off centre, a warp, a belt that stretches. Flutter is the fast part, 6 to 200 Hz: a motor, a bearing, a capstan, a pinch roller. Drift, under 0.5 Hz, is the speed creeping; it is read apart and left out of the weighted figure.",
+    "Listen for 10 seconds or more: a platter at 33⅓ rpm turns once in 1.8 s, and a line that comes once a turn needs several turns to be read. The first and last 0.8 s aren’t counted: the filters settle there.",
+    "The readings give every figure: weighted and unweighted, each as a two-sigma peak and as an RMS; wow and flutter apart; drift; the speed error; and the two strongest lines in the speed’s spectrum. Quote it as picks the headline and the figure the limit is held to."
+   ]
+  },
+  "wf_source": {
+   "title": "Where the tone comes from",
+   "paras": [
+    "Outside source: a test record or a test tape plays it, and the analyzer only listens. Put the record on, lower the arm into the band, and press Run once the tone has started.",
+    "The analyzer: it plays the tone itself, at Level at the device, to check the reading or the bench. With Flutter added at 0, a cable from the outputs to the inputs reads the bench’s own steadiness, far below any turntable’s or tape deck’s. With Flutter added above 0, the tone’s frequency swings that far either side at that rate, and the checks say what the reading should be: the swing as given at 4 Hz, less at other rates by the weighting there."
+   ]
+  },
+  "wf_speed": {
+   "title": "Speed error",
+   "paras": [
+    "The tone’s mean frequency against the Test tone’s: a turntable 1 % fast plays a 3150 Hz band as 3181.5 Hz and reads +1.000 %. It means something only when the record or tape was cut at that frequency: choose 3000 Hz under Test tone for a record cut at 3000 Hz.",
+    "A speed error above 5 % is flagged: the deck is far off speed, or the record’s tone is not the one chosen."
+   ]
+  },
+  "wf_standard": {
+   "title": "Weighted, unweighted, peak and RMS",
+   "paras": [
+    "Weighted: the wandering passed through the curve the standards share, which counts it fully at 4 Hz, where a wavering pitch is heard most, and less above and below. Unweighted: everything from 0.3 to 200 Hz, as it comes.",
+    "Peak (two sigma): the size the wandering stays under 95 % of the time, the way the IEC and DIN meters read it. RMS: its average size, as NAB and JIS quote it. For the same deck a weighted RMS reads lower than a weighted peak, so a figure means little without how it was read.",
+    "Quote it as: IEC/DIN, weighted two-sigma peak; NAB and JIS, weighted RMS; Unweighted, the two-sigma peak without the curve. The tile, the summary and the limit use the one chosen; the readings hold them all.",
+    "The weighting’s values are those commonly tabulated for it, 0 dB at 4 Hz; they are not yet checked against the standard’s own text."
+   ]
+  },
+  "wf_view": {
+   "title": "Deviation and spectrum",
+   "paras": [
+    "Deviation: the speed’s departure from its mean against time, in %, weighted (solid) and unweighted (faint). A slow swell once every 1.8 s is the platter at 33⅓; spikes are a rough bearing or a pinch roller.",
+    "Spectrum: how much the speed wanders at each rate, % peak against Hz. A line at f Hz is something that goes round f times a second: a platter at 33⅓ rpm is 0.556 Hz, at 45 rpm 0.75 Hz; a belt, an idler, a capstan and a motor each at their own rate (the turns per second of each, from its size). The largest lines are in the readings and in their own tile.",
+    "The dashed lines on the deviation graph are the limit, either side of zero."
+   ]
   }
  },
  "guides": {
@@ -2799,6 +2839,19 @@
    "reading": [
     "Use it to feed a device while you probe it with other instruments, or to hear what it does.",
     "A burst with a quieter tone between bursts adds the Recovery view: how fast the device comes back after an overload."
+   ]
+  },
+  "wf": {
+   "what": "Reads how steadily a turntable or a tape deck turns from a test record’s or tape’s steady tone: wow (slow), flutter (fast), the weighted and unweighted figures, the speed error, and which rates the speed wanders at.",
+   "steps": [
+    "Connect the deck’s output to the analyzer’s inputs",
+    "Play the wow-and-flutter band (3150 Hz, or 3000 Hz) and press Run once the tone has started",
+    "Listen for 10 seconds or more; choose the standard to quote under Quote it as"
+   ],
+   "reading": [
+    "The headline is the weighted two-sigma peak (IEC/DIN) unless you choose another; all the figures are in the readings.",
+    "A line in the spectrum names a part: 0.556 Hz is once a turn at 33⅓ rpm.",
+    "To check the bench, have the analyzer play the tone with a cable from its outputs to its inputs: with Flutter added it should read back what it played."
    ]
   }
  },

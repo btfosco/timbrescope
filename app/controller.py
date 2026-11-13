@@ -1271,14 +1271,14 @@ class Controller:
     def run(self, meas: str, show: Optional[bool] = None) -> dict:
         return self._start_job("run", [meas], show)
 
-    REPEATABLE = tuple(m for m in ST.MEASUREMENTS if m not in ("thd", "noise", "zout", "cmrr", "trend", "pop"))
+    REPEATABLE = tuple(m for m in ST.MEASUREMENTS if m not in ("thd", "noise", "zout", "cmrr", "trend", "pop", "wf"))
 
     def repeat(self, meas: str, show: Optional[bool] = None) -> dict:
         """Run one measurement again and again until the job is cancelled (which ends it "done"): each pass replaces the
         results on show; the last is saved as a run."""
         if meas not in self.REPEATABLE:
             why = ("has Live for that" if meas in ("thd", "noise") else "waits for the person at the bench between passes" if meas in ("zout", "cmrr")
-                   else "runs for a set time" if meas in ("trend", "pop") else "isn't a measurement")
+                   else "runs for a set time" if meas in ("trend", "pop", "wf") else "isn't a measurement")
             raise ApiError(400, "not_repeatable", f"{ST.TITLES.get(meas, meas)} {why}: Repeat is for " + ", ".join(self.REPEATABLE) + ".")
         return self._start_job("repeat", [meas], show)
 

@@ -37,10 +37,10 @@ WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
-MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp")
+MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf")
 # What POST /sequence takes: a list of measurements run one after the other as one job. The ones that stop for the bench
 # to be changed (a load swapped, an input rewired, the jig) run on their own, or as a step of a recipe.
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop", "gen")
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop", "gen", "wf")
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
@@ -57,7 +57,7 @@ def ceiling(s: dict) -> float:
 TITLES = {"thd": "Level & distortion", "fr": "Frequency response", "noise": "Noise & hum",
           "tvf": "Stepped frequency sweep", "tvl": "Stepped level sweep", "zout": "Output & input impedance",
           "wave": "Square & triangle", "imd": "Intermodulation", "xtalk": "Crosstalk sweep", "imp": "Impedance",
-          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "pop": "Switching transients", "gen": "Signal generator"}
+          "maxout": "Maximum output", "trend": "Readings over time", "cmrr": "Common-mode rejection", "wf": "Wow & flutter", "pop": "Switching transients", "gen": "Signal generator"}
 
 
 class SettingsError(ValueError):
@@ -502,6 +502,18 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
     },
+    # wow and flutter (app/flutter.py): a test record's or tape's steady tone, its frequency's wandering read as speed
+    "wf": {
+        "source": E("run", "Outside source", "The tone comes from", ("Outside source", "The analyzer"), "wf_source"),
+        "carrier": E("run", 3150, "Test tone", (3150, 3000), "wf", "Hz"),
+        "duration": N("run", 10.0, "Listen for", 4.0, 120.0, "s", "wf"),
+        "level": N("run", -10.0, "Level at the device", -60.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
+        "rate": E("run", 4.0, "Flutter added, at", (0.5, 1.0, 2.0, 4.0, 10.0, 20.0), "wf_source", "Hz", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
+        "depth": N("run", 0.0, "Flutter added, peak", 0.0, 5.0, "%", "wf_source", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
+        "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
+        "standard": E("analysis", "IEC/DIN", "Quote it as", ("IEC/DIN", "NAB", "JIS", "Unweighted"), "wf_standard"),
+        "view": E("view", "Deviation", "Graph", ("Deviation", "Spectrum"), "wf_view"),
+    },
     "pop": {
         "duration": N("run", 10.0, "Listen for", 2.0, 120.0, "s", "pop"),
         "range": E("run", 42, "Input range", RANGES, "range", "dBV"),
@@ -536,6 +548,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "imd": N("view", -50.0, "IMD at most", -200.0, 0.0, "dB", "limits"),
         "xtalk": N("view", -60.0, "Worst crosstalk at most", -200.0, 0.0, "dB", "limits"),
         "pop": N("view", 1.0, "Pop peak at most", 0.0001, 200.0, "V", "limits"),
+        "wf": N("view", 0.1, "Wow & flutter at most", 0.0001, 10.0, "%", "limits"),
     },
 }
 
@@ -585,6 +598,7 @@ SHARED_RUN_KEYS = {
     "trend": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
     "cmrr": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
     "pop": [("path", "mode"), ("path", "in"), ("analyzer", "rate"), ("session", "load")],
+    "wf": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate")],
     "gen": [("path", "mode"), ("path", "out"), ("path", "in"), ("path", "chan"), ("analyzer", "rate"), ("analyzer", "settle")],
 }
 

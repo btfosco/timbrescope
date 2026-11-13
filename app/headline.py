@@ -25,6 +25,8 @@ GOOD = {
     "pop": "For scale: a switch-on thump under 100 mV at a power amplifier’s input is harmless; a volt or more wants a muting delay.",
     "imp": "For scale: a line input is usually 10 kΩ to 1 MΩ, falling at high frequencies with its capacitance; a loudspeaker swings between about 0.8 and 5 times its nominal impedance.",
     "gen": "",
+    "wf": "For scale: a good turntable reads under 0.05 % weighted (peak, two sigma); 0.1 % is fair; above 0.2 % is heard on held piano notes. "
+          "A cassette deck is good under 0.1 %, a reel-to-reel under 0.05 %. A test record's own centre hole and warps add a few hundredths.",
 }
 ORDINAL = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}
 

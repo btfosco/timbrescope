@@ -105,10 +105,10 @@ window.QA = (() => {
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
-  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp'];
+  QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf'];
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does
   QA.si = (v, unit) => { if (v === null || v === undefined || !isFinite(v)) return '—'; for (const [k, p] of [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']]) if (Math.abs(v) >= k) return +(v / k).toPrecision(3) + ' ' + p + unit; return +v.toPrecision(3) + ' ' + unit; };
-  QA.REPEAT = (p) => QA.MEAS.indexOf(p) >= 0 && ['thd', 'noise', 'zout', 'cmrr', 'trend', 'pop'].indexOf(p) < 0;
+  QA.REPEAT = (p) => QA.MEAS.indexOf(p) >= 0 && ['thd', 'noise', 'zout', 'cmrr', 'trend', 'pop', 'wf'].indexOf(p) < 0;
   QA.clock = (s) => { s = Math.round(s); const mm = String(Math.floor(s % 3600 / 60)).padStart(s >= 3600 ? 2 : 1, '0'), ss = String(s % 60).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + mm + ':' + ss; };
   QA.swept = (meas, g) => meas === 'tvl' || (meas === 'imd' && g && g.mode === 'Sweep');
   QA.jobActive = (j) => !!j && (j.state === 'running' || j.state === 'waiting');

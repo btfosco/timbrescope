@@ -1,0 +1,285 @@
+"""Wow and flutter: how far the speed of a turntable or a tape transport wanders, read from a steady test tone it
+plays (a test record's or a test tape's, 3150 Hz for IEC 386 / DIN 45507, 3000 Hz for NAB and JIS).
+
+The tone is taken out of the recording around its own frequency, its instantaneous frequency found from the phase of
+its analytic signal, and the frequency's departure from its mean, as a fraction of it, is the speed's (Metzler, Audio
+Measurement Handbook, pp.46-50: "peak wow and flutter in percent is defined as the peak frequency deviation stated as
+a percentage of the recorded signal frequency"). That departure is read four ways:
+
+  weighted, through the curve all the standards share (a peak at 4 Hz, where a wavering pitch is heard most, falling
+  6 dB an octave either side and faster below 0.5 Hz), and unweighted (0.3 to 200 Hz);
+  as a peak, by the handbook's "two sigma" value: the level the departure exceeds only 5 % of the time; and as an RMS.
+
+IEC/DIN quote the weighted peak, NAB and JIS a weighted RMS. Beside them: wow (0.5 to 6 Hz) and flutter (6 to 200 Hz),
+unweighted RMS; the slow drift (under 0.5 Hz); the speed error, the mean frequency against the test tone's; and the
+spectrum of the speed's departure, whose lines name the part that turns: a line at f Hz comes from something going
+round f times a second (a platter at 33 1/3 rpm: 0.556 Hz; a capstan, a pinch roller, an idler, by their size).
+
+The analyzer can play the tone itself, with a flutter of its own added (frequency modulation at a chosen rate and
+depth), to check the reading through cables: a loopback plays it straight back. Otherwise nothing plays and the
+analyzer listens to the record or tape; the input range is found from what arrives.
+"""
+from __future__ import annotations
+
+import math
+from typing import Dict, List, Optional
+
+import numpy as np
+
+from . import engine as E
+from .settings import wiring
+from qa403 import measure as M
+
+BLOCK = 8192
+EDGE_S = 0.3                        # the demodulated record's ends (the filters settling) aren't read
+DEC_HZ = 1000.0                     # the speed's departure is kept at about this rate: it is read to 200 Hz
+UNWEIGHTED = (0.3, 200.0)           # the unweighted reading's band
+WOW = (0.5, 6.0)                    # wow and flutter, unweighted RMS, as they are commonly split
+FLUTTER = (6.0, 200.0)
+DRIFT = (0.05, 0.5)                 # drift: the slow part
+LOOP_S = 2.0                        # the analyzer's own test tone repeats every 2 s: whole cycles of the tone and the flutter
+FLUTTER_RATES = (0.5, 1.0, 2.0, 4.0, 10.0, 20.0)
+GRAPH_POINTS = 2000
+STAT_EDGE_S = 0.5                   # and the filtered bands' first and last half second aren't counted
+LINE_CLEAR = 4.0                    # a line is named when it stands 4 times (12 dB) above the spectrum's median
+LINE_MIN_PCT = 1e-4                 # and is over a millionth of the speed: below that is the bench, not a part that turns
+LINE_APART_BINS = 5.5               # and is further from a line already named than the flat-top window's main lobe (5 bins)
+
+# The weighting all the wow-and-flutter standards share (IEC 60386, DIN 45507, CCIR 409, AES6), dB against frequency:
+# 0 dB at 4 Hz, about 6 dB an octave either side, and faster under 0.5 Hz. These are the values as commonly tabulated;
+# they have not been checked here against the standard's own text, and the 4 Hz point (0 dB) is the one the check uses.
+WEIGHTING = [(0.1, -48.0), (0.2, -30.6), (0.315, -19.7), (0.4, -15.0), (0.63, -8.4), (0.8, -6.0), (1.0, -4.2), (1.6, -1.8),
+             (2.0, -0.9), (4.0, 0.0), (6.3, -0.9), (10.0, -2.1), (20.0, -5.9), (40.0, -10.4), (63.0, -14.2), (100.0, -17.3),
+             (200.0, -23.0)]
+
+
+def weighting_db(f: np.ndarray) -> np.ndarray:
+    """The weighting's response, dB, straight lines between its points against log frequency; falling 18 dB an octave
+    under 0.1 Hz and 6 dB an octave over 200 Hz."""
+    f = np.maximum(np.asarray(f, dtype=float), 1e-6)
+    lf = np.log10(f)
+    xs = np.log10([p[0] for p in WEIGHTING])
+    ys = np.array([p[1] for p in WEIGHTING])
+    out = np.interp(lf, xs, ys)
+    out = np.where(f < WEIGHTING[0][0], ys[0] - 18.0 * np.log2(WEIGHTING[0][0] / f), out)
+    out = np.where(f > WEIGHTING[-1][0], ys[-1] - 6.0 * np.log2(f / WEIGHTING[-1][0]), out)
+    return out
+
+
+def test_tone(fs: int, carrier: float, dbv: float, rate: float, depth_pct: float) -> np.ndarray:
+    """One loop (LOOP_S) of the tone at `carrier` Hz, its frequency swinging +/- depth_pct % at `rate` Hz: whole cycles of
+    both, so it plays round and round without a break."""
+    n = int(round(LOOP_S * fs))
+    t = np.arange(n) / fs
+    beta = (carrier * depth_pct / 100.0) / rate if depth_pct > 0 else 0.0
+    return math.sqrt(2) * 10 ** (dbv / 20) * np.sin(2 * np.pi * carrier * t + beta * np.sin(2 * np.pi * rate * t))
+
+
+def acquire(ctx: E.Ctx) -> E.Raw:
+    s, qa = ctx.settings, ctx.qa
+    g, w = s["wf"], wiring(s["path"])
+    fs = qa.sample_rate
+    dur = float(g["duration"])
+    plays = g["source"] == "The analyzer"
+    carrier = float(g["carrier"])
+    need = int(math.ceil(dur * fs / BLOCK)) * BLOCK
+    if need > E.MAX_FRAMES:
+        raise E.MeasureError(f"{dur:g} s at {fs // 1000} kHz is more than the {E.MAX_FRAMES} frames a run may hold: listen for less")
+    ctx.progress(0, need, "Finding the input range")
+    if g["range"] == "Auto":                          # by the peaks of what arrives, or of the analyzer's own tone
+        rng = E._auto_measure_range(ctx, carrier if plays else None, float(g["level"]) if plays else None, w["channels"], True)
+    else:
+        rng = int(g["range"])
+    E._set_range(ctx, rng)
+    kw = {}
+    if plays:
+        x = test_tone(fs, carrier, float(g["level"]), float(g["rate"]), float(g["depth"]))
+        z = np.zeros_like(x)
+        kw = dict(waveform=(x if "L" in w["channels"] else z, x if "R" in w["channels"] else z), waveform_hz=carrier, tone_dbv=float(g["level"]))
+    ls, rs, got, over, cancelled = [], [], 0, False, False
+    with qa.live(block=BLOCK, queue_blocks=256, **kw) as sess:
+        skip = 2 if plays else 0                       # the first blocks: the tone fading in
+        while got < need:
+            if ctx.should_stop():
+                cancelled = True
+                break
+            blk = sess.next_block()
+            if blk is None:
+                break
+            if skip:
+                skip -= 1
+                continue
+            ls.append(blk.left.astype(np.float32))
+            rs.append(blk.right.astype(np.float32))
+            got += BLOCK
+            over = over or bool(blk.overloaded)
+            ctx.progress(min(got, need), need, f"Listening, {got / fs:.0f} of {dur:.0f} s")
+        dropped = int(sess.stats.dropped)
+    if dropped:
+        raise E.MeasureError(f"{dropped} block(s) of the recording were lost while it streamed: the speed can't be read across a gap. "
+                             "Run it again, with less else running on the computer.")
+    if got < 2 * fs:
+        if cancelled:
+            raise E.Cancelled("cancelled")
+        raise E.MeasureError("less than two seconds recorded: wow and flutter need longer")
+    return E.Raw("wf", fs, {"L": np.concatenate(ls), "R": np.concatenate(rs)},
+                 {"input_range": qa.input_range, "overloaded": over, "cancelled": cancelled, "asked": dur, "plays": plays,
+                  "carrier": carrier, "rate": float(g["rate"]) if plays else None, "depth": float(g["depth"]) if plays else None,
+                  "channels": w["channels"] if plays else "LR", "in_wiring": w["in"]})
+
+
+def _band(x: np.ndarray, fs: float, lo: float, hi: float, weighted: bool = False) -> np.ndarray:
+    """x through a band (and the weighting), zero-phase, by FFT."""
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / fs)
+    g = ((f >= lo) & (f <= hi)).astype(float)
+    if weighted:
+        g = g * 10 ** (weighting_db(f) / 20)
+    return np.fft.irfft(X * g, len(x))
+
+
+def two_sigma(d: np.ndarray) -> float:
+    """The handbook's "two sigma" peak: the value the departure's size exceeds only 5 % of the time."""
+    return float(np.percentile(np.abs(d), 95.0))
+
+
+def demodulate(x: np.ndarray, fs: int, carrier: float) -> Optional[dict]:
+    """The tone's frequency against time: {hz (its mean), level (dBV), dev (the departure from the mean, a fraction),
+    fd (its sample rate)}, edges left out; None when no tone near `carrier` stands out."""
+    x = np.asarray(x, dtype=float)
+    x = x - x.mean()
+    n = len(x)
+    sp = M.spectrum(x[: min(n, 1 << 18)], fs, "hann")
+    near = (sp.f > 0.8 * carrier) & (sp.f < 1.2 * carrier)
+    if not near.any():
+        return None
+    k = int(np.flatnonzero(near)[int(np.argmax(sp.amp[near]))])
+    fc = float(sp.f[k])
+    level = M.dbv(float(sp.amp[k]))
+    noise = float(np.median(sp.amp[near]))
+    if not sp.amp[k] > 30 * noise:
+        return None
+    X = np.fft.fft(x)
+    f = np.fft.fftfreq(n, 1 / fs)
+    half = min(600.0, 0.4 * fc)
+    z = np.fft.ifft(np.where((f > fc - half) & (f < fc + half), 2 * X, 0))
+    ph = np.unwrap(np.angle(z))
+    inst = np.diff(ph) * fs / (2 * np.pi)
+    step = max(1, int(round(fs / DEC_HZ)))
+    m = len(inst) // step
+    fi = inst[: m * step].reshape(m, step).mean(axis=1)
+    fd = fs / step
+    e = int(EDGE_S * fd)
+    fi = fi[e: len(fi) - e]
+    if len(fi) < int(1.0 * fd):
+        return None
+    mean = float(fi.mean())
+    return {"hz": mean, "level": level, "dev": (fi - mean) / mean, "fd": fd}
+
+
+def sig(v: float, n: int = 4) -> Optional[float]:
+    """v to n significant figures: the figures run from tenths of a percent down to millionths."""
+    v = float(v)
+    return float(f"{v:.{n}g}") if math.isfinite(v) else None
+
+
+def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float) -> Optional[dict]:
+    dm = demodulate(x, fs, carrier)
+    if dm is None:
+        return None
+    d, fd = dm["dev"], dm["fd"]
+    t = np.arange(len(d)) / fd
+    trend = np.polyval(np.polyfit(t, d, 1), t)
+    dd = d - trend                                    # the steady drift taken off before the bands are read
+    n = len(dd)
+    # filtered mirrored, so the record's two ends meet without a step for the filters to ring on (read straight, a pure
+    # 1 Hz wow showed flutter of 5 % of itself); what is left of the ringing is in the half seconds not counted
+    ext = np.concatenate([dd, dd[::-1]])
+    e = int(STAT_EDGE_S * fd) if n > int((2 * STAT_EDGE_S + 1.0) * fd) else 0
+    band = lambda lo, hi, weighted=False: _band(ext, fd, lo, hi, weighted)[e: n - e]      # noqa: E731
+    w = band(0.0, 200.0, weighted=True)
+    u = band(*UNWEIGHTED)
+    wow, fl, dr = (band(*b) for b in (WOW, FLUTTER, DRIFT))
+    pct = lambda v: sig(100.0 * v)                     # noqa: E731
+    # the speed's departure, as a spectrum: each line's peak size, %, against its frequency
+    # through a flat-top window, so a line between two bins reads its own size (a Hann window read 10 % low there)
+    k = np.arange(len(dd)) * 2 * np.pi / max(len(dd) - 1, 1)
+    win = 0.21557895 - 0.41663158 * np.cos(k) + 0.277263158 * np.cos(2 * k) - 0.083578947 * np.cos(3 * k) + 0.006947368 * np.cos(4 * k)
+    S = np.abs(np.fft.rfft(dd * win)) * 2 / win.sum()
+    fs_ = np.fft.rfftfreq(len(dd), 1 / fd)
+    keep = (fs_ >= 0.2) & (fs_ <= 200.0)
+    lines = []
+    if keep.sum() > 2:
+        idx = np.flatnonzero(keep)
+        floor = float(np.median(S[idx]))
+        apart = LINE_APART_BINS * fd / len(dd)
+        peaks = [i for i in idx[1:-1] if S[i] >= S[i - 1] and S[i] >= S[i + 1] and S[i] > LINE_CLEAR * floor and S[i] * 100.0 >= LINE_MIN_PCT]
+        for i in sorted(peaks, key=lambda i: -S[i]):
+            if len(lines) >= 4:
+                break
+            if all(abs(fs_[i] - L["hz"]) > max(apart, 0.1 * L["hz"]) for L in lines):
+                # the frequency read between the bins: the record's transform on a fine grid a bin either side, through a
+                # Hann window (the flat-top's flat top, which keeps the size right, has no one place to find)
+                bin_ = fd / len(dd)
+                grid = np.linspace(fs_[i] - bin_, fs_[i] + bin_, 41)
+                tt = np.arange(len(dd)) / fd
+                mag = np.abs(np.exp(-2j * np.pi * np.outer(grid, tt)) @ (dd * np.hanning(len(dd))))
+                lines.append({"hz": sig(float(grid[int(np.argmax(mag))])), "pct": pct(float(S[i]))})
+    every = max(1, len(w) // GRAPH_POINTS)
+    return {"carrierHz": E.num(dm["hz"], 6), "level": E.num(dm["level"], 2),
+            "speedErrorPct": E.num(100.0 * (dm["hz"] - nominal) / nominal, 4),
+            "weightedPeak": pct(two_sigma(w)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
+            "unweightedPeak": pct(two_sigma(u)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
+            "wowRms": pct(float(np.sqrt(np.mean(wow ** 2)))), "flutterRms": pct(float(np.sqrt(np.mean(fl ** 2)))),
+            "driftRms": pct(float(np.sqrt(np.mean(dr ** 2)))), "driftPct": pct(float(trend[-1] - trend[0])),
+            "lines": lines, "seconds": E.num(len(w) / fd, 2),
+            "_graph": {"dt": every / fd, "weighted": [sig(100.0 * v) for v in w[::every]],
+                       "unweighted": [sig(100.0 * v) for v in u[::every]],
+                       "spectrum": {"f": [E.num(float(v), 4) for v in fs_[keep]], "pct": [sig(100.0 * float(v)) for v in S[keep]]}}}
+
+
+def pct_text(v: Optional[float]) -> str:
+    """A percentage as the window shows it: three decimals down to 0.01 %, four to 0.001 %, then two significant figures."""
+    if v is None:
+        return "—"
+    a = abs(v)
+    return f"{v:.3f}" if a >= 0.01 else f"{v:.4f}" if a >= 0.001 else f"{v:.2g}"
+
+
+HEADLINE = {"IEC/DIN": ("weightedPeak", "weighted, peak (2σ)"), "NAB": ("weightedRms", "weighted, RMS"),
+            "JIS": ("weightedRms", "weighted, RMS"), "Unweighted": ("unweightedPeak", "unweighted, peak (2σ)")}
+
+
+def analyse(raw: E.Raw, s: dict) -> dict:
+    g, meta, fs = s["wf"], raw.meta, raw.fs
+    carrier = float(meta.get("carrier") or g["carrier"])
+    nominal = carrier                                  # the speed error: against the test tone's own frequency
+    std = g.get("standard", "IEC/DIN")
+    key, how = HEADLINE.get(std, HEADLINE["IEC/DIN"])
+    chans: Dict[str, Optional[dict]] = {}
+    graph: Dict[str, dict] = {}
+    for c in "LR":
+        r = _channel(raw.arrays[c].astype(float), fs, carrier, nominal)
+        if r is not None:
+            graph[c] = r.pop("_graph")
+            r["reading"] = r[key]
+        chans[c] = r
+    heard = [c for c in "LR" if chans[c]]
+    checks: List[dict] = []
+    if meta.get("overloaded"):
+        checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    if not heard:
+        checks.append({"level": "bad", "text": f"No steady tone near {carrier:g} Hz on either input: play the test record's or tape's "
+                                               "wow-and-flutter band (3150 Hz, or 3000 Hz), or have the analyzer play its own."})
+    for c in heard:
+        if abs(chans[c]["speedErrorPct"]) > 5:
+            checks.append({"level": "warn", "text": f"IN {c}'s tone is at {chans[c]['carrierHz']:.5g} Hz, {chans[c]['speedErrorPct']:+.2f} % from "
+                                                    f"{nominal:g} Hz: the speed is far off, or the test tone isn't {nominal:g} Hz (set it under Test tone)."})
+    if meta.get("plays") and meta.get("depth"):
+        checks.append({"level": "ok", "text": f"The analyzer played {carrier:g} Hz swinging ±{meta['depth']:g} % at {meta['rate']:g} Hz: "
+                                              f"a check reads about {meta['depth'] * 10 ** (float(weighting_db([meta['rate']])[0]) / 20):.3g} % weighted (two sigma)."})
+    summary = ("W&F " + " / ".join("—" if not chans[c] else pct_text(chans[c]["reading"]) for c in "LR") + f" % ({std}, {how})"
+               if heard else "No test tone found")
+    return {"meas": "wf", "fs": fs, "carrier": carrier, "nominal": nominal, "standard": std, "how": how, "plays": bool(meta.get("plays")),
+            "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded")), "channels": chans,
+            "graph": graph, "summary": summary, "checks": checks}

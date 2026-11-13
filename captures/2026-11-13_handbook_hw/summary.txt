@@ -120,3 +120,13 @@ Stepped frequency sweep 40-160 Hz, settling 0.01 dB: done · 7 steps · worst TH
     by step: 41.02 Hz settled 2 tries, readings 0.0001 dB apart, 49.8 Hz settled 2 tries, readings 0.0001 dB apart, 64.45 Hz settled 2 tries, readings 0.0 dB apart, 79.1 Hz settled 2 tries, readings 0.0 dB apart, 99.61 Hz settled 2 tries, readings 0.0001 dB apart, 126 Hz settled 2 tries, readings 0.0 dB apart, 161.1 Hz settled 2 tries, readings 0.0001 dB apart
     checks: ['The steps at 49.8, 64.5, 126 Hz sit on the mains or its multiples: THD+N there leaves any hum out with the tone.']
 (Every step settled on the loopback; the unsettled case and the beat are tested on their own.)
+
+== 17. Wow & flutter: the analyzer's own 3150 Hz (or 3000 Hz) with a flutter added, read back through the loopback ==
+own tone, 0.1 % at 4 Hz: done · W&F 0.100 / 0.100 % (IEC/DIN, weighted, peak (2σ))
+    weighted 2σ 0.0995 %, RMS 0.0706 %; unweighted 2σ 0.0996 %; wow 0.0707 %, flutter 0.0007 %; speed -0.0002 %; line 0.100 % at 4.01 Hz
+own tone, steady: done · W&F 4.5e-07 / 4.2e-07 % (the bench's own steadiness); no line named
+own tone, 0.1 % at 20 Hz: done · W&F 0.051 / 0.051 % (the check expects 0.0507: the weighting takes 5.9 dB off at 20 Hz)
+    unweighted 2σ 0.0997 %; flutter 0.0707 %, wow 0.0002 %; line 0.0999 % at 20.0 Hz
+own tone 3000 Hz, 0.3 % at 1 Hz: done · W&F 0.184 / 0.184 % (the check expects 0.185); unweighted 2σ 0.299 %; flutter 0.0001 %
+outside source, nothing playing: done · No test tone found, and a check saying what to play
+(Before the band filters ran on the record mirrored end to end, the 1 Hz case showed 0.018 % of flutter that wasn't there.)

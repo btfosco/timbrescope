@@ -252,6 +252,23 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append([f"  energy into {r['loadOhms']:g} Ω", pk("L", "energyJ", "mJ", 4, 1000.0), pk("R", "energyJ", "mJ", 4, 1000.0)])
         rows.append(["Quietest quarter second", pk("L", "quietDbv", "dBV", 1), pk("R", "quietDbv", "dBV", 1)])
         rows.append(["Listened for", f"{r.get('duration'):g} s", f"input +{r.get('inputRange')} dBV"])
+    elif m == "wf":
+        from .flutter import pct_text
+
+        def wp(label, key):
+            rows.append([label] + [(pct_text((ch.get(c) or {}).get(key)) + " %") if (ch.get(c) or {}).get(key) is not None else "—" for c in "LR"])
+        wp(f"W&F, quoted as {r.get('standard')} ({r.get('how')})", "reading")
+        wp("Weighted, peak (2σ)", "weightedPeak"); wp("Weighted, RMS", "weightedRms")
+        wp("Unweighted, peak (2σ)", "unweightedPeak"); wp("Unweighted, RMS", "unweightedRms")
+        wp("Wow, 0.5 to 6 Hz, RMS", "wowRms"); wp("Flutter, 6 to 200 Hz, RMS", "flutterRms")
+        wp("Drift, 0.05 to 0.5 Hz, RMS", "driftRms")
+        both("Speed error", "speedErrorPct", 4, "%"); both("Tone heard at", "carrierHz", 2, "Hz"); both("  its level", "level", 1, "dBV")
+        for k in range(2):
+            def line(c, k=k):
+                L = (ch.get(c) or {}).get("lines") or []
+                return f"{pct_text(L[k]['pct'])} % at {L[k]['hz']:.3g} Hz" if len(L) > k else ("none above the rest" if k == 0 and ch.get(c) else "—")
+            rows.append(["Strongest line" if k == 0 else "  next", line("L"), line("R")])
+        rows.append(["Listened for", _fmt((ch.get("L") or ch.get("R") or {}).get("seconds"), 1, "s"), f"input +{r.get('inputRange')} dBV" if r.get("inputRange") else "input 0 dBV"])
     elif m == "cmrr":
         def cm(c, key):
             x = (ch.get(c) or {}).get(key)
@@ -471,6 +488,13 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
             w.writerow(["seconds", "L volts", "R volts"])
             for i in range(len(z["L"])):
                 w.writerow([round(z["t0"] + i * z["dt"], 6), z["L"][i], z["R"][i]])
+        elif m == "wf":
+            g = r["graph"]
+            cs = [c for c in "LR" if g.get(c)]
+            w.writerow(["seconds"] + [f"{c} {k} %" for c in cs for k in ("weighted", "unweighted")])
+            n = max([len(g[c]["weighted"]) for c in cs] or [0])
+            for i in range(n):
+                w.writerow([round(i * g[cs[0]]["dt"], 4)] + [(g[c][k][i] if i < len(g[c][k]) else "") for c in cs for k in ("weighted", "unweighted")])
         elif m == "cmrr":
             g = r["graph"]
             w.writerow(["frequency Hz"] + [f"{c} {k}" for c in "LR" for k in ("CMRR dB", "floor dB", "differential gain dB", "common-mode gain dB")])

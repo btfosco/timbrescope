@@ -56,6 +56,7 @@ This page says how to use them.
   - [The scope, X–Y and a second pane](#the-scope-xy-and-a-second-pane)
   - [Signal generator (gen): what it plays](#signal-generator-gen-what-it-plays)
   - [Switching transients (pop)](#switching-transients-pop)
+  - [Wow & flutter (wf)](#wow--flutter-wf)
   - [Readings over time (trend)](#readings-over-time-trend)
   - [Intermodulation (imd)](#intermodulation-imd)
   - [Intermodulation, your own pair and the orders read](#intermodulation-your-own-pair-and-the-orders-read)
@@ -226,7 +227,7 @@ The app enforces these; a script must also respect them in what it asks for.
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
   frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output & input impedance), `cmrr` (Common-
   mode rejection), `wave` (Square & triangle), `imd` (Intermodulation), `maxout` (Maximum output), `trend` (Readings
-  over time), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance). Pages are those plus
+  over time), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance), `wf` (Wow & flutter). Pages are those plus
   `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`.
 - Runs are `r0001`, `r0002` … within a project; jobs are `j0001` … within an app start.
 
@@ -296,8 +297,8 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   `analyzer.capture384` `"On"` allows `analyzer.rate` `384000`, which captures to 192 kHz and only captures. The driver
   writes register 9 = 3, sends the outputs nothing but zeros, keeps more output chunks in flight (a chunk lasts 5 ms
   there) and refuses anything that would play (`CaptureOnly`); the app refuses a measurement that plays a signal with
-  409 `capture_only`, so at this rate `noise`, `pop`, `thd` with `wave` `"Off: listen only"`, `trend` with no signal
-  and live listening run. Setting `capture384` back to `"Off"` while the rate is 384000 returns the rate to 192000;
+  409 `capture_only`, so at this rate `noise`, `pop`, `thd` with `wave` `"Off: listen only"`, `trend` with no signal,
+  `wf` from an outside source and live listening run. Setting `capture384` back to `"Off"` while the rate is 384000 returns the rate to 192000;
   setting the rate to 384000 while it is off is a 400.
 - `POST /api/v1/connect` `{demo?: bool, rate?: 48000|96000|192000}`: connects (the app also tries at start). Errors:
   `analyzer_not_found` (unplugged, or a virtual machine has it), `analyzer_busy` (another program has it),
@@ -428,7 +429,7 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   same way by `/repeat`, `/sequence`, `/recipes/{id}/run` and `/live/start`.
 - `POST /api/v1/sequence` `{measurements: [...], show?}` → `202` with the job: the listed measurements one after the
   other, each as its page is set, as one job (kind `sequence`; its runs carry the job's id as `sequence`). `thd`,
-  `fr`, `noise`, `tvf`, `tvl`, `xtalk`, `wave`, `imd`, `maxout`, `trend`, `pop` and `gen` may be listed; `zout`, `cmrr`
+  `fr`, `noise`, `tvf`, `tvl`, `xtalk`, `wave`, `imd`, `maxout`, `trend`, `pop`, `gen` and `wf` may be listed; `zout`, `cmrr`
   and `imp` stop for the bench to be changed and run on their own or as a recipe's step (`400 not_in_sequence`). No
   list is `400 empty_sequence`. It is a script's shorthand and has no button in the window: steps with settings,
   loads and questions of their own, kept under a name, are a [recipe](#recipes).
@@ -874,7 +875,7 @@ floor}`, the nearest tone). It runs on its own, not in a sequence, and the hooku
 each pass replaces what `GET /api/v1/results/{measurement}` returns (with `runId` null while it repeats) and raises the
 job's `cycle`; settings changed between passes apply to the next. `POST /api/v1/jobs/{id}/cancel` ends it with state
 `done`, and the last pass is saved as a run (its record carries `repeat`, the number of passes). Not for `thd` and
-`noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend` and `pop` (they run for a set
+`noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend`, `pop` and `wf` (they run for a set
 time).
 
 ### A spectrum at full resolution
@@ -949,6 +950,30 @@ on the Project page, over that time; null with none), `quietRms`, `quietDbv`. `g
 envelope (`dt`, `n`, `L`/`R` `{min, max}` per slice) and `zoom {t0, dt, peakS, L, R}`: 50 ms before the larger channel's
 peak to 250 ms after, in volts. Verdict: the largest |peak| against `limits.pop` (volts). Stopped early, what was
 recorded is kept.
+
+### Wow & flutter (`wf`)
+
+How steadily a turntable or a tape transport turns, from a steady test tone (`wf.carrier`: 3150 Hz, IEC 386 / DIN
+45507, or 3000 Hz, NAB / JIS). With `wf.source` `"Outside source"` nothing plays: the analyzer listens for
+`wf.duration` seconds (4 to 120) while a test record or tape plays the tone. With `"The analyzer"` it plays the tone
+itself at `wf.level` dBV, its frequency swinging ±`wf.depth` % at `wf.rate` Hz (0 for a steady tone), to check the
+reading or the bench through a loopback. `wf.range` `"Auto"` is found from the peaks of what arrives. The recording
+streams without a break; a lost block fails the job (state `failed`, with `error` saying so), since the speed can't be read across a gap.
+
+The tone is found within ±20 % of `wf.carrier`, its instantaneous frequency read from its analytic signal (kept at
+about 1 kHz, the first and last 0.3 s left out) and its departure from its mean, after a straight-line drift is taken
+off, read as a fraction of it; the bands are filtered on the record mirrored end to end, and their first and last
+0.5 s aren't counted. Results: `carrier`, `nominal` (the same: the speed error is read against the test
+tone), `standard`, `how`, `plays`, `inputRange`, `overloaded`, and per channel (null where no tone stood 30 times above
+the spectrum around it) `carrierHz`, `level` (dBV), `speedErrorPct`, `weightedPeak`, `weightedRms`, `unweightedPeak`,
+`unweightedRms` (0.3 to 200 Hz), `wowRms` (0.5 to 6 Hz), `flutterRms` (6 to 200 Hz), `driftRms` (0.05 to 0.5 Hz),
+`driftPct` (the straight line's rise over the run), `lines` (up to four `{hz, pct}`: the largest peaks of the speed's
+spectrum through a flat-top window, 0.2 to 200 Hz, each standing 12 dB over the spectrum's median and over 0.0001 %), `seconds` and `reading`. Every figure is in %: a peak is the
+two-sigma value (the size the departure stays under 95 % of the time). Weighted is through the wow-and-flutter
+weighting, 0 dB at 4 Hz; its values are those commonly tabulated (`app/flutter.py` `WEIGHTING`). `wf.standard` picks
+`reading`: `"IEC/DIN"` the weighted peak, `"NAB"` and `"JIS"` the weighted RMS, `"Unweighted"` the unweighted peak.
+`graph` per channel: `dt`, `weighted`, `unweighted` (the departure against time, %, at most about 2000 points) and
+`spectrum {f, pct}`. Views (`wf.view`): `"Deviation"`, `"Spectrum"`. Verdict: `reading` against `limits.wf` (%).
 
 ### Readings over time (`trend`)
 
@@ -1052,8 +1077,8 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
-has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), none for the
-others. Verdicts are always worked out; the window shows them when `limits.on` is true.
+has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
+most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out; the window shows them when `limits.on` is true.
 
 ### A device's input impedance
 
@@ -1248,7 +1273,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   that don't fit continue on a page of their own), `checks`, `settings`, `notes` (the run's note and the notes on its
   graph), and `log` (the project's log; off by default). More sections: `grades` (on by default: every run with a limit graded
   `pass`, `marginal` (passes by less than `marginDb`, 3 dB unless given) or `fail`, the worst first; the same list
-  comes back as `grades: [{runId, measurement, metric, limit, unit, values, grade, byDb}]`, a tolerance, a percentage or a voltage (`fr`, `wave`, `pop`)
+  comes back as `grades: [{runId, measurement, metric, limit, unit, values, grade, byDb}]`, a tolerance, a percentage or a voltage (`fr`, `wave`, `pop`, `wf`)
   compared with its limit as a ratio), `contents` (a contents page; pages are numbered either way, and `pages` is the count),
   `harmonics` (for `thd` and `gen` runs: bars against the tone and the table) and `combined` (the report's runs of one
   measurement on one chart: the newest as itself, up to four before it laid on it). `views`: which graphs a run gets:
@@ -1348,6 +1373,7 @@ What differs from page to page:
 | Maximum output | `maxout` | repeat |
 | Readings over time | `trend` | readings, not a recording: no WAV |
 | Switching transients | `pop` | listens only |
+| Wow & flutter | `wf` | listens only, unless `wf.source` is `"The analyzer"` |
 | Signal generator | `gen` | a file to play is the setting `gen.file`; repeat |
 | Impedance | `imp` | needs `session.dut` `"jig"`; repeat |
 | Several measurements as one job (no button: a script's shorthand) | | `POST /api/v1/sequence` `{measurements}` |

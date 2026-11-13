@@ -603,6 +603,23 @@
       await click('#graph [data-set="pop.view"][data-v="The pop"]');
       return r.results.summary;
     });
+    await step('wow & flutter: the analyzer’s own tone, swung ±0.1 % at 4 Hz, read back', async () => {
+      await nav('wf');
+      await click('[data-set="wf.source"][data-v="The analyzer"]');
+      await QA.set('wf', 'duration', 4);
+      await QA.set('wf', 'depth', 0.1);
+      await until('settings', () => QA.settings().wf.source === 'The analyzer' && QA.settings().wf.duration === 4 && QA.settings().wf.depth === 0.1);
+      const r = await runOnce('wf', 90000);
+      await until('the departure on the graph', () => QA.graph.model() && QA.graph.model().kind === 'wfdev');
+      const L = r.results.channels.L;
+      if (!L || Math.abs(L.weightedPeak - 0.1) > 0.01) throw new Error('read ' + (L && L.weightedPeak) + ' %, not about 0.1 %');
+      await click('#graph [data-set="wf.view"][data-v="Spectrum"]');
+      await until('the speed’s spectrum', () => QA.graph.model() && QA.graph.model().kind === 'wfspec');
+      await click('#graph [data-set="wf.view"][data-v="Deviation"]');
+      await QA.set('wf', 'depth', 0);
+      await click('[data-set="wf.source"][data-v="Outside source"]');
+      return r.results.summary;
+    });
     await step('readings over time: a tone logged for three seconds', async () => {
       await nav('trend');
       await QA.set('trend', 'duration', 3);

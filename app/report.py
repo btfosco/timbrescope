@@ -73,8 +73,8 @@ SECTIONS = ("cover", "summary", "grades", "contents", "graph", "harmonics", "rea
 DEFAULT_SECTIONS = {k: k not in ("log", "contents", "harmonics", "combined") for k in SECTIONS}
 SCOPES = ("shown", "latest", "all")
 MARGIN_DB = 3.0                 # a result that passes by less than this is marginal
-RATIO = ("fr", "wave", "pop")   # limits that are a tolerance, a percentage or a voltage: compared as a ratio
-UNITS = {"thd": "dB", "fr": "dB", "noise": "dBV", "tvf": "dB", "tvl": "dB", "imd": "dB", "xtalk": "dB", "wave": "%", "pop": "V"}
+RATIO = ("fr", "wave", "pop", "wf")   # limits that are a tolerance, a percentage or a voltage: compared as a ratio
+UNITS = {"thd": "dB", "fr": "dB", "noise": "dBV", "tvf": "dB", "tvl": "dB", "imd": "dB", "xtalk": "dB", "wave": "%", "pop": "V", "wf": "%"}
 
 
 def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> Optional[dict]:

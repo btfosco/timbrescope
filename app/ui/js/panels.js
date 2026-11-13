@@ -470,6 +470,19 @@
             G.view === 'Bands' ? [R.seg('gen', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta')] : [])),
       ];
     },
+    wf(c) {
+      const X = S.wf, own = X.source === 'The analyzer';
+      return [
+        panel('The test tone', 'wf', [R.seg('wf', 'source', 'The tone comes from', ['Outside source', 'The analyzer'], 'wf_source', own ? 'The analyzer plays it, with a flutter of its own added if asked: a check of the reading through cables, or of the bench.' : 'A test record’s or tape’s wow-and-flutter band, played into the inputs. Nothing plays from the analyzer.'),
+          R.seg('wf', 'carrier', 'Test tone', [{ v: 3150, label: '3150 Hz' }, { v: 3000, label: '3000 Hz' }], 'wf', X.carrier === 3150 ? 'IEC 386 and DIN 45507.' : 'NAB and JIS.'),
+          R.inp('wf', 'duration', 'Listen for', 's', 'wf', 'Ten seconds or more: a platter at 33⅓ turns once in 1.8 s.')]
+          .concat(own ? [R.inp('wf', 'level', 'Level at the device', 'dBV', 'gen_level'), R.inp('wf', 'depth', 'Flutter added, peak', '%', 'wf_source', +X.depth > 0 ? 'The tone’s frequency swings ±' + X.depth + ' %: what a check should read back.' : '0: a steady tone, to see the bench’s own.'),
+            R.seg('wf', 'rate', 'Flutter added, at', [0.5, 1, 2, 4, 10, 20].map((v) => ({ v, label: v + ' Hz' })), 'wf_source', 'The weighting is 0 dB at 4 Hz.')] : [])
+          .concat([c.rangeRow('wf')])),
+        panel('Reading', 'wf_standard', [R.seg('wf', 'standard', 'Quote it as', ['IEC/DIN', 'NAB', 'JIS', 'Unweighted'], 'wf_standard', { 'IEC/DIN': 'Weighted, the two-sigma peak: the usual figure.', NAB: 'Weighted, RMS.', JIS: 'Weighted, RMS.', Unweighted: 'The two-sigma peak of everything from 0.3 to 200 Hz.' }[X.standard]),
+          R.seg('wf', 'view', 'Graph', ['Deviation', 'Spectrum'], 'wf_view', X.view === 'Deviation' ? 'The speed’s departure against time, in %.' : 'Which rates the speed wanders at: each line names a part that turns.')]),
+      ];
+    },
     pop(c) {
       const X = S.pop, pk = Math.SQRT2 * Math.pow(10, X.range / 20);
       return [

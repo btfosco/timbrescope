@@ -23,7 +23,7 @@ FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
-         "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
+         "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "wf": ("deviation", "spectrum"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
@@ -37,6 +37,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd"},
             "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
             "pop": {"The pop": "pop", "Whole recording": "whole"},
+            "wf": {"Deviation": "deviation", "Spectrum": "spectrum"},
             "trend": {"Level": "level", "THD+N": "thdn", "THD": "thd", "Frequency": "hz", "DC": "dc", "Balance": "balance"},
             "imp": {"Impedance": "impedance", "Phase": "phase", "R and X": "rx"},
             "wave": {"One period": "period", "Rising edge": "rise", "Falling edge": "fall"},
@@ -348,6 +349,26 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 ax.axhline(sgn * lim["pop"], color=t["limit"], linestyle="dashed", linewidth=1)
         ax.set_ylabel("V")
         title = "Switching transients · " + ("the whole recording" if view == "whole" else "the pop")
+    elif m == "wf":
+        for c in "RL":
+            if not g.get(c):
+                continue
+            if view == "spectrum":
+                ax.plot(g[c]["spectrum"]["f"], g[c]["spectrum"]["pct"], color=t[c], linewidth=1.2, label="IN " + c)
+            else:
+                tt = np.arange(len(g[c]["weighted"])) * g[c]["dt"]
+                ax.plot(tt, g[c]["unweighted"], color=t[c], linewidth=0.6, alpha=0.35)
+                ax.plot(tt, g[c]["weighted"], color=t[c], linewidth=1.2, label="IN " + c)
+        if view == "spectrum":
+            _freq_axis(ax, 0.2, 200.0)
+            ax.set_ylabel("% peak")
+        else:
+            ax.set_xlabel("seconds")
+            ax.set_ylabel("%")
+            if show_lim:
+                for sgn in (1, -1):
+                    ax.axhline(sgn * lim["wf"], color=t["limit"], linestyle="dashed", linewidth=1)
+        title = "Wow & flutter · " + ("the speed’s spectrum" if view == "spectrum" else "the speed’s departure, weighted (solid) and unweighted (faint)")
     elif m == "cmrr":
         f = g["f"] or [20, 20000]
         for c in "RL":
