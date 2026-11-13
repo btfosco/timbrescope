@@ -658,6 +658,11 @@
     // the tone alone (read selectively: it holds down into the noise, where the RMS in the band would flatten), against a slope-1 line
     // through the gain a linear device would have, taken from the middle of the sweep (results.channels[c].gainRef)
     'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain in the middle of the sweep. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
+    // the noise read with the tone playing (the residual less the harmonics), as a level, beside the floor with the generator off: a rise
+    // with level is noise that comes with the signal (noise modulation: Metzler, AMH pp.130, 136)
+    Noise: { key: (r, c) => (r[c].noise === null || r[c].noise === undefined || r[c].fundamental === null || r[c].fundamental === undefined ? null : r[c].fundamental + r[c].noise), unit: 'dBV', min: 6, title: 'Noise with the tone playing', hint: 'dBV in the band, the harmonics left out',
+      chip: 'Solid: the noise while the tone plays · grey dots: the floor with the generator off. Level with the floor: the device’s noise doesn’t care what it plays; rising with level: noise that comes with the signal.',
+      more: [{ key: (r, c) => (r[c].floorLevel === undefined ? null : r[c].floorLevel), dash: [1, 3], width: 1.2, alpha: 0.8, grey: true }] },
     Linearity: { key: (r, c) => (r[c].linDev === undefined ? null : r[c].linDev), unit: 'dB', min: 0.05, title: 'Departure from a straight line', hint: 'dB: the gain at each level against the gain in the middle of the sweep', fmt: sgFmt, chip: '0: perfectly linear. Below 0 near the top: compression or clipping; a rise at the bottom: expansion, or noise in the tone’s own bin.' },
     Gain: { key: (r, c) => r[c].gain, unit: 'dB', min: 0.05, title: 'Gain', hint: 'dB against the generator', fmt: sgFmt },
     Phase: { key: (r, c) => r[c].phase, unit: 'degrees', min: 1, title: 'Phase', hint: 'degrees against the generator, the analyzer’s delay removed', fmt: degFmt },
@@ -755,6 +760,7 @@
       if (S.show === 'Level') return c + ' ' + sg(o.level, 4) + ' dBV';
       if (S.show === 'Output level') return c + ' ' + sg(o.fundamental === undefined ? o.level : o.fundamental, 4) + ' dBV';
       if (S.show === 'Linearity') return c + ' ' + (o.linDev === undefined || o.linDev === null ? '—' : sg(o.linDev, 3) + ' dB');
+      if (S.show === 'Noise') return c + ' ' + (ok(o.noise) && ok(o.fundamental) ? m(o.fundamental + o.noise, 1) + ' dBV' : '—') + (ok(o.floorLevel) ? ', floor ' + m(o.floorLevel, 1) : '');
       if (S.show === 'Gain') return c + ' ' + sg(o.gain, 4) + ' dB';
       if (S.show === 'Phase') return c + ' ' + sg(o.phase, 3) + '°';
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';

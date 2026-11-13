@@ -57,3 +57,22 @@ Noise & hum, A-weighted, nothing playing, rated output 2 V on the Project page: 
     SNR                                          117.4 dB / 118.1 dB
     SNR against the rated output, 2 V            123.4 dB / 124.1 dB
 (Set on a loopback, a device named only for the reading; nothing played. Maximum output and power bandwidth against rated, and the recipes' steps near it, are tested on the simulated analyzer: confirming a hookup for a device that is really cables would not be true.)
+
+== 10. Noise with the signal playing: the multitone's odd bins, and the level sweep's Noise view ==
+Intermodulation, multitone at -10 dBV, 64k: done · Multitone TD+N 0.00202 % / 0.00184 %
+    TD+N                                                 -93.89 dB / -94.68 dB
+      second order (the gaps on multiples of 4)          -95.5 dB / -95.4 dB
+      third order (the gaps between the tones)           -91.0 dB / -93.0 dB
+      noise, with the tones playing (the odd bins)       -95.6 dB / -95.5 dB
+        as a level                                       -114.2 dBV / -114.1 dBV
+      distortion alone (TD+N less that noise)            -95.7 dB / -99.6 dB
+    SNR, the tones over the noise with nothing playing   87.5 dB / 91.3 dB
+      that noise                                         -106.1 dBV / -110.0 dBV
+Stepped level sweep -60 to 0 dBV, 6 dB steps, the Noise view: done
+    L noise with the tone, dBV: -60: -113.3 (floor -113.1), -54: -113.2 (floor -113.1), -48: -113.3 (floor -113.1), -42: -113.3 (floor -113.1), -36: -113.3 (floor -113.1), -30: -113.4 (floor -113.1), -24: -113.3 (floor -113.1), -18: -113.4 (floor -113.1), -12: -112.8 (floor -113.1), -6: -112.3 (floor -113.1), +0: -107.5 (floor -110.7)
+    window: Noise with the tone playing against level
+Again, the silent block read through a Hann window: done · Multitone TD+N 0.00198 % / 0.00189 %
+      noise, with the tones playing (the odd bins)       -95.8 dB / -95.3 dB
+        as a level                                       -114.4 dBV / -114.0 dBV
+    SNR, the tones over the noise with nothing playing   94.7 dB / 96.1 dB
+      that noise                                         -113.4 dBV / -114.8 dBV
