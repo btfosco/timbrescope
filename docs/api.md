@@ -1,16 +1,24 @@
 # Driving Timbrescope: the HTTP API
 
-Everything the app's window does goes through a local HTTP API, so a script or Claude Code can do anything the window
-can: connect, change any setting, confirm the hookup (after the person at the bench has), run measurements and
-sequences, go live, read results, graphs and readings, overlay runs, make reports, open and make projects. The window follows
-along: a run started from a script shows in the window as it happens, and a setting changed in the window is in the
-next `GET /api/v1/state`.
+Everything the app's window does goes through a local HTTP API, so a script, or an AI assistant that can run one, can
+do anything the window can: connect, change any setting, confirm the hookup (after the person at the bench has), run
+measurements and recipes, go live, read results, graphs and readings, overlay runs, make reports, open and make
+projects. The window follows along: a run started from a script shows in the window as it happens, and a setting
+changed in the window is in the next `GET /api/v1/state`.
+
+New here? Read [A first script](#a-first-script), then [Safety](#safety-what-a-script-may-and-may-not-do). Words this
+page leans on: a **project** is the folder a device's runs are kept in (a run needs one open); a **run** is one
+measurement, kept, with its recording; a **job** is the app doing something that takes time (a run, a recipe) and is
+what you wait for; the **run on show** is the one a measurement's page and `GET /results/{m}` give; the **hookup** is
+what is wired to what, which the person at the bench confirms before anything plays; the outputs are **armed** only
+while something is allowed to play.
 
 The complete list of endpoints and settings, generated from the code, is in [api-reference.md](api-reference.md).
 This page says how to use them.
 
 ## Contents
 
+- [A first script](#a-first-script)
 - [Starting the app](#starting-the-app)
 - [Connecting to the API](#connecting-to-the-api)
 - [Safety: what a script may and may not do](#safety-what-a-script-may-and-may-not-do)
@@ -29,27 +37,59 @@ This page says how to use them.
 - [The window shows what a script does](#the-window-shows-what-a-script-does)
 - [The window: pages, self-test, quitting](#the-window-pages-self-test-quitting)
 - [Errors](#errors)
-- [Workflows for Claude Code](#workflows-for-claude-code)
+- [Worked examples](#worked-examples)
 - [The Python client and the command line](#the-python-client-and-the-command-line)
+
+## A first script
+
+From nothing to a reading, on the simulated analyzer, so nothing needs to be connected. In one terminal, from the
+repository's folder (the client is part of this checkout: `from app.client import Client` and `python -m app.client`
+work from here, with its `.venv`):
+
+```sh
+.venv/bin/python -m app --demo --headless      # the app with no window, on a simulated QA403 wired as a loopback
+```
+
+In another:
+
+```python
+from app.client import Client
+
+c = Client()                                   # finds the running app through ~/.timbrescope/api.json
+c.new_project("First script")                  # a run needs a project to be kept in
+c.set(thd={"freq": 1000, "level": -6})         # 1 kHz at -6 dBV, on Level & distortion
+print(c.hookup()["checks"])                    # what has to be true of the bench before a tone plays
+c.confirm_hookup(by="the simulated analyzer: no bench to ask")     # on a real analyzer: only once the person has said so
+job = c.run("thd", wait=True)                  # a job; wait=True returns when it ends (or stops to ask something)
+assert job["state"] == "done", job
+print(c.readings("thd")["rows"])               # every reading as [name, left, right], as the window prints them
+print(c.results("thd")["results"]["channels"]["L"]["thdn"])        # or one number, in dB
+c.plot("thd", out="thd.png")                   # the graph as a picture
+```
+
+The same without Python is a `curl` with the token: see [Connecting to the API](#connecting-to-the-api). The
+simulated analyzer asks for the hookup's confirmation like the real one; on a real analyzer `by` records who at the
+bench confirmed it and how, and a script never makes that up.
 
 ## Starting the app
 
 ```sh
 .venv/bin/python -m app               # the window; connects to the QA403 if it's plugged in
 .venv/bin/python -m app --demo        # a simulated QA403 wired as a balanced stereo loopback: no hardware
-.venv/bin/python -m app --headless    # no window, the API only (scripts, Claude Code, a remote session)
+.venv/bin/python -m app --headless    # no window, the API only (scripts, an AI assistant, a remote session)
 ```
 
-Options: `--port N` (default 8403; a free port is used if 8403 is taken), `--data-dir PATH` (default
-`~/Documents/Timbrescope`, also `--projects-dir`), `--project PATH` (open that project), `--rate 48000|96000|192000`,
-`--no-connect`.
+Options: `--port N` (default 8403; a free port is used if 8403 is taken), `--projects-dir PATH` (the projects folder,
+default `~/Documents/Timbrescope`; `--data-dir` is the same option's older name, and `dataDir` its name in the API),
+`--project PATH` (open that project), `--rate 48000|96000|192000`, `--no-connect`.
 
 Self-tests: `--smoke` opens the window hidden, in demo mode with a throwaway data folder, lets the window click through
-every page and measurement by itself (`app/ui/js/selftest.js`), prints each step and exits 0 if all passed (about 4
-minutes). `--smoke-hw` does the same on the real QA403 with the outputs off: no tone plays, so it needs no hookup.
+every page and measurement by itself (`app/ui/js/selftest.js`), prints each step and exits 0 if all passed (about
+ten minutes; `--smoke-timeout S` allows it more than the default 900 s). `--smoke-hw` does the same on the real QA403
+with the outputs off: no tone plays, so it needs no hookup.
 
 Only one program can hold the QA403's USB at a time: quit the app (or `POST /api/v1/disconnect`) before running a
-script that opens the analyzer itself, and untick the QA403 in Parallels if the Windows VM has it.
+script that opens the analyzer itself, and see that neither QuantAsylum's application nor a virtual machine has it.
 
 ## Connecting to the API
 
@@ -71,8 +111,19 @@ TOKEN=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.t
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8403/api/v1/status
 ```
 
-`GET /api/v1` lists every endpoint with a one-line description; `GET /api/v1/help` returns every help topic the window
-shows (title and paragraphs), which explain each setting and reading.
+`GET /api/v1` lists every endpoint with a one-line description; `GET /api/v1/help` returns the window's Guide,
+`{topics: {key: {title, paras}}, guides, explain}`: the topics explain each setting and reading.
+
+A call with a body is a JSON object and `Content-Type: application/json`:
+
+```sh
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"thd": {"freq": 1000, "level": -6}}' http://127.0.0.1:8403/api/v1/settings
+```
+
+The token keeps other users of the Mac out, not other programs of yours: `api.json` is readable by you only, and the
+window's own page (`GET /`) carries the token for the window's use, so anything running as you on this Mac can reach
+the API. What is kept from a browser's pages is listed above.
 
 ## Safety: what a script may and may not do
 
@@ -81,7 +132,7 @@ The app enforces these; a script must also respect them in what it asks for.
 1. **The hookup is confirmed by the person at the bench, never by the script on its own.** Nothing plays until the
    hookup checks for the current wiring, channels and device have been confirmed (`POST /api/v1/hookup/confirm`).
    A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
-   and it records who said so and how in `by` (for example `"Brian, in chat 10 Nov: balanced stereo loopback"`).
+   and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`).
    If the wiring or what's connected changes, the confirmation lapses by itself and must be given again.
 2. **The ceiling.** Nothing plays above 0.0 dBV at the device (1.00 V RMS; on balanced outputs, half on each leg).
    Settings above it are refused (`invalid_setting`), and so is a run that would exceed it (`above_ceiling`). A level
@@ -94,25 +145,38 @@ The app enforces these; a script must also respect them in what it asks for.
    neither puts more than 40 V peak on the inputs. And the hookup changes: its key carries the ceiling, a check about
    it is added, so it has to be confirmed again. A level given at the generator (`thd.level`, `gen.level` and the
    like) still stops at 0 dBV, and the outputs are armed to 0 dBV for those measurements whatever the project says.
-3. **High voltage.** Nothing above ±50 V is connected to the analyzer, except through the HVIF jig. The app can't see
-   this: it is the fifth hookup check, and a script must not confirm it for a person.
+3. **High voltage.** Nothing above ±50 V is connected to the analyzer, except through a divider or an interface built
+   and rated for it. The app can't see this: it is one of the hookup checks, and a script must not confirm it for a
+   person. The inputs themselves take 40 V RMS, and never more than ±56 V of peak and DC together, on every range.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
-5. **Unpublished registers.** The app writes only the QA403 registers QuantAsylum's own code uses. Don't add others
+5. **What the outputs drive.** They are 100 Ω a leg, meant for inputs of 200 Ω or more: nothing should short one, and
+   a raised ceiling's hookup check asks the person to confirm it.
+6. **Unpublished registers.** The app writes only the QA403 registers QuantAsylum's own code uses. Don't add others
    (the Link LED's, for example) without the explicit OK of whoever owns the analyzer.
 
 ## Conventions
 
-- JSON in and out, UTF-8. Bodies are JSON objects.
+- JSON in and out, UTF-8. Bodies are JSON objects. A list comes inside an object named for it: `GET /runs` answers
+  `{runs: [...]}`, and likewise `/recipes` `{recipes}`, `/recipe-runs` `{recipeRuns}`, `/templates` `{templates}`,
+  `/trash` `{runs}`, `/log` `{log}`, `/presets/{m}` `{measurement, presets}`. The Python client hands back the same
+  objects.
 - Levels are dBV (0 dBV = 1 V RMS), at the device for the generator and at the inputs for readings. Gains, THD, THD+N
   and SNR are dB; phases degrees; frequencies Hz; times seconds unless the name says otherwise (`delayMs`, `gd20us`).
+  The API always takes and returns dBV, whatever the window is set to print: `units` (dBV, dBu, V, dBr, W), `thdUnit`
+  and `path.genUnit` only change what the window and the reports show. 0 dBu is 0.7746 V: dBu = dBV + 2.218. There
+  is no dBFS anywhere: a WAV the app writes is 32-bit float with 1.0 = 1 V, and an input range's number (0 to +42) is
+  the largest sine it reads before clipping, in dBV RMS.
+- Balanced wiring: a generator level is the voltage across the pair at the device, each leg playing half (QuantAsylum's
+  own application counts one leg, so its 0 dBV is 6 dB more than this app's). A reading is IN+ less IN−. So balanced
+  outputs into unbalanced inputs (`path.mode` `Mixed`) read a gain 6 dB low: the input sees one leg.
 - A reading that doesn't exist is `null` (THD with no harmonic in the band, phase where no delay is known, a channel
   that didn't play).
 - Channels are always both: `L` and `R`. `channelsPlayed` (or `tone.channels`) says which outputs played; the other
   input then reads crosstalk.
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
-  frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output impedance), `cmrr` (Common-
+  frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output & input impedance), `cmrr` (Common-
   mode rejection), `wave` (Square & triangle), `imd` (Intermodulation), `maxout` (Maximum output), `trend` (Readings
   over time), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance). Pages are those plus
   `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`.
@@ -125,24 +189,32 @@ The app enforces these; a script must also respect them in what it asks for.
 | Field | What |
 |---|---|
 | `rev` | A number that goes up at every change |
-| `app` | `{version, dataDir}` |
-| `analyzer` | As `GET /status`: `connected, demo, serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, outputOn, error` |
+| `app` | `{version, dataDir, projectsFolder}` |
+| `analyzer` | As `GET /status`: `connected, demo, serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, outputOn, reconnecting, error` |
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
 | `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...]}`, each `{group, key, label}` |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
-| `view` | `{page, mode}`: the page the window shows; `mode` follows the ticks: `sequence` while any `settings.sequence` entry is true (the window's Run then runs the ticked measurements), else `bench` (Run runs the page) |
-| `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null` |
+| `view` | `{page}`: the page the window shows |
+| `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null`. Its `progress` counts the points of the sweep it is running |
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded) and `dropped` (live mode lost blocks or the output ran dry), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one or both |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry) and `glitch` (a crackle or dropout caught in live mode), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
+| `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
+| `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
+| `parts` | The bench's loads and dividers with their ratings |
+| `history` | What undo and redo would do next: `{undo, redo, depth}` |
+| `presets`, `templates` | The saved setups by measurement, and the templates new projects can start from |
+| `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
+| `trash` | The project's deleted runs |
+| `capture384Available` | Whether 384 kHz capture is on offer in this build (false) |
 
 `live` also carries `recording` (`{path, seconds, of, done}` while the recorder runs or after) and `glitches` (the
 last five caught: `{at, peakV, times, clusters, snippet, snippetMs, channel, block, when}`). `alerts.glitch` counts
@@ -159,14 +231,14 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 
 - `GET /api/v1/status`: `connected`, `demo`, `serial`, `rate`, `inputRange` / `outputRange` (dBV), `armed`,
   `outputOn` (what is playing, in words, or `null`), `error`, and while connected:
-  - `firmware`: the analyzer's firmware build (60 on the bench unit), from its status registers;
+  - `firmware`: the analyzer's firmware build (60 on the unit tested), from its status registers;
   - `telemetry {usbVolts, usbMilliamps, temperatureC, at}`: refreshed about once a second (`at` is Unix time). The
     board runs at 25-40 °C; above about 45 °C its noise floor starts to move;
   - `clockSettling`: seconds until the converters' clock has settled after a sample-rate change (0 when settled).
     Until then THD+N reads up to 15 dB high, so jobs wait it out (their progress message says so) and live mode
     doesn't average. `analyzer.relock` sets the wait (45 s by default; 0 in demo mode);
-  - `linkError`: set if the once-a-second link check (the scratch register written and read back, which also keeps
-    the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
+  - `linkError`: set if the link check (the scratch register written and read back four times a second, which also
+    keeps the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
     within a second or two, even when nothing is measuring.
 - 384 kHz capture is greyed out for now: it isn't confirmed for the QA403 (QuantAsylum's own application
   shows that rate greyed out). `analyzer.capture384` `"On"` and `analyzer.rate` `384000` are refused with
@@ -180,13 +252,15 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   and live listening run. Setting `capture384` back to `"Off"` while the rate is 384000 returns the rate to 192000;
   setting the rate to 384000 while it is off is a 400.
 - `POST /api/v1/connect` `{demo?: bool, rate?: 48000|96000|192000}`: connects (the app also tries at start). Errors:
-  `analyzer_not_found` (unplugged, or the VM has it), `analyzer_busy` (another program has it), `analyzer_error`.
-  Each has `demoAvailable: true`.
+  `analyzer_not_found` (unplugged, or a virtual machine has it), `analyzer_busy` (another program has it),
+  `analyzer_error`. The first two carry `demoAvailable: true`. A rate that isn't one of the three is `400 invalid_setting`.
 - `POST /api/v1/disconnect`: leaves the analyzer at rest (input +42 dBV, output −12 dBV, streaming off) and lets go of
   the USB.
 - `GET /api/v1/calibration`: the corrections read from the analyzer, dB per range and channel.
 
-Changing `analyzer.rate` or `analyzer.demo` reconnects. A rate change clicks the outputs and the inputs' DC settles for
+Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. `analyzer.demoDevice` (`Loopback`,
+`Line stage`, `Push-pull amp`, `Single-ended amp`, `Feedback loop`) chooses what the simulated analyzer's outputs feed:
+it sets the project's device, load and wiring to match, so a script can try a device recipe with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
 a few seconds.
 
 ## Settings
@@ -195,8 +269,11 @@ a few seconds.
 - `GET /api/v1/settings`: the current values.
 - `PATCH /api/v1/settings` `{group: {key: value, ...}, ...}`: change any number at once. The whole patch is checked
   first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
-  Returns `{settings, changes, liveStopped}`; a bad value gives `400 invalid_setting` with `group` and `key`.
-- `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"}`: Undo, back to the settings of the run on show.
+  Returns `{settings, changes, liveStopped, stamps}`; a bad value gives `400 invalid_setting` with `group` and `key`.
+  Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts.
+- `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"}`: puts one measurement's settings back to those
+  of the run on show (`run`: what waits for the next run; `applied`: the analysis settings). Taking back the last
+  change, whatever it was, is `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)).
 
 `kind` decides what a change does:
 
@@ -204,7 +281,7 @@ a few seconds.
 |---|---|---|
 | `run` | Needs a new acquisition (range, FFT size, level, wiring …) | amber, "Next run" |
 | `analysis` | Applied at once to the run on show, from its stored recordings (window, band, weighting, harmonics, units …) | blue, "Applied" |
-| `view` | What is shown or checked (graph view, limits, sequence ticks) | not marked |
+| `view` | What is shown or checked (graph view, limits) | not marked |
 | `label` | Describes the project | not marked |
 
 So a script can measure once and then try every window, band and weighting on the same data: set the analysis
@@ -212,17 +289,18 @@ setting, then read `GET /results/{m}` again. The run's own record keeps the sett
 
 ### The level at the device's output
 
-`thd`, `fr` and `tvf` have `drive` (`"Generator"`, `"Output volts"` or `"Output watts"`) with `outV` (V RMS) and
-`outW` (W); `tvl` has `drive` with `fromV`/`toV` or `fromW`/`toW`, its `step` still in dB. With `"Generator"` the level
+`thd`, `fr`, `tvf`, `xtalk`, `zout` and `imd` have `drive` (`"Generator"`, `"Output volts"` or `"Output watts"`) with
+`outV` (V RMS) and `outW` (W); `tvl` has `drive` with `fromV`/`toV` or `fromW`/`toW`, its `step` still in dB; `wave`
+sets a square's output in volts peak to peak (`outVpp`). With `"Generator"` the level
 is `level` (`from`/`to`), dBV at the device's input, as always. Otherwise the target is at the device's output, the
 analyzer's inputs:
 
 1. **Before anything plays**, the target is checked: watts need `session.load` (ohms, with `session.dut = "device"`),
-   and no target may put more than 40 V peak on the inputs (+29.0 dBV for a sine; they take 40 V RMS, 56 V at the peak with any DC, on every range). A failure is
-   `400 drive_unmet`.
+   and no target may put more than 40 V peak on the inputs (+29.0 dBV for a sine): that is the app's own limit, under
+   the 40 V RMS (and 56 V of peak and DC together) the inputs take on every range. A failure is `400 drive_unmet`.
 2. **The probe** climbs, because the gain is unknown: short readings on +42 dBV at 80, then 60, then 40 dB under the
    target (each between −100 and −20 dBV at the device), at the measurement's frequency (`fr` and `tvf`: 1 kHz),
-   stopping at the first that sees the device (THD+N under −20 dB) or whose next rung could bring the output within
+   stopping at the first that sees the device (THD+N under −35 dB) or whose next rung could bring the output within
    20 dB of the target. So a device with 60 dB of gain is probed 80 dB under its target. Then one longer reading at
    that level on the most sensitive range. Its gain, per playing channel, sets the generator: target minus the larger
    gain. A probe that reads mostly noise or distortion (THD+N above −30 dB) stops the run, nothing louder played.
@@ -242,10 +320,11 @@ sweep: `generatorFrom`, `generatorDbv` for its last step, `endsAtCeiling`, and n
 named when the run was taken, and per channel `volts` (RMS) and `watts` (null without a load) go with every Level &
 distortion reading and every step.
 
-The groups: `session` (the project's fields: name, what's connected, device details and `load`), `path` (wiring and channels), `analyzer` (rate, demo,
-idle generator, settling after a range change), one group per measurement, `limits` (the pass/fail limits and whether
-they show) and `sequence` (which measurements a sequence runs). The full table is in
-[api-reference.md](api-reference.md#settings).
+The groups: `session` (the project's fields: name, what it is (`kind`) and what's connected, device details, `load`
+and its rating, the ceiling), `path` (wiring and channels: `mode` `Balanced`, `Unbalanced`, or `Mixed` with `out` and
+`in` each given; what sits before an input), `analyzer` (rate, demo and its device, idle generator, settling after a
+range change, what to do when unplugged), one group per measurement, and `limits` (the pass/fail limits and whether
+they show). The full table is in [api-reference.md](api-reference.md#settings).
 
 ## The hookup check
 
@@ -253,12 +332,14 @@ they show) and `sequence` (which measurements a sequence runs). The full table i
   checks are written for the current `path` and `session` settings: what must be connected where. `ceilingDbv` is
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
   the analyzer's outputs then have to take).
-- `POST /api/v1/hookup/confirm` `{checks: [true, true, true, true, true], by: "who confirmed it, and how"}`: every
-  check, in order (six with a load named: the load across each measured output). Only after the person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)).
+- `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], by: "who confirmed it, and how"}`: one `true` for each
+  entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, a gain before the inputs and a
+  raised ceiling each add one; the impedance jig has four). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the
+  person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)).
 - `POST /api/v1/hookup/revoke`: withdraw it (stops live mode and the idle tone).
 
-The confirmation belongs to a `key` (`out|in|channels|dut|device|load`). Changing the wiring, the channels that play,
-what's connected or its load makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
+The confirmation belongs to a `key` made of the wiring out and in, the channels that play, what's connected, the device,
+its load, the jig's resistor, any gain before the inputs and a raised ceiling. Changing any of them makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
 Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need no confirmation.
 
 ## Runs and jobs
@@ -267,15 +348,19 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   page, so whoever sits there sees it run and its results come up (see [The window shows what a script
   does](#the-window-shows-what-a-script-does)); `show: false` leaves the window where it is. `show` is taken the
   same way by `/repeat`, `/sequence`, `/recipes/{id}/run` and `/live/start`.
-- `POST /api/v1/sequence` `{measurements?: [...]}` → `202` with the job. Without a list it runs the ticked ones
-  (`settings.sequence`), in the order thd, fr, noise, tvf, tvl. Output impedance (`zout`) can't be in a sequence
-  (`400 not_in_sequence`): it stops for a load swap.
+- `POST /api/v1/sequence` `{measurements: [...], show?}` → `202` with the job: the listed measurements one after the
+  other, each as its page is set, as one job (kind `sequence`; its runs carry the job's id as `sequence`). `thd`,
+  `fr`, `noise`, `tvf`, `tvl`, `xtalk`, `wave`, `imd`, `maxout`, `trend`, `pop` and `gen` may be listed; `zout`, `cmrr`
+  and `imp` stop for the bench to be changed and run on their own or as a recipe's step (`400 not_in_sequence`). No
+  list is `400 empty_sequence`. It is a script's shorthand and has no button in the window: steps with settings,
+  loads and questions of their own, kept under a name, are a [recipe](#recipes).
 - `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes or stops to wait for the bench (`state` `waiting`: its `prompt` says for what; default 120 s,
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
 - `POST /api/v1/jobs/{id}/continue` `{by}`: a job in state `waiting` carries on. Its `prompt` `{text, ...}` says what the
   person at the bench must do first (swap a load); a script sends this **only after they have said they did it**, and
-  `by` records who and how. The outputs are silent and disarmed while a job waits; `wait` keeps waiting through it.
-  Afterwards (done, failed or cancelled) the hookup confirmation is withdrawn, because the bench no longer matches it.
+  `by` records who and how. The outputs are silent and disarmed while a job waits. `wait` returns when the job starts
+  waiting: call it again after `continue`. Afterwards (done, failed or cancelled) the hookup confirmation is
+  withdrawn, because the bench no longer matches it.
 
 A job:
 
@@ -292,9 +377,51 @@ A job:
 ```
 
 `state` is `running`, `waiting` (for the person at the bench, with `prompt`), `done`, `cancelled` or `failed` (then
-`error` says why). One job runs at a time: starting
-another, connecting, or changing the rate while one runs gives `409 busy`. Each finished measurement becomes a run, is
-saved with the project (settings, results, verdict and the raw recordings) and goes on show.
+`error` says why). A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
+recipe, `recipe`. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
+the raw recordings) and goes on show.
+
+**Waiting for a job.** `GET /jobs/{id}/wait` is the way: it answers when the job ends or stops to ask, and also when
+its own `timeout` passes (120 s unless given, 600 at most) with the job still `running`, so always look at `state`.
+The client's `run(..., wait=True)` waits up to 600 s (`sequence` 1800, `run_recipe` 3600) and then returns whatever
+the state is; each plain request of the client times out after 30 s. `GET /state?after=REV` is for following
+everything at once, as the window does.
+
+**One job at a time.** While a job runs or waits, starting another, connecting, disconnecting, going live, switching
+demo mode, changing the rate, and making, opening or closing a project all give `409 busy`. Starting a job stops live
+mode and the idle tone by itself. Several clients may call at once (the window is one): the app doesn't keep them
+apart, so two scripts driving one analyzer need to agree between themselves. Jobs are remembered for as long as the
+app runs; `state.job` is only the latest.
+
+### A sweep's points while it runs
+
+A stepped measurement hands on each point as it is measured, so a curve can be drawn while the job is still running
+(the window does: the graph grows point by point). `progress.points` counts them and `progress.series` counts the
+curves the job has begun: one for each measurement of a sequence or a recipe, each pass of a repeat, each value of a
+nested sweep.
+
+`GET /api/v1/jobs/{id}/points?after=N&series=S` → `{job, state, measurement, series, xUnit, count, after, points,
+readings}`. `points` are those from index `after` on, each `{trace, x, L: {reading: value}, R: {...}}`: `x` in `xUnit`
+(`Hz`, `dBV` at the generator, or `s`), `trace` naming the pass or curve where there are several (`"L→R"`, `"Load 2"`,
+`"Common mode"`, a frequency of the Maximum output search), and only the inputs that were read. Pass the count and the
+series you hold and you get only what is new; when the series has moved on, `after` comes back 0 and the points are
+the new curve's from its start. `readings` names the keys: `thdn`, `thd`, `gain`, `level`, `xtalk`, `imd` in dB or
+dBV, `phase` in degrees; the first key of a point is the measurement's own (THD+N for the sweeps, gain for a stepped
+response).
+
+```python
+job, got, series = c.run("tvf"), [], None
+while c.job(job["id"])["state"] == "running":
+    r = c.job_points(job["id"], after=len(got), series=series)
+    got, series = got[:r["after"]] + r["points"], r["series"]
+    # ... draw got: [(p["x"], p["L"]["thdn"]) for p in got]
+```
+
+Which measurements have points: `tvf`, `tvl`, `fr` with `method` `Stepped`, `xtalk` tone by tone, both passes of `zout`
+and `cmrr` (each pass's level: the answer needs both), `imd` against level or frequency, the `maxout` search (every
+level tried) and `trend`. A measurement made from one recording (a log sweep, `imp`, a single reading) has none. They
+are the quick readings the sweep takes as it goes: unweighted, in the 20 Hz to 20 kHz band, before the run's own
+analysis. Keep the run's results, not these; after the job ends the last curve's points can still be read.
 
 Typical times at 48 kHz: Level & distortion at 128k with crosstalk 9 s; Noise & hum with floors 3 s; a log sweep 3 s;
 the stepped response at ISO third-octaves 26 s; the stepped frequency sweep with settling 52 s; the level sweep, 21
@@ -387,8 +514,9 @@ meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never inter
   `drive_unmet`, a sweep or a search stops short of it (`stopped` says so), and a run whose readings went past it
   carries a `bad` check saying by how much. The hookup's check of the load names the rating.
 - `GET /api/v1/parts`: `{loads: [{name, ohms, watts}], dividers: [{name, db, maxV}]}`, kept with the app for every
-  project (the state carries it as `parts`); `PUT /api/v1/parts` replaces the list (400 `bad_parts`). A ticked run
-  through several loads takes each load's rating from this list (the least, where several have the same ohms).
+  project (the state carries it as `parts`); `PUT /api/v1/parts` replaces the list (400 `bad_parts`). A recipe's step that
+  has another load connected takes that load's rating from this list (the least, where several have the same ohms;
+  none given when it isn't listed).
 
 ### Limits on any reading, and limit curves
 
@@ -702,12 +830,10 @@ and lets a note be dragged; pictures and reports draw them with the same numbers
 when the level was set at the output: `drive.generatorDbv`), by default the Level & distortion run on show. The API
 itself always takes and returns levels in dBV.
 
-**A ticked run into several loads, and asking first**: `session.loadList` (text, `"8, 4"`, six at most) makes
-`POST /api/v1/sequence` go through its measurements once per load: the listed ones first, the named `session.load`
-last. Before each load that isn't already the named one the job is `waiting` with `prompt {text, step: "load", load}`
-until `POST /api/v1/jobs/{id}/continue`; each run is saved with that load in its settings and `load` in its record, and
-the job's results carry `load` and their summaries start with it. `prompts.{measurement}` (text) is a line a ticked run shows, waiting the
-same way (`step: "prompt"`), before it starts that measurement. A run that waited withdraws the hookup when it ends.
+**Several loads, and asking first**: a [recipe](#recipes)'s steps do both. A step with `load` stops for that load
+to be connected (`prompt {step: "load", load}`), and one with `ask` or `note` puts a question (`step: "prompt"`), each
+until `POST /api/v1/jobs/{id}/continue`; every run is saved with the load it was made into. A job that waited
+withdraws the hookup when it ends.
 
 **Overlays and exported pictures**: `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
@@ -830,7 +956,8 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 **Verdicts**: `{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
-has none), IMD at most (`imd`), none for `zout`. Verdicts are always worked out; the window shows them when `limits.on` is true or while measurements are ticked.
+has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), none for the
+others. Verdicts are always worked out; the window shows them when `limits.on` is true.
 
 ## Live mode
 
@@ -859,8 +986,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 
 ## Runs on file, overlays, plots and reports
 
-- `GET /api/v1/runs`: the project's runs: `[{id, meas, created, summary, verdict (true/false/null), wiring, dut,
-  device, live?, sequence?}]`.
+- `GET /api/v1/runs`: the project's runs, oldest first: `{runs: [{id, meas, created, summary, verdict (true/false/null),
+  wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, importedFrom?}]}` (`sequence`: the
+  id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load a recipe's step
+  had connected).
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is
@@ -1035,7 +1164,7 @@ Every measurement is started the same way and gives its data the same way:
 | --- | --- |
 | Its settings, panel by panel | `PATCH /api/v1/settings` `{measurement: {...}}`; `GET /api/v1/schema` lists every setting, its choices and limits |
 | Run (Once, on the pages that go live) | `POST /api/v1/run` `{measurement}` → a job; `GET /api/v1/jobs/{id}/wait` |
-| A run that stops to ask (a load swap, a rewiring, a line of your own) | the job is `waiting` with `prompt`; `POST /api/v1/jobs/{id}/continue` |
+| A run that stops to ask (a load swap, a rewiring, a recipe's question) | the job is `waiting` with `prompt`; `POST /api/v1/jobs/{id}/continue` |
 | Stop | `POST /api/v1/jobs/{id}/cancel` (a sweep keeps the steps it made) |
 | The tiles and the tables under the graph | `GET /api/v1/results/{m}` (`results.channels`, `steps`, `harmonics`, `at`…); `/readings` for them as rows of text |
 | The graph, every view of it | the arrays in `results.graph`; `GET /api/v1/results/{m}/plot.png?view=`; `POST /api/v1/export/png` (overlays, zoom, title, stamp) |
@@ -1073,14 +1202,16 @@ What differs from page to page:
 | Switching transients | `pop` | listens only |
 | Signal generator | `gen` | a file to play is the setting `gen.file`; repeat |
 | Impedance | `imp` | needs `session.dut` `"jig"`; repeat |
-| Ticked measurements | — | `POST /api/v1/sequence`; several loads and lines to ask: `session.loadList`, `prompts.*` |
-| Recipes | — | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
-| Analyzer, Signal path, Project | — | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle`, `/parts`, `/prefs`; what to do when the analyzer is unplugged: `analyzer.reconnect` |
+| Several measurements as one job (no button: a script's shorthand) | | `POST /api/v1/sequence` `{measurements}` |
+| A sweep drawing itself while it runs | | `GET /api/v1/jobs/{id}/points` |
+| Recipes | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
+| Analyzer, Signal path, Project | | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle`, `/parts`, `/prefs`; what to do when the analyzer is unplugged: `analyzer.reconnect` |
 
-What stays in the window, because it is only how the window looks: the date form, folded panels, which tiles show,
-the order a table is sorted in, the graph's height, which channel's trace is hidden, cursors and pins (they read the
-same arrays the API returns), and the native file dialogs (`POST /api/v1/dialog` opens one in the window for whoever
-sits at the Mac). The rest of its looks a script can ask for: see the next section.
+How the window looks is the window's own, not the app's: the appearance and layout, the date form, folded panels,
+which tiles show, the order a table is sorted in, the graph's height and zoom, which channel's trace is hidden,
+cursors and pins. A script can ask the window for every one of them and read back how it looks: see the next section.
+What a script can't do is answer a native file dialog (`POST /api/v1/dialog` opens one in the window for whoever sits
+at the Mac; a script passes the path instead) or type into a form the person has half filled in.
 
 ## The window shows what a script does
 
@@ -1091,7 +1222,7 @@ open, whatever a script does shows there as it happens, without a click:
 | --- | --- |
 | changes a setting, undoes one, applies a setup | the field in its panel, the "Next run" line and the changed-since-the-run marks follow |
 | confirms or withdraws the hookup | the hookup chip, and Check in the bar |
-| starts a run, a repeat, a ticked run, a recipe | goes to the measurement's page (each one's in turn), shows the progress line step by step and Stop in the bar; when it ends, the tiles, the graph, the verdict and a new card in the film strip |
+| starts a run, a repeat, a sequence, a recipe | goes to the measurement's page (each one's in turn), shows the progress line step by step and Stop in the bar, and draws a sweep's curve point by point as it is measured; when it ends, the tiles, the graph, the verdict and a new card in the film strip |
 | a job waits for the bench | the waiting banner with what to do, and Continue (either side may answer) |
 | starts live mode, changes a level while live, keeps, stops | goes to the page and reads live, block after block |
 | puts a run on show, lays runs over the graph, names, notes, deletes or restores one, writes notes on its graph | the page, the graph and the film strip follow |
@@ -1100,27 +1231,61 @@ open, whatever a script does shows there as it happens, without a click:
 
 Going to the page of what runs is the one thing done for a script's sake. `show: false` with the call leaves the
 window where it is; the preference `followRuns` (`PATCH /api/v1/prefs`, or Scripts and the API on the window's
-Analyzer page) turns it off for every call that doesn't say `show: true`. The window's own ticked runs and recipes
-pass `show: false`: whoever started them there stays on the page they were on.
+Analyzer page) turns it off for every call that doesn't say `show: true`. The window's own recipes
+pass `show: false`: whoever started one there stays on the page they were on.
 
-`POST /api/v1/window` `{command, args?, timeout?}` asks the window to do something of its own, the things its menus
-do: `theme-dark`, `theme-light`, `theme-auto`, `theme-toggle`; `layout-A`, `layout-B`, `layout-C`, `layout-next`
-(where the settings sit); `guide`, `explain`, `topic-KEY` (open a Guide topic, keys as in `GET /api/v1/help`);
-`mono-toggle` (no colour); `find`; `page-PAGE`; `run-older`, `run-newer`; `undo`, `redo`; `zoom` with `args` `{x0, x1,
-y0?, y1?}` in the graph's own units (Hz and dB on a spectrum), `zoom-back`, `zoom-reset`; and `run`, `once`, `stop`,
-`check`, which press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't
-confirmed). The reply is `{n, command, done, reason}`: `done` is true once the window has done it; false, with
-`reason`, when no window answered within `timeout` seconds (3 unless given; the app is headless, or the window is
-still loading) or the command had nothing to do just now (no zoom to take back, a page that has no such button).
-400 `bad_command` for anything else.
+### Asking the window, and reading how it looks
+
+`POST /api/v1/window` `{command, args?, timeout?}` asks the window to do something of its own. The reply is `{n,
+command, done, reason, window}`: `done` is true once the window has done it; false, with `reason`, when no window
+answered within `timeout` seconds (3 unless given, 30 at most; the app is headless, or the window is still loading)
+or the command had nothing to do just now (no zoom to take back, an `x` off the graph, a page that has no such
+button). 400 `bad_command` for a command that doesn't exist. `window` is how the window looks afterwards (`null`
+when none answered), and the command `looks` asks for that alone.
+
+| Command | `args` | What it does |
+| --- | --- | --- |
+| `looks` | | nothing: the reply's `window` is the point |
+| `theme-dark`, `theme-light`, `theme-auto`, `theme-toggle` | | the appearance |
+| `layout-A`, `layout-B`, `layout-C`, `layout-next` | | where the settings sit |
+| `guide`, `explain`, `topic-KEY`, `topic-close` | | the Guide, the numbered tour, one topic (keys as in `GET /api/v1/help`) |
+| `page-PAGE`, `find` | | a page; the cursor in the list's search box |
+| `run`, `once`, `stop`, `check`, `undo`, `redo`, `run-older`, `run-newer` | | press the window's own buttons (Run there opens the hookup sheet for the person when the hookup isn't confirmed) |
+| `mono-toggle` | | traces told apart by line, not colour |
+| `zoom` | `{x0, x1, y0?, y1?}` | the graph on show, in its own units (Hz and dB on a spectrum); `zoom-back`, `zoom-reset` undo it |
+| `cursor` | `{x}` | the cursor at `x`: the reply's `window.cursor` has what it reads; `cursor-clear` |
+| `pin` | `{x}` | a reading pinned at `x` (on a spectrum with snap on, at the nearest peak); four at most; `pin-remove` `{n}`, `pins-clear` |
+| `marker` | `{id}` | a marker's card (`tone`, `H2`, `H3` …: `window.graph.markers` lists them); `marker-close` |
+| `channel` | `{channel: "L"\|"R", shown?}` | a channel's trace shown or hidden (left out: flipped) |
+| `snap` | `{on?}` | whether the cursor snaps to peaks |
+| `plot-height` | `{px}` | the graph's height, 200 to 1600 |
+| `dates` | `{format: "Auto"\|"ISO"\|"Day first"\|"Month first"}` | how dates are written |
+| `fold` | `{panel: "thd:Generator", folded?}` | a settings panel folded or opened, by page and title |
+| `tile` | `{tile, shown?}` | a reading's tile on the page on show (`window.tiles` lists the keys); `tiles-all` brings all back |
+| `sort` | `{table, column, descending?}` | a table by one of its columns (`steps-tvf` by `x`, `Lthdn` …; `harm`; `spurs`; `marks`) |
+
+`window`: `{page, layout, theme, appearance, dates, mono, channels {L, R}, snap, guide, topic, explain, folded: [...],
+tiles: [...], tilesOff: [...], sort, plotHeight, find, graph: {kind, title, view, xUnit, yUnit, x: [lo, hi], y: [lo,
+hi], log, zoomed, markers: [...], marker}, cursor: {x, readings: [...]}, pins: [{x, readings}]}`. `readings` are the
+lines the window shows beside the cursor, as text. These are the window's own: they are not saved with the project,
+and another window (or none) has others. For numbers to compute with, use the results (`GET /results/{m}`,
+`/spectrum`): the cursor reads the same arrays.
+
+```python
+c.open_run("r0007")                                   # the run on show, its page up
+w = c.window("cursor", x=1000)["window"]              # None if no window is open
+print(w["cursor"]["readings"])                        # ['1.000 kHz', 'L −6.01 dBV', 'R −6.02 dBV']
+c.window("pin", x=3000); c.window("zoom", x0=500, x1=5000)
+```
 
 `scripts/window_follows_api.py` checks all of this against the real window (kept off screen) on the simulated
-analyzer: it drives the app over HTTP and reads the window's own page after each step; `--shots DIR` keeps pictures.
+analyzer: it drives the app over HTTP and reads the window's own page after each step; `--shots DIR` keeps pictures;
+`--hw` does the listening part on the QA403, and `--hw --tones "who confirmed the hookup"` all of it.
 
 ## The window: pages, self-test, quitting
 
-- `GET /api/v1/view`, `PUT /api/v1/view` `{page?}`: show a page in the window, for example to show the person a
-  result. `mode` in the reply follows the ticks (`settings.sequence`); a `mode` sent is accepted and ignored.
+- `GET /api/v1/view`, `PUT /api/v1/view` `{page}`: show a page in the window, for example to show the person a
+  result.
 - `POST /api/v1/selftest`, `GET /api/v1/selftest`: the window's self-test reports here (`--smoke`).
 - `POST /api/v1/quit`: the app leaves the analyzer at rest, closes the window and exits.
 
@@ -1137,17 +1302,20 @@ shown to a person.
 | 400 | `imp_setup` | impedance needs the jig named on the Project page, its resistor, and unbalanced wiring |
 | 409 | `jig_connected` | the Project page says the impedance jig is connected: only Impedance plays into it |
 | 400 | `zout_setup` | output impedance can't run as set: no device, the same load twice, or no load without `zout.openOk` |
-| 400 | `not_in_sequence` | output impedance stops for a load swap: it runs on its own, not in a sequence |
+| 400 | `not_in_sequence` | `zout`, `cmrr` and `imp` stop for the bench to be changed: each runs on its own, or as a recipe's step |
+| 400 | `empty_sequence` | `POST /sequence` without its list of measurements |
+| 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
-| 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_mode`, `bad_measurement`, `wrong_measurement`, `not_live`, `empty_sequence` | the request itself |
+| 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_measurement`, `wrong_measurement`, `not_live` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |
 | 403 | `bad_host`, `bad_origin` | not a local request |
 | 404 | `not_found`, `no_such_run`, `no_such_job`, `no_such_project`, `no_such_file`, `nothing_on_show` | |
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
-| 409 | `busy` | a job is running |
+| 409 | `busy` | a job is running or waiting |
+| 409 | `not_live` | recording, or resetting the peak hold, with live mode off |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
 | 409 | `session_unreadable` | the project's file can't be read, or is from a newer version |
 | 409 | `no_project` | measuring, live, runs and reports need an open project |
@@ -1159,12 +1327,16 @@ shown to a person.
 | 501 | `not_supported` | (reveal off macOS) |
 | 502 | `analyzer_error`, `live_failed` | the analyzer failed; the outputs are silent |
 
-## Workflows for Claude Code
+Every other code is named where its call is described, and all of them, with their statuses, are listed in
+[api-reference.md](api-reference.md#errors), generated from the code. The client adds two of its own, with status 0:
+`no_app` (the app was never started: no `api.json`) and `unreachable` (it isn't running now).
+
+## Worked examples
 
 ### Is the app there?
 
 ```sh
-.venv/bin/python -m app.client status       # exits 1 with {"error": {"code": "no_app"...}} if it isn't running
+.venv/bin/python -m app.client status       # exits 1 with code no_app (never started) or unreachable (not running now)
 .venv/bin/python -m app --headless &        # start it without a window (or ask the person to open it)
 ```
 
@@ -1184,7 +1356,7 @@ The app starts with no project open. Open the one the person is working on, or m
 .venv/bin/python -m app.client set thd.freq=1000 thd.level=-6 thd.fft=131072 path.mode=Balanced path.chan=Both
 .venv/bin/python -m app.client hookup                    # read the checks; ask the person at the bench
 # only after they have confirmed the wiring, in their own words:
-.venv/bin/python -m app.client confirm --by "Brian, in chat: balanced stereo loopback"
+.venv/bin/python -m app.client confirm --by "Sam, in chat: balanced stereo loopback"
 .venv/bin/python -m app.client run thd --wait
 .venv/bin/python -m app.client readings thd
 .venv/bin/python -m app.client plot thd --view spectrum --out /tmp/thd.png    # then look at the PNG
@@ -1227,13 +1399,13 @@ for w in ("Hann", "Blackman-Harris", "Flat top"):
 ### Output impedance, with the load swap
 
 ```python
-c.set(session={"dut": "device", "device": "EL84 amp", "load": 8}, zout={"load2": 4, "pts": "ISO"})
-c.confirm_hookup(by="Brian, in chat: amp on the 8 ohm load, outputs to IN L and IN R")
+c.set(session={"dut": "device", "device": "Power amplifier", "load": 8}, zout={"load2": 4, "pts": "ISO"})
+c.confirm_hookup(by="Sam, in chat: amp on the 8 ohm load, outputs to IN L and IN R")
 job = c.run("zout")
 while c.job(job["id"])["state"] == "running":
     time.sleep(0.5)
 print(c.job(job["id"])["prompt"]["text"])        # tell the person; wait for them to say it's done
-c.continue_job(job["id"], by="Brian, in chat: 4 ohm load on")
+c.continue_job(job["id"], by="Sam, in chat: 4 ohm load on")
 c.wait(job["id"])
 print(c.readings("zout")["rows"])
 # the hookup has lapsed: the 4 ohm load is still on. Put the 8 ohm back, and confirm again before anything else.
