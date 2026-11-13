@@ -67,3 +67,18 @@ def test_a_record_whose_dc_drifts_reads_the_same():
     clean = M.detector_level(M.band_signal(n, FS, 22.0, 22000.0, "none"), FS, "Quasi-peak")
     drifting = M.detector_level(M.band_signal(n + drift, FS, 22.0, 22000.0, "none"), FS, "Quasi-peak")
     assert abs(drifting - clean) < 0.3
+
+
+def test_the_blocks_one_by_one_spread_little_on_hiss_and_more_with_a_pop():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 16384, "avg": 8}})
+    r = E.analyse_noise(E.acquire_noise(E.Ctx(qa, s)), s)
+    b = r["channels"]["L"]["blocks"]
+    assert b["n"] == 8 and b["sd"] < 0.5 and b["min"] <= b["mean"] <= b["max"]
+    fake.pops = [(4096 * 2 + 3 * 16384 + 5000, 0.01)]                 # a pop in the fourth block
+    r = E.analyse_noise(E.acquire_noise(E.Ctx(qa, s)), s)
+    b2 = r["channels"]["L"]["blocks"]
+    assert b2["max"] > b["max"] + 10 and b2["sd"] > 3
+    assert E.analyse_noise(E.acquire_noise(E.Ctx(qa, ST.validate_patch(s, {"noise": {"avg": 2}}))), s)["channels"]["L"]["blocks"] is None

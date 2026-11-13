@@ -654,7 +654,8 @@ view `Recovery`). Null when the block holds under two burst periods or no burst 
 
 ### Noise & hum (`noise`)
 
-`detector` and per channel `detected` (with `noise.detector` `Quasi-peak`, ITU-R BS.468's meter, or `Average`, CCIR-ARM's:
+`blocks {n, max, min, mean, sd}` per channel (with 4 averages or more: each block's noise on its own, dBV, and their
+standard deviation in dB), `detector` and per channel `detected` (with `noise.detector` `Quasi-peak`, ITU-R BS.468's meter, or `Average`, CCIR-ARM's:
 the noise as that meter reads it, dBV, a sine reading its RMS; null for `RMS`, or a quasi-peak record under 2 s; the
 limit grades it), `rated`, `ratedDbv`, `snrRated {L, R}` (the device's rated output from `session.rated` and
 `session.ratedUnit`, in words and dBV, and the signal-to-noise ratio against it; null when none is given), `inputCondition` (what the device's input saw, from `noise.input`: `Shorted`, `Terminated` with

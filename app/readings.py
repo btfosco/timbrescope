@@ -112,6 +112,13 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both(f"Noise, {str(r.get('detector', '')).lower()} detector", "detected", 2, "dBV")
         both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
         both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
+        if any((ch.get(c) or {}).get("blocks") for c in "LR"):
+            def bs(c, k, dp, unit):
+                return _fmt(((ch.get(c) or {}).get("blocks") or {}).get(k), dp, unit)
+            rows.append(["The blocks one by one, loudest"] + [bs(c, "max", 2, "dBV") for c in "LR"])
+            rows.append(["  quietest"] + [bs(c, "min", 2, "dBV") for c in "LR"])
+            rows.append(["  mean"] + [bs(c, "mean", 2, "dBV") for c in "LR"])
+            rows.append(["  standard deviation"] + [bs(c, "sd", 2, "dB") for c in "LR"])
         if r.get("rated"):
             rows.append([f"SNR against the rated output, {r['rated']}"] + [_fmt((r.get("snrRated") or {}).get(c), 1, "dB") for c in "LR"])
         _oob_rows(rows, ch)

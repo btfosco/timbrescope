@@ -1665,6 +1665,23 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0) -> dict:
     return out
 
 
+NOISE_STATS_MIN = 4                # a noise reading of this many blocks or more says how they spread
+
+
+def block_stats(blocks: np.ndarray, fs: int, win: str, lo: float, hi: float, wt: str) -> Optional[dict]:
+    """The noise of each block on its own, in the band and weighting, dBV: the highest, the lowest, the mean and the
+    standard deviation of a succession of noise readings (Metzler, AMH p.17). Noise that comes and goes (pops,
+    crackle, a hum that beats) spreads them; steady hiss doesn't. None for fewer than NOISE_STATS_MIN blocks."""
+    if len(blocks) < NOISE_STATS_MIN:
+        return None
+    v = np.array([_band_rms(M.spectrum(b - b.mean(), fs, win), lo, hi, wt) for b in blocks])
+    v = v[np.isfinite(v)]
+    if len(v) < NOISE_STATS_MIN:
+        return None
+    return {"n": int(len(v)), "max": num(float(v.max()), 2), "min": num(float(v.min()), 2), "mean": num(float(v.mean()), 2),
+            "sd": num(float(v.std(ddof=1)), 2)}
+
+
 def noise_detected(blocks: np.ndarray, fs: int, lo: float, hi: float, wt: str, kind: str) -> Optional[float]:
     """The noise as a quasi-peak or an average-responding meter reads it (Noise & hum's Detector), from the blocks laid
     end to end through the band and the weighting; None for RMS (the band's RMS is the reading) or a record too short."""
@@ -1722,7 +1739,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2),
                     "humShare": num(hs["power"] / total, 4) if total > 0 else None, "humLines": hs["lines"], "humKind": hum_kind(hs),
                     "biggestLine": big, "snr": num(float(g["snrRef"]) - read, 3), "spurs": spurs(sp, None, float(g["mains"])),
-                    "detected": det,
+                    "detected": det, "blocks": block_stats(blocks, fs, win, lo, hi, wt),
                     "density": noise_density(sp, float(g.get("extGain") or 0.0))}
     floors = own = None
     if "F6L" in raw.arrays:

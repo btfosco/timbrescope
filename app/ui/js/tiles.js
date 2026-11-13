@@ -208,6 +208,8 @@
         tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : '') + (res && res.detector && res.detector !== 'RMS' && C && C.L.detected !== null && C.L.detected !== undefined ? ', ' + res.detector.toLowerCase() : ''), 'noise',
           lr3((c) => { const d = C[c].detected; if (d === null || d === undefined) return QA.fmtLevel(C[c].rms, S, res, 'noise'); const f = QA.fmtLevel(d, S, res, 'noise'); return [f[0], f[1], 'RMS ' + m(C[c].rms, 1) + ' dBV']; }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
         ownTile(),
+        // the blocks one by one: how the noise spread over the run (pops, crackle, a beating hum spread it; steady hiss doesn't)
+        ...(res && C && C.L && C.L.blocks ? [tile('Across the ' + C.L.blocks.n + ' blocks', 'noise_blocks', lr((c) => (C[c].blocks ? m(C[c].blocks.max, 1) : DASH), 'dBV', (c) => (C[c].blocks ? 'mean ' + m(C[c].blocks.mean, 1) + ' · σ ' + m(C[c].blocks.sd, 2) + ' dB' : '')), 'The loudest block · the blocks’ mean and standard deviation, in the band and weighting')] : []),
         tile('A- and C-weighted', 'weight', lr((c) => m(C[c].a, 1) + ' / ' + m(C[c].c, 1), 'dBV'), res ? 'Same band; unweighted ' + m(C.L.unweighted, 1) + ' / ' + m(C.R.unweighted, 1) + ' dBV' : ''),
         humTile(res, C),
         oobTile(res, C),
@@ -382,7 +384,7 @@
       const tiles = [
         tile('Balance, R−L', 'trend_show', [row('R−L', B ? sg(B.last, 3) : DASH, 'dB', B ? 'first ' + sg(B.first, 3) + ' · at most ' + sg(B.worst, 3) : '')], 'The right input’s level less the left’s'),
         tile('Level, first to last', 'trend', two('level', (x) => sg(x.drift, 3), 'dB', (x) => m(x.first, 2) + ' → ' + m(x.last, 2) + ' dBV'), res ? res.points + ' readings over ' + QA.clock(res.duration) : 'Run to measure'),
-        tile('Level, span', 'trend', two('level', (x) => m(x.span, 3), 'dB', (x) => 'jump ' + m(x.step, 3) + ' at ' + QA.clock(x.stepAt)), 'Highest less lowest · the largest jump between two readings'),
+        tile('Level, span', 'trend', two('level', (x) => m(x.span, 3), 'dB', (x) => 'jump ' + m(x.step, 3) + ' at ' + QA.clock(x.stepAt) + (x.sd !== undefined ? ' · σ ' + m(x.sd, 3) + ' dB' : '')), 'Highest less lowest · the largest jump between two readings · σ: the standard deviation'),
       ];
       if (tone) tiles.push(tile('THD+N, lowest to highest', 'trend', two('thdn', (x) => m(x.min, 1) + ' / ' + m(x.max, 1), 'dB', (x) => 'last ' + m(x.last, 1)), 'Against the tone'));
       tiles.push(tile('Frequency', 'trend_show', two('hz', (x) => (x.mean >= 1000 ? m(x.mean / 1000, 5) : m(x.mean, 3)), res && st('L', 'hz') && st('L', 'hz').mean >= 1000 ? 'kHz' : 'Hz', (x) => 'span ' + m(x.span / x.mean * 1e6, 1) + ' ppm'), 'Of the largest tone · how far it wandered'));

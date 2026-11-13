@@ -210,6 +210,7 @@ def _stats(t: np.ndarray, v: np.ndarray, dp: int) -> Optional[dict]:
     j = int(np.argmax(step)) if len(step) else 0
     return {"first": E.num(x[0], dp), "last": E.num(x[-1], dp), "min": E.num(x.min(), dp), "max": E.num(x.max(), dp),
             "mean": E.num(x.mean(), dp), "span": E.num(x.max() - x.min(), dp), "drift": E.num(x[-1] - x[0], dp),
+            "sd": E.num(float(x.std(ddof=1)) if len(x) > 1 else 0.0, dp),
             "minAt": E.num(tt[int(np.argmin(x))], 2), "maxAt": E.num(tt[int(np.argmax(x))], 2),
             "step": E.num(float(step[j]) if len(step) else 0.0, dp), "stepAt": E.num(tt[min(j + 1, len(tt) - 1)], 2)}
 

@@ -2541,6 +2541,13 @@
     "Average, for CCIR-ARM (Dolby): the rectified signal’s mean, scaled so a sine reads its RMS: about 1 dB under the RMS on hiss.",
     "The detector changes the noise figure, the SNR and the limit it is graded against; the hum lines, the bands and the spectrum stay as they are."
    ]
+  },
+  "noise_blocks": {
+   "title": "Across the blocks",
+   "paras": [
+    "With four averages or more, each block’s noise is read on its own as well (in the band and weighting): the loudest, the quietest, their mean and their standard deviation. A noise reading is a succession of readings, and its spread says what a single average hides (Metzler, Audio Measurement Handbook, p.17).",
+    "Steady hiss spreads a few tenths of a dB from block to block. A larger spread, or a loudest block well over the mean, is noise that comes and goes: a pop, crackle from a valve or a carbon resistor, a hum that beats against the mains, popcorn noise in an op-amp. The spectrogram view shows when it happened."
+   ]
   }
  },
  "guides": {
