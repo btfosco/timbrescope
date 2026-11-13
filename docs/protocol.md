@@ -151,7 +151,15 @@ and **[W]**.
   cancels it. Different leads, a wire between the grounds, and a powered USB hub in place of the computer's own port changed nothing. It matters only to something with a
   great deal of gain at 60 Hz on an unbalanced input: a phono stage turned it into −65 dBV at its output. An
   attenuator between the analyzer and such an input takes it down with the signal, and the level is set that much
-  higher. So it is not the computer's 5 V supply; whether it is made in the analyzer or arrives on the USB ground is not known [T].
+  higher. So it is not the computer's 5 V supply [T].
+  It is not simply made in the output stage either. On a bench with no earth anywhere (the computer and the phono
+  stage's supply on two-pin plugs, the analyzer isolated from the computer) the line read −60.2 / −60.6 dBV at the
+  stage's output; an earth wire on one of the analyzer's shells raised it to −48.2 / −50.9 dBV, and on the stage's
+  ground post instead to −54.5 / −47.9 dBV, with 180 Hz up by 23 to 28 dB each time and the channels no longer
+  alike (`captures/2026-11-13_phono_hum_earth`). It moves with where current can flow in the grounds and is least
+  with everything floating, and its harmonics are the odd ones, as mains voltage coupled through a small capacitance
+  gives. That reads as the leakage of unearthed supplies returning through the signal grounds, in series with an
+  unbalanced input; which supply leads, and what the −122 dBV of a cable-only loopback is made of, is not known [T].
 - **Third harmonic:** about 3 dB lower through this path than through QuantAsylum's application (−124.5 against
   −121.6 dBc). The THD arithmetic here reproduces the application's to 0.1 dB on the application's own samples, so the
   difference is in the signal; the cause is not known [T].

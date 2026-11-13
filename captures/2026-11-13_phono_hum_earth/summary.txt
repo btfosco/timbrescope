@@ -1,0 +1,20 @@
+Timbrescope: where the 60 Hz line through a phono stage comes from · 2026-11-13
+The bench of 12 Nov: a solid-state phono stage (gain 49.24 dB at 1 kHz), unbalanced, OUT L+ / R+ to its inputs, its outputs to IN L+ / R+, IN- terminated.
+Nothing on it has an earth: the computer and the stage's supply have two-pin plugs, and the analyzer is isolated from the computer.
+Each reading: Noise & hum, nothing playing, the generator's leads on the stage's inputs, 262144-point FFT, 8 averages, 20 Hz - 20 kHz, unweighted. Levels at the stage's output, dBV.
+The bench as the owner said it was before each reading, in chat: "Let me connect an unused shell on the analyzer to true earth. It is done.";
+"Step 1 is ready. nothing earthed, mani L and R connected"; "Mani is grounded. Everything else remains unchanged."
+
+                                                                                        60 Hz    120 Hz    180 Hz    300 Hz   all hum
+An earth wire on an unused BNC shell of the analyzer (r0007)                 L         -48.24    -82.66    -52.47    -62.38    -45.96
+                                                                             R         -50.90    -84.10    -56.76    -67.31    -49.01
+Nothing earthed (the control) (r0008)                                        L         -60.15    -89.50    -80.20    -88.18    -59.49
+                                                                             R         -60.55    -93.55    -80.17    -88.36    -59.89
+The earth wire on the stage's ground post instead, the analyzer floating (r0009) L         -54.53    -82.83    -58.80    -67.68    -49.65
+                                                                             R         -47.92    -83.49    -53.69    -65.18    -44.60
+
+An earth at either end raised the line: by 12.0 / 9.7 dB at the analyzer, by 5.6 / 12.6 dB at the stage; 180 Hz by 23 to 28 dB. With nothing earthed the channels are alike;
+earthed at the analyzer the left is the worse, earthed at the stage the right. Odd harmonics lead throughout (60, 180, 300 Hz), 120 Hz stays 22 to 35 dB under 60 Hz.
+So the line moves with where current can flow in the grounds, and is least with everything floating: it is not simply made in the analyzer's output stage.
+Not explained by these: the -122 dBV line in a cable-only unbalanced loopback (12 Nov), and why a wire between the stage's ground post and the analyzer's shell changed nothing then.
+Outputs off throughout.

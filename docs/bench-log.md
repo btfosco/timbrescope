@@ -6,6 +6,20 @@ date; the scripts that made them are in `scripts/` and take `--by "who confirmed
 
 What a loopback cannot show is listed in the README under "Checked on the simulated analyzer only".
 
+## 13 November 2026: the 60 Hz line through the phono stage
+
+The bench of the night before, the generator's leads on the stage's inputs, nothing playing
+(`captures/2026-11-13_phono_hum_earth`). Nothing on it is earthed: the computer and the stage's supply have two-pin
+plugs, and the analyzer is isolated from the computer.
+
+- Nothing earthed: 60 Hz at −60.2 / −60.6 dBV at the stage's output, the channels alike.
+- An earth wire on one of the analyzer's shells: −48.2 / −50.9 dBV, and 180 Hz up from −80 to −52 / −57 dBV.
+- The earth wire on the stage's ground post instead: −54.5 / −47.9 dBV.
+- So the line follows where current can flow in the grounds and is least with everything floating: it is not made
+  in the analyzer's output stage alone, as the log below had it. The leakage of unearthed supplies returning through
+  the signal grounds fits what was read; which supply leads is not known, nor why a wire between the stage and the
+  analyzer changed nothing the night before, nor what the −122 dBV line of a cable-only loopback is.
+
 ## 12 November 2026, late: a phono stage
 
 A moving-magnet phono stage, unbalanced: the analyzer's OUT L+ and OUT R+ to its inputs, its outputs to IN L+ and
