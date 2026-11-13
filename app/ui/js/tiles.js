@@ -214,6 +214,7 @@
         tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? 'at ' + QA.hzShort(C[c].biggestLine.hz) : 'no hum line found')),
           res ? res.mains + ' Hz family · above the noise by ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : ''),
         tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), 'Reference set under Display'),
+        ...(res && res.rated ? [tile('SNR against rated output', 'rated', lr((c) => m(res.snrRated[c], 1), 'dB'), res.rated + ' (Project page)')] : []),
         tile('Noise density at 1 kHz', 'noise_density', lr((c) => (C[c].density && C[c].density.at['1000'] !== undefined ? m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 2 : 1) : DASH), 'nV/√Hz', (c) => { const d = C[c].density; if (!d) return ''; const inp = d.input && d.input['1000']; return inp !== null && inp !== undefined ? m(inp, 2) + ' at its input' : 'at 100 Hz ' + m(d.at['100'], 1) + ' · at 10 kHz ' + m(d.at['10000'], 1); }),
           res ? (S.extGain ? 'Input-referred: the output’s, less the ' + S.extGain + ' dB external gain' : 'Type the device’s gain under Display for its input noise') : ''),
         tile('Offset at the inputs', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'The analyzer’s own · a device’s DC doesn’t show (AC-coupled)' : ''),
@@ -392,16 +393,17 @@
       const lr = (pick, sub) => ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0, x = on ? pick(C[c]) : null, p = big(x); return row(c, p[0], p[1], on && x ? sub(x) : C && !on ? 'not playing' : ''); });
       const tgt = res ? res.target + ' % ' + res.metric : S.target + ' % ' + S.metric;
       const tiles = [
-        tile('Maximum output', 'maxout', lr((x) => x, (x) => (x.reached ? m(x.dbv, 2) + ' dBV' : x.why || '')), res ? 'At ' + tgt + ' · ' + QA.hzShort(res.freq) + (W ? ' · into ' + W + ' Ω' : '') + ' · >: not reached' : 'Run to measure'),
+        tile('Maximum output', 'maxout', lr((x) => x, (x) => (x.reached ? m(x.dbv, 2) + ' dBV' + (x.againstRatedDb !== undefined && x.againstRatedDb !== null ? ' · ' + sg(x.againstRatedDb, 1) + ' dB on rated' : '') : x.why || '')), res ? 'At ' + tgt + ' · ' + QA.hzShort(res.freq) + (W ? ' · into ' + W + ' Ω' : '') + ' · >: not reached' : 'Run to measure'),
         tile('Input for it', 'maxout', ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0; const p = on && C[c].genDbv !== null ? QA.vParts(Math.pow(10, C[c].genDbv / 20)) : [DASH, '']; return row(c, p[0], p[1], on && C[c].genDbv !== null ? m(C[c].genDbv, 2) + ' dBV · gain ' + sg(C[c].gain, 2) + ' dB' : ''); }), 'The sensitivity: what the generator played to get there'),
       ];
       if (res && res.burst) {
         tiles.push(tile('Burst output', 'maxout_mode', lr((x) => x.burst, (x) => (x.reached ? m(x.dbv, 2) + ' dBV' : x.why || '')), res.burst.cyclesOn + ' cycles in ' + res.burst.cyclesPeriod + ', ' + res.burst.downDb + ' dB down between (after CEA-2006)'));
-        tiles.push(tile('Dynamic headroom', 'maxout_mode', ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0, h = on && C[c].burst ? C[c].burst.headroomDb : null; return row(c, h === null || h === undefined ? DASH : sg(h, 2), 'dB', on && (h === null || h === undefined) ? 'needs both reached' : ''); }), 'Burst over steady: what the supply gives for 20 ms'));
+        tiles.push(tile('Dynamic headroom', 'maxout_mode', ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0, h = on && C[c].burst ? C[c].burst.headroomDb : null, hr = on && C[c].burst ? C[c].burst.headroomRatedDb : null; return row(c, h === null || h === undefined ? DASH : sg(h, 2), 'dB', on && (h === null || h === undefined) ? 'needs both reached' : hr !== null && hr !== undefined ? sg(hr, 2) + ' dB against rated' : ''); }), 'Burst over steady: what the supply gives for 20 ms'));
       }
       if (res && res.mode === 'Across frequency') {
         const e = (k) => (!k ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));
         tiles.push(tile('Half power', 'maxout_mode', ['L', 'R'].map((c) => { const b = C && C[c] && C[c].bandwidth; return b ? row(c, e(b.hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(b.hi)) ? 'kHz' : 'Hz', 'low end ' + e(b.lo)) : row(c, DASH, '', C && C[c] ? 'needs 1 kHz reached' : ''); }), 'Where maximum output is 3 dB under its 1 kHz value · >, <: beyond the sweep'));
+        if (C && ['L', 'R'].some((c) => C[c] && C[c].ratedBandwidth)) tiles.push(tile('Power bandwidth', 'rated', ['L', 'R'].map((c) => { const b = C && C[c] && C[c].ratedBandwidth; return b ? row(c, e(b.hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(b.hi)) ? 'kHz' : 'Hz', 'low end ' + e(b.lo)) : row(c, DASH, '', 'not measured'); }), 'Where maximum output falls to half the rated power · >, <: beyond the sweep'));
       }
       tiles.push(tile('Search', 'maxout', [row('LR', res ? String(res.steps.length) : DASH, '', res ? 'levels tried' : '')], res ? 'Up in 3 dB steps, then halving to 0.1 dB' : ''));
       return tiles;

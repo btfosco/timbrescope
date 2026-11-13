@@ -159,6 +159,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `tubes` | Valves or op-amps fitted | text, up to 500 characters | `""` |  | label | always |
 | `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
 | `loadWatts` | The load is rated for | 0 … 10000 | `0.0` | W | label | dut == "device" |
+| `rated` | Rated output | 0 … 10000 | `0.0` |  | label | dut == "device" |
+| `ratedUnit` | Rated output in | "W", "V" | `"W"` |  | label | dut == "device" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
 | `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |

@@ -2516,6 +2516,14 @@
     "How far the right channel’s phase is from the left’s at each frequency, from the same sweep: the largest across 20 Hz – 20 kHz, where it is, and at 10 kHz. Both channels have had the same delay taken out, so this is the device’s own difference. Stereo gear is quoted as “±2° 20 Hz – 20 kHz”, or as a single figure at 10 kHz; a difference between the channels’ coupling capacitors shows at the bottom of the band, a difference in their bandwidth at the top.",
     "It is what places a sound between two loudspeakers: the image wanders when the channels differ in phase as much as in level. On tape it is how the playback head’s azimuth is set: flat phase between the channels across the band, coarse adjustment at a low frequency first so as not to land a whole cycle out (Metzler, Audio Measurement Handbook, pp.103–106). For a graph of it, set Reference to Right input (L over R)."
    ]
+  },
+  "rated": {
+   "title": "Rated output",
+   "paras": [
+    "The output the device’s maker states: 50 W into 8 Ω for a power amplifier, 2 V or 10 V for a line stage, given in watts (into the load on this page) or volts. A spec sheet states its results against it, and so does the app once it is given (Metzler, Audio Measurement Handbook, pp.86, 98):",
+    "Noise & hum gives the signal-to-noise ratio against it, “S/N at rated power”. Maximum output says how far the device goes past it, or falls short. Across frequency it gives the power bandwidth: where the maximum output falls to half the rated power. The burst’s dynamic headroom is given against it too, as the standards set it. The recipes run their distortion across the band near it: half the rated power for a power amplifier, 3 dB under it for a line stage (1 W or 1 V when none is given).",
+    "Leave it at 0 when it isn’t known: everything is stated as before."
+   ]
   }
  },
  "guides": {

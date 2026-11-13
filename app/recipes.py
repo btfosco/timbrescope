@@ -13,7 +13,8 @@ copied and the copy changed, and recipes of one's own are kept with the app, for
 
 A step's settings are applied to the project as if they had been set on the measurement's page, so the page shows what
 was measured. Two values may be given relative to the project instead of outright: {"timesLoad": 2} is twice the load
-named on the Project page, and {"ceiling": True} is the project's ceiling.
+named on the Project page, {"ceiling": True} is the project's ceiling, and {"rated": -3, "unit": "W", "else": 1} is
+the device's rated output (Project page) 3 dB down, in watts, or 1 W when none is given.
 
 Loads. A step with a `load` stops first, outputs off, for that load to be connected, and the Project page's load
 follows it; Continue is the person's word that it is. A recipe ends with the hookup withdrawn whenever it stopped to
@@ -72,7 +73,9 @@ def _line_stage(valve: bool) -> dict:
                   limit=-46.0 if v else -80.0, ask="Connect the analyzer's outputs to the stage's inputs again."),
             _step("Response", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Output volts", "outV": 1.0,
                                             "range": "Auto", "len": 262144, "smooth": "24"}}, limit=0.5 if v else 0.1),
-            _step("Distortion across the band", "tvf", {"tvf": {"start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Output volts", "outV": 1.0,
+            # near rated output, as the handbook states it (pp.86, 98): 3 dB under it, or 1 V when the project gives none
+            _step("Distortion across the band, 3 dB under rated output (1 V if none is given)", "tvf", {"tvf": {"start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Output volts",
+                                                               "outV": {"rated": -3.0, "unit": "V", "else": 1.0},
                                                                "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=-40.0 if v else -74.0),
             _step("Distortion against level", "tvl", {"tvl": {"freq": 1000.0, "drive": "Output volts", "fromV": 0.1, "toV": 20.0, "step": 2.0,
                                                              "plan": "Steps", "stopAt": 3, "range": "Auto", "fft": 16384}}, limit=False),
@@ -99,7 +102,8 @@ def _power_amp(valve: bool) -> dict:
               note="Mains volts, and the bias if you read it" if v else ""),
         _step("Response at 1 W", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Output watts", "outW": 1.0,
                                                "range": "Auto", "len": 262144, "smooth": "24"}}, limit=1.0 if v else 0.25),
-        _step("Distortion across the band at 1 W", "tvf", {"tvf": {"start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Output watts", "outW": 1.0,
+        _step("Distortion across the band at half rated power (1 W if none is given)", "tvf", {"tvf": {"start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Output watts",
+                                                                  "outW": {"rated": -3.0103, "unit": "W", "else": 1.0},
                                                                   "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=-30.0 if v else -60.0),
         _step("Distortion against power", "tvl", {"tvl": {"freq": 1000.0, "drive": "Output watts", "fromW": 0.01, "toW": 200.0, "step": 2.0,
                                                          "plan": "Steps", "stopAt": 10 if v else 3, "range": "Auto", "fft": 16384}}, limit=False),
@@ -361,7 +365,23 @@ def resolve(value: Any, settings: dict) -> Any:
             return round(load * float(value["timesLoad"]), 6)
         if value.get("ceiling"):
             return ST.ceiling(settings)
-        raise RecipeError(f"a setting's value is a plain one, {{\"timesLoad\": x}} or {{\"ceiling\": true}}, not {value!r}")
+        if "rated" in value:
+            # {"rated": dB, "unit": "W" | "V", "else": x}: the rated output (Project page) that many dB up or down, in watts
+            # or volts; `else` when the project gives none
+            from . import engine as E
+            dbv = E.rated_dbv(settings)
+            if dbv is None:
+                if "else" not in value:
+                    raise RecipeError("this step needs the rated output on the Project page")
+                return value["else"]
+            dbv += float(value["rated"])
+            if value.get("unit", "V") == "W":
+                load = float((settings.get("session") or {}).get("load") or 0.0)
+                if load <= 0:
+                    raise RecipeError("this step needs the load named on the Project page")
+                return float(f"{10 ** (dbv / 10) / load:.4g}")
+            return float(f"{10 ** (dbv / 20):.4g}")
+        raise RecipeError(f"a setting's value is a plain one, {{\"timesLoad\": x}}, {{\"ceiling\": true}} or {{\"rated\": dB, ...}}, not {value!r}")
     return value
 
 

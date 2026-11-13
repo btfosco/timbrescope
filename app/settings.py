@@ -176,6 +176,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "tubes": T("", "Valves or op-amps fitted", "session_tubes"),
         "load": N("label", 0.0, "Load on its output", 0.0, 1e6, "Ω", "load_ohms", relevant=lambda g: g["dut"] == "device"),
         "loadWatts": N("label", 0.0, "The load is rated for", 0.0, 10000.0, "W", "load_rating", relevant=lambda g: g["dut"] == "device"),
+        # the device's rated output, as its maker states it: the level results are stated against (Metzler, AMH pp.86, 98)
+        "rated": N("label", 0.0, "Rated output", 0.0, 10000.0, "", "rated", relevant=lambda g: g["dut"] == "device"),
+        "ratedUnit": E("label", "W", "Rated output in", ("W", "V"), "rated", relevant=lambda g: g["dut"] == "device"),
         "ceiling": N("label", CEILING_DBV, "Ceiling: the most the outputs may play", CEILING_DBV, CEILING_MAX_DBV, "dBV", "ceiling",
                      relevant=lambda g: g["dut"] != "jig"),
         "rs": N("label", 1000.0, "The jig's series resistor", 0.1, 1e7, "Ω", "imp_rs", relevant=lambda g: g["dut"] == "jig"),

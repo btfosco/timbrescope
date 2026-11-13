@@ -301,14 +301,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     main = min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / float(g["freq"])))) if meta["mode"] != "Across frequency" \
         else min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / 1000.0)))
     chans: Dict[str, Optional[dict]] = {}
+    rated = E.rated_dbv(s)
     for c in "LR":
         if c not in played:
             chans[c] = None
             continue
         ch = dict(points[main][c], hz=points[main]["f"])
+        if rated is not None and ch.get("dbv") is not None:
+            ch["againstRatedDb"] = E.num(ch["dbv"] - rated, 2)          # above the rated output (or under it): the margin
         if meta["mode"] == "Across frequency":
             got = [(p["f"], p[c]["dbv"]) for p in points if p[c] and p[c]["reached"]]
             ch["bandwidth"] = _half_power(got, ch["dbv"] if ch["reached"] else None)
+            # power bandwidth as it is specified: where the maximum output falls to half the rated power (Metzler, AMH)
+            ch["ratedBandwidth"] = _half_power(got, rated) if rated is not None else None
             ch["reachedAt"] = len(got)
         chans[c] = ch
     burst = None
@@ -332,6 +337,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             p = _point(rows[c], key, target_db, load, float(meta.get("top", CEILING_DBV)))
             if chans[c]["reached"] and p["reached"]:
                 p["headroomDb"] = E.num(p["dbv"] - chans[c]["dbv"], 2)
+            if rated is not None and p["reached"]:
+                p["headroomRatedDb"] = E.num(p["dbv"] - rated, 2)       # dynamic headroom as the standards set it: against rated
             chans[c]["burst"] = p
     unit = "W" if load > 0 else "V"
 
@@ -341,6 +348,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         v = ch["watts"] if load > 0 else ch["volts"]
         return ("" if ch["reached"] else "over " if ch.get("why", "").startswith("over") else "more than ") + f"{v:.4g} {unit}"
     summary = f"Maximum output at {target:g} % {metric}: " + " / ".join(fmt(chans[c]) for c in played)
+    if rated is not None and all(chans[c].get("againstRatedDb") is not None and chans[c]["reached"] for c in played):
+        margins = " / ".join(f"{chans[c]['againstRatedDb']:+.1f}" for c in played)
+        summary += f" · {margins} dB against rated"
     if burst and all(chans[c]["burst"].get("headroomDb") is not None for c in played):
         summary += " · headroom " + " / ".join(f"{chans[c]['burst']['headroomDb']:+.1f}" for c in played) + " dB"
     checks = []

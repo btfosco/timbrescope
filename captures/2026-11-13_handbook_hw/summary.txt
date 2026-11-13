@@ -50,3 +50,10 @@ Frequency response, log sweep 10 Hz - 23 kHz at -10 dBV: done
     Phase between the channels, R−L, largest     -0.02 ° at 19.4 kHz
       at 1 kHz / 10 kHz / 20 kHz                 0.00 ° / -0.01 ° / -0.02 °
     window tiles: frmatch, frmatch_phase
+
+== 9. Rated output on the Project page: results stated against it ==
+Noise & hum, A-weighted, nothing playing, rated output 2 V on the Project page: done
+    Noise (band, weighting)                      -117.35 dBV / -118.09 dBV
+    SNR                                          117.4 dB / 118.1 dB
+    SNR against the rated output, 2 V            123.4 dB / 124.1 dB
+(Set on a loopback, a device named only for the reading; nothing played. Maximum output and power bandwidth against rated, and the recipes' steps near it, are tested on the simulated analyzer: confirming a hookup for a device that is really cables would not be true.)

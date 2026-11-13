@@ -540,6 +540,27 @@ def ext_db(s: dict) -> Tuple[float, float]:
     return float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)
 
 
+def rated_dbv(s: dict) -> Optional[float]:
+    """The device's rated output (Project page), dBV at its output: the volts, or the watts into the load named there.
+    None when none is given (or watts with no load to put them into)."""
+    sess = s.get("session") or {}
+    x = float(sess.get("rated") or 0.0)
+    if sess.get("dut") != "device" or x <= 0:
+        return None
+    if sess.get("ratedUnit", "W") == "V":
+        return 20 * math.log10(x)
+    load = float(sess.get("load") or 0.0)
+    return 10 * math.log10(x * load) if load > 0 else None
+
+
+def rated_text(s: dict) -> Optional[str]:
+    """The rated output as the Project page has it: '50 W into 8 Ω', '2 V'."""
+    if rated_dbv(s) is None:
+        return None
+    sess = s["session"]
+    return f"{float(sess['rated']):g} W into {float(sess['load']):g} Ω" if sess.get("ratedUnit", "W") == "W" else f"{float(sess['rated']):g} V"
+
+
 def pad_db(s: dict) -> float:
     """The attenuator after the outputs (Signal path), in dB: every level and the ceiling are the device's, what comes
     out of it, and the analyzer plays that much more. None with the impedance jig, which is its own network."""
@@ -1714,6 +1735,9 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                       "mains": cycle,
                       "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
             "inputCondition": noise_input_text(s),
+            # signal to noise against the device's rated output (Project page), as a spec states it: "S/N @ rated power"
+            "rated": rated_text(s), "ratedDbv": num(rated_dbv(s), 3) if rated_dbv(s) is not None else None,
+            "snrRated": {c: (num(rated_dbv(s) - chans[c]["rms"], 2) if rated_dbv(s) is not None and chans[c].get("rms") is not None else None) for c in "LR"},
             "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV" + (", " + noise_input_text(s) if noise_input_text(s) else ""),
             "checks": ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
             + out_of_band_checks(chans)}

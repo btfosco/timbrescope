@@ -654,7 +654,8 @@ view `Recovery`). Null when the block holds under two burst periods or no burst 
 
 ### Noise & hum (`noise`)
 
-`inputCondition` (what the device's input saw, from `noise.input`: `Shorted`, `Terminated` with
+`rated`, `ratedDbv`, `snrRated {L, R}` (the device's rated output from `session.rated` and
+`session.ratedUnit`, in words and dBV, and the signal-to-noise ratio against it; null when none is given), `inputCondition` (what the device's input saw, from `noise.input`: `Shorted`, `Terminated` with
 `noise.inputOhms`, or `Generator, silent`; in words, and in the summary; null when `Not stated`), `band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
 2 kHz; read as RMS), `window`, `averages`, `inputRange`, `overloaded`, `mains`, `densityOffsetDb` (add it to the
 spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`; all eight ranges with `noise.floors` `Every range`), and per channel `rms` (band and
@@ -843,6 +844,11 @@ last level tried, `at` (the metric there, dB) and `why`. Across frequency adds p
 beyond}}` (where maximum output is 3 dB under its value at 1 kHz) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
 cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
+
+With a rated output given (`session.rated`, `session.ratedUnit`: watts into the load, or volts), each channel also has
+`againstRatedDb` (how far the maximum output is over it), across frequency `ratedBandwidth {lo, hi}` (the power
+bandwidth: where the maximum output falls to half the rated power), and the burst `headroomRatedDb` (dynamic headroom
+against rated, as the standards set it).
 
 ### Common-mode rejection (`cmrr`)
 

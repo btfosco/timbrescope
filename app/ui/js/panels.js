@@ -627,6 +627,9 @@
             : [R.inp('session', 'device', 'Device', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial', '', 'session_serial'), R.inp('session', 'tubes', 'Valves or op-amps fitted', '', 'session_tubes'),
               R.inp('session', 'load', 'Load on its output', 'Ω', 'load_ohms', s.load > 0 ? 'Output power is worked out across it (V² ÷ ' + s.load + ' Ω), and the hookup check asks for it.' : 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.', '', false, (v) => (v > 0 ? String(v) : '0')),
               R.inp('session', 'loadWatts', 'The load is rated for', 'W', 'load_rating', s.load > 0 && s.loadWatts > 0 ? 'The output is kept under ' + m(Math.sqrt(s.loadWatts * s.load), 2) + ' V RMS: sweeps stop short of it, a level beyond it is refused.' : s.load > 0 ? '0: not given. With a rating, the app keeps the output inside it.' : 'Name the load first.', '', false, (v) => (v > 0 ? String(v) : '0')),
+              // the device's rated output, as its maker states it: results are stated against it (SNR, maximum output, power bandwidth, headroom)
+              R.inp('session', 'rated', 'Rated output', s.ratedUnit === 'V' ? 'V' : 'W', 'rated', s.rated > 0 ? (s.ratedUnit === 'W' && !(s.load > 0) ? 'Watts need the load above: name it, or give the rating in volts.' : 'Noise, Maximum output and the recipes state their results against it.') : 'As its maker states it (50 W into 8 Ω, 2 V): 0 if not known.', s.rated > 0 && s.ratedUnit === 'W' && !(s.load > 0) ? 'warn' : ''),
+              R.seg('session', 'ratedUnit', 'Rated output in', ['W', 'V'], 'rated'),
               partsRow('loads'), ceilRow()]),
           [none ? 'Loopback' : 'Device', 'var(--accent-weak)', 'var(--accent)']),
         panel('Save a copy', 'project_copy', [

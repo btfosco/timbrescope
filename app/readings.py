@@ -110,6 +110,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["Read with"] + [r["inputCondition"]] * 2)
         both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
         both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
+        if r.get("rated"):
+            rows.append([f"SNR against the rated output, {r['rated']}"] + [_fmt((r.get("snrRated") or {}).get(c), 1, "dB") for c in "LR"])
         _oob_rows(rows, ch)
         if any((ch.get(c) or {}).get("bands") for c in "LR"):
             wide = (r.get("bandsWide") or [10.0, 20000.0])[1]
@@ -291,15 +293,25 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             return v if x.get("reached") else ("over " if str(x.get("why", "")).startswith("over") else "more than ") + v
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {r['loadOhms']:g} Ω" if r.get("loadOhms") else ""), out("L"), out("R")])
         both("  as a level", "dbv", 2, "dBV"); both("Input for it", "genDbv", 2, "dBV"); both("Gain there", "gain", 2, "dB")
+        if any(pt(c).get("againstRatedDb") is not None for c in "LR"):
+            both("  against the rated output", "againstRatedDb", 2, "dB")
         if r.get("burst"):
             rows.append([f"Burst output ({r['burst']['cyclesOn']} cycles in {r['burst']['cyclesPeriod']})", out("L", "burst"), out("R", "burst")])
             rows.append(["Dynamic headroom"] + [_fmt(pt(c, "burst").get("headroomDb"), 2, "dB") for c in "LR"])
+            if any(pt(c, "burst").get("headroomRatedDb") is not None for c in "LR"):
+                rows.append(["  against the rated output"] + [_fmt(pt(c, "burst").get("headroomRatedDb"), 2, "dB") for c in "LR"])
         if r.get("mode") == "Across frequency":
             def bw(c, k):
                 e = ((pt(c).get("bandwidth") or {}).get(k)) or {}
                 return "—" if not e else ("beyond " if e.get("beyond") else "") + _hz(e["hz"])
             rows.append(["Half power, low"] + [bw(c, "lo") for c in "LR"])
             rows.append(["Half power, high"] + [bw(c, "hi") for c in "LR"])
+            if any(pt(c).get("ratedBandwidth") for c in "LR"):
+                def rbw(c, k):
+                    e = ((pt(c).get("ratedBandwidth") or {}).get(k)) or {}
+                    return "—" if not e else ("beyond " if e.get("beyond") else "") + _hz(e["hz"])
+                rows.append(["Power bandwidth (half the rated power), low"] + [rbw(c, "lo") for c in "LR"])
+                rows.append(["Power bandwidth, high"] + [rbw(c, "hi") for c in "LR"])
             for p in r.get("points") or []:
                 rows.append([f"  at {_hz(p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
                                                       (_fmt(x.get("watts"), 4, "W") if r.get("loadOhms") else _fmt(x.get("volts"), 4, "V"))
