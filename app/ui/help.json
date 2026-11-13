@@ -264,7 +264,7 @@
     "A curve applied to the noise and distortion before they are added up, so that what counts matches what’s heard. None: every frequency counts the same. It shapes the residual only (THD+N, SNR, noise): the tone’s level, THD and the single harmonics stay unweighted, as on an analyzer whose filter follows its notch.",
     "A: the ear at low levels. Deep bass and the top octave count much less; on a QA403’s own floor A reads about 2 dB below unweighted. The usual for noise specs.",
     "C: nearly flat from 31.5 Hz to 8 kHz, falling at both ends. Unlike A, it keeps hum in the reading.",
-    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter; here it is RMS, a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter; here it is read RMS like every other weighting, about 1 dB higher on hiss than such a meter shows.",
+    "ITU-R 468 (broadcast, Europe) weights noise as the ear finds hiss annoying: down 30 dB at 31.5 Hz, up 12 dB at 6.3 kHz. The standard reads it with a quasi-peak meter: choose Quasi-peak under Detector to read it so; read RMS it is a few dB lower on hiss. CCIR-ARM (Dolby) is the same curve set 0 dB at 2 kHz, 5.6 dB below 468, and meant for an average-responding meter: Detector, Average; read RMS it is about 1 dB higher on hiss than such a meter shows.",
     "User: your own curve, imported from a text file of two columns, frequency in Hz and gain in dB (a microphone’s correction, a filter you want the readings through, a house curve); straight lines between the points in log frequency, the end values beyond. Make it 0 dB at 1 kHz, as the standard ones are, so readings stay comparable. It belongs to the project and goes with each run, so a run is always worked out with the curve it was measured with.",
     "RIAA is the playback curve a phono stage applies (bass up 19 dB at 20 Hz, treble down 20 dB at 20 kHz, 0 dB at 1 kHz; time constants 3180, 318 and 75 µs); RIAA inv is the recording curve, its opposite. Use them to read a flat stage’s noise as it would sound after equalisation, or a phono stage’s output referred back to its input. With the user curve: your own curve applied on top of the standard one chosen, for example A-weighting through a microphone’s correction."
    ]
@@ -2531,6 +2531,15 @@
    "paras": [
     "The multitone’s tones sit on bins twice an odd number, so every product of them, of any order, lands on an even bin: the odd bins hold the noise alone, read while the signal plays (Metzler, Audio Measurement Handbook, p.75). Against the tones, it is how much of TD+N is noise; taken off TD+N it leaves the distortion alone.",
     "Against the noise with nothing playing (the SNR’s, when the extra readings are on), it shows noise that comes with the signal: a converter’s or a class-D stage’s noise rising with level (noise modulation), a power supply sagging under load, hum riding on the signal. The two read alike in a device whose noise doesn’t care what it plays."
+   ]
+  },
+  "detector": {
+   "title": "Detector",
+   "paras": [
+    "How the noise in the band is turned into one figure. RMS: its power, which is what every other reading in the app is, and what most specs mean by noise. Quasi-peak and Average are the meters two weighting standards were written for, and a figure read with another meter isn’t theirs (Metzler, Audio Measurement Handbook, pp.18–19).",
+    "Quasi-peak, for ITU-R 468: a meter that rises fast and falls slowly, so short peaks count nearly in full: the ear finds clicks and crackle more annoying than steady hiss of the same power. Built as the standard suggests (two peak rectifiers in tandem) and matched to its tone-burst tables; a steady sine reads its RMS, hiss reads about 5 dB over it. The figure is the meter’s mean over the record after its first second, so the record needs 2 s or more (FFT size × averages).",
+    "Average, for CCIR-ARM (Dolby): the rectified signal’s mean, scaled so a sine reads its RMS: about 1 dB under the RMS on hiss.",
+    "The detector changes the noise figure, the SNR and the limit it is graded against; the hum lines, the bands and the spectrum stay as they are."
    ]
   }
  },

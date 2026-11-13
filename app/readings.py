@@ -108,6 +108,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "noise":
         if r.get("inputCondition"):
             rows.append(["Read with"] + [r["inputCondition"]] * 2)
+        if any((ch.get(c) or {}).get("detected") is not None for c in "LR"):
+            both(f"Noise, {str(r.get('detector', '')).lower()} detector", "detected", 2, "dBV")
         both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
         both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
         if r.get("rated"):

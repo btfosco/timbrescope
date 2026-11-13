@@ -76,3 +76,15 @@ Again, the silent block read through a Hann window: done · Multitone TD+N 0.001
         as a level                                       -114.4 dBV / -114.0 dBV
     SNR, the tones over the noise with nothing playing   94.7 dB / 96.1 dB
       that noise                                         -113.4 dBV / -114.8 dBV
+
+== 11. Quasi-peak (ITU-R 468) and average-responding (CCIR-ARM) detectors ==
+The quasi-peak: two peak rectifiers in tandem after full-wave rectification, as the standard's note suggests; time constants fitted to its tone-burst tables, every row within limits (tests/test_detectors.py). Standard: ITU-R BS.468-4, https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.468-4-198607-I!!PDF-E.pdf
+Noise & hum, 64k x 4 (5.5 s), the analyzer's own noise on its loopback, outputs silent: done
+    468  RMS         Noise -108.3 / -108.9 dBV
+    468  Quasi-peak  Noise (quasi-peak) -104.2 / -104.8 dBV
+    ARM  RMS         Noise -113.9 / -114.6 dBV
+    ARM  Average     Noise (average) -115.0 / -115.6 dBV
+    None RMS         Noise -113.0 / -114.4 dBV
+    None Quasi-peak  Noise (quasi-peak) -109.1 / -110.3 dBV
+    None Average     Noise (average) -113.9 / -115.2 dBV
+Hiss: quasi-peak 3.9 to 4.4 dB over RMS, average 0.9 to 1.1 dB under, as a Gaussian noise gives.

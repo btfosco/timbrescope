@@ -1665,6 +1665,16 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0) -> dict:
     return out
 
 
+def noise_detected(blocks: np.ndarray, fs: int, lo: float, hi: float, wt: str, kind: str) -> Optional[float]:
+    """The noise as a quasi-peak or an average-responding meter reads it (Noise & hum's Detector), from the blocks laid
+    end to end through the band and the weighting; None for RMS (the band's RMS is the reading) or a record too short."""
+    if kind not in ("Quasi-peak", "Average"):
+        return None
+    x = M.band_signal(np.concatenate(list(blocks)), fs, lo, hi, wt)
+    v = M.detector_level(x, fs, kind)
+    return num(v, 3) if v is not None else None
+
+
 def noise_input_text(s: dict) -> Optional[str]:
     """What the device's input saw while its noise was read, in words (Noise & hum's setting), None when not stated."""
     g = s.get("noise") or {}
@@ -1698,6 +1708,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         hums[c] = hs
         total = 10 ** (rms / 10)
         hiss = max(total - hs["power"], total * 1e-6)
+        det = noise_detected(blocks, fs, lo, hi, wt, g.get("detector", "RMS"))
+        read = det if det is not None else rms             # the figure the SNRs are taken from: the chosen meter's
         chans[c] = {"rms": num(rms, 3), "unweighted": num(_band_rms(sp, lo, hi, "none"), 3), "a": num(_band_rms(sp, lo, hi, "A"), 3),
                     "c": num(_band_rms(sp, lo, hi, "C"), 3), "itu468": num(_band_rms(sp, lo, hi, "468"), 3),
                     "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
@@ -1709,7 +1721,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     # hum: every multiple of the mains that stands clear, together; hiss: the rest of the band
                     "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2),
                     "humShare": num(hs["power"] / total, 4) if total > 0 else None, "humLines": hs["lines"], "humKind": hum_kind(hs),
-                    "biggestLine": big, "snr": num(float(g["snrRef"]) - rms, 3), "spurs": spurs(sp, None, float(g["mains"])),
+                    "biggestLine": big, "snr": num(float(g["snrRef"]) - read, 3), "spurs": spurs(sp, None, float(g["mains"])),
+                    "detected": det,
                     "density": noise_density(sp, float(g.get("extGain") or 0.0))}
     floors = own = None
     if "F6L" in raw.arrays:
@@ -1737,8 +1750,12 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "inputCondition": noise_input_text(s),
             # signal to noise against the device's rated output (Project page), as a spec states it: "S/N @ rated power"
             "rated": rated_text(s), "ratedDbv": num(rated_dbv(s), 3) if rated_dbv(s) is not None else None,
-            "snrRated": {c: (num(rated_dbv(s) - chans[c]["rms"], 2) if rated_dbv(s) is not None and chans[c].get("rms") is not None else None) for c in "LR"},
-            "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV" + (", " + noise_input_text(s) if noise_input_text(s) else ""),
+            "snrRated": {c: (num(rated_dbv(s) - (chans[c]["detected"] if chans[c].get("detected") is not None else chans[c]["rms"]), 2)
+                             if rated_dbv(s) is not None and chans[c].get("rms") is not None else None) for c in "LR"},
+            "detector": g.get("detector", "RMS"),
+            "summary": "Noise " + ({"Quasi-peak": "(quasi-peak) ", "Average": "(average) "}.get(g.get("detector"), "") if all(chans[c].get("detected") is not None for c in "LR") else "")
+            + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
+            + (", " + noise_input_text(s) if noise_input_text(s) else ""),
             "checks": ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
             + out_of_band_checks(chans)}
 
@@ -2974,7 +2991,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         if meas == "thd":
             v = r.get("thdn")
         elif meas == "noise":
-            v = r.get("rms")
+            v = r.get("detected") if r.get("detected") is not None else r.get("rms")      # as the chosen meter reads it
         elif meas == "fr":
             v = None if r.get("flatMin") is None else max(abs(r["flatMin"]), abs(r["flatMax"]))
         elif meas == "tvf":

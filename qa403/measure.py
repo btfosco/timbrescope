@@ -5,6 +5,7 @@ application's THD to 0.1 dB (tube-bench captures/2026-11-09_qa403_usb_trial/summ
 (0 dBV = 1 V RMS), the band 20 Hz-20 kHz unless given, DC removed before analysis."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
@@ -113,6 +114,76 @@ def riaa_weighting(f: np.ndarray, inverse: bool = False) -> np.ndarray:
         return (1 + (w * 318e-6) ** 2) / ((1 + (w * 3180e-6) ** 2) * (1 + (w * 75e-6) ** 2))
     g = h2(f) / h2(1000.0)
     return 1.0 / g if inverse else g
+
+
+# ITU-R BS.468-4's quasi-peak detector, as the note to its section 2 suggests: full-wave rectification, then two peak
+# rectifiers in tandem. The four time constants were fitted to the standard's tone-burst readings (Tables 2 and 3) and
+# meet every one of them: 1 ms -15.4 dB, 2 ms -11.4, 5 ms -8.1, 10 ms -6.7, 20 ms -5.8, 50 ms -4.5, 100 ms -3.1,
+# 200 ms -1.7; 2, 10 and 100 bursts a second -6.1, -2.8 and -0.25 dB (tests/test_detectors.py).
+QP_ATTACK = (0.0011795, 0.12253)      # seconds, the first and the second stage
+QP_DECAY = (0.30367, 0.30366)
+QP_SETTLE_S = 1.0                     # the reading starts this long in, once the second stage has caught up
+EDGE_S = 0.1                          # a record's ends, tapered before it is filtered, aren't read
+
+
+def quasi_peak(x: np.ndarray, fs: int) -> np.ndarray:
+    """The quasi-peak detector's output for x (volts), sample by sample: a steady sine reads its peak."""
+    a1, a2 = (1 - math.exp(-1 / (t * fs)) for t in QP_ATTACK)
+    d1, d2 = (math.exp(-1 / (t * fs)) for t in QP_DECAY)
+    y1 = y2 = 0.0
+    out = np.empty(len(x))
+    for i, v in enumerate(np.abs(np.asarray(x, dtype=float)).tolist()):
+        y1 = y1 + (v - y1) * a1 if v > y1 else y1 * d1
+        y2 = y2 + (y1 - y2) * a2 if y1 > y2 else y2 * d2
+        out[i] = y2
+    return out
+
+
+def detector_level(x: np.ndarray, fs: int, kind: str) -> Optional[float]:
+    """A signal's level in dBV as a meter with that detector reads it, scaled so that a steady sine reads its RMS:
+    "Quasi-peak" (ITU-R BS.468: the mean of the detector's output after its first second, as a needle settles on noise),
+    or "Average" (the rectified mean, as CCIR-ARM asks for). None when the record is too short for the quasi-peak."""
+    x = np.asarray(x, dtype=float)
+    e = int(EDGE_S * fs)                               # the record's ends, tapered before filtering, are left out
+    if kind == "Average":
+        y = x[e:len(x) - e] if len(x) > 4 * e else x
+        return dbv(float(np.mean(np.abs(y))) * math.pi / (2 * math.sqrt(2)))
+    k = int(QP_SETTLE_S * fs)
+    if len(x) < 2 * k:
+        return None
+    return dbv(float(np.mean(quasi_peak(x, fs)[k:len(x) - e])) / _qp_sine(fs) / math.sqrt(2))
+
+
+_QP_SINE: dict = {}
+
+
+def _qp_sine(fs: int) -> float:
+    """What the quasi-peak detector settles to on a 1 kHz sine of peak 1 (a little under 1: its first stage charges
+    for only part of each half-cycle): the meter is calibrated there, so a steady sine reads its RMS."""
+    if fs not in _QP_SINE:
+        t = np.arange(int(2 * QP_SETTLE_S * fs)) / fs
+        _QP_SINE[fs] = float(np.mean(quasi_peak(np.sin(2 * np.pi * 1000.0 * t), fs)[int(QP_SETTLE_S * fs):]))
+    return _QP_SINE[fs]
+
+
+def band_signal(x: np.ndarray, fs: int, lo: float, hi: float, weighting: str) -> np.ndarray:
+    """x as the meter sees it: the band, and the weighting's curve (an amplitude response), applied by FFT. The record
+    isn't periodic (the inputs' DC drifts a little as their coupling settles), so its straight-line trend is taken off
+    and its ends tapered over EDGE_S first: filtered as it was, the jump from its end to its start came out as a click
+    at each end that a quasi-peak meter reads in full."""
+    x = np.asarray(x, dtype=float)
+    t = np.arange(len(x))
+    x = x - np.polyval(np.polyfit(t, x, 1), t) if len(x) > 2 else x - x.mean()
+    e = min(int(EDGE_S * fs), len(x) // 4)
+    if e > 1:
+        ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(e) / e)
+        x = x.copy()
+        x[:e] *= ramp
+        x[len(x) - e:] *= ramp[::-1]
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / fs)
+    g = np.sqrt(np.maximum(weighting_gain(weighting, f), 0.0)) * ((f >= lo) & (f <= hi))
+    return np.fft.irfft(X * g, len(x))
 
 
 def riaa_complex(f) -> np.ndarray:

@@ -302,6 +302,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
+        # how the noise is read: RMS, or as the standards' meters read it (468: quasi-peak; CCIR-ARM: average-responding)
+        "detector": E("analysis", "RMS", "Detector", ("RMS", "Quasi-peak", "Average"), "detector"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "mains": E("analysis", 60, "Mains", (50, 60), "mains", "Hz"),
         "snrRef": N("analysis", 0.0, "SNR against", -100.0, 60.0, "dBV", "snrref"),
