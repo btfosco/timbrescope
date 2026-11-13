@@ -649,8 +649,11 @@ reads what came back as Level & distortion does, and with `gen.signal` `Burst` a
 tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, overloaded, text,
 channels {L|R: {burst, rest (dBV), stands (the burst over the settled quiet tone, dB), compression (how much less than
 played: 0 when not overloaded), recoveryMs, settleMs (after the burst's end until the quiet tone stays within 1 dB and
-0.1 dB of where it settles), dip, dipMs (its deepest departure and when), baselineV, baselineMs (the largest shift of
-the output's mean and how long until it is back to a tenth), periods}}, graph {ms, on, L|R: {env, base}}}`: the tone's
+0.1 dB of where it settles: a compressor's release), attackMs, overshootDb (after the burst's start until the burst
+stays within 1 dB of where it settles, read from its first whole cycle, and how far above that it stood first: a
+compressor's attack; null with under 8 cycles on), dip, dipMs (its deepest departure and when), baselineV, baselineMs
+(the largest shift of the output's mean and how long until it is back to a tenth), periods}}, graph {ms, on, L|R: {env,
+base}}}`: the tone's
 level a cycle at a time against the settled quiet tone, the burst periods in the first block laid over each other (the
 view `Recovery`). Null when the block holds under two burst periods or no burst came back.
 
@@ -774,7 +777,14 @@ phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`
 output: at how many steps the output was held within `tolDb` of the target; the frequencies where the generator reached
 the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median over the reference stretch, from 3 dB under the loudest
 step down 20 dB), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
-where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
+where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `dynamics`
+per channel (`tvl`): the static curve, the fundamental against the generator's level fitted with two straight lines
+meeting at a knee (`app/dynamics.py`): `{kind ("linear", "compression", "limiting" (10 : 1 or more), "expansion",
+"upward compression", "upward expansion"), ratio (the steeper slope over the shallower; a linear device's 1 / its
+slope), ratioAtLeast (true at 100 : 1, a slope flat to within the readings), thresholdIn, thresholdOut (dBV at the
+knee; null when linear), slopeBelow, slopeAbove, fitDb (the fit's RMS error), points}`; steps with THD+N above −10 dB
+or that clipped are left out; null under three steps. A knee needs three steps each side, slopes 0.1 apart, and two
+lines leaving under a quarter of one line's squared error. A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
 is saved with what it measured, `stopped` reading `cancelled before step k of n`, and the job still ends `cancelled`
 with the run in its `runIds`. The view setting `dist` (`dB`, `%`; in `tvf`, `tvl` and `imd`) labels the distortion views' axis in percent on a log scale, in the
 window and in report plots; the numbers in the results stay in dB. The view

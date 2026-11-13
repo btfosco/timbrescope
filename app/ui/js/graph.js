@@ -738,7 +738,13 @@
       if (chOn('R')) M.series.push({ type: 'line', pts: orows.filter((r) => r.R && ok(xOf(r, 'R'))).map((r) => [xOf(r, 'R'), sh.key(r, 'R')]), color: OVC[k % 4], width: 1, dash: OVD[k % 4], alpha: 0.5 });
       M.series.push({ type: 'line', pts: orows.filter((r) => r.L && ok(xOf(r, 'L'))).map((r) => [xOf(r, 'L'), sh.key(r, 'L')]), color: OVC[k % 4], width: 1.2, dots: true, dash: OVD[k % 4] });
     });
-    if (S.show === 'Output level' && rows.length) {
+    if (S.show === 'Output level' && rows.length) {                    // the static curve's two lines, where it has a knee
+      chans.forEach((c) => {
+        const dy = res.channels && res.channels[c] ? res.channels[c].dynamics : null;
+        if (!dy || dy.kind === 'linear' || !chOn(c)) return;
+        const xk = dy.thresholdIn, yk = dy.thresholdOut;
+        M.series.push({ type: 'line', pts: [[x.lo, yk + dy.slopeBelow * (x.lo - xk)], [xk, yk], [x.hi, yk + dy.slopeAbove * (x.hi - xk)]], color: chColor(c), width: 1, dash: [2, 3] });
+      });
       const c0 = chans[0], r0 = rows.find((r) => r[c0]);
       const ch0 = res.channels && res.channels[c0];
       if (r0) { const g0 = ch0 && ch0.gainRef !== undefined && ch0.gainRef !== null ? ch0.gainRef : r0[c0].level - r0.dbv; M.series.push({ type: 'line', pts: [[x.lo, x.lo + g0], [x.hi, x.hi + g0]], color: '--text-3', width: 1, dash: [5, 4] }); }

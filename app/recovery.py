@@ -10,6 +10,8 @@ circuit may mute.
 
 Read here, per channel, from one block of the recording:
   compression   how many dB less than played the burst stands over the settled quiet tone (0: not overloaded)
+  attack        how long after the burst starts it is within 1 dB of where it settles, and how far it overshot first
+                (a compressor's or limiter's attack; recovery below is its release)
   recovery      how long after the burst ends the quiet tone is back within 1 dB of where it settles, and within 0.1 dB
   dip           its deepest departure in that time, dB, and when
   baseline      the largest shift of the output's mean (the tone averaged out) after the burst, volts, and how long it
@@ -88,9 +90,19 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
     else:
         shift = 0.0
     noise_db = float(np.std(dep[int(len(dep) * 0.7):-1])) if len(dep) > 10 else 0.0
+    # the attack: the burst against where it settles (its second half), from its first whole cycle
+    attack_ms, over_db = None, None
+    if on >= 8:
+        b_set = float(np.median(a[on // 2:on - 1]))
+        bdep = 20 * np.log10(np.maximum(a[1:on - 1], 1e-12) / b_set) if b_set > 0 else np.zeros(0)
+        if len(bdep):
+            outside = np.flatnonzero(np.abs(bdep) > WITHIN_DB)
+            attack_ms = 0.0 if len(outside) == 0 else float((outside[-1] + 2) * ms)
+            over_db = float(np.max(bdep))
     return {"burst": 20 * math.log10(burst / math.sqrt(2)), "rest": 20 * math.log10(settled / math.sqrt(2)),
             "stands": stands, "compression": float(down_db) - stands,
             "recoveryMs": back(WITHIN_DB), "settleMs": back(FINE_DB) if noise_db < FINE_DB / 3 else None,
+            "attackMs": attack_ms, "overshootDb": over_db,
             "dip": float(dep[k]) if len(dep) else 0.0, "dipMs": float((k + 1) * ms),
             "baselineV": shift, "baselineMs": base_ms, "periods": int(usable),
             "_dep": np.concatenate([[np.nan], dep]), "_env": a, "_base": b - float(np.median(b[on + int(rest_n * 0.7):period - 1]))}
@@ -124,7 +136,9 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
     else:
         text = (f"The burst is squashed by {comp:.1f} dB. " + ("The quiet tone is back within 1 dB at once" if worst["recoveryMs"] <= 2 * ms
                 else f"The quiet tone takes {worst['recoveryMs']:.0f} ms to come back within 1 dB (deepest {worst['dip']:+.1f} dB, {worst['dipMs']:.0f} ms after the burst)")
-                + (f"; the output's mean shifts {1000 * abs(worst['baselineV']):.3g} mV and takes {worst['baselineMs']:.0f} ms to return." if worst.get("baselineMs") else "."))
+                + (f"; the output's mean shifts {1000 * abs(worst['baselineV']):.3g} mV and takes {worst['baselineMs']:.0f} ms to return." if worst.get("baselineMs") else ".")
+                + (f" The burst itself settles within 1 dB {worst['attackMs']:.0f} ms after it starts, overshooting {worst['overshootDb']:+.1f} dB first: "
+                   "for a compressor, its attack (and the quiet tone's return, its release)." if (worst.get("attackMs") or 0) > 2 * ms else ""))
     return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5),
             "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
             "overloaded": comp >= 0.5}

@@ -153,3 +153,12 @@ listening: start the record, CD, tape or file playing its tones (each at least 1
 from the same sum as the panel's, 1.6 s for this FFT size.
 Test file through the API: 7 tones, 25.5 s, 44.1 kHz, 24 bits, written to the project's recordings folder.
 (First pass: frequencies read 0.02 Hz low, 999.977 for 1 kHz; a finer estimate now reads them to a thousandth of a hertz.)
+
+== 19. Compressors, limiters and gates: ratio and threshold from a level sweep; attack, overshoot and release from a burst ==
+Level sweep -60 to 0 dBV in 3 dB steps at 1 kHz: done · 21 levels · worst THD+N from -20 dBV -95.6 dB
+    L and R: linear, 1.000 dB out per dB in (ratio 1.00 : 1, no knee; fit error 0.000 dB over 21 steps)
+Signal generator burst, 200 cycles of 1 kHz in 2000 at -10 dBV, 20 dB down between: the burst stands 20.00 dB over the
+    quiet tone as played; compression 0.0 dB, attack 0.0 ms, overshoot 0.0 dB, release 0.0 ms on both channels.
+(A loopback has no knee and no attack. The readings of a compressor, a limiter and an expander were checked on simulated
+curves and a simulated feed-forward compressor: 4 : 1 above -20 dBV read 4.00 : 1 at -20.0; attack 5 ms and release
+50 ms time constants read within 2 and 3 ms of tau ln(gain reduction).)

@@ -82,6 +82,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["Burst over the quiet tone (played " + f"{rv['downDb']:g} dB)"] + rvc("stands", 2, "dB"))
             rows.append(["Burst squashed by"] + rvc("compression", 2, "dB"))
             rows.append(["Back within 1 dB after"] + rvc("recoveryMs", 1, "ms")); rows.append(["Back within 0.1 dB after"] + rvc("settleMs", 1, "ms"))
+            rows.append(["Burst within 1 dB after it starts"] + rvc("attackMs", 1, "ms")); rows.append(["  its overshoot first"] + rvc("overshootDb", 2, "dB"))
             rows.append(["Deepest departure after the burst"] + rvc("dip", 2, "dB")); rows.append(["Shift of the output's mean"] + rvc("baselineV", 3, "mV", 1000.0))
             rows.append(["Mean back after"] + rvc("baselineMs", 1, "ms"))
         _oob_rows(rows, ch)
@@ -436,7 +437,10 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append([f"Output at {pct} % THD+N"] + [_fmt(((ch.get(c) or {}).get("outAt") or {}).get(pct), 4, u) for c in "LR"])
         both("Largest output", "maxOut", 4, u); both(f"THD+N at 1 {u}", "thdnAtOne", 1, "dB")
         both("Worst THD+N, short of the stop", "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 4, "dB"); both("  the gain it is measured against", "gainRef", 4, "dB")
-    elif m == "tvl":
+    if m == "tvl":
+        from .dynamics import text as dyn_text
+        rows.append(["Static curve"] + [dyn_text((ch.get(c) or {}).get("dynamics")) if ch.get(c) else "—" for c in "LR"])
+    if m == "tvl" and not d:
         both("Worst THD+N, −20 to 0 dBV", "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 4, "dB"); both("  the gain it is measured against", "gainRef", 4, "dB")
         for lv in ("0", "-10", "-20", "-40"):
             rows.append([f"THD+N at {lv} dBV"] + [_fmt(((ch.get(c) or {}).get("thdnAt") or {}).get(lv, {}).get("thdn"), 1, "dB") for c in "LR"])

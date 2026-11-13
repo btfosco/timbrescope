@@ -130,6 +130,28 @@
     const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; return row(c, rv.overloaded ? m(x.recoveryMs, x.recoveryMs < 10 ? 1 : 0) : m(x.compression, 2), rv.overloaded ? 'ms' : 'dB', rv.overloaded ? 'squashed ' + m(x.compression, 1) + ' dB · dip ' + sg(x.dip, 1) + ' dB' + (x.baselineMs ? ' · mean ' + m(1000 * Math.abs(x.baselineV), 1) + ' mV, ' + m(x.baselineMs, 0) + ' ms' : '') : 'the burst as played: not overloaded'); });
     return tile(rv.overloaded ? 'Back within 1 dB after' : 'Burst squashed by', 'recovery', rows, rv.overloaded ? 'After the burst ends · the Recovery graph shows it' : 'Raise the level until the burst is squashed to read its recovery');
   };
+  // A compressor's attack, from the same burst: the burst settling to where it holds
+  const attackTile = (res) => {
+    const rv = res && res.recovery;
+    if (!rv || !rv.overloaded || !['L', 'R'].some((c) => rv.channels[c] && rv.channels[c].attackMs !== null && rv.channels[c].attackMs !== undefined)) return '';
+    const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; return x.attackMs === null || x.attackMs === undefined ? row(c, DASH, '', 'the burst is too short to settle') : row(c, m(x.attackMs, x.attackMs < 10 ? 1 : 0), 'ms', 'overshoot ' + sg(x.overshootDb, 1) + ' dB'); });
+    return tile('Burst within 1 dB after', 'recovery', rows, 'After the burst starts: a compressor’s attack');
+  };
+  // A level sweep's static curve: output against input as two straight lines meeting at a knee (app/dynamics.py)
+  const dynTile = (res) => {
+    const C = res ? res.channels : null;
+    const rows = ['L', 'R'].map((c) => {
+      const d = C && C[c] ? C[c].dynamics : null;
+      if (!C || !C[c]) return row(c, DASH, '', C ? 'not playing' : '');
+      if (!d) return row(c, DASH, '', 'too few steps above the noise to fit');
+      const r = (d.ratioAtLeast ? '≥ ' : '') + m(d.ratio, 2);
+      if (d.kind === 'linear') return row(c, r + ' : 1', '', 'no knee: linear');
+      const at = sg(d.thresholdIn, 1) + ' dBV in';
+      return d.kind === 'expansion' ? row(c, '1 : ' + r, '', 'expands below ' + at) : d.kind === 'upward expansion' ? row(c, '1 : ' + r, '', 'expands above ' + at)
+        : d.kind === 'upward compression' ? row(c, r + ' : 1', '', 'compresses below ' + at) : row(c, r + ' : 1', '', (d.kind === 'limiting' ? 'limits' : 'compresses') + ' above ' + at);
+    });
+    return tile('Ratio and threshold', 'dynamics', rows, res ? 'The static curve: output against input, two straight lines meeting at a knee' : '');
+  };
   const menus = (meas, S) => {
     const c = (k) => QA.changeOf(meas, k, meas);
     const cb = c('band') || c('lo') || c('hi'), cw = c('weight');
@@ -166,6 +188,7 @@
           res ? 'Even harmonics / odd harmonics, against the tone · —: ' + BELOW : ''),
         tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 1 : 0) + ' nV/√Hz' : '')), res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : ''),
         recoveryTile(res),
+        attackTile(res),
         oobTile(res, C),
         tile('The two peaks', 'peaks', lr((c) => (C[c].asym === null || C[c].asym === undefined ? DASH : sg(C[c].asym, 2)), 'dB', (c) => (C[c].peakPos !== undefined && C[c].peakPos !== null ? '+' + QA.vParts(C[c].peakPos).join(' ') + ' / −' + QA.vParts(-C[c].peakNeg).join(' ') : '')), res ? 'Positive over negative: 0 for a wave treated alike both ways' : ''),
         tile('Wideband level', 'wideband', lr((c) => m(C[c].rmsWide, 2), 'dBV', (c) => 'peak ' + QA.vParts(C[c].peakV).join(' ') + ' · crest ' + m(C[c].crest, 2) + ' dB'), res ? 'Everything, no band or weighting: RMS, peak, crest factor' : ''),
@@ -564,6 +587,7 @@
         tile('At −10 dBV (316 mV)', 'at10', at(-10)),
         tile('At −20 dBV (100 mV)', 'at20', at(-20), 'The limit applies from −20 to 0 dBV', { verdict: v }),
         tile('At −40 dBV (10 mV)', 'at40', at(-40)),
+        dynTile(res),
         tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep, across all ' + steps.length + ' levels' + (C && C.L && C.L.departureAt !== undefined && C.L.departureAt !== null ? ' · the largest at ' + m(C.L.departureAt, 1) + ' dBV' : '') : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
           (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
@@ -592,6 +616,7 @@
       tile('Worst THD+N', 'worst', lr((c) => [m(C[c].worstTopThdn, 1), 'dB'], (c) => QA.pct(C[c].worstTopThdn), v), res && res.stopReason === 'thdn' ? 'Short of the step that stopped the sweep' : 'Every step', { verdict: v }),
       tile('Largest output', 'maxout', lr((c) => parts(C[c].maxOut)), res && d.gainDb ? 'Gain at the probe ' + Object.keys(d.gainDb).map((c) => sg(d.gainDb[c], 2)).join(' / ') + ' dB' : ''),
       tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 3) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep: compression shows below 0' : ''),
+      dynTile(res),
       tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)) + ' at most')],
         (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
     ];

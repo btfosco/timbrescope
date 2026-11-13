@@ -2898,14 +2898,14 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             outs = [_out_of(st, c, unit) for st in rows if _out_of(st, c, unit) is not None]
             chans[c] = {"outAt": marks, "thdnAtOne": _at_output(rows, c, one), "maxOut": max(outs) if outs else None,
                         "worstTopThdn": max(st[c]["thdn"] for st in body), "gainDeparture": departure, "gainFirst": g0,
-                        "gainRef": num(ref, 5), "departureAt": dep["dbv"]}
+                        "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
             continue
         def near(level):
             return min(rows, key=lambda st: abs(st["dbv"] - level))
         top = [st for st in rows if st["dbv"] >= -20] or rows
         chans[c] = {"thdnAt": {str(lv): {"dbv": near(lv)["dbv"], "thdn": near(lv)[c]["thdn"]} for lv in (0, -10, -20, -40)},
                     "worstTopThdn": max(st[c]["thdn"] for st in top), "gainDeparture": departure, "gainFirst": g0,
-                    "gainRef": num(ref, 5), "departureAt": dep["dbv"]}
+                    "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
     worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c)]
     if drive:
         unit = drive["unit"]
@@ -2948,6 +2948,7 @@ ACQUIRE["cmrr"], ANALYSE["cmrr"] = _cmrr.acquire, _cmrr.analyse
 ACQUIRE["pop"], ANALYSE["pop"] = _pop.acquire, _pop.analyse
 from . import flutter as _flutter  # noqa: E402
 from . import outside as _outside  # noqa: E402
+from . import dynamics as _dynamics  # noqa: E402
 ACQUIRE["wf"], ANALYSE["wf"] = _flutter.acquire, _flutter.analyse
 ACQUIRE["gen"], ANALYSE["gen"] = _gen.acquire, _gen.analyse
 
