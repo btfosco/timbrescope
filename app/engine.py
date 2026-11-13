@@ -1068,6 +1068,9 @@ def _snr_measured(raw: Raw, c: str, f0: float, fund: float, lo: float, hi: float
         r = M.analyse_tone(raw.arrays["d" + c].astype(float), raw.fs, f0, lo, hi, win, wt)
         if math.isfinite(r.thdn_db) and math.isfinite(r.fundamental_dbv):
             out["dynamicRange"] = num(fund - (r.fundamental_dbv + r.thdn_db), 3)
+            # what it is measured from: the tone's own level, which the person chose, not the device's maximum (the
+            # handbook's dynamic range is from "the highest amplitude signal which a device can linearly handle")
+            out["dynamicRangeRef"] = num(fund, 3)
     return out
 
 

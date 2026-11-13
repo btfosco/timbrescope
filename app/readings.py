@@ -94,7 +94,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 3, "°")
         if any((ch.get(c) or {}).get("snrMeasured") is not None for c in "LR"):
             both("SNR, generator off", "snrMeasured", 1, "dB"); both("  noise, generator off", "noiseOff", 2, "dBV")
-            both("  equivalent input noise", "ein", 2, "dBV"); both("Dynamic range (tone 60 dB down)", "dynamicRange", 1, "dB")
+            both("  equivalent input noise", "ein", 2, "dBV"); both("Dynamic range (tone 60 dB down)", "dynamicRange", 1, "dB"); both("  measured from the tone's level", "dynamicRangeRef", 2, "dBV")
         both("THD, even harmonics", "thdEven", 1, "dB"); both("THD, odd harmonics", "thdOdd", 1, "dB")
         hgr = r.get("harmonicGroup") or [2, 5]
         both(f"THD, H{hgr[0]} to H{hgr[1]}", "thdGroup", 1, "dB")

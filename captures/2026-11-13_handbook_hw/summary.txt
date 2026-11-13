@@ -18,3 +18,11 @@ window: page tvl, graph Departure from a straight line against level
 == 3. Power amplifier recipes: a crosstalk step at 1 W ==
 the recipe's crosstalk step (stepped, octaves 20 Hz - 20 kHz, 32k), at -10 dBV from the generator as no load is on a loopback: done · Crosstalk, worst: L→R -109.4 dB at 20 kHz · R→L -108.8 dB at 20 kHz
 (The step's 1 W needs a load; the recipe's flow is tested on the simulated analyzer.)
+
+== 4. Dynamic range says what it is measured from ==
+Level & distortion, 1 kHz at -6 dBV, SNR measured: done
+    SNR                                            105.6 dB       106.8 dB
+    SNR, generator off                             107.0 dB       108.5 dB
+      noise, generator off                      -113.03 dBV    -114.54 dBV
+    Dynamic range (tone 60 dB down)                107.0 dB       108.5 dB
+      measured from the tone's level              -6.00 dBV      -6.01 dBV

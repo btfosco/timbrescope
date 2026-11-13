@@ -502,6 +502,7 @@ def test_snr_measured_with_the_generator_off_ein_and_dynamic_range():
     assert ch["snrMeasured"] == pytest.approx(0.0 - ch["noiseOff"], abs=0.1) and ch["snrMeasured"] == pytest.approx(80.0, abs=0.5)
     assert ch["ein"] == pytest.approx(ch["noiseOff"] - 20.0, abs=0.1)        # referred to its input: 20 dB of gain off
     assert ch["dynamicRange"] == pytest.approx(80.0, abs=1.0)                # noise-limited here, so the same as SNR
+    assert ch["dynamicRangeRef"] == pytest.approx(ch["fundamental"], abs=1e-3)     # measured from the tone's own level, and says so
     assert r["channels"]["R"]["snrMeasured"] is not None and ch["snrRange"] == 0
     s2 = cfg(thd={"fft": 32768, "level": -20.0, "range": "Auto", "xtalk": "Off"})
     _, r2 = run(q, "thd", s2)
