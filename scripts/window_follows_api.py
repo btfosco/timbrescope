@@ -154,6 +154,11 @@ def main() -> int:
             c.connect(demo=not a.hw)
             follows("the analyzer connected over the API shows as connected", "QA.S.server.analyzer.connected && " + ("!QA.S.server.analyzer.demo" if a.hw else "/Demo/.test(document.getElementById('bar').textContent)"))
             c.set(**QUICK)
+            if a.hw:                                            # the QA403's clock settles for up to 45 s after connecting: wait it out here, not inside a check
+                t0 = time.monotonic()
+                while (c.status().get("clockSettling") or 0) > 0 and time.monotonic() - t0 < 90:
+                    time.sleep(1.0)
+                print(f"      the analyzer's clock settled after {time.monotonic() - t0:.0f} s", flush=True)
             c.view(page="thd")
             c.set(thd={"level": -7.5, "freq": 2000})
             follows("a setting changed over the API shows in its field and in the next run's line",
@@ -376,10 +381,12 @@ def main() -> int:
                 cur = w.get("cursor") or {}
                 follows("a cursor placed from outside reads the tone: " + " · ".join(cur.get("readings", []))[:90], "!!document.querySelector('#plotOverlay .cursor-tip')" if cur and abs(cur["x"] - f0) < 30 and len(cur["readings"]) >= 2 else "false", 5, "cursor")
                 c.window("cursor-clear")
+                c.window("snap", on=False)                         # a pin where asked, not at the nearest peak
                 w = c.window("pin", x=2 * f0)["window"] or {}
                 w = c.window("pin", x=3 * f0)["window"] or {}
                 follows("two readings pinned from outside, at the second and third harmonics", "document.querySelectorAll('#plotOverlay .pin').length === 2" if len(w.get("pins", [])) == 2 and abs(w["pins"][0]["x"] - 2 * f0) < 60 else "false", 5, "pins")
                 w = c.window("pin-remove", n=0)["window"] or {}
+                c.window("snap", on=True)
                 follows("one taken off again", "document.querySelectorAll('#plotOverlay .pin').length === 1" if len(w.get("pins", [])) == 1 else "false", 5)
                 c.window("pins-clear")
                 w = c.window("marker", id="tone")["window"] or {}
@@ -403,7 +410,7 @@ def main() -> int:
                 c.window("plot-height", px=380)
                 need("tvf")
                 c.view(page="tvf")
-                follows("the sweep's table of steps", "document.querySelectorAll('#steps .table-row').length > 3", 10)
+                follows("the sweep's table of steps", "QA.page() === 'tvf' && !!document.querySelector('#steps [data-table=steps-tvf]') && document.querySelectorAll('#steps .table-row').length > 3", 10)
                 first = js("document.querySelector('#steps .table-row').textContent.slice(0, 12)")
                 w = c.window("sort", table="steps-tvf", column="x", descending=True)["window"] or {}
                 follows("a table sorted from outside: the highest frequency first", f"document.querySelector('#steps .table-row').textContent.slice(0, 12) !== {json.dumps(first)}" if (w.get("sort") or {}).get("steps-tvf") == {"key": "x", "dir": -1} else "false", 5, "sorted", say="JSON.stringify(QA.S.ui.sort)")

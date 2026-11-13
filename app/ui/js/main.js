@@ -47,7 +47,7 @@
         try { looks = QA.looks(); } catch (e) { QA.report('window looks', e); }
         QA.post('/api/v1/window', { done: ask.n, ok, looks }).catch(() => {});
       }, 170);
-    }, 0);
+    }, 130);                                                      // once the page shows the state the ask came with (a page just changed, a run just put on show)
   }
 
   // How this window looks, for a script that asked (the answer to every POST /api/v1/window, and all of what `looks` asks for).
