@@ -194,7 +194,11 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
     if "qL" in raw.arrays:
         out["snr"], out["noiseOff"] = {}, {}
         for c in "LR":
-            noise = float(_bins(raw.arrays["q" + c])[k0:k1 + 1].sum())
+            # the silent block isn't periodic: read through a Hann window, as any noise reading is. Rectangular, the input's
+            # slow drift as it settles after the tones stop leaked into the band and read 4 to 8 dB over the analyzer's floor
+            q = raw.arrays["q" + c].astype(float)
+            nd = E._band_rms(M.spectrum(q - q.mean(), fs, "hann"), BAND[0], _top(fs), "none")
+            noise = 10 ** (nd / 10) if math.isfinite(nd) else 0.0
             sig = float(_bins(raw.arrays[c][0])[ks].sum())
             out["noiseOff"][c] = E.num(M.db_power(noise), 2) if noise > 0 else None
             out["snr"][c] = E.num(M.db_power(sig / noise), 2) if c in played and sig > 0 and noise > 0 else None
