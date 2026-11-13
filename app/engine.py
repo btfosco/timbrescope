@@ -723,6 +723,13 @@ def probe_level(target_dbv: float, below: float = PROBE_BELOW_DB) -> float:
     return max(PROBE_MIN_DBV, min(PROBE_MAX_DBV, target_dbv - below))
 
 
+def _probe_lo(f: float) -> float:
+    """Where the probe's own judgment of its tone starts: just under the tone. Whether a quiet tone came through is a
+    question about the tone and what lies around and above it (hiss, its harmonics), not about mains hum far below: a
+    phono stage's 60 Hz, 20 dB under a 50 microvolt probe tone, used to have the probe say "mostly noise" and stop."""
+    return max(20.0, 0.6 * float(f))
+
+
 def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = False) -> dict:
     """Read the device's gain on each playing channel, from quiet tones. The gain is unknown, so the probe climbs: short
     readings on +42 dBV at 80, 60 and 40 dB under the target, stopping at the first that sees the device (or whose next
@@ -739,7 +746,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: far more "
                                "than the 40 V RMS its inputs take. Nothing louder was played. Disconnect the inputs, then "
                                "check the device and the wiring.")
-        ts = [M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz) for c in chans]
+        ts = [M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz, lo=_probe_lo(rec.tone_hz)) for c in chans]
         seen = max(t.fundamental_dbv for t in ts)
         if all(math.isfinite(t.thdn_db) and t.thdn_db <= PROBE_SEEN_DB for t in ts):
             break
@@ -756,7 +763,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     ctx.check()
     gains, outs = {}, {}
     for c in chans:
-        t = M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
+        t = M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz, lo=_probe_lo(rec.tone_hz))
         if rec.overloaded or not math.isfinite(t.fundamental_dbv) or not t.thdn_db <= PROBE_NOISY_DB:
             side = "left" if c == "L" else "right"
             if rec.overloaded:
