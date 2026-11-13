@@ -6,6 +6,27 @@ date; the scripts that made them are in `scripts/` and take `--by "who confirmed
 
 What a loopback cannot show is listed in the README under "Checked on the simulated analyzer only".
 
+## 12 November 2026, late: a phono stage
+
+A moving-magnet phono stage, unbalanced: the analyzer's OUT L+ and OUT R+ to its inputs, its outputs to IN L+ and
+IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter off (`captures/2026-11-12_phono_hw`).
+
+- Before anything for phono was built: a flat log sweep at −70 dBV with the RIAA curve subtracted by a script read
+  the gain at 1 kHz as 44.38 dB in both channels and the stage within −0.10 / +0.17 dB (left) and −0.11 / +0.19 dB
+  (right) of the curve from 20 Hz to 20 kHz.
+- It found a fault: a level set at the stage's output was refused. The probe's first tone, 50 µV in, came out 23 dB
+  above a 60 Hz line, and the probe, judging the whole band, called it mostly noise. The probe now judges from just
+  under its tone upward; the same request then set 0.5 V to within 0.004 dB, the gain read as 44.354 / 44.355 dB.
+- With the generator shaped by the inverse RIAA curve and the response read against the RIAA curve (both built that
+  evening): within −0.07 / +0.19 dB (left) and −0.09 / +0.21 dB (right), the two ways agreeing within 0.03 dB.
+- The recipe Phono stage, moving magnet, without its first step (noise with the inputs shorted: nobody fitted the
+  plugs): at 5 mV, THD −106.8 / −110.9 dB and THD+N −63.3 / −63.5 dB, 98 % of that hum; distortion across the band
+  no worse than −63.0 dB THD+N; 1 % THD at 11.6 V out, 70.8 mV in, 23 dB over the nominal 5 mV; crosstalk −89.5 /
+  −88.1 dB at 1 kHz. Every graded step passed.
+- The hum: a line at 60 Hz, −65 dBV at the output and alike in both channels, with the generator connected and
+  silent. That points at the leads and the grounds, not the stage. Not chased that evening.
+- Not run: the first step, and the moving-coil recipe.
+
 ## 12 November 2026, evening
 
 Balanced stereo loopback, cables untouched since the pass before.

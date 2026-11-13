@@ -82,7 +82,8 @@ After that, make a project for a real device: choose what it is on the welcome s
   bands, the waveform with a trigger, the residual, X–Y; live, with peak hold and a recorder.
 - **Frequency response**: a log sweep (one or several, averaged, with coherence), stepped tones or noise; gain, phase,
   Bode, group and phase delay, impulse and step (gated if wanted), waterfall, burst decay, harmonics against
-  frequency, Nyquist and Nichols; a stored calibration and a correction curve; readings at chosen frequencies.
+  frequency, Nyquist and Nichols; a stored calibration and a correction curve; readings at chosen frequencies; for a
+  phono stage, the generator shaped by the inverse RIAA curve and the response read against the RIAA curve.
 - **Noise & hum**: band and weighted noise (A, C, 468, ARM, RIAA, a curve of your own), hum lines, density, a
   spectrogram; live.
 - **Stepped sweeps** against frequency and level: THD+N, harmonics, gain, phase, with a noise-floor trace, adaptive
@@ -98,7 +99,7 @@ After that, make a project for a real device: choose what it is on the welcome s
   series-resistor jig.
 - **Recipes**: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must
   and are graded: built in for the analyzer itself, line stages, power amplifiers and headphone amplifiers, each
-  valve and solid-state; copied, changed, or written from nothing. A recipe is the way to run several measurements
+  valve and solid-state, and phono stages, moving magnet and moving coil; copied, changed, or written from nothing. A recipe is the way to run several measurements
   in a row; Run on a page runs that page.
 - **Reading what was measured**: a sentence in plain words over every result and what counts as good; the analyzer's
   own baseline, with how far above it a result stands; hum split from hiss and what a THD+N is made of; polarity, the
@@ -207,6 +208,10 @@ Last full pass: 12 November 2026, evening, on that day's code (`captures/2026-11
 - **A raised ceiling**, taken to +17.4 dBV, on the +18 dBV output range (11 November).
 - **What a run gives back**: its record, CSV, every view as a picture, its recording, a report, copies between
   projects.
+- **A phono stage** (one unit, moving-magnet setting, 12 November): the phono recipe's steps at 5 mV, all but its
+  first (noise with the inputs shorted). Gain 44.35 dB in both channels, within 0.21 dB of the RIAA curve from 20 Hz
+  to 20 kHz (a flat sweep with the curve subtracted by hand agreed within 0.03 dB), THD −107 / −111 dB, overload at
+  71 mV in. It also showed a fault, since fixed: mains hum under the quiet probe tone stopped a level set at the output.
 - **The window**: its own self-test with the outputs off (23 steps), and as a display for the API with tones playing
   (84 steps: a run brings its page up, a sweep draws itself point by point with the same gain as the finished run
   to 0.0005 dB, results, live mode, limits and curves, the project, and every look a script can ask of the window).
@@ -220,6 +225,7 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 - The device recipes with their loads, a load's rating capping a run, overload recovery of something actually
   overloaded, the response into a loudspeaker (it needs an output impedance run), any level set at the output of
   something with gain.
+- The moving-coil phono recipe (it wants an attenuator and a stage set for it), and the phono recipes' first step.
 - A limit curve typed by hand or drawn on the graph, the harmonics as bars, and the menu bar's items (its keys were
   checked in the window; nobody clicked the items). Looking for a lost analyzer has only ever met a simulated unplug.
 
@@ -229,8 +235,6 @@ These need a device, loads or a jig on the bench, which a loopback is not:
   application shows that rate greyed out and, by a reply on its forum, offers it for the ADC alone behind a start-up
   flag. It has not been tried on an analyzer here, so the app refuses it and never writes the register that selects
   it.
-- **A phono stage recipe** is listed as to come. It needs a stage on the bench to settle its levels, loading and
-  limits against, and an inverse-RIAA source or network; the RIAA weighting curves it will use are already here.
 - **Microphones and acoustics** (calibration files, SPL, RT60, loudspeaker parameters) and **the QA451** load: no
   such hardware has been on the bench to build against.
 - **A signed installer**: the app runs from this checkout.

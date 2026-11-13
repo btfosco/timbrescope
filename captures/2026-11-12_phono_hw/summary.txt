@@ -1,0 +1,102 @@
+Timbrescope: a phono stage on the QA403 · 2026-11-12, late evening
+A moving-magnet phono stage: OUT L+ / R+ to its inputs, its outputs to IN L+ / R+, IN L- and R- terminated (unbalanced).
+Its switches as the owner read them: 47 kOhm / 47 pF, gain "48 dB", low-frequency filter off. On for several minutes before the first reading.
+Hookup confirmed by: the owner, in chat 12 Nov 2026: "I stupidly had the inputs and outputs reversed. Connections are correct now." (OUT L+ / R+ to the Mani 2's inputs, its outputs to IN L+ / R+, IN L- and R- terminated; 
+
+Before the phono settings existed: a flat log sweep at -70 dBV, the RIAA curve subtracted by a script: gain at 1 kHz 44.375 / 44.376 dB,
+deviation from the curve 20 Hz to 20 kHz -0.099 / +0.166 dB (L), -0.109 / +0.188 dB (R). Noise with the generator connected and silent:
+-65.0 / -65.0 dBV unweighted, 99 % of it a line at 60 Hz (-65.0 dBV, alike in both channels: the leads, not the stage); hiss -83.5 / -84.5 dBV.
+The level set at the output (0.5 V) was refused before the fix ("mostly noise": the hum, 23 dB under the 50 microvolt probe tone); after it:
+probe -86 dBV, gain 44.354 / 44.355 dB, 0.5 V set to -6.024 / -6.023 dBV.
+
+== The recipe Phono stage, moving magnet, without its first step (noise with the inputs shorted: nobody fitted the plugs) ==
+Phono MM, generator left connected · done · 4 passed, 0 failed
+  Gain and distortion at 5 mV          THD+N -63.3 / -63.5 dB                                             PASS
+  RIAA accuracy                        Within ±0.212 dB of the RIAA curve, 20 Hz – 20 kHz                 PASS
+  Distortion across the band           31 steps · worst THD+N -63.0 dB                                    PASS
+  Overload: the input for 1 % THD      Maximum output at 1 % THD: 11.61 V / 11.61 V                       not graded
+  Crosstalk                            Crosstalk, worst: L→R -66.8 at 0.0205 kHz · R→L -63.3 at 0.0205 kH PASS
+
+Gain and distortion at 5 mV (1 kHz) · r0008 · THD+N -63.3 / -63.5 dB
+    Level                                                  -1.649 dBV         -1.648 dBV
+    Fundamental                                            -1.649 dBV         -1.648 dBV
+    Gain                                                   44.3506 dB         44.3519 dB
+    THD                                                     -106.8 dB          -110.9 dB
+    THD+N                                                    -63.3 dB           -63.5 dB
+    SNR                                                       63.3 dB            63.5 dB
+    Polarity                                       unclear at this frequency unclear at this frequency
+    Positive peak                                           1.16965 V          1.16984 V
+    Negative peak                                          -1.16960 V         -1.16977 V
+    Peaks, positive over negative                            0.000 dB           0.001 dB
+    THD+N is made of: distortion                      0 % (-106.8 dB)    0 % (-110.9 dB)
+    THD+N is made of: hum                             98 % (-63.4 dB)    99 % (-63.5 dB)
+    THD+N is made of: noise                            2 % (-81.1 dB)     1 % (-82.6 dB)
+    SINAD                                                     63.3 dB            63.5 dB
+    ENOB                                                   10.22 bits         10.25 bits
+    Phase                                                   -48.565 °          -48.501 °
+    THD, even harmonics                                     -106.4 dB          -111.9 dB
+    THD, odd harmonics                                      -114.2 dB          -116.9 dB
+    THD, H2 to H5                                           -107.1 dB          -111.0 dB
+    THD+N as a level                                       -64.97 dBV         -65.11 dBV
+    THD as a level                                        -108.44 dBV        -112.55 dBV
+    Noise alone                                            -64.97 dBV         -65.11 dBV
+    Noise density at 1 kHz, tone on                     641.72 nV/√Hz      621.51 nV/√Hz
+    Wideband RMS                                           -1.649 dBV         -1.648 dBV
+    Peak                                                    1.17084 V          1.17242 V
+    Crest factor                                              3.02 dB            3.03 dB
+    [ok] The device's gain: +44.35 dB.
+
+RIAA accuracy: the generator shaped by the inverse RIAA curve, the response read against the RIAA curve · r0009 · Within ±0.212 dB of the RIAA curve, 20 Hz – 20 kHz
+    Gain at 1 kHz                                          44.3505 dB         44.3516 dB
+    Against the RIAA curve, lowest                         -0.0745 dB         -0.0850 dB
+    Against the RIAA curve, highest                         0.1907 dB          0.2121 dB
+    At 20 Hz: against 1 kHz                                 -0.075 dB          -0.085 dB
+      phase                                                    1.14 °             1.16 °
+    At 100 Hz: against 1 kHz                                -0.007 dB          -0.012 dB
+      phase                                                    0.44 °             0.47 °
+    At 1 kHz: against 1 kHz                                  0.000 dB           0.000 dB
+      phase                                                    0.39 °             0.45 °
+    At 10 kHz: against 1 kHz                                 0.173 dB           0.193 dB
+      phase                                                   -0.48 °            -0.46 °
+    At 20 kHz: against 1 kHz                                 0.190 dB           0.211 dB
+      phase                                                   -2.45 °            -2.45 °
+    Phase at 20 Hz                                            1.136 °            1.156 °
+    Phase at 20 kHz                                          -2.447 °           -2.448 °
+    Group delay at 20 Hz                                     103.8 µs           104.0 µs
+    Phase delay at 20 kHz                                     0.34 µs            0.34 µs
+    Delay                                                   0.9647 ms          0.9647 ms
+    −3 dB, low                                         beyond 10.7 Hz     beyond 10.7 Hz
+    −3 dB, high                                       beyond 21819 Hz    beyond 21819 Hz
+    ±1 dB, low                                         beyond 10.7 Hz     beyond 10.7 Hz
+    ±1 dB, high                                       beyond 21819 Hz    beyond 21819 Hz
+    Coherence, mean 20 Hz – 20 kHz                              1.000              1.000
+      lowest                                                    1.000              1.000
+      at                                                      60.2 Hz            60.2 Hz
+    THD at 1 kHz, from the sweep                            -102.1 dB          -103.3 dB
+    [ok] The device's gain: +44.35 dB.
+
+Distortion across the band, the generator shaped the same way · r0010 · 31 steps · worst THD+N -63.0 dB
+    Worst THD+N                                              -63.0 dB           -63.3 dB
+      at                                                      32.2 Hz            39.6 Hz
+    Best THD+N                                               -77.3 dB           -78.8 dB
+    Worst THD, normalised                                    -59.8 dB           -60.0 dB
+      at                                                      20.5 Hz            20.5 Hz
+    Gain, lowest                                           24.9233 dB         24.9462 dB
+    Gain, highest                                          63.5200 dB         63.5108 dB
+    Phase, first step                                       -19.372 °          -19.350 °
+    Phase, last step                                        -87.629 °          -87.627 °
+
+Overload at 1 kHz · r0011 · Maximum output at 1 % THD: 11.61 V / 11.61 V
+    Maximum output at 1 % THD, 1 kHz                        11.6080 V          11.6061 V
+      as a level                                            21.30 dBV          21.29 dBV
+    Input for it                                           -23.00 dBV         -23.01 dBV
+    Gain there                                               44.30 dB           44.30 dB
+
+Crosstalk · r0012 · Crosstalk, worst: L→R -66.8 at 0.0205 kHz · R→L -63.3 at 0.0205 kHz dB
+    Worst, L→R / R→L                                         -66.8 dB           -63.3 dB
+    At 1 kHz, L→R / R→L                                      -89.5 dB           -88.1 dB
+    At 10 kHz, L→R / R→L                                     -86.6 dB           -93.8 dB
+    At 20 kHz, L→R / R→L                                     -83.5 dB           -82.4 dB
+      worst at                                                  21 Hz              21 Hz
+
+Outputs off: True; not armed: True.
