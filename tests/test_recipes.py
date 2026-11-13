@@ -25,6 +25,9 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     valve = next(r for r in built if r["id"] == "amp-valve")
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10]    # the same measurement three times
     assert any(st["note"] for st in valve["steps"]) and "never" in valve["steps"][0]["ask"]
+    for amp in (valve, next(r for r in built if r["id"] == "amp-solid")):          # separation, as for every stereo device
+        xt = [st for st in amp["steps"] if st["meas"] == "xtalk"]
+        assert len(xt) == 1 and xt[0]["settings"]["xtalk"]["drive"] == "Output watts" and xt[0]["limit"] in (-40.0, -60.0)
     assert RC.PLANNED == []                                         # the phono stage, long listed as to come, is built: twice
     by = {r["id"]: r for r in built}
     mm, mc, vmm, vmc = by["phono-solid"], by["phono-solid-mc"], by["phono-valve"], by["phono-valve-mc"]
@@ -155,9 +158,9 @@ def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a
     assert [s["state"] for s in kept["steps"]] == ["done"] * 5 + ["not run"] and kept["steps"][3]["graded"] is False
     # a copy of a built-in is one's own to change; the built-in stays
     copy_ = c.copy_recipe("amp-valve", "EL84, my bench")
-    assert copy_["kind"] == "user" and copy_["id"] == "el84-my-bench" and copy_["from"] == "Valve power amplifier" and len(copy_["steps"]) == 10
+    assert copy_["kind"] == "user" and copy_["id"] == "el84-my-bench" and copy_["from"] == "Valve power amplifier" and len(copy_["steps"]) == 11
     copy_["steps"] = copy_["steps"][:3]
-    assert len(c.save_recipe(copy_, copy_["id"])["steps"]) == 3 and len(c.recipe("amp-valve")["steps"]) == 10
+    assert len(c.save_recipe(copy_, copy_["id"])["steps"]) == 3 and len(c.recipe("amp-valve")["steps"]) == 11
     with pytest.raises(ApiError) as e:
         c.delete_recipe("amp-valve")
     assert e.value.code == "builtin_recipe"

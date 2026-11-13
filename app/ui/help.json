@@ -1077,6 +1077,7 @@
     "Maximum output: the power at 1 % THD+N found by search (3 % and 10 % for valve amplifiers), at 1 kHz or across the band.",
     "Stepped frequency sweep at a third of rated power: distortion against frequency shows a transformer saturating at the bottom, or feedback running out at the top.",
     "Intermodulation, SMPTE at 1 W, and CCIF for the top of the band.",
+    "Crosstalk sweep at 1 W, each channel driven alone while the other plays into its own load: a solid-state amplifier is usually 60 to 90 dB apart, worse at the top of the band, where capacitance between the channels couples them; a valve amplifier with a shared supply often less, and worse at the bottom.",
     "Output impedance, 8 Ω then 4 Ω: the damping factor, and the rise at the top (a transformer’s leakage inductance, an output inductor).",
     "Square waves at 192 kHz: 1 kHz for ringing and overshoot, 40 Hz for tilt."
    ]

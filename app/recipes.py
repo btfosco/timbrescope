@@ -108,6 +108,10 @@ def _power_amp(valve: bool) -> dict:
     if not v:
         steps.append(_step("High-frequency intermodulation at 1 W", "imd", {"imd": {"std": "CCIF", "mode": "Single", "drive": "Output watts",
                                                                                  "outW": 1.0, "range": "Auto", "fft": 65536}}, limit=-60.0))
+    # separation, part of the standard battery for anything stereo (Metzler, AMH p.85): each channel driven alone at 1 W,
+    # the other listening into its own load; the worst across the band is graded
+    steps.append(_step("Crosstalk at 1 W", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output watts",
+                                                               "outW": 1.0, "range": "Auto", "fft": 32768}}, limit=-40.0 if v else -60.0))
     steps.append(_step("Output impedance and damping factor", "zout",
                        {"zout": {"side": "Output", "load2": {"timesLoad": 2.0 if v else 0.5}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output watts",
                                  "outW": 0.5, "range": "Auto", "fft": 16384, "show": "Damping factor"}}))
@@ -116,9 +120,9 @@ def _power_amp(valve: bool) -> dict:
         "about": ("A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at 1 W, "
                   "response and distortion at 1 W, then distortion against power up to where it "
                   + ("reaches 10 %, the power at 1, 3 and 10 % distortion (a valve amplifier's rating is often its 10 % point), "
-                     "intermodulation, and the output impedance from a second load twice the first: on one tap, the load never off."
-                     if v else "reaches 3 %, the power at 1 %, both kinds of intermodulation, and the damping factor from a second "
-                     "load half the first.")),
+                     "intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off."
+                     if v else "reaches 3 %, the power at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a "
+                     "second load half the first.")),
         "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one "
                  + ("twice that" if v else "half that") + " for the last step.",
         "session": {"dut": "device"},
