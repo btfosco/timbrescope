@@ -2238,6 +2238,10 @@
      "How much of one channel’s signal appears in the other."
     ],
     [
+     "Separation",
+     "Crosstalk with its sign turned round: 70 dB of separation is −70 dB of crosstalk."
+    ],
+    [
      "Output impedance",
      "What the device’s output looks like to its load: the higher, the more the load changes the level."
     ],
@@ -2388,6 +2392,38 @@
     [
      "Setup, saved setup, template",
      "A setup is every setting of a project, as a file. A saved setup is one measurement’s settings under a name. A template is a whole setup that new projects start from."
+    ],
+    [
+     "dBm",
+     "Power in decibels against 1 mW. Into 600 Ω, 0 dBm is 0.775 V (0 dBu); into any other load it is another voltage. This app reads volts, and power only into a load named on the Project page."
+    ],
+    [
+     "Quasi-peak",
+     "A meter that rises quickly and falls slowly (ITU-R BS.468), so clicks and bursts of noise read nearer how loud they sound than an RMS reading does. The Detector setting on Noise & hum."
+    ],
+    [
+     "Psophometric",
+     "Weighted by how audible noise is on a telephone or broadcast circuit (ITU-T O.41 for telephony). The 468 weighting is broadcasting’s curve."
+    ],
+    [
+     "C-message",
+     "North American telephony’s weighting for noise, akin to the psophometric one; not one of this app’s weightings."
+    ],
+    [
+     "Residual distortion",
+     "What the analyzer reads with only a cable from its outputs to its inputs: its own THD+N and noise, the floor no device can read below. The Check the analyzer recipe and the baseline record it."
+    ],
+    [
+     "Transducer gain",
+     "A device’s output against the voltage its source gives with nothing connected, the loss in the source’s impedance included; voltage gain is against the voltage at the device’s input. See The analyzer’s outputs, and gain into a low impedance."
+    ],
+    [
+     "Wow",
+     "Slow wandering of a turntable’s or a tape’s speed, heard as a wavering pitch: below about 6 Hz."
+    ],
+    [
+     "Flutter",
+     "Faster wandering of the speed, from about 6 to 200 Hz, heard as roughness rather than a waver."
     ]
    ]
   },
@@ -2643,6 +2679,57 @@
    "paras": [
     "The frames of the stretch on show in the Envelope view, read on their own: their spectrum in one transform through the run’s window, their first 10 ms as a waveform, and their level and peak.",
     "A short stretch has coarse bins: 10 ms holds 480 frames at 48 kHz, and its bins are 100 Hz apart. Take a longer stretch to resolve tones close together, a shorter one to catch a moment. The stretch is read from the run’s first block, as recorded (the Envelope view shows the same)."
+   ]
+  },
+  "hb_source": {
+   "title": "The analyzer’s outputs, and gain into a low impedance",
+   "paras": [
+    "The analyzer’s outputs are 100 Ω a leg. Into a device’s input they form a divider with its input impedance, so the device sees a little less than the generator plays: 0.09 dB less into 10 kΩ, 0.02 dB into 47 kΩ, but 1.3 dB into 600 Ω and 10 dB into the 47 Ω of a moving-coil input, played unbalanced (balanced, the source is 200 Ω: 2.5 dB into 600 Ω).",
+    "A gain read against the generator is therefore the transducer gain: the device’s output against the voltage its source would give with nothing connected, the loss in the source included. The voltage gain is the output against the voltage at the device’s own input terminals. Into a high input impedance the two are the same; into 600 Ω the voltage gain is 1.3 dB more than the transducer gain.",
+    "To read the voltage gain directly, measure the input as well: in Frequency response, Reference: Right input, with the device’s input teed to IN R (see Reference). Or measure the device’s input impedance (Output & input impedance, Its input) and add 20 log((Z + 100) / Z) dB to the gain read against the generator, Z in ohms (Z + 200 balanced).",
+    "Specifications for professional gear quote either; a 600 Ω input quoted at +4 dBu means the voltage there. Say which when you compare."
+   ]
+  },
+  "hb_ground": {
+   "title": "Cabling and grounding an unbalanced device",
+   "paras": [
+    "Hum that comes and goes as cables move, or that changes when another piece of equipment is plugged in, is ground current: the device’s ground and the analyzer’s are at slightly different voltages, and the difference drives a current through the cable shields. An unbalanced input reads that voltage as signal.",
+    "Read an unbalanced output with the analyzer’s inputs balanced: IN+ to the signal, IN− to the device’s own ground at the device’s end (not terminated at the analyzer), the shield to ground at one end only. The voltage between the two grounds is then the same on both legs and the input rejects it (Common-mode rejection measures how well). On the Signal path page that is Wiring, both ends: Mixed, with Inputs wired: Balanced.",
+    "The analyzer’s outputs can drive an unbalanced input from OUT+ alone, with OUT− open: the device then shares the analyzer’s ground through the cable’s shield, which is usually quiet. If it isn’t, an output can be wired balanced into the device’s input and ground the same way.",
+    "Keep loops small: run each signal’s cable with its return, and the cables together. Earth one thing only, or ground everything to one point (a star), not each piece to the next. Try the obvious changes one at a time and read Noise & hum after each: a ground wire added or taken away, the computer on battery, another socket, the device’s case to the analyzer’s ground. Whatever lowers the hum line is the path to keep."
+   ]
+  },
+  "hb_classd": {
+   "title": "Testing a Class D amplifier",
+   "paras": [
+    "A Class D amplifier’s output carries its switching frequency, a few hundred kilohertz to a couple of megahertz, at up to volts, beside the audio. Straight into the analyzer it can overload the input stage and fold back into the audio band as false distortion and noise. Put a passive low-pass filter between the amplifier and the analyzer, flat to 20 kHz and steep above (AES17 describes it); filters made for the job are sold for this.",
+    "Many Class D amplifiers drive their loudspeakers bridged: both output terminals are live, neither is ground. Read them across the load with the analyzer’s inputs balanced (IN+ and IN− on the two terminals, through the filter), never with either terminal to ground.",
+    "The filter has its own response, a little droop toward 20 kHz: measure the filter alone from the analyzer’s outputs and store that run as the Frequency response’s calibration (Calibration, on that page), so it comes out of the readings. Measure into the real load: the amplifier’s own output filter resonates with what it drives, and its response at 20 kHz changes with the load. The peak voltage across the load, carrier included, stays within the ±50 V the inputs take."
+   ]
+  },
+  "hb_tone": {
+   "title": "Tone controls and equalisers",
+   "paras": [
+    "Measure a tone control or an equaliser as a family of curves: the Frequency response at each setting (fully down, the centre, fully up, and between), each run kept and laid over the others (Overlays). Repeat redraws the response as you turn a control, to find the centre detent or to watch where it starts to act.",
+    "Keep the generator low: a bass control turned up adds 10 to 20 dB at the bottom of the band, and a level that suits the flat setting clips there. Choose the level for the fullest boost, 20 dB under where the device clips.",
+    "Distortion across the band with a control turned up wants the output held, not the generator: the Stepped frequency sweep with Hold the output at every step moves the generator at each frequency until the output is back at the level set.",
+    "For every other measurement set the controls flat, or switched out where the device has a defeat or bypass switch, and any loudness switch off: the recipes ask for it. The centre position is not always flat; the response shows it."
+   ]
+  },
+  "hb_unknown": {
+   "title": "A device you don’t know, step by step",
+   "paras": [
+    "With no specification to go by, find its limits before anything else, quietly. Look at its output with nothing playing first (Noise & hum, input range +42 dBV): its noise, its hum, any DC offset or oscillation, and how much it puts out on its own. Switching transients shows what it does when switched on and off.",
+    "Then its gain, from a quiet tone: Level & distortion at 1 kHz, 40 dB under a line level (−40 dBV). With the gain known, any output level is a generator level away. Find where it clips: Maximum output, or a Stepped level sweep up to it with Stop when THD+N exceeds 1 %. Everything after runs 10 to 20 dB under that.",
+    "Then the rest in the usual order: noise with its input shorted, the frequency response, distortion against level and against frequency, crosstalk, the output and input impedances. The Recipes page does this for the kinds of device it knows.",
+    "Signs that a device is noise-limited, its distortion below its own noise: THD+N stays flat across frequency at one level while THD is lower or not seen; and against level THD+N falls by a dB for each dB of level all the way up and is lowest just under clipping. Then THD+N is the noise’s figure, not the distortion’s: read THD (the harmonics alone), average more, or narrow the band. A device whose THD+N turns and rises well before clipping has distortion of its own to show."
+   ]
+  },
+  "hb_notes": {
+   "title": "Two notes: other analyzers’ SMPTE readings, and the analyzer’s clock",
+   "paras": [
+    "SMPTE (and DIN) intermodulation read by older analyzers came from demodulation: the low tone filtered out, what is left around the high tone amplitude-demodulated, and the result’s RMS measured. On a quiet device that agrees with this app, which sums the sidebands it finds in the spectrum. On a noisy one the noise near the high tone is demodulated too and adds to the reading, so a demodulating analyzer reads higher. Compare such figures only on quiet devices.",
+    "Every frequency the analyzer plays and reads comes from its own crystal clock. A crystal is typically good to a few tens of parts per million, a few thousandths of a percent: nothing to a response or a distortion reading, but it is what a speed error (Wow & flutter) or a frequency read from an outside source is read against. To trust those to 0.01 % or better, check the analyzer against a frequency you know: a test record’s tone measured on another analyzer, or a frequency counter."
    ]
   }
  },

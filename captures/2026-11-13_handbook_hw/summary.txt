@@ -185,3 +185,12 @@ Pink noise at -10 dBV (peaks as a sine's), 20 Hz to 20 kHz, block 16384, the loo
 resonances, and was checked on a simulated low-pass: within 0.01 dB with 4 averages, three times closer than random
 noise. One noise repeated every period read a hum nearly in step with it 7 dB into the response; a new noise for each
 average, as built, lets it average out. The default stays Random.)
+
+== 24 to 30. Guide: Handbook chapters and glossary words ==
+New chapters, opened in the window on the analyzer's app and read through: the outputs' 100 ohm source and transducer
+against voltage gain (into 10 kohm 0.09 dB, 47 kohm 0.02 dB, 600 ohm 1.34 dB, 47 ohm 9.9 dB, unbalanced); cabling and
+grounding an unbalanced device; Class D amplifiers; tone controls and equalisers; a device you don't know, and the
+signs of a noise-limited one; other analyzers' SMPTE readings and the analyzer's clock. Glossary: dBm, separation,
+quasi-peak, psophometric, C-message, residual distortion, transducer gain, wow, flutter. The recipes for line stages,
+power amplifiers and headphone amplifiers now ask for tone controls flat at their first step. (Nothing here is a
+reading: the 600 ohm and grounding figures were not measured, the bench having no 600 ohm load wired.)
