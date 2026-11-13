@@ -26,3 +26,8 @@ Level & distortion, 1 kHz at -6 dBV, SNR measured: done
       noise, generator off                      -113.03 dBV    -114.54 dBV
     Dynamic range (tone 60 dB down)                107.0 dB       108.5 dB
       measured from the tone's level              -6.00 dBV      -6.01 dBV
+
+== 5. Noise & hum records what the device's input saw ==
+Noise & hum, A-weighted, the device's input set to Terminated: done · Noise -117.1 / -117.9 dBV, the device's input terminated by 50 Ω · first row: ['Read with', "the device's input terminated by 50 Ω"]
+Noise & hum, A-weighted, the device's input set to Not stated: done · Noise -117.0 / -117.8 dBV · first row: ['Noise (band, weighting)', '-117.03 dBV']
+(Set to 50 ohm on a loopback only to see it carried: the IN- terminators are 50 ohm.)

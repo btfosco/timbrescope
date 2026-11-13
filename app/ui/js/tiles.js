@@ -204,7 +204,7 @@
       const ref = isFinite(S.snrRef) ? S.snrRef : 0;
       const fl = res && res.floors;
       return [
-        tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : ''), 'noise', lr3((c) => QA.fmtLevel(C[c].rms, S, res, 'noise'), v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
+        tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : ''), 'noise', lr3((c) => QA.fmtLevel(C[c].rms, S, res, 'noise'), v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
         ownTile(),
         tile('A- and C-weighted', 'weight', lr((c) => m(C[c].a, 1) + ' / ' + m(C[c].c, 1), 'dBV'), res ? 'Same band; unweighted ' + m(C.L.unweighted, 1) + ' / ' + m(C.R.unweighted, 1) + ' dBV' : ''),
         humTile(res, C),

@@ -288,6 +288,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `liveHop` | Live updates | "Faster", "Every block" | `"Faster"` |  | view | always |
 | `avgType` | Averaging | "Power", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `floors` | Floors on other ranges | "On", "Off", "Every range" | `"Off"` |  | run | always |
+| `input` | The device's input | "Not stated", "Shorted", "Terminated", "Generator, silent" | `"Not stated"` |  | run | always |
+| `inputOhms` | Terminated by | 0.1 … 1e+07 | `600.0` | Ω | run | input == "Terminated" |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |

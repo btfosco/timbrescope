@@ -53,9 +53,8 @@ def _line_stage(valve: bool) -> dict:
         "needs": "The load the stage normally works into (10 kΩ to 100 kΩ), and another for the output impedance step.",
         "session": {"dut": "device"},
         "steps": [
-            _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A"}},
-                  limit=-75.0 if v else -95.0, ask="Short the stage's inputs (or leave them on the analyzer's silent outputs), "
-                  "with its volume where it will be used."),
+            _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
+                  limit=-75.0 if v else -95.0, ask="Short the stage's inputs, with its volume where it will be used."),
             _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
                                                                "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
                   limit=-46.0 if v else -80.0, ask="Connect the analyzer's outputs to the stage's inputs again."),
@@ -78,7 +77,7 @@ def _line_stage(valve: bool) -> dict:
 def _power_amp(valve: bool) -> dict:
     v = valve
     steps = [
-        _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A"}},
+        _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
               limit=-65.0 if v else -85.0, ask="Short the amplifier's inputs. " + ("Its load stays connected: a valve amplifier is never "
               "run without one." if v else "Its load stays connected.")),
         _step("Gain and distortion at 1 W", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output watts", "outW": 1.0, "range": "Auto",
@@ -133,7 +132,7 @@ def _power_amp(valve: bool) -> dict:
 def _headphone(valve: bool) -> dict:
     v = valve
     steps = [
-        _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A"}},
+        _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
               limit=-80.0 if v else -95.0, ask="Short the amplifier's inputs, with its volume where it will be used."
               + (" Its load stays connected." if v else "")),
         _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
@@ -200,7 +199,7 @@ def _phono(valve: bool, mc: bool) -> dict:
                     "path): the levels here stay the stage's."),
         "session": {"dut": "device"},
         "steps": [
-            _step("Noise and hum, inputs shorted", "noise", {"noise": {"range": "Auto", "fft": 65536, "avg": 8, "band": "20-20k", "weight": "A"}},
+            _step("Noise and hum, inputs shorted", "noise", {"noise": {"range": "Auto", "fft": 65536, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
                   limit=pick("noise"), ask="Put shorting plugs in the stage's inputs, with its gain and loading as they will be used."
                   + (" Let it warm up for a quarter of an hour first." if v else "")),
             _step(f"Gain and distortion at {mv}", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Generator", "level": lv, "range": "Auto",

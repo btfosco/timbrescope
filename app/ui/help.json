@@ -2495,6 +2495,14 @@
     "The most the device can be given falls by the pad: the outputs stop at +17.5 dBV a leg, so through 40 dB an unbalanced device gets −22.5 dBV at most. A level beyond that is refused before anything plays; the Maximum output search stops there and says “the generator’s limit”.",
     "Fitting it, changing it or taking it out changes what the device receives a hundredfold, so the hookup check asks again each time: with a figure typed and no pad in the lead, the device would get all of what the analyzer plays. The impedance jig takes no pad, and the input’s impedance (Output & input impedance) is read with it out."
    ]
+  },
+  "noise_input": {
+   "title": "The device’s input, while its noise is read",
+   "paras": [
+    "A device’s noise depends on what its input sees: shorted, it shows the device alone; across a resistor, the resistor’s own noise and the device’s noise current add; left on the analyzer’s outputs, their 100 Ω a leg and anything they carry come in too. So a noise figure “must specify both the measurement bandwidth (or weighting) and the input termination” (Metzler, Audio Measurement Handbook, p.87).",
+    "Choose what is there, and the result carries it: in the tile, the readings, the summary and the report. Shorted is the usual for a spec sheet (a shorting plug, or a 50 Ω terminator, which is as good as a short for most inputs). Terminated takes the resistance: a moving-magnet cartridge’s DC resistance (about 1 kΩ), 600 Ω for a balanced line, 10 kΩ for a high-impedance source. Generator, silent leaves the analyzer’s outputs connected, playing nothing, as Level & distortion’s measured SNR does. The recipes short the inputs and say so.",
+    "On a loopback check (nothing connected) it doesn’t matter, and the tile doesn’t ask."
+   ]
   }
  },
  "guides": {

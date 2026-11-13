@@ -359,7 +359,12 @@
     noise(c) {
       const N = S.noise;
       return [
-        panel('Generator', 'noise_gen', [R.txt('Outputs', 'Off for this measurement', 'var(--text)', 'noise_gen'), R.txt('Why', 'It listens to what the device puts out on its own', 'var(--text-3)')], ['Off']),
+        panel('Generator', 'noise_gen', [R.txt('Outputs', 'Off for this measurement', 'var(--text)', 'noise_gen'), R.txt('Why', 'It listens to what the device puts out on its own', 'var(--text-3)'),
+          // what the device's input sees, kept with the run and printed with the result: a noise figure means little without it
+          R.sel('noise', 'input', 'The device’s input', ['Not stated', 'Shorted', 'Terminated', 'Generator, silent'], 'noise_input',
+            { 'Not stated': 'Say how the device’s input is closed, and the result says so: a noise figure means little without it.', Shorted: 'A short across the input (a shorting plug): the usual for a spec sheet.',
+              Terminated: 'A resistor across the input: the source resistance it is used with (a cartridge’s, 600 Ω for a balanced line).', 'Generator, silent': 'Left on the analyzer’s outputs, playing nothing: 100 Ω a leg.' }[N.input]),
+          ...(N.input === 'Terminated' ? [R.inp('noise', 'inputOhms', 'Terminated by', 'Ω', 'noise_input')] : [])], ['Off']),
         c.inputPanel('noise', null, true),
         c.bandPanel('noise'),
         panel('Analysis', 'analysis', [R.sel('noise', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(N.fft)),

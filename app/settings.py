@@ -32,6 +32,7 @@ WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming"
                "Blackman-Harris": "blackmanharris", "Flat top": "flattop", "Kaiser 5": "kaiser5", "Kaiser 7": "kaiser7",
                "Kaiser 14": "kaiser14"}
 BANDS = ("20-20k", "22-22k", "10-24k", "Custom")
+NOISE_INPUTS = ("Not stated", "Shorted", "Terminated", "Generator, silent")
 WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
@@ -290,6 +291,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "liveHop": E("view", "Faster", "Live updates", ("Faster", "Every block"), "live_hop"),
         "avgType": E("analysis", "Power", "Averaging", ("Power", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
         "floors": E("run", "Off", "Floors on other ranges", ("On", "Off", "Every range"), "floors"),      # On: +6 and +42 dBV
+        # what the device's input sees while its noise is read: a noise figure means little without it (Metzler, AMH pp.17, 87)
+        "input": E("run", "Not stated", "The device's input", NOISE_INPUTS, "noise_input"),
+        "inputOhms": N("run", 600.0, "Terminated by", 0.1, 1e7, "Ω", "noise_input", relevant=lambda g: g["input"] == "Terminated"),
         "band": E("analysis", "20-20k", "Band", BANDS, "band"),
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
         "hi": N("analysis", 20000.0, "Band to", 10.0, 96000.0, "Hz", "band", relevant=custom),

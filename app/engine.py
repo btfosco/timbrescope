@@ -1577,6 +1577,20 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0) -> dict:
     return out
 
 
+def noise_input_text(s: dict) -> Optional[str]:
+    """What the device's input saw while its noise was read, in words (Noise & hum's setting), None when not stated."""
+    g = s.get("noise") or {}
+    how = g.get("input", "Not stated")
+    if how == "Shorted":
+        return "the device's input shorted"
+    if how == "Terminated":
+        return f"the device's input terminated by {float(g.get('inputOhms') or 0):g} Ω"
+    if how == "Generator, silent":
+        pad = pad_db(s)
+        return "the device's input on the analyzer's silent outputs (100 Ω a leg" + (f", through the {pad:g} dB attenuator" if pad else "") + ")"
+    return None
+
+
 def analyse_noise(raw: Raw, s: dict) -> dict:
     g = s["noise"]
     fs = raw.fs
@@ -1632,7 +1646,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                       "waveform": waveform_graph(first, fs, dc_removed=True),
                       "mains": cycle,
                       "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
-            "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV",
+            "inputCondition": noise_input_text(s),
+            "summary": "Noise " + " / ".join(f"{chans[c]['rms']:.1f}" for c in "LR") + " dBV" + (", " + noise_input_text(s) if noise_input_text(s) else ""),
             "checks": ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
             + out_of_band_checks(chans)}
 

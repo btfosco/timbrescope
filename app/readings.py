@@ -106,6 +106,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if r.get("crosstalk"):
             rows.append(["Crosstalk L→R / R→L", _fmt(r["crosstalk"]["LR"], 1, "dB"), _fmt(r["crosstalk"]["RL"], 1, "dB")])
     elif m == "noise":
+        if r.get("inputCondition"):
+            rows.append(["Read with"] + [r["inputCondition"]] * 2)
         both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
         both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
         _oob_rows(rows, ch)
