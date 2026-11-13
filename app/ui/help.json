@@ -2002,7 +2002,7 @@
     "The power the load on the device’s output can take continuously, in watts, as printed on it (derate a resistor that has no heatsink or airflow: half its printed rating is a common rule). 0 means not given.",
     "With a rating, the app keeps the output inside it: the volts that put that power into the load are a limit of their own. A level set at the output (so many watts or volts) beyond the rating is refused before anything plays. A sweep or a search for maximum output stops short of it, saying why. And where a level set at the generator turns out to drive the load past its rating, the result says so in red.",
     "A resistor well past its rating gets hot enough to burn skin, drift in value and, in the end, fail open: and a valve amplifier must never be left running into an open load. A rating typed here is the cheapest protection the bench has.",
-    "Loads you use often can be kept in the parts list below, with their ratings; choosing one sets both. A ticked run through several loads takes each one’s rating from that list."
+    "Loads you use often can be kept in the parts list below, with their ratings; choosing one sets both. When a recipe’s step has you connect another load, the rating follows from that list: a load that isn’t in it has no rating, and so no protection, until you give it one."
    ]
   },
   "ext_max": {

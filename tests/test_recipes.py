@@ -167,3 +167,27 @@ def test_a_step_that_cannot_run_ends_the_recipe_saying_which_and_why(tmp_path):
     assert kept["state"] == "failed" and [s["state"] for s in kept["steps"]] == ["done", "failed", "not run"]
     assert not c.status()["armed"]
     c.shutdown()
+
+
+def test_a_load_a_step_has_connected_takes_its_rating_from_the_parts_list_not_the_last_load_s(tmp_path):
+    """The rating is the load's own. A step that swaps the load used to leave the rating typed for the load before it:
+    a 4 ohm resistor of 10 W measured as if it were the 8 ohm one of 100 W."""
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.set_parts({"loads": [{"ohms": 8, "watts": 100}, {"ohms": 4, "watts": 10}], "dividers": []})
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0, "loadWatts": 100.0}, "noise": {"fft": 8192}})
+    mine = c.save_recipe({"name": "Three loads", "steps": [{"meas": "noise", "name": "Into 4", "load": 4}, {"meas": "noise", "name": "Into 16", "load": 16},
+                                                           {"meas": "noise", "name": "Into 8 again", "load": 8}]})
+    confirm(c)
+    seen = []
+    job = c.run_recipe(mine["id"])
+    for _ in range(10):
+        j = c.wait_job(job["id"], 60)
+        if j["state"] != "waiting":
+            break
+        c.continue_job(j["id"], by="the test")
+        time.sleep(0.05)
+        seen.append((c.get_settings()["session"]["load"], c.get_settings()["session"]["loadWatts"]))
+    assert j["state"] == "done", j
+    assert seen == [(4.0, 10.0), (16.0, 0.0), (8.0, 100.0)]          # listed: its rating; not listed: none given; never the last one's
+    recs = [c.run_record(r)["settings"]["session"] for r in j["runIds"]]
+    assert [(r["load"], r["loadWatts"]) for r in recs] == [(4.0, 10.0), (16.0, 0.0), (8.0, 100.0)]

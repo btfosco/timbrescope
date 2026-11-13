@@ -1501,7 +1501,8 @@ class Controller:
                         {"measurement": m, "step": "load", "load": st["load"], "recipeStep": i}, rearm=False)
             with self.lock:
                 try:
-                    self.patch_settings({"session": {"load": st["load"]}})
+                    # the rating is the load's own: the parts list's for this one, or not given (never the last load's)
+                    self.patch_settings({"session": {"load": st["load"], "loadWatts": self._rating_for(st["load"])}})
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 by = getattr(job, "continued_by", "the window")
