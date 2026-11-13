@@ -238,11 +238,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
 
     def fmt(d):
         w = out[d]["worst"]
-        return f"under {out[d]['floorBest']:.0f}" if w is None else f"{w['db']:.1f} at {w['hz'] / 1000:.3g} kHz"
+        if w is None:
+            return f"under {out[d]['floorBest']:.0f} dB"
+        hz = float(f"{w['hz']:.3g}")                               # 20.5 Hz is said in hertz, 12.6 kHz in kilohertz
+        return f"{w['db']:.1f} dB at " + (f"{hz / 1000:g} kHz" if hz >= 1000 else f"{hz:g} Hz")
     def under(d):
         fl = [x for x in out[d]["floor"] if x is not None]
         return max(fl) if fl and out[d]["worst"] is None else None
-    summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL") + " dB"
+    summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL")
     return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped",
             "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks,

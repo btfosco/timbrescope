@@ -105,3 +105,12 @@ def test_the_ceiling_holds_the_shaped_sweeps_loud_end(tmp_path):
     assert e.value.code == "above_ceiling" and c.status()["outputOn"] is None
     c.patch_settings({"fr": {"level": -21.0}})                                                # -0.2 dBV at the top: allowed
     done(c, c.run("fr"))
+
+
+def test_the_gain_is_said_at_the_frequency_asked_for():
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device"}})
+    said = lambda hz: E.loopback_check(s, 49.24, at_hz=hz)[0]["text"]          # noqa: E731
+    assert said(999.8) == "The device's gain at 1 kHz: +49.24 dB."                # a tone moved onto its bin, 999.8 Hz
+    assert said(1000.0) == "The device's gain at 1 kHz: +49.24 dB." and said(99.6) == "The device's gain at 99.6 Hz: +49.24 dB."
+    assert said(None) == "The device's gain: +49.24 dB."
+

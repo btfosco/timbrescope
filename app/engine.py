@@ -586,6 +586,7 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
         return [{"level": "warn", "text": f"The Project page says nothing is connected, but the gain reads {gain_db:+.2f} dB" + (f" and the delay {delay_frames:.1f} frames" if delay_frames is not None else "") + ": is a device in the loop, or a cable missing?"}]
     if loopish:
         return [{"level": "warn", "text": f"A device is named, but this reads like a bare loopback (gain {gain_db:+.3f} dB): is the device in the loop?"}]
+    at_hz = float(f"{at_hz:.3g}") if at_hz else None           # a tone moved onto a bin (999.8 Hz) is said as it was asked for
     where = "" if not at_hz else f" at {at_hz / 1000:g} kHz" if at_hz >= 1000 else f" at {at_hz:g} Hz"     # a gain is a gain at a frequency
     return [{"level": "ok", "text": f"The device's gain{where}: {gain_db:+.2f} dB."}]
 

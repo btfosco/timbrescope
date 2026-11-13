@@ -1,5 +1,6 @@
 """Crosstalk against frequency, against a simulated capacitive leak (-80 dB at 1 kHz, rising 6 dB an octave)."""
 import math
+import re
 
 import numpy as np
 
@@ -30,6 +31,7 @@ def test_a_capacitive_leak_rises_six_db_an_octave():
         wt = 2 * math.pi * 10000 / 48000                   # the simulator differentiates with a central difference
         assert D["at10k"]["db"] == pytest.approx(-60.0 + 20 * math.log10(math.sin(wt) / wt), abs=0.3)
         assert D["worst"]["hz"] > 5000                         # (the central difference peaks at a quarter of the rate)
+    assert re.fullmatch(r"Crosstalk, worst: L→R -\d+\.\d dB at [\d.]+ kHz · R→L -\d+\.\d dB at [\d.]+ kHz", r["summary"])
     v = E.verdict("xtalk", r, {"xtalk": -60.0})
     assert v["metric"] == "Worst crosstalk" and v["pass"]
 
@@ -37,7 +39,7 @@ def test_a_capacitive_leak_rises_six_db_an_octave():
 def test_no_leak_reads_under_the_floor():
     r = run()
     assert all(r["directions"][d]["worst"] is None for d in ("LR", "RL"))
-    assert r["directions"]["LR"]["floorBest"] < -120 and "under" in r["summary"]
+    assert r["directions"]["LR"]["floorBest"] < -120 and re.fullmatch(r"Crosstalk, worst: L→R under -\d+ dB · R→L under -\d+ dB", r["summary"])
 
 
 def run_sweep(**fake_kw):
