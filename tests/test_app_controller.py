@@ -43,6 +43,13 @@ def test_connect_and_calibration(ctl):
     assert len(cal["inputs"]) == 8 and len(cal["outputs"]) == 4
 
 
+def test_connecting_at_a_rate_that_is_not_one_is_refused_and_lets_go_of_nothing(ctl):
+    with pytest.raises(ApiError) as e:
+        ctl.connect(rate=44100)
+    assert e.value.status == 400 and e.value.code == "invalid_setting" and e.value.extra == {"group": "analyzer", "key": "rate"}
+    assert ctl.status()["connected"] and ctl.status()["rate"] == 48000          # it used to answer 500 with the analyzer let go
+
+
 def test_no_tone_without_the_hookup_and_the_confirmation_follows_the_wiring(ctl):
     with pytest.raises(ApiError) as e:
         ctl.run("thd")

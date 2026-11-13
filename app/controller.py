@@ -684,15 +684,20 @@ class Controller:
     def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None) -> dict:
         with self.lock:
             self._need_idle_analyzer("connect")
-            self._stop_live_and_idle()
-            self._close_qa()
             patch = {}
             if demo is not None:
                 patch["demo"] = bool(demo)
             if rate is not None:
                 patch["rate"] = rate
+            new = self.settings
             if patch:
-                self.settings = ST.validate_patch(self.settings, {"analyzer": patch})
+                try:
+                    new = ST.validate_patch(self.settings, {"analyzer": patch})
+                except ST.SettingsError as e:              # a rate that isn't one: the caller's mistake, and nothing is let go of
+                    raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key) from None
+            self._stop_live_and_idle()
+            self._close_qa()
+            self.settings = new
             a = self.settings["analyzer"]
             try:
                 if a["demo"]:
