@@ -2196,6 +2196,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                     return None
                 return _interp(fa[seen], [hm[key][i] for i in seen], hz)
             r.update(sweepThd1k=num(at("thd"), 2), sweepH2_1k=num(at("h2"), 2), sweepH3_1k=num(at("h3"), 2))
+            # what a harmonic at 1 kHz would have had to pass: "under -80 dB" says more than "none found"
+            r["sweepFloor1k"] = hm["floor"][int(np.argmin(np.abs(fa - 1000.0)))] if len(fa) else None
             # the worst of some hundreds of bands is named only where it stands well clear of the floor there: the
             # largest of that many readings near the floor is the noise's luckiest draw, not the device's distortion
             band = [(x, v) for x, v, fl in zip(hm["f"], hm["thd"], hm["floor"])

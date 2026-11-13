@@ -356,7 +356,16 @@
       }
       await click('#graph [data-set="fr.view"][data-v="Gain"]');
       await until('gain again', () => QA.graph.model() && QA.graph.model().title === 'Gain');
-      return r.results.summary;
+      // THD from the sweep: a figure in dB; and where the sweep found none, what it was under and why (never a bare "under")
+      const ht = () => $('[data-tile="fr_harm"]');
+      await until('THD from the sweep, in dB', () => ht() && /dB/.test(ht().textContent));
+      const chs = QA.S.results.fr.results.channels, kept = [chs.L.sweepThd1k, chs.L.sweepFloor1k];
+      chs.L.sweepThd1k = null; chs.L.sweepFloor1k = -80.4;
+      QA.render();
+      await until('none found: under the floor there, and why', () => ht() && /under [−-]80\s*dB/.test(ht().textContent) && /too small for this sweep to read/.test(ht().textContent));
+      chs.L.sweepThd1k = kept[0]; chs.L.sweepFloor1k = kept[1];
+      QA.render();
+      return r.results.summary + ' · none found reads "under −80 dB, too small for this sweep to read"';
     });
     await step('an LTspice simulation over the response: import, show, hide, delete', async () => {
       await nav('fr');

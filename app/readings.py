@@ -174,10 +174,19 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 rows.append(["  gain margin"] + lv(lambda v: v[k]["gm"], 1, "dB"))
             rows.append(["Closest to −1"] + lv(lambda v: v["closest"]["dist"], 3, ""))
             rows.append(["  at"] + lv(lambda v: v["closest"]["hz"], 1, "Hz"))
+        if any("sweepThd1k" in (ch.get(c) or {}) for c in "LR"):
+            def swept(c):
+                """The sweep's THD at 1 kHz, or the floor it was under: too small for this sweep to read."""
+                x = ch.get(c) or {}
+                if x.get("sweepThd1k") is not None or x.get("sweepFloor1k") is None:
+                    return _fmt(x.get("sweepThd1k"), 1, "dB")
+                return "under " + _fmt(x["sweepFloor1k"], 1, "dB")
+            rows.append(["THD at 1 kHz, from the sweep"] + [swept(c) for c in "LR"])
         if any((ch.get(c) or {}).get("sweepThd1k") is not None for c in "LR"):
-            both("THD at 1 kHz, from the sweep", "sweepThd1k", 1, "dB"); both("  H2", "sweepH2_1k", 1, "dB"); both("  H3", "sweepH3_1k", 1, "dB")
-            rows.append(["Worst THD from the sweep"] + [(_fmt(((ch.get(c) or {}).get("sweepThdMax") or {}).get("db"), 1, "dB") + " at "
-                                                         + _fmt(((ch.get(c) or {}).get("sweepThdMax") or {}).get("hz"), 0, "Hz")) for c in "LR"])
+            both("  H2", "sweepH2_1k", 1, "dB"); both("  H3", "sweepH3_1k", 1, "dB")
+        if any((ch.get(c) or {}).get("sweepThdMax") for c in "LR"):
+            rows.append(["Worst THD from the sweep"] + [(_fmt(w.get("db"), 1, "dB") + " at " + _fmt(w.get("hz"), 0, "Hz")) if w else _fmt(None, 1, "dB")
+                                                         for w in ((ch.get(c) or {}).get("sweepThdMax") for c in "LR")])
         if r.get("stepRiseFloorUs") is not None:
             both("Step response, rise 10-90 %", "stepRiseUs", 2, "µs")
             rows.append(["  a flat device's, here", _fmt(r["stepRiseFloorUs"], 2, "µs"), _fmt(r["stepRiseFloorUs"], 2, "µs")])

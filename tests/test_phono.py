@@ -164,3 +164,19 @@ def test_noise_alone_in_a_sweep_is_not_read_as_distortion():
         hm = r["graph"]["harm"][c]
         assert sum(v is not None for v in hm["thd"]) <= 3, [(f, v) for f, v in zip(hm["f"], hm["thd"]) if v is not None]
         assert r["channels"][c]["sweepThdMax"] is None and r["channels"][c]["sweepThd1k"] is None
+
+
+def test_a_sweep_that_finds_no_distortion_says_what_it_was_under():
+    from app import readings as RD
+    raw, s = swept({"level": -50.0}, dut_noise=3e-4)
+    r = E.analyse_fr(raw, s)
+    L = r["channels"]["L"]
+    assert L["sweepThd1k"] is None and -60.0 < L["sweepFloor1k"] < -20.0       # the floor at 1 kHz: what a harmonic there had to pass
+    rows = {row[0]: row[1:] for row in RD.readings_rows("fr", r)}
+    assert rows["THD at 1 kHz, from the sweep"][0] == f"under {L['sweepFloor1k']:.1f} dB"
+    assert "  H2" not in rows and "Worst THD from the sweep" not in rows      # nothing to say, so nothing said
+    raw, s = swept({"level": -6.0}, distortion=(0.02, 0.0))                    # and a harmonic it can read is read as before
+    r = E.analyse_fr(raw, s)
+    rows = {row[0]: row[1:] for row in RD.readings_rows("fr", r)}
+    assert rows["THD at 1 kHz, from the sweep"][0].endswith(" dB") and not rows["THD at 1 kHz, from the sweep"][0].startswith("under")
+    assert "  H2" in rows and "Worst THD from the sweep" in rows

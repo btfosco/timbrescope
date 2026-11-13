@@ -144,7 +144,10 @@
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
         ...(res && C.L.snrMeasured !== undefined ? [tile('SNR, measured', 'snr_measured', lr((c) => m(C[c].snrMeasured, 1), 'dB', (c) => 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].dynamicRange !== null ? ' · DR ' + m(C[c].dynamicRange, 1) : '')),
           'Generator off' + (C.L.ein !== null ? ' · input noise ' + m(C.L.ein, 1) + ' / ' + m(C.R.ein, 1) + ' dBV' : '') + ' · DR: the tone 60 dB down')] : []),
-        tile('Even, odd and group', 'harm_groups', lr((c) => (C[c].thdEven === null ? 'under' : m(C[c].thdEven, 1)) + ' / ' + (C[c].thdOdd === null ? 'under' : m(C[c].thdOdd, 1)), 'dB', (c) => 'H' + res.harmonicGroup[0] + '–H' + res.harmonicGroup[1] + ' ' + (C[c].thdGroup === null ? 'under' : m(C[c].thdGroup, 1))), res ? 'Even harmonics / odd harmonics, against the tone' : ''),
+        tile('Even, odd and group', 'harm_groups', ['L', 'R'].map((c) => (!C ? row(c, DASH, 'dB', '')
+          // each "under" is under the noise; where both are, no unit is left hanging after the words
+          : row(c, C[c].thdEven === null && C[c].thdOdd === null ? 'both under the noise' : (C[c].thdEven === null ? 'under' : m(C[c].thdEven, 1)) + ' / ' + (C[c].thdOdd === null ? 'under' : m(C[c].thdOdd, 1)),
+            C[c].thdEven === null && C[c].thdOdd === null ? '' : 'dB', 'H' + res.harmonicGroup[0] + '–H' + res.harmonicGroup[1] + ' ' + (C[c].thdGroup === null ? 'under the noise' : m(C[c].thdGroup, 1))))), res ? 'Even harmonics / odd harmonics, against the tone' : ''),
         tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 1 : 0) + ' nV/√Hz' : '')), res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : ''),
         recoveryTile(res),
         oobTile(res, C),
@@ -243,7 +246,12 @@
       tiles.push(tile('Bandwidth, −3 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo3', 'hi3')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at 1 kHz' : 'passband’s median') + ' · >, <: beyond the sweep' : ''));
       tiles.push(tile('Within ±1 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo1', 'hi1')), res ? 'Where the gain first strays 1 dB, either way' : ''));
       if (res && C && (C.L.sweepThd1k !== undefined || C.R.sweepThd1k !== undefined)) {
-        tiles.push(tile('THD from the sweep', 'fr_harm', lr((c) => (C[c].sweepThd1k === null ? 'under' : m(C[c].sweepThd1k, 1)), 'dB', (c) => (C[c].sweepThdMax ? 'worst ' + m(C[c].sweepThdMax.db, 1) + ' at ' + QA.hzShort(C[c].sweepThdMax.hz) : '')), 'At 1 kHz, H2 to H5 · Harmonics shows every frequency'));
+        // none found at 1 kHz: "under −80 dB", the floor it would have had to pass, and why (never a bare "under")
+        const none = (c) => C[c].sweepThd1k === null || C[c].sweepThd1k === undefined, floor = (c) => (C[c].sweepFloor1k === null || C[c].sweepFloor1k === undefined ? null : C[c].sweepFloor1k);
+        tiles.push(tile('THD from the sweep', 'fr_harm', ['L', 'R'].map((c) => (none(c)
+          ? row(c, floor(c) === null ? DASH : 'under ' + m(floor(c), 0), floor(c) === null ? '' : 'dB', 'too small for this sweep to read')
+          : row(c, m(C[c].sweepThd1k, 1), 'dB', C[c].sweepThdMax ? 'worst ' + m(C[c].sweepThdMax.db, 1) + ' at ' + QA.hzShort(C[c].sweepThdMax.hz) : ''))),
+        'At 1 kHz, H2 to H5 · Harmonics shows every frequency'));
       }
       if (res && C && (C.L.cohMean !== undefined || C.R.cohMean !== undefined)) {
         tiles.push(tile('Coherence', 'fr_coh', lr((c) => m(C[c].cohMean, 3), '', (c) => 'lowest ' + m(C[c].cohMin, 2) + ' at ' + QA.hzShort(C[c].cohMinAt)), 'Mean, 20 Hz – 20 kHz · 1: the output is all response'));
