@@ -329,6 +329,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
+| `regulate` | Hold the output at every step | "Off", "On" | `"Off"` |  | run | drive != "Generator" and emph != "RIAA inv" |
 | `settle` | Settling | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14" | `"Hann"` |  | analysis | always |

@@ -2550,6 +2550,13 @@
     "With four averages or more, each block’s noise is read on its own as well (in the band and weighting): the loudest, the quietest, their mean and their standard deviation. A noise reading is a succession of readings, and its spread says what a single average hides (Metzler, Audio Measurement Handbook, p.17).",
     "Steady hiss spreads a few tenths of a dB from block to block. A larger spread, or a loudest block well over the mean, is noise that comes and goes: a pop, crackle from a valve or a carbon resistor, a hum that beats against the mains, popcorn noise in an op-amp. The spectrogram view shows when it happened."
    ]
+  },
+  "st_regulate": {
+   "title": "Hold the output at every step",
+   "paras": [
+    "With the level set at the output, the probe at 1 kHz finds the device’s gain and sets the generator once; across the band the output then follows the device’s response, so a tone control turned up gives 10 dB more output at 100 Hz than the target. Hold the output at every step moves the generator at each frequency until the output is back within 0.1 dB of the target, as an analyzer “adjusts its generator output level so as to maintain constant the measured input level on one channel” (Metzler, Audio Measurement Handbook, p.139). The left input (or the only one) is the one held.",
+    "Then distortion across the band is read at one output level throughout: the right way to sweep an equaliser, a tone control, a transformer or anything whose gain changes with frequency. Each step takes up to four readings; the gain view shows the response, since the generator’s level is what moved. The generator never goes past the project’s ceiling: where the device’s gain is too low to reach the target, the result says at which steps."
+   ]
   }
  },
  "guides": {

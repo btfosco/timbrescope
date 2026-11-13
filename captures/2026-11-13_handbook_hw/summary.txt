@@ -107,3 +107,10 @@ Readings over time, 10 s of the 1 kHz tone: done · level span 0.0003 dB, standa
 Stepped level sweep -60 to 0 dBV, Distortion in dBV: done · window graph: THD+N and THD as levels against level
     L THD+N as a level, dBV: -60: -113.2, -54: -113.3, -48: -113.4, -42: -113.4, -36: -113.2, -30: -113.4, -24: -113.5, -18: -113.4, -12: -112.6, -6: -111.8, +0: -107.1
 (Flat at -113 dBV, the analyzer's noise, until about -12 dBV, then rising: noise giving way to distortion.)
+
+== 15. Regulated frequency sweep: the output held at every step ==
+Stepped frequency sweep, 20 Hz - 20 kHz in octaves, the output held at 0.3 V: done · 11 steps · worst THD+N -101.0 dB
+    regulated: {'steps': 11, 'held': 11, 'capped': [], 'missed': []}
+    L output by step, dBV: 20.51 Hz -10.462, 41.02 Hz -10.455, 79.1 Hz -10.456, 158.2 Hz -10.457, 316.4 Hz -10.458, 632.8 Hz -10.459, 1263 Hz -10.456, 2517 Hz -10.458, 5024 Hz -10.457, 1.002e+04 Hz -10.456, 2e+04 Hz -10.447
+    checks: ['The output was held within 0.1 dB of its target at 11 of 11 steps.']
+(A loopback's gain is flat; holding a falling response, and the ceiling, are tested on the simulated analyzer with a 300 Hz high-pass.)

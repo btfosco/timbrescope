@@ -90,6 +90,7 @@ class Step:
     raw: Optional[Tuple[np.ndarray, np.ndarray, int]] = None   # keep_raw: (IN L, IN R, block_start), for re-analysis
     n: int = 0                       # the step's FFT size; the recording holds `averages` blocks of it, end to end
     averages: int = 1
+    regulated: Optional[dict] = None  # a regulated sweep: {"tries", "held", "capped"}: how the output was held at the target
 
 
 @dataclass
@@ -182,7 +183,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
            weighting: str, delay_frames: Optional[float], stop_thdn_db: Optional[float],
            settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
            stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
-           ns: Optional[Sequence[int]] = None, on_step=None) -> SweepResult:
+           ns: Optional[Sequence[int]] = None, on_step=None, regulate: Optional[dict] = None) -> SweepResult:
+    """regulate: {"target": dBV at the inputs, "tol": dB, "tries": n}: at each step the generator is moved by what the
+    first measured input reads short of the target, until it is within tol or the tries run out, never past the
+    ceiling (the analyzer "adjusts its generator output level so as to maintain constant the measured input level on
+    one channel": Metzler, AMH p.139); the gain carried from one step to the next starts the next."""
     if channels not in ("L", "R", "LR"):
         raise ValueError("channels is 'L', 'R' or 'LR'")
     if averages < 1 or (ns is not None and len(ns) != len(plan)):
@@ -212,7 +217,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         if progress is not None:
             progress(k, len(plan), set_value)
         if auto:
-            want = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
+            want = regulate["target"] if regulate is not None else lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
             r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))   # at the analyzer, after anything before it
             if r != qa.input_range:
                 qa.set_input_range(r)
@@ -222,12 +227,39 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if averages == 1:
                 return qa.record(nk, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
             return qa.record(nk * averages, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s, centre_n=nk)
+        if regulate is not None and steps:
+            # start where the step before needed: the same output, so the generator less that step's gain
+            lvl = min(regulate["target"] - steps[-1].readings[channels[0]].gain_db, qa.ceiling_dbv)
         rec = record()
         retried = False
         while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
             qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
             rec = record()
             retried = True
+        reg = None
+        if regulate is not None and not rec.overloaded:
+            reg = {"tries": 1, "held": False, "capped": False}
+            while True:
+                out = _fundamentals(rec, channels[0])[0]
+                err = regulate["target"] - out
+                if abs(err) <= regulate["tol"]:
+                    reg["held"] = True
+                    break
+                if reg["tries"] >= regulate["tries"] or (err > 0 and lvl >= qa.ceiling_dbv - 1e-9):
+                    reg["capped"] = err > 0 and lvl >= qa.ceiling_dbv - 1e-9
+                    break
+                lvl = min(lvl + err, qa.ceiling_dbv)
+                if auto:
+                    r = auto_range(regulate["target"] + max(getattr(qa, "ext_db", (0.0, 0.0))))
+                    if r != qa.input_range:
+                        qa.set_input_range(r)
+                rec = record()
+                while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                    qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
+                    rec = record()
+                reg["tries"] += 1
+                if rec.overloaded:
+                    break
         tries, settled = 1, None
         if settle_db is not None and not rec.overloaded:
             # Settling, as the APx500 does it: measure again until two readings in a row agree on every measured
@@ -253,7 +285,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                   t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
                           readings, rec.overloaded, retried, tries, settled,
-                          (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages))
+                          (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages, reg))
         if on_step is not None:
             on_step(steps[-1])                     # each step as it is measured, for whoever draws the sweep while it runs
         expected = max(r.level_dbv for r in readings.values())
@@ -285,7 +317,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
                     settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
                     stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
-                    ns: Optional[Sequence[int]] = None, on_step=None, levels: Optional[Sequence[float]] = None) -> SweepResult:
+                    ns: Optional[Sequence[int]] = None, on_step=None, levels: Optional[Sequence[float]] = None,
+                    regulate: Optional[dict] = None) -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device; or at `levels`, one for each frequency, for a
     generator shaped across the band) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
@@ -302,7 +335,7 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, keep_raw=keep_raw,
                   stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages, ns=ns,
-                  on_step=on_step)
+                  on_step=on_step, regulate=regulate)
 
 
 def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",

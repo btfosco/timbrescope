@@ -331,6 +331,10 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         **drive_fields(),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
+        # held at the output: the generator moved at each step until the device's output is back at the target, for a
+        # device whose gain changes across the band (a tone control, an equaliser, a transformer: AMH p.139)
+        "regulate": E("run", "Off", "Hold the output at every step", ("Off", "On"), "st_regulate",
+                      relevant=cond('drive != "Generator" and emph != "RIAA inv"', lambda g: g.get("drive", "Generator") != "Generator" and g.get("emph") != "RIAA inv")),
         "settle": E("run", 0.05, "Settling", (None, 0.1, 0.05, 0.01), "settling", "dB"),
         "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),

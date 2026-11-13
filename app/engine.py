@@ -500,6 +500,29 @@ def sweep_hum_checks(steps: List[dict], played: str, mains: float) -> List[dict]
     return out
 
 
+def regulated_summary(meta: dict) -> Optional[dict]:
+    """A regulated sweep: at how many steps the output was held within REGULATE_TOL_DB, and where it wasn't."""
+    rs = [(m["f"], m.get("regulated")) for m in meta.get("steps") or [] if m.get("regulated")]
+    if not rs:
+        return None
+    return {"steps": len(rs), "held": sum(1 for _, r in rs if r["held"]), "capped": [num(f, 4) for f, r in rs if r["capped"]],
+            "missed": [num(f, 4) for f, r in rs if not r["held"] and not r["capped"]], "tolDb": REGULATE_TOL_DB}
+
+
+def regulated_checks(meta: dict) -> List[dict]:
+    r = regulated_summary(meta)
+    if not r:
+        return []
+    out = [{"level": "ok", "text": f"The output was held within {r['tolDb']:g} dB of its target at {r['held']} of {r['steps']} steps."}]
+    if r["capped"]:
+        out.append({"level": "warn", "text": "At " + ", ".join(f"{f:.4g}" for f in r["capped"]) + " Hz the generator reached the ceiling "
+                                             "before the output reached its target: the device's gain is lowest there."})
+    if r["missed"]:
+        out.append({"level": "warn", "text": "At " + ", ".join(f"{f:.4g}" for f in r["missed"]) + f" Hz the output wasn't within {r['tolDb']:g} dB "
+                                             f"after {REGULATE_TRIES} readings: a device whose gain changes with level there."})
+    return out
+
+
 def _sweep_checks(steps: List[dict], played: str) -> List[dict]:
     out = []
     unsettled = sum(1 for st in steps if st["settled"] is False)
@@ -2567,7 +2590,7 @@ def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
         steps.append({"set": st.set_value, "f": st.freq_hz, "dbv": st.level_dbv, "input_range": st.input_range,
                       "output_range": st.output_range, "tries": st.tries, "settled": st.settled, "overloaded": st.overloaded,
                       "retried": st.retried, "block_start": int(start), "n": int(st.n or len(l)), "avg": int(st.averages),
-                      "at": at, "len": len(l)})
+                      "at": at, "len": len(l), **({"regulated": st.regulated} if getattr(st, "regulated", None) else {})})
         at += len(l)
     if not steps:
         raise MeasureError(res.stopped or "no steps measured")
@@ -2586,6 +2609,10 @@ def step_block(raw: Raw, c: str, i: int) -> np.ndarray:
     return a[st["at"]:st["at"] + st["len"]].astype(float)
 
 
+REGULATE_TOL_DB = 0.1             # a regulated sweep holds the output within this of its target ...
+REGULATE_TRIES = 4                 # ... in at most this many readings a step
+
+
 def acquire_tvf(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["tvf"], wiring(s["path"])
@@ -2597,8 +2624,10 @@ def acquire_tvf(ctx: Ctx) -> Raw:
     rng = g["range"]
     drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"])
     _emphasis_top(ctx, "tvf", dbv, max(pts))
+    hold = drive is not None and g.get("regulate") == "On" and g.get("emph") != "RIAA inv"
     res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"], averages=int(g.get("avg") or 1), ns=ns,
                              levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
+                             regulate={"target": drive["targetDbv"], "tol": REGULATE_TOL_DB, "tries": REGULATE_TRIES} if hold else None,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                              settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx))
@@ -2765,7 +2794,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
             "floors": floors_of(raw, g),
             "summary": f"{len(steps)} steps · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
-            "checks": _sweep_checks(steps, played) + sweep_hum_checks(steps, played, float(s["noise"]["mains"]))
+            "regulated": regulated_summary(raw.meta),
+            "checks": _sweep_checks(steps, played) + sweep_hum_checks(steps, played, float(s["noise"]["mains"])) + regulated_checks(raw.meta)
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])}
 
 
