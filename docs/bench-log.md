@@ -55,6 +55,16 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   as before to 0.005 dB, no THD claimed, the floor 46 dB higher at 30 Hz than at 1 kHz.
 - Two readings were worded badly and are mended: crosstalk's summary said "at 0.0205 kHz" for 20.5 Hz, and the
   gain's note "at 999.8 Hz" for a 1 kHz tone moved onto its bin.
+- The recipe once more, in a new project, for its pages to be read by the person at the bench. That project was
+  left at its default wiring, balanced, with the stage on one leg of each output: it got half the level, so the gain
+  read 6.02 dB low (43.22 dB), the hum stood 6 dB nearer the tone and THD+N missed its limit, and the overload
+  search ran out of generator. Those figures are a wrong setup's and are not kept. What the reading of the pages
+  found is: a crosstalk tile saying "under" with "−86 dB" far to its right; "THD from the sweep" breaking "under −74"
+  over two lines with its note cut off; "Step response" showing "— µs" and "over 25.5 %" (a phono stage's own step
+  never settles); notes cut off with an ellipsis on several tiles and down the side bar. Fixed across the window, not
+  only where seen: a tile's figure is a number or a dash, "<" and the floor where a reading is below the noise with
+  the reason beside it; text wraps and is never cut; a response read against the RIAA curve has its step read
+  against it too; and the window's self-test now fails on any of these, on every page at a tile's narrowest.
 - Not run: the valve phono recipes (there was no valve stage to run them on; they differ from these in their
   limits and a warm-up line), and a moving-coil level taken through an attenuator.
 
