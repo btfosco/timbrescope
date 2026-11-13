@@ -41,6 +41,9 @@
       const detail = await fn();
       await frame();
       if (QA.errors.length > before) throw new Error('window errors: ' + QA.errors.slice(before).join('; '));
+      // whatever the step left on show can be read: nothing cut off, no tile's figure a word, no unit after a dash
+      const bad = QA.unreadable();
+      if (bad.length) throw new Error('on show but not readable (' + QA.page() + '): ' + bad.slice(0, 4).join(' · ') + (bad.length > 4 ? ' · and ' + (bad.length - 4) + ' more' : ''));
       steps.push({ name, ok: true, ms: Date.now() - t0, detail: detail || '' });
       progress();
     } catch (e) {
@@ -356,16 +359,16 @@
       }
       await click('#graph [data-set="fr.view"][data-v="Gain"]');
       await until('gain again', () => QA.graph.model() && QA.graph.model().title === 'Gain');
-      // THD from the sweep: a figure in dB; and where the sweep found none, what it was under and why (never a bare "under")
+      // THD from the sweep: a figure in dB; and where the sweep found none, "<" and the floor it was below, with the reason beside it
       const ht = () => $('[data-tile="fr_harm"]');
       await until('THD from the sweep, in dB', () => ht() && /dB/.test(ht().textContent));
       const chs = QA.S.results.fr.results.channels, kept = [chs.L.sweepThd1k, chs.L.sweepFloor1k];
       chs.L.sweepThd1k = null; chs.L.sweepFloor1k = -80.4;
       QA.render();
-      await until('none found: under the floor there, and why', () => ht() && /under [−-]80\s*dB/.test(ht().textContent) && /too small for this sweep to read/.test(ht().textContent));
+      await until('none found: below the floor there, and why', () => ht() && /<\s*[−-]80\s*dB/.test(ht().textContent) && /below this sweep’s noise/.test(ht().textContent) && /too small for this sweep to tell from noise/.test(ht().textContent));
       chs.L.sweepThd1k = kept[0]; chs.L.sweepFloor1k = kept[1];
       QA.render();
-      return r.results.summary + ' · none found reads "under −80 dB, too small for this sweep to read"';
+      return r.results.summary + ' · none found reads "< −80 dB, below this sweep’s noise"';
     });
     await step('an LTspice simulation over the response: import, show, hide, delete', async () => {
       await nav('fr');
@@ -1500,6 +1503,25 @@
       await until('every run in the report’s list', () => $$('[data-act="rs-pick"]').length === total);
       await click('[data-act="rs-cancel"]');
       return total + ' runs; the oldest, ' + first + ', opened from the strip';
+    });
+    await step('every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash', async () => {
+      const pages = $$('.nav-meas [data-act="nav"][data-page]').map((b) => b.getAttribute('data-page')).filter((pg, i, a) => a.indexOf(pg) === i);
+      let n = 0;
+      const bad = [];
+      for (const pg of pages) {
+        await nav(pg);
+        await until('its tiles', () => $('#tiles .tile'));
+        const box = $('#tiles');
+        box.classList.remove('clamped');                                         // the readings past the first eight too
+        box.style.gridTemplateColumns = 'repeat(auto-fit, 182px)';               // the least a tile is ever given (app.css)
+        await frame();
+        n += $$('#tiles .tile').length;
+        QA.unreadable().forEach((x) => bad.push(pg + ': ' + x));
+        box.style.gridTemplateColumns = '';
+        QA.render();
+      }
+      if (bad.length) throw new Error(bad.slice(0, 6).join(' · ') + (bad.length > 6 ? ' · and ' + (bad.length - 6) + ' more' : ''));
+      return n + ' tiles on ' + pages.length + ' pages';
     });
   }
 
