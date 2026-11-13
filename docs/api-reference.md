@@ -152,7 +152,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `name` | Name | text, up to 500 characters | `"Bench session"` |  | label | always |
 | `dut` | What's connected | "none", "device", "jig" | `"none"` |  | label | always |
-| `kind` | What it is | "", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid" | `""` |  | label | always |
+| `kind` | What it is | "", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-mm", "phono-mc" | `""` |  | label | always |
 | `device` | Device | text, up to 500 characters | `""` |  | label | always |
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
@@ -245,6 +245,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `start` | From | 1 … 96000 | `10.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `23000.0` | Hz | run | always |
 | `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
+| `emph` | Generator shaped by | "None", "RIAA inv" | `"None"` |  | run | method != "Noise" |
+| `target` | Read against | "Flat", "RIAA" | `"Flat"` |  | analysis | always |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
 | `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
@@ -306,6 +308,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
+| `emph` | Generator shaped by | "None", "RIAA inv" | `"None"` |  | run | always |
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
 | `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | always |

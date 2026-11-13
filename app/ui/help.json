@@ -631,7 +631,8 @@
   "flat": {
    "title": "Flatness",
    "paras": [
-    "How far the gain moves from its value at the reference frequency (1 kHz unless you change it under Display) between 20 Hz and 20 kHz, lowest and highest, read from the smoothed response (so Smoothing counts: None shows the most ripple). A QA403’s own response is flat to about ±0.015 dB; anything more is the device. A line stage is usually within ±0.5 dB, a valve power amplifier within ±1 dB."
+    "How far the gain moves from its value at the reference frequency (1 kHz unless you change it under Display) between 20 Hz and 20 kHz, lowest and highest, read from the smoothed response (so Smoothing counts: None shows the most ripple). A QA403’s own response is flat to about ±0.015 dB; anything more is the device. A line stage is usually within ±0.5 dB, a valve power amplifier within ±1 dB.",
+    "Read against The RIAA curve (a phono stage), it is the largest deviation from that curve instead: its RIAA accuracy."
    ]
   },
   "ph": {
@@ -2103,6 +2104,7 @@
     "The kind of thing on the bench. It decides which recipe the app puts forward: a set of measurements that takes that kind of device through what is usually measured of it, in an order that builds up slowly, graded against what a healthy one meets.",
     "The analyzer itself: cables only, each output to its input. The place to start: it shows the analyzer and the cables are sound, and keeps the analyzer’s own readings as a baseline that later results are set against.",
     "A line stage, a power amplifier or a headphone amplifier, each valve or solid-state: each has its recipe, with limits that fit (a valve stage isn’t held to a solid-state stage’s distortion). The limits come with the recipe’s steps and can be changed in a copy of it.",
+    "A phono stage, moving magnet or moving coil: the same list at a cartridge’s levels, 5 mV or 0.5 mV at 1 kHz, with the generator shaped by the inverse RIAA curve and the response read against the RIAA curve.",
     "Something else: no recipe is put forward. Every measurement is there to run by itself, and a recipe of your own can be made from any of them.",
     "It can be changed on the Project page at any time; nothing measured depends on it."
    ]
@@ -2436,6 +2438,38 @@
     "Look for it (as it comes): the app tries to connect again every two seconds for a quarter of an hour, and connects by itself when the analyzer is back; Stop looking, in the banner, ends that. Only say so: it stays disconnected until you press Connect.",
     "Either way nothing plays again until you confirm the hookup and press Run. The simulated analyzer of demo mode is never lost."
    ]
+  },
+  "fr_emph": {
+   "title": "The generator shaped by the inverse RIAA curve",
+   "paras": [
+    "A record is cut with its bass turned down and its treble turned up (the RIAA recording curve), and a phono stage undoes that on the way back. So a cartridge hands a phono stage very little bass and a lot of treble: 19 dB less at 20 Hz than at 1 kHz, 20 dB more at 20 kHz.",
+    "Inverse RIAA makes the generator do the same: as the sweep or the stepped tones go up the band, their level follows that curve. The level you set is the level at 1 kHz. The stage then sees what a cartridge would send, its output stays about level across the band, and neither its bass is overloaded nor its treble lost in the noise, as happens when a phono stage is swept flat.",
+    "The top of the sweep plays 20 dB above the level set (20.8 dB at 23 kHz), and that is what is held against the ceiling: a level of −46 dBV (5 mV, a moving-magnet cartridge’s usual output) reaches −25 dBV at the top. The response is still worked out against what was actually played at each frequency, so the shaping does not change the reading, only what the stage is asked to handle. Flat is right for everything that isn’t a phono input. Noise as a method is not shaped."
+   ]
+  },
+  "fr_target": {
+   "title": "The response read against the RIAA curve",
+   "paras": [
+    "A phono stage is not meant to be flat: it is meant to follow the RIAA playback curve, +19.3 dB at 20 Hz and −19.6 dB at 20 kHz against 1 kHz (time constants 3180, 318 and 75 µs). Read against The RIAA curve, that curve is taken out of the response, in gain and in phase, and what is left is how far the stage is from it: the figure a phono stage’s specification gives as RIAA accuracy.",
+    "Everything that reads the response then reads the deviation: the graph, Flatness (now the largest deviation from the curve between 20 Hz and 20 kHz), the limit and a limit curve, the readings at chosen frequencies. A good stage holds ±0.5 dB; ±0.2 dB is very good. A slope across the whole band is a wrong time constant; a step near 50 Hz, 500 Hz or 2.1 kHz points at the part that sets that corner; a droop at the very bottom is a subsonic filter or a coupling capacitor, and a few stages add the IEC roll-off below 20 Hz on purpose.",
+    "It is an analysis setting: change it and the run on show is read again at once. The gain at 1 kHz is untouched, since the curve is 0 dB there. Flat is right for everything else."
+   ]
+  },
+  "hb_phono": {
+   "title": "Testing a phono stage",
+   "items": [
+    "The recipes Phono stage, moving magnet and Phono stage, moving coil (Recipes page) run this list in order; the steps below are the same by hand.",
+    "Wiring: unbalanced. The analyzer’s OUT L+ and OUT R+ to the stage’s inputs, its outputs to IN L+ and IN R+, a shorting cap on each IN−. No load is needed: the analyzer’s 100 kΩ input is what a phono stage is built to drive. Set the stage’s own gain and loading as you will use them.",
+    "Levels are small: 5 mV at 1 kHz (−46 dBV) for moving magnet, 0.5 mV (−66 dBV) for moving coil. Type them at the generator, or set the level at the stage’s output and let the app find the gain from 80 dB down. An ordinary line level into a phono input overloads it at once.",
+    "For moving coil, put a resistive attenuator of 20 to 40 dB between the analyzer and the stage: the analyzer’s 100 Ω outputs lose about 10 dB into a 47 Ω input, and their own noise (about 2 µV) is not small beside half a millivolt. Tell the app on the Signal path page only what sits before its inputs; an attenuator on the outputs is allowed for by setting the level at the stage’s output.",
+    "Noise & hum with the stage’s inputs shorted (shorting plugs in its sockets): A-weighted, against its output for the nominal input, is its signal-to-noise ratio. With this much gain, hum is the first thing you will see: a line at the mains frequency alike in both channels is a ground loop or pickup in the leads, not the stage. Run the Mac on battery, bundle the leads, move the stage’s power supply away.",
+    "Level & distortion at the nominal input: the gain at 1 kHz, the channel balance, and THD (THD+N will mostly be hum and hiss at these levels: the tile What THD+N is made of says which).",
+    "Frequency response with the generator shaped by Inverse RIAA and read against The RIAA curve: the stage’s RIAA accuracy, with ±0.5 dB as the usual limit.",
+    "Stepped frequency sweep, shaped the same way: distortion across the band at a constant output.",
+    "Maximum output at 1 kHz: the input the stage takes before 1 % THD is its overload margin (30 dB over the nominal input is good for moving magnet).",
+    "Crosstalk sweep at the nominal input.",
+    "What no generator shows: a real cartridge’s inductance working against the stage’s input capacitance, which shapes the top octave with the cartridge in place."
+   ]
   }
  },
  "guides": {
@@ -2462,7 +2496,8 @@
    "reading": [
     "The gain is shown relative to 1 kHz unless Display says Absolute.",
     "Where a curve falls 3 dB below the passband are the edges of the device’s bandwidth: the corners tile reads them.",
-    "Turn on Loop gain under Analysis to read a feedback loop’s stability from an injection or a broken-loop measurement: phase and gain margins on both sides of the band, Nyquist and Nichols (the (i) beside it explains the hookup)."
+    "Turn on Loop gain under Analysis to read a feedback loop’s stability from an injection or a broken-loop measurement: phase and gain margins on both sides of the band, Nyquist and Nichols (the (i) beside it explains the hookup).",
+    "A phono stage: shape the generator by Inverse RIAA and read against The RIAA curve; what is left is its RIAA accuracy."
    ]
   },
   "tvf": {

@@ -13,7 +13,7 @@ from qa403.fake import FakeAnalyzer
 
 def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     built = RC.builtin()
-    assert [r["id"] for r in built] == ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "quick"]
+    assert [r["id"] for r in built] == ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-mm", "phono-mc", "quick"]
     for r in built:
         clean = RC.check(r)                                              # each passes the check a user's recipe gets
         assert clean["steps"] and all(st["meas"] in ST.MEASUREMENTS for st in clean["steps"])
@@ -25,7 +25,13 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     valve = next(r for r in built if r["id"] == "amp-valve")
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10]    # the same measurement three times
     assert any(st["note"] for st in valve["steps"]) and "never" in valve["steps"][0]["ask"]
-    assert RC.PLANNED[0]["id"] == "phono" and RC.PLANNED[0]["kind"] == "planned"
+    assert RC.PLANNED == []                                         # the phono stage, long listed as to come, is built: twice
+    by = {r["id"]: r for r in built}
+    mm, mc = by["phono-mm"], by["phono-mc"]
+    assert [st["meas"] for st in mm["steps"]] == ["noise", "thd", "fr", "tvf", "maxout", "xtalk"] == [st["meas"] for st in mc["steps"]]
+    assert mm["steps"][1]["settings"]["thd"]["level"] == -46.0 and mc["steps"][1]["settings"]["thd"]["level"] == -66.0      # 5 mV and 0.5 mV
+    assert mm["steps"][2]["settings"]["fr"]["emph"] == "RIAA inv" and mm["steps"][2]["settings"]["fr"]["target"] == "RIAA" and mm["steps"][2]["limit"] == 0.5
+    assert mm["steps"][3]["settings"]["tvf"]["emph"] == "RIAA inv" and "shorting plugs" in mm["steps"][0]["ask"] and "attenuator" in mc["needs"]
 
 
 def test_a_recipe_of_one_s_own_is_checked():
@@ -78,7 +84,7 @@ def through(c, job, answers=None, limit=40):
 def test_the_analyzer_s_own_recipe_runs_through_on_a_loopback(tmp_path):
     c = controller(tmp_path)
     listed = c.recipes()
-    assert [r["kind"] for r in listed].count("builtin") == 8 and listed[-1]["kind"] == "planned"
+    assert [r["kind"] for r in listed].count("builtin") == 10 and all(r["kind"] != "planned" for r in listed)
     with pytest.raises(ApiError) as e:
         c.run_recipe("analyzer")
     assert e.value.code == "hookup_not_confirmed"
@@ -107,7 +113,7 @@ def test_the_analyzer_s_own_recipe_runs_through_on_a_loopback(tmp_path):
 def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a_fail(tmp_path):
     c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
     c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
-    for bad in ("analyzer", "phono"):
+    for bad in ("analyzer", "phono-mm"):
         with pytest.raises(ApiError):
             c.save_recipe({"name": "x", "steps": [{"meas": "thd"}]}, bad)        # the built-in and the planned can't be replaced
     mine = c.save_recipe({"name": "My amplifier", "about": "A test", "steps": [

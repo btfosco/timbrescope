@@ -128,7 +128,10 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("Gain at 1 kHz", "gain1k", 4, "dB")
         if (r.get("refHz") or 1000.0) != 1000.0:
             both(f"Gain at {ref}, the reference", "gainRef", 4, "dB")
-        both(f"Flatness against {ref}, low", "flatMin", 4, "dB"); both("Flatness, high", "flatMax", 4, "dB")
+        if r.get("target") == "RIAA":
+            both("Against the RIAA curve, lowest", "flatMin", 4, "dB"); both("Against the RIAA curve, highest", "flatMax", 4, "dB")
+        else:
+            both(f"Flatness against {ref}, low", "flatMin", 4, "dB"); both("Flatness, high", "flatMax", 4, "dB")
         for i, a in enumerate((ch.get("L") or {}).get("at") or (ch.get("R") or {}).get("at") or []):
             def at(c, k, dp, unit):
                 x = ((ch.get(c) or {}).get("at") or [])

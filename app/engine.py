@@ -730,6 +730,25 @@ def _probe_lo(f: float) -> float:
     return max(20.0, 0.6 * float(f))
 
 
+def emphasis_db(g: dict, f) -> np.ndarray:
+    """The generator's shaping across the band, dB at each frequency (0 dB at 1 kHz): the inverse RIAA curve where
+    `emph` asks for it (what a cartridge sends a phono stage: bass down 19 dB at 20 Hz, treble up 20 dB at 20 kHz),
+    else nothing."""
+    f = np.asarray(f, dtype=float)
+    if g.get("emph") != "RIAA inv":
+        return np.zeros_like(f)
+    return 10 * np.log10(M.riaa_weighting(f, inverse=True))
+
+
+def _emphasis_top(ctx: Ctx, meas: str, dbv: float, f_top: float) -> None:
+    """Refuse, before anything plays, a shaped sweep whose loudest end would pass the ceiling."""
+    g = ctx.settings[meas]
+    top = dbv + float(emphasis_db(g, [f_top])[0])
+    if g.get("emph") == "RIAA inv" and top > arm_dbv(meas, ctx.settings) + 1e-9:
+        raise MeasureError(f"Shaped by the inverse RIAA curve, the sweep plays {top:+.1f} dBV at {f_top:g} Hz ({top - dbv:+.1f} dB over its "
+                           f"level at 1 kHz), above the {arm_dbv(meas, ctx.settings):+.1f} dBV ceiling at the device. Lower the level, or end the sweep lower.")
+
+
 def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = False) -> dict:
     """Read the device's gain on each playing channel, from quiet tones. The gain is unknown, so the probe climbs: short
     readings on +42 dBV at 80, 60 and 40 dB under the target, stopping at the first that sees the device (or whose next
@@ -1566,15 +1585,17 @@ def acquire_fr(ctx: Ctx) -> Raw:
         rng = g["range"]
         if rng != "Auto":
             _set_range(ctx, int(rng))
+        _emphasis_top(ctx, "fr", dbv, max(pts))
         res = SW.frequency_sweep(qa, pts, dbv, n=32768, channels=chans, input_range="auto" if rng == "Auto" else int(rng),
                                  gain_guess_db=gain, dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
                                  stop_level_dbv=input_limit_dbv(s), on_step=step_feed(ctx, first="gain"),
+                                 levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
                                  progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
         cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
         if cancelled and len(res.steps) < KEEP_STEPS:
             raise Cancelled(res.stopped)
         return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
-                                                 "in_wiring": w["in"], "cancelled": cancelled}, **extra))
+                                                 "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None")}, **extra))
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     if g["method"] == "Noise":
         nfft, navg = int(g["nfft"]), int(g["navg"])
@@ -1585,7 +1606,9 @@ def acquire_fr(ctx: Ctx) -> Raw:
         full, block = signals.noise(g["noise"], dbv, fs, n, f1, f2)
     else:
         n = int(g["len"])
-        full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=float(g["fade"]) / 1000.0)
+        _emphasis_top(ctx, "fr", dbv, f2)
+        full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=float(g["fade"]) / 1000.0,
+                                        shape=(lambda f: emphasis_db(g, f)) if g.get("emph") == "RIAA inv" else None)
     rng = _range_for(qa, g["range"], dbv + gain)
     while True:
         ctx.progress(0, 1, "Playing noise" if g["method"] == "Noise" else "Sweeping")
@@ -1616,7 +1639,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
                dict({"method": g["method"], "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
                      "noise": g["noise"] if g["method"] == "Noise" else None, "nfft": int(g["nfft"]) if g["method"] == "Noise" else None,
                      "output_range": qa.output_range, "overloaded": over, "out_wiring": w["out"],
-                     "in_wiring": w["in"]}, **extra))
+                     "in_wiring": w["in"], "emph": g.get("emph", "None") if g["method"] == "Chirp" else "None"}, **extra))
 
 
 def _interp(f, y, at, reach: float = 1.05):
@@ -2022,6 +2045,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                       [q[2] for q in pts] if all(len(q) > 2 for q in pts) else None)
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["curve"] = curve.get("name")
+        if g.get("target") == "RIAA":
+            # against the RIAA playback curve: what is left is how far the stage is from it, in gain and in phase
+            rg, rp = M.riaa_response(p["f"])
+            p.update(gain=(np.asarray(p["gain"], dtype=float) - rg).tolist(),
+                     phase=((np.asarray(p["phase"], dtype=float) - rp + 180.0) % 360.0 - 180.0).tolist())
+    riaa = g.get("target") == "RIAA"
     chans = {}
     played = meta.get("channels") or "LR"
     ref_hz = float(g.get("normHz") or 1000.0)          # flatness, the graph and the readings at chosen frequencies: against here
@@ -2157,7 +2186,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "sweeps": meta.get("sweeps", 1),
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
-            "summary": "Flat within ±" + (f"{max(devs):.3f}" if devs else "—") + " dB, 20 Hz – 20 kHz",
+            "target": "RIAA" if riaa else "Flat", "emphasis": meta.get("emph") or "None",
+            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", 20 Hz – 20 kHz",
             "checks": checks}
 
 
@@ -2277,7 +2307,9 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                            f"the list holds no frequency up to {top / 1000:g} kHz, the top at this sample rate")
     rng = g["range"]
     drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"])
+    _emphasis_top(ctx, "tvf", dbv, max(pts))
     res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"], averages=int(g.get("avg") or 1), ns=ns,
+                             levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                              settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx))
@@ -2286,7 +2318,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
         raise Cancelled(res.stopped)
     raw = _stepped_raw("tvf", qa.sample_rate, res, {"dbv": dbv, "channels": w["channels"], "out_wiring": w["out"],
                                                     "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s),
-                                                    "cancelled": cancelled})
+                                                    "cancelled": cancelled, "emph": g.get("emph", "None")})
     return add_floor(ctx, raw, int(g["fft"])) if g.get("floor", "On") == "On" and not cancelled else raw
 
 
@@ -2595,6 +2627,8 @@ def peak_level(meas: str, settings: dict) -> float:
         return max(g["from"], g["to"])
     if meas == "maxout":                              # a search: as high as it may go, which the project's ceiling bounds
         return min(g["top"], ST.ceiling(settings))
+    if meas in ("fr", "tvf") and g.get("emph") == "RIAA inv" and g.get("method", "") != "Noise":
+        return g["level"] + float(emphasis_db(g, [float(g["stop"])])[0])      # the shaped sweep's loudest end
     return g["level"]
 
 

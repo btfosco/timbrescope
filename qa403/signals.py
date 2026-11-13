@@ -78,10 +78,12 @@ def noise(kind: str, dbv: float, fs: int, n: int, f_lo: float, f_hi: float, seed
 
 
 def log_sweep(f1: float, f2: float, dbv: float, fs: int, n: int, margin: int = 2048,
-              fade_s: float = 0.005) -> Tuple[np.ndarray, np.ndarray]:
+              fade_s: float = 0.005, shape=None) -> Tuple[np.ndarray, np.ndarray]:
     """An exponential sine sweep from f1 to f2 at `dbv` (RMS), placed inside the analysed block with `margin` silent
     frames at each end, so the response (1 ms late) stays inside the block. Returns (the whole buffer, lead-in and
-    tail included; the block's own stimulus, n frames, for deconvolution)."""
+    tail included; the block's own stimulus, n frames, for deconvolution). shape: a function of frequency giving a
+    gain in dB, applied to the sweep as it passes each frequency (the inverse RIAA curve, for a phono stage's input);
+    `dbv` is then the level where the shape is 0 dB."""
     lead = lead_frames(fs)
     length = n - 2 * margin
     if length <= 0 or not 0 < f1 < f2 < fs / 2:
@@ -90,6 +92,8 @@ def log_sweep(f1: float, f2: float, dbv: float, fs: int, n: int, margin: int = 2
     T = length / fs
     k = np.log(f2 / f1)
     sweep = np.sqrt(2) * 10 ** (dbv / 20) * np.sin(2 * np.pi * f1 * T / k * (np.exp(t * k / T) - 1))
+    if shape is not None:
+        sweep = sweep * 10 ** (np.asarray(shape(f1 * np.exp(t * k / T)), dtype=float) / 20)
     m = min(int(fade_s * fs), length // 2)
     if m > 0:                                     # no fade at all is allowed: the sweep then starts abruptly
         ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / m)

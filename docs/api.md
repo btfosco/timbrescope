@@ -508,8 +508,8 @@ levels, 19 s.
 
 A recipe measures a kind of device whole: a list of steps run in order as one job. `GET /api/v1/recipes` lists them:
 `kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
-valve and solid-state headphone amplifiers, a quick check), `user` (your own, kept with the app for every project) and `planned` (shown, not
-to be run: the phono stage). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
+valve and solid-state headphone amplifiers, a phono stage for moving magnet and for moving coil, a quick check), `user`
+(your own, kept with the app for every project) and `planned` (shown, not to be run: none just now). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
 for a device) and `steps`.
 
 A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}`:
@@ -725,6 +725,16 @@ above (the loop gain reaches 0 dB), hf, lf, closest {dist, hz, peakingDb}}` with
 each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and its phase margin in degrees, the
 ±180° crossing and its gain margin in dB, `null` when the sweep doesn't reach them; `endDb` the loop gain at the sweep's
 end); `graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the band outward. Band frequencies are the mean of the FFT bins each band averages.
+
+**A phono stage.** `fr.emph` `"RIAA inv"` shapes the generator by the inverse RIAA curve (the log sweep and the stepped
+tones; not the noise method), as a cartridge's signal is: `level` is then the level at 1 kHz, the bottom of the band
+plays 19.3 dB under it and 20 kHz 19.6 dB over it, and it is that loud end the ceiling is held to (`400 above_ceiling`
+before anything plays). The response is still worked out against what was played at each frequency. `fr.target`
+`"RIAA"` (an analysis setting) takes the RIAA playback curve out of the response, in gain and phase, so that
+`flatMin` / `flatMax`, the graph, the limit and a limit curve are the deviation from the curve: the stage's RIAA
+accuracy. The results say which with `target` (`Flat` or `RIAA`) and `emphasis`. `tvf.emph` shapes the stepped
+frequency sweep the same way (each step's `dbv` is its own level, and its gain is against that). The recipes
+`phono-mm` and `phono-mc` use both, at 5 mV and 0.5 mV.
 
 ### Stepped sweeps (`tvf`, `tvl`)
 

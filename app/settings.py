@@ -167,7 +167,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "name": T("Bench session", "Name", "session_name"),
         "dut": E("label", "none", "What's connected", ("none", "device", "jig"), "session_dut"),
         # the kind of thing on the bench: it only chooses which recipe is put forward (the ids are the built-in recipes')
-        "kind": E("label", "", "What it is", ("", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid"), "session_kind"),
+        "kind": E("label", "", "What it is", ("", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-mm", "phono-mc"), "session_kind"),
         "device": T("", "Device", "session_device"),
         "model": T("", "Model or build", "session_model"),
         "serial": T("", "Serial", "session_serial"),
@@ -247,6 +247,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "start": N("run", 10.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 23000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
         "level": N("run", 0.0, "Level at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
+        "emph": E("run", "None", "Generator shaped by", ("None", "RIAA inv"), "fr_emph", relevant=lambda g: g["method"] != "Noise"),
+        "target": E("analysis", "Flat", "Read against", ("Flat", "RIAA"), "fr_target"),
         **drive_fields(),
         "range": E("run", 6, "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "len": E("run", 131072, "Length", FR_LEN, "fr_len", relevant=lambda g: g["method"] == "Chirp"),
@@ -304,6 +306,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "peak": E("view", "Off", "Peak hold", ("Off", "On"), "peak_hold"),
     },
     "tvf": {
+        "emph": E("run", "None", "Generator shaped by", ("None", "RIAA inv"), "fr_emph"),
         "start": N("run", 20.0, "From", 1.0, 96000.0, "Hz", "fr_range"),
         "stop": N("run", 20000.0, "To", 10.0, 96000.0, "Hz", "fr_range"),
         "pts": E("run", "ISO3", "Points", ("ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom"), "points"),

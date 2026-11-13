@@ -302,6 +302,8 @@
       const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }];
       const rel = F.ref === 'Right input';
       const noise = F.method === 'Noise', nLen = F.nfft * (F.navg + 1) / 2;
+      const emphRow = (meas, g) => R.seg(meas, 'emph', 'Generator shaped by', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph',
+        g.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: 19 dB less at 20 Hz, 20 dB more at 20 kHz than the level set, which is the level at 1 kHz.' : 'The same level at every frequency.');
       const gen = [R.seg('fr', 'method', 'Method', [{ v: 'Chirp', label: 'Log sweep' }, { v: 'Stepped', label: 'Stepped' }, { v: 'Noise', label: 'Noise' }], 'fr_method',
         stepped ? np + ' steady tones, about ' + QA.secs(QA.stepTime(np, 32768, F.dwell)) + ': each also reads THD and THD+N, and slow devices get time to settle.'
           : noise ? 'Random noise for ' + QA.secs(nLen / c.rate) + ', averaged against what was played: gain, phase and coherence. Its peaks reach a sine’s at the level set; its RMS is 10 dB lower.'
@@ -309,6 +311,7 @@
         R.inp('fr', 'start', 'From', 'Hz', 'fr_range'), R.inp('fr', 'stop', 'To', 'Hz', 'fr_range'), ...c.driveRows('fr')];
       const dFr = QA.drive('fr');
       if (!dFr) gen.push(R.inp('fr', 'level', 'Level at the device', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
+      if (!noise) gen.push(emphRow('fr', F));
       if (stepped) gen.push(R.sel('fr', 'ppo', 'Points', ptsOpts, 'points', np + ' tones from ' + QA.hzShort(F.start) + ' to ' + QA.hzShort(F.stop) + '.'), c.dwellRow('fr'));
       else if (noise) gen.push(R.seg('fr', 'noise', 'Noise', ['Pink', 'White'], 'fr_noise', F.noise === 'Pink' ? 'Equal energy per octave, like music: the bass well covered.' : 'Equal energy per hertz: the treble well covered, the bass thin.'),
         R.sel('fr', 'nfft', 'Block', [4096, 8192, 16384, 32768, 65536].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + m(c.rate / n, 1) + ' Hz steps' })), 'fr_noise', 'Finer steps follow the bass; ' + m(c.rate / F.nfft, 1) + ' Hz here.'),
@@ -328,6 +331,7 @@
             const fc = S.frCorrection || {}, cal = fc.cal, cv = fc.curve;
             return [R.seg('fr', 'cal', 'Calibration', ['Off', 'On'], 'fr_cal', cal ? 'Stored from ' + cal.runId + ', ' + (cal.created || '').slice(0, 16).replace('T', ' ') + ' at ' + (cal.rate / 1000) + ' kHz' + (F.cal === 'On' ? ': taken out of every response.' : '.') : F.cal === 'On' ? 'Nothing stored yet: measure the path without the device, then store that run.' : 'A stored response of the path alone, taken out of every measurement.', F.cal === 'On' && !cal ? 'warn' : ''),
               `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Store this run as the calibration', 'fr-cal-store', 'title="The response on show becomes what later measurements are read against"' + (QA.S.server.current && QA.S.server.current.fr ? '' : ' disabled'))}${cal ? R.button('Forget it', 'fr-cal-clear') : ''}</div></div>`,
+              R.seg('fr', 'target', 'Read against', [{ v: 'Flat', label: 'Flat' }, { v: 'RIAA', label: 'The RIAA curve' }], 'fr_target', F.target === 'RIAA' ? 'A phono stage: the RIAA playback curve is taken out, and what is left is how far the stage is from it.' : 'The response as it is.'),
               R.seg('fr', 'corr', 'Correction curve', ['Off', 'On'], 'fr_curve', cv ? cv.name + ': ' + cv.points.length + ' points, ' + QA.hzShort(cv.points[0][0]) + ' to ' + QA.hzShort(cv.points[cv.points.length - 1][0]) + (cv.points[0].length > 2 ? ', with phase' : '') + (F.corr === 'On' ? ': taken out of every response.' : '.') : F.corr === 'On' ? 'No curve yet: import one.' : 'The known response of a probe, pad or microphone, from a file.', F.corr === 'On' && !cv ? 'warn' : ''),
               `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button(cv ? 'Another curve…' : 'Import a correction curve…', 'fr-curve-import', 'title="A text file: frequency in Hz, gain in dB, and optionally phase in degrees"')}${cv ? R.button('Remove the curve', 'fr-curve-clear') : ''}</div></div>`];
           })(),
@@ -729,7 +733,8 @@
     const ownPts = tvf && F.pts === 'Custom';
     const lh = c.levelHint(top);
     const sweepRows = tvf ? (ownPts ? [] : [R.inp('tvf', 'start', 'From', 'Hz', 'fr_range'), R.inp('tvf', 'stop', 'To', 'Hz', 'fr_range')]).concat([
-      R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 points at most.' : '.'), n ? '' : 'bad')],
+      R.sel('tvf', 'pts', 'Points', ptsOpts, 'points', n ? n + ' tones: ' + plan.slice(0, 4).map((x) => QA.hzShort(x)).join(', ') + (n > 4 ? ' …' : '') : ownPts ? 'Check the list.' : 'Check From and To' + (F.pts === 'PPO' || F.pts === 'N' ? ', and the number: 400 points at most.' : '.'), n ? '' : 'bad'),
+      R.seg('tvf', 'emph', 'Generator shaped by', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph', F.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: the level set is the level at 1 kHz.' : 'The same level at every frequency.')],
       F.pts === 'PPO' ? [R.inp('tvf', 'perOct', 'Points per octave', '', 'points', 'From 1 to 96.')] : [],
       F.pts === 'N' ? [R.inp('tvf', 'count', 'Points', '', 'points', 'From 2 to 400.')] : [],
       ownPts ? [R.inp('tvf', 'list', 'Frequencies', 'Hz', 'points', QA.parseList(F.list) ? 'Played in this order. Commas or spaces between them; k for thousands.' : 'Something in the list isn’t a number.', QA.parseList(F.list) ? '' : 'bad', !QA.parseList(F.list))] : [

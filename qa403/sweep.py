@@ -285,15 +285,18 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
                     settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
                     stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
-                    ns: Optional[Sequence[int]] = None, on_step=None) -> SweepResult:
-    """Step the generator through `freqs` at `level_dbv` (at the device) and measure each step: level, gain and phase
+                    ns: Optional[Sequence[int]] = None, on_step=None, levels: Optional[Sequence[float]] = None) -> SweepResult:
+    """Step the generator through `freqs` at `level_dbv` (at the device; or at `levels`, one for each frequency, for a
+    generator shaped across the band) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
     from the step before (gain_guess_db for the first) and moves up a range and repeats a step that overloads.
     settle_db measures each step again until two readings in a row agree within it (up to settle_tries).
     stop_level_dbv ends the sweep after a step that put more than that on the inputs (a device with more gain at
     some frequencies than where it was set). averages records that many blocks per step and averages their spectra's
     power; ns gives each step its own FFT size (see adaptive_n). on_step is called with each Step as it is measured."""
-    plan = [(f, f, level_dbv) for f in freqs]
+    if levels is not None and len(levels) != len(freqs):
+        raise ValueError("levels has one level per frequency")
+    plan = [(f, f, level_dbv if levels is None else float(levels[i])) for i, f in enumerate(freqs)]
     return _sweep(qa, "frequency", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,

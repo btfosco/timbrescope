@@ -168,6 +168,40 @@ def _headphone(valve: bool) -> dict:
     }
 
 
+def _phono(mc: bool) -> dict:
+    """A phono stage at a cartridge's level: 5 mV at 1 kHz for moving magnet, 0.5 mV for moving coil. The generator is
+    shaped by the inverse RIAA curve where it sweeps, so the stage sees what a cartridge sends and its output stays
+    level; the response is read against the RIAA curve."""
+    lv = -66.0 if mc else -46.0
+    mv = "0.5 mV" if mc else "5 mV"
+    return {
+        "id": "phono-mc" if mc else "phono-mm", "name": "Phono stage, moving coil" if mc else "Phono stage, moving magnet", "device": "phono",
+        "about": (f"A phono stage at a {'moving-coil' if mc else 'moving-magnet'} cartridge's level, {mv} at 1 kHz: its noise and hum with the "
+                  "inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, "
+                  "the input it takes before it overloads, and crosstalk. Where the generator sweeps it is shaped by the inverse "
+                  "RIAA curve, as a cartridge's signal is. The limits are what a sound stage meets: within 0.5 dB of the curve."),
+        "needs": ("Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: "
+                  "the analyzer's input is what it is built to drive." + (" An attenuator of 20 to 40 dB between the analyzer and the "
+                  "stage: the analyzer's 100 Ω outputs lose 10 dB into a 47 Ω input and their own noise shows at this level." if mc else "")),
+        "session": {"dut": "device"},
+        "steps": [
+            _step("Noise and hum, inputs shorted", "noise", {"noise": {"range": "Auto", "fft": 65536, "avg": 8, "band": "20-20k", "weight": "A"}},
+                  limit=-60.0 if mc else -70.0, ask="Put shorting plugs in the stage's inputs, with its gain and loading as they will be used."),
+            _step(f"Gain and distortion at {mv}", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Generator", "level": lv, "range": "Auto",
+                                                                   "fft": 65536, "avg": 4, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
+                  limit=-40.0 if mc else -55.0, ask="Take the shorting plugs out and connect the analyzer's outputs to the stage's inputs again."),
+            _step("RIAA accuracy", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Generator", "level": lv, "emph": "RIAA inv",
+                                                 "target": "RIAA", "range": "Auto", "len": 262144, "sweeps": 4, "smooth": "24"}}, limit=0.5),
+            _step("Distortion across the band", "tvf", {"tvf": {"emph": "RIAA inv", "start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Generator",
+                                                               "level": lv, "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=-35.0 if mc else -50.0),
+            _step("Overload: the input for 1 % THD", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD", "target": 1,
+                                                                          "startLevel": lv - 6.0, "top": -26.0 if mc else -6.0, "range": "Auto", "fft": 16384}}),
+            _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Generator",
+                                                   "level": lv, "range": "Auto", "fft": 32768}}, limit=-40.0 if mc else -50.0),
+        ],
+    }
+
+
 def _analyzer() -> dict:
     return {
         "id": "analyzer", "name": "Check the analyzer", "device": "analyzer",
@@ -203,15 +237,15 @@ def _quick() -> dict:
 
 
 def builtin() -> List[dict]:
-    out = [_analyzer(), _line_stage(True), _line_stage(False), _power_amp(True), _power_amp(False), _headphone(True), _headphone(False), _quick()]
+    out = [_analyzer(), _line_stage(True), _line_stage(False), _power_amp(True), _power_amp(False), _headphone(True), _headphone(False),
+           _phono(False), _phono(True), _quick()]
     for r in out:
         r["kind"] = "builtin"
     return out
 
 
-# Listed where recipes are offered, greyed out, so what is to come is in view.
-PLANNED = [{"id": "phono", "name": "Phono stage", "device": "phono", "kind": "planned",
-            "about": "RIAA accuracy, overload margin, noise with the input shorted. Waits on the inverse-RIAA signal.", "steps": []}]
+# Recipes still to come would be listed here: shown where recipes are offered, greyed out, not to be run. None just now.
+PLANNED: List[dict] = []
 
 
 def slug(name: str, taken) -> str:

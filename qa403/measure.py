@@ -115,6 +115,16 @@ def riaa_weighting(f: np.ndarray, inverse: bool = False) -> np.ndarray:
     return 1.0 / g if inverse else g
 
 
+def riaa_response(f) -> Tuple[np.ndarray, np.ndarray]:
+    """The RIAA playback curve as a response, (gain in dB, phase in degrees), 0 dB at 1 kHz: what a phono stage is meant to
+    do to what a cartridge sends. Its phase is the curve's own (-48.6 degrees at 1 kHz), not set to zero anywhere."""
+    w = 2j * np.pi * np.asarray(f, dtype=float)
+    h = (1 + w * 318e-6) / ((1 + w * 3180e-6) * (1 + w * 75e-6))
+    w1 = 2j * np.pi * 1000.0
+    ref = abs((1 + w1 * 318e-6) / ((1 + w1 * 3180e-6) * (1 + w1 * 75e-6)))
+    return 20 * np.log10(np.abs(h) / ref), np.degrees(np.angle(h))
+
+
 _USER_WEIGHTINGS: dict = {}          # "user:<hash>" -> (log10 Hz, dB): curves registered by register_weighting
 
 
