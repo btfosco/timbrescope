@@ -156,7 +156,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `device` | Device | text, up to 500 characters | `""` |  | label | always |
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
-| `tubes` | Tubes fitted | text, up to 500 characters | `""` |  | label | always |
+| `tubes` | Valves or op-amps fitted | text, up to 500 characters | `""` |  | label | always |
 | `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
 | `loadWatts` | The load is rated for | 0 … 10000 | `0.0` | W | label | dut == "device" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |

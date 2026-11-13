@@ -16,7 +16,7 @@
   "mode": {
    "title": "What Run runs",
    "paras": [
-    "Run runs the measurement on show, as its page is set. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a tube, a cable) shows up within seconds; Once, beside Run, takes a single run and keeps it.",
+    "Run runs the measurement on show, as its page is set. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a valve, a cable) shows up within seconds; Once, beside Run, takes a single run and keeps it.",
     "Repeat, on the sweeps and the other pages that have it, runs the measurement again and again until Stop, and keeps the last pass: for watching a response or a distortion curve while you adjust something.",
     "To run several measurements in a row, use a recipe (the Recipes page): a list of steps run as one job, each step with its own settings, load, question and limit, and the whole kept under a name. The built-in recipes take the usual kinds of device through what is measured of them; one of your own takes a minute to make.",
     "Output & input impedance, Common-mode rejection and Readings over time taken by hand stop part-way for you to change something at the bench (a load or a resistor, the input wiring, whatever you are stepping) and carry on when you say."
@@ -26,6 +26,7 @@
    "title": "Run and the output light",
    "paras": [
     "Run starts the measurement on show. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
+    "Beside it: Check shows the hookup without running anything; Once takes a single run where Run would go live; Repeat runs a sweep again and again until Stop; Keep, while live, saves what is on show.",
     "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once.",
     "The output light is also the way to silence the analyzer at any moment: while anything plays (a run, live, the tone kept between runs) pressing it stops that and turns the outputs off."
    ]
@@ -57,7 +58,7 @@
   "film": {
    "title": "The film strip",
    "paras": [
-    "Every run is kept with its time, wiring and project. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one tube against another.",
+    "Every run is kept with its time, wiring and project. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one valve against another.",
     "✎ writes a note on a run, on its card: what you changed before it, what you heard, why it matters. Notes go into the report and the run’s CSV. ✕ moves a run to the trash, with Undo for a few seconds; Trash, above the strip, lists what you deleted, and Restore puts one back where it was, notes and all. Only Empty the trash deletes them for good, and it asks twice."
    ]
   },
@@ -71,7 +72,7 @@
   "hookup": {
    "title": "Why the hookup check",
    "paras": [
-    "The analyzer can’t see what its connectors are wired to. A tone into the wrong place (a device’s output, a powered circuit, the high-voltage side of a tube stage) can damage the device or the analyzer. So the outputs stay off until you’ve ticked every line.",
+    "The analyzer can’t see what its connectors are wired to. A tone into the wrong place (a device’s output, a powered circuit, the high-voltage side of a valve stage, a bridged amplifier’s live terminal) can damage the device or the analyzer. So the outputs stay off until you’ve ticked every line.",
     "The list follows Signal path and the Project page: change the wiring or what’s connected and the check comes up again before the next tone."
    ]
   },
@@ -124,9 +125,9 @@
    ]
   },
   "session_tubes": {
-   "title": "Tubes fitted",
+   "title": "Valves or op-amps fitted",
    "paras": [
-    "Which tubes are in, with makes or positions if they matter: “V1 12AX7 Telefunken, V2 12AU7 RCA”. Swap a tube, run again, and both runs sit in the film strip, labelled."
+    "Which active parts are in, with makes or positions if they matter: “V1 12AX7 Telefunken, V2 12AU7 RCA”, or “U3 OPA1612”. Swap one, run again, and both runs sit in the film strip, labelled. Leave it empty where it says nothing."
    ]
   },
   "session_operator": {
@@ -150,8 +151,8 @@
   "session_check": {
    "title": "The loopback check",
    "paras": [
-    "After each run the app compares what it measured with what the Project says is connected. A straight loopback reads 0 dB gain within ±0.1 dB and, for a frequency response, the analyzer’s own delay: 46.3 frames, 0.965 ms at 48 kHz.",
-    "If a device is named but the result reads like a loopback, or a loopback reads like a device, the app says so, so you can check the project or the cables before you rely on the numbers."
+    "After each run the app compares what it measured with what the Project says is connected. A straight loopback reads 0 dB gain within ±0.1 dB and, for a frequency response, the analyzer’s own delay, within one frame: 46.3 frames, 0.965 ms, at 48 kHz.",
+    "If a device is named but the result reads like a loopback, or a loopback reads like a device, the app says so, so you can check the project or the cables before you rely on the numbers. If it warns, look at What’s connected on the Project page first, then at the cables: a missing cable reads far below 0 dB, a device reads its own gain."
    ]
   },
   "generator": {
@@ -178,6 +179,7 @@
   "gen_round": {
    "title": "Round to the FFT",
    "paras": [
+    "The analysis cuts the recording into blocks and sorts each into narrow slots of frequency, called bins. A tone that does not fit a whole number of cycles in the block smears into the bins beside it: leakage.",
     "On: the tone moves to the nearest FFT bin, so the block holds a whole number of cycles. Its energy lands in one bin and nothing leaks: 1000 Hz plays as 1000.12 Hz with the 128k FFT. QuantAsylum calls this Round frequencies.",
     "Off: exactly the frequency typed. The window then has to hide the leakage; Hann and flat top do it well, Rectangle can’t. Use Off when the frequency must be exact, for example to tune a notch."
    ]
@@ -186,7 +188,7 @@
    "title": "Level at the device",
    "paras": [
     "The signal’s RMS voltage where the device sees it, in dBV: 0 dBV is 1 V RMS, −20 dBV 100 mV, −40 dBV 10 mV. With balanced wiring each leg plays half and the device sees the difference.",
-    "A level typed here goes no higher than 0 dBV (1 V RMS); the app won’t play above it. A device that needs more: raise the project’s ceiling on the Project page, and set the level at the device’s output. A tube line stage typically takes −20 to −10 dBV; a phono stage −50 dBV or less."
+    "A level typed here goes no higher than 0 dBV (1 V RMS); the app won’t play above it. A device that needs more: raise the project’s ceiling on the Project page, and set the level at the device’s output. A line stage typically takes −20 to −10 dBV, a power amplifier 0 dBV or a little more for full output, a phono stage −50 dBV or less."
    ]
   },
   "wiring": {
@@ -235,14 +237,14 @@
   "measures": {
    "title": "What the inputs measure",
    "paras": [
-    "Every QA403 input is differential: it reads IN+ minus IN−. Unbalanced means the signal on IN+ against ground, with a 50 Ω terminator on IN−. Balanced means across IN+ and IN−, no terminators.",
-    "For tube gear, taking IN− to the stage’s own ground (rather than terminating it) can keep a hum loop out of the measurement."
+    "Every QA403 input is differential: it reads IN+ minus IN−. Unbalanced means the signal on IN+ against ground, with a terminator (a shorting cap or 50 Ω) on IN−. Balanced means across IN+ and IN−, no terminators.",
+    "An IN− left open in an unbalanced hookup picks up hum and noise, and the reading is then not the signal: terminate it. Taking IN− to the device’s own ground instead of terminating it can keep a hum loop out of the measurement."
    ]
   },
   "load": {
    "title": "Load on the device",
    "paras": [
-    "What the inputs present to the device: 100 kΩ to ground unbalanced, 200 kΩ across IN+ and IN− balanced. High enough not to load a tube stage’s output; a device that expects 600 Ω or 10 kΩ needs a resistor across the input."
+    "What the inputs present to the device: 100 kΩ to ground unbalanced, 200 kΩ across IN+ and IN− balanced. High enough not to load a valve stage’s output; a device that expects 600 Ω or 10 kΩ needs a resistor across the input."
    ]
   },
   "band": {
@@ -313,7 +315,7 @@
   "thdunit": {
    "title": "dB or percent",
    "paras": [
-    "THD and THD+N as dB below the tone, or as a percentage: −40 dB is 1 %, −60 dB 0.1 %, −80 dB 0.01 %, −100 dB 0.001 %. Tube gear is usually quoted in percent."
+    "THD and THD+N as dB below the tone, or as a percentage: −40 dB is 1 %, −60 dB 0.1 %, −80 dB 0.01 %, −100 dB 0.001 %. Valve gear and loudspeakers are usually quoted in percent, solid-state electronics and converters in dB."
    ]
   },
   "display": {
@@ -344,7 +346,7 @@
   "markers": {
    "title": "Harmonic markers",
    "paras": [
-    "Labels on the tone and on H2 to H5 in the spectrum. Click one for its details: its frequency; per channel its level in dBc, % and the units in use, and its share of THD; and what that harmonic usually points to. The hum lines on Noise & hum work the same way. The cursor still reads any frequency."
+    "Labels on the tone and on each harmonic read in the spectrum: H2 to H5 are kept where there isn’t room for all, and those not counted in THD are drawn faint. Click one for its details: its frequency; per channel its level in dBc, % and the units in use, and its share of THD; and what that harmonic usually points to. The hum lines on Noise & hum work the same way. The cursor still reads any frequency."
    ]
   },
   "mains": {
@@ -402,7 +404,7 @@
   "dwell": {
    "title": "Dwell",
    "paras": [
-    "How long each tone plays before it is measured. A loopback needs none: the analyzer already plays 43 ms ahead of the block. Tube stages with big coupling capacitors, output transformers, and anything with a limiter or a hunting feedback loop want 0.5 – 2 s at low frequencies."
+    "How long each tone plays before it is measured. A loopback needs none: the analyzer already plays 43 ms ahead of the block. Valve stages with big coupling capacitors, output transformers, and anything with a limiter or a hunting feedback loop want 0.5 – 2 s at low frequencies."
    ]
   },
   "fr_ref": {
@@ -445,14 +447,15 @@
    "title": "Stepped sweeps",
    "paras": [
     "A stepped sweep plays one steady tone after another and measures each like a single reading: level, gain, phase, THD, THD+N, SNR and harmonics, per channel. A frequency sweep steps the frequency at one level; a level sweep steps the level at one frequency. They are the Audio Precision’s stepped frequency and level sweeps, in their own group in the navigator; Frequency response can be measured stepped too (Method).",
-    "Slower than a log sweep, but nothing is inferred: every point is a real measurement. Each step can dwell before it is measured, settle until two readings agree, and pick its own input range; a level sweep can stop before the device clips. The table under the graph lists every step."
+    "Slower than a log sweep, but nothing is inferred: every point is a real measurement. Each step can dwell before it is measured, settle until two readings agree, and pick its own input range; a level sweep can stop before the device clips. The table under the graph lists every step.",
+    "What is fixed in a stepped sweep: THD counts H2 to H10 as far as 0.45 × the sample rate, whatever Level & distortion’s own setting; the phase is against the generator with the analyzer’s delay taken out; settling compares the level of the fundamental only. While it runs, the curve is drawn point by point (see A sweep while it runs)."
    ]
   },
   "settling": {
    "title": "Settling",
    "paras": [
-    "Measures each step again until two readings in a row agree within the tolerance you pick, up to five tries, and keeps the last. It’s for devices that drift: a tube stage after a big level change, coupling capacitors charging after a frequency change, a transformer at low frequencies, anything still warming up. The Audio Precision calls this settling.",
-    "None takes one reading per step, the fastest. 0.1 dB suits most tube gear; 0.01 dB is for a device that should be rock steady. A step that never settles is flagged, so a drifting reading can’t pass unnoticed."
+    "Measures each step again until two readings in a row agree within the tolerance you pick, up to five tries, and keeps the last. The two are compared on the level of the fundamental, on every input measured; THD and noise are not part of the test. It’s for devices that drift: a valve stage after a big level change, coupling capacitors charging after a frequency change, a transformer at low frequencies, anything still warming up. The Audio Precision calls this settling.",
+    "None takes one reading per step, the fastest. 0.1 dB suits most valve gear and anything with an output transformer; 0.01 dB is for a device that should be rock steady. A step that never settles is flagged, so a drifting reading can’t pass unnoticed."
    ]
   },
   "changed": {
@@ -583,26 +586,30 @@
    "title": "THD, total harmonic distortion",
    "paras": [
     "The harmonics added at 2, 3, 4 … times the tone frequency, as far as the Harmonics setting allows, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB 0.01 %.",
-    "The QA403 measuring itself through cables reads about −114 to −117 dB balanced and −122 dB unbalanced: its own limit, far below what a tube stage produces. Click a harmonic’s marker on the spectrum for its share of THD."
+    "Typical at 1 V: good solid-state line gear −90 to −110 dB; a valve line stage −50 to −70 dB (0.03 to 0.3 %); a power amplifier is usually rated where it reaches 1 %. A QA403 measuring itself through cables reads about −114 to −117 dB balanced and −122 dB unbalanced: its own limit.",
+    "If it reads high, lower the level and look at which harmonics lead: click a harmonic’s marker on the spectrum for its share of THD and what it usually points to.",
+    "How it is read: each harmonic is looked for within two bins of its multiple of the measured fundamental and summed over the window’s main lobe, less the noise expected there (the median of the bins either side); one less than 3 dB above that noise counts as nothing. The sum is set against the fundamental alone (THD-F) and is never weighted."
    ]
   },
   "thdn": {
    "title": "THD+N, distortion plus noise",
    "paras": [
     "Everything at the input that isn’t the tone (harmonics, hum and hiss) in the band, compared with the tone. The menus under the reading pick the band and the weighting.",
-    "When THD+N is well above THD, noise dominates, not distortion: on the analyzer’s own loopback THD+N is about −107 dB while THD is about −115 dB."
+    "When THD+N is well above THD, noise dominates, not distortion: on a QA403’s own loopback THD+N is about −107 dB while THD is about −115 dB. If it reads worse than you expect, the tile What THD+N is made of says which of the three it is (distortion, hum or noise), and each has its own cure.",
+    "How it is read: all the power in the band outside a notch round the fundamental (±10 Hz or the window’s main lobe, whichever is wider), weighted if a weighting is chosen, against the fundamental. The band’s edges are sharp cuts, not a standard’s filters, so figures can differ slightly from a meter built to AES17."
    ]
   },
   "snr": {
    "title": "SNR, signal-to-noise ratio",
    "paras": [
-    "How far the tone stands above the noise, harmonics left out, per channel, in the same band and weighting as THD+N. Higher is better."
+    "How far the tone stands above the noise, harmonics left out, per channel, in the same band and weighting as THD+N. Higher is better. It is the THD+N residual with the power of the counted harmonics taken off.",
+    "It depends on the level played: 10 dB more signal reads 10 dB more SNR, until distortion sets in. Line gear at 1 V typically reads 90 to 110 dB, a valve stage 70 to 90 dB. For the figure a specification quotes (against the noise with no signal at all), set Signal to noise to Measured."
    ]
   },
   "match": {
    "title": "Channel match",
    "paras": [
-    "The right channel against the left at the tone, in level and phase. On a loopback it is the analyzer’s own: about −0.008 dB and −0.002° on one QA403 measured. With a device in the loop it is the device’s channel balance."
+    "The right channel against the left at the tone, in level and phase. On a loopback it is the analyzer’s own: about −0.008 dB and −0.002° on one QA403 measured. With a device in the loop it is the device’s channel balance. Stereo gear is usually within 0.5 dB; a ganged volume control can be 1 to 2 dB out at low settings."
    ]
   },
   "xtalk": {
@@ -624,25 +631,25 @@
   "flat": {
    "title": "Flatness",
    "paras": [
-    "How far the gain moves from its value at the reference frequency (1 kHz unless you change it under Display) between 20 Hz and 20 kHz, lowest and highest. The analyzer’s own response is flat to about ±0.015 dB; anything more is the device."
+    "How far the gain moves from its value at the reference frequency (1 kHz unless you change it under Display) between 20 Hz and 20 kHz, lowest and highest, read from the smoothed response (so Smoothing counts: None shows the most ripple). A QA403’s own response is flat to about ±0.015 dB; anything more is the device. A line stage is usually within ±0.5 dB, a valve power amplifier within ±1 dB."
    ]
   },
   "ph": {
    "title": "Phase at the band edges",
    "paras": [
-    "The phase at 20 Hz and 20 kHz, the analyzer’s delay taken out. The QA403 itself shows about +0.9° at 20 Hz, from its inputs’ AC coupling (a corner near 0.4 Hz), and −1.1° at 20 kHz, from the converters’ filters. Anything more is the device: coupling capacitors at the bottom, transformers and Miller capacitance at the top."
+    "The phase at 20 Hz and 20 kHz, the analyzer’s delay taken out. A QA403 itself shows about +0.8° at 20 Hz, from its inputs’ AC coupling (a corner near 0.4 Hz), and −1.1° at 20 kHz, from the converters’ filters. Anything more is the device: coupling capacitors at the bottom, transformers and Miller capacitance at the top."
    ]
   },
   "frmatch": {
    "title": "Channel match",
    "paras": [
-    "Right against left: at 1 kHz, and the largest difference across 20 Hz – 20 kHz. The analyzer’s own is within about 0.0003 dB across the band."
+    "Right against left: at 1 kHz, and the largest difference across 20 Hz – 20 kHz. A QA403’s own is within about 0.0003 dB across the band. Read from the smoothed response."
    ]
   },
   "delay": {
    "title": "Delay",
    "paras": [
-    "The time from the output to the input. The QA403’s own is 46.3 samples at 48 kHz, 0.965 ms, the same every time because one clock runs both converters. The phase is shown with it removed unless Display says otherwise; a device that adds latency (a DAC, a digital crossover) shows here as more."
+    "The time from the output to the input, measured by the log sweep (the stepped and noise methods take the analyzer’s own as known). The QA403’s own is 46.3 samples at 48 kHz, 0.965 ms, the same every time because one clock runs both converters. The phase is shown with it removed unless Display says otherwise; a device that adds latency (a DAC, a digital crossover) shows here as more."
    ]
   },
   "worst": {
@@ -654,7 +661,7 @@
   "phband": {
    "title": "Phase across the band",
    "paras": [
-    "How far each frequency is shifted on its way through, against the generator, the analyzer’s own fixed delay taken out. The analyzer itself shows about +0.8° at 20 Hz and −1.1° at 20 kHz. With a device in the loop it is the device’s phase shift; a tube amplifier with an output transformer can show tens of degrees at the ends of the band.",
+    "How far each frequency is shifted on its way through, against the generator, the analyzer’s own fixed delay taken out. A QA403 itself shows about +0.8° at 20 Hz and −1.1° at 20 kHz. With a device in the loop it is the device’s phase shift; a valve amplifier with an output transformer can show tens of degrees at the ends of the band.",
     "The Phase view shows every step. Frequency response measures the same with one log sweep; on the analyzer’s own loopback the two agree within 0.02°."
    ]
   },
@@ -715,7 +722,8 @@
   "noise": {
    "title": "Noise",
    "paras": [
-    "The RMS of everything at each input with no signal, in the band and weighting chosen. On a QA403, with its inputs on its own silent outputs, about −112 dBV (2.5 µV); with terminators instead, about −116.7 dBV: the idle outputs add a little."
+    "The RMS of everything at each input with no signal, in the band and weighting chosen. On a QA403, with its inputs on its own silent outputs, about −112 dBV (2.5 µV); with terminators instead, about −116.7 dBV: the idle outputs add a little.",
+    "Typical at a line output, unweighted: −100 dBV or better for solid-state gear, −80 to −95 dBV for a valve stage. If it reads high, look at Largest hum line first; then short or terminate the device’s inputs, and choose the lowest input range that doesn’t clip."
    ]
   },
   "hum": {
@@ -735,7 +743,7 @@
   "floors": {
    "title": "Floors on other ranges",
    "paras": [
-    "With this On, a noise run also measures the floor on the +6 and +42 dBV input ranges (outputs off), then returns to the measurement’s range. Higher ranges take bigger signals but bring more noise, so pick about 6 dB above your signal and no higher.",
+    "With this On, a noise run also measures the floor on the +6 and +42 dBV input ranges (outputs off), then returns to the measurement’s range. Higher ranges take bigger signals but bring more noise, so pick the lowest that clears your signal by 3 dB or more.",
     "Every range does the same on all eight input ranges, 0 to +42 dBV: this is what Check the analyzer runs to keep the analyzer’s baseline."
    ]
   },
@@ -779,7 +787,7 @@
   "plot_tvl": {
    "title": "Reading a stepped level sweep",
    "paras": [
-    "With THD+N chosen, the straight part on the left is the noise floor: THD+N falls 2 dB for every 2 dB more signal. A device shows its distortion where the curve lifts off that line at the top, and clipping as a sharp rise."
+    "With THD+N chosen, the straight part on the left is the noise floor: THD+N falls 1 dB for every dB more signal. A device shows its distortion where the curve lifts off that line at the top, and clipping as a sharp rise."
    ]
   },
   "live": {

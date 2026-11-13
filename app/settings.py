@@ -171,7 +171,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "device": T("", "Device", "session_device"),
         "model": T("", "Model or build", "session_model"),
         "serial": T("", "Serial", "session_serial"),
-        "tubes": T("", "Tubes fitted", "session_tubes"),
+        "tubes": T("", "Valves or op-amps fitted", "session_tubes"),
         "load": N("label", 0.0, "Load on its output", 0.0, 1e6, "Ω", "load_ohms", relevant=lambda g: g["dut"] == "device"),
         "loadWatts": N("label", 0.0, "The load is rated for", 0.0, 10000.0, "W", "load_rating", relevant=lambda g: g["dut"] == "device"),
         "ceiling": N("label", CEILING_DBV, "Ceiling: the most the outputs may play", CEILING_DBV, CEILING_MAX_DBV, "dBV", "ceiling",
