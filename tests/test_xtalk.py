@@ -39,7 +39,7 @@ def test_a_capacitive_leak_rises_six_db_an_octave():
 def test_no_leak_reads_under_the_floor():
     r = run()
     assert all(r["directions"][d]["worst"] is None for d in ("LR", "RL"))
-    assert r["directions"]["LR"]["floorBest"] < -120 and re.fullmatch(r"Crosstalk, worst: L→R under -\d+ dB · R→L under -\d+ dB", r["summary"])
+    assert r["directions"]["LR"]["floorBest"] < -120 and re.fullmatch(r"Crosstalk, worst: L→R below the noise \(< -\d+ dB\) · R→L below the noise \(< -\d+ dB\)", r["summary"])
 
 
 def run_sweep(**fake_kw):
@@ -64,7 +64,7 @@ def test_crosstalk_from_one_log_sweep_each_way():
         assert D["worst"]["hz"] > 5000 and D["floorBest"] < -95
         assert abs(D["driven"][len(D["driven"]) // 2] - (-6.0)) < 0.1       # the driven input reads the level played
     raw, r = run_sweep()
-    assert all(r["directions"][d]["worst"] is None for d in ("LR", "RL")) and "under" in r["summary"]
+    assert all(r["directions"][d]["worst"] is None for d in ("LR", "RL")) and "below the noise" in r["summary"]
 
 
 def test_an_input_still_settling_is_not_read_as_crosstalk(monkeypatch):

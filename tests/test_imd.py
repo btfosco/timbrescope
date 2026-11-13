@@ -58,7 +58,7 @@ def test_third_order_and_a_clean_loopback():
     r, _ = run(clean, std="SMPTE", level=-6.0)
     for c in "LR":
         assert r["channels"][c]["floor"] < -110
-    assert "under" in r["summary"] or all(r["channels"][c]["imd"] < -130 for c in "LR" if r["channels"][c]["imd"] is not None)
+    assert "below the noise" in r["summary"] or all(r["channels"][c]["imd"] < -130 for c in "LR" if r["channels"][c]["imd"] is not None)
 
 
 def test_a_sweep_in_watts_stops_at_its_limit(tmp_path):

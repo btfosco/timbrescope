@@ -180,7 +180,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 x = ch.get(c) or {}
                 if x.get("sweepThd1k") is not None or x.get("sweepFloor1k") is None:
                     return _fmt(x.get("sweepThd1k"), 1, "dB")
-                return "under " + _fmt(x["sweepFloor1k"], 1, "dB")
+                return "< " + _fmt(x["sweepFloor1k"], 1, "dB") + ", below the sweep's noise"
             rows.append(["THD at 1 kHz, from the sweep"] + [swept(c) for c in "LR"])
         if any((ch.get(c) or {}).get("sweepThd1k") is not None for c in "LR"):
             both("  H2", "sweepH2_1k", 1, "dB"); both("  H3", "sweepH3_1k", 1, "dB")
@@ -291,7 +291,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             v = (D.get(d) or {}).get(key) or {}
             if not v:
                 return "—"
-            return _fmt(v.get("db"), 1, "dB") if v.get("db") is not None else "under " + _fmt(v.get("floor"), 0, "dB")
+            return _fmt(v.get("db"), 1, "dB") if v.get("db") is not None else "< " + _fmt(v.get("floor"), 0, "dB") + ", below the noise"
         for key, label in (("worst", "Worst"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
             rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
         rows.append(["  worst at", _fmt(((D.get("LR") or {}).get("worst") or {}).get("hz"), 0, "Hz"),
@@ -313,7 +313,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             if r.get("crosstalk"):
                 def xt(d):
                     x = r["crosstalk"][d]
-                    return (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])) if x.get("worst") else "under " + _fmt(x.get("floorWorst"), 0, "dB")
+                    return (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])) if x.get("worst") else "< " + _fmt(x.get("floorWorst"), 0, "dB") + ", below the noise"
                 rows.append(["Crosstalk at the tones, worst, L→R / R→L", xt("LR"), xt("RL")])
         elif std == "NPR":
             both("NPR, worst notch", "npr", 2, "dB")

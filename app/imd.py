@@ -17,7 +17,7 @@ have it (3.01 dB lower); "One tone" (3.01 dB higher). The nine products of DIM a
 The level is the composite's peak, given as the sine with the same peak (as the APx500 sets it): the ceiling is a
 peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every product is read like a harmonic, its lobe's
 power less the noise beside it, and none is claimed within 3 dB of the floor. IMD is the products' sum against the
-reference tone (each counted only 6 dB clear of its floor, so a clean device reads "under" the floor's own sum); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
+reference tone (each counted only 6 dB clear of its floor, so a clean device reads as below the noise, with the floor's own sum as the limit); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
 A sweep steps the level (by the generator, or at the device's output from a probe of the gain) and can stop at an IMD
 limit, as the level sweep does at THD+N.
 
@@ -609,7 +609,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     on = [c for c in played if chans.get(c)]
     def pct(v, floor=None):
         if v is None:
-            return "under " + (f"{100 * 10 ** (floor / 20):.2g} %" if floor is not None else "the floor")
+            return "below the noise" + (f" (< {100 * 10 ** (floor / 20):.2g} %)" if floor is not None else "")
         return f"{100 * 10 ** (v / 20):.3g} %"
     if std == "NPR" and single:
         summary = "NPR " + " / ".join(f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"

@@ -1102,7 +1102,7 @@
       let i = 0;
       f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
       const parts = [{ t: QA.hz(f[i]), head: true }];
-      lines.forEach(([d, color, lbl]) => parts.push({ t: lbl + ' ' + (ok(D[d].db[i]) ? m(D[d].db[i], 1) + ' dB' : 'under ' + m(D[d].floor[i], 0)), color }));
+      lines.forEach(([d, color, lbl]) => parts.push({ t: lbl + ' ' + (ok(D[d].db[i]) ? m(D[d].db[i], 1) + ' dB' : 'below the noise, <\u2009' + m(D[d].floor[i], 0) + ' dB'), color }));
       return { x: f[i], parts };
     };
     M.title = 'Crosstalk against frequency';
@@ -1141,7 +1141,7 @@
       let best = rows[0];
       rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d || across ? Math.log(v / xv) : v - xv)) < Math.abs((d || across ? Math.log(b / xv) : b - xv)))) best = r; });
       const parts = [{ t: across ? QA.hzShort(best.f1) + ' and ' + QA.hzShort(best.f2) : (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
-      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? dv(o.imd, 1) : 'under') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
+      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? dv(o.imd, 1) : 'below the noise') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
       return { x: xOf(best, c0), parts };
     };
     M.title = res.std + ' IMD against ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
@@ -1561,7 +1561,7 @@
           const h = hs.find((x) => x.n === n);
           if (!h) return { c, t: 'not measured' };
           sub = QA.hz(h.hz);
-          if (!ok(h.dbc)) return { c, t: ok(h.floorDbc) ? 'under the noise floor here, about ' + m(h.floorDbc, 1) + ' dBc' : 'not measured' };
+          if (!ok(h.dbc)) return { c, t: ok(h.floorDbc) ? 'below the noise here, about ' + m(h.floorDbc, 1) + ' dBc' : 'not measured' };
           let tot = 0;
           hs.forEach((x) => { if (x.n <= topH && ok(x.dbc)) tot += Math.pow(10, x.dbc / 10); });
           const share = n <= topH && tot > 0 ? Math.round(100 * Math.pow(10, h.dbc / 10) / tot) : null;
@@ -1584,7 +1584,7 @@
         const p0 = (C.L || C.R).products[k];
         title = 'Product ' + p0.name + ', order ' + p0.order;
         sub = QA.hz(p0.hz);
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k]; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + m(p.dbv, 1) + ' dBV' : 'under the floor, ' + (p && ok(p.floorDbc) ? m(p.floorDbc, 0) + ' dBc' : '—') }; });
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => { const p = C[c].products[k]; return { c, t: p && ok(p.dbc) ? m(p.dbc, 1) + ' dBc · ' + m(p.dbv, 1) + ' dBV' : 'below the noise' + (p && ok(p.floorDbc) ? ', <\u2009' + m(p.floorDbc, 0) + ' dBc' : '') }; });
         note = p0.order === 2 ? 'Second order: from asymmetry, as single-ended stages make. It rises 1 dB per dB of level.' : 'Order ' + p0.order + ': from symmetric bending, as push-pull stages and transformer cores make. It rises ' + (p0.order - 1) + ' dB per dB of level.';
       } else if (mk.id[0] === 'n') {
         const n0 = (C.L || C.R).notches[k];

@@ -239,7 +239,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     def fmt(d):
         w = out[d]["worst"]
         if w is None:
-            return f"under {out[d]['floorBest']:.0f} dB"
+            return f"below the noise (< {out[d]['floorBest']:.0f} dB)"
         hz = float(f"{w['hz']:.3g}")                               # 20.5 Hz is said in hertz, 12.6 kHz in kilohertz
         return f"{w['db']:.1f} dB at " + (f"{hz / 1000:g} kHz" if hz >= 1000 else f"{hz:g} Hz")
     def under(d):

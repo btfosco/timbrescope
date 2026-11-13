@@ -51,7 +51,7 @@ def main() -> int:
     data.append({"std": "SMPTE sweep", "results": r})
     say(f"\nSMPTE against level, -40 to 0 dBV · {r['summary']} · {job['state']}")
     for st in r["steps"]:
-        say(f"    {st['dbv']:+6.1f} dBV · IMD " + " / ".join("under" if st[ch]["imd"] is None else f"{st[ch]['imd']:.1f}"
+        say(f"    {st['dbv']:+6.1f} dBV · IMD " + " / ".join("below the noise" if st[ch]["imd"] is None else f"{st[ch]['imd']:.1f}"
                                                          for ch in "LR") + " dB · input +" + str(st["inputRange"]))
     c.set(imd={"mode": "Single", "level": -6.0, "fft": 65536})
     (out / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
