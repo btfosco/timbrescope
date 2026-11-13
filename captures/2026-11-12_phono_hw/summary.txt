@@ -100,3 +100,11 @@ Crosstalk · r0012 · Crosstalk, worst: L→R -66.8 at 0.0205 kHz · R→L -63.3
       worst at                                                  21 Hz              21 Hz
 
 Outputs off: True; not armed: True.
+
+== Later: where the 60 Hz line comes from ==
+Inputs of the stage on 50 ohm terminators (r0013): noise -88.25 / -88.16 dBV unweighted, -92.06 / -92.23 dBV A-weighted; 60 Hz -108.0 / -113.0 dBV, 120 Hz -105.4 / -110.1 dBV.
+The generator connected again, other leads (r0014): 60 Hz -64.97 / -64.99 dBV. With a wire from the stage's ground post to the analyzer's shell (r0015): -64.83 / -64.77 dBV.
+OUT L+ straight to IN L+, the stage left in the right channel (r0016, 262144-point FFT, 8 averages): left 60 Hz -122.25 dBV (40.6 dB over its bin's noise), 120 Hz -142.33,
+180 Hz -128.78 dBV, noise -113.90 dBV; right, through the stage, 60 Hz -65.18 dBV. The stage's gain at 60 Hz is 60.5 dB (44.35 + 16.1): -65.2 dBV at its output is -125.7 dBV at its input.
+Nothing played in any of these.
+

@@ -144,6 +144,14 @@ and **[W]**.
   192 kHz 0.0072 deg, one clock re-lock step, where a lost sample is 1.88 deg), dropped no block, had no underrun, and
   the analyzer answered afterwards [T]. Only register 0 is touched during streaming; one lock serialises register
   exchanges, and a ping that fails during a stream stops the pinging until the stream ends.
+- **Hum on one output leg:** used unbalanced (OUT+ alone against the shell), an output of the unit tested carries a line
+  at the mains frequency of about half a microvolt: −122 dBV in an unbalanced loopback (OUT L+ straight to IN L+,
+  IN L− terminated; 180 Hz at −129 dBV, 120 Hz at −142 dBV), 40 dB over the noise in its bin, where a balanced
+  loopback reads −140 dBV for all of its hum. It is common to the two legs of an output, so a balanced connection
+  cancels it. Different leads and a wire between the grounds changed nothing. It matters only to something with a
+  great deal of gain at 60 Hz on an unbalanced input: a phono stage turned it into −65 dBV at its output. An
+  attenuator between the analyzer and such an input takes it down with the signal, and the level is set that much
+  higher. Where it comes from (the analyzer, or the computer's supply by way of USB) is not known [T].
 - **Third harmonic:** about 3 dB lower through this path than through QuantAsylum's application (−124.5 against
   −121.6 dBc). The THD arithmetic here reproduces the application's to 0.1 dB on the application's own samples, so the
   difference is in the signal; the cause is not known [T].

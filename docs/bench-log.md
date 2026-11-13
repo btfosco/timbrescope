@@ -25,7 +25,14 @@ IN R+, the IN− sockets terminated; 47 kΩ and 47 pF, the low-frequency filter 
   −88.1 dB at 1 kHz. Every graded step passed.
 - The hum: a line at 60 Hz, −65 dBV at the output and alike in both channels, with the generator connected and
   silent. That points at the leads and the grounds, not the stage. Not chased that evening.
-- Not run: the first step, and the moving-coil recipe.
+- Later that evening, the first step by hand, with 50 Ω terminators on the stage's inputs: noise −88.3 / −88.2 dBV
+  unweighted and −92.1 / −92.2 dBV A-weighted (about 0.15 µV referred to the input; 90 dB under the output for
+  5 mV), the hum 5 % and 1 % of it. So the 60 Hz line was coming in with the generator. Other leads: the same
+  −65.0 dBV. A wire from the stage's ground post to the analyzer's shell: −64.8 dBV, no change, so not current in the
+  shields. Then OUT L+ straight to IN L+ with the stage left in the right channel: a 60 Hz line at −122 dBV in the
+  loopback beside −65 dBV through the stage, whose gain at 60 Hz is 60.5 dB. The analyzer's output, taken one leg
+  alone, carries about half a microvolt of mains hum (`docs/protocol.md`); balanced loopbacks cancel it.
+- Not run: the built-in recipe from start to finish with its stops, and the moving-coil recipe.
 
 ## 12 November 2026, evening
 
