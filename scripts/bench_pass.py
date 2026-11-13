@@ -32,13 +32,13 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--wiring", default="Balanced", choices=("Balanced", "Unbalanced"))
     ap.add_argument("--raised", action="store_true", help="also take the ceiling above 0 dBV, a step at a time (loopback only)")
-    ap.add_argument("--only", default="", help="sections to run, comma-separated: new,modes,rates,data,recipes,hum,compare,limits,hand,shape,oob,added,found,raised (default: all but raised)")
+    ap.add_argument("--only", default="", help="sections to run, comma-separated: new,modes,rates,data,recipes,hum,compare,limits,hand,shape,oob,added,found,grown,raised (default: all but raised)")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     c = Client()
     lines, data, failed = [], {}, []
-    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "shape", "oob", "added", "found"} | ({"raised"} if a.raised else set())
+    want = set(filter(None, a.only.split(","))) or {"new", "modes", "rates", "data", "recipes", "hum", "compare", "limits", "hand", "shape", "oob", "added", "found", "grown"} | ({"raised"} if a.raised else set())
 
     def say(text=""):
         print(text, flush=True)
@@ -482,6 +482,90 @@ def main() -> int:
                     say(f"    {k}: {o['from'] / 1000:g} to {o['to'] / 1000:g} kHz: {o['rms']:.1f} dBV · largest peak {o['peak']} · flagged {o['suspect']}")
                     expect(o is not None and not o["suspect"], f"{k}: the analyzer's own loopback isn't taken for an oscillation at {rate // 1000} kHz")
         c.set(analyzer={"rate": 48000})
+
+    if "grown" in want:
+        say("\n== Added on 12 November, evening: a sweep's points while it runs; nothing ticked; a wrong rate refused ==")
+        if not c.hookup()["confirmed"]:
+            c.confirm_hookup(by=a.by)
+        c.set(analyzer={"rate": 48000},
+              tvf={"drive": "Generator", "level": -10.0, "start": 20.0, "stop": 20000.0, "pts": "3", "fft": 16384, "settle": 0.05, "range": "Auto", "nest": ""},
+              tvl={"drive": "Generator", "freq": 1000.0, "from": -40.0, "to": 0.0, "step": 4.0, "plan": "Steps", "fft": 16384, "range": "Auto", "stopAt": "Off", "nest": ""},
+              fr={"method": "Stepped", "drive": "Generator", "level": -10.0, "range": "Auto"},
+              xtalk={"method": "Stepped", "drive": "Generator", "level": -10.0, "start": 20.0, "stop": 20000.0, "pts": "1", "fft": 32768, "range": "Auto"},
+              imd={"std": "SMPTE", "mode": "Sweep", "drive": "Generator"},
+              maxout={"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1, "startLevel": -30.0, "fft": 16384, "range": "Auto"},
+              trend={"signal": "Tone", "freq": 1000.0, "level": -10.0, "by": "Time", "duration": 15, "every": 1})
+
+        def grown(m, label, first, key=None, tol=0.05, steps_of=None):
+            """Run m, reading its points over HTTP while it runs: how they grew, and how the quick readings stand to the finished ones."""
+            t0 = time.monotonic()
+            try:
+                job = c.run(m)
+            except ClientError as e:
+                failed.append(f"{label}: refused: {e.message}")
+                say(f"\n{label} · REFUSED: {e.message}")
+                return
+            got, series, seen = [], None, []
+            while True:
+                j = c.job(job["id"])
+                r = c.job_points(job["id"], after=len(got), series=series)
+                got, series = got[:r["after"]] + r["points"], r["series"]
+                if j["state"] == "running":
+                    seen.append(len(got))
+                if j["state"] != "running":
+                    break
+                time.sleep(0.2)
+            j = finish(j, label)
+            r = c.job_points(job["id"], after=len(got), series=series)
+            got = got[:r["after"]] + r["points"]
+            if j is None:
+                return
+            res = c.results(m, graph=False)["results"]
+            say(f"\n{label} · {j['runIds'][-1]} · {time.monotonic() - t0:.1f} s · {len(got)} points against {r['xUnit']}, seen while it ran at {len(set(seen))} sizes · {res['summary']}")
+            chan = next(k for k in "LR" if k in got[0])
+            expect(len(set(seen)) >= 3 and seen == sorted(seen), f"{label}: the points grew while the job ran ({min(seen or [0])} to {max(seen or [0])})")
+            expect(list(got[0][chan])[0] == first, f"{label}: its own reading comes first ({list(got[0][chan])[0]})")
+            rows = steps_of(res) if steps_of else None
+            if rows is not None and key:
+                expect(len(got) == len(rows), f"{label}: a point for every step ({len(got)} of {len(rows)})")
+                diffs = [abs(pt[k][key] - st[k][key]) for pt, st in zip(got, rows) for k in "LR" if pt.get(k) and st.get(k) and pt[k].get(key) is not None and st[k].get(key) is not None]
+                worst = max(diffs) if diffs else float("nan")
+                say(f"    {key} as it was drawn against the finished reading: within {worst:.4f} dB over {len(diffs)} readings")
+                expect(bool(diffs) and worst < tol, f"{label}: the quick {key} agrees with the finished one within {tol} dB")
+            data.setdefault("grown", []).append({"label": label, "meas": m, "points": len(got), "seenSizes": len(set(seen)), "first": got[0], "last": got[-1]})
+
+        grown("tvf", "Stepped frequency sweep, its points as it runs", "thdn", "gain", 0.02, lambda r: r["steps"])
+        grown("tvl", "Stepped level sweep, its points as it runs", "thdn", "gain", 0.02, lambda r: r["steps"])
+        grown("fr", "Frequency response, stepped, its points as it runs", "gain")
+        grown("xtalk", "Crosstalk tone by tone, its points as it runs", "xtalk")
+        grown("imd", "Intermodulation against level, its points as it runs", "imd")
+        grown("maxout", "Maximum output's search, each level tried", "thdn")
+        grown("trend", "Readings over time, each as it is taken", "level")
+        c.set(fr={"method": "Chirp"}, imd={"mode": "Single"})
+        job = finish(c.run("fr"), "A log sweep")
+        if job:
+            expect(c.job_points(job["id"])["count"] == 0, "a log sweep is one recording: no points until it is over")
+        # nothing is ticked any more, and a list of measurements still runs as one job
+        for patch in ({"sequence": {"thd": True}}, {"prompts": {"noise": "x"}}, {"session": {"loadList": "8, 4"}}):
+            try:
+                c.set(**patch)
+                expect(False, f"{list(patch)[0]} is gone from the settings")
+            except ClientError as e:
+                expect(e.status == 400 and e.code == "invalid_setting", f"{list(patch)[0]} is gone from the settings (400 {e.code})")
+        try:
+            c.request("POST", "/api/v1/sequence", {})
+            expect(False, "POST /sequence wants its list")
+        except ClientError as e:
+            expect(e.code == "empty_sequence", f"POST /sequence wants its list ({e.code})")
+        expect("mode" not in c.view(), "the view is a page, with no mode")
+        # a rate that isn't one: refused, the analyzer still held
+        try:
+            c.connect(demo=False, rate=44100)
+            expect(False, "connecting at 44.1 kHz is refused")
+        except ClientError as e:
+            stn = c.status()
+            expect(e.status == 400 and e.code == "invalid_setting" and stn["connected"] and stn["rate"] == 48000, f"connecting at 44.1 kHz is refused ({e.status} {e.code}) with the analyzer still connected at {stn['rate']} Hz")
+        expect(not c.status()["armed"] and not c.status()["outputOn"], "outputs off and disarmed after the section")
 
     if "added" in want:
         say("\n== Added on 12 November: the linear axis, undo and defaults, the mark on pictures, runs side by side, input impedance's refusal ==")
