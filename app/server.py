@@ -311,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         self._json(202, self.ctl.repeat(body.get("measurement", ""), body.get("show")))
 
-    @route("POST", r"/api/v1/sequence", "Run a sequence: {measurements?: [...], show?: bool} (default: the ticked ones). Returns the job. The window goes to each measurement as its turn comes unless show is false.")
+    @route("POST", r"/api/v1/sequence", "Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a recipe.)")
     def post_sequence(self):
         body = self._body()
         self._json(202, self.ctl.run_sequence(body.get("measurements"), body.get("show")))
@@ -608,12 +608,12 @@ class Handler(BaseHTTPRequestHandler):
     def put_overlays(self, m):
         self._json(200, self.ctl.set_overlays(m, self._body().get("runIds") or []))
 
-    @route("GET", r"/api/v1/view", "What the window shows: {page, mode} (mode follows the ticks: sequence while any measurement is ticked).")
+    @route("GET", r"/api/v1/view", "What the window shows: {page}.")
     def get_view(self):
         with self.ctl.lock:
             self._json(200, self.ctl._view())
 
-    @route("PUT", r"/api/v1/view", "Show a page in the window: {page?: " + M_LIST + "|project|analyzer|signal, mode?: bench|sequence}.")
+    @route("PUT", r"/api/v1/view", "Show a page in the window: {page: " + M_LIST + "|project|recipes|analyzer|signal}.")
     def put_view(self):
         self._json(200, self.ctl.set_view(self._body()))
 

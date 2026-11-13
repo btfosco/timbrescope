@@ -100,7 +100,7 @@
   const colOf = (g, f) => Math.floor((g.lin ? (f - g.fmin) / (g.fmax - g.fmin) : Math.log(f / g.fmin) / Math.log(g.fmax / g.fmin)) * g.cols);
   const hzFmt = (v) => (v >= 1000 ? +(v / 1000).toPrecision(4) + 'k' : String(+v.toPrecision(4)));
   const playedOf = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
-  const limitsShown = () => { const s = QA.S.server; return !!s && (s.settings.limits.on || s.view.mode === 'sequence'); };
+  const limitsShown = () => { const s = QA.S.server; return !!s && !!s.settings.limits.on; };
   const limitValue = (page) => (QA.S.ui.drag && QA.S.ui.drag.page === page && ok(QA.S.ui.drag.value) ? QA.S.ui.drag.value : QA.settings().limits[page]);
   // The transients from LTspice that are ticked and loaded: [{r: the reference, t: its first trace}]
   QA.simHarmonics = () => (QA.S.server.references || []).filter((r) => r.shown && r.kind === 'tran')

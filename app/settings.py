@@ -36,7 +36,9 @@ AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
 DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
 MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp")
-SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop")   # zout pauses for a load swap: on its own
+# What POST /sequence takes: a list of measurements run one after the other as one job. The ones that stop for the bench
+# to be changed (a load swapped, an input rewired, the jig) run on their own, or as a step of a recipe.
+SEQUENCED = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "wave", "imd", "maxout", "trend", "pop", "gen")
 WAVE_MAX = 0.05                 # a square wave's highest frequency, as a fraction of the rate (its 9th harmonic at 0.45)
 DRIVES = ("Generator", "Output volts", "Output watts")
 DRIVEN = ("thd", "fr", "tvf", "tvl", "xtalk", "zout", "imd")      # the measurements whose level can be set at the device's output
@@ -128,7 +130,7 @@ NEST_MOST = 4                   # a family of sweeps: this many besides the one 
 LISTS: Dict[Tuple[str, str], tuple] = {
     ("tvf", "list"): (1.0, 96000.0, "Hz"), ("tvl", "list"): (-120.0, 1000.0, ""),
     ("tvf", "nest"): (-120.0, 1000.0, "", NEST_MOST), ("tvl", "nest"): (1.0, 96000.0, "Hz", NEST_MOST),
-    ("fr", "marks"): (1.0, 96000.0, "Hz", 12), ("session", "loadList"): (0.1, 1e6, "Ω", 6)}
+    ("fr", "marks"): (1.0, 96000.0, "Hz", 12)}
 
 
 def B(kind, default, label, topic=""):
@@ -174,7 +176,6 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "loadWatts": N("label", 0.0, "The load is rated for", 0.0, 10000.0, "W", "load_rating", relevant=lambda g: g["dut"] == "device"),
         "ceiling": N("label", CEILING_DBV, "Ceiling: the most the outputs may play", CEILING_DBV, CEILING_MAX_DBV, "dBV", "ceiling",
                      relevant=lambda g: g["dut"] != "jig"),
-        "loadList": T("", "Loads for a ticked run", "seq_loads", "label", lambda g: g["dut"] == "device"),
         "rs": N("label", 1000.0, "The jig's series resistor", 0.1, 1e7, "Ω", "imp_rs", relevant=lambda g: g["dut"] == "jig"),
         "operator": T("", "Operator", "session_operator"),
         "notes": T("", "Notes", "session_notes"),
@@ -518,8 +519,6 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "xtalk": N("view", -60.0, "Worst crosstalk at most", -200.0, 0.0, "dB", "limits"),
         "pop": N("view", 1.0, "Pop peak at most", 0.0001, 200.0, "V", "limits"),
     },
-    # Ticked measurements: Run runs them in order. None ticked (the default): Run runs the page on show.
-    "sequence": {m: B("view", False, "Include " + TITLES[m], "seq") for m in SEQUENCED},
 }
 
 # The signal generator page: its own signal settings, and Level & distortion's analysis and display settings under the
@@ -551,9 +550,6 @@ SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=32768)
 SCHEMA["gen"]["range"] = dataclasses.replace(SCHEMA["thd"]["range"], default="Auto")
 SCHEMA["gen"]["fund"] = dataclasses.replace(SCHEMA["thd"]["fund"], default="Strongest peak")
 SCHEMA["gen"]["view"] = dataclasses.replace(SCHEMA["thd"]["view"], choices=SCHEMA["thd"]["view"].choices + ("Recovery",))   # a burst's aftermath
-SCHEMA["sequence"]["gen"] = B("view", False, "Include " + TITLES["gen"], "seq")
-# What a ticked run asks the person at the bench before each measurement (empty: nothing, it starts at once)
-SCHEMA["prompts"] = {m: T("", "Ask before " + TITLES[m], "seq_prompt", "view") for m in SEQUENCED}
 
 # What a measurement's run depends on besides its own group.
 SHARED_RUN_KEYS = {

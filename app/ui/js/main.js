@@ -199,7 +199,7 @@
     if (app.className !== cls) { const themed = app.className.split(' ')[0] !== QA.theme(); app.className = cls; if (themed) QA.graph.invalidate(); }
     if (!st) return;
     QA.S.renders = (QA.S.renders || 0) + 1;
-    const page = QA.page(), isMeas = QA.isMeas(page), mode = QA.mode();
+    const page = QA.page(), isMeas = QA.isMeas(page);
     QA.setHTML($('bar'), QA.pages.bar());
     $('main').classList.toggle('meas', isMeas && !!st.project);
     const welcome = !st.project;
@@ -207,7 +207,7 @@
     ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
     if (welcome) {                                                 // no project open: the welcome screen and the footer
       QA.setHTML($('welcome'), QA.pages.welcome());
-      ['sequence', 'tiles', 'graph', 'steps', 'film', 'guide', 'sheet'].forEach((id) => show(id, false));
+      ['tiles', 'graph', 'steps', 'film', 'guide', 'sheet'].forEach((id) => show(id, false));
       QA.setHTML($('foot'), QA.pages.foot());
       const tw = QA.S.ui.toast;
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
@@ -217,7 +217,6 @@
     QA.setHTML($('nav'), QA.pages.nav());
     QA.setHTML($('titlebar'), QA.pages.titlebar());
     QA.setHTML($('banners'), (QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '') + QA.pages.banners());
-    if (show('sequence', mode === 'sequence')) { if (mode === 'sequence') QA.setHTML($('sequence'), QA.pages.sequence()); }
     QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
@@ -270,7 +269,6 @@
     QA.S.ui.fieldErr = {};
     QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? '' : 's') + ' back to the defaults. Undo brings ' + (r.changed === 1 ? 'it' : 'them') + ' back.' : t.dataset.title + ' is at its defaults.', 5000);
   });
-  QA.on('ticks-toggle', () => { QA.S.ui.ticks = !QA.S.ui.ticks; QA.saveUi(); QA.render(); });
   QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.recipeEdit = null; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
   document.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'navFind') { QA.S.ui.navFind = e.target.value; QA.render(); }
@@ -284,7 +282,7 @@
     const hk = await call(() => QA.get('/api/v1/hookup'));
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     const page = QA.page(), S = QA.settings();
-    const needs = action === 'sequence' ? QA.MEAS.some((x) => S.sequence[x] && QA.needsTone(x)) : QA.needsTone(page);
+    const needs = QA.needsTone(page);
     if (needs && !QA.S.server.hookup.confirmed) {
       QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false };
       QA.render();
@@ -294,9 +292,8 @@
   }
   async function go(action, page) {
     try {
-      // started here, a ticked run and a recipe leave the window on the page it shows (show: false); started from outside, the window goes with them
-      if (action === 'sequence') await QA.post('/api/v1/sequence', { show: false });
-      else if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', { show: false });
+      // started here, a recipe leaves the window on the page it shows (show: false); started from outside, the window goes with it
+      if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', { show: false });
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
@@ -304,8 +301,8 @@
       if (e.code === 'hookup_not_confirmed') { QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); } else QA.fail(e);
     }
   }
-  // Run: the ticked measurements when any are ticked, whichever page is on show; else the page on show
-  QA.on('run', () => start(QA.ticked().length ? 'sequence' : canLive() ? 'live' : 'run'));
+  // Run: the page on show; continuously where the page can (Level & distortion, Noise & hum), with Once beside it
+  QA.on('run', () => start(canLive() ? 'live' : 'run'));
   QA.on('single', () => start('run'));
   QA.on('live', () => start('live'));
   QA.on('repeat', () => start('repeat'));

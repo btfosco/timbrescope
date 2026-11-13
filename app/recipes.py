@@ -252,7 +252,7 @@ def check(recipe: Any) -> dict:
         if not isinstance(settings, dict):
             raise RecipeError(f"{where}: settings is an object of groups: {{\"{m}\": {{...}}}}")
         for g, kv in settings.items():
-            if g not in ST.SCHEMA or g in ("session", "analyzer", "sequence", "prompts", "limits"):
+            if g not in ST.SCHEMA or g in ("session", "analyzer", "limits"):
                 raise RecipeError(f"{where}: settings can't set {g!r}: a step sets its measurement's group, or \"path\"")
             if not isinstance(kv, dict):
                 raise RecipeError(f"{where}: settings.{g} is an object of settings")

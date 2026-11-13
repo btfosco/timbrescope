@@ -1,6 +1,6 @@
 """A bench pass of everything that had only run on the simulated analyzer: the measurements added after the first
 bench checks (crosstalk, squares, every kind of intermodulation, maximum output, readings over time, switching
-transients, the signal generator), live and repeat modes, a ticked run that stops to ask, the higher sample rates, and
+transients, the signal generator), live and repeat modes, several measurements run as one job, the higher sample rates, and
 everything a run gives back afterwards (record, CSV, every view, the recording, a report, copies between projects). With
 --raised it also takes a project's raised ceiling above 0 dBV, a step at a time, on the loopback.
 
@@ -9,7 +9,7 @@ confirmed the hookup at the bench, and how; the hookup must be a loopback (cable
 
     python scripts/bench_pass.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-11_bench_pass
 
-Not here, because a loopback can't do them: output impedance and ticked runs into several loads (a device with loads),
+Not here, because a loopback can't do them: output impedance and a recipe's steps into several loads (a device with loads),
 common-mode rejection (the inputs rewired between passes), impedance (the jig). Writes summary.txt and results.json;
 every expectation that didn't hold is listed at the end."""
 from __future__ import annotations
@@ -179,9 +179,9 @@ def main() -> int:
             c.set(gen=dict({"signal": sig, "freq": 1000.0, "level": -10.0, "duration": 3.0, "fft": 32768}, **extra))
             run("gen", f"Signal generator: {sig}, -10 dBV (peak as a sine), 3 s", quiet=sig not in ("Sine", "White noise"))
 
-    # ------------------------------------------------------------------------------------------------ live, repeat, a ticked run
+    # ------------------------------------------------------------------------------------------------ live, repeat, several as one job
     if "modes" in want:
-        say("\n== Live, Repeat and a ticked run that stops to ask ==")
+        say("\n== Live, Repeat and several measurements as one job ==")
         c.set(thd={"wave": "Sine", "freq": 1000.0, "level": -6.0, "drive": "Generator", "range": 6, "fft": 32768, "avg": 1, "xtalk": "Off"},
               noise={"range": 0, "fft": 32768, "avg": 1}, fr={"method": "Chirp", "level": -6.0, "range": 6, "len": 131072})
         c.live_start("thd")
@@ -209,17 +209,15 @@ def main() -> int:
         j = c.wait(rep["id"], 60)
         say(f"Repeat of Frequency response: {j['state']}, passes {j.get('passes', j.get('pass'))}, kept {j.get('runIds')}")
         expect(j["state"] in ("cancelled", "done"), "Repeat stops when told")
-        c.set(prompts={"noise": "Bench pass: nothing to do, press Continue"})
         t0 = time.monotonic()
         seq = c.sequence(["thd", "fr", "noise", "wave", "imd"])
-        seq = finish(seq, "A ticked run of five")
+        seq = finish(seq, "Five measurements as one job")
         if seq:
-            say(f"\nA ticked run of five, asking before Noise & hum · {seq['runIds']} · {time.monotonic() - t0:.1f} s")
+            say(f"\nFive measurements as one job (POST /sequence) · {seq['runIds']} · {time.monotonic() - t0:.1f} s")
             for rj in seq.get("results", []):
                 say(f"    {rj.get('measurement')}: {rj.get('summary')} · {'pass' if (rj.get('verdict') or {}).get('pass') else 'no limit' if not rj.get('verdict') else 'FAIL'}")
             expect(len(seq["runIds"]) == 5, "five runs kept")
-        c.set(prompts={"noise": ""})
-        c.confirm_hookup(by=a.by)                       # a run that stopped to ask withdraws the hookup: nothing changed
+            expect(c.hookup()["confirmed"], "nothing was asked, so the hookup still stands")
 
     # ------------------------------------------------------------------------------------------------ 96 and 192 kHz
     if "rates" in want:

@@ -1,5 +1,5 @@
 """The window as a display for whatever drives the app through the API: with the window open (hidden here), a script
-changes settings, runs measurements, a ticked run and a recipe, starts live mode, and changes runs, limits and the
+changes settings, runs measurements, several as one job and a recipe, starts live mode, and changes runs, limits and the
 project over HTTP, and after each step the window's own page is read to see that it shows it, without a click.
 On the simulated analyzer, paced as the real one is, so that a run can be caught while it runs.
 
@@ -142,8 +142,8 @@ def main() -> int:
             # -- a project, the analyzer, the settings, the hookup: all from outside -------------------------------------
             c.new_project("Followed from outside", dut="none")
             follows("a project made over the API opens in the window", "/Followed from outside/.test(document.getElementById('nav').textContent) && document.getElementById('welcome').classList.contains('hidden')")
-            c.connect(demo=True)
-            follows("the analyzer connected over the API shows as connected", "QA.S.server.analyzer.connected && /Demo/.test(document.getElementById('bar').textContent)")
+            c.connect(demo=not a.hw)
+            follows("the analyzer connected over the API shows as connected", "QA.S.server.analyzer.connected && " + ("!QA.S.server.analyzer.demo" if a.hw else "/Demo/.test(document.getElementById('bar').textContent)"))
             c.set(**QUICK)
             c.view(page="thd")
             c.set(thd={"level": -7.5, "freq": 2000})
@@ -195,7 +195,7 @@ def main() -> int:
                         seen.add(p)
                     time.sleep(0.05)
                 c.wait(job["id"], 10)
-                follows("a ticked run over the API: the window went to each measurement as it ran (" + ", ".join(sorted(seen)) + ")", "true" if seen == {"noise", "fr", "thd"} else "false", 1)
+                follows("several measurements as one job over the API: the window went to each measurement as it ran (" + ", ".join(sorted(seen)) + ")", "true" if seen == {"noise", "fr", "thd"} else "false", 1)
                 follows("and shows the last one's results", "QA.page() === 'thd' && QA.S.results.thd && QA.S.results.thd.runId === QA.S.server.current.thd && QA.S.server.job.state === 'done'", 15)
             if section("recipe"):
                 c.view(page="analyzer")

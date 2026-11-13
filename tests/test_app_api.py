@@ -118,11 +118,14 @@ def test_live_and_state_following(app):
     assert c.live_keep()["id"].startswith("r")
     c.live_stop()
     assert c.status()["armed"] is False
-    c.view(page="noise", mode="sequence")                      # a mode sent is ignored: it follows the ticks
-    assert c.view() == {"page": "noise", "mode": "bench"}
-    c.set(sequence={"fr": True})
-    assert c.view() == {"page": "noise", "mode": "sequence"}
-    c.set(sequence={"fr": False})
+    c.request("PUT", "/api/v1/view", {"page": "noise", "mode": "sequence"})      # a mode, as an earlier version took: let pass, and gone
+    assert c.view() == {"page": "noise"}
+    with pytest.raises(ClientError) as e:
+        c.set(sequence={"fr": True})                           # nothing is ticked any more: several measurements are a recipe, or POST /sequence
+    assert e.value.status == 400
+    with pytest.raises(ClientError) as e:
+        c.request("POST", "/api/v1/sequence", {})
+    assert e.value.code == "empty_sequence"
     with pytest.raises(ClientError) as e:
         c.set(thd={"level": 5})
     assert e.value.code == "invalid_setting" and e.value.body.get("key") == "level"

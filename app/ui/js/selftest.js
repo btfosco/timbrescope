@@ -2,7 +2,7 @@
 // The window's own end-to-end self-test, run when the page is opened with ?selftest=demo (or =hw). It clicks through
 // the window as a person would, through the real server, and posts what it found to /api/v1/selftest.
 //   demo: every page, connect (demo), the hookup sheet, a run of each measurement, markers, Applied and Next run with
-//         Undo, the waveform, live with Keep, overlays, the sequence and its report, Explain and the guide, a delete.
+//         Undo, the waveform, live with Keep, overlays, several measurements as one job and its report, Explain and the guide, a delete.
 //   hw:   every page, then Level & distortion listening only and Noise & hum on the real QA403: no tone plays.
 (() => {
   const QA = window.QA;
@@ -693,18 +693,18 @@
       await until('deleted', () => !(QA.S.server.references || []).length);
       return 'THD ' + r.traces[0].thd + ' dB, H2 ' + h2;
     });
-    await step('a ticked run into two loads, asking first: it waits each time, and the card has a row for each', async () => {
+    await step('a recipe of your own into two loads: it stops for each, the outputs off, and its card has a row for each step', async () => {
       await QA.set('session', 'dut', 'device');
       await QA.set('session', 'device', 'Demo amplifier');
       await QA.set('session', 'load', 8);
-      await QA.set('session', 'loadList', '8, 4');
-      await QA.set('prompts', 'noise', 'Short the input');
-      for (const x of ['thd', 'noise']) await QA.set('sequence', x, true);
-      await nav('thd');
-      await until('a row for each measurement into each load, and the line to ask', () => $$('#sequence .status-cell').length === 4 && /into 4 Ω, then 8 Ω/.test($('#sequence').textContent)
-        && $('#sequence .seq-asks input[data-set="prompts.noise"]') && $('#sequence .seq-asks input[data-set="prompts.noise"]').value === 'Short the input');
+      const mine = await QA.post('/api/v1/recipes', { name: 'Self-test, two loads', about: 'Made by the self-test.', steps: [
+        { meas: 'thd', name: 'Distortion into 4 Ω', load: 4 }, { meas: 'noise', name: 'Noise, the 4 Ω on' },
+        { meas: 'thd', name: 'Distortion into 8 Ω', load: 8 }, { meas: 'noise', name: 'Noise, the 8 Ω on' }] });
+      await click('[data-act="nav"][data-page="recipes"]');
+      const runBtn = '[data-act="recipe-run"][data-id="' + mine.id + '"]';
+      await until('the recipe among yours, its loads beside its steps', () => $(runBtn) && !$(runBtn).disabled && /4 Ω/.test($(runBtn).closest('.recipe-card').textContent) && /8 Ω/.test($(runBtn).closest('.recipe-card').textContent));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
-      await click('[data-act="run"]');
+      await click(runBtn);
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       const asked = [];
@@ -712,7 +712,7 @@
         const x = QA.S.server.job;
         if (!x || x.id === before) return null;
         if (x.state === 'waiting' && x.prompt) {
-          const b = $('.banner.wait [data-act="job-continue"]'), key = x.progress.index + ' ' + x.prompt.step;
+          const b = $('.banner.wait [data-act="job-continue"]'), key = x.progress.index + ' ' + x.prompt.step + ' ' + x.prompt.load;
           if (b && asked.indexOf(key) < 0) {
             if (QA.S.server.analyzer.outputOn) throw new Error('an output played while it asked');
             asked.push(key);
@@ -723,39 +723,34 @@
         return x.state !== 'running' ? x : null;
       }, 240000);
       if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
-      if (asked.join() !== '0 load,1 prompt,2 load,3 prompt') throw new Error('it asked ' + asked.join());
+      if (asked.join() !== '0 load 4,2 load 8') throw new Error('it asked ' + asked.join());
       if (j.runIds.length !== 4 || j.results.map((r) => r.load).join() !== '4,4,8,8') throw new Error('runs ' + j.runIds.join() + ' into ' + j.results.map((r) => r.load).join());
-      await until('four rows done', () => $$('#sequence .status-cell').length === 4 && $$('#sequence .status-cell').every((e) => /Pass|Fail|Done/.test(e.textContent)));
+      await until('four rows on its card', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 4);
       if (QA.S.server.hookup.confirmed) throw new Error('the hookup should lapse after the loads were swapped');
-      const r = await resultsFor('thd', j.runIds[2]);
-      if (r.results.loadOhms !== 8) throw new Error('the run on show is into ' + r.results.loadOhms + ' Ω, not the named 8');
-      await QA.set('session', 'loadList', '');
-      await QA.set('prompts', 'noise', '');
-      for (const x of ['thd', 'noise']) await QA.set('sequence', x, false);
+      if (QA.settings().session.load !== 8) throw new Error('the Project page’s load should have followed to 8 Ω: ' + QA.settings().session.load);
+      const r = await QA.get('/api/v1/runs/' + j.runIds[0] + '/results');
+      if (r.results.loadOhms !== 4) throw new Error('the first run was into ' + r.results.loadOhms + ' Ω, not 4');
+      await QA.del('/api/v1/recipes/' + mine.id);
+      await until('the recipe gone', () => !(QA.S.server.recipes || []).some((x) => x.id === mine.id));
       await QA.set('session', 'load', 0);
       await QA.set('session', 'dut', 'none');
-      await until('one load again, nothing ticked', () => QA.seqLoads().length === 1 && QA.mode() === 'bench');
-      return asked.length + ' asks, runs ' + j.runIds.join(', ');
+      return asked.length + ' stops for a load, runs ' + j.runIds.join(', ');
     });
-    await step('the sequence and its report', async () => {
-      // tick two measurements while a third page is on show: Run runs the ticked ones, not the page
+    await step('nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them', async () => {
       await nav('fr');
-      if ($('[data-act="run"]').textContent.trim() !== 'Run') throw new Error('nothing ticked, but Run says ' + $('[data-act="run"]').textContent);
-      if (!QA.S.ui.ticks) { await click('[data-act="ticks-toggle"]'); await until('the tick boxes shown', () => QA.S.ui.ticks && !$('.no-ticks')); }
-      for (const x of ['thd', 'noise']) { const c = $(`input[data-set="sequence.${x}"]`); if (!c.checked) { c.click(); await until('tick ' + x, () => QA.settings().sequence[x] === true); } }
-      await until('the ticked card and the Run label', () => QA.mode() === 'sequence' && $('#sequence .table-head') && /Run 2 ticked/.test($('[data-act="run"]').textContent) && $('[data-act="single"]'));
+      if ($('[data-act="run"]').textContent.trim() !== 'Run') throw new Error('Run says ' + $('[data-act="run"]').textContent);
+      if ($('.nav-meas input') || $('[data-act="ticks-toggle"]') || $('#sequence')) throw new Error('something to tick is still in the window');
+      if (QA.S.server.settings.sequence || QA.S.server.view.mode) throw new Error('the state still has ticks or a mode');
+      if (!QA.S.server.hookup.confirmed) { await click('.bar [data-act="check"]'); await confirmSheet(); await until('confirmed', () => QA.S.server.hookup.confirmed); }
       const before = QA.S.server.job ? QA.S.server.job.id : null;
-      await click('[data-act="run"]');
-      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
-      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      await QA.post('/api/v1/sequence', { measurements: ['thd', 'noise'], show: true });       // as a script would
+      await until('the progress line says which of how many', () => { const x = QA.S.server.job; return x && x.id !== before && (x.state !== 'running' || /Sequence \d of 2/.test($('#banners').textContent)); }, 20000);
       const j = await jobDone(90000, before);
-      await until('statuses', () => $$('#sequence .status-cell').every((e) => /Pass|Fail|Done/.test(e.textContent)));
-      await click('#sequence [data-act="report-open"]');
+      if (j.kind !== 'sequence' || j.measurements.join() !== 'thd,noise' || j.runIds.length !== 2) throw new Error('the job: ' + JSON.stringify([j.kind, j.measurements, j.runIds]));
+      await until('the window went with it to the last of them', () => QA.page() === 'noise' && QA.S.results.noise && QA.S.results.noise.runId === j.runIds[1]);
+      await click('[data-act="report-open"]');
       await click('[data-act="rs-make"]');
       await until('the report', () => QA.S.ui.toast && /^Saved/.test(QA.S.ui.toast.text), 60000);
-      if (j.measurements.join() !== 'thd,noise') throw new Error('Run ran ' + j.measurements.join() + ', not the ticked thd and noise');
-      for (const x of ['thd', 'noise']) await QA.set('sequence', x, false);
-      await until('nothing ticked: Run is the page again', () => QA.mode() === 'bench' && $('[data-act="run"]').textContent.trim() === 'Run');
       return j.runIds.join(', ');
     });
     await step('the report builder: every run, black and white, with the log', async () => {
@@ -1269,10 +1264,8 @@
       await click('.bar [data-act="guide"]');
       return found + ' topics for “damping factor”; ' + Object.keys(QA.S.help.topics).length + ' in all';
     });
-    await step('the list: Find narrows it by name and by setting; a recipe opens from it; tick boxes only when asked for', async () => {
+    await step('the list: Find narrows it by name and by setting; a recipe opens from it', async () => {
       await nav('thd');
-      if (QA.S.ui.ticks && !QA.MEAS.some((x) => QA.settings().sequence[x])) await click('[data-act="ticks-toggle"]');
-      await until('no tick boxes to be seen', () => $('.no-ticks') && getComputedStyle($('.nav-meas > input')).display === 'none');
       const all = $$('.nav .nav-meas').length;
       const box = $('#navFind');
       box.value = 'dwell';

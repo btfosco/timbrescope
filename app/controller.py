@@ -610,7 +610,7 @@ class Controller:
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
         self._undo: List[dict] = []                    # settings changes to step back through, oldest first, and those undone
         self._redo: List[dict] = []
-        self.view = {"page": "thd", "mode": "bench"}
+        self.view = {"page": "thd"}
         self.hookup: Optional[dict] = None
         # Sticky warnings, until cleared: "clipped" (a run's or a live block's input overloaded) and "dropped" (live mode
         # lost data: the Mac fell behind, or the output queue ran dry). Each {count, first, last, where}.
@@ -1326,17 +1326,18 @@ class Controller:
                 self._bump()
 
     def run_sequence(self, measurements: Optional[List[str]] = None, show: Optional[bool] = None) -> dict:
-        with self.lock:
-            ms = measurements or [m for m in ST.SEQUENCED if self.settings["sequence"].get(m)]
-        if not ms:
-            raise ApiError(400, "empty_sequence", "No measurements ticked for the sequence.")
+        """Several measurements, one after the other, as one job: each as its page is set. (A recipe does the same with
+        settings, loads and questions of its own for every step, and is kept.)"""
+        ms = measurements
+        if not isinstance(ms, list) or not ms or not all(isinstance(m, str) for m in ms):
+            raise ApiError(400, "empty_sequence", 'measurements is the list to run, in order: {"measurements": ["noise", "thd", "fr"]}.')
         for m in ms:
             if m not in ST.MEASUREMENTS:
                 raise ApiError(400, "bad_measurement", f"No measurement {m!r}: " + ", ".join(ST.MEASUREMENTS) + ".")
         bad = [m for m in ms if m not in ST.SEQUENCED]
         if bad:
             why = "stops for a load swap" if bad[0] == "zout" else "stops for a rewiring" if bad[0] == "cmrr" else "needs the impedance jig"
-            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own.")
+            raise ApiError(400, "not_in_sequence", f"{ST.TITLES.get(bad[0], bad[0])} {why}: run it on its own" + (", or as a step of a recipe." if bad[0] != "imp" else "."))
         return self._start_job("sequence", ms, show)
 
     def _start_job(self, kind: str, ms: List[str], show: Optional[bool] = None) -> dict:
@@ -1640,47 +1641,26 @@ class Controller:
             return None
         return BL.against(m, res, base)
 
-    def sequence_loads(self) -> List[float]:
-        """The loads a ticked run goes through: the ones listed on the Project page, the named one last; one load (or
-        none) when nothing is listed."""
-        s = self.settings["session"]
-        named = float(s.get("load") or 0.0)
-        if s.get("dut") != "device":
-            return [named]
-        try:
-            listed = ST.parse_list(s.get("loadList", ""), 0.1, 1e6, "Ω", 6)
-        except ValueError:
-            listed = []
-        others = [v for v in dict.fromkeys(listed) if abs(v - named) > 1e-9]
-        return others + [named] if others else [named]
-
     def _job_main(self, job: Job) -> None:
         qa = self.qa
         try:
             with self.lock:
-                loads = self.sequence_loads() if job.kind == "sequence" else [None]
-                # every measurement into every load: (measurement, the load or None for the one named, what to ask first)
-                units = [(m, (load if len(loads) > 1 else None), (li, load) if len(loads) > 1 and mi == 0 else None)
-                         for li, load in enumerate(loads) for mi, m in enumerate(job.measurements)]
+                units = list(job.measurements)
                 if job.kind == "recipe":               # a recipe's steps: each sets the project up for itself first
-                    units = [(st["meas"], None, None) for st in job.recipe["steps"]]
-            for i, (m, load, swap) in enumerate(units):
+                    units = [st["meas"] for st in job.recipe["steps"]]
+            for i, m in enumerate(units):
                 if job.cancel.is_set():
                     raise E.Cancelled("cancelled")
                 rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
                 with self.lock:
                     job.step = {"measurement": m, "index": i, "of": len(units), "k": 0, "n": 1, "message": "Starting"}
                     if job.show:
-                        self._show_page(m)             # each measurement of a ticked run or a recipe, as its turn comes
+                        self._show_page(m)             # each measurement of a sequence or a recipe, as its turn comes
                     self._bump()
                 if rstep is not None:
                     self._recipe_step_setup(job, qa, i, rstep)
                 with self.lock:
                     snap = copy.deepcopy(self.settings)
-                    if load is not None:
-                        snap["session"]["load"] = load
-                        if abs(load - float(self.settings["session"].get("load") or 0.0)) > 1e-9:
-                            snap["session"]["loadWatts"] = self._rating_for(load)      # another load of the list: its own rating, if the parts list has it
                     if rstep is not None and rstep["limit"] is False:
                         snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
                         snap.pop("moreLimits", None)
@@ -1690,20 +1670,6 @@ class Controller:
                         job.step = {"measurement": m, "index": i, "of": len(units), "k": int(k), "n": int(n),
                                     "message": getattr(job, "nest", "") + msg}
                         self._bump()
-
-                if swap is not None and not (swap[0] == 0 and abs(swap[1] - float(self.settings["session"].get("load") or 0)) < 1e-9):
-                    # a new load: the outputs silent while the person at the bench connects it
-                    self._pause(job, qa, ST.wiring(snap["path"])["out"],
-                                f"Connect the {swap[1]:g} Ω load across each measured output (load {swap[0] + 1} of {len(loads)}), then Continue.",
-                                {"measurement": m, "step": "load", "load": swap[1]}, rearm=False)
-                    stage = getattr(self, "_demo_stage", None)
-                    if stage is not None and snap["analyzer"]["demo"]:        # demo mode: the simulation swaps its own
-                        if getattr(job, "demo_restore", None) is None:
-                            job.demo_restore = (stage, float(self.settings["session"].get("load") or 0) or None)
-                        stage.load_ohm = swap[1]
-                ask = str((snap.get("prompts") or {}).get(m) or "").strip() if job.kind == "sequence" else ""
-                if ask:
-                    self._pause(job, qa, ST.wiring(snap["path"])["out"], ask, {"measurement": m, "step": "prompt"}, rearm=False)
 
                 if qa.clock_settling() > 0:
                     qa.wait_for_clock(lambda left: progress(0, 1, f"Waiting {left:.0f} s for the analyzer's clock to "
@@ -1749,8 +1715,6 @@ class Controller:
                             extra["sequence"] = job.id
                         if len(variants) > 1:
                             extra["nest"] = {"label": vlabel, "index": vi, "of": len(variants)}
-                        if load is not None:
-                            extra["load"] = load
                         if rstep is not None:
                             extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
                                                "stepName": rstep["name"]}
@@ -1766,8 +1730,8 @@ class Controller:
                         if _clipped(results):
                             self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
                         job.results.append({"measurement": m, "runId": info["id"],
-                                            "summary": (f"{load:g} Ω: " if load is not None else "") + (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
-                                            "verdict": verdict, "checks": results.get("checks", []), "load": load,
+                                            "summary": (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
+                                            "verdict": verdict, "checks": results.get("checks", []), "load": None,
                                             **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
                                                 "answers": dict(job.answers)} if rstep is not None else {})})
                         self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
@@ -2978,7 +2942,7 @@ class Controller:
         with self.lock:
             self._ask_n += 1
             n = self._ask_n
-            ask = [threading.Event(), None]
+            ask = [threading.Event(), None, None]
             self._asks[n] = ask
             self.window_ask = {"n": n, "command": command, "args": args or {}}
             self._bump()
@@ -3002,22 +2966,17 @@ class Controller:
     def set_view(self, view: dict) -> dict:
         with self.lock:
             page = view.get("page", self.view["page"])
-            mode = view.get("mode", self.view["mode"])
             if page == "project":
                 page = "session"                            # the Project page (its old name stays in the API)
             if page not in ST.MEASUREMENTS + ("session", "analyzer", "signal", "recipes"):
                 raise ApiError(400, "bad_page", "page is " + ", ".join(ST.MEASUREMENTS) + ", project (or session), recipes, analyzer or signal")
-            if mode not in ("bench", "sequence"):
-                raise ApiError(400, "bad_mode", "mode is bench or sequence")
-            self.view = {"page": page, "mode": mode}       # mode is kept for old callers; what is reported is _view()
+            self.view = {"page": page}
             self._bump()
             return self._view()
 
     def _view(self) -> dict:
-        """The page on show, and the mode: "sequence" while any measurement is ticked (Run runs the ticked ones), else
-        "bench" (Run runs the page on show). The mode follows the ticks; it is not set on its own."""
-        ticked = any(self.settings["sequence"].get(m) for m in ST.SEQUENCED)
-        return {"page": self.view["page"], "mode": "sequence" if ticked else "bench"}
+        """The page on show."""
+        return {"page": self.view["page"]}
 
     # -- projects -----------------------------------------------------------------------------------------------------------
     def _switch(self, sess: Optional[Session], keep_settings: bool = False) -> None:
@@ -3062,11 +3021,13 @@ class Controller:
         with self.lock:
             new, applied, ignored = copy.deepcopy(self.settings), 0, []
             for g, grp in (setup.get("settings") or {}).items():
+                if g in ("sequence", "prompts"):        # groups of an earlier version (ticked measurements): gone, and no loss
+                    continue
                 if g not in ST.SCHEMA or not isinstance(grp, dict):
                     ignored.append(str(g))
                     continue
                 for k, v in grp.items():
-                    if (g, k) in self.SETUP_SKIP:
+                    if (g, k) in self.SETUP_SKIP or (g, k) == ("session", "loadList"):
                         continue
                     if k not in ST.SCHEMA[g]:
                         ignored.append(f"{g}.{k}")

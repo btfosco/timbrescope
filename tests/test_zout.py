@@ -185,14 +185,15 @@ def test_cancel_at_the_swap(ctl):
     assert not ctl.status()["armed"] and not ctl.hookup_info()["confirmed"]
 
 
-def test_the_ticked_sequence_leaves_output_impedance_out(ctl):
+def test_a_list_of_measurements_run_as_one_job_leaves_output_impedance_out(ctl):
     from app.controller import ApiError
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
-    with pytest.raises(ApiError):                              # nothing is ticked to begin with
+    with pytest.raises(ApiError):                              # a list is needed: there is nothing ticked to fall back on
         ctl.run_sequence()
-    assert "zout" not in ctl.get_settings()["sequence"]        # it stops for a load swap: it can't be ticked
-    ctl.patch_settings({"sequence": {"thd": True, "noise": True}})
-    job = ctl.run_sequence()
+    with pytest.raises(ApiError) as e:                         # it stops for a load swap: on its own, or a recipe's step
+        ctl.run_sequence(["thd", "zout"])
+    assert e.value.code == "not_in_sequence" and "recipe" in str(e.value)
+    job = ctl.run_sequence(["thd", "noise"])
     assert job["measurements"] == ["thd", "noise"]
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 30)

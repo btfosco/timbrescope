@@ -139,8 +139,9 @@ class Client:
         """Run a measurement again and again; cancel(job["id"]) stops it and keeps the last pass as a run."""
         return self.request("POST", "/api/v1/repeat", self._shown({"measurement": measurement}, show))
 
-    def sequence(self, measurements: Optional[List[str]] = None, wait: bool = False, timeout: float = 1800, show: Optional[bool] = None):
-        job = self.request("POST", "/api/v1/sequence", self._shown({"measurements": measurements} if measurements else {}, show))
+    def sequence(self, measurements: List[str], wait: bool = False, timeout: float = 1800, show: Optional[bool] = None):
+        """Several measurements one after the other as one job, each as its page is set."""
+        job = self.request("POST", "/api/v1/sequence", self._shown({"measurements": list(measurements)}, show))
         return self.wait(job["id"], timeout) if wait else job
 
     def job(self, jid: str):
@@ -506,10 +507,11 @@ class Client:
         x1=1100), window("zoom-reset"), window("layout-B"). Returns {done, reason}."""
         return self.request("POST", "/api/v1/window", {"command": command, "args": args, "timeout": timeout}, timeout=timeout + 10)
 
-    def view(self, page: Optional[str] = None, mode: Optional[str] = None):
-        if page is None and mode is None:
+    def view(self, page: Optional[str] = None):
+        """The page the window shows; with a page, show it."""
+        if page is None:
             return self.get("/api/v1/view")
-        return self.request("PUT", "/api/v1/view", {k: v for k, v in {"page": page, "mode": mode}.items() if v})
+        return self.request("PUT", "/api/v1/view", {"page": page})
 
     def project(self):
         """The open project, or None on the welcome screen."""

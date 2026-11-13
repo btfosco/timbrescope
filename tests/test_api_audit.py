@@ -139,7 +139,7 @@ def test_a_measurement_runs_and_gives_all_its_data_over_http(app, m):
         assert zoom["fmin"] >= 890.0 and zoom["fmax"] <= 1110.0 and len(zoom["Lmx"]) == zoom["cols"]
 
 
-def test_live_listening_repeating_and_a_ticked_run_over_http(app):
+def test_live_listening_repeating_and_several_measurements_as_one_job_over_http(app):
     c, ctl, tmp = app
     c.connect()
     c.set(**{g: QUICK[g] for g in ("analyzer", "thd", "noise")})
@@ -162,7 +162,7 @@ def test_live_listening_repeating_and_a_ticked_run_over_http(app):
     time.sleep(0.5)
     c.cancel(rep["id"])
     assert c.wait(rep["id"], 30)["state"] in ("cancelled", "done")
-    seq = c.sequence(["thd", "noise"], wait=True)            # the ticked run
+    seq = c.sequence(["thd", "noise"], wait=True)            # several, one after the other, as one job
     assert seq["state"] == "done" and len(seq["runIds"]) == 2
 
 
@@ -205,13 +205,13 @@ ACTIONS = {
     "record": "POST /live/record", "record-stop": "POST /live/record/stop", "repeat": "POST /repeat",
     "report": "POST /report", "report-open": "draft: POST /report", "rs-cancel": LOOKS, "rs-make": "POST /report", "rs-pick": "draft: POST /report",
     "rs-sec": "draft: POST /report", "rs-set": "draft: POST /report", "reveal": "POST /reveal", "revert": "POST /settings/revert",
-    "rule-add": "PUT /limits/rules", "rule-del": "PUT /limits/rules", "run": "POST /run; POST /sequence; POST /live/start", "run-wav": "POST /runs/r0001/audio",
+    "rule-add": "PUT /limits/rules", "rule-del": "PUT /limits/rules", "run": "POST /run; POST /live/start", "run-wav": "POST /runs/r0001/audio",
     "settings-redo": "POST /settings/redo", "settings-undo": "POST /settings/undo", "setup-export": "POST /dialog; POST /setup/export",
     "setup-import": "POST /dialog; POST /setup", "single": "POST /run", "snap-toggle": LOOKS, "sort": LOOKS,
     "speaker-import": "POST /dialog; PUT /speaker", "speaker-remove": "DELETE /speaker", "speaker-run": "PUT /speaker",
     "step-close": LOOKS, "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
     "template-apply": "POST /setup", "template-delete": "DELETE /templates/a name", "template-save": "POST /templates",
-    "theme": LOOKS, "ticks-toggle": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
+    "theme": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
     "toast-act": LOOKS, "toggle-ch": LOOKS, "topic-close": LOOKS,
     "trash-empty": "DELETE /trash", "trash-restore": "POST /trash/r0001/restore", "trash-toggle": LOOKS,
     "weight-clear": "PUT /weighting", "weight-import": "POST /dialog; PUT /weighting", "wkind": "draft: POST /projects",
@@ -261,7 +261,7 @@ def test_the_window_goes_to_what_a_script_runs(app):
     c.set_prefs(followRuns=True)
     c.view(page="session")
     seen = set()
-    job = c.sequence(["thd", "fr", "noise"])                  # a ticked run: each measurement's page as its turn comes
+    job = c.sequence(["thd", "fr", "noise"])                  # several as one job: each measurement's page as its turn comes
     while c.job(job["id"])["state"] == "running":
         seen.add(c.view()["page"])
     assert c.wait(job["id"], 60)["state"] == "done" and c.view()["page"] == "noise" and seen - {"session"} <= {"thd", "fr", "noise"}

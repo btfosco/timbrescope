@@ -55,7 +55,6 @@ def main() -> int:
     ap.add_argument("--themes", default="dark,light")
     ap.add_argument("--width", type=int, default=1440)
     ap.add_argument("--height", type=int, default=2000)
-    ap.add_argument("--mode", default="bench", choices=["bench", "sequence"])
     ap.add_argument("--amp", action="store_true", help="a simulated 20 dB amplifier into 8 ohms, levels set in watts out")
     ap.add_argument("--hidden", action="store_true", help="keep the window off screen")
     ap.add_argument("--hum", action="store_true", help="with --amp: hum at 60, 120 and 180 Hz and a 17.5 kHz whine")
@@ -123,7 +122,6 @@ def main() -> int:
     def drive():
         time.sleep(3)
         try:
-            ctl.set_view({"mode": a.mode})
             for theme in a.themes.split(","):
                 guide = "true" if a.topic else "false"
                 window.evaluate_js(f"QA.S.ui.theme = '{theme}'; QA.S.ui.guide = {guide}; QA.S.ui.topic = {repr(a.topic) if a.topic else 'null'}; "

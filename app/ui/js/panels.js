@@ -613,8 +613,7 @@
             : [R.inp('session', 'device', 'Device', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial', '', 'session_serial'), R.inp('session', 'tubes', 'Tubes fitted', '', 'session_tubes'),
               R.inp('session', 'load', 'Load on its output', 'Ω', 'load_ohms', s.load > 0 ? 'Output power is worked out across it (V² ÷ ' + s.load + ' Ω), and the hookup check asks for it.' : 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.', '', false, (v) => (v > 0 ? String(v) : '0')),
               R.inp('session', 'loadWatts', 'The load is rated for', 'W', 'load_rating', s.load > 0 && s.loadWatts > 0 ? 'The output is kept under ' + m(Math.sqrt(s.loadWatts * s.load), 2) + ' V RMS: sweeps stop short of it, a level beyond it is refused.' : s.load > 0 ? '0: not given. With a rating, the app keeps the output inside it.' : 'Name the load first.', '', false, (v) => (v > 0 ? String(v) : '0')),
-              partsRow('loads'),
-              R.inp('session', 'loadList', 'Loads for a ticked run', 'Ω', 'seq_loads', !QA.parseList(s.loadList) ? 'Something in the list isn’t a number.' : QA.seqLoads().length > 1 ? 'A ticked run goes through ' + QA.seqLoads().map((v) => v + ' Ω').join(', then ') + ', stopping for each swap.' : 'Empty: the one load. Or a list (8, 4): a ticked run then does each in turn.', QA.parseList(s.loadList) ? '' : 'bad', !QA.parseList(s.loadList)), ceilRow()]),
+              partsRow('loads'), ceilRow()]),
           [none ? 'Loopback' : 'Device', 'var(--accent-weak)', 'var(--accent)']),
         panel('Save a copy', 'project_copy', [
           `<div class="row"><label class="rl" for="sName">Name</label><div class="field"><input type="text" id="sName" data-ui="sName" value="${esc(copyName)}" autocomplete="off" spellcheck="false"></div></div>`,

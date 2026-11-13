@@ -66,7 +66,7 @@ def render() -> str:
           "checked before any of it applies. `kind` says what a change does after a run:", "",
           "- **run**: needs a new acquisition. The window marks it amber (Next run) until the next run.",
           "- **analysis**: worked out again at once from the run on show's stored recordings. The window marks it blue (Applied).",
-          "- **view**: what is shown or checked (graph, limits, the sequence's ticks). Not marked.",
+          "- **view**: what is shown or checked (graph, limits). Not marked.",
           "- **label**: describes the session. Not marked.", "",
           "A value may be sent as its JSON type or as text (`\"131072\"`, `\"-6\"`, `\"null\"`). Levels in dBV at the device are capped at "
           f"{ST.CEILING_DBV:+.1f} dBV.", ""]

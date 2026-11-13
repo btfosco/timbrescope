@@ -4,7 +4,7 @@
    "title": "The navigator",
    "paras": [
     "Down the left: the project (what you’re measuring and why), the hardware (the analyzer and how it’s wired to the device), the measurements, and the stepped sweeps. Click any of them to open its page.",
-    "Tick a measurement to put it in the sequence; the greyed ones marked Later are planned: click one to read what it will do."
+    "Each measurement shows the essentials of how it is set, and a Pass or Fail from its last run when limits are on. Under Recipes are the ones that fit what the Project page says is connected, and your own."
    ]
   },
   "conn": {
@@ -14,18 +14,18 @@
    ]
   },
   "mode": {
-   "title": "One measurement, or the ticked ones",
+   "title": "What Run runs",
    "paras": [
-    "With nothing ticked, Run runs the page on show. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a tube, a cable) shows up within seconds; Once takes a single run.",
-    "Tick measurements in the navigator and Run runs those, once each and in order, whichever page you happen to be looking at; the button says how many. Each reading is checked against its limit on both channels, and Report makes a PDF. Use it for a repeatable check of a finished device, or to compare one tube against another.",
-    "While measurements are ticked, Only this runs just the page on show, and Live runs it continuously, without changing the ticks. Output impedance and Impedance stop for you to swap a load or a part, so they can’t be ticked: they run by themselves.",
-    "The tick boxes are hidden until asked for: Tick several, above the list, shows them. A recipe does the same job with more to it: each step has its own settings, loads and limits, and the set is kept under a name."
+    "Run runs the measurement on show, as its page is set. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a tube, a cable) shows up within seconds; Once, beside Run, takes a single run and keeps it.",
+    "Repeat, on the sweeps and the other pages that have it, runs the measurement again and again until Stop, and keeps the last pass: for watching a response or a distortion curve while you adjust something.",
+    "To run several measurements in a row, use a recipe (the Recipes page): a list of steps run as one job, each step with its own settings, load, question and limit, and the whole kept under a name. The built-in recipes take the usual kinds of device through what is measured of them; one of your own takes a minute to make.",
+    "Output impedance, Common-mode rejection and Impedance stop part-way for you to change something at the bench (a load, the input wiring, a part) and carry on when you say."
    ]
   },
   "run": {
    "title": "Run and the output light",
    "paras": [
-    "Run starts the ticked measurements, in order; with none ticked, the page on show. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
+    "Run starts the measurement on show. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
     "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once.",
     "The output light is also the way to silence the analyzer at any moment: while anything plays (a run, live, the tone kept between runs) pressing it stops that and turns the outputs off."
    ]
@@ -64,14 +64,8 @@
   "limits": {
    "title": "Limits",
    "paras": [
-    "A limit is the line a result must stay on the right side of, on both channels. Drag the handle on the graph, or type a value in the sequence table: PASS turns to FAIL the moment either channel crosses it.",
+    "A limit is the line a result must stay on the right side of, on both channels. With Limits on, type it in the Limits card under the graph, or drag its handle on the graph: PASS turns to FAIL the moment either channel crosses it.",
     "Switching transients pass when the largest peak, either way, is no more than the limit in volts."
-   ]
-  },
-  "seq": {
-   "title": "The sequence table",
-   "paras": [
-    "One row per ticked measurement, in order: status, result for both channels, the limit (type to change it) and the time it takes on the analyzer. Report saves a PDF with the settings, wiring, graphs and verdicts; Data saves every reading as CSV, one file per measurement."
    ]
   },
   "hookup": {
@@ -312,7 +306,7 @@
     "Several acquisitions combined into one reading, in one of two ways.",
     "Power averaging, the usual: the spectra are averaged bin by bin. Random noise doesn’t shrink, it stops jumping about: N averages make the grass about √N times steadier, so small lines are easier to see and readings hold still. THD+N and the noise floor stay where they are. It works on any signal.",
     "Synchronous averaging: the acquisitions are averaged in time, before the FFT. Whatever is locked to the generator (the tone and its harmonics) adds up; random noise partly cancels, falling by 10·log10(N) dB. 16 averages lower the floor 12 dB, and harmonics that were under the noise appear. It only works with the analyzer’s own generator, and it lowers THD+N below what the device really does, because the noise it removes is real: use it for THD and single harmonics.",
-    "Either way a reading takes N times as long: 16 averages of 128k take 44 s. In Bench mode the readings update as each acquisition arrives, the count shown as n/N; a range change starts the count again.",
+    "Either way a reading takes N times as long: 16 averages of 128k take 44 s. In live mode the readings update as each acquisition arrives, the count shown as n/N; a range change starts the count again.",
     "Exponential: a running average in which each new block counts for 1/N and older ones fade, as an analog meter’s needle does. In live mode the readings then follow a change smoothly instead of holding the last N blocks equally; it works on any signal, like power averaging."
    ]
   },
@@ -825,14 +819,14 @@
   "live": {
    "title": "Live",
    "paras": [
-    "In Bench mode, Level & distortion and Noise & hum run live: the analyzer streams without a break, the generator plays continuously, and every block is analysed as it arrives, several times a second. Changes act at once: a new level ramps, a new frequency fades out and back in, a range change pauses for a moment.",
+    "Run on Level & distortion and on Noise & hum starts live mode: the analyzer streams without a break, the generator plays continuously, and every block is analysed as it arrives, several times a second. Changes act at once: a new level ramps, a new frequency fades out and back in, a range change pauses for a moment.",
     "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the film strip and the project."
    ]
   },
   "job": {
    "title": "Running",
    "paras": [
-    "A single run, or a sequence, runs as a job; the bar shows each step. Cancel stops it at the next step, and the outputs go silent at once. A stepped sweep cancelled after two steps or more keeps what it measured: it is saved as a run, marked as stopped, and drawn as far as it got."
+    "A single run, a recipe, or a list of measurements a script starts, runs as a job; the bar shows each step. Cancel stops it at the next step, and the outputs go silent at once. A stepped sweep cancelled after two steps or more keeps what it measured: it is saved as a run, marked as stopped, and drawn as far as it got."
    ]
   },
   "api": {
@@ -1432,7 +1426,7 @@
   "report_builder": {
    "title": "Reports",
    "paras": [
-    "Report… (beside Limits, and on the sequence) makes a PDF of the project’s runs in its reports folder. Choose the runs: those on show, the latest of each measurement, every run in the project, or the ones you tick. Choose what goes in: a cover with the session, the device and the analyzer; a summary of the runs with their verdicts; then a page per run with its graph, readings, checks, settings and notes (readings that don’t fit carry on over a page); and, if you like, the project’s log at the end.",
+    "Report…, in the title bar beside Limits, makes a PDF of the project’s runs in its reports folder. Choose the runs: those on show, the latest of each measurement, every run in the project, or the ones you tick. Choose what goes in: a cover with the session, the device and the analyzer; a summary of the runs with their verdicts; then a page per run with its graph, readings, checks, settings and notes (readings that don’t fit carry on over a page); and, if you like, the project’s log at the end.",
     "Against the limits grades every run that has a limit: pass, marginal (it passes, but by less than 3 dB) or fail, with the margin, the worst first. Contents lists what is on which page; the pages are numbered.",
     "Graphs: the view each run was left on, or every view the measurement has (a spectrum’s waveform and residual, a noise run’s spectrogram, a sweep’s gain, phase and harmonics…), two to a page after the run’s own. Harmonics adds, for Level & distortion and generator runs, a bar chart of the harmonics against the tone with the table under it. The runs together draws the report’s runs of one measurement on one chart: the newest as itself, up to four earlier ones laid on it.",
     "Black and white draws every trace in black or grey, the right channel dashed, for a printer or a photocopier. A CSV per run can come with it, or alone. The dialog keeps your choices for next time."
@@ -1825,21 +1819,6 @@
     "Nothing else changes: the ceiling at the device is where it was, results are still in the units you chose, and the API still takes and returns dBV (the reference is path.genRef, should a script want it)."
    ]
   },
-  "seq_loads": {
-   "title": "Several loads in one ticked run",
-   "paras": [
-    "An amplifier is usually measured into more than one load: 8 Ω and 4 Ω, sometimes 2 Ω. List them here (8, 4) and a ticked run goes through its measurements once for each: it stops before each new load and asks you to connect it, and every run is saved with the load it was made into, so the watts are right.",
-    "The load named above is done last, so the bench ends as the project says it is; the others come first, in the order typed. Left empty, a ticked run uses the one load named above. Afterwards the hookup needs confirming again, since loads were swapped.",
-    "It applies to ticked runs only (two or more measurements, or one, ticked); a single measurement run from its page uses the load named above."
-   ]
-  },
-  "seq_prompt": {
-   "title": "Ask before a measurement",
-   "paras": [
-    "A line of your own that a ticked run shows before it starts that measurement, waiting until you press Continue: ‘Turn the volume to maximum’, ‘Switch the input to phono’, ‘Fit the 12AX7 under test’. The outputs are silent while it waits. Leave it empty and the measurement starts at once.",
-    "Because the bench may have changed while it waited, the hookup needs confirming again after a run that asked."
-   ]
-  },
   "presets": {
    "title": "Saved setups for a measurement",
    "paras": [
@@ -2111,7 +2090,7 @@
   "keys": {
    "title": "Keys",
    "paras": [
-    "⌘R runs what Run would: the page on show, or what is ticked. ⌘⇧R runs the page once where Run would go live. ⌘. stops whatever is running and silences the outputs; so does Esc when nothing else is open for it to close.",
+    "⌘R runs what Run would: the page on show. ⌘⇧R runs the page once where Run would go live. ⌘. stops whatever is running and silences the outputs; so does Esc when nothing else is open for it to close.",
     "⌘K opens Check, the hookup drawn and its list. In a sheet, Return presses its main button once every box is ticked, and Esc cancels.",
     "⌘1 to ⌘9 open the first nine measurements in the list’s order; ⌘0 the Project page. ⌘[ and ⌘] step through the runs of the page on show, older and newer.",
     "⌘/ shows or hides the Guide; ⌘F puts the cursor in the list’s search box. ⌘⇧L goes round the three layouts; ⌘⇧D switches between dark and light.",
@@ -2132,7 +2111,7 @@
     "Every page of the project: the project itself, the analyzer and how it is wired, the recipes, and each measurement with the essentials of how it is set and a Pass or Fail from its last run.",
     "Type in Find to narrow the list. It looks in the measurements’ names and in the names of their settings, so “window”, “dwell” or “weighting” finds the pages that have one, and says which setting matched. ⌘F puts the cursor there; Esc or emptying the box brings the whole list back.",
     "Under Recipes are the ones that fit what the Project page says is connected, and your own: click one to open it on the Recipes page, ready to run.",
-    "Running several measurements in a row is what recipes are for. The older way is still here: Tick several shows a tick box beside each measurement, and Run then runs the ticked ones in order."
+    "Running several measurements in a row is what recipes are for: a list of steps run as one job, each with settings of its own."
    ]
   },
   "session_kind": {
@@ -2349,7 +2328,7 @@
    "title": "Scripts, the API and this window",
    "paras": [
     "Everything this window does it does through the app’s API, on the address shown here, and a script (or an assistant such as Claude Code) can do the same: change settings, confirm the hookup once you have, run measurements, read the results. The window is one more client of the app, so it shows whatever anyone else does as it happens: a setting changed from outside changes in its panel, a run started from outside shows its progress line, and its results come up when it ends.",
-    "Show it here: when something else starts a measurement, the window goes to that measurement’s page, so you watch it run and see its readings without a click; a ticked run or a recipe takes the window through its measurements one after the other, and live mode started from outside is shown live. Stay on this page: the window stays where you are; the progress line still shows what runs.",
+    "Show it here: when something else starts a measurement, the window goes to that measurement’s page, so you watch it run and see its readings without a click; a recipe, or a list of measurements started as one job, takes the window through its measurements one after the other, and live mode started from outside is shown live. Stay on this page: the window stays where you are; the progress line still shows what runs.",
     "A script can also say for itself, with each run it starts, whether the window is to go there (show), put any page or any run on show, lay runs over a graph and choose a graph’s view. What belongs to this window alone stays yours: the appearance, the zoom and cursors, which tiles show, folded panels.",
     "The app listens only on this Mac (127.0.0.1). The hookup check still stands: nothing plays, from the window or from outside, until the hookup is confirmed, and a script may confirm it only when the person at the bench has said so."
    ]
@@ -2519,11 +2498,11 @@
  },
  "explain": [
   [
-   "Navigator: the project (what is connected), the analyzer and the signal path, the measurements, and the stepped sweeps. Tick measurements to put them in the sequence.",
+   "Navigator: the project (what is connected), the recipes, the analyzer and the signal path, the measurements, and the stepped sweeps. Click one to open its page; Find narrows the list.",
    "navigator"
   ],
   [
-   "The ticks decide what Run does: none ticked, Run runs the page on show (live, for Level & distortion and Noise & hum); tick some, and Run runs those in order, checks limits and can make a report.",
+   "The measurements. Run runs the one on show (live, for Level & distortion and Noise & hum; Once takes a single run). Several in a row, with loads and limits: a recipe.",
    "mode"
   ],
   [

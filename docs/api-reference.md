@@ -28,7 +28,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
 | POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
 | POST | `/api/v1/repeat` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run. |
-| POST | `/api/v1/sequence` | Run a sequence: {measurements?: [...], show?: bool} (default: the ticked ones). Returns the job. The window goes to each measurement as its turn comes unless show is false. |
+| POST | `/api/v1/sequence` | Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a recipe.) |
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
 | POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
@@ -92,8 +92,8 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | POST | `/api/v1/trash/{runId}/restore` | Bring a run back from the trash. |
 | DELETE | `/api/v1/trash` | Empty the trash: its runs are deleted for good. |
 | PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
-| GET | `/api/v1/view` | What the window shows: {page, mode} (mode follows the ticks: sequence while any measurement is ticked). |
-| PUT | `/api/v1/view` | Show a page in the window: {page?: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/project/analyzer/signal, mode?: bench/sequence}. |
+| GET | `/api/v1/view` | What the window shows: {page}. |
+| PUT | `/api/v1/view` | Show a page in the window: {page: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/project/recipes/analyzer/signal}. |
 | POST | `/api/v1/window` | Ask the window to do something of its own: {command, args?, timeout?}. command: a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A/B/C, layout-next, theme-dark/light/auto/toggle, run-older, run-newer), topic-KEY (open a Guide topic), page-PAGE, zoom {x0, x1, y0?, y1?} (the graph on show, in its own units), zoom-back, zoom-reset. Returns {done, reason}: done false when no window is open or the command had nothing to do. (The window answers here too: {done: n, ok}.) |
 | GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
@@ -140,7 +140,7 @@ checked before any of it applies. `kind` says what a change does after a run:
 
 - **run**: needs a new acquisition. The window marks it amber (Next run) until the next run.
 - **analysis**: worked out again at once from the run on show's stored recordings. The window marks it blue (Applied).
-- **view**: what is shown or checked (graph, limits, the sequence's ticks). Not marked.
+- **view**: what is shown or checked (graph, limits). Not marked.
 - **label**: describes the session. Not marked.
 
 A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). Levels in dBV at the device are capped at +0.0 dBV.
@@ -159,7 +159,6 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
 | `loadWatts` | The load is rated for | 0 … 10000 | `0.0` | W | label | dut == "device" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
-| `loadList` | Loads for a ticked run | text, up to 500 characters | `""` |  | label | dut == "device" |
 | `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
 | `notes` | Notes | text, up to 500 characters | `""` |  | label | always |
@@ -547,23 +546,6 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `xtalk` | Worst crosstalk at most | -200 … 0 | `-60.0` | dB | view | always |
 | `pop` | Pop peak at most | 0.0001 … 200 | `1.0` | V | view | always |
 
-### `sequence`
-
-| Key | Label | Values | Default | Unit | Kind | Matters when |
-|---|---|---|---|---|---|---|
-| `thd` | Include Level & distortion | true, false | `false` |  | view | always |
-| `fr` | Include Frequency response | true, false | `false` |  | view | always |
-| `noise` | Include Noise & hum | true, false | `false` |  | view | always |
-| `tvf` | Include Stepped frequency sweep | true, false | `false` |  | view | always |
-| `tvl` | Include Stepped level sweep | true, false | `false` |  | view | always |
-| `xtalk` | Include Crosstalk sweep | true, false | `false` |  | view | always |
-| `wave` | Include Square & triangle | true, false | `false` |  | view | always |
-| `imd` | Include Intermodulation | true, false | `false` |  | view | always |
-| `maxout` | Include Maximum output | true, false | `false` |  | view | always |
-| `trend` | Include Readings over time | true, false | `false` |  | view | always |
-| `pop` | Include Switching transients | true, false | `false` |  | view | always |
-| `gen` | Include Signal generator | true, false | `false` |  | view | always |
-
 ### `gen`
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
@@ -613,19 +595,3 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |
 | `trigCh` | Trigger on | "L", "R" | `"L"` |  | analysis | trig in ("Rising", "Falling") |
 | `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
-
-### `prompts`
-
-| Key | Label | Values | Default | Unit | Kind | Matters when |
-|---|---|---|---|---|---|---|
-| `thd` | Ask before Level & distortion | text, up to 500 characters | `""` |  | view | always |
-| `fr` | Ask before Frequency response | text, up to 500 characters | `""` |  | view | always |
-| `noise` | Ask before Noise & hum | text, up to 500 characters | `""` |  | view | always |
-| `tvf` | Ask before Stepped frequency sweep | text, up to 500 characters | `""` |  | view | always |
-| `tvl` | Ask before Stepped level sweep | text, up to 500 characters | `""` |  | view | always |
-| `xtalk` | Ask before Crosstalk sweep | text, up to 500 characters | `""` |  | view | always |
-| `wave` | Ask before Square & triangle | text, up to 500 characters | `""` |  | view | always |
-| `imd` | Ask before Intermodulation | text, up to 500 characters | `""` |  | view | always |
-| `maxout` | Ask before Maximum output | text, up to 500 characters | `""` |  | view | always |
-| `trend` | Ask before Readings over time | text, up to 500 characters | `""` |  | view | always |
-| `pop` | Ask before Switching transients | text, up to 500 characters | `""` |  | view | always |

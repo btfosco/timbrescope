@@ -108,18 +108,9 @@ window.QA = (() => {
   QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp'];
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does
   QA.si = (v, unit) => { if (v === null || v === undefined || !isFinite(v)) return '—'; for (const [k, p] of [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']]) if (Math.abs(v) >= k) return +(v / k).toPrecision(3) + ' ' + p + unit; return +v.toPrecision(3) + ' ' + unit; };
-  // The loads a ticked run goes through: the ones listed on the Project page, the named one last (as the server has it)
-  QA.seqLoads = () => {
-    const s = QA.settings().session, named = +s.load || 0;
-    if (s.dut !== 'device') return [named];
-    const listed = (QA.parseList ? QA.parseList(s.loadList) : null) || [];
-    const others = listed.filter((v, i) => listed.indexOf(v) === i && Math.abs(v - named) > 1e-9 && v >= 0.1);
-    return others.length ? others.concat([named]) : [named];
-  };
   QA.REPEAT = (p) => QA.MEAS.indexOf(p) >= 0 && ['thd', 'noise', 'zout', 'cmrr', 'trend', 'pop'].indexOf(p) < 0;
-  QA.SEQ = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen'];
   QA.clock = (s) => { s = Math.round(s); const mm = String(Math.floor(s % 3600 / 60)).padStart(s >= 3600 ? 2 : 1, '0'), ss = String(s % 60).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + mm + ':' + ss; };
-  QA.swept = (meas, g) => meas === 'tvl' || (meas === 'imd' && g && g.mode === 'Sweep');        // what a sequence can hold: Output impedance stops for a load swap
+  QA.swept = (meas, g) => meas === 'tvl' || (meas === 'imd' && g && g.mode === 'Sweep');
   QA.jobActive = (j) => !!j && (j.state === 'running' || j.state === 'waiting');
   QA.INFO = '<svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>';
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
@@ -131,10 +122,10 @@ window.QA = (() => {
   QA.S = {
     server: null, schema: null, help: { topics: {}, guides: {}, explain: [] },
     results: {}, resultsKey: {}, compare: {}, readings: {}, live: null, liveSeq: 0, overlayData: {}, sessions: null,
-    ui: { arr: ['A', 'B', 'C'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, tilesOff: saved.tilesOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, ticks: !!saved.ticks, navFind: '', showL: true, showR: true,
+    ui: { arr: ['A', 'B', 'C'].indexOf(saved.arr) >= 0 ? saved.arr : 'A', theme: saved.theme || 'dark', dates: saved.dates || 'Auto', folded: saved.folded || {}, tilesOff: saved.tilesOff || {}, guide: !!saved.guide, plotH: +saved.plotH || 380, plotFill: !!saved.plotFill, explain: false, topic: null, fieldErr: {}, mono: !!saved.mono, navFind: '', showL: true, showR: true,
           cur: null, drag: null, mk: null, sheet: null, toast: null, connecting: false },
   };
-  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, mono: QA.S.ui.mono, ticks: QA.S.ui.ticks, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
+  QA.saveUi = () => { try { localStorage.setItem('qa403-ui', JSON.stringify({ arr: QA.S.ui.arr, mono: QA.S.ui.mono, theme: QA.S.ui.theme, dates: QA.S.ui.dates, folded: QA.S.ui.folded, tilesOff: QA.S.ui.tilesOff, guide: QA.S.ui.guide, plotH: QA.S.ui.plotH, plotFill: QA.S.ui.plotFill })); } catch (e) { /* private mode */ } };
   // The appearance in force: dark or light; Auto follows the system's.
   const sysDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   QA.theme = () => (QA.S.ui.theme === 'auto' ? (sysDark && !sysDark.matches ? 'light' : 'dark') : QA.S.ui.theme === 'light' ? 'light' : 'dark');
@@ -164,9 +155,6 @@ window.QA = (() => {
   QA.ceilingText = () => (QA.ceiling() > 0 ? '+' + QA.ceiling() : '0') + ' dBV';
   QA.over0 = () => (QA.ceiling() > 0 ? 'Above 0 dBV: a level typed here stays at 1 V RMS. Set the level at the device’s output to go higher, as far as this project’s ' + QA.ceilingText() + ' ceiling.' : 'Above the 0 dBV ceiling at the device: the app won’t play it.');
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
-  // The ticked measurements (Run runs them in order); "sequence" while there are any, else "bench": Run runs the page
-  QA.ticked = () => { const s = QA.S.server && QA.S.server.settings; return s ? QA.SEQ.filter((x) => s.sequence[x]) : []; };
-  QA.mode = () => (QA.ticked().length ? 'sequence' : 'bench');
   QA.isMeas = (p) => QA.MEAS.indexOf(p) >= 0;
   QA.rate = () => { const s = QA.S.server; return (s && s.analyzer.rate) || (s && s.settings.analyzer.rate) || 48000; };
   QA.wiring = (path) => {

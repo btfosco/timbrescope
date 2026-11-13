@@ -1,3 +1,4 @@
+import copy
 import time
 
 import pytest
@@ -855,43 +856,33 @@ def test_a_note_can_be_a_box(ctl):
     plt.close(fig)
 
 
-def test_a_ticked_run_into_several_loads_and_a_line_to_ask_first(ctl):
-    ctl.patch_settings({"session": {"dut": "device", "device": "amp", "load": 8.0, "loadList": "8, 4"}, "thd": {"fft": 8192},
-                        "noise": {"fft": 8192}, "prompts": {"noise": "Short the input"}})
-    assert ctl.sequence_loads() == [4.0, 8.0]                              # the named one last
+def test_nothing_is_ticked_any_more_and_what_an_earlier_version_saved_still_opens(ctl):
+    """Ticked measurements, their list of loads and their questions are gone: a recipe has steps with loads and
+    questions of their own. A list of measurements still runs as one job; settings saved with the old groups load."""
+    s = ctl.get_settings()
+    assert "sequence" not in s and "prompts" not in s and "loadList" not in s["session"]
+    assert "mode" not in ctl.state()["view"]
+    for patch in ({"sequence": {"thd": True}}, {"prompts": {"noise": "Short the input"}}, {"session": {"loadList": "8, 4"}}):
+        with pytest.raises(ApiError):
+            ctl.patch_settings(patch)
+    for nothing in (None, [], "thd", [1, 2]):
+        with pytest.raises(ApiError) as e:
+            ctl.run_sequence(nothing)
+        assert e.value.code == "empty_sequence"
+    # a project saved by an earlier version: what is gone is dropped, the rest is kept
+    old = dict(copy.deepcopy(s), sequence={"thd": True, "noise": True}, prompts={"noise": "Short the input"})
+    old["session"] = dict(old["session"], loadList="8, 4", device="an amplifier")
+    merged = ctl._merge_defaults(old)
+    assert "sequence" not in merged and "prompts" not in merged and "loadList" not in merged["session"] and merged["session"]["device"] == "an amplifier"
+    # and a setup file from then applies without a complaint about them
+    setup = dict(ctl.setup(), settings={"sequence": {"thd": True}, "prompts": {"noise": "x"}, "session": {"loadList": "8, 4"}, "thd": {"freq": 2000.0}})
+    r = ctl.apply_setup(setup)
+    assert r["ignored"] == [] and ctl.get_settings()["thd"]["freq"] == 2000.0
+    ctl.patch_settings({"thd": {"fft": 8192}, "noise": {"fft": 8192}})
     confirm(ctl)
-    job = ctl.run_sequence(["thd", "noise"])
-
-    def waiting():
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            j = ctl.job_info(job["id"])
-            if j["state"] != "running":
-                return j
-            time.sleep(0.01)
-        raise AssertionError("never waited")
-    asked = []
-    for _ in range(4):
-        j = waiting()
-        if j["state"] != "waiting":
-            break
-        asked.append((j["prompt"]["step"], j["prompt"]["text"]))
-        ctl.continue_job(job["id"], by="test")
-        time.sleep(0.05)
-    j = ctl.wait_job(job["id"], 60)
-    assert j["state"] == "done", j
-    assert [a[0] for a in asked] == ["load", "prompt", "load", "prompt"]
-    assert "4 Ω" in asked[0][1] and asked[1][1] == "Short the input" and "8 Ω" in asked[2][1]
-    assert len(j["runIds"]) == 4 and [r["summary"].split(":")[0] for r in j["results"]] == ["4 Ω", "4 Ω", "8 Ω", "8 Ω"]
-    recs = [ctl.run_record(r) for r in j["runIds"]]
-    assert [r["settings"]["session"]["load"] for r in recs] == [4.0, 4.0, 8.0, 8.0] and recs[0]["load"] == 4.0
-    assert ctl.run_results(j["runIds"][0])["results"]["loadOhms"] == 4.0 and ctl.results("thd")["results"]["loadOhms"] == 8.0
-    assert ctl.hookup is None                                              # the bench was changed: confirm again
-    assert ctl.all_changes()["thd"]["run"] == []                           # the last runs are into the named load
-    with pytest.raises(ApiError):
-        ctl.patch_settings({"session": {"loadList": "8, four"}})
-    ctl.patch_settings({"session": {"loadList": ""}, "prompts": {"noise": ""}})
-    assert ctl.sequence_loads() == [8.0]
+    j = ctl.wait_job(ctl.run_sequence(["thd", "noise"])["id"], 60)
+    assert j["state"] == "done" and j["kind"] == "sequence" and len(j["runIds"]) == 2 and ctl.hookup is not None      # nothing asked: the hookup stands
+    assert [ctl.run_record(r).get("sequence") for r in j["runIds"]] == [j["id"], j["id"]]
 
 
 def test_a_report_with_every_view_graded_results_contents_and_the_runs_together(ctl):
