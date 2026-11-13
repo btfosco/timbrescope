@@ -523,11 +523,21 @@ def regulated_checks(meta: dict) -> List[dict]:
     return out
 
 
-def _sweep_checks(steps: List[dict], played: str) -> List[dict]:
+def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None) -> List[dict]:
     out = []
-    unsettled = sum(1 for st in steps if st["settled"] is False)
-    if unsettled:
-        out.append({"level": "warn", "text": f"{unsettled} step(s) never settled."})
+    loose = [st for st in steps if st["settled"] is False]
+    if loose:
+        # how far apart its readings were (the last is kept), and the likely cause when the tone is near a mains
+        # multiple: a beat between the tone and the hum, slower than a reading, that never settles (Metzler, AMH p.57)
+        spreads = [st.get("spread") for st in loose if st.get("spread") is not None]
+        text = f"{len(loose)} step(s) never settled" + (f": their readings were up to {max(spreads):.2g} dB apart, and the last is kept" if spreads else "") + "."
+        beat = [st for st in loose if mains and mains_hit(st["f"], mains, 5.0, 10)]
+        if beat:
+            st = beat[0]
+            n = int(round(st["f"] / mains))
+            text += (f" At {st['f']:.4g} Hz the tone is {abs(st['f'] - n * mains):.2g} Hz from the mains' {_ordinal(n) + ' multiple' if n > 1 else 'own frequency'}"
+                     f" ({n * mains:g} Hz): a beat with hum there would do it.")
+        out.append({"level": "warn", "text": text})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and st[c]["thd"] is None and st[c]["thdn"] is not None
                                                              and not st[c].get("hAll") for c in played))
@@ -2590,7 +2600,8 @@ def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
         steps.append({"set": st.set_value, "f": st.freq_hz, "dbv": st.level_dbv, "input_range": st.input_range,
                       "output_range": st.output_range, "tries": st.tries, "settled": st.settled, "overloaded": st.overloaded,
                       "retried": st.retried, "block_start": int(start), "n": int(st.n or len(l)), "avg": int(st.averages),
-                      "at": at, "len": len(l), **({"regulated": st.regulated} if getattr(st, "regulated", None) else {})})
+                      "at": at, "len": len(l), **({"regulated": st.regulated} if getattr(st, "regulated", None) else {}),
+                      **({"spread": round(st.spread_db, 4)} if getattr(st, "spread_db", None) is not None else {})})
         at += len(l)
     if not steps:
         raise MeasureError(res.stopped or "no steps measured")
@@ -2713,6 +2724,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
     for i, st in enumerate(raw.meta["steps"]):
         row = {"set": st["set"], "f": num(st["f"], 4), "dbv": st["dbv"], "inputRange": st["input_range"],
                "outputRange": st["output_range"], "tries": st["tries"], "settled": st["settled"], "overloaded": st["overloaded"],
+               "spread": st.get("spread"),
                "target": st.get("target"), "fft": st.get("n"), "averages": st.get("avg", 1)}
         for c in "LR":
             if c not in played:
@@ -2795,7 +2807,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "floors": floors_of(raw, g),
             "summary": f"{len(steps)} steps · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
             "regulated": regulated_summary(raw.meta),
-            "checks": _sweep_checks(steps, played) + sweep_hum_checks(steps, played, float(s["noise"]["mains"])) + regulated_checks(raw.meta)
+            "checks": _sweep_checks(steps, played, float(s["noise"]["mains"])) + sweep_hum_checks(steps, played, float(s["noise"]["mains"])) + regulated_checks(raw.meta)
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])}
 
 

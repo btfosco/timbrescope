@@ -91,6 +91,7 @@ class Step:
     n: int = 0                       # the step's FFT size; the recording holds `averages` blocks of it, end to end
     averages: int = 1
     regulated: Optional[dict] = None  # a regulated sweep: {"tries", "held", "capped"}: how the output was held at the target
+    spread_db: Optional[float] = None  # settling: how far apart the tries' fundamentals were, the largest on any input
 
 
 @dataclass
@@ -260,22 +261,25 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 reg["tries"] += 1
                 if rec.overloaded:
                     break
-        tries, settled = 1, None
+        tries, settled, spread = 1, None, None
         if settle_db is not None and not rec.overloaded:
             # Settling, as the APx500 does it: measure again until two readings in a row agree on every measured
             # input's fundamental within settle_db, up to settle_tries acquisitions; keep the last one.
             settled = False
             before = _fundamentals(rec, channels)
+            seen = [before]
             while tries < settle_tries:
                 rec = record()
                 tries += 1
                 if rec.overloaded:
                     break
                 now = _fundamentals(rec, channels)
+                seen.append(now)
                 if all(abs(a - b) <= settle_db for a, b in zip(before, now)):
                     settled = True
                     break
                 before = now
+            spread = max((max(v[i] for v in seen) - min(v[i] for v in seen)) for i in range(len(seen[0]))) if len(seen) > 1 else 0.0
         readings = {}
         for c in channels:
             x = rec.left if c == "L" else rec.right
@@ -285,7 +289,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                   t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
                           readings, rec.overloaded, retried, tries, settled,
-                          (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages, reg))
+                          (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages, reg,
+                          None if spread is None else float(spread)))
         if on_step is not None:
             on_step(steps[-1])                     # each step as it is measured, for whoever draws the sweep while it runs
         expected = max(r.level_dbv for r in readings.values())

@@ -759,7 +759,7 @@ level is set by), `tvl.nest` more frequencies; the listed ones are measured firs
 saved as its own run (its record carries `nest: {label, index, of}`), the job's `runIds` and `results` list them all,
 and the earlier ones become the overlays of the measurement's graph. `avg` (1 to 16) records that many blocks per step and averages their spectra's
 power; `tvf.fftMode` `Adaptive` doubles the FFT size for the low steps until the tone sits on bin 32 or higher (256k at
-most). `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, overloaded, target, fft,
+most). `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
 averages, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], h6p
 (H6 and up, summed), noise (THD+N less THD, in dB against the tone), hAll: [[h, dBc], ...], even, odd (the even and
 the odd harmonics summed), floor, floorLevel (with `floor` On: the noise read with the generator off on this step's
@@ -780,7 +780,8 @@ setting `tvl.xAxis` (`As set`, `Generator level`, `Output level`, `Output volts`
 and report plots draw a level sweep against, from the same steps (`dbv`, and per channel `level`, `volts`, `watts`). A `tvl`
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side; null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
-and `worstTopThdn` over every step but the one that tripped a THD+N stop. `tvf` has `level`; `tvl` has `freq`.
+and `worstTopThdn` over every step but the one that tripped a THD+N stop. `tvf` has `level`; `tvl` has `freq`. `spread` (with settling: how far apart, in dB, the
+step's readings were, the largest on any input; the last is kept)
 
 ### Output impedance (`zout`)
 

@@ -459,7 +459,8 @@
    "title": "Settling",
    "paras": [
     "Measures each step again until two readings in a row agree within the tolerance you pick, up to five tries, and keeps the last. The two are compared on the level of the fundamental, on every input measured; THD and noise are not part of the test. It’s for devices that drift: a valve stage after a big level change, coupling capacitors charging after a frequency change, a transformer at low frequencies, anything still warming up. The Audio Precision calls this settling.",
-    "None takes one reading per step, the fastest. 0.1 dB suits most valve gear and anything with an output transformer; 0.01 dB is for a device that should be rock steady. A step that never settles is flagged, so a drifting reading can’t pass unnoticed."
+    "None takes one reading per step, the fastest. 0.1 dB suits most valve gear and anything with an output transformer; 0.01 dB is for a device that should be rock steady. A step that never settles is flagged, so a drifting reading can’t pass unnoticed.",
+    "A step that never settles keeps its last reading, and the result says how far apart its readings were. Near the mains or one of its multiples, a beat between the tone and the hum (slower than a reading) never settles, and the result says so when a step is that close: move the tone a few hertz, or deal with the hum (Metzler, Audio Measurement Handbook, pp.56–57)."
    ]
   },
   "changed": {

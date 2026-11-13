@@ -114,3 +114,9 @@ Stepped frequency sweep, 20 Hz - 20 kHz in octaves, the output held at 0.3 V: do
     L output by step, dBV: 20.51 Hz -10.462, 41.02 Hz -10.455, 79.1 Hz -10.456, 158.2 Hz -10.457, 316.4 Hz -10.458, 632.8 Hz -10.459, 1263 Hz -10.456, 2517 Hz -10.458, 5024 Hz -10.457, 1.002e+04 Hz -10.456, 2e+04 Hz -10.447
     checks: ['The output was held within 0.1 dB of its target at 11 of 11 steps.']
 (A loopback's gain is flat; holding a falling response, and the ceiling, are tested on the simulated analyzer with a 300 Hz high-pass.)
+
+== 16. A step that never settles: its readings' spread, and a beat with mains hum named ==
+Stepped frequency sweep 40-160 Hz, settling 0.01 dB: done · 7 steps · worst THD+N -102.2 dB
+    by step: 41.02 Hz settled 2 tries, readings 0.0001 dB apart, 49.8 Hz settled 2 tries, readings 0.0001 dB apart, 64.45 Hz settled 2 tries, readings 0.0 dB apart, 79.1 Hz settled 2 tries, readings 0.0 dB apart, 99.61 Hz settled 2 tries, readings 0.0001 dB apart, 126 Hz settled 2 tries, readings 0.0 dB apart, 161.1 Hz settled 2 tries, readings 0.0001 dB apart
+    checks: ['The steps at 49.8, 64.5, 126 Hz sit on the mains or its multiples: THD+N there leaves any hum out with the tone.']
+(Every step settled on the loopback; the unsettled case and the beat are tested on their own.)
