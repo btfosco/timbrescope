@@ -381,9 +381,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         for pct in ("1", "3", "10"):
             rows.append([f"Output at {pct} % THD+N"] + [_fmt(((ch.get(c) or {}).get("outAt") or {}).get(pct), 4, u) for c in "LR"])
         both("Largest output", "maxOut", 4, u); both(f"THD+N at 1 {u}", "thdnAtOne", 1, "dB")
-        both("Worst THD+N, short of the stop", "worstTopThdn", 1, "dB"); both("Gain, largest change from the first step", "gainDeparture", 4, "dB")
+        both("Worst THD+N, short of the stop", "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 4, "dB"); both("  the gain it is measured against", "gainRef", 4, "dB")
     elif m == "tvl":
-        both("Worst THD+N, −20 to 0 dBV", "worstTopThdn", 1, "dB"); both("Gain, largest change from the first step", "gainDeparture", 4, "dB")
+        both("Worst THD+N, −20 to 0 dBV", "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 4, "dB"); both("  the gain it is measured against", "gainRef", 4, "dB")
         for lv in ("0", "-10", "-20", "-40"):
             rows.append([f"THD+N at {lv} dBV"] + [_fmt(((ch.get(c) or {}).get("thdnAt") or {}).get(lv, {}).get("thdn"), 1, "dB") for c in "LR"])
     return rows

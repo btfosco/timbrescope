@@ -363,7 +363,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "floor": E("run", "On", "Noise-floor trace", ("On", "Off"), "sweep_floor"),
         "avg": E("run", 1, "Averages per step", (1, 2, 4, 8, 16), "st_avg"),
-        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Gain", "Harmonics", "Even and odd"), "st_show"),
+        "show": E("view", "THD+N", "Graph shows", ("THD+N", "Output level", "Linearity", "Gain", "Harmonics", "Even and odd"), "st_show"),
         "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist"),
         "xAxis": E("view", "As set", "Drawn against", ("As set", "Generator level", "Output level", "Output volts", "Output watts"), "st_xaxis"),
     },

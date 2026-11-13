@@ -761,7 +761,9 @@ curve; harmonics above the sweep's top aren't counted) (`target`: the output lev
 early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `floors` (`[{range, L, R}]`, the generator-off noise in dBV on each input range used; null with `floor` Off); `band`, `weighting`,
 `window`; and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
 phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV),
-`gainDeparture` (the largest change from the first step's gain: compression reads below 0) and `gainFirst`. A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
+`gainRef` (the gain a linear device would have: the median over the reference stretch, from 3 dB under the loudest
+step down 20 dB), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
+where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
 is saved with what it measured, `stopped` reading `cancelled before step k of n`, and the job still ends `cancelled`
 with the run in its `runIds`. The view setting `dist` (`dB`, `%`; in `tvf`, `tvl` and `imd`) labels the distortion views' axis in percent on a log scale, in the
 window and in report plots; the numbers in the results stay in dB. The view

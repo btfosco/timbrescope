@@ -655,7 +655,10 @@
     'THD+N': { key: (r, c) => r[c].thdn, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD+N and THD', hint: 'dB relative to the tone', chip: 'Solid: THD+N · dashed: THD · grey dots: the noise floor, generator off',
       more: [{ key: (r, c) => (r[c].floor === undefined ? null : r[c].floor), dash: [1, 3], width: 1.2, alpha: 0.8, grey: true }] },
     Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
-    'Output level': { key: (r, c) => r[c].level, unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'dBV at the inputs against dBV at the device', chip: 'Dashed: slope 1 through the first step. A device that compresses bends below it near the top; one that clips flattens.' },
+    // the tone alone (read selectively: it holds down into the noise, where the RMS in the band would flatten), against a slope-1 line
+    // through the gain a linear device would have, taken from the middle of the sweep (results.channels[c].gainRef)
+    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain in the middle of the sweep. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
+    Linearity: { key: (r, c) => (r[c].linDev === undefined ? null : r[c].linDev), unit: 'dB', min: 0.05, title: 'Departure from a straight line', hint: 'dB: the gain at each level against the gain in the middle of the sweep', fmt: sgFmt, chip: '0: perfectly linear. Below 0 near the top: compression or clipping; a rise at the bottom: expansion, or noise in the tone’s own bin.' },
     Gain: { key: (r, c) => r[c].gain, unit: 'dB', min: 0.05, title: 'Gain', hint: 'dB against the generator', fmt: sgFmt },
     Phase: { key: (r, c) => r[c].phase, unit: 'degrees', min: 1, title: 'Phase', hint: 'degrees against the generator, the analyzer’s delay removed', fmt: degFmt },
     SNR: { key: (r, c) => r[c].snr, unit: 'dB', min: 10, title: 'SNR', hint: 'dB, the tone against the noise in the band, harmonics left out' },
@@ -724,7 +727,8 @@
     });
     if (S.show === 'Output level' && rows.length) {
       const c0 = chans[0], r0 = rows.find((r) => r[c0]);
-      if (r0) { const g0 = r0[c0].level - r0.dbv; M.series.push({ type: 'line', pts: [[x.lo, x.lo + g0], [x.hi, x.hi + g0]], color: '--text-3', width: 1, dash: [5, 4] }); }
+      const ch0 = res.channels && res.channels[c0];
+      if (r0) { const g0 = ch0 && ch0.gainRef !== undefined && ch0.gainRef !== null ? ch0.gainRef : r0[c0].level - r0.dbv; M.series.push({ type: 'line', pts: [[x.lo, x.lo + g0], [x.hi, x.hi + g0]], color: '--text-3', width: 1, dash: [5, 4] }); }
     }
     chans.slice().reverse().forEach((c) => {
       if (!chOn(c)) return;
@@ -748,7 +752,9 @@
       if (!o) return c + ' not playing';
       if (S.show === 'THD+N') return c + ' THD+N ' + dv(o.thdn, 1) + ', ' + (ok(o.thd) ? 'THD ' + dv(o.thd, 1) : 'no harmonic in the band') + (ok(o.floor) ? ', floor ' + dv(o.floor, 1) : '');
       if (S.show === 'Even and odd') return c + ' even ' + (ok(o.even) ? dv(o.even, 1) : '—') + ', odd ' + (ok(o.odd) ? dv(o.odd, 1) : '—');
-      if (S.show === 'Level' || S.show === 'Output level') return c + ' ' + sg(o.level, 4) + ' dBV';
+      if (S.show === 'Level') return c + ' ' + sg(o.level, 4) + ' dBV';
+      if (S.show === 'Output level') return c + ' ' + sg(o.fundamental === undefined ? o.level : o.fundamental, 4) + ' dBV';
+      if (S.show === 'Linearity') return c + ' ' + (o.linDev === undefined || o.linDev === null ? '—' : sg(o.linDev, 3) + ' dB');
       if (S.show === 'Gain') return c + ' ' + sg(o.gain, 4) + ' dB';
       if (S.show === 'Phase') return c + ' ' + sg(o.phase, 3) + '°';
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
@@ -1305,7 +1311,7 @@
   function growingModel(G, S) {
     const first = G.points[0], chans = ['L', 'R'].filter((c) => G.points.some((p) => p[c]));
     const has = Object.keys(first[chans[0]] || first.L || first.R || {});
-    const asked = { 'THD+N': 'thdn', THD: 'thd', Gain: 'gain', Phase: 'phase', Level: 'level', 'Output level': 'level' }[S.view || S.show];
+    const asked = { 'THD+N': 'thdn', THD: 'thd', Gain: 'gain', Phase: 'phase', Level: 'level', 'Output level': 'level', Linearity: 'gain' }[S.view || S.show];
     const any = (k) => G.points.some((p) => chans.some((c) => p[c] && ok(p[c][k])));         // a reading still under the noise at every point has nothing to draw
     const q = asked && has.indexOf(asked) >= 0 && any(asked) ? asked : has.find(any) || has[0];
     const info = G.readings[q] || { label: q, unit: '' };

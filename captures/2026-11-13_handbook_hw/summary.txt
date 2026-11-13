@@ -6,3 +6,11 @@ Level & distortion, 1 kHz, 64k x 2, Auto:
 tone -6 dBV  done · input +0 dBV · overloaded False · THD+N -105.4 / -106.2 dB · ['Reads like a straight loopback: gain -0.004 dB.']
 tone -2 dBV  done · input +6 dBV · overloaded False · THD+N -105.4 / -105.9 dB · ['Reads like a straight loopback: gain -0.005 dB.']
 listen only  done · input +0 dBV · overloaded False · THD+N 4.5 / 6.2 dB · []
+
+== 2. Level sweep linearity: the tone alone, against the gain in the middle of the sweep; the Linearity view ==
+Stepped level sweep, 1 kHz, -60 to 0 dBV in 3 dB steps, 16k, Auto, both channels:
+L · gain against the middle -0.0004 dB · largest departure -0.0020 dB at +0 dBV · first step +0.0001 dB
+R · gain against the middle -0.0085 dB · largest departure +0.0009 dB at +0 dBV · first step -0.0080 dB
+L departure by step, -60 to 0 dBV: +0.000 +0.000 +0.001 +0.001 +0.001 +0.000 +0.001 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 -0.000 -0.000 -0.000 +0.000 -0.002
+at -60 dBV: band RMS -60.00 dBV, the tone alone -60.00 dBV
+window: page tvl, graph Departure from a straight line against level

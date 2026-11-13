@@ -2630,6 +2630,23 @@ def _at_output(rows: List[dict], c: str, x_dbv: float) -> Optional[float]:
     return None
 
 
+LINEAR_SKIP_TOP_DB = 3.0           # the reference for linearity leaves out the loudest few dB of a level sweep ...
+LINEAR_SPAN_DB = 20.0              # ... and takes the 20 dB below that (or the middle half of a shorter sweep)
+
+
+def linear_reference(rows: List[dict], c: str) -> float:
+    """The gain a perfectly linear device would show: the median gain over the sweep's reference stretch, from
+    LINEAR_SKIP_TOP_DB under its loudest step down LINEAR_SPAN_DB, by the level played (or, set at the output, by
+    the output). A stretch with fewer than three steps falls back to the middle half of the sweep."""
+    xs = [st["dbv"] for st in rows]
+    top = max(xs)
+    pick = [st for st in rows if top - LINEAR_SKIP_TOP_DB - LINEAR_SPAN_DB <= st["dbv"] <= top - LINEAR_SKIP_TOP_DB]
+    if len(pick) < 3:
+        k = len(rows)
+        pick = sorted(rows, key=lambda st: st["dbv"])[k // 4: max(k // 4 + 1, 3 * k // 4)]
+    return float(np.median([st[c]["gain"] for st in pick]))
+
+
 def analyse_tvl(raw: Raw, s: dict) -> dict:
     g = s["tvl"]
     steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvl")
@@ -2643,9 +2660,15 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         if not rows:
             chans[c] = None
             continue
-        g0 = rows[0][c]["gain"]                      # compression or expansion: the gain against the first step's
-        dep = max(rows, key=lambda st: abs(st[c]["gain"] - g0))
-        departure = num(dep[c]["gain"] - g0, 5)
+        g0 = rows[0][c]["gain"]
+        # Linearity: the gain (the tone alone, read selectively, so it holds down into the noise) against a reference
+        # taken from the middle of the sweep, away from its quietest steps and its loudest few dB, where a device is
+        # surest to be linear (Metzler, AMH pp.23-26, 129): compression reads below 0, expansion above
+        ref = linear_reference(rows, c)
+        dep = max(rows, key=lambda st: abs(st[c]["gain"] - ref))
+        departure = num(dep[c]["gain"] - ref, 5)
+        for st in rows:
+            st[c]["linDev"] = num(st[c]["gain"] - ref, 5)
         if drive:
             # Set at the output: the readings are by output level. The step that tripped the THD+N stop is over the
             # stop by definition, so the worst THD+N (and the limit) stops short of it.
@@ -2658,13 +2681,15 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                 marks[str(pct)] = None if x is None else output_power(x, load)[0 if unit == "V" else 1]
             outs = [_out_of(st, c, unit) for st in rows if _out_of(st, c, unit) is not None]
             chans[c] = {"outAt": marks, "thdnAtOne": _at_output(rows, c, one), "maxOut": max(outs) if outs else None,
-                        "worstTopThdn": max(st[c]["thdn"] for st in body), "gainDeparture": departure, "gainFirst": g0}
+                        "worstTopThdn": max(st[c]["thdn"] for st in body), "gainDeparture": departure, "gainFirst": g0,
+                        "gainRef": num(ref, 5), "departureAt": dep["dbv"]}
             continue
         def near(level):
             return min(rows, key=lambda st: abs(st["dbv"] - level))
         top = [st for st in rows if st["dbv"] >= -20] or rows
         chans[c] = {"thdnAt": {str(lv): {"dbv": near(lv)["dbv"], "thdn": near(lv)[c]["thdn"]} for lv in (0, -10, -20, -40)},
-                    "worstTopThdn": max(st[c]["thdn"] for st in top), "gainDeparture": departure, "gainFirst": g0}
+                    "worstTopThdn": max(st[c]["thdn"] for st in top), "gainDeparture": departure, "gainFirst": g0,
+                    "gainRef": num(ref, 5), "departureAt": dep["dbv"]}
     worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c)]
     if drive:
         unit = drive["unit"]

@@ -474,6 +474,7 @@
    "title": "Graph shows",
    "paras": [
     "Which reading the graph draws across the steps: THD+N with THD dashed; level; gain against the generator; phase; SNR; the harmonics; the even and odd sums; or, on a frequency sweep, THD or the harmonics normalised to the device’s response. A level sweep has no phase or SNR view, and offers the output level against the level played. The table under the graph has every step.",
+    "On a level sweep, Output level is the tone alone at the inputs against the level played, beside a dashed line of slope 1 through the gain in the middle of the sweep; Linearity is the gap between the two at each step, in dB, which shows a fraction of a dB of compression that Output level’s scale hides.",
     "Harmonics shows H2 (solid), H3 (dashed), H4 (dotted) and H5 (faint) one by one, H6 and up summed (dash-dot), and the noise (grey dots), at every step: which rises first tells the kind of nonlinearity. THD, normalised (frequency sweep) corrects each harmonic for the device’s own gain at its frequency, from the sweep’s gain curve: an output transformer rolling off above the band otherwise makes a high tone’s distortion look smaller than the stage really makes it. Harmonics above the sweep’s top can’t be corrected and aren’t counted there.",
     "Even and odd sums the even harmonics and the odd ones at every step. Harmonics, normalised (frequency sweep) is H2 to H5, each corrected for the device’s gain at its own frequency, as THD, normalised is for their sum."
    ]
@@ -723,7 +724,9 @@
   "gainlvl": {
    "title": "Gain change across the levels",
    "paras": [
-    "Each step’s gain against the first step’s, per channel: the largest change. A device that compresses loses gain near the top and reads below 0; the analyzer on its own loopback holds its gain within 0.002 dB across 40 dB of level."
+    "How straight the device is: each step’s gain against the gain a perfectly linear device would show, per channel, and the largest departure. The gain is the tone alone, read selectively from the spectrum, so it holds well down into the noise where a reading of the whole band would flatten.",
+    "The reference is taken from the middle of the sweep: the median gain over the 20 dB that end 3 dB under the loudest step (the middle half of a shorter sweep). Not the quietest step, which is the noisiest, and not the loudest few dB, where a device may already be compressing. A device that compresses loses gain near the top and reads below 0; an expander, or a tone sinking into the noise of its own bin, reads above 0 at the bottom. The analyzer on its own loopback holds its gain within 0.002 dB across 40 dB of level.",
+    "The Linearity view draws the departure at every step on a scale of tenths of a dB; Output level draws the tone against the level played, with the straight line the reference gives (Metzler, Audio Measurement Handbook, pp.23–26)."
    ]
   },
   "noise": {
