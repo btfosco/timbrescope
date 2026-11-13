@@ -18,42 +18,42 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | GET | `/api/v1/schema` | Every setting: type, values, default, unit, label, help topic, kind. |
 | GET | `/api/v1/settings` | All settings, by group. |
 | PATCH | `/api/v1/settings` | Change settings: {group: {key: value}}. Returns settings and changes. |
-| POST | `/api/v1/settings/revert` | Undo: {measurement, kind: 'run'/'applied'} back to the run on show. |
+| POST | `/api/v1/settings/revert` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings)}. |
 | POST | `/api/v1/settings/undo` | Take back the last change to the settings (graph views aren't steps). |
 | POST | `/api/v1/settings/redo` | Make again the change last undone. |
 | POST | `/api/v1/settings/defaults` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
 | GET | `/api/v1/hookup` | The hookup checks for the current wiring, and whether they're confirmed. |
-| POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}. |
-| POST | `/api/v1/alerts/clear` | Clear the sticky warnings: {kind?: clipped/dropped} (none: both). |
+| POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it. |
+| POST | `/api/v1/alerts/clear` | Clear the sticky warnings: {kind?: clipped/dropped/glitch} (none: all of them). |
 | POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
 | POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
 | POST | `/api/v1/repeat` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run. |
 | POST | `/api/v1/sequence` | Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a recipe.) |
 | GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
 | GET | `/api/v1/jobs/{jobId}/points` | The points of the sweep a job is running, as they are measured: ?after=N (the points you hold), ?series=S (the curve you hold them of). {measurement, series, xUnit, count, after, points: [{trace, x, L: {reading: value}, R: {...}}]}. The job's progress carries points and series, so a change in the state says when to ask. |
-| GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). |
+| GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). It answers sooner when the job stops to wait for the bench (state waiting), and with the job still running when the timeout passes. |
 | POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
 | GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run). |
 | POST | `/api/v1/recipes` | Keep a recipe of your own: {name, about?, needs?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}]}. |
 | GET | `/api/v1/recipe-runs` | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
 | GET | `/api/v1/speaker` | The project's own loudspeaker impedance, for the response Output impedance predicts into it. |
-| PUT | `/api/v1/speaker` | Set it: {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}. |
-| DELETE | `/api/v1/speaker` | Remove it. |
+| PUT | `/api/v1/speaker` | Set the project's loudspeaker impedance (what Into a loudspeaker predicts the response into): {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}. |
+| DELETE | `/api/v1/speaker` | Remove the project's loudspeaker impedance. |
 | GET | `/api/v1/parts` | The bench's own parts: loads with their power ratings, dividers with what they take. |
 | PUT | `/api/v1/parts` | Replace the parts list: {loads: [{name?, ohms, watts}], dividers: [{name?, db, maxV}]}. |
 | GET | `/api/v1/limits` | The project's limits beyond each measurement's own: rules on any reading, and limit curves. |
 | PUT | `/api/v1/limits/rules` | Replace the limits on readings: {rules: [{meas, reading, channel?, min?, max?, margin?}]}. |
 | PUT | `/api/v1/limits/curve/{measurement}` | Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines. |
-| DELETE | `/api/v1/limits/curve/{measurement}` | Remove that limit curve. |
+| DELETE | `/api/v1/limits/curve/{measurement}` | Remove a measurement's limit curve (fr or tvf). |
 | GET | `/api/v1/baseline` | The connected analyzer's own readings as "Check the analyzer" last kept them, for the sample rate and wiring in use. |
-| DELETE | `/api/v1/baseline` | Forget that baseline. |
+| DELETE | `/api/v1/baseline` | Forget the connected analyzer's baseline for the rate and wiring in use. |
 | GET | `/api/v1/recipes/{id}` | One recipe, with its steps. |
 | PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
 | POST | `/api/v1/recipes/{id}/copy` | A copy of any recipe as one of your own, to change: {name?}. |
 | POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool}: the window goes to each step's page unless false. |
 | POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
-| POST | `/api/v1/live/start` | Bench live mode: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
+| POST | `/api/v1/live/start` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
 | POST | `/api/v1/live/peak/reset` | Start live mode's peak hold again from the next block. |
 | POST | `/api/v1/live/record` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
 | POST | `/api/v1/live/record/stop` | Stop the recording now (it keeps what it has). |
@@ -66,9 +66,9 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | GET | `/api/v1/results/{measurement}/spectrum` | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run. |
 | GET | `/api/v1/results/{measurement}/readings` | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
 | GET | `/api/v1/compare/{measurement}` | Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?format=csv). |
-| POST | `/api/v1/compare/{measurement}/save` | Write that table as a CSV into the project's reports folder: {runs?}. |
+| POST | `/api/v1/compare/{measurement}/save` | Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?}. |
 | GET | `/api/v1/results/{measurement}/plot.png` | A PNG of the run on show: ?view=&width=&height=&theme=. |
-| GET | `/api/v1/runs` | The open project's runs (the film strip); ?suspect=1: only those marked suspect (flags). |
+| GET | `/api/v1/runs` | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
 | GET | `/api/v1/runs/{runId}/audio.wav` | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1. |
 | POST | `/api/v1/runs/{runId}/audio` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}. |
 | GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |
@@ -127,12 +127,12 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | POST | `/api/v1/projects/import` | Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}. |
 | GET | `/api/v1/log` | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
 | POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, marginDb?, theme?: light/bw, title?}. |
-| GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the data directory). |
-| POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the data directory). |
+| GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the projects folder or the open project). |
+| POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the projects folder or the open project). |
 | POST | `/api/v1/selftest` | The window posts its self-test result here (python -m app --smoke). |
 | GET | `/api/v1/selftest` | The window's last self-test result, or null. |
 | POST | `/api/v1/quit` | Quit the app: the analyzer is left at rest, the window closes. |
-| GET | `/api/v1/help` | Every help topic: {key: {title, paras}}, as the window shows them. |
+| GET | `/api/v1/help` | The window's Guide: {topics: {key: {title, paras}}, guides, explain}. |
 
 ## Settings
 
@@ -142,9 +142,9 @@ checked before any of it applies. `kind` says what a change does after a run:
 - **run**: needs a new acquisition. The window marks it amber (Next run) until the next run.
 - **analysis**: worked out again at once from the run on show's stored recordings. The window marks it blue (Applied).
 - **view**: what is shown or checked (graph, limits). Not marked.
-- **label**: describes the session. Not marked.
+- **label**: describes the project. Not marked.
 
-A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). Levels in dBV at the device are capped at +0.0 dBV.
+A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). Levels in dBV at the device are capped at +0.0 dBV; a project that raises its ceiling (`session.ceiling`) lets a level set at the device's output go higher.
 
 ### `session`
 
@@ -596,3 +596,94 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |
 | `trigCh` | Trigger on | "L", "R" | `"L"` |  | analysis | trig in ("Rising", "Falling") |
 | `panes` | Second pane | "None", "Spectrum", "Bands", "Waveform", "X\u2013Y" | `"None"` |  | view | always |
+
+## Errors
+
+Every refusal is JSON, `{"error": {"code", "message", ...}}`, with the status below. The message is written to be shown
+to a person and says what to do; the code is for a script. Gathered from the code: each code with its status and the
+first message that goes with it (… stands for what is filled in when it is said).
+
+| Code | Status | For example |
+|---|---|---|
+| `above_ceiling` | 400 | Above the … dBV ceiling at the device. |
+| `analysis_failed` | 500 | Couldn't analyse …: … |
+| `bad_annotations` | 400 | annotations is a list of at most 40 …. |
+| `bad_archive` | 400 | Couldn't read runs from …: … |
+| `bad_calibration` | 400 | Run … holds too little to calibrate from. |
+| `bad_command` | 400 | command is one of: |
+| `bad_curve` | 400 | points is a list of [Hz, dB]. |
+| `bad_file` | 400 | Couldn't read …: … |
+| `bad_format` | 400 | format is pdf, csv or both |
+| `bad_host` | 403 | This server answers only http://127.0.0.1 and http://localhost. |
+| `bad_json` | 400 | The request body isn't valid JSON. |
+| `bad_level` | 400 | dbv is a number. |
+| `bad_limit` | 400 | A limit curve belongs to the frequency response (fr) or the frequency sweep (tvf). |
+| `bad_location` | 400 | Couldn't make the project there: … |
+| `bad_margin` | 400 | marginDb is a number of dB. |
+| `bad_measurement` | 400, 404 | No measurement …: |
+| `bad_origin` | 403 | Cross-origin API calls are refused. |
+| `bad_page` | 400 | page is |
+| `bad_part` | 400 | … has no recording …: it has |
+| `bad_parts` | 400 | …. |
+| `bad_path` | 400 | Couldn't write …: … |
+| `bad_query` | 400 | … must be a whole number. |
+| `bad_range` | 400 | fmin and fmax in Hz, fmin below fmax. |
+| `bad_request` | 400 | keys: a list of group.key. |
+| `bad_scope` | 400 | scope is shown, latest or all |
+| `bad_section` | 400 | sections are … |
+| `bad_theme` | 400 | theme is light, dark or bw. |
+| `bad_view` | 400 | … has no view …: |
+| `bad_views` | 400 | views is "shown", "all", a list of views, or …. |
+| `builtin_recipe` | 409 | A built-in recipe can't be changed: copy it, and change the copy. |
+| `busy` | 409 | A measurement is running (job …): wait for it or cancel it before you …. |
+| `cannot_undo` | 409 | That change can't be … as things stand: … |
+| `capture_only` | 409 | 384 kHz is capture only: … plays a signal, so it can't run at this |
+| `confirm_name` | 400 | To delete the project and everything in it, send its name as |
+| `empty_sequence` | 400 | measurements is the list to run, in order: …. |
+| `hookup_incomplete` | 400 | Confirm all … checks (a list of true values, in order). |
+| `hookup_not_confirmed` | 409 | Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm. |
+| `internal` | 500 | …: … |
+| `invalid_setting` | 400 | No setting …. |
+| `jig_connected` | 409 | The Project page says the impedance jig is connected: only Impedance |
+| `method_not_allowed` | 405 | … … |
+| `no_baseline` | 404 | No baseline is kept for this analyzer at this sample rate and wiring. |
+| `no_level` | 409 | Run … has no single generator level to take. |
+| `no_preset` | 404 | No setup … for …. |
+| `no_project` | 409 | Open or create a project before you …: POST /api/v1/projects |
+| `no_recipe` | 404 | No recipe …. |
+| `no_recording` | 409, 500 | Couldn't read …'s recordings: … |
+| `no_reference` | 404 | No reference … in this project. |
+| `no_run` | 404, 409 | No run … in this project. |
+| `no_spectrum` | 400, 409 | A spectrum belongs to thd, noise, gen and imd (at one level). |
+| `no_such_file` | 404 | No such file in the projects folder or the open project. |
+| `no_such_job` | 404 | No job …. |
+| `no_such_project` | 404 | No project at …. |
+| `no_such_run` | 404 | No run … in this project. |
+| `no_template` | 404 | No template …. |
+| `no_window` | 409 | There is no window to show a dialog in (the app is headless): give the path. |
+| `not_a_setup` | 400 | That isn't a QA403 setup (format qa403-setup). |
+| `not_available` | 409 | 384 kHz capture is greyed out for now: it isn't confirmed for the QA403 |
+| `not_connected` | 409 | Not connected to an analyzer: connect first (POST /api/v1/connect). |
+| `not_found` | 404 | No API endpoint …. GET /api/v1 lists them. |
+| `not_in_sequence` | 400 | … …: run it on its own |
+| `not_in_trash` | 404 | … isn't in the trash. |
+| `not_live` | 400, 409 | Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run. |
+| `not_ltspice` | 400 | Couldn't read it as an LTspice AC analysis or transient: … |
+| `not_recording` | 409 | Nothing is recording. |
+| `not_repeatable` | 400 | … …: Repeat is for |
+| `not_stepped` | 400 | … isn't a stepped sweep: previews are for the frequency and level sweeps. |
+| `not_supported` | 501 | Showing files works on macOS only. |
+| `not_waiting` | 409 | Job … isn't waiting for anything (it is …). |
+| `nothing_live` | 409 | Nothing live to keep. |
+| `nothing_on_show` | 404, 409 | No … run on show to go back to. |
+| `nothing_to_import` | 400 | There are no runs in …. |
+| `nothing_to_report` | 409 | No runs to report: run a measurement first. |
+| `recording` | 409 | Already recording. |
+| `same_project` | 400 | That is the project that's open: its runs are here already. |
+| `too_big` | 400 | That file is too big to read. |
+| `too_large` | 413 | Request body too large. |
+| `too_many` | 409 | … has 40 setups already: delete one first. |
+| `too_many_runs` | 400 | At most eight runs side by side. |
+| `unauthorised` | 401 | Send the token from ~/.timbrescope/api.json as 'Authorization: Bearer <token>'. |
+| `wrong_bench` | 409 | … is for |
+| `wrong_measurement` | 400 | Run … isn't a … run. |

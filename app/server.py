@@ -255,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_schema(self):
         self._json(200, {"kinds": {"run": "needs a new acquisition (Next run, amber)",
                                    "analysis": "worked out again from the run on show (Applied, blue)",
-                                   "view": "what is shown; not marked", "label": "describes the session; not marked"},
+                                   "view": "what is shown; not marked", "label": "describes the project; not marked"},
                          "ceilingDbv": ST.CEILING_DBV, "measurements": {m: ST.TITLES[m] for m in ST.MEASUREMENTS},
                          "groups": ST.schema_public()})
 
@@ -267,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
     def patch_settings(self):
         self._json(200, self.ctl.patch_settings(self._body()))
 
-    @route("POST", r"/api/v1/settings/revert", "Undo: {measurement, kind: 'run'|'applied'} back to the run on show.")
+    @route("POST", r"/api/v1/settings/revert", "Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) | 'applied' (the analysis settings)}.")
     def post_revert(self):
         b = self._body()
         self._json(200, self.ctl.revert(b.get("measurement", ""), b.get("kind", "")))
@@ -288,12 +288,12 @@ class Handler(BaseHTTPRequestHandler):
     def get_hookup(self):
         self._json(200, self.ctl.hookup_info())
 
-    @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...], by: 'who confirmed it'}.")
+    @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it.")
     def post_hookup_confirm(self):
         b = self._body()
         self._json(200, self.ctl.confirm_hookup(b.get("checks"), str(b.get("by", ""))))
 
-    @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped} (none: both).")
+    @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped|glitch} (none: all of them).")
     def post_alerts_clear(self):
         self._json(200, self.ctl.clear_alerts(self._body().get("kind")))
 
@@ -324,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_job_points(self, jid):
         self._json(200, self.ctl.job_points(jid, self._int("after", 0), self._int("series", -1) if "series" in self.query else None))
 
-    @route("GET", r"/api/v1/jobs/([A-Za-z0-9]+)/wait", "Wait for a job to finish: ?timeout=S (default 120, at most 600).")
+    @route("GET", r"/api/v1/jobs/([A-Za-z0-9]+)/wait", "Wait for a job to finish: ?timeout=S (default 120, at most 600). It answers sooner when the job stops to wait for the bench (state waiting), and with the job still running when the timeout passes.")
     def get_job_wait(self, jid):
         self._json(200, self.ctl.wait_job(jid, self._float("timeout", 120.0)))
 
@@ -348,14 +348,14 @@ class Handler(BaseHTTPRequestHandler):
     def get_speaker(self):
         self._json(200, self.ctl.speaker())
 
-    @route("PUT", r"/api/v1/speaker", "Set it: {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}.")
+    @route("PUT", r"/api/v1/speaker", "Set the project's loudspeaker impedance (what Into a loudspeaker predicts the response into): {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}.")
     def put_speaker(self):
         b = self._body()
         if not (isinstance(b.get("points"), list) or b.get("path") or b.get("run")):
             raise ApiError(400, "bad_curve", "Give points, a path or a run.")
         self._json(200, self.ctl.set_speaker(b.get("points"), b.get("name"), b.get("path"), b.get("run")))
 
-    @route("DELETE", r"/api/v1/speaker", "Remove it.")
+    @route("DELETE", r"/api/v1/speaker", "Remove the project's loudspeaker impedance.")
     def delete_speaker(self):
         self._json(200, self.ctl.set_speaker())
 
@@ -380,7 +380,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.set_limit_curve(m, b if isinstance(b.get("points"), list) else ({"name": b.get("name")} if b.get("name") else None), b.get("path")))
 
-    @route("DELETE", r"/api/v1/limits/curve/" + M_RE, "Remove that limit curve.")
+    @route("DELETE", r"/api/v1/limits/curve/" + M_RE, "Remove a measurement's limit curve (fr or tvf).")
     def delete_limit_curve(self, m):
         self._json(200, self.ctl.set_limit_curve(m, None))
 
@@ -388,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_baseline(self):
         self._json(200, self.ctl.baseline())
 
-    @route("DELETE", r"/api/v1/baseline", "Forget that baseline.")
+    @route("DELETE", r"/api/v1/baseline", "Forget the connected analyzer's baseline for the rate and wiring in use.")
     def delete_baseline(self):
         self._json(200, self.ctl.forget_baseline())
 
@@ -417,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         self._json(200, self.ctl.continue_job(jid, str(body.get("by", "")), body.get("answer")))
 
-    @route("POST", r"/api/v1/live/start", "Bench live mode: {measurement: thd|noise, show?: bool} (the window goes to its page unless show is false).")
+    @route("POST", r"/api/v1/live/start", "Start live mode, readings that keep updating until stopped: {measurement: thd|noise, show?: bool} (the window goes to its page unless show is false).")
     def post_live_start(self):
         body = self._body()
         self._json(200, self.ctl.live_start(body.get("measurement", ""), body.get("show")))
@@ -485,7 +485,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(200, t)
 
-    @route("POST", r"/api/v1/compare/" + M_RE + r"/save", "Write that table as a CSV into the project's reports folder: {runs?}.")
+    @route("POST", r"/api/v1/compare/" + M_RE + r"/save", "Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?}.")
     def post_compare_save(self, m):
         b = self._body()
         self._json(200, self.ctl.save_compare(m, [str(x) for x in b["runs"]] if isinstance(b.get("runs"), list) and b["runs"] else None))
@@ -497,7 +497,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(404, "nothing_on_show", f"No {ST.TITLES[m]} run on show yet.")
         self._png(m, res["results"], res.get("annotations"))
 
-    @route("GET", r"/api/v1/runs", "The open project's runs (the film strip); ?suspect=1: only those marked suspect (flags).")
+    @route("GET", r"/api/v1/runs", "The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags).")
     def get_runs(self):
         self._json(200, {"runs": self.ctl.runs(self.query.get("suspect", "") not in ("", "0", "false"))})
 
@@ -794,7 +794,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, make_report(self.ctl, b.get("format", "both"), b.get("runIds"), b.get("scope"), b.get("sections"),
                                     str(b.get("theme", "light")), b.get("title"), b.get("views"), b.get("marginDb")))
 
-    @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the data directory).")
+    @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the projects folder or the open project).")
     def get_file(self):
         p = Path(self.query.get("path", "")).resolve()
         if not self._allowed(p) or not p.is_file():
@@ -811,7 +811,7 @@ class Handler(BaseHTTPRequestHandler):
             roots.append(self.ctl.session.path.resolve())
         return any(r == p or r in p.parents for r in roots)
 
-    @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the data directory).")
+    @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the projects folder or the open project).")
     def post_reveal(self):
         p = Path(str(self._body().get("path", ""))).resolve()
         if not self._allowed(p):
@@ -835,7 +835,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"quitting": True})
         self.app.request_quit()
 
-    @route("GET", r"/api/v1/help", "Every help topic: {key: {title, paras}}, as the window shows them.")
+    @route("GET", r"/api/v1/help", "The window's Guide: {topics: {key: {title, paras}}, guides, explain}.")
     def get_help(self):
         p = UI_DIR / "help.json"
         self._send(200, p.read_bytes() if p.exists() else b"{}", "application/json; charset=utf-8")

@@ -53,6 +53,21 @@ def values(f: ST.Field) -> str:
     return "true, false"
 
 
+def errors() -> dict:
+    """{code: (statuses, the first message said with it)} for every refusal the app's code spells out."""
+    found: dict = {}
+    rx = re.compile(r'(?:ApiError|_error)\(\s*(\d{3}),\s*"([a-z_0-9]+)"\s*,\s*f?("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')')
+    for path in sorted((ROOT / "app").glob("*.py")):
+        for status, code, text in rx.findall(path.read_text(encoding="utf-8")):
+            text = text[1:-1].replace("\\\"", '"').replace("|", "\\|").strip()
+            text = re.sub(r"\{\{|\}\}", "", re.sub(r"(?<!\{)\{[^{}]*\}(?!\})", "…", text))
+            st, first = found.get(code, ([], text))
+            if status not in st:
+                st.append(status)
+            found[code] = (st, first)
+    return {code: (", ".join(sorted(st)), text) for code, (st, text) in found.items()}
+
+
 def render() -> str:
     L = ["# Timbrescope: API reference", "",
          "Generated from the code by `scripts/gen_api_reference.py`; don't edit it by hand (tests/test_docs.py checks it).",
@@ -67,15 +82,23 @@ def render() -> str:
           "- **run**: needs a new acquisition. The window marks it amber (Next run) until the next run.",
           "- **analysis**: worked out again at once from the run on show's stored recordings. The window marks it blue (Applied).",
           "- **view**: what is shown or checked (graph, limits). Not marked.",
-          "- **label**: describes the session. Not marked.", "",
+          "- **label**: describes the project. Not marked.", "",
           "A value may be sent as its JSON type or as text (`\"131072\"`, `\"-6\"`, `\"null\"`). Levels in dBV at the device are capped at "
-          f"{ST.CEILING_DBV:+.1f} dBV.", ""]
+          f"{ST.CEILING_DBV:+.1f} dBV; a project that raises its ceiling (`session.ceiling`) lets a level set at the device's output go higher.", ""]
     for group, fields in ST.SCHEMA.items():
         L += [f"### `{group}`", "", "| Key | Label | Values | Default | Unit | Kind | Matters when |", "|---|---|---|---|---|---|---|"]
         for k, f in fields.items():
             d = "null" if f.default is None else json.dumps(f.default)
             L.append(f"| `{k}` | {f.label} | {values(f)} | `{d}` | {f.unit} | {f.kind} | {when(f.relevant)} |")
         L.append("")
+    L += ["## Errors", "",
+          "Every refusal is JSON, `{\"error\": {\"code\", \"message\", ...}}`, with the status below. The message is written to be shown",
+          "to a person and says what to do; the code is for a script. Gathered from the code: each code with its status and the",
+          "first message that goes with it (… stands for what is filled in when it is said).", "",
+          "| Code | Status | For example |", "|---|---|---|"]
+    for code, (status, text) in sorted(errors().items()):
+        L.append(f"| `{code}` | {status} | {text} |")
+    L.append("")
     return "\n".join(L).rstrip() + "\n"
 
 
