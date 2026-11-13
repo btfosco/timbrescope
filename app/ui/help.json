@@ -806,7 +806,7 @@
   "api": {
    "title": "Driving the app from a script",
    "paras": [
-    "Everything the window does goes through a local, token-protected HTTP API (docs/api.md), so a script, or an AI assistant that can run one, can drive the app too: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. The window follows along."
+    "Everything the window does goes through a local, token-protected HTTP API (docs/api.md), so a script can drive the app too: set settings, confirm the hookup after the person at the bench has, run measurements, read results and graphs, make reports. The window follows along."
    ]
   },
   "relock": {
@@ -2414,7 +2414,7 @@
   "api_follow": {
    "title": "Scripts, the API and this window",
    "paras": [
-    "Everything this window does it does through the app’s API, on the address shown here, and a script (or an AI assistant driving one) can do the same: change settings, confirm the hookup once you have, run measurements, read the results. The window is one more client of the app, so it shows whatever anyone else does as it happens: a setting changed from outside changes in its panel, a run started from outside shows its progress line, and its results come up when it ends.",
+    "Everything this window does it does through the app’s API, on the address shown here, and a script can do the same: change settings, confirm the hookup once you have, run measurements, read the results. The window is one more client of the app, so it shows whatever anyone else does as it happens: a setting changed from outside changes in its panel, a run started from outside shows its progress line, and its results come up when it ends.",
     "Show it here: when something else starts a measurement, the window goes to that measurement’s page, so you watch it run and see its readings without a click; a recipe, or a list of measurements started as one job, takes the window through its measurements one after the other, and live mode started from outside is shown live. Stay on this page: the window stays where you are; the progress line still shows what runs.",
     "A script can also say for itself, with each run it starts, whether the window is to go there (show), put any page or any run on show, lay runs over a graph and choose a graph’s view. What belongs to this window alone stays yours: the appearance, the zoom and cursors, which tiles show, folded panels.",
     "The app listens only on this Mac (127.0.0.1). The hookup check still stands: nothing plays, from the window or from outside, until the hookup is confirmed, and a script may confirm it only when the person at the bench has said so."

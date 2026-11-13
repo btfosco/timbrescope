@@ -156,8 +156,7 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
 
 ## Driving it from a script
 
-Everything the window does goes through a local HTTP API, so a script, or an AI assistant that can run one, can do
-the same. Each start writes the address and a fresh token to `~/.timbrescope/api.json`.
+Everything the window does goes through a local HTTP API, so a script can do the same. Each start writes the address and a fresh token to `~/.timbrescope/api.json`.
 
 ```sh
 .venv/bin/python -m app --demo --headless &            # no window: the API only

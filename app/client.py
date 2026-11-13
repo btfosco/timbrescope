@@ -1,4 +1,4 @@
-"""A client for the app's HTTP API, for scripts and for an AI assistant driving the app (see docs/api.md).
+"""A client for the app's HTTP API, for scripts (see docs/api.md).
 
     from app.client import Client
     c = Client()                         # finds the running app through ~/.timbrescope/api.json

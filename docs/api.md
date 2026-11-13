@@ -1,7 +1,7 @@
 # Driving Timbrescope: the HTTP API
 
-Everything the app's window does goes through a local HTTP API, so a script, or an AI assistant that can run one, can
-do anything the window can: connect, change any setting, confirm the hookup (after the person at the bench has), run
+Everything the app's window does goes through a local HTTP API, so a script can do anything the window
+can: connect, change any setting, confirm the hookup (after the person at the bench has), run
 measurements and recipes, go live, read results, graphs and readings, overlay runs, make reports, open and make
 projects. The window follows along: a run started from a script shows in the window as it happens, and a setting
 changed in the window is in the next `GET /api/v1/state`.
@@ -122,7 +122,7 @@ bench confirmed it and how, and a script never makes that up.
 ```sh
 .venv/bin/python -m app               # the window; connects to the QA403 if it's plugged in
 .venv/bin/python -m app --demo        # a simulated QA403 wired as a balanced stereo loopback: no hardware
-.venv/bin/python -m app --headless    # no window, the API only (scripts, an AI assistant, a remote session)
+.venv/bin/python -m app --headless    # no window, the API only (scripts, a remote session)
 ```
 
 Options: `--port N` (default 8403; a free port is used if 8403 is taken), `--projects-dir PATH` (the projects folder,

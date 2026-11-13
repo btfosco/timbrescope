@@ -2,7 +2,7 @@
 
   python -m app               open the window; connect to the QA403 if it's plugged in
   python -m app --demo        a simulated QA403 (a balanced stereo loopback): no hardware needed
-  python -m app --headless    no window, the API only: for scripts and AI assistants (docs/api.md)
+  python -m app --headless    no window, the API only: for scripts (docs/api.md)
   python -m app --smoke       hidden window, demo mode, a throwaway data folder: the window clicks through every page
                               and measurement by itself (app/ui/js/selftest.js); exits 0 if everything passed
   python -m app --smoke-hw    the same on the QA403 with the outputs off: no tone plays, so no hookup is needed

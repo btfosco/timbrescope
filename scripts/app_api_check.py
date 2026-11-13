@@ -1,5 +1,5 @@
-"""Drive the running app through its HTTP API on a loopback and record what it measures: the check anyone (or
-an AI assistant) can run after a change to the app, the engine or the driver.
+"""Drive the running app through its HTTP API on a loopback and record what it measures: the check to run
+after a change to the app, the engine or the driver.
 
 Start the app first (python -m app, or python -m app --headless). This script plays tones on both channels, never
 above 0 dBV at the device, so it runs only with --by saying who confirmed the hookup at the bench, and how:
