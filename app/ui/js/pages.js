@@ -4,6 +4,9 @@
 (() => {
   const QA = window.QA, esc = QA.esc, m = QA.m, sg = QA.sg;
   const ICON = {
+    // undo and redo as toolbars draw them: an arrowhead at the lower left (right) and an arc sweeping back over from the other side
+    undo: 'M4 7.5v6h6M20 17.5a8 8 0 0 0-8-8c-2.4 0-4.5 1-6 2.6L4 13.5',
+    redo: 'M20 7.5v6h-6M4 17.5a8 8 0 0 1 8-8c2.4 0 4.5 1 6 2.6l2 1.4',
     session: 'M6 3.5h8.5l4 4v13H6zM14.5 3.5v4h4M9 12h6.5M9 15.5h4.5',
     analyzer: 'M3.5 6.5h17v11h-17zM7 10.5h4M7 13.5h2.5M15.5 12a1.6 1.6 0 1 0 .01 0',
     signal: 'M3 12h4l2-5 3 10 2.5-7 1.5 2H21',
@@ -118,7 +121,7 @@
     return brand + projChip + anaChip
       + `<span class="grow"></span>`
       + (() => { const H = st.history || {}, say = (x, verb) => (x ? verb + ': ' + x.labels.join(', ') + (x.n > x.labels.length ? ' and ' + (x.n - x.labels.length) + ' more' : '') + ' (' + x.where.join(', ') + ')' : 'Nothing to ' + verb.toLowerCase());
-        return `<span class="undo-pair"><button type="button" class="tool" data-act="settings-undo" ${H.undo ? '' : 'disabled'} title="${esc(say(H.undo, 'Undo'))} · ⌥⌘Z" aria-label="Undo the last change to the settings">↶</button><button type="button" class="tool" data-act="settings-redo" ${H.redo ? '' : 'disabled'} title="${esc(say(H.redo, 'Redo'))} · ⌥⇧⌘Z" aria-label="Redo">↷</button>${QA.infoBtn('undo', 'About Undo, Redo and Defaults')}</span>`; })()
+        return `<span class="undo-pair"><button type="button" class="tool" data-act="settings-undo" ${H.undo ? '' : 'disabled'} title="${esc(say(H.undo, 'Undo'))} · ⌥⌘Z" aria-label="Undo the last change to the settings">${svg(ICON.undo, 16)}</button><button type="button" class="tool" data-act="settings-redo" ${H.redo ? '' : 'disabled'} title="${esc(say(H.redo, 'Redo'))} · ⌥⇧⌘Z" aria-label="Redo">${svg(ICON.redo, 16)}</button>${QA.infoBtn('undo', 'About Undo, Redo and Defaults')}</span>`; })()
       + `<button type="button" class="tool${QA.S.ui.explain ? ' on' : ''}" data-act="explain" aria-pressed="${QA.S.ui.explain}" title="Number the parts of this window and explain them">Explain</button>`
       + `<button type="button" class="tool${QA.S.ui.guide ? ' on' : ''}" data-act="guide" aria-pressed="${QA.S.ui.guide}" title="Show or hide the guide">Guide</button>`
       + `<select id="layoutPick" class="layout-pick" title="How a measurement’s page is arranged" aria-label="Layout">${[['A', 'Settings on the right'], ['B', 'Settings on the left'], ['C', 'Settings above']].map((o) => `<option value="${o[0]}"${QA.S.ui.arr === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`

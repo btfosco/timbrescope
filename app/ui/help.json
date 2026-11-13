@@ -2378,7 +2378,7 @@
   "undo": {
    "title": "Undo, Redo and Defaults",
    "paras": [
-    "Every change to a setting is a step you can take back. Undo, the ↶ arrow in the top bar (⌥⌘Z), takes back the last one; Redo, the ↷ beside it (⌥⇧⌘Z), makes it again. Point at either to see what it would change. Sixty steps are kept for the project, for as long as the app is open.",
+    "Every change to a setting is a step you can take back. Undo, the arrow curving back to the left in the top bar (⌥⌘Z), takes back the last one; Redo, the arrow curving forward beside it (⌥⇧⌘Z), makes it again. Point at either to see what it would change. Sixty steps are kept for the project, for as long as the app is open.",
     "A step is a change to what is measured or how it is read: a frequency, a level, a range, a limit, the wiring. Choosing which graph to look at is not a step, so Undo never just flips a view back.",
     "Typing in a field has its own undo, the Mac’s usual ⌘Z, while the cursor is in the field. Undo in the top bar is for settings already made.",
     "Defaults, in a panel’s heading, puts that panel’s own settings back to what a new project has. It is one step: Undo brings them all back. The button is greyed out when the panel is already at its defaults. Wiring and what’s connected are not a panel’s to reset: they are changed on their own pages.",
