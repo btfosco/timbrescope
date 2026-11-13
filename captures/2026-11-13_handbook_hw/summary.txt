@@ -31,3 +31,10 @@ Level & distortion, 1 kHz at -6 dBV, SNR measured: done
 Noise & hum, A-weighted, the device's input set to Terminated: done · Noise -117.1 / -117.9 dBV, the device's input terminated by 50 Ω · first row: ['Read with', "the device's input terminated by 50 Ω"]
 Noise & hum, A-weighted, the device's input set to Not stated: done · Noise -117.0 / -117.8 dBV · first row: ['Noise (band, weighting)', '-117.03 dBV']
 (Set to 50 ohm on a loopback only to see it carried: the IN- terminators are 50 ohm.)
+
+== 6. A tone on the mains or its first multiples: said; a dip in THD+N there: said ==
+Level & distortion at 120 Hz, -10 dBV (mains 60 Hz): done · THD+N -102.5 / -103.3 dB · checks: ["The tone at 120.1 Hz sits on the mains' second multiple (120 Hz): any hum there is taken out with the tone, and THD+N reads low. 135.1 Hz would count it."]
+Level & distortion at 1000 Hz, -10 dBV (mains 60 Hz): done · THD+N -102.5 / -103.5 dB · checks: none about the mains
+Stepped frequency sweep 40-130 Hz, third-octaves, -10 dBV: done · 6 steps · worst THD+N -102.4 dB · checks: ['The steps at 51.3, 64.5, 130 Hz sit on the mains or its multiples: THD+N there leaves any hum out with the tone.']
+  THD+N by step (L): 39.6 Hz -102.4, 51.3 Hz -102.8, 64.5 Hz -103.0, 80.6 Hz -102.5, 103 Hz -102.5, 130 Hz -102.5
+(No hum on a balanced-free loopback to make a dip: the dip's check is tested on the simulated analyzer.)

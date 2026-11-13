@@ -419,6 +419,71 @@ def sweep_sizes(pts: List[float], fs: int, n: int, adaptive: bool) -> Tuple[List
     return keep, ns
 
 
+HUM_HIDE_HZ = 12.0                 # a tone this near a mains multiple takes the hum there out with it (the notch is 10 Hz or more)
+HUM_HARM_HZ = 2.0                  # a harmonic this near one is read with the hum on top of it
+HUM_ORDERS = 6                     # the mains' multiples that carry hum worth the warning
+
+
+def mains_hit(f: float, mains: float, within: float, orders: int = HUM_ORDERS) -> Optional[int]:
+    """Which multiple of the mains (1 = the mains itself, up to `orders`) lies within `within` Hz of f; None if none."""
+    if not f or not mains:
+        return None
+    n = int(round(f / mains))
+    return n if 1 <= n <= orders and abs(f - n * mains) <= within else None
+
+
+def hum_checks(f0: Optional[float], mains: float) -> List[dict]:
+    """A tone on the mains or one of its first multiples hides any hum there inside THD+N's notch, and THD+N reads low;
+    a harmonic of the tone on one reads the hum as distortion. "Stay well away from the 50 Hz, 100 Hz, and 150 Hz
+    area" (Metzler, Audio Measurement Handbook, p.25)."""
+    if not f0:
+        return []
+    out = []
+    n = mains_hit(f0, mains, HUM_HIDE_HZ)
+    if n:
+        clear = next(f for f in (f0 + d * s for d in range(15, 60, 5) for s in (1, -1)) if mains_hit(f, mains, HUM_HIDE_HZ) is None
+                     and all(mains_hit(k * f, mains, HUM_HARM_HZ) is None for k in (2, 3)))
+        out.append({"level": "warn", "text": f"The tone at {f0:.4g} Hz sits on the mains" + ("" if n == 1 else f"' {_ordinal(n)} multiple")
+                                             + f" ({n * mains:g} Hz): any hum there is taken out with the tone, and THD+N reads low. "
+                                             f"{clear:.4g} Hz would count it."})
+    hits = [(k, mains_hit(k * f0, mains, HUM_HARM_HZ)) for k in (2, 3)]
+    hits = [(k, m) for k, m in hits if m]
+    if hits and not n:
+        k, m = hits[0]
+        out.append({"level": "ok", "text": f"The tone's H{k} ({k * f0:.4g} Hz) falls on the mains' {_ordinal(m) + ' multiple' if m > 1 else 'own frequency'}"
+                                           f" ({m * mains:g} Hz): if there is hum, THD reads it as distortion."})
+    return out
+
+
+def _ordinal(n: int) -> str:
+    return {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth"}.get(n, f"{n}th")
+
+
+def sweep_hum_checks(steps: List[dict], played: str, mains: float) -> List[dict]:
+    """A stepped frequency sweep: the steps whose tone sits on the mains or a multiple (their THD+N leaves the hum out),
+    and a dip in THD+N there, which "should always be recognized as an indication that a hum problem exists"
+    (Metzler, AMH pp.31-32): the hum is in THD+N at every other step."""
+    on = [st for st in steps if mains_hit(st["f"], mains, HUM_HIDE_HZ)]
+    if not on:
+        return []
+    fs_on = ", ".join(f"{st['f']:.3g}" for st in on)
+    out = [{"level": "ok", "text": f"The steps at {fs_on} Hz sit on the mains or its multiples: THD+N there leaves any hum out with the tone."}]
+    dips = []
+    for st in on:
+        i = steps.index(st)
+        near = [x for x in steps[max(0, i - 2):i] + steps[i + 1:i + 3] if not mains_hit(x["f"], mains, HUM_HIDE_HZ)]
+        for c in played:
+            here = (st.get(c) or {}).get("thdn")
+            around = [(x.get(c) or {}).get("thdn") for x in near if (x.get(c) or {}).get("thdn") is not None]
+            if here is not None and len(around) >= 2 and float(np.median(around)) - here >= 3.0:
+                dips.append((st["f"], c, float(np.median(around)) - here))
+    if dips:
+        f, c, d = max(dips, key=lambda x: x[2])
+        out.append({"level": "warn", "text": f"THD+N dips by {d:.1f} dB at {f:.3g} Hz ({c}), on the mains: hum is a part of THD+N at the other "
+                                             "steps. The device or the bench has a hum problem; the Noise & hum page says which line."})
+    return out
+
+
 def _sweep_checks(steps: List[dict], played: str) -> List[dict]:
     out = []
     unsettled = sum(1 for st in steps if st["settled"] is False)
@@ -1256,6 +1321,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     elif meta.get("reranged"):
         checks.append({"level": "ok", "text": f"A peak the first look missed clipped the input; the reading was taken again "
                                               f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
+    if tone:
+        checks += hum_checks(meta.get("f"), float(s["noise"]["mains"]))
     checks += out_of_band_checks(chans)
     over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
             and chans[c]["thd"] > chans[c]["thdn"] + 0.2]
@@ -2615,8 +2682,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
             "floors": floors_of(raw, g),
             "summary": f"{len(steps)} steps · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
-            "checks": _sweep_checks(steps, played) + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}]
-                                                      if raw.meta.get("stopped") else [])}
+            "checks": _sweep_checks(steps, played) + sweep_hum_checks(steps, played, float(s["noise"]["mains"]))
+            + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])}
 
 
 THDN_MARKS = (1, 3, 10)           # percent: where a level sweep set at the output reports the output it reached
@@ -2719,6 +2786,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     else:
         summary = f"{len(steps)} levels · worst THD+N from −20 dBV " + (f"{max(worst):.1f}" if worst else "—") + " dB"
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
+    checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
     return {"meas": "tvl", "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,

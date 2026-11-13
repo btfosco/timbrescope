@@ -494,7 +494,7 @@
   "st_freq": {
    "title": "Frequency",
    "paras": [
-    "The frequency of every step of a level sweep. 1 kHz is usual; repeat at 100 Hz and 10 kHz to see an output transformer saturate at the bottom or a stage slew at the top."
+    "The frequency of every step of a level sweep. 1 kHz is usual; repeat low in the band and at 10 kHz to see an output transformer saturate at the bottom or a stage slew at the top. Low, keep the tone clear of the mains and its first few multiples (50, 100, 150 Hz, or 60, 120, 180 Hz): a tone there takes any hum out with it in THD+N’s notch, and the reading is low (Metzler, Audio Measurement Handbook, p.25). 35 Hz is clear of both mains, and so are its second and third harmonics; the app warns when a tone isn’t."
    ]
   },
   "noise_gen": {
@@ -1112,6 +1112,11 @@
      "A hum line at twice the mains",
      "Ripple on the supply",
      "Filter capacitors and the rectifier; the supply’s ripple, through a divider rated for its voltage"
+    ],
+    [
+     "THD+N against frequency dips at 50 or 60 Hz (or 100, 120 Hz)",
+     "Hum: the tone there takes it out with it in THD+N’s notch, so every other step has hum in its THD+N",
+     "Noise & hum for which line; the hum rows above. The sweep’s result says so when it sees the dip"
     ],
     [
      "Spikes at the zero crossings in the residual",
