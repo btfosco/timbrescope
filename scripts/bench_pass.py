@@ -546,12 +546,12 @@ def main() -> int:
         if job:
             expect(c.job_points(job["id"])["count"] == 0, "a log sweep is one recording: no points until it is over")
         # nothing is ticked any more, and a list of measurements still runs as one job
-        for patch in ({"sequence": {"thd": True}}, {"prompts": {"noise": "x"}}, {"session": {"loadList": "8, 4"}}):
+        for what, patch in (("sequence", {"sequence": {"thd": True}}), ("prompts", {"prompts": {"noise": "x"}}), ("session.loadList", {"session": {"loadList": "8, 4"}})):
             try:
                 c.set(**patch)
-                expect(False, f"{list(patch)[0]} is gone from the settings")
+                expect(False, f"{what} is gone from the settings")
             except ClientError as e:
-                expect(e.status == 400 and e.code == "invalid_setting", f"{list(patch)[0]} is gone from the settings (400 {e.code})")
+                expect(e.status == 400 and e.code == "invalid_setting", f"{what} is gone from the settings (400 {e.code})")
         try:
             c.request("POST", "/api/v1/sequence", {})
             expect(False, "POST /sequence wants its list")
