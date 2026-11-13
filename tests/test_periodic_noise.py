@@ -1,0 +1,82 @@
+"""Periodic noise for the Frequency response's Noise method (AMH: random noise read through a window leaks and wavers;
+noise that repeats every block, read a block at a time with no window, is exact at every bin)."""
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from qa403 import measure as M
+from qa403 import signals
+
+FS = 48000
+
+
+def _device(x, fs=FS):
+    """A first-order low-pass at 5 kHz and a 3 dB loss: a response to read."""
+    a = np.exp(-2 * np.pi * 5000 / fs)
+    y = np.empty_like(x)
+    v = 0.0
+    for i, s in enumerate(x):
+        v = (1 - a) * s + a * v
+        y[i] = v
+    return y * 10 ** (-3 / 20)
+
+
+def test_the_noise_repeats_holds_every_bin_and_reaches_the_peak_asked():
+    full, block, noises = signals.periodic_noise("White", -10.0, FS, 8192, 20.0, 20000.0, 3, 8192 * 6)
+    assert noises.shape == (3, 8192) and len(block) == 8192 * 6
+    assert np.allclose(block[:8192], block[8192:16384]) and np.allclose(block[16384:24576], noises[1])     # each played twice
+    assert not np.allclose(noises[0], noises[1])                                                          # and new each time
+    period = noises[0]
+    assert abs(np.max(np.abs(noises)) - np.sqrt(2) * 10 ** (-10 / 20)) < 1e-9
+    X = np.abs(np.fft.rfft(period))
+    f = np.fft.rfftfreq(8192, 1 / FS)
+    band = (f >= 20) & (f <= 20000)
+    assert np.ptp(X[band]) / X[band].mean() < 1e-9 and X[~band].max() < 1e-9 * X[band].mean()
+    _, _, pink = signals.periodic_noise("Pink", -10.0, FS, 8192, 20.0, 20000.0, 1, 8192 * 2)
+    P = np.abs(np.fft.rfft(pink[0]))
+    k1, k2 = int(round(1000 / (FS / 8192))), int(round(4000 / (FS / 8192)))
+    assert 20 * np.log10(P[k2] / P[k1]) == pytest.approx(-6.02, abs=0.05)                     # 3 dB an octave
+
+
+def test_periodic_noise_reads_a_response_exactly_with_few_averages():
+    nfft, navg = 8192, 4
+    _, block, noises = signals.periodic_noise("Pink", -10.0, FS, nfft, 20.0, 20000.0, navg, 2 * nfft * navg)
+    y = _device(block) + np.random.default_rng(2).normal(0, 1e-5, len(block))
+    fr = M.periodic_noise_response(noises, y, FS, 50.0, 18000.0, 6)
+    f = fr.f
+    want = -3 + 20 * np.log10(np.abs((1 - np.exp(-2 * np.pi * 5000 / FS)) / (1 - np.exp(-2 * np.pi * 5000 / FS) * np.exp(-2j * np.pi * f / FS))))
+    assert np.max(np.abs(fr.gain_db - want)) < 0.01 and fr.coherence.min() > 0.999
+    rnd_full, rnd = signals.noise("Pink", -10.0, FS, nfft * (navg + 1) // 2, 20.0, 20000.0, seed=2)
+    y2 = _device(rnd) + np.random.default_rng(3).normal(0, 1e-5, len(rnd))
+    fr2 = M.noise_response(rnd, y2, FS, nfft, 50.0, 18000.0, 6)
+    want2 = np.interp(fr2.f, f, want)
+    assert np.max(np.abs(fr2.gain_db - want2)) > 3 * np.max(np.abs(fr.gain_db - want))       # the random noise's own wavering
+
+
+def test_the_setting_reaches_the_run_and_the_results():
+    s = ST.defaults()
+    assert s["fr"]["periodic"] == "Random"                                 # as it always was, unless asked for
+    s2 = ST.validate_patch(s, {"fr": {"method": "Noise", "periodic": "Periodic"}})
+    assert s2["fr"]["periodic"] == "Periodic" and ST.SCHEMA["fr"]["periodic"].relevant(ST.validate_patch(s, {"fr": {"method": "Chirp"}})["fr"]) is False
+
+
+def test_hum_nearly_in_step_with_the_period_averages_out():
+    # 60 Hz goes round 40.96 times in a 32768-frame period: the same noise every period would read it into H; a new
+    # noise for each reading lets it average out like any other disturbance
+    nfft, navg = 32768, 8
+    worst = []
+    for seed in range(4):
+        _, block, noises = signals.periodic_noise("Pink", -10.0, FS, nfft, 20.0, 20000.0, navg, 2 * nfft * navg, seed=seed)
+        t = np.arange(len(block)) / FS
+        y = block + 1e-3 * np.sin(2 * np.pi * 60 * t) + np.random.default_rng(4).normal(0, 1e-6, len(block))
+        fr = M.periodic_noise_response(noises, y, FS, 20.0, 20000.0, 24)
+        near = (fr.f > 50) & (fr.f < 70)
+        worst.append((np.max(np.abs(fr.gain_db[near])), np.max(np.abs(fr.gain_db[~near]))))
+    assert max(w[0] for w in worst) < 0.5 and max(w[1] for w in worst) < 0.05                   # 7 dB out with one noise
+    _, block, noises = signals.periodic_noise("Pink", -10.0, FS, nfft, 20.0, 20000.0, navg, 2 * nfft * navg, seed=9)
+    t = np.arange(len(block)) / FS
+    y = block + 1e-3 * np.sin(2 * np.pi * 60 * t) + np.random.default_rng(4).normal(0, 1e-6, len(block))
+    fr = M.periodic_noise_response(noises, y, FS, 20.0, 20000.0, 24)
+    near = (fr.f > 50) & (fr.f < 70)
+    assert fr.coherence[near].min() < fr.coherence[~near].min() - 0.003                          # and the hum shows there

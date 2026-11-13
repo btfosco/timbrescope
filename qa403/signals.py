@@ -77,6 +77,43 @@ def noise(kind: str, dbv: float, fs: int, n: int, f_lo: float, f_hi: float, seed
     return x, x[lead:lead + n].copy()
 
 
+def periodic_noise(kind: str, dbv: float, fs: int, period: int, f_lo: float, f_hi: float, count: int, n: int,
+                   seed: Optional[int] = None, tries: int = 4) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Periodic random noise, as a two-channel FFT analyzer plays it: `count` noises, each `period` frames long and
+    played twice over, the first time for the device to settle and the second to be read. Each has every bin of a
+    period-long FFT between f_lo and f_hi at the same level ("White") or falling 3 dB an octave ("Pink"), with random
+    phases, and nothing between the bins: read a period at a time with no window, it leaks nowhere and its spectrum
+    is exact. A new noise for each reading lets what isn't the response (hum, noise, distortion) average out, which
+    the same noise every period would not do for hum nearly in step with it. Of `tries` draws for each, the one with
+    the lowest crest factor is kept, scaled so its peaks reach a sine's at `dbv` and no further (no clipping: that
+    would put energy between the bins). Returns (the whole buffer, lead-in and tail included, n frames between them
+    from the first period on; the n-frame block the analysis uses; the noises, count x period)."""
+    if not 0 < f_lo < f_hi:
+        raise ValueError("noise band: f_lo must be below f_hi")
+    rng = np.random.default_rng(seed)
+    f = np.fft.rfftfreq(period, 1 / fs)
+    mag = ((f >= f_lo) & (f <= f_hi)).astype(float)
+    if kind == "Pink":
+        mag = mag / np.sqrt(np.maximum(f, f_lo))
+    peak = np.sqrt(2) * 10 ** (dbv / 20)
+    noises = np.empty((count, period))
+    for k in range(count):
+        best = None
+        for _ in range(max(1, tries)):
+            x = np.fft.irfft(mag * np.exp(2j * np.pi * rng.random(len(f))), period)
+            crest = float(np.max(np.abs(x)) / np.sqrt(np.mean(x ** 2)))
+            if best is None or crest < best[0]:
+                best = (crest, x)
+        noises[k] = best[1] / np.max(np.abs(best[1])) * peak
+    lead = lead_frames(fs)
+    body = np.repeat(noises, 2, axis=0).ravel()                     # each noise twice: settle, then read
+    full = np.zeros(n + 2 * lead)
+    m = min(len(body), n + lead)
+    full[lead:lead + m] = body[:m]
+    full[:lead] = noises[0][period - lead:] if lead <= period else 0.0   # the lead-in already the first noise, in step
+    return full, full[lead:lead + n].copy(), noises
+
+
 def log_sweep(f1: float, f2: float, dbv: float, fs: int, n: int, margin: int = 2048,
               fade_s: float = 0.005, shape=None) -> Tuple[np.ndarray, np.ndarray]:
     """An exponential sine sweep from f1 to f2 at `dbv` (RMS), placed inside the analysed block with `margin` silent

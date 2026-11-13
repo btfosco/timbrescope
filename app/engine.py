@@ -1940,7 +1940,16 @@ def acquire_fr(ctx: Ctx) -> Raw:
         return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
                                                  "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None")}, **extra))
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
-    if g["method"] == "Noise":
+    periodic = g["method"] == "Noise" and g.get("periodic", "Random") == "Periodic"
+    if periodic:
+        nfft, navg = int(g["nfft"]), int(g["navg"])
+        # navg noises, each played twice (settle, then read), and room for the analyzer's delay
+        n = 2 * nfft * navg + SW.P.CHUNK_FRAMES
+        n = -(-n // SW.P.CHUNK_FRAMES) * SW.P.CHUNK_FRAMES
+        if n > MAX_FRAMES:
+            raise MeasureError(f"block x averages x 2 is {n} frames; at most {MAX_FRAMES}: fewer averages or a smaller block")
+        full, block, period = signals.periodic_noise(g["noise"], dbv, fs, nfft, f1, f2, navg, n)
+    elif g["method"] == "Noise":
         nfft, navg = int(g["nfft"]), int(g["navg"])
         n = nfft * (navg + 1) // 2 + SW.P.CHUNK_FRAMES  # navg blocks overlapping by half, and room for the analyzer's delay
         n = -(-n // SW.P.CHUNK_FRAMES) * SW.P.CHUNK_FRAMES
@@ -1961,7 +1970,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
             break
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
         ctx.check()
-    arrays = {"stim": block.astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)}
+    arrays = {"stim": (period if periodic else block).astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)}
     sweeps = int(g.get("sweeps") or 1) if g["method"] == "Chirp" else 1
     over = rec.overloaded
     if sweeps > 1:
@@ -1981,6 +1990,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
     return Raw("fr", fs, arrays,
                dict({"method": g["method"], "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
                      "noise": g["noise"] if g["method"] == "Noise" else None, "nfft": int(g["nfft"]) if g["method"] == "Noise" else None,
+                     "periodic": periodic,
                      "output_range": qa.output_range, "overloaded": over, "out_wiring": w["out"],
                      "in_wiring": w["in"], "emph": g.get("emph", "None") if g["method"] == "Chirp" else "None"}, **extra))
 
@@ -2394,8 +2404,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
         stim = raw.arrays["stim"].astype(float)
         for c in "LR":
-            fr = M.noise_response(stim, raw.arrays[c].astype(float), fs, int(meta["nfft"]), lo, hi, n_oct,
-                                  delay_frames=loop_delay(raw) or 0.0)
+            if meta.get("periodic"):                  # one period of the noise kept: each period read whole, no window
+                fr = M.periodic_noise_response(stim, raw.arrays[c].astype(float), fs, lo, hi, n_oct, delay_frames=loop_delay(raw) or 0.0)
+            else:
+                fr = M.noise_response(stim, raw.arrays[c].astype(float), fs, int(meta["nfft"]), lo, hi, n_oct,
+                                      delay_frames=loop_delay(raw) or 0.0)
             per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
                       "fitted": None, "gated": False, "coh": fr.coherence.tolist()}
     else:
@@ -2593,7 +2606,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
-            "noise": meta.get("noise"), "nfft": meta.get("nfft"), "sweeps": meta.get("sweeps", 1),
+            "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "target": "RIAA" if riaa else "Flat", "emphasis": meta.get("emph") or "None",

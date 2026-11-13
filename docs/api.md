@@ -687,10 +687,15 @@ column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it ru
 ### Frequency response (`fr`)
 
 `method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
-for `Noise` `noise` (`Pink`, `White`) and `nfft` (the block) with per channel `cohMean`, `cohMin`, `cohMinAt` (the
-coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (Welch: Hann blocks
-overlapping by half, H1 = Gxy / Gxx against the noise played, the analyzer's delay taken out first; the noise's
-peaks reach a sine's at `level`, its RMS about 10 dB lower),
+for `Noise` `noise` (`Pink`, `White`), `nfft` (the block) and `periodic` with per channel `cohMean`, `cohMin`, `cohMinAt` (the
+coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band. `fr.periodic` `Random` (the
+default): noise that never repeats, Hann blocks overlapping by half (Welch), H1 = Gxy / Gxx against the noise played;
+its peaks are held to a sine's at `level`, its RMS about 10 dB lower. `Periodic`: periodic random noise, `navg`
+noises of `nfft` frames, each with every FFT bin from `start` to `stop` at the same level (white) or falling 3 dB an
+octave (pink) and random phases (the lowest crest factor of four draws), scaled so its peaks reach a sine's at `level`
+with no clipping, each played twice over: the first time to settle, the second read whole with no window (nothing
+leaks, every bin is exact), H1 summed over them; a new noise each time lets hum and distortion average out and show in
+the coherence. It takes about four times as long. Either way the analyzer's delay is taken out first,
 `corrected` (`{cal, curve}`: what was taken out of the response. With `fr.cal` `On`, the stored loopback calibration,
 gain and phase, `{runId, created, rate, wiring}`: store one with `POST /api/v1/fr/calibration {runId?}` from a run of the
 path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name: set it with

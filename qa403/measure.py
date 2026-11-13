@@ -690,6 +690,61 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
                              np.clip(np.array(cohs), 0.0, 1.0))
 
 
+def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0, f_hi: float = 20000.0,
+                            per_octave: int = 24, delay_frames: float = 0.0) -> FrequencyResponse:
+    """Gain, phase and coherence of `response` against periodic random noise (signals.periodic_noise: each of the
+    `noises`, count x period, played twice): the second playing of each read whole with no window (the device has
+    settled to it, so nothing leaks), and their cross- and auto-spectra summed as noise_response sums its blocks. The
+    noise is new each time, so hum, noise and distortion average out of H and show in the coherence.
+
+    `delay_frames` (the analyzer's own) is taken out as in noise_response: whole frames by reading each period that
+    much later, the fraction from the phase; a delay of the device's own is fitted from the phase slope."""
+    xs = np.atleast_2d(np.asarray(noises, dtype=float))
+    y = np.asarray(response, dtype=float)
+    y = y - y.mean()
+    nfft = xs.shape[1]
+    whole = int(round(delay_frames))
+    frac = float(delay_frames) - whole
+    count = min(len(xs), (len(y) - whole) // (2 * nfft))
+    if count < 1:
+        raise ValueError(f"{len(y)} frames hold no noise played twice over ({2 * nfft} frames)")
+    f = np.fft.rfftfreq(nfft, 1 / fs)
+    nb = len(f)
+    gxx, gyy, gxy = np.zeros(nb), np.zeros(nb), np.zeros(nb, dtype=complex)
+    for k in range(count):
+        X = np.fft.rfft(xs[k])
+        Y = np.fft.rfft(y[whole + (2 * k + 1) * nfft: whole + (2 * k + 2) * nfft])
+        gxx += np.abs(X) ** 2
+        gyy += np.abs(Y) ** 2
+        gxy += np.conj(X) * Y
+    gxy = gxy * np.exp(2j * np.pi * f * frac / fs)
+    fit = (gxx > gxx.max() * 1e-6) & (f >= 100) & (f <= min(10000, 0.4 * fs))
+    own = 0.0
+    if fit.sum() > 10:
+        ph = np.unwrap(np.angle(gxy[fit]))
+        ph = ph - 2 * np.pi * round(float(ph[0]) / (2 * np.pi))
+        d = -float(np.sum(ph * f[fit]) / (2 * np.pi * np.sum(f[fit] ** 2))) * fs
+        own = d if np.isfinite(d) and abs(d) < nfft / 2 else 0.0
+    gxy = gxy * np.exp(2j * np.pi * f * own / fs)
+    strong = gxx > gxx.max() * 1e-6
+    with np.errstate(divide="ignore", invalid="ignore"):
+        coh = np.where(strong, np.abs(gxy) ** 2 / np.maximum(gxx * gyy, 1e-300), 0.0)
+    edges = f_lo * 2 ** (np.arange(int(np.log2(f_hi / f_lo) * per_octave) + 2) / per_octave)
+    centres, gain, phase, cohs = [], [], [], []
+    for a, b in zip(edges[:-1], edges[1:]):
+        sel = (f >= a) & (f < b) & strong
+        if sel.sum() == 0:
+            continue
+        h = gxy[sel].sum() / gxx[sel].sum()
+        fc = float(f[sel].mean())
+        centres.append(fc)
+        gain.append(20 * np.log10(max(abs(h), 1e-30)))
+        phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
+        cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
+    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float("nan"), False,
+                             np.clip(np.array(cohs), 0.0, 1.0))
+
+
 def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_frames: float,
                      sweep: Optional[Tuple[float, float, float]] = None, taper: float = 0.1,
                      gauss_f3: Optional[float] = None, against=None) -> np.ndarray:

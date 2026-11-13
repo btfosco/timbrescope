@@ -310,7 +310,7 @@
       const lenOpts = [65536, 131072, 262144, 524288, 1048576].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / c.rate) }));
       const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }];
       const rel = F.ref === 'Right input';
-      const noise = F.method === 'Noise', nLen = F.nfft * (F.navg + 1) / 2;
+      const noise = F.method === 'Noise', per = F.periodic === 'Periodic', nLen = per ? 2 * F.nfft * F.navg : F.nfft * (F.navg + 1) / 2;
       const emphRow = (meas, g) => R.seg(meas, 'emph', 'Generator shaped by', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph',
         g.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: 19 dB less at 20 Hz, 20 dB more at 20 kHz than the level set, which is the level at 1 kHz.' : 'The same level at every frequency.');
       const gen = [R.seg('fr', 'method', 'Method', [{ v: 'Chirp', label: 'Log sweep' }, { v: 'Stepped', label: 'Stepped' }, { v: 'Noise', label: 'Noise' }], 'fr_method',
@@ -324,7 +324,8 @@
       if (stepped) gen.push(R.sel('fr', 'ppo', 'Points', ptsOpts, 'points', np + ' tones from ' + QA.hzShort(F.start) + ' to ' + QA.hzShort(F.stop) + '.'), c.dwellRow('fr'));
       else if (noise) gen.push(R.seg('fr', 'noise', 'Noise', ['Pink', 'White'], 'fr_noise', F.noise === 'Pink' ? 'Equal energy per octave, like music: the bass well covered.' : 'Equal energy per hertz: the treble well covered, the bass thin.'),
         R.sel('fr', 'nfft', 'Block', [4096, 8192, 16384, 32768, 65536].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + m(c.rate / n, 1) + ' Hz steps' })), 'fr_noise', 'Finer steps follow the bass; ' + m(c.rate / F.nfft, 1) + ' Hz here.'),
-        R.sel('fr', 'navg', 'Averages', [4, 8, 16, 32, 64, 128].map((n) => ({ v: n, label: String(n) })), 'fr_noise', 'Blocks overlapping by half: ' + QA.secs(nLen / c.rate) + ' of noise. More: steadier, and coherence that means more.'));
+        R.seg('fr', 'periodic', 'The noise', ['Periodic', 'Random'], 'fr_noise', per ? 'A new block of noise for each average, played twice and read the second time whole, with no window: exact at every bin, and hum averages out.' : 'Never repeats: read in windowed blocks overlapping by half; its coherence also shows distortion.'),
+        R.sel('fr', 'navg', 'Averages', [4, 8, 16, 32, 64, 128].map((n) => ({ v: n, label: String(n) })), 'fr_noise', (per ? 'Noises, each played twice: ' : 'Blocks overlapping by half: ') + QA.secs(nLen / c.rate) + ' of noise. More: steadier, and coherence that means more.'));
       else gen.push(R.sel('fr', 'sweeps', 'Sweeps to average', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: no averaging' : String(v) })), 'fr_sweeps', F.sweeps > 1 ? 'Noise falls ' + m(10 * Math.log10(F.sweeps), 0) + ' dB; the sweeps are compared too: the Coherence view.' : 'One sweep. More lower the noise and give the coherence.'),
         R.sel('fr', 'len', 'Length', lenOpts, 'fr_len', 'Longer: less noise and finer bass detail.'),
         R.sel('fr', 'fade', 'Fade at the ends', [{ v: 0, label: 'None' }, { v: 1, label: '1 ms' }, { v: 5, label: '5 ms' }, { v: 10, label: '10 ms' }], 'fr_fade', F.fade ? 'Fades in and out over ' + F.fade + ' ms.' : 'Starts and stops abruptly: some energy splashes across the band.'));

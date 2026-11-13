@@ -260,6 +260,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fade` | Fade at the ends | 0, 1, 5, 10 | `5` | ms | run | method == "Chirp" |
 | `sweeps` | Sweeps to average | 1, 2, 4, 8, 16 | `1` |  | run | method == "Chirp" |
 | `noise` | Noise | "Pink", "White" | `"Pink"` |  | run | method == "Noise" |
+| `periodic` | The noise | "Periodic", "Random" | `"Random"` |  | run | method == "Noise" |
 | `nfft` | Block | 4096, 8192, 16384, 32768, 65536 | `16384` |  | run | method == "Noise" |
 | `navg` | Averages | 4, 8, 16, 32, 64, 128 | `16` |  | run | method == "Noise" |
 | `ppo` | Points | "ISO3", "ISO", "1", "3", "6", "12" | `"ISO3"` |  | run | method == "Stepped" |

@@ -58,6 +58,30 @@ def qa_loop():
     return q
 
 
+def test_a_loopback_by_periodic_noise_with_hum_in_it(qa_loop):
+    # periodic random noise: exact at every bin, so the response is flat to within the hum's leakage, and the hum (not
+    # repeated with the noise) still pulls the coherence down where it is
+    s = ST.validate_patch(ST.defaults(), {"fr": {"method": "Noise", "periodic": "Periodic", "nfft": 32768, "navg": 8, "level": -10.0, "range": 6}})
+    raw = E.ACQUIRE["fr"](E.Ctx(qa_loop, s))
+    r = E.ANALYSE["fr"](raw, s)
+    assert r["periodic"] is True and raw.arrays["stim"].shape == (8, 32768)               # the eight noises it played
+    for c in "LR":
+        ch, g = r["channels"][c], r["graph"][c]
+        f, gain, coh = np.array(g["f"]), np.array(g["gain"]), np.array(g["coh"])
+        assert abs(ch["gain1k"]) < 0.005 and np.max(np.abs(gain[(f > 1000) & (f < 20000)])) < 0.002          # away from the hum's lines
+        # as with random noise: every band within four of H1's random errors (8 independent averages here), the hum's
+        # neighbourhood left out of the bound: read with no window, the leakage of this -40 dBV hum reaches a few
+        # hundredths of a dB over a hundred hertz or so either side (a real bench's hum, 50 dB lower, leaves nothing)
+        off = (f > 200) & (f < 20000)
+        eps = np.sqrt((1 - coh[off]) / (2 * 8 * np.maximum(coh[off], 1e-3)))
+        assert np.all(np.abs(gain[off]) < 20 * np.log10(1 + 4 * eps) + 0.01)
+        leak = ((f > 20) & (f < 55)) | ((f > 65) & (f < 200))
+        assert np.max(np.abs(gain[leak])) < 0.1 and 55 < ch["cohMinAt"] < 65
+        # in the hum's own band the hum (10 mV here) outweighs the noise in its bin, so the reading there wanders, with
+        # either noise, from run to run; the coherence says so
+        assert coh[(f > 55) & (f < 65)].min() < 0.95
+
+
 def test_a_loopback_by_noise_with_hum_in_it(qa_loop):
     s = ST.validate_patch(ST.defaults(), {"fr": {"method": "Noise", "nfft": 32768, "navg": 8, "level": -10.0, "range": 6}})
     raw = E.ACQUIRE["fr"](E.Ctx(qa_loop, s))

@@ -174,3 +174,14 @@ Signal generator burst, 100 cycles of 1 kHz in 500 at -10 dBV, 20 dB down betwee
     2 ms windows; the bursts at -10.00 dBV, between them -30.00 dBV
     stretch inside a burst, 0.0 to 21.0 ms: 1008 frames, level -10.00 / -10.01 dBV, peak 448.2 mV
     stretch between bursts, 208.0 to 248.0 ms: 1920 frames, level -30.00 / -30.01 dBV, peak 46.0 mV
+
+== 22. Periodic random noise for the Frequency response's Noise method ==
+Pink noise at -10 dBV (peaks as a sine's), 20 Hz to 20 kHz, block 16384, the loopback:
+    Periodic, 4 averages:  3.9 s · L -0.0027 to +0.0132 dB, 1 kHz -0.0007 · R -0.0056 to +0.0129 dB · coherence 1.0000 throughout
+    Random, 4 averages:    1.1 s · L -0.0026 to +0.0125 dB, 1 kHz -0.0009 · R -0.0027 to +0.0123 dB · coherence 1.0000
+    Periodic, 16 averages: 11.3 s · L -0.0038 to +0.0131 dB · R -0.0040 to +0.0129 dB · coherence 1.0000
+    Random, 16 averages:   3.2 s · L -0.0032 to +0.0124 dB · R -0.0034 to +0.0123 dB · coherence 1.0000
+(Both read the analyzer's own response alike. The exactness periodic noise brings shows on steep slopes and sharp
+resonances, and was checked on a simulated low-pass: within 0.01 dB with 4 averages, three times closer than random
+noise. One noise repeated every period read a hum nearly in step with it 7 dB into the response; a new noise for each
+average, as built, lets it average out. The default stays Random.)
