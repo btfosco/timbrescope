@@ -167,7 +167,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "name": T("Bench session", "Name", "session_name"),
         "dut": E("label", "none", "What's connected", ("none", "device", "jig"), "session_dut"),
         # the kind of thing on the bench: it only chooses which recipe is put forward (the ids are the built-in recipes')
-        "kind": E("label", "", "What it is", ("", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-mm", "phono-mc"), "session_kind"),
+        "kind": E("label", "", "What it is", ("", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-valve", "phono-solid"), "session_kind"),
         "device": T("", "Device", "session_device"),
         "model": T("", "Model or build", "session_model"),
         "serial": T("", "Serial", "session_serial"),

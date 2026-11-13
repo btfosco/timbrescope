@@ -99,7 +99,7 @@ After that, make a project for a real device: choose what it is on the welcome s
   series-resistor jig.
 - **Recipes**: a kind of device measured whole, as one job of steps that each set themselves up, ask what they must
   and are graded: built in for the analyzer itself, line stages, power amplifiers and headphone amplifiers, each
-  valve and solid-state, and phono stages, moving magnet and moving coil; copied, changed, or written from nothing. A recipe is the way to run several measurements
+  valve and solid-state, and phono stages, valve and solid-state, each at a moving-magnet and a moving-coil level; copied, changed, or written from nothing. A recipe is the way to run several measurements
   in a row; Run on a page runs that page.
 - **Reading what was measured**: a sentence in plain words over every result and what counts as good; the analyzer's
   own baseline, with how far above it a result stands; hum split from hiss and what a THD+N is made of; polarity, the
@@ -227,7 +227,8 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 - The device recipes with their loads, a load's rating capping a run, overload recovery of something actually
   overloaded, the response into a loudspeaker (it needs an output impedance run), any level set at the output of
   something with gain.
-- The moving-coil phono recipe (it wants an attenuator and a stage set for it), and the phono recipes' first step.
+- The moving-coil phono recipes (they want an attenuator and a stage set for it) and the valve ones (the stage on the
+  bench was solid-state); the phono recipes run from start to finish with their stops.
 - A limit curve typed by hand or drawn on the graph, the harmonics as bars, and the menu bar's items (its keys were
   checked in the window; nobody clicked the items).
 

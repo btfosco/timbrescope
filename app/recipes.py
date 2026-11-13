@@ -168,36 +168,46 @@ def _headphone(valve: bool) -> dict:
     }
 
 
-def _phono(mc: bool) -> dict:
+def _phono(valve: bool, mc: bool) -> dict:
     """A phono stage at a cartridge's level: 5 mV at 1 kHz for moving magnet, 0.5 mV for moving coil. The generator is
     shaped by the inverse RIAA curve where it sweeps, so the stage sees what a cartridge sends and its output stays
-    level; the response is read against the RIAA curve."""
+    level; the response is read against the RIAA curve. The limits fit the kind: a valve stage's passive equalisers
+    and its noise are not held to a solid-state stage's figures."""
+    v = valve
     lv = -66.0 if mc else -46.0
     mv = "0.5 mV" if mc else "5 mV"
+    kind = "valve" if v else "solid-state"
+    lim = {  # (moving magnet, moving coil)
+        "noise": (-60.0, -50.0) if v else (-70.0, -60.0), "thd": (-45.0, -35.0) if v else (-55.0, -40.0), "riaa": 1.0 if v else 0.5,
+        "tvf": (-40.0, -30.0) if v else (-50.0, -35.0), "xtalk": (-40.0, -35.0) if v else (-50.0, -40.0)}
+    pick = lambda key: lim[key][1 if mc else 0]                # noqa: E731
     return {
-        "id": "phono-mc" if mc else "phono-mm", "name": "Phono stage, moving coil" if mc else "Phono stage, moving magnet", "device": "phono",
-        "about": (f"A phono stage at a {'moving-coil' if mc else 'moving-magnet'} cartridge's level, {mv} at 1 kHz: its noise and hum with the "
+        "id": "phono-" + ("valve" if v else "solid") + ("-mc" if mc else ""),
+        "name": f"Phono stage, {kind}" + (", moving coil" if mc else ""), "device": "phono",
+        "about": (f"A {kind} phono stage at a {'moving-coil' if mc else 'moving-magnet'} cartridge's level, {mv} at 1 kHz: its noise and hum with the "
                   "inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, "
                   "the input it takes before it overloads, and crosstalk. Where the generator sweeps it is shaped by the inverse "
-                  "RIAA curve, as a cartridge's signal is. The limits are what a sound stage meets: within 0.5 dB of the curve."),
+                  f"RIAA curve, as a cartridge's signal is. The limits are what a sound {kind} stage meets: within {lim['riaa']:g} dB of the curve."
+                  + ("" if mc else " For a moving-coil input, the recipe beside this one runs the same at 0.5 mV.")),
         "needs": ("Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: "
                   "the analyzer's input is what it is built to drive." + (" An attenuator of 20 to 40 dB between the analyzer and the "
                   "stage: the analyzer's 100 Ω outputs lose 10 dB into a 47 Ω input and their own noise shows at this level." if mc else "")),
         "session": {"dut": "device"},
         "steps": [
             _step("Noise and hum, inputs shorted", "noise", {"noise": {"range": "Auto", "fft": 65536, "avg": 8, "band": "20-20k", "weight": "A"}},
-                  limit=-60.0 if mc else -70.0, ask="Put shorting plugs in the stage's inputs, with its gain and loading as they will be used."),
+                  limit=pick("noise"), ask="Put shorting plugs in the stage's inputs, with its gain and loading as they will be used."
+                  + (" Let it warm up for a quarter of an hour first." if v else "")),
             _step(f"Gain and distortion at {mv}", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Generator", "level": lv, "range": "Auto",
                                                                    "fft": 65536, "avg": 4, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
-                  limit=-40.0 if mc else -55.0, ask="Take the shorting plugs out and connect the analyzer's outputs to the stage's inputs again."),
+                  limit=pick("thd"), ask="Take the shorting plugs out and connect the analyzer's outputs to the stage's inputs again."),
             _step("RIAA accuracy", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Generator", "level": lv, "emph": "RIAA inv",
-                                                 "target": "RIAA", "range": "Auto", "len": 262144, "sweeps": 4, "smooth": "24"}}, limit=0.5),
+                                                 "target": "RIAA", "range": "Auto", "len": 262144, "sweeps": 4, "smooth": "24"}}, limit=lim["riaa"]),
             _step("Distortion across the band", "tvf", {"tvf": {"emph": "RIAA inv", "start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Generator",
-                                                               "level": lv, "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=-35.0 if mc else -50.0),
+                                                               "level": lv, "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=pick("tvf")),
             _step("Overload: the input for 1 % THD", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD", "target": 1,
                                                                           "startLevel": lv - 6.0, "top": -26.0 if mc else -6.0, "range": "Auto", "fft": 16384}}),
             _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Generator",
-                                                   "level": lv, "range": "Auto", "fft": 32768}}, limit=-40.0 if mc else -50.0),
+                                                   "level": lv, "range": "Auto", "fft": 32768}}, limit=pick("xtalk")),
         ],
     }
 
@@ -238,7 +248,7 @@ def _quick() -> dict:
 
 def builtin() -> List[dict]:
     out = [_analyzer(), _line_stage(True), _line_stage(False), _power_amp(True), _power_amp(False), _headphone(True), _headphone(False),
-           _phono(False), _phono(True), _quick()]
+           _phono(True, False), _phono(False, False), _phono(True, True), _phono(False, True), _quick()]
     for r in out:
         r["kind"] = "builtin"
     return out

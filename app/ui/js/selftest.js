@@ -1074,7 +1074,7 @@
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load };
       await QA.set('session', 'dut', 'none');
       await click('[data-act="nav"][data-page="recipes"]');
-      await until('the recipes listed, the two for a phono stage among them', () => $$('.recipe-card').length >= 10 && !$('.recipe-card.planned') && $('[data-act="recipe-run"][data-id="phono-mm"]') && $('[data-act="recipe-run"][data-id="phono-mc"]'));
+      await until('the recipes listed, the four for a phono stage among them', () => $$('.recipe-card').length >= 12 && !$('.recipe-card.planned') && $('[data-act="recipe-run"][data-id="phono-valve"]') && $('[data-act="recipe-run"][data-id="phono-solid-mc"]'));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click('[data-act="recipe-run"][data-id="analyzer"]');
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);

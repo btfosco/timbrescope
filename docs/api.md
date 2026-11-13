@@ -508,7 +508,7 @@ levels, 19 s.
 
 A recipe measures a kind of device whole: a list of steps run in order as one job. `GET /api/v1/recipes` lists them:
 `kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
-valve and solid-state headphone amplifiers, a phono stage for moving magnet and for moving coil, a quick check), `user`
+valve and solid-state headphone amplifiers, a valve and a solid-state phono stage, each for moving magnet and for moving coil, a quick check), `user`
 (your own, kept with the app for every project) and `planned` (shown, not to be run: none just now). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
 for a device) and `steps`.
 
@@ -734,7 +734,7 @@ before anything plays). The response is still worked out against what was played
 `flatMin` / `flatMax`, the graph, the limit and a limit curve are the deviation from the curve: the stage's RIAA
 accuracy. The results say which with `target` (`Flat` or `RIAA`) and `emphasis`. `tvf.emph` shapes the stepped
 frequency sweep the same way (each step's `dbv` is its own level, and its gain is against that). The recipes
-`phono-mm` and `phono-mc` use both, at 5 mV and 0.5 mV.
+`phono-valve` and `phono-solid` use both at 5 mV (moving magnet), `phono-valve-mc` and `phono-solid-mc` at 0.5 mV.
 
 ### Stepped sweeps (`tvf`, `tvl`)
 

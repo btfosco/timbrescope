@@ -2104,7 +2104,7 @@
     "The kind of thing on the bench. It decides which recipe the app puts forward: a set of measurements that takes that kind of device through what is usually measured of it, in an order that builds up slowly, graded against what a healthy one meets.",
     "The analyzer itself: cables only, each output to its input. The place to start: it shows the analyzer and the cables are sound, and keeps the analyzer’s own readings as a baseline that later results are set against.",
     "A line stage, a power amplifier or a headphone amplifier, each valve or solid-state: each has its recipe, with limits that fit (a valve stage isn’t held to a solid-state stage’s distortion). The limits come with the recipe’s steps and can be changed in a copy of it.",
-    "A phono stage, moving magnet or moving coil: the same list at a cartridge’s levels, 5 mV or 0.5 mV at 1 kHz, with the generator shaped by the inverse RIAA curve and the response read against the RIAA curve.",
+    "A phono stage, valve or solid-state: its recipe runs at a moving-magnet cartridge’s level, 5 mV at 1 kHz, with the generator shaped by the inverse RIAA curve and the response read against the RIAA curve; each has a second recipe for a moving-coil input, at 0.5 mV. A valve stage is held to within 1 dB of the curve and to a valve stage’s noise and distortion, a solid-state one to within 0.5 dB.",
     "Something else: no recipe is put forward. Every measurement is there to run by itself, and a recipe of your own can be made from any of them.",
     "It can be changed on the Project page at any time; nothing measured depends on it."
    ]
@@ -2458,13 +2458,14 @@
   "hb_phono": {
    "title": "Testing a phono stage",
    "items": [
-    "The recipes Phono stage, moving magnet and Phono stage, moving coil (Recipes page) run this list in order; the steps below are the same by hand.",
+    "The recipes Phono stage, valve and Phono stage, solid-state (Recipes page) run this list in order at a moving-magnet level, and each has a moving-coil version at a tenth of it; the limits fit the kind of stage. The steps below are the same by hand.",
     "Wiring: unbalanced. The analyzer’s OUT L+ and OUT R+ to the stage’s inputs, its outputs to IN L+ and IN R+, a shorting cap on each IN−. No load is needed: the analyzer’s 100 kΩ input is what a phono stage is built to drive. Set the stage’s own gain and loading as you will use them.",
     "Levels are small: 5 mV at 1 kHz (−46 dBV) for moving magnet, 0.5 mV (−66 dBV) for moving coil. Type them at the generator, or set the level at the stage’s output and let the app find the gain from 80 dB down. An ordinary line level into a phono input overloads it at once.",
     "An attenuator of 20 to 40 dB between the analyzer and the stage (two resistors a channel, the lower one across the stage’s input) is worth having for both kinds of input, and needed for moving coil: it takes the analyzer’s hum and noise down with the signal, and gives the stage a low source resistance, as a cartridge does. Without one, the analyzer’s 100 Ω outputs also lose about 10 dB into a 47 Ω moving-coil input. Set the level at the stage’s output and the app allows for the attenuator by itself.",
     "Noise & hum with the stage’s inputs shorted (shorting plugs, or 50 Ω terminators, in its sockets): A-weighted, against its output for the nominal input, is its signal-to-noise ratio. With the generator connected instead you will see a line at the mains frequency, alike in both channels: an analyzer’s output taken one leg alone carries about half a microvolt of it, and the stage amplifies that a thousandfold. It is not the stage’s, and no lead or ground wire changes it.",
     "Level & distortion at the nominal input: the gain at 1 kHz, the channel balance, and THD (THD+N will mostly be hum and hiss at these levels: the tile What THD+N is made of says which).",
-    "Frequency response with the generator shaped by Inverse RIAA and read against The RIAA curve: the stage’s RIAA accuracy, with ±0.5 dB as the usual limit.",
+    "Frequency response with the generator shaped by Inverse RIAA and read against The RIAA curve: the stage’s RIAA accuracy. ±0.5 dB is the usual limit for a solid-state stage, ±1 dB for a valve one, whose passive equalisers drift with their parts.",
+    "A valve stage wants a quarter of an hour to warm up before the noise reading, and its hum is usually its own (heaters, the supply’s ripple): the hum tile says which line leads. Its output may sit on a coupling capacitor of some size: wait for the thump to die away after switching on before connecting the analyzer.",
     "Stepped frequency sweep, shaped the same way: distortion across the band at a constant output.",
     "Maximum output at 1 kHz: the input the stage takes before 1 % THD is its overload margin (30 dB over the nominal input is good for moving magnet).",
     "Crosstalk sweep at the nominal input.",
