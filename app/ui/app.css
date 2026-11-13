@@ -283,6 +283,22 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .plot-overlay { position: absolute; inset: 0; pointer-events: none; }
 .plot-overlay > * { pointer-events: auto; }
 .plot-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 12.5px; pointer-events: none; text-align: center; padding: 0 40px; }
+/* A measurement in progress: said in the graph's place with that measurement's own progress; a strip at the top over a sweep that draws itself */
+.plot-empty.top { inset: 6px 10px auto auto; padding: 0; }
+.plot-busy { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 520px; }
+.plot-busy b { font-size: 15px; font-weight: 600; color: var(--text); }
+.plot-busy .num { color: var(--text-2); }
+.plot-busy .track { display: block; width: 320px; max-width: 100%; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.plot-busy .fill { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .2s; }
+.plot-busy .fill.timed { width: 0; animation: busy-fill linear forwards; }      /* no steps to count: the time it is expected to take */
+@keyframes busy-fill { from { width: 0; } to { width: 97%; } }
+.plot-busy .track.indet .fill { animation: busy-slide 1.3s ease-in-out infinite; }
+@keyframes busy-slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .plot-busy .track.indet .fill { animation: none; margin-left: 35%; } }
+.plot-busy.strip { flex-direction: row; gap: 10px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+.plot-busy.strip b { font-size: 12px; } .plot-busy.strip .track { width: 120px; }
+.tiles.stale .tile, .tiles.stale .headline { opacity: .4; }
+.stale-note { color: var(--text-2); }
 .cursor-tip { position: absolute; top: 6px; transform: translateX(-50%); display: flex; gap: 10px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none !important; z-index: 4; }
 .marker { position: absolute; font-size: 10.5px; font-weight: 600; color: var(--text-2); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; line-height: 16px; white-space: nowrap; cursor: pointer; z-index: 2; }
 .marker.on { color: var(--accent); border-color: var(--accent); }

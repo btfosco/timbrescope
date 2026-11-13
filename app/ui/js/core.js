@@ -112,6 +112,22 @@ window.QA = (() => {
   QA.clock = (s) => { s = Math.round(s); const mm = String(Math.floor(s % 3600 / 60)).padStart(s >= 3600 ? 2 : 1, '0'), ss = String(s % 60).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + mm + ':' + ss; };
   QA.swept = (meas, g) => meas === 'tvl' || (meas === 'imd' && g && g.mode === 'Sweep');
   QA.jobActive = (j) => !!j && (j.state === 'running' || j.state === 'waiting');
+  // The job that is measuring this page right now, or null: while it is, the page says so and puts the run before away. A repeat's later
+  // passes are the same run going on (its last pass stays on show), and live mode is a stream of its own.
+  QA.measuring = (page) => {
+    const j = QA.S.server && QA.S.server.job;
+    if (!QA.jobActive(j) || !j.progress || j.progress.measurement !== page) return null;
+    if (j.kind === 'repeat' && j.cycle > 0) return null;
+    if (QA.S.live && QA.S.live.measurement === page) return null;
+    return j;
+  };
+  // The run this page is to show has changed and its result hasn't arrived yet (a measurement has just ended, or another run was opened):
+  // for that moment the page shows neither. Not between a repeat's passes, where the last pass stays up.
+  QA.arriving = (page) => {
+    const st = QA.S.server, r = QA.S.results[page], cur = st && st.current ? st.current[page] : null;
+    if (!cur || !r || !r.runId || r.runId === cur) return false;
+    return !(QA.jobActive(st.job) && st.job.kind === 'repeat') && !(QA.S.live && QA.S.live.measurement === page);
+  };
   QA.INFO = '<svg width="14" height="14" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.7v.1"></path></svg>';
   QA.badge = (n, pos) => (QA.S && QA.S.ui.explain ? `<span class="badge" style="${pos}">${n}</span>` : '');
   QA.infoBtn = (topic, label) => `<button type="button" class="info" data-topic="${QA.esc(topic)}" title="${QA.esc(label || 'More about this')}" aria-label="${QA.esc(label || 'More about this')}">${QA.INFO}</button>`;

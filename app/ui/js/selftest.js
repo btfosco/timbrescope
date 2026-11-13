@@ -440,19 +440,22 @@
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       const sizes = [];
-      let head = '';
+      let head = '', strip = '';
       const j = await until('the job to end, its curve seen on the way', () => {
         const x = QA.S.server.job, M = QA.graph.model();
         if (x && x.id !== before && x.state === 'running' && M && M.growing && QA.S.growing) {
           const n = M.series.length ? M.series[0].pts.length : 0;
           if (sizes[sizes.length - 1] !== n) sizes.push(n);
           head = $('#graphHead').textContent;
+          const b = $('#plotEmpty');                    // over the growing curve: a strip with this sweep's own count
+          if (b.classList.contains('top') && /Measurement in progress/.test(b.textContent) && /\d+ of \d+/.test(b.textContent) && b.querySelector('[role="progressbar"][aria-valuenow]')) strip = b.textContent;
         }
         return x && x.id !== before && x.state !== 'running' ? x : null;
       }, 120000);
       if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
       if (sizes.length < 3 || sizes.some((n, i) => i && n < sizes[i - 1])) throw new Error('the curve was seen at ' + sizes.join(', ') + ' points');
       if (!/THD\+N against frequency, so far/.test(head) || !/Measuring/.test(head)) throw new Error('its head said: ' + head.slice(0, 120));
+      if (!strip) throw new Error('no strip over the growing curve saying the measurement is in progress, with its steps counted');
       const r = await resultsFor('tvf', j.runIds[0]);
       await until('the finished graph in its place', () => { const M = QA.graph.model(); return M && !M.growing && !QA.S.growing && M.kind !== 'growing'; });
       if (sizes[sizes.length - 1] > r.results.steps.length) throw new Error(sizes[sizes.length - 1] + ' points drawn of a sweep of ' + r.results.steps.length);
@@ -609,6 +612,46 @@
       await until('the graph against time', () => QA.graph.model() && QA.graph.model().kind === 'trend');
       if (r.results.points < 5) throw new Error('only ' + r.results.points + ' readings');
       return r.results.summary;
+    });
+    await step('a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back', async () => {
+      const box = () => $('#plotEmpty');
+      // a noise reading has no steps to count: its bar runs on the time it is expected to take
+      await nav('noise');
+      const was = { fft: QA.settings().noise.fft, avg: QA.settings().noise.avg };
+      await until('the run before, on show', () => QA.graph.model() && $('#tiles .tile .tval') && !$('#tiles').classList.contains('stale'));
+      const run0 = QA.S.results.noise.runId;
+      await QA.api('PATCH', '/api/v1/settings', { noise: { fft: 65536, avg: 8 } });           // eleven seconds of listening: long enough to look
+      await until('the setting', () => QA.settings().noise.avg === 8);
+      let job0 = QA.S.server.job ? QA.S.server.job.id : null;
+      await QA.post('/api/v1/run', { measurement: 'noise' });
+      await until('the job', () => QA.S.server.job && QA.S.server.job.id !== job0 && QA.jobActive(QA.S.server.job));
+      await until('said in the graph, with a bar of its own, and nothing of the run before drawn', () => /Measurement in progress/.test(box().textContent) && /Noise & hum/.test(box().textContent)
+        && box().querySelector('[role="progressbar"]') && QA.graph.model() === null && /put away/.test(box().textContent) && !/PASS|FAIL/.test($('#graphHead').textContent));
+      await until('the tiles marked as the run before', () => $('#tiles').classList.contains('stale') && /from the run before/.test($('#tiles').textContent));
+      const timed = await until('its own progress: the time it takes', () => { const mm = /about [\d.]+ s/.exec(box().textContent); return mm && box().querySelector('.fill.timed') ? mm[0] : null; });
+      await until('ended: the new run on show, nothing marked old', () => !QA.jobActive(QA.S.server.job) && QA.graph.model() && QA.S.results.noise.runId !== run0 && !/in progress|on its way/.test(box().textContent) && !$('#tiles').classList.contains('stale'), 40000);
+      await QA.api('PATCH', '/api/v1/settings', { noise: was });
+      await until('the settings back', () => QA.settings().noise.avg === was.avg);
+      // a response of four long sweeps counts them, and is cancelled between two: the run before comes back as it was
+      await nav('fr');
+      const fwas = { len: QA.settings().fr.len, sweeps: QA.settings().fr.sweeps, method: QA.settings().fr.method };
+      await QA.api('PATCH', '/api/v1/settings', { fr: { method: 'Chirp', len: 262144, sweeps: 4 } });
+      await until('four long sweeps', () => QA.settings().fr.sweeps === 4 && QA.settings().fr.len === 262144);
+      if (!QA.S.results.fr || !QA.S.results.fr.results) await runOnce('fr', 60000);
+      await until('a response on show', () => QA.graph.model() && QA.S.results.fr && QA.S.results.fr.runId);
+      const frun = QA.S.results.fr.runId;
+      job0 = QA.S.server.job ? QA.S.server.job.id : null;
+      await click('[data-act="run"]');
+      await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== job0), 10000);
+      if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
+      await until('in progress, the response before put away', () => QA.S.server.job && QA.S.server.job.id !== job0 && /Measurement in progress/.test(box().textContent) && /Frequency response/.test(box().textContent) && QA.graph.model() === null, 20000);
+      await click('[data-act="stop"]');
+      const j = await until('cancelled', () => { const x = QA.S.server.job; return x && x.id !== job0 && !QA.jobActive(x) ? x : null; }, 30000);
+      await until('the run before on show again, as it was', () => QA.graph.model() && QA.S.results.fr.runId === frun && !/in progress|on its way/.test(box().textContent) && !$('#tiles').classList.contains('stale'));
+      if (j.state === 'done') throw new Error('the response finished before it could be cancelled');
+      await QA.api('PATCH', '/api/v1/settings', { fr: fwas });
+      await until('the response’s settings back', () => QA.settings().fr.sweeps === fwas.sweeps && QA.settings().fr.len === fwas.len);
+      return 'noise: in progress, ' + timed + ', then the new run; response: cancelled (' + j.state + '), the run before back';
     });
     await step('an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device', async () => {
       await nav('signal');

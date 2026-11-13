@@ -803,7 +803,8 @@
   "job": {
    "title": "Running",
    "paras": [
-    "A single run, a recipe, or a list of measurements a script starts, runs as a job; the bar shows each step. Cancel stops it at the next step, and the outputs go silent at once. A stepped sweep cancelled after two steps or more keeps what it measured: it is saved as a run, marked as stopped, and drawn as far as it got."
+    "A single run, a recipe, or a list of measurements a script starts, runs as a job; the bar shows each step. Cancel stops it at the next step, and the outputs go silent at once. A stepped sweep cancelled after two steps or more keeps what it measured: it is saved as a run, marked as stopped, and drawn as far as it got.",
+    "While a page’s measurement runs, the page says so in the graph’s place: Measurement in progress, what it is doing, and a bar for that measurement alone (its counted steps for a sweep or a search, the time it is expected to take otherwise), apart from the bar at the top, which follows the whole recipe or list. The graph of the run before is put away for that time and its readings are dimmed and marked as the run before’s, so nothing old can be taken for the new result. If the run is cancelled the earlier run comes back as it was. A stepped sweep draws itself as it goes, with the same note as a strip over it. Repeat keeps its last pass on show between passes, since that is the same measurement going on."
    ]
   },
   "api": {
@@ -2429,7 +2430,7 @@
   "plot_growing": {
    "title": "A sweep while it runs",
    "paras": [
-    "While a stepped sweep runs, its curve is drawn point by point as each step is measured, so you see where it is heading without waiting for the end: a response rolling off, distortion rising towards clipping, a reading drifting over minutes. The line above the graph says what is being played, and Stop ends the run at the next step.",
+    "While a stepped sweep runs, its curve is drawn point by point as each step is measured, so you see where it is heading without waiting for the end: a response rolling off, distortion rising towards clipping, a reading drifting over minutes. The line above the graph says what is being played, a strip over the graph counts the sweep’s own steps, and Stop ends the run at the next step.",
     "These are the quick readings the sweep takes as it goes, the ones it uses to choose its input ranges. They are close to the finished ones, but they are not yet analysed with the page’s band, weighting and window, they have no noise-floor trace, and a measurement made of two passes (output impedance, common-mode rejection) shows each pass’s level, because its answer only exists once both are in.",
     "The graph shows the reading the page’s view asks for where the sweep has it (THD+N, THD, gain, phase or level), and otherwise the sweep’s main one. When the run ends, the finished result takes its place, with its readings, its limits and its place in the film strip.",
     "A sweep made as one chirp (the log sweep of Frequency response, Crosstalk’s log sweep, Impedance) is a single recording and has no points to show until it is over. A script can read the same points while a job runs: GET /api/v1/jobs/{id}/points."

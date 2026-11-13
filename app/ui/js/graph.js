@@ -1345,6 +1345,27 @@
     return M;
   }
 
+  // What the graph says while its measurement runs: that it does, how far this measurement has got (its own steps, not the recipe's or the
+  // sequence's), and that the run before is only put away. Over a sweep that is drawing itself it is a strip at the top.
+  let busySince = null;            // when this window first saw the step that is running: {key, at}
+  function busyHtml(job, growing) {
+    const p = job.progress, waiting = job.state === 'waiting';
+    const key = job.id + '/' + p.index + '/' + p.measurement + '/' + (job.cycle || 0);
+    if (!busySince || busySince.key !== key || waiting) busySince = { key, at: Date.now() };
+    // counted steps where the measurement has them (a stepped sweep, a search); otherwise the time it is expected to take, as its panel says
+    const frac = p.n > 1 ? Math.min(p.k, p.n) / p.n : null;
+    let est = null;
+    try { est = frac === null ? QA.estimate(p.measurement) : null; } catch (e) { est = null; }
+    const timed = frac === null && isFinite(est) && est > 0;
+    const said = (QA.titles[p.measurement] || 'This measurement') + (p.message ? ' · ' + p.message : '') + (p.n > 1 ? (new RegExp(' of ' + p.n + '\\b').test(p.message || '') ? '' : ' · ' + p.k + ' of ' + p.n) : timed ? ' · about ' + QA.secs(est) : '');     // (a message that counts for itself isn't counted twice)
+    const fill = frac !== null ? `<span class="fill" style="width: ${(100 * frac).toFixed(1)}%"></span>`
+      : timed ? `<span class="fill timed" style="animation-duration: ${est.toFixed(2)}s; animation-delay: -${((Date.now() - busySince.at) / 1000).toFixed(2)}s"></span>`
+        : '<span class="fill" style="width: 30%"></span>';
+    const bar = waiting ? '' : `<span class="track${frac === null && !timed ? ' indet' : ''}" role="progressbar" aria-label="This measurement’s progress"${frac === null ? '' : ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(100 * frac)}"`}>${fill}</span>`;
+    return `<div class="plot-busy${growing ? ' strip' : ''}"><b>${waiting ? 'Measurement waiting for you' : 'Measurement in progress'}</b><span class="num">${QA.esc(said)}</span>${bar}`
+      + (growing ? '' : `<span class="muted">${waiting ? 'See the banner above. ' : ''}The run before is put away until this one ends; if it is cancelled, it comes back.</span>`) + `</div>`;
+  }
+
   function model0(page, view, cvId) {
     const settings = QA.settings();
     if (!settings || !QA.isMeas(page)) return null;
@@ -1749,7 +1770,8 @@
   function headHtml(page, M) {
     const S = QA.settings()[page];
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-    const r = live || QA.S.results[page];
+    // while this page's measurement runs, the run before is put away: its verdict, its notes and its exports with it
+    const r = live || (QA.measuring(page) || QA.arriving(page) ? null : QA.S.results[page]);
     const res = r ? r.results : null;
     const played = playedOf(res);
     const legend = [];
@@ -1811,7 +1833,7 @@
     const pngBtn = rOn ? `<details class="menu"><summary class="small-btn" title="Save this graph as a picture">PNG</summary><div class="menu-items"><button type="button" data-act="png" data-theme="light">Colour, light</button><button type="button" data-act="png" data-theme="dark">Colour, dark</button><button type="button" data-act="png" data-theme="bw">Black and white</button></div></details>` : '';
     const wavBtn = rOn && !live && page !== 'trend' ? `<button type="button" class="small-btn" data-act="run-wav" title="Write this run’s recording to a WAV file in the project’s recordings folder">WAV</button>` : '';
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + axesBtn + noteBtn + pngBtn + wavBtn);
-    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
+    return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
       + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>` + axesRow;
   }
 
@@ -1860,12 +1882,17 @@
       if (pb.style.height !== hpx) pb.style.height = hpx;          // the canvas follows: its size is part of the draw key
       const settings = QA.settings();
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
-      const key = JSON.stringify([page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.growing && QA.S.growing.meas === page ? QA.S.growing.series + ':' + QA.S.growing.points.length : 0,
+      // a measurement of this page in progress: the run before is put away (it comes back if this one is cancelled); a sweep draws itself
+      const busy = live ? null : QA.measuring(page);
+      const growing = !!(QA.S.growing && QA.S.growing.meas === page && QA.S.growing.points.length);
+      const arriving = !busy && !live && QA.arriving(page);
+      const away = (!!busy && !growing) || arriving;
+      const key = JSON.stringify([away, page, QA.S.ui.zoomRev || 0, (QA.S.server.references || []).map((r) => r.id + (r.shown ? '+' : '-') + (QA.S.refData && QA.S.refData[r.id] ? 'd' : '')), live ? 'live' + live.seq : QA.S.resultsKey[page], settings[page], settings.limits, settings.thd.units, QA.S.growing && QA.S.growing.meas === page ? QA.S.growing.series + ':' + QA.S.growing.points.length : 0,
         QA.S.server.overlays[page], (QA.S.server.overlays[page] || []).map((id) => !!(QA.S.overlayData[id] && QA.S.overlayData[id].key)), QA.S.ui.showL, QA.S.ui.showR,
         QA.theme(), QA.S.ui.drag ? QA.S.ui.drag.value : null, cv.clientWidth, cv.clientHeight]);
       if (key !== lastKey) {
         lastKey = key;
-        try { M = model(page); } catch (e) { M = null; QA.report('graph', e); }
+        try { M = away ? null : model(page); } catch (e) { M = null; QA.report('graph', e); }
         draw(cv, M);
         // the second pane: another view of the same run, drawn small, with no cursor or zoom of its own
         const want = (settings[page] || {}).panes, box2 = document.getElementById('plot2Box'), t2 = document.getElementById('plot2Title');
@@ -1885,6 +1912,9 @@
       const empty = document.getElementById('plotEmpty');
       const job = QA.S.server.job;
       const running = job && job.state === 'running' && job.measurements.indexOf(page) >= 0;
+      empty.classList.toggle('top', !!busy && growing);
+      if (busy) { QA.setHTML(empty, busyHtml(busy, growing)); return; }
+      if (arriving) { QA.setHTML(empty, 'The result is on its way…'); return; }
       QA.setHTML(empty, M ? '' : live ? 'Live: waiting for the first block…' : QA.S.server.job && QA.S.server.job.state === 'waiting' ? 'Waiting for you: see the banner above.' : running ? 'Measuring…'
         : QA.S.results[page] ? needs(page) : 'No run yet. Press Run' + (page === 'thd' || page === 'noise' ? ', or Live for a continuous view' : '') + '.');
     },
