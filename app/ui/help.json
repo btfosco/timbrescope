@@ -1561,7 +1561,8 @@
    "title": "Distortion in dB or in percent",
    "paras": [
     "The same curves on the same scale, labelled either way: −40 dB is 1 %, −60 dB is 0.1 %, −80 dB is 0.01 %. In percent the axis is logarithmic, a decade every 20 dB, as amplifier data sheets draw THD against power.",
-    "It applies to the distortion views (THD+N, harmonics, even and odd, the normalised ones) and to IMD against level; level, gain, phase and SNR keep their own units. Reports follow the choice."
+    "It applies to the distortion views (THD+N, harmonics, even and odd, the normalised ones) and to IMD against level; level, gain, phase and SNR keep their own units. Reports follow the choice.",
+    "A level sweep can also show them in dBV: THD+N and THD as levels at the inputs, against the level played. Read so, noise is a flat line (the same residual whatever the level) and distortion a line that rises with it, so the point where one gives way to the other is plain; in dB against the tone the noise slopes down instead, and the eye takes it for distortion falling (Metzler, Audio Measurement Handbook, p.86)."
    ]
   },
   "st_avg": {

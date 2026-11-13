@@ -373,7 +373,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `floor` | Noise-floor trace | "On", "Off" | `"On"` |  | run | always |
 | `avg` | Averages per step | 1, 2, 4, 8, 16 | `1` |  | run | always |
 | `show` | Graph shows | "THD+N", "Output level", "Linearity", "Noise", "Gain", "Harmonics", "Even and odd" | `"THD+N"` |  | view | always |
-| `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | always |
+| `dist` | Distortion in | "dB", "%", "dBV" | `"dB"` |  | view | always |
 | `xAxis` | Drawn against | "As set", "Generator level", "Output level", "Output volts", "Output watts" | `"As set"` |  | view | always |
 
 ### `imp`

@@ -651,6 +651,10 @@
     return M;
   }
 
+  const lvlOf = (r, c, k) => (r[c][k] === null || r[c][k] === undefined || r[c].fundamental === null || r[c].fundamental === undefined ? null : r[c].fundamental + r[c][k]);
+  const STEP_SHOW_ABS = { key: (r, c) => lvlOf(r, c, 'thdn'), dash: (r, c) => lvlOf(r, c, 'thd'), unit: 'dBV', min: 20, title: 'THD+N and THD as levels', hint: 'dBV at the inputs',
+    chip: 'Solid: THD+N · dashed: THD, as levels · grey dots: the noise floor, generator off. A flat line is noise; one that rises with the level is distortion.',
+    more: [{ key: (r, c) => (r[c].floorLevel === undefined ? null : r[c].floorLevel), dash: [1, 3], width: 1.2, alpha: 0.8, grey: true }] };
   const STEP_SHOW = {
     'THD+N': { key: (r, c) => r[c].thdn, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD+N and THD', hint: 'dB relative to the tone', chip: 'Solid: THD+N · dashed: THD · grey dots: the noise floor, generator off',
       more: [{ key: (r, c) => (r[c].floor === undefined ? null : r[c].floor), dash: [1, 3], width: 1.2, alpha: 0.8, grey: true }] },
@@ -683,7 +687,10 @@
     const tvf = page === 'tvf';
     const rows = res.steps || [];
     const played = playedOf(res);
-    const sh = STEP_SHOW[S.show] || STEP_SHOW['THD+N'];
+    // a level sweep's distortion as levels, dBV: the residual against the level played, which shows a noise floor as flat
+    // and distortion as rising (Metzler, AMH p.86: "clearer if ... expressed in absolute units")
+    const absDist = page === 'tvl' && S.dist === 'dBV' && (S.show || 'THD+N') === 'THD+N';
+    const sh = absDist ? STEP_SHOW_ABS : (STEP_SHOW[S.show] || STEP_SHOW['THD+N']);
     const xkey = tvf ? 'f' : 'dbv';
     // A level sweep is drawn against the generator, or against what each channel put out: dBV, or volts or watts on a
     // log axis. As set: the way its levels were set. Output level (the view) stays against the generator.
@@ -755,6 +762,7 @@
     const one = (r, c) => {
       const o = r[c];
       if (!o) return c + ' not playing';
+      if (absDist) return c + ' THD+N ' + m(lvlOf(r, c, 'thdn'), 1) + ' dBV, ' + (ok(o.thd) ? 'THD ' + m(lvlOf(r, c, 'thd'), 1) + ' dBV' : 'no harmonic in the band') + (ok(o.floorLevel) ? ', floor ' + m(o.floorLevel, 1) : '');
       if (S.show === 'THD+N') return c + ' THD+N ' + dv(o.thdn, 1) + ', ' + (ok(o.thd) ? 'THD ' + dv(o.thd, 1) : 'no harmonic in the band') + (ok(o.floor) ? ', floor ' + dv(o.floor, 1) : '');
       if (S.show === 'Even and odd') return c + ' even ' + (ok(o.even) ? dv(o.even, 1) : '—') + ', odd ' + (ok(o.odd) ? dv(o.odd, 1) : '—');
       if (S.show === 'Level') return c + ' ' + sg(o.level, 4) + ' dBV';

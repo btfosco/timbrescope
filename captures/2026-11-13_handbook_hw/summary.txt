@@ -102,3 +102,8 @@ Readings over time, 10 s of the 1 kHz tone: done · level span 0.0003 dB, standa
 192 kHz, band 20-20k: done · THD+N -105.8 / -105.9 dB · checks about the band: none
 192 kHz, band 20-30k: done · THD+N -104.7 / -104.8 dB · checks about the band: none
 192 kHz, band 20-80k: done · THD+N -101.8 / -102.0 dB · checks about the band: none
+
+== 14. Level sweep distortion in dBV ==
+Stepped level sweep -60 to 0 dBV, Distortion in dBV: done · window graph: THD+N and THD as levels against level
+    L THD+N as a level, dBV: -60: -113.2, -54: -113.3, -48: -113.4, -42: -113.4, -36: -113.2, -30: -113.4, -24: -113.5, -18: -113.4, -12: -112.6, -6: -111.8, +0: -107.1
+(Flat at -113 dBV, the analyzer's noise, until about -12 dBV, then rising: noise giving way to distortion.)
