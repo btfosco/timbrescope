@@ -2,12 +2,12 @@
 
 Sources: **[P]** PyQa40x (QuantAsylum, MIT) · **[B]** QA40x_BareMetal (QuantAsylum) · **[A]** ASIO401 (Etienne
 Dechamps; the sample-rate register came from private correspondence with QuantAsylum) · **[W]** QuantAsylum's QA40x
-wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769; Matt's reply of
-6 Aug 2026 shows the register-9 values) · **[T]** our trial, 9 Nov 2026 (tube-bench `scripts/qa403_usb_trial.py`,
-`captures/2026-11-09_qa403_usb_trial/summary.txt`), one unit, and later bench checks here · **[R]** qa40x-rs
+wiki · **[F]** QuantAsylum's forum, thread "QA40x BareMetal" (forum.quantasylum.com/t/qa40x-baremetal/769; QuantAsylum's reply of
+6 Aug 2026 shows the register-9 values) · **[T]** a trial of 9 Nov 2026 on one unit, driving it straight over USB beside QuantAsylum's application, and the
+bench checks since (`captures/` here) · **[R]** qa40x-rs
 (github.com/GarageDeveloper/qa40x-rs, MIT/Apache; `doc/device-notes.md` comes from USB captures of QuantAsylum's
 application) · **[TB]** tonebench (github.com/breedj/tonebench-audio-equipment-analyzer, no licence: facts only;
-measurements on QA403 serial 4039_C589, firmware 60).
+measurements on one QA403, firmware 60).
 
 ## Identity
 
@@ -30,7 +30,7 @@ with bit 7 set and value 0, then read four bytes (big-endian) from endpoint 0x81
 | 5 | input range: the index of 0, 6, 12 … 42 dBV; 24 dBV and up put the attenuator in (Atten LED) | [P][B][T] |
 | 6 | output range: 0, 1, 2, 3 = −12, −2, +8, +18 dBV | [P][B] |
 | 8 | streaming: 5 starts it (and lights the RUN LED), 0 stops it | [P][B] |
-| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only: the ADC runs at 382.7 kHz with the 192 kHz noise floor, but played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out. Not used here. | [A][P][F][TB] |
+| 9 | sample rate: 0, 1, 2 = 48, 96, 192 kHz. 3 = 384 kHz [F] works for recording only: the ADC runs at 382.7 kHz with the 192 kHz noise floor, but played at 384 kHz the DAC gives garbage whose near-DC content cycled the output protection relay about once a second until a power cycle [TB][A]. QuantAsylum's application greys it out. Here it is built as capture only and switched off: nothing writes 3 unless `CAPTURE_384_AVAILABLE` (`app/settings.py`) is set. | [A][P][F][TB] |
 | 0x0D | calibration page select (0x10) | [P] |
 | 0x19 | calibration data: 128 reads in a row return the 512-byte page | [P] |
 
@@ -42,7 +42,7 @@ Status registers, read-only (from [R]'s captures of QuantAsylum's application, w
 | 0x11 | USB supply, mV | 4950 |
 | 0x12 | USB current, mA | 790 |
 | 0x16 | board temperature, tenths of a degree C | 250 (25.0 °C) |
-| 0x1D | the serial number's hex digits | 0x1234ABCD = "1234_ABCD", as the USB serial string |
+| 0x1D | the serial number's hex digits | for example 0x1234ABCD = "1234_ABCD", as the USB serial string |
 
 [R] also lists 0x0A (front-panel I2S on/off; QuantAsylum's application writes 0 at connect), 0x0B (I2S width),
 0x13 (isolated-rail current; a constant 0x1212 on a QA403 [TB]), 0x14/0x15 (a firmware trace buffer and its length),
@@ -88,8 +88,8 @@ correction in dB [P][T]. On the unit tested the ADC corrections are +9.38 to +9.
 
 ## Balanced and unbalanced
 
-There is no mode to set: the hardware is differential on both sides. Sources: **[N]** tube-bench
-`docs/instruments/QA403_Operating_Notes_v1.md`, and **[W]**.
+There is no mode to set: the hardware is differential on both sides. Sources: **[N]** QuantAsylum's QA40x User Manual (rev 1.20) and QA403 Product Sheet (rev H),
+and **[W]**.
 
 - **Inputs:** two differential pairs. Each input reads IN+ minus IN−; "unbalanced" means a terminator (or shorting
   cap) on IN−, which QuantAsylum asks for so the open input doesn't pick up noise [W][N]. 100 kΩ single-ended, 200 kΩ
@@ -102,7 +102,8 @@ There is no mode to set: the hardware is differential on both sides. Sources: **
   terminator on an output [N][W]. For XLR: OUT+ to pin 2, OUT− to pin 3, the BNC shells to pin 1 [W].
 - **In this package:** levels and the ceiling are the voltage at the device; `arm(..., output="balanced")` halves
   each leg. The input wiring is a label on recordings (`input_wiring`); the reading is the same differential voltage
-  either way. Tested on the bench so far: unbalanced only.
+  either way. Tested on the bench both ways. The consequence for comparing figures: this package's 0 dBV on a balanced
+  output is QuantAsylum's −6 dBV, the same voltage at the device.
 
 ## Behaviour to design around
 
@@ -125,7 +126,7 @@ There is no mode to set: the hardware is differential on both sides. Sources: **
 - **DC settling:** after an input-range change the DC offset settles with a time constant of about 0.6 s (the right
   input ends near +9 mV). Most of it lies below 20 Hz [T].
 - **Sample-rate changes** reset the converters: QuantAsylum's application gives a click on the outputs and DC settling
-  for a second or two (tube-bench QA403 notes). They also leave the converters' clock re-locking, in small steps of
+  for a second or two [N]. They also leave the converters' clock re-locking, in small steps of
   sampling phase (20.3 ns [TB]), for up to about 40 s. Meanwhile a tone grows a skirt of noise and THD+N reads high;
   THD doesn't change. Measured on a 0 dBV 1 kHz loopback (`scripts/settling_checks.py relock`): THD+N −94.9 dB at
   once, −107.5 dB from 12 s at 96 kHz; settled from 20 s at 192 kHz (−96.4 dB at 12–16 s); −92.9 dB at once and
@@ -144,9 +145,9 @@ There is no mode to set: the hardware is differential on both sides. Sources: **
   the analyzer answered afterwards [T]. Only register 0 is touched during streaming; one lock serialises register
   exchanges, and a ping that fails during a stream stops the pinging until the stream ends.
 - **Third harmonic:** about 3 dB lower through this path than through QuantAsylum's application (−124.5 against
-  −121.6 dBc). Our THD arithmetic reproduces the application's to 0.1 dB on the application's own samples, so the
+  −121.6 dBc). The THD arithmetic here reproduces the application's to 0.1 dB on the application's own samples, so the
   difference is in the signal; the cause is not known [T].
 - **Front-panel LEDs:** RUN follows register 8 [B]; Atten follows the input range [T]; Link stays on "if the
   application is running" [W], because the application writes register 0 about once a second [R]. Until 10 Nov 2026
   this code never wrote register 0, and Link never lit; the keepalive now does it.
-- **One owner at a time:** either QuantAsylum's application (or a Parallels VM holding the device) or this code.
+- **One owner at a time:** either QuantAsylum's application (or a virtual machine holding the device) or this code.
