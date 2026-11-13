@@ -67,7 +67,8 @@ def _line_stage(valve: bool) -> dict:
         "session": {"dut": "device"},
         "steps": [
             _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
-                  limit=-75.0 if v else -95.0, ask="Short the stage's inputs, with its volume where it will be used."),
+                  limit=-75.0 if v else -95.0, ask="Set any tone controls flat (or switched out) and any loudness switch off. "
+                  "Short the stage's inputs, with its volume where it will be used."),
             _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
                                                                "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
                   limit=-46.0 if v else -80.0, ask="Connect the analyzer's outputs to the stage's inputs again."),
@@ -94,7 +95,7 @@ def _power_amp(valve: bool) -> dict:
     v = valve
     steps = [
         _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
-              limit=-65.0 if v else -85.0, ask="Short the amplifier's inputs. " + ("Its load stays connected: a valve amplifier is never "
+              limit=-65.0 if v else -85.0, ask="Set any tone controls flat (or switched out) and any loudness switch off. Short the amplifier's inputs. " + ("Its load stays connected: a valve amplifier is never "
               "run without one." if v else "Its load stays connected.")),
         _step("Gain and distortion at 1 W", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output watts", "outW": 1.0, "range": "Auto",
                                                            "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
@@ -150,7 +151,7 @@ def _headphone(valve: bool) -> dict:
     v = valve
     steps = [
         _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
-              limit=-80.0 if v else -95.0, ask="Short the amplifier's inputs, with its volume where it will be used."
+              limit=-80.0 if v else -95.0, ask="Set any tone controls flat (or switched out). Short the amplifier's inputs, with its volume where it will be used."
               + (" Its load stays connected." if v else "")),
         _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
                                                            "fft": 32768, "avg": 1, "xtalk": "Off"}}, limit=-46.0 if v else -80.0,
