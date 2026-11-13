@@ -706,7 +706,10 @@ what is removed from the phase, so a device's own lag shows), from a log sweep `
 `ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; `stepRiseFloorUs` at the top level is a
 flat device's) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
 Farina: each harmonic's impulse response lands ahead of the main one; `graph.harm.{L,R} {f, h2..h5, thd, floor}` in
-dB against the fundamental at the frequency driven, `null` within 3 dB of the floor; `graph.ir` and `graph.csd` hold
+dB against what the device put out at the frequency driven, whatever target the response is read against and
+however the sweep was shaped; `null` where a harmonic doesn't stand clear of the noise beside it, by 3 dB in a wide
+band and up to 10 dB in a narrow one, or is a steady line such as hum; `sweepThdMax` comes only from bands 6 dB over
+the floor, `null` when there are none; `graph.ir` and `graph.csd` hold
 the impulse and step responses and the waterfall (`{times, f, db, windowMs}` per channel: `fr.csdSlices` slices starting
 0 to `fr.csdSpan` ms after the impulse, each taking in `fr.csdWin` ms, drawn from two cycles of the window up) and
 `graph.burst` the burst decay (`{periods, f, db}`: each frequency through a third-octave Gaussian band, its envelope

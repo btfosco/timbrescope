@@ -114,3 +114,53 @@ def test_the_gain_is_said_at_the_frequency_asked_for():
     assert said(1000.0) == "The device's gain at 1 kHz: +49.24 dB." and said(99.6) == "The device's gain at 99.6 Hz: +49.24 dB."
     assert said(None) == "The device's gain: +49.24 dB."
 
+
+def swept(patch, **fake_kw):
+    from qa403 import QA403
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **fake_kw)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"fr": dict({"method": "Chirp", "len": 262144}, **patch)})
+    return E.acquire_fr(E.Ctx(qa, s)), s
+
+
+def test_the_shaped_sweep_reads_each_harmonic_against_the_level_it_was_made_at():
+    # a second harmonic that grows with the level (y = x + a2 x^2): from a sweep shaped by the inverse RIAA curve it is
+    # made at f's level and deconvolved by 2f's, 2.6 to 6 dB more, which read that much too low before this was put back
+    a2, level = 0.2, -22.0
+    raw, s = swept({"emph": "RIAA inv", "level": level}, distortion=(a2, 0.0))
+    hm = E.analyse_fr(raw, s)["graph"]["harm"]["L"]
+    got = [(f, v) for f, v in zip(hm["f"], hm["h2"]) if 200 <= f <= 2000]     # (below, the squared term's other product shows:
+                                                                             # the sweep's rising level, rectified)
+    assert all(v is not None for _, v in got)
+    want = [20 * math.log10(a2 * math.sqrt(2) * 10 ** ((level + e) / 20) / 2) for e in E.emphasis_db({"emph": "RIAA inv"}, [f for f, _ in got])]
+    assert max(abs(v - w) for (_, v), w in zip(got, want)) < 0.3
+    # read against the RIAA curve, the response loses the curve; the harmonics are still against what the device put out
+    hm2 = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"target": "RIAA"}}))["graph"]["harm"]["L"]
+    assert max(abs(a - b) for a, b in zip(hm["h2"], hm2["h2"]) if a is not None and b is not None) < 0.01
+    assert [v is None for v in hm["h2"]] == [v is None for v in hm2["h2"]]
+
+
+def test_mains_hum_in_a_sweep_is_not_read_as_distortion():
+    # On the bench (12 Nov 2026) a phono stage at 0.5 mV, a 60 Hz line 43 dB under its output: the sweep read "THD
+    # -18 dB at 30 Hz" (the line where 30 Hz's second harmonic is looked for) and -23 dB at 20 Hz (its third).
+    raw, s = swept({"level": -40.0}, hum=[(60.0, 1e-3)])
+    r = E.analyse_fr(raw, s)
+    L, hm = r["channels"]["L"], r["graph"]["harm"]["L"]
+    low = [(f, hm["thd"][i]) for i, f in enumerate(hm["f"]) if f < 200 and hm["thd"][i] is not None]
+    assert not low, low
+    assert L["sweepThdMax"] is None and L["sweepThd1k"] is None
+    at30 = min(range(len(hm["f"])), key=lambda i: abs(hm["f"][i] - 30.0))
+    assert hm["floor"][at30] > -40.0                                  # and the floor shows the line: nothing reads there
+
+
+def test_noise_alone_in_a_sweep_is_not_read_as_distortion():
+    # a noisy device and a quiet tone: narrow bands at the bottom hold one reading each, and one draw of noise is 3 dB
+    # over its average one time in seven
+    raw, s = swept({"level": -50.0}, dut_noise=3e-4)
+    r = E.analyse_fr(raw, s)
+    for c in "LR":
+        hm = r["graph"]["harm"][c]
+        assert sum(v is not None for v in hm["thd"]) <= 3, [(f, v) for f, v in zip(hm["f"], hm["thd"]) if v is not None]
+        assert r["channels"][c]["sweepThdMax"] is None and r["channels"][c]["sweepThd1k"] is None

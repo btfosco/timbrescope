@@ -1798,6 +1798,10 @@ def _tukey(m: int, a: float = 0.2) -> np.ndarray:
     return w
 
 
+SWEEP_NOISE_CLEAR_DB = 10.0     # a harmonic in a band that holds a single reading counts only this far over the noise
+                                # there (through a phono stage at 0.5 mV, 3 dB let noise through as "THD" all over
+                                # the bottom of the band); wider bands need less, down to 3 dB
+SWEEP_WORST_CLEAR_DB = 6.0      # "Worst THD from the sweep" is taken from bands whose THD is this far over the floor
 SWEEP_ARTEFACT_CLEAR_DB = 10.0  # a harmonic is read from the sweep only this far above what the sweep's own band edges
                                 # leave in its window. The sweep starts and stops, and that rings ahead of the main
                                 # response, where the harmonics are looked for: a short sweep's harmonic windows sit
@@ -1806,43 +1810,61 @@ SWEEP_ARTEFACT_CLEAR_DB = 10.0  # a harmonic is read from the sweep only this fa
 
 
 def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: float, f: List[float], gain_db: List[float],
-                    per_octave: int, ideal: Optional[np.ndarray] = None) -> dict:
+                    per_octave: int, ideal: Optional[np.ndarray] = None, shape=None) -> dict:
     """Harmonics against frequency from one log sweep (Farina): its k-th harmonic's impulse response lands
     length x ln(k) / ln(f2/f1) before the main one. Each is cut out with a flat-topped window reaching halfway to its
     neighbours, and its spectrum at k x f, against the fundamental's at f, is that harmonic's level when the device was
-    driven at f, in dB. A quiet stretch after the main response gives the floor; a harmonic within 3 dB of it is None.
-    `h` is the ungated impulse response, time 0 at index 0. `ideal` is the same from the stimulus played into itself (a
-    perfect wire): what it shows in a harmonic's window is the sweep's own doing, and a harmonic counts only
-    SWEEP_ARTEFACT_CLEAR_DB above that; the floor returned is the higher of the two."""
+    driven at f, in dB. `gain_db` is the device's gain as it was measured (nothing subtracted from it: a target curve
+    is not the device's output). `shape`, where the sweep was not flat, gives its level against frequency in dB (the
+    inverse RIAA curve): the harmonic at k x f was made while the sweep played at f's level and comes out of the
+    deconvolution divided by k x f's, so that difference is put back.
+
+    A stretch after the main response, as long as the harmonic's own window and windowed the same, gives the noise
+    there (the band's own, or the mean of its neighbours a third of an octave either way where that is more: one
+    narrow band's noise is a single draw). A harmonic counts where it stands clear of it: by 3 dB where the band is
+    wide enough to hold many independent readings, by up to 10 dB (SWEEP_NOISE_CLEAR_DB) at the bottom of the
+    band, where it holds one and noise alone reaches 3 dB over its own average one time in seven. Cut the same way,
+    a steady line (mains hum) reads the same in both and is not taken for a harmonic. `h` is the ungated impulse response, time 0 at index 0. `ideal` is the same from
+    the stimulus played into itself (a perfect wire): what it shows in a harmonic's window is the sweep's own doing,
+    and a harmonic counts only SWEEP_ARTEFACT_CLEAR_DB above that, as the device passes it at k x f; the floor
+    returned is the higher of the two."""
     n = len(h)
     rr = math.log(f2 / f1)
-    tk = {k: length_s * math.log(k) / rr for k in range(1, max(SWEEP_HARMONICS) + 2)}
-    span = int(0.5 * (tk[max(SWEEP_HARMONICS) + 1] - tk[max(SWEEP_HARMONICS)]) * fs)
+    top = max(SWEEP_HARMONICS)
+    tk = {k: length_s * math.log(k) / rr for k in range(1, top + 2)}
+    span = int(0.5 * (tk[top + 1] - tk[top]) * fs)
     nfft = 1 << int(math.ceil(math.log2(max(4 * n // 8, 1 << 16))))
     freqs = np.fft.rfftfreq(nfft, 1 / fs)
     edge = 2 ** (1 / (2 * per_octave))
     fa, ga = np.asarray(f, dtype=float), np.asarray(gain_db, dtype=float)
+    lf = np.log(fa)
+    # the harmonic k of f: the sweep's level at k x f over its level at f, and the device's gain at k x f
+    back = {k: (np.asarray(shape(k * fa), dtype=float) - np.asarray(shape(fa), dtype=float)) if shape is not None else np.zeros(len(fa))
+            for k in SWEEP_HARMONICS}
+    gk = {k: np.interp(np.log(k * fa), lf, ga) for k in SWEEP_HARMONICS}
 
     def band_amp(H, centre):
         m = (freqs >= centre / edge) & (freqs < centre * edge)
         return float(np.sqrt(np.mean(np.abs(H[m]) ** 2))) if m.any() else None
     q0 = int(0.15 * fs)                                    # the floor: a quiet stretch well after the main response
-    quiet = h[q0:q0 + 2 * span] * _tukey(2 * span)
-    floor_spec = np.fft.rfft(quiet, nfft)
+    room = n - int(round(tk[top + 1] * fs)) - q0           # ... and before the place of the first harmonic not read
+
+    def quiet_spec(m):
+        """The quiet stretch cut as a harmonic's window of m samples is; where the response is too short to hold one
+        that long, the longest it holds, scaled as noise scales with a window's length."""
+        q = max(min(m, room), min(m, 2 * span))
+        return np.fft.rfft(h[q0:q0 + q] * _tukey(q), nfft) * math.sqrt(m / q)
     out = {"f": [num(x, 4) for x in fa]}
     total = np.zeros(len(fa))
     seen_any = np.zeros(len(fa), dtype=bool)
-    floor_db = []
-    for i, c in enumerate(fa):
-        a = band_amp(floor_spec, 2 * c)
-        floor_db.append(num(20 * math.log10(a) - ga[i], 2) if a else None)
+    floor_db = [None] * len(fa)
     own = [None] * len(fa)                                 # the sweep's own leavings where the second harmonic is read
     for k in SWEEP_HARMONICS:
         c = n - int(round(tk[k] * fs))
         lo, hi = int(0.5 * (tk[k + 1] - tk[k]) * fs), int(0.5 * (tk[k] - tk[k - 1]) * fs)
         idx = np.arange(c - lo, c + hi) % n
         Hk = np.fft.rfft(h[idx] * _tukey(len(idx)), nfft)
-        Hn = np.fft.rfft(quiet[: len(idx)] if len(idx) <= len(quiet) else quiet, nfft)
+        Hn = quiet_spec(len(idx))
         Hi = np.fft.rfft(ideal[idx] * _tukey(len(idx)), nfft) if ideal is not None and len(ideal) == n else None
         vals = []
         # What the perfect wire shows in this window, band by band, re a gain of 1. Its spectrum has deep, narrow nulls
@@ -1851,24 +1873,34 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
         arts = [band_amp(Hi, k * centre) if Hi is not None else None for centre in fa]
         reach = max(1, per_octave // 3)
         arts = [max((a for a in arts[max(0, i - reach):i + reach + 1] if a), default=None) for i in range(len(arts))]
+        nzs = [band_amp(Hn, k * centre) for centre in fa]
+        near = [[v * v for v in nzs[max(0, i - reach):i + reach + 1] if v] for i in range(len(nzs))]
+        nzs = [None if not v else math.sqrt(max(v * v, sum(nb) / len(nb))) for v, nb in zip(nzs, near)]
+        seconds = len(idx) / fs
         for i, centre in enumerate(fa):
+            ref = ga[i] - back[k][i]                       # what a level in this window is read against
             if centre * k * edge > min(f2 * 0.95, 0.45 * fs):
                 vals.append(None)
                 continue
-            amp, nz = band_amp(Hk, k * centre), band_amp(Hn, k * centre)
+            amp, nz = band_amp(Hk, k * centre), nzs[i]
             art = arts[i]
-            if art and k == SWEEP_HARMONICS[0]:
-                own[i] = 20 * math.log10(art)
-            if not amp or (nz and amp ** 2 < 2 * nz ** 2):
+            # how many independent readings the band holds in this window, and so how far over the noise counts
+            held = max(1.0, k * centre * (edge - 1 / edge) * seconds)
+            clear = max(2.0, 10 ** (SWEEP_NOISE_CLEAR_DB / 10) / math.sqrt(held))
+            if k == SWEEP_HARMONICS[0]:
+                floor_db[i] = num(20 * math.log10(nz) - ref, 2) if nz else None
+                if art:
+                    own[i] = 20 * math.log10(art) + gk[k][i] - ref
+            if not amp or (nz and amp ** 2 < clear * nz ** 2):
                 vals.append(None)
                 continue
-            if art and 10 * math.log10(amp ** 2) - ga[i] < 20 * math.log10(art) + SWEEP_ARTEFACT_CLEAR_DB:
+            if art and 10 * math.log10(amp ** 2) - gk[k][i] < 20 * math.log10(art) + SWEEP_ARTEFACT_CLEAR_DB:
                 vals.append(None)
                 continue
             p = amp ** 2 - (nz ** 2 if nz else 0.0)
-            total[i] += p / 10 ** (ga[i] / 10)
+            total[i] += p / 10 ** (ref / 10)
             seen_any[i] = True
-            vals.append(num(10 * math.log10(p) - ga[i], 2))
+            vals.append(num(10 * math.log10(p) - ref, 2))
         out[f"h{k}"] = vals
     out["floor"] = [fl if o is None else num(o, 2) if fl is None else num(max(fl, o), 2) for fl, o in zip(floor_db, own)]
     out["thd"] = [num(10 * math.log10(total[i]), 2) if seen_any[i] and total[i] > 0 else None for i in range(len(fa))]
@@ -2147,17 +2179,27 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
         stim = raw.arrays["stim"].astype(float)
         ideal = M.impulse_response(stim, stim, fs, 0.0, None, taper=0.0)      # a perfect wire: the sweep's own leavings
+        meta_emph = {"emph": meta.get("emph") or "None"}                       # the shape the sweep was played with
         for c, r in reads.items():
             h_full = r.pop("_ungated")
-            hm = sweep_harmonics(h_full, fs, stim_len, meta["f1"], meta["f2"], per[c]["f"], per[c]["gain"],
-                                 SMOOTH_PER_OCTAVE[g["smooth"]], ideal)
+            # against the device's gain as measured: a target curve taken out of the response is put back for this
+            own_gain = (np.asarray(per[c]["gain"], dtype=float) + (M.riaa_response(per[c]["f"])[0] if riaa else 0.0)).tolist()
+            hm = sweep_harmonics(h_full, fs, stim_len, meta["f1"], meta["f2"], per[c]["f"], own_gain,
+                                 SMOOTH_PER_OCTAVE[g["smooth"]], ideal,
+                                 shape=(lambda x: emphasis_db(meta_emph, x)) if meta_emph["emph"] == "RIAA inv" else None)
             harm[c] = hm
             fa = np.asarray(hm["f"], dtype=float)
-            at = lambda key, hz=1000.0: (lambda vals: None if not vals else _interp(fa[[i for i, v in enumerate(hm[key]) if v is not None]],  # noqa: E731
-                                                                                    [v for v in hm[key] if v is not None], hz))(
-                [v for v in hm[key] if v is not None])
+            def at(key, hz=1000.0):
+                """The reading at hz, where the band there was read (not drawn across a gap from bands that were)."""
+                seen = [i for i, v in enumerate(hm[key]) if v is not None]
+                if not seen or hm[key][int(np.argmin(np.abs(fa - hz)))] is None:
+                    return None
+                return _interp(fa[seen], [hm[key][i] for i in seen], hz)
             r.update(sweepThd1k=num(at("thd"), 2), sweepH2_1k=num(at("h2"), 2), sweepH3_1k=num(at("h3"), 2))
-            band = [(x, v) for x, v in zip(hm["f"], hm["thd"]) if v is not None and 20 <= x <= 20000]
+            # the worst of some hundreds of bands is named only where it stands well clear of the floor there: the
+            # largest of that many readings near the floor is the noise's luckiest draw, not the device's distortion
+            band = [(x, v) for x, v, fl in zip(hm["f"], hm["thd"], hm["floor"])
+                    if v is not None and 20 <= x <= 20000 and (fl is None or v >= fl + SWEEP_WORST_CLEAR_DB)]
             r["sweepThdMax"] = {"hz": max(band, key=lambda p: p[1])[0], "db": max(band, key=lambda p: p[1])[1]} if band else None
             chans[c].update(r)
         graph["harm"] = harm
