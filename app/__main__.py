@@ -2,7 +2,7 @@
 
   python -m app               open the window; connect to the QA403 if it's plugged in
   python -m app --demo        a simulated QA403 (a balanced stereo loopback): no hardware needed
-  python -m app --headless    no window, the API only: for scripts and Claude Code (docs/api.md)
+  python -m app --headless    no window, the API only: for scripts and AI assistants (docs/api.md)
   python -m app --smoke       hidden window, demo mode, a throwaway data folder: the window clicks through every page
                               and measurement by itself (app/ui/js/selftest.js); exits 0 if everything passed
   python -m app --smoke-hw    the same on the QA403 with the outputs off: no tone plays, so no hookup is needed
@@ -32,8 +32,9 @@ from .store import CONFIG_DIR, Store
 
 
 def _args(argv):
-    ap = argparse.ArgumentParser(prog="python -m app", description="Timbrescope: window, local API and analyzer for the QA403.")
-    ap.add_argument("--demo", action="store_true", help="use a simulated QA403 (no hardware)")
+    ap = argparse.ArgumentParser(prog="python -m app", description="Timbrescope: window, local API and analyzer for the QA403.",
+                                 epilog=__doc__.split("\n\n", 1)[1] if __doc__ else None, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--demo", action="store_true", help="use a simulated QA403, wired as a balanced stereo loopback unless the project names another demo device (no hardware)")
     ap.add_argument("--headless", action="store_true", help="no window: serve the API only")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"API port (default {DEFAULT_PORT})")
     ap.add_argument("--projects-dir", "--data-dir", dest="data_dir", help="the projects folder (default ~/Documents/Timbrescope)")
@@ -42,7 +43,7 @@ def _args(argv):
     ap.add_argument("--no-connect", action="store_true", help="don't connect to the analyzer at start")
     ap.add_argument("--smoke", action="store_true", help="hidden self-test in demo mode, then exit")
     ap.add_argument("--smoke-hw", action="store_true", help="hidden self-test on the QA403 with the outputs off, then exit")
-    ap.add_argument("--smoke-timeout", type=float, default=900.0, help="seconds the self-test may take (default 900: it takes about eight minutes)")
+    ap.add_argument("--smoke-timeout", type=float, default=900.0, help="seconds the self-test may take (default 900: it takes about ten minutes)")
     return ap.parse_args(argv)
 
 

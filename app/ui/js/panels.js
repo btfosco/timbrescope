@@ -345,7 +345,7 @@
           .concat((F.loop === 'On' && ['Gain', 'Phase', 'Bode'].indexOf(F.view) >= 0) || F.view === 'Nyquist' || F.view === 'Nichols' ? [] : F.view === 'Gain' || F.view === 'Bode' ? [R.seg('fr', 'norm', 'Gain', [{ v: '1 kHz', label: 'Relative' }, { v: 'Absolute', label: 'Absolute' }], 'fr_norm', F.norm === '1 kHz' ? 'Each channel against its own gain at ' + QA.hzShort(F.normHz) + ': reads flatness.' : 'Against the generator: reads the device’s gain.'),
               R.inp('fr', 'normHz', 'Relative to', 'Hz', 'fr_norm', 'Flatness, the limit and the table under the graph read against the gain here.'),
               R.inp('fr', 'marks', 'Read at', 'Hz', 'fr_marks', QA.parseList(F.marks) ? 'Gain and phase at these, in the table under the graph.' : 'Something in the list isn’t a number.', QA.parseList(F.marks) ? '' : 'bad', !QA.parseList(F.marks))]
-            : [R.seg('fr', 'delay', 'Analyzer delay', ['Removed', 'Included'], 'fr_delay', rel ? 'Both inputs share it, so it cancels in L over R.' : F.delay === 'Removed' ? 'The fixed 0.965 ms is taken out: only the device shows.' : 'The 0.965 ms stays in: for a device’s own latency.')]))];
+            : [R.seg('fr', 'delay', 'Analyzer delay', ['Removed', 'Included'], 'fr_delay', rel ? 'Both inputs share it, so it cancels in L over R.' : F.delay === 'Removed' ? 'The analyzer’s own fixed delay is taken out: only the device shows.' : 'The analyzer’s own delay stays in: for a device’s own latency.')]))];
     },
     noise(c) {
       const N = S.noise;

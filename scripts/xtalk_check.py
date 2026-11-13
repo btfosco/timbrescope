@@ -3,7 +3,7 @@ separation, at 0 dBV and ISO 2/3-octave steps, with a 32k and a 128k FFT (a larg
 
 Start the app first (python -m app --headless). It plays one channel at a time, never above 0 dBV at the device:
 
-    python scripts/xtalk_check.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-10_xtalk_hw"""
+    python scripts/xtalk_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_xtalk_hw"""
 from __future__ import annotations
 
 import argparse

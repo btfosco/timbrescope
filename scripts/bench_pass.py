@@ -7,7 +7,7 @@ everything a run gives back afterwards (record, CSV, every view, the recording, 
 Start the app first (python -m app --headless). It plays on both channels, so it runs only with --by saying who
 confirmed the hookup at the bench, and how; the hookup must be a loopback (cables only):
 
-    python scripts/bench_pass.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-11_bench_pass
+    python scripts/bench_pass.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-11_bench_pass
 
 Not here, because a loopback can't do them: output impedance and a recipe's steps into several loads (a device with loads),
 common-mode rejection (the inputs rewired between passes), impedance (the jig). Writes summary.txt and results.json;

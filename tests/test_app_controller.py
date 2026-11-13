@@ -466,7 +466,7 @@ def test_notes_and_the_trash(ctl, tmp_path):
 def test_setups_templates_and_project_archives(ctl, tmp_path):
     import json
     import zipfile
-    ctl.patch_settings({"session": {"dut": "device", "device": "EL84 amp", "serial": "SN-7", "load": 8.0, "operator": "Brian"},
+    ctl.patch_settings({"session": {"dut": "device", "device": "EL84 amp", "serial": "SN-7", "load": 8.0, "operator": "Sam"},
                         "thd": {"freq": 440.0, "fft": 65536}, "noise": {"avg": 16}})
     setup = ctl.setup()
     assert setup["format"] == "qa403-setup" and setup["settings"]["thd"]["freq"] == 440.0

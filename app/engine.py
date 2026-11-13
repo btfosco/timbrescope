@@ -1171,7 +1171,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     if over and harm_hi is None:
         checks.append({"level": "ok", "text": f"THD reads above THD+N: it counts harmonics to {g['harm']} wherever they fall, as far as "
                                               f"{0.45 * fs / 1000:g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
-                                              "“Harmonics counted: to the top of the band” keeps both to the band."})
+                                              "Harmonics counted: All in band keeps both to the band."})
     first = {c: (raw.arrays[c].astype(float).mean(axis=0) if sync else raw.arrays[c][0].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "window": g["win"],

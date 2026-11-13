@@ -4,7 +4,7 @@ how cleanly its response dies away.
 
 Start the app first (python -m app --headless). It plays log sweeps at -6 dBV at the device:
 
-    python scripts/ir_check.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-10_ir_hw"""
+    python scripts/ir_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_ir_hw"""
 from __future__ import annotations
 
 import argparse

@@ -4,7 +4,7 @@ comes with a large FFT, and that the readings agree. A 1 kHz tone at -6 dBV play
 Start the app first (python -m app --headless). It plays a tone, so it runs only with --by saying who confirmed the
 hookup at the bench, and how:
 
-    python scripts/live_overlap_check.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-10_live_hw"""
+    python scripts/live_overlap_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_live_hw"""
 from __future__ import annotations
 
 import argparse

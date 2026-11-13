@@ -5,7 +5,7 @@ sweep agree, with the coherence that says how far to trust the noise.
 Start the app first (python -m app --headless). It plays a tone, sweeps and noise at -6 dBV at the device (the noise's
 peaks no higher than the tone's), so it runs only with --by saying who confirmed the hookup at the bench, and how:
 
-    python scripts/peaks_noise_check.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-10_peaks_noise_hw"""
+    python scripts/peaks_noise_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_peaks_noise_hw"""
 from __future__ import annotations
 
 import argparse

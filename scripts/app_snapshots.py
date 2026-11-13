@@ -109,7 +109,7 @@ def main() -> int:
         if m == "zout":
             stage.load_ohm = 8.0
             ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
-    ctl.patch_settings({"session": {"operator": "Claude"}})
+    ctl.patch_settings({"session": {"operator": "Sam"}})
     if a.set:
         import json as _json
         ctl.patch_settings(_json.loads(a.set))

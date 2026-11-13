@@ -5,7 +5,7 @@ analyzer's own: the floor a device's readings sit on.
 Start the app first (python -m app --headless). It plays on both channels, never above 2.83 V peak to peak (the 0 dBV
 ceiling, a peak), so it runs only with --by saying who confirmed the hookup at the bench, and how:
 
-    python scripts/wave_check.py --by "Brian, in chat: balanced stereo loopback" --out captures/2026-11-10_wave_hw"""
+    python scripts/wave_check.py --by "Sam, at the bench: balanced stereo loopback" --out captures/2026-11-10_wave_hw"""
 from __future__ import annotations
 
 import argparse
