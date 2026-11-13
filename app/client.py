@@ -1,10 +1,10 @@
-"""A client for the app's HTTP API, for scripts and for Claude Code (see docs/api.md).
+"""A client for the app's HTTP API, for scripts and for an AI assistant driving the app (see docs/api.md).
 
     from app.client import Client
     c = Client()                         # finds the running app through ~/.timbrescope/api.json
     c.connect(demo=False)
     c.set(thd={"freq": 1000, "level": -6})
-    c.confirm_hookup(by="Brian, in chat: balanced stereo loopback")
+    c.confirm_hookup(by="Sam, at the bench: balanced loopback cables on both channels")
     job = c.run("thd", wait=True)
     print(c.results("thd")["results"]["channels"]["L"]["thdn"])
 
@@ -68,29 +68,37 @@ class Client:
 
     # -- the API, one method per endpoint ----------------------------------------------------------------------------------
     def index(self):
+        """This list: the API's version and every endpoint."""
         return self.get("/api/v1")
 
     def state(self, after: int = -1, timeout: float = 25.0):
+        """The whole app state; ?after=REV&timeout=S waits until it changes."""
         q = {"after": after, "timeout": timeout} if after >= 0 else None
         return self.request("GET", "/api/v1/state", query=q, timeout=timeout + 10)
 
     def status(self):
+        """The analyzer: connected, demo, serial, rate, ranges, armed, output on."""
         return self.get("/api/v1/status")
 
     def connect(self, demo: Optional[bool] = None, rate: Optional[int] = None):
+        """Connect: {demo?: bool, rate?: 48000|96000|192000}."""
         body = {k: v for k, v in {"demo": demo, "rate": rate}.items() if v is not None}
         return self.request("POST", "/api/v1/connect", body, timeout=60)
 
     def disconnect(self):
+        """Leave the analyzer at rest and let go of it."""
         return self.request("POST", "/api/v1/disconnect", {})
 
     def calibration(self):
+        """The calibration read from the analyzer, dB per range and channel."""
         return self.get("/api/v1/calibration")
 
     def schema(self):
+        """Every setting: type, values, default, unit, label, help topic, kind."""
         return self.get("/api/v1/schema")
 
     def settings(self):
+        """All settings, by group."""
         return self.get("/api/v1/settings")
 
     def set(self, **groups):
@@ -102,6 +110,7 @@ class Client:
         return self.request("POST", "/api/v1/settings/undo", {})
 
     def redo(self):
+        """Make again the change last undone."""
         return self.request("POST", "/api/v1/settings/redo", {})
 
     def set_defaults(self, keys):
@@ -109,9 +118,11 @@ class Client:
         return self.request("POST", "/api/v1/settings/defaults", {"keys": list(keys)})
 
     def revert(self, measurement: str, kind: str):
+        """Undo: {measurement, kind: 'run'|'applied'} back to the run on show."""
         return self.request("POST", "/api/v1/settings/revert", {"measurement": measurement, "kind": kind}, timeout=60)
 
     def hookup(self):
+        """The hookup checks for the current wiring, and whether they're confirmed."""
         return self.get("/api/v1/hookup")
 
     def confirm_hookup(self, by: str, checks: Optional[List[bool]] = None):
@@ -121,9 +132,11 @@ class Client:
         return self.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "by": by})
 
     def revoke_hookup(self):
+        """Withdraw the hookup confirmation (stops live and the idle tone)."""
         return self.request("POST", "/api/v1/hookup/revoke", {})
 
     def clear_alerts(self, kind=None):
+        """Clear the sticky warnings: {kind?: clipped|dropped} (none: both)."""
         return self.request("POST", "/api/v1/alerts/clear", {"kind": kind} if kind else {})
 
     @staticmethod
@@ -132,6 +145,10 @@ class Client:
         return body if show is None else dict(body, show=bool(show))
 
     def run(self, measurement: str, wait: bool = False, timeout: float = 600, show: Optional[bool] = None):
+        """Run one measurement: {measurement:
+        thd|fr|noise|tvf|tvl|xtalk|zout|cmrr|wave|imd|maxout|trend|pop|gen|imp, show?: bool}. Returns the job.
+        The window goes to the measurement's page unless show is false (left out: as the preference followRuns
+        has it)."""
         job = self.request("POST", "/api/v1/run", self._shown({"measurement": measurement}, show))
         return self.wait(job["id"], timeout) if wait else job
 
@@ -145,6 +162,7 @@ class Client:
         return self.wait(job["id"], timeout) if wait else job
 
     def job(self, jid: str):
+        """A job: state, progress, run ids, results, error."""
         return self.get(f"/api/v1/jobs/{jid}")
 
     def job_points(self, jid: str, after: int = 0, series: Optional[int] = None):
@@ -164,6 +182,7 @@ class Client:
                 return j
 
     def cancel(self, jid: str):
+        """Cancel a job (it stops at the next step, outputs silent)."""
         return self.request("POST", f"/api/v1/jobs/{jid}/cancel", {})
 
     def recipes(self):
@@ -171,6 +190,7 @@ class Client:
         return self.get("/api/v1/recipes")["recipes"]
 
     def recipe(self, recipe_id: str):
+        """One recipe, with its steps."""
         return self.get(f"/api/v1/recipes/{recipe_id}")
 
     def save_recipe(self, recipe: dict, recipe_id: Optional[str] = None):
@@ -180,9 +200,11 @@ class Client:
         return self.request("POST", "/api/v1/recipes", recipe)
 
     def copy_recipe(self, recipe_id: str, name: Optional[str] = None):
+        """A copy of any recipe as one of your own, to change: {name?}."""
         return self.request("POST", f"/api/v1/recipes/{recipe_id}/copy", {"name": name} if name else {})
 
     def delete_recipe(self, recipe_id: str):
+        """Delete one of your own recipes."""
         return self.request("DELETE", f"/api/v1/recipes/{recipe_id}")
 
     def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600, show: Optional[bool] = None):
@@ -192,6 +214,7 @@ class Client:
         return self.wait(job["id"], timeout) if wait else job
 
     def recipe_runs(self):
+        """The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome."""
         return self.get("/api/v1/recipe-runs")["recipeRuns"]
 
     def speaker(self):
@@ -203,6 +226,7 @@ class Client:
         return self.request("PUT", "/api/v1/speaker", {k: v for k, v in {"points": points, "name": name, "path": path, "run": run}.items() if v is not None})
 
     def delete_speaker(self):
+        """Remove it."""
         return self.request("DELETE", "/api/v1/speaker")
 
     def parts(self):
@@ -230,6 +254,7 @@ class Client:
         return self.request("PUT", f"/api/v1/limits/curve/{measurement}", body)
 
     def delete_limit_curve(self, measurement: str):
+        """Remove that limit curve."""
         return self.request("DELETE", f"/api/v1/limits/curve/{measurement}")
 
     def baseline(self):
@@ -238,6 +263,7 @@ class Client:
         return self.get("/api/v1/baseline")
 
     def forget_baseline(self):
+        """Forget that baseline."""
         return self.request("DELETE", "/api/v1/baseline")
 
     def continue_job(self, jid: str, by: str, answer: Optional[str] = None):
@@ -249,9 +275,12 @@ class Client:
         return self.request("POST", f"/api/v1/jobs/{jid}/continue", body)
 
     def live_start(self, measurement: str, show: Optional[bool] = None):
+        """Bench live mode: {measurement: thd|noise, show?: bool} (the window goes to its page unless show is
+        false)."""
         return self.request("POST", "/api/v1/live/start", self._shown({"measurement": measurement}, show), timeout=60)
 
     def live_stop(self):
+        """Stop live mode (the outputs go silent)."""
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
     def outputs_off(self):
@@ -265,21 +294,30 @@ class Client:
                                                                              ("f0", f0), ("cycles", cycles)) if v}, timeout=120)
 
     def reference(self, ref_id: str):
+        """An imported simulation: {id, name, kind: ac|tran, traces: [{name, step, f, gain, phase}]}, or for a
+        transient [{name, step, f0, cycles, vrms, dbv, dc, thd, thdPct, harmonics: [{n, hz, dbc, dbv, phase}],
+        wave: {dt, v}}]."""
         return self.request("GET", f"/api/v1/references/{ref_id}")
 
     def show_reference(self, ref_id: str, shown: bool = True):
+        """Show or hide an imported simulation, or rename it: {shown?, name?}."""
         return self.request("PUT", f"/api/v1/references/{ref_id}", {"shown": shown})
 
     def delete_reference(self, ref_id: str):
+        """Delete an imported simulation."""
         return self.request("DELETE", f"/api/v1/references/{ref_id}")
 
     def fr_correction(self):
+        """What the frequency response takes out: the stored loopback calibration and the correction curve, {cal,
+        curve}."""
         return self.request("GET", "/api/v1/fr/correction")
 
     def store_fr_calibration(self, run_id: Optional[str] = None):
+        """Store a Frequency response run as the loopback calibration: {runId?} (the run on show unless named)."""
         return self.request("POST", "/api/v1/fr/calibration", {"runId": run_id} if run_id else {})
 
     def clear_fr_calibration(self):
+        """Forget the stored loopback calibration."""
         return self.request("DELETE", "/api/v1/fr/calibration")
 
     def set_fr_curve(self, points=None, path: Optional[str] = None, name: Optional[str] = None):
@@ -301,30 +339,40 @@ class Client:
         return self.request("POST", "/api/v1/generator-reference", {k: v for k, v in (("dbv", dbv), ("runId", run_id), ("measurement", measurement)) if v is not None})
 
     def setup(self):
+        """The open project's setup: every setting but the device's name, serial, operator and notes."""
         return self.request("GET", "/api/v1/setup")
 
     def apply_setup(self, setup=None, path=None):
+        """Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied,
+        changed, ignored}."""
         return self.request("POST", "/api/v1/setup", {"path": path} if path else {"setup": setup})
 
     def export_setup(self, path: str):
+        """Write the open project's setup to a file: {path}."""
         return self.request("POST", "/api/v1/setup/export", {"path": path})
 
     def templates(self):
+        """The saved templates: [{name, from, made}]."""
         return self.request("GET", "/api/v1/templates")
 
     def save_template(self, name: str):
+        """Save the open project's setup as a template: {name}."""
         return self.request("POST", "/api/v1/templates", {"name": name})
 
     def delete_template(self, name: str):
+        """Delete a saved template (a whole setup kept under a name)."""
         return self.request("DELETE", "/api/v1/templates/" + urllib.parse.quote(name, safe=""))
 
     def export_project(self, path: str):
+        """Write the open project, runs and all, to a zip: {path}."""
         return self.request("POST", "/api/v1/project/export", {"path": path}, timeout=300)
 
     def import_project(self, path: str, folder=None):
+        """Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}."""
         return self.request("POST", "/api/v1/projects/import", {"path": path, "folder": folder} if folder else {"path": path}, timeout=300)
 
     def set_note(self, run_id: str, note: str):
+        """A run's note: {note} (free text; empty removes it)."""
         return self.request("PUT", f"/api/v1/runs/{run_id}/note", {"note": note})
 
     def export_runs(self, run_ids: List[str], path: str):
@@ -343,6 +391,7 @@ class Client:
         return self.request("POST", "/api/v1/runs/import", body, timeout=300)
 
     def set_run_name(self, run_id: str, name: str):
+        """A run's own name beside its number: {name} (60 characters; empty removes it)."""
         return self.request("PUT", f"/api/v1/runs/{run_id}/name", {"name": name})
 
     def presets(self, measurement: Optional[str] = None):
@@ -352,6 +401,8 @@ class Client:
         return self.request("GET", "/api/v1/presets")["presets"]
 
     def save_preset(self, measurement: str, name: str, settings: Optional[dict] = None, limit: Optional[float] = None):
+        """Save a setup: {name, settings?, limit?} (without settings: the measurement's settings in force and its
+        limit)."""
         body = {"name": name}
         if settings is not None:
             body["settings"] = settings
@@ -360,21 +411,27 @@ class Client:
         return self.request("PUT", f"/api/v1/presets/{measurement}", body)
 
     def apply_preset(self, measurement: str, name: str):
+        """Apply a saved setup: {name}. Returns {changed, ignored}."""
         return self.request("POST", f"/api/v1/presets/{measurement}/apply", {"name": name})
 
     def delete_preset(self, measurement: str, name: str):
+        """Delete one of a measurement's saved setups."""
         return self.request("DELETE", f"/api/v1/presets/{measurement}/" + urllib.parse.quote(name, safe=""))
 
     def trash(self):
+        """The project's trash: runs deleted, newest last."""
         return self.request("GET", "/api/v1/trash")
 
     def restore_run(self, run_id: str):
+        """Bring a run back from the trash."""
         return self.request("POST", f"/api/v1/trash/{run_id}/restore", {})
 
     def empty_trash(self):
+        """Empty the trash: its runs are deleted for good."""
         return self.request("DELETE", "/api/v1/trash")
 
     def set_annotations(self, run_id: str, annotations: list):
+        """Replace a run's notes on its graph: {annotations: [{view, x, y, text}]}."""
         return self.request("PUT", f"/api/v1/runs/{run_id}/annotations", {"annotations": annotations})
 
     def export_png(self, run_id=None, measurement=None, view=None, theme="light", width=None, height=None, overlays=None,
@@ -385,27 +442,37 @@ class Client:
             ("overlays", overlays), ("zoom", zoom), ("title", title), ("stamp", stamp)) if v is not None})
 
     def step_preview(self, run_id: str, i: int):
+        """One step of a stepped sweep on file as it was recorded: its spectrum and waveform. i counts from 0."""
         return self.request("GET", f"/api/v1/runs/{run_id}/steps/{int(i)}")
 
     def live_record(self, seconds: float = 10.0):
+        """Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}."""
         return self.request("POST", "/api/v1/live/record", {"seconds": seconds})
 
     def live_record_stop(self):
+        """Stop the recording now (it keeps what it has)."""
         return self.request("POST", "/api/v1/live/record/stop", {})
 
     def diagnostics_bundle(self):
+        """One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone
+        helping."""
         return self.request("POST", "/api/v1/diagnostics/bundle", {}, timeout=120)
 
     def live_peak_reset(self):
+        """Start live mode's peak hold again from the next block."""
         return self.request("POST", "/api/v1/live/peak/reset", {})
 
     def live_latest(self, after: int = 0):
+        """The newest live result: ?after=SEQ (null when nothing newer)."""
         return self.get("/api/v1/live/latest", after=after)["latest"]
 
     def live_keep(self):
+        """Keep the live view (its average) as a run."""
         return self.request("POST", "/api/v1/live/keep", {})
 
     def results(self, measurement: str, graph: bool = True):
+        """The run on show for a measurement: {runId, results, verdict, ...}; results is None before any run. graph False leaves
+        the graph's arrays out (the readings only)."""
         return self.get("/api/v1/results/" + measurement, **({} if graph else {"graph": 0}))
 
     def spectrum(self, measurement: str, fmin: float, fmax: float, run: Optional[str] = None):
@@ -433,6 +500,8 @@ class Client:
 
     def plot(self, measurement: Optional[str] = None, run: Optional[str] = None, view: Optional[str] = None,
              width: int = 1200, height: int = 520, theme: str = "light", out: Optional[str] = None) -> bytes:
+        """A PNG of the run on show of a measurement, or of a run on file (run): the bytes, written to `out` when given.
+        view: which of its graphs; theme: light, dark or bw."""
         path = f"/api/v1/runs/{run}/plot.png" if run else f"/api/v1/results/{measurement}/plot.png"
         q = {k: v for k, v in {"view": view, "width": width, "height": height, "theme": theme}.items() if v is not None}
         png = self.request("GET", path, query=q, raw=True, timeout=60)
@@ -483,6 +552,7 @@ class Client:
         return self.request("POST", "/api/v1/dialog", {k: v for k, v in (("kind", kind), ("types", types), ("name", name), ("start", start)) if v}, timeout=600)
 
     def run_record(self, rid: str):
+        """One run: the settings it was taken with, its results, its verdict."""
         return self.get(f"/api/v1/runs/{rid}")
 
     def run_results(self, rid: str, graph: bool = True):
@@ -490,21 +560,27 @@ class Client:
         return self.get(f"/api/v1/runs/{rid}/results", **({} if graph else {"graph": 0}))
 
     def reveal(self, path: str):
+        """Show a file the app made in the Finder: {path} (inside the data directory)."""
         return self.request("POST", "/api/v1/reveal", {"path": path})
 
     def selftest(self):
+        """The window's last self-test result, or null."""
         return self.get("/api/v1/selftest")
 
     def quit(self):
+        """Quit the app: the analyzer is left at rest, the window closes."""
         return self.request("POST", "/api/v1/quit", {})
 
     def open_run(self, rid: str):
+        """Put a run on show (its page opens in the window)."""
         return self.request("POST", f"/api/v1/runs/{rid}/open", {})
 
     def delete_run(self, rid: str):
+        """Move a run and its recordings to the project's trash (it can be restored)."""
         return self.request("DELETE", f"/api/v1/runs/{rid}")
 
     def overlays(self, measurement: str, run_ids: List[str]):
+        """Overlay earlier runs on a graph: {runIds: [...]} (at most 4)."""
         return self.request("PUT", f"/api/v1/overlays/{measurement}", {"runIds": run_ids})
 
     def window(self, command: str, timeout: float = 3.0, **args):
@@ -530,15 +606,19 @@ class Client:
         return self.get("/api/v1/projects")
 
     def new_project(self, name: str, location: Optional[str] = None, **fields):
+        """Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?:
+        the folder to put it in, template?: a template's name}."""
         body = {"name": name, "fields": fields}
         if location:
             body["location"] = location
         return self.request("POST", "/api/v1/projects", body)["project"]
 
     def open_project(self, path: str):
+        """Open a project: {path}."""
         return self.request("POST", "/api/v1/projects/open", {"path": str(path)})["project"]
 
     def save_project_as(self, name: str = "", location: Optional[str] = None, include_runs: bool = True):
+        """Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}."""
         body = {"name": name, "includeRuns": include_runs}
         if location:
             body["location"] = location
@@ -549,9 +629,11 @@ class Client:
         return self.request("DELETE", "/api/v1/project", {"confirm": confirm})
 
     def close_project(self):
+        """Close the open project (back to the welcome screen)."""
         return self.request("POST", "/api/v1/project/close", {})
 
     def edit_project(self, **fields):
+        """Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}."""
         return self.request("PATCH", "/api/v1/project", fields)["project"]
 
     def log(self, after: int = 0, everything: bool = False):
@@ -572,6 +654,7 @@ class Client:
         return self.request("POST", "/api/v1/report", body, timeout=300)
 
     def help(self):
+        """Every help topic: {key: {title, paras}}, as the window shows them."""
         return self.get("/api/v1/help")
 
 
@@ -583,99 +666,147 @@ def _parse_value(v: str):
         return v
 
 
+CLI_EPILOG = """examples:
+  python -m app.client status                         is the analyzer connected, at what rate, are the outputs on
+  python -m app.client new-project "First look"       a project to keep the runs in (a run needs one open)
+  python -m app.client set thd.freq=1000 thd.level=-6 change settings: group.key=value, several at once
+  python -m app.client hookup                         what the next run plays and what must be true of the bench
+  python -m app.client confirm --by "Sam, at the bench: loopback cables on both channels"
+  python -m app.client run thd --wait                 run Level & distortion and wait for it
+  python -m app.client readings thd                   its readings as a table
+  python -m app.client plot thd --out thd.png         its graph as a picture
+  python -m app.client recipe analyzer --wait         a recipe, start to finish (it stops where a step asks something)
+
+Everything prints JSON (readings prints a table). It ends 1 with {"error": {status, code, message}} when the app
+refuses, when it was never started (code no_app) or isn't running now (code unreachable). The app is started with
+python -m app; docs/api.md is the guide, and app.client.Client has a method for every endpoint."""
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m app.client", description="Drive the running Timbrescope app (docs/api.md).")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("state", help="the whole app state")
-    sub.add_parser("status", help="the analyzer")
-    p = sub.add_parser("connect", help="connect to the analyzer")
-    p.add_argument("--demo", action="store_true")
-    p.add_argument("--rate", type=int)
-    sub.add_parser("disconnect")
-    sub.add_parser("schema")
-    sub.add_parser("settings")
+    ap = argparse.ArgumentParser(prog="python -m app.client", description="Drive the running Timbrescope app from the shell: the everyday calls of its API.",
+                                 epilog=CLI_EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")
+    ms = ", ".join(MEASUREMENTS)
+    sub.add_parser("state", help="everything at once: analyzer, project, settings, the job, the runs")
+    sub.add_parser("status", help="the analyzer: connected, rate, ranges, whether the outputs are on")
+    p = sub.add_parser("connect", help="connect to the analyzer (or the simulated one)")
+    p.add_argument("--demo", action="store_true", help="the simulated analyzer: no hardware needed")
+    p.add_argument("--rate", type=int, help="sample rate in Hz: 48000, 96000 or 192000")
+    sub.add_parser("disconnect", help="let the analyzer go: outputs off, left at rest")
+    sub.add_parser("schema", help="every setting: its choices or range, unit, default, and what a change does")
+    sub.add_parser("settings", help="the settings as they stand")
     p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both")
-    p.add_argument("pairs", nargs="+")
-    p = sub.add_parser("revert", help="undo: revert thd run|applied")
-    p.add_argument("measurement")
-    p.add_argument("kind", choices=["run", "applied"])
-    sub.add_parser("hookup", help="the hookup checks")
-    p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has)")
-    p.add_argument("--by", required=True, help="who confirmed it, and how")
-    sub.add_parser("revoke")
-    p = sub.add_parser("run", help="run a measurement")
+    p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies")
+    sub.add_parser("undo", help="take back the last change of settings")
+    sub.add_parser("redo", help="put back what undo took back")
+    p = sub.add_parser("revert", help="one measurement's settings back to those of the run on show")
+    p.add_argument("measurement", help=ms)
+    p.add_argument("kind", choices=["run", "applied"], help="run: what waits for the next run; applied: the analysis settings")
+    sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
+    p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
+    p.add_argument("--by", required=True, help="who confirmed it, and how: kept in the project's log")
+    sub.add_parser("revoke", help="withdraw the hookup's confirmation: nothing plays until it is confirmed again")
+    sub.add_parser("outputs-off", help="silence the outputs now, whatever is playing")
+    p = sub.add_parser("run", help="run a measurement once, as its page is set")
     p.add_argument("measurement", choices=list(MEASUREMENTS))
-    p.add_argument("--wait", action="store_true")
+    p.add_argument("--wait", action="store_true", help="wait for it (it returns early if the job stops to ask something)")
     p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
-    p = sub.add_parser("sequence", help="run a sequence")
-    p.add_argument("measurements", nargs="*")
-    p.add_argument("--wait", action="store_true")
+    p = sub.add_parser("repeat", help="run a measurement again and again until cancelled; the last pass is kept")
+    p.add_argument("measurement", choices=list(MEASUREMENTS))
+    p = sub.add_parser("sequence", help="run several measurements, in order, as one job")
+    p.add_argument("measurements", nargs="+", choices=list(MEASUREMENTS))
+    p.add_argument("--wait", action="store_true", help="wait for the job")
     p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
-    p = sub.add_parser("job")
-    p.add_argument("id")
-    p = sub.add_parser("wait")
-    p.add_argument("id")
-    p = sub.add_parser("cancel")
-    p.add_argument("id")
-    p = sub.add_parser("continue", help="a waiting job (a load swap): carry on, only once the person at the bench has done it")
-    p.add_argument("id")
+    sub.add_parser("recipes", help="the recipes: built in, your own, and what is planned")
+    p = sub.add_parser("recipe", help="run a recipe as one job")
+    p.add_argument("id", help="the recipe's id, from recipes (analyzer, quick, line-valve, ...)")
+    p.add_argument("--wait", action="store_true", help="wait for it (it returns when a step asks something: see continue)")
+    p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
+    p = sub.add_parser("job", help="a job: state, progress, runs kept, what it asks while it waits")
+    p.add_argument("id", help="the job's id, as run printed it (j0001)")
+    p = sub.add_parser("points", help="the points of the sweep a job is running, as far as it has got")
+    p.add_argument("id", help="the job's id")
+    p.add_argument("--after", type=int, default=0, help="only the points after this many")
+    p = sub.add_parser("wait", help="wait for a job to end, or to stop and ask something")
+    p.add_argument("id", help="the job's id")
+    p = sub.add_parser("cancel", help="cancel a job: it stops at the next step, the outputs silent")
+    p.add_argument("id", help="the job's id")
+    p = sub.add_parser("continue", help="a waiting job (a load to swap, a question): carry on, only once the person at the bench has done it")
+    p.add_argument("id", help="the job's id")
     p.add_argument("--by", required=True, help="who did it, and how they said so")
-    p = sub.add_parser("live", help="live start thd|noise, live stop, live latest, live keep")
-    p.add_argument("action", choices=["start", "stop", "latest", "keep"])
-    p.add_argument("measurement", nargs="?")
-    p = sub.add_parser("results", help="the run on show, readings only unless --graph")
-    p.add_argument("measurement")
-    p.add_argument("--graph", action="store_true", help="include the graph arrays")
-    p = sub.add_parser("readings", help="the run on show as a table: reading, L, R")
-    p.add_argument("measurement")
-    p = sub.add_parser("run-results", help="a run analysed with the current settings")
-    p.add_argument("run")
-    sub.add_parser("selftest", help="the window's last self-test")
-    sub.add_parser("quit", help="quit the app (the analyzer is left at rest)")
-    p = sub.add_parser("plot", help="save a PNG of the run on show (or --run)")
-    p.add_argument("measurement", nargs="?")
-    p.add_argument("--run")
-    p.add_argument("--view")
-    p.add_argument("--out", required=True)
-    p.add_argument("--theme", default="light")
-    sub.add_parser("runs")
-    p = sub.add_parser("open")
-    p.add_argument("run")
-    p = sub.add_parser("view")
-    p.add_argument("--page")
-    p.add_argument("--mode")
-    p = sub.add_parser("report")
+    p.add_argument("--answer", help="what the job asked to have typed (a recipe's note, a reading taken by hand)")
+    p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
+    p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, keep what is on show as a run")
+    p.add_argument("measurement", nargs="?", choices=["thd", "noise"], help="with start: which")
+    p = sub.add_parser("results", help="the run on show: every reading (without the graph's arrays unless --graph)")
+    p.add_argument("measurement", help=ms)
+    p.add_argument("--graph", action="store_true", help="include the graph's arrays")
+    p = sub.add_parser("readings", help="the run on show as a table: reading, left, right")
+    p.add_argument("measurement", help=ms)
+    p = sub.add_parser("run-results", help="a run on file, analysed with the settings as they stand")
+    p.add_argument("run", help="the run's id (r0001)")
+    p = sub.add_parser("plot", help="save a PNG of the run on show, or of a run on file")
+    p.add_argument("measurement", nargs="?", help="the run on show of this measurement; or give --run")
+    p.add_argument("--run", help="a run on file by its id")
+    p.add_argument("--view", help="which of the measurement's graphs (Spectrum, Waveform, Gain, Phase, ...): the page's own unless given")
+    p.add_argument("--out", required=True, help="the file to write")
+    p.add_argument("--theme", default="light", choices=["light", "dark", "bw"], help="light, dark, or black and white")
+    sub.add_parser("runs", help="the open project's runs, oldest first")
+    p = sub.add_parser("open", help="put a run on file on show (its page comes up in the window)")
+    p.add_argument("run", help="the run's id")
+    p = sub.add_parser("view", help="the page the window shows; with --page, show that one")
+    p.add_argument("--page", help=ms + ", project, recipes, analyzer or signal")
+    p = sub.add_parser("window", help="ask the window for something of its own, and print how it then looks: window looks, window theme-dark, window zoom x0=900 x1=1100, window cursor x=1000")
+    p.add_argument("command", help="looks, a menu command, topic-KEY, zoom, cursor, pin, channel, tile, fold, dates, sort ... (docs/api.md lists them)")
+    p.add_argument("args", nargs="*", metavar="key=value", help="what the command takes")
+    p = sub.add_parser("report", help="a report of the project's runs: a PDF, a CSV of every reading, or both")
     p.add_argument("format", nargs="?", default="both", choices=["pdf", "csv", "both"])
-    p = sub.add_parser("log")
-    p.add_argument("--after", type=int, default=0)
+    p = sub.add_parser("log", help="the open project's log")
+    p.add_argument("--after", type=int, default=0, help="only the entries after this number")
     sub.add_parser("projects", help="the projects folder, the recent list, the preferences")
     sub.add_parser("project", help="the open project")
     p = sub.add_parser("new-project", help="make a project and open it")
     p.add_argument("name")
-    p.add_argument("--location")
+    p.add_argument("--location", help="the folder to make it in (the projects folder unless given)")
     p = sub.add_parser("open-project", help="open a project folder")
-    p.add_argument("path")
-    sub.add_parser("close-project")
+    p.add_argument("path", help="the project's folder (Name.qa403)")
+    sub.add_parser("close-project", help="close the open project (back to the welcome screen)")
+    sub.add_parser("selftest", help="the window's last self-test: its steps and how each ended")
+    sub.add_parser("quit", help="quit the app (the analyzer is left at rest)")
     a = ap.parse_args(argv)
+    if a.cmd == "live" and a.action == "start" and not a.measurement:
+        ap.error("live start needs the measurement: thd or noise")
+    if a.cmd == "plot" and not a.measurement and not a.run:
+        ap.error("plot needs a measurement (the run on show) or --run")
     try:
         c = Client()
-        if a.cmd == "set":
+        if a.cmd in ("set", "window"):
             groups: Dict[str, Dict[str, Any]] = {}
-            for pair in a.pairs:
-                k, _, v = pair.partition("=")
-                g, _, key = k.partition(".")
+            flat: Dict[str, Any] = {}
+            for pair in (a.pairs if a.cmd == "set" else a.args):
+                k, eq, v = pair.partition("=")
+                g, dot, key = k.partition(".")
+                if not eq or (a.cmd == "set" and not (dot and key)):
+                    ap.error(f"{pair!r}: " + ("group.key=value" if a.cmd == "set" else "key=value"))
                 groups.setdefault(g, {})[key] = _parse_value(v)
-            out = c.set(**groups)
+                flat[k] = _parse_value(v)
+            out = c.set(**groups) if a.cmd == "set" else c.window(a.command, **flat)
         elif a.cmd == "connect":
             out = c.connect(demo=True if a.demo else None, rate=a.rate)
         elif a.cmd == "confirm":
             out = c.confirm_hookup(a.by)
         elif a.cmd == "run":
             out = c.run(a.measurement, wait=a.wait, show=False if a.no_show else None)
+        elif a.cmd == "repeat":
+            out = c.repeat(a.measurement)
         elif a.cmd == "sequence":
-            out = c.sequence(a.measurements or None, wait=a.wait, show=False if a.no_show else None)
+            out = c.sequence(a.measurements, wait=a.wait, show=False if a.no_show else None)
+        elif a.cmd == "recipe":
+            out = c.run_recipe(a.id, wait=a.wait, show=False if a.no_show else None)
         elif a.cmd == "continue":
-            out = c.continue_job(a.id, a.by)
+            out = c.continue_job(a.id, a.by, a.answer)
+        elif a.cmd == "points":
+            out = c.job_points(a.id, after=a.after)
         elif a.cmd in ("job", "wait", "cancel"):
             out = {"job": c.job, "wait": c.wait, "cancel": c.cancel}[a.cmd](a.id)
         elif a.cmd == "live":
@@ -703,7 +834,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "open":
             out = c.open_run(a.run)
         elif a.cmd == "view":
-            out = c.view(a.page, a.mode)
+            out = c.view(a.page)
         elif a.cmd == "revert":
             out = c.revert(a.measurement, a.kind)
         elif a.cmd == "report":
@@ -718,7 +849,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = getattr(c, {"state": "state", "status": "status", "disconnect": "disconnect", "schema": "schema",
                               "settings": "settings", "hookup": "hookup", "revoke": "revoke_hookup", "runs": "runs",
                               "projects": "projects", "project": "project", "close-project": "close_project",
-                              "selftest": "selftest", "quit": "quit"}[a.cmd])()
+                              "selftest": "selftest", "quit": "quit", "undo": "undo", "redo": "redo", "recipes": "recipes",
+                              "outputs-off": "outputs_off"}[a.cmd])()
     except ClientError as e:
         print(json.dumps({"error": {"status": e.status, "code": e.code, "message": e.message}}, indent=1))
         return 1
