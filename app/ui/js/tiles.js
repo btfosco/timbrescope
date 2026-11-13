@@ -287,8 +287,16 @@
       tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 3), 'ms'), 'From the phase slope'));
       tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt ? 'across the band ±' + m(mt.bandDevDb, 4) + ' dB' : '')], mt ? 'At 1 kHz, and across the band' : res ? 'Needs both channels' : ''));
       const stepped = res && res.method === 'Stepped';
-      tiles.push(tile('Delay', 'delay', [row('L R', C && C.L.delayMs !== null ? m(C.L.delayMs, 3) : DASH, 'ms', C && C.L.delayFrames !== null ? m(C.L.delayFrames, 2) + ' samples' : '')],
-        stepped || (res && res.method === 'Noise') ? 'The analyzer’s own, assumed by the ' + (stepped ? 'stepped' : 'noise') + ' method' : res ? 'Measured from the sweep' : ''));
+      // the time from the analyzer's outputs back to its inputs, as the sweep found it; the analyzer's own part of it is known, and is what
+      // the phase has taken out; the rest is the device's (the stepped and noise methods don't measure it)
+      const assumed = stepped || (res && res.method === 'Noise');
+      const found = (c) => (!assumed && C[c].fittedDelayFrames !== null && C[c].fittedDelayFrames !== undefined && res.fs ? C[c].fittedDelayFrames / res.fs * 1000 : null);
+      const extra = (c) => C[c].extraDelayUs;
+      tiles.push(tile('Delay, outputs to inputs', 'delay', lr((c) => m(found(c) !== null ? found(c) : C[c].delayMs, 3), 'ms',
+        (c) => (C[c].delayMs === null || C[c].delayMs === undefined ? '' : found(c) === null ? 'the analyzer’s own, not measured' : extra(c) === null || extra(c) === undefined ? '' : Math.abs(extra(c)) < 2 ? 'the device adds none'
+          : 'the device adds ' + (Math.abs(extra(c)) < 1000 ? sg(extra(c), 0) + ' µs' : sg(extra(c) / 1000, 3) + ' ms'))),
+        !res ? '' : assumed ? 'The ' + (stepped ? 'stepped' : 'noise') + ' method takes the analyzer’s own delay as known and doesn’t measure the device’s'
+          : 'Found by the sweep, from the outputs to the inputs' + (C && C.L.delayMs !== null && C.L.delayMs !== undefined ? ' · ' + m(C.L.delayMs, 3) + ' ms of it is the analyzer’s own, which is what the phase has taken out' : '')));
       return tiles;
     },
     tvf(res, S, v, settings) {

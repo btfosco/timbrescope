@@ -140,7 +140,13 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["  phase", at("L", "phase", 2, "°"), at("R", "phase", 2, "°")])
         both("Phase at 20 Hz", "phase20", 3, "°"); both("Phase at 20 kHz", "phase20k", 3, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
         both("Phase delay at 20 kHz", "pd20kUs", 2, "µs")
-        both("Delay", "delayMs", 4, "ms")
+        if any((ch.get(c) or {}).get("fittedDelayFrames") is not None for c in "LR"):
+            # what the sweep found from the outputs to the inputs; the analyzer's own part of it, which is what the phase has taken out; the rest
+            rows.append(["Delay, the analyzer's outputs to its inputs"] + [_fmt(None if (ch.get(c) or {}).get("fittedDelayFrames") is None else ch[c]["fittedDelayFrames"] / r["fs"] * 1000, 4, "ms") for c in "LR"])
+            both("  the analyzer's own, taken out of the phase", "delayMs", 4, "ms")
+            both("  the device adds", "extraDelayUs", 1, "µs")
+        else:
+            both("Delay taken out of the phase (the analyzer's own)", "delayMs", 4, "ms")
 
         def corner(c, key):
             k = ((ch.get(c) or {}).get("corners") or {}).get(key)

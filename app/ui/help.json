@@ -651,9 +651,12 @@
    ]
   },
   "delay": {
-   "title": "Delay",
+   "title": "Delay, outputs to inputs",
    "paras": [
-    "The time from the output to the input, measured by the log sweep (the stepped and noise methods take the analyzer’s own as known). The QA403’s own is 46.3 samples at 48 kHz, 0.965 ms, the same every time because one clock runs both converters. The phase is shown with it removed unless Display says otherwise; a device that adds latency (a DAC, a digital crossover) shows here as more."
+    "How long the signal takes from leaving the analyzer’s outputs to arriving back at its inputs, through whatever is between them, as the log sweep finds it (from where the impulse response peaks, refined by the slope of the phase from 100 Hz to 10 kHz).",
+    "Part of it is always the analyzer’s own: its converters take 46.3 samples, 0.965 ms at 48 kHz, the same every time because one clock runs both. Cables alone read just that. The tile gives the whole delay and, beside it, what the device adds. An analogue stage adds microseconds: not a wait, but the average slope of its phase (a phono stage reads about 30 µs; its timing is better read from the phase and group delay). Anything digital in the path (a DAC, a DSP crossover, a Bluetooth link) adds a real delay of a millisecond or many.",
+    "How it is used. The analyzer’s own part is taken out of every phase the app shows, here and on the other pages: left in, 0.965 ms would turn the phase by 347° at 1 kHz and nineteen whole turns at 20 kHz, and the device’s own phase shift, its polarity and its group delay would be buried under it. Only the analyzer’s part is taken out, never the device’s, so a device’s own lag stays visible in the phase. The delay found is also how a loopback check tells bare cables from a device, and where the impulse and step responses put their time zero.",
+    "The stepped and noise methods don’t measure it: they take the analyzer’s own as known, and the tile says so. Display can show the phase with the delay left in."
    ]
   },
   "worst": {

@@ -715,8 +715,8 @@ the floor, `null` when there are none, and `sweepFloor1k` is the floor at 1 kHz,
 the impulse and step responses and the waterfall (`{times, f, db, windowMs}` per channel: `fr.csdSlices` slices starting
 0 to `fr.csdSpan` ms after the impulse, each taking in `fr.csdWin` ms, drawn from two cycles of the window up) and
 `graph.burst` the burst decay (`{periods, f, db}`: each frequency through a third-octave Gaussian band, its envelope
-every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0)), `fittedDelayFrames` (the delay the data alone suggest)
-and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), `corners {ref, against, lo3,
+every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0)), `fittedDelayFrames` (the delay the data alone suggest: the
+window's Delay tile shows this, in ms) and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), `corners {ref, against, lo3,
 hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from 1 kHz against the
 passband's median gain from 100 Hz to 10 kHz, or the gain at 1 kHz with `fr.bwRef`; `beyond` true: not reached, `hz`
 is the sweep's end), and `gated` (true when the
