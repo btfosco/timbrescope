@@ -2629,6 +2629,32 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None) -> Tuple[dic
     return ir, reads, csd, burst
 
 
+def _cal_checks(cal: dict, meta: dict, fs: int) -> List[dict]:
+    """What doesn't match between a stored loopback calibration and the run it is taken out of: the sample rate, the
+    wiring, the input range; and a calibration shaped like a curve rather than a path."""
+    out = []
+    if cal.get("rate") and int(cal["rate"]) != int(fs):
+        out.append({"level": "warn", "text": f"The calibration was made at {int(cal['rate']) // 1000} kHz and this run at {int(fs) // 1000} kHz: "
+                                             "the analyzer's own response differs between rates. Store one at this rate."})
+    if cal.get("outWiring") and cal.get("inWiring") and (cal["outWiring"] != meta.get("out_wiring") or cal["inWiring"] != meta.get("in_wiring")):
+        out.append({"level": "warn", "text": f"The calibration was made with {cal['outWiring']} out, {cal['inWiring']} in; this run is "
+                                             f"{meta.get('out_wiring')} out, {meta.get('in_wiring')} in. Store one with this wiring."})
+    if cal.get("inputRange") is not None and meta.get("input_range") is not None and int(cal["inputRange"]) != int(meta["input_range"]):
+        out.append({"level": "ok", "text": f"The calibration was read on the {int(cal['inputRange']):+d} dBV input range, this run on "
+                                           f"{int(meta['input_range']):+d} dBV: the ranges' responses differ a little at the band's edges."})
+    f = np.asarray(cal.get("f") or [], dtype=float)
+    for c in "LR":
+        if cal.get(c) and len(f) == len(cal[c]["gain"]) and len(f) > 2:
+            g = np.asarray(cal[c]["gain"], dtype=float)
+            lo, hi = (f >= 20) & (f <= 100), (f >= 10000) & (f <= 20000)
+            if lo.any() and hi.any() and abs(float(np.median(g[lo])) - float(np.median(g[hi]))) > 12.0:
+                out.append({"level": "warn", "text": f"The calibration's {c} channel differs by {abs(float(np.median(g[lo])) - float(np.median(g[hi]))):.0f} dB "
+                                                     "between the bass and the treble: it looks like a curve (RIAA?), not a path. A calibration is "
+                                                     "the loopback's own response, taken flat."})
+                break
+    return out
+
+
 def analyse_fr(raw: Raw, s: dict) -> dict:
     g = s["fr"]
     fs, meta = raw.fs, raw.meta
@@ -2684,7 +2710,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         if cal and cal.get(c):
             gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], cal["f"], cal[c]["gain"], cal[c]["phase"])
             p.update(gain=gg.tolist(), phase=pp.tolist())
-            corrected["cal"] = {k: cal.get(k) for k in ("runId", "created", "rate", "wiring")}
+            corrected["cal"] = {k: cal.get(k) for k in ("runId", "created", "rate", "wiring", "inputRange")}
+            corrected["calChecks"] = _cal_checks(cal, meta, fs)
         if curve:
             pts = curve["points"]
             gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], [q[0] for q in pts], [q[1] for q in pts],
@@ -2836,6 +2863,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     gains = [chans[c]["gain1k"] for c in played if chans[c]["gain1k"] is not None]     # already gains, against the generator
     delays = [chans[c]["fittedDelayFrames"] for c in played if chans[c]["fittedDelayFrames"] is not None]
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, float(np.mean(delays)) if delays and not stepped else None, fs, at_hz=1000.0)
+    checks += corrected.pop("calChecks", None) or []
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
     if g.get("cal") == "On" and not cal:

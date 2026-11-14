@@ -1,4 +1,5 @@
 import copy
+import numpy as np
 import time
 
 import pytest
@@ -1277,3 +1278,23 @@ def test_a_run_is_re_analysed_against_its_own_project_page(ctl):
     ctl.patch_settings({"session": {"dut": "none"}})                  # the analyzer check's setting: still the run's own
     ctl.patch_settings({"limits": {"noise": -95.0}})
     assert ctl.results("noise")["results"]["snrRated"]["L"] == pytest.approx(before, abs=0.01)
+
+
+def test_a_calibration_is_taken_flat_and_says_when_the_wiring_differs(ctl):
+    confirm(ctl)
+    ctl.patch_settings({"fr": {"len": 65536, "level": -10.0, "target": "RIAA"}})     # a run read against RIAA
+    j = finish(ctl, ctl.run("fr"))
+    info = ctl.set_fr_calibration()
+    cal = ctl.settings["frCorrection"]["cal"]
+    assert info["cal"]["runId"] == j["runIds"][0] and cal["target"] == "Flat" and cal["inWiring"] in ("balanced", "unbalanced")
+    f, g = np.asarray(cal["f"]), np.asarray(cal["L"]["gain"])
+    assert abs(float(np.median(g[(f > 20) & (f < 100)])) - float(np.median(g[(f > 10000) & (f < 20000)]))) < 1.0    # flat, not -RIAA
+    ctl.patch_settings({"fr": {"cal": "On", "target": "Flat"}})
+    r = ctl.results("fr")["results"]
+    assert abs(r["channels"]["L"]["flatMax"]) < 0.05 and not any("calibration was made" in c["text"] for c in r["checks"])
+    # the same calibration applied under other wiring: a check says so
+    ctl.patch_settings({"path": {"mode": "Unbalanced"}})
+    confirm(ctl)
+    finish(ctl, ctl.run("fr"))
+    r = ctl.results("fr")["results"]
+    assert any("calibration was made with" in c["text"] and "wiring" in c["text"].lower() or "Store one with this wiring" in c["text"] for c in r["checks"])

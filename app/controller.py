@@ -2827,7 +2827,7 @@ class Controller:
             fc = self.settings.get("frCorrection") or {}
             cal, cv = fc.get("cal"), fc.get("curve")
             return {"cal": None if not cal else {"runId": cal.get("runId"), "created": cal.get("created"), "rate": cal.get("rate"),
-                                                 "wiring": cal.get("wiring"), "points": len(cal["f"]),
+                                                 "wiring": cal.get("wiring"), "target": cal.get("target"), "inputRange": cal.get("inputRange"), "points": len(cal["f"]),
                                                  "channels": [c for c in "LR" if cal.get(c)]},
                     "curve": None if not cv else {"name": cv["name"], "points": len(cv["points"]), "from": cv["points"][0][0],
                                                   "to": cv["points"][-1][0], "phase": all(len(q) > 2 for q in cv["points"])}}
@@ -2851,16 +2851,20 @@ class Controller:
             if rec["meas"] != "fr":
                 raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a Frequency response run.")
             snap = copy.deepcopy(rec["settings"])
-            snap["fr"].update(norm="Absolute", ref="Generator", loop="Off", delay="Removed", smooth="24")
+            # the path as it is, flat: a run read against RIAA would otherwise store the inverse curve as the path's
+            snap["fr"].update(norm="Absolute", ref="Generator", loop="Off", delay="Removed", smooth="24", target="Flat")
             for k in ("cal", "corr", "gate"):
                 if k in ST.SCHEMA["fr"]:
                     snap["fr"][k] = "Off"
             snap.pop("frCorrection", None)
             try:
-                res = E.ANALYSE["fr"](self.session.raw(rid), snap)
+                raw = self.session.raw(rid)
+                res = E.ANALYSE["fr"](raw, snap)
             except Exception as e:
                 raise ApiError(500, "analysis_failed", f"Couldn't analyse {rid}: {e}")
-            cal = {"runId": rid, "created": rec.get("created"), "rate": res["fs"], "wiring": _wiring_of(rec["settings"]), "f": None}
+            cal = {"runId": rid, "created": rec.get("created"), "rate": res["fs"], "wiring": _wiring_of(rec["settings"]), "f": None,
+                   "target": "Flat", "inputRange": raw.meta.get("input_range"), "outWiring": ST.wiring(rec["settings"]["path"])["out"],
+                   "inWiring": ST.wiring(rec["settings"]["path"])["in"]}
             for c in res["channelsPlayed"]:
                 g = res["graph"][c]
                 if cal["f"] is None:

@@ -72,3 +72,7 @@ the app unless the entry says driver level (the app quit).
 == a91: custom lists 1-8 kHz typed up and down on the loopback: the same normalised THD per step ==
   custom list 1000, 2000, 4000, 8000: thdNorm by step 999 Hz -122.291, 2001 Hz -126.568, 3999 Hz -127.571, 8001 Hz None · worst normalised -122.291
   custom list 8000, 4000, 2000, 1000: thdNorm by step 8001 Hz None, 3999 Hz -128.631, 2001 Hz -128.7, 999 Hz -121.336 · worst normalised -121.336
+
+== a86: a calibration stored from a run read against RIAA, then a flat run with it on: flat within -0.002 / +0.001 dB ==
+  calibration stored from a run read against RIAA: target None, wiring unbalanced out, unbalanced in, input range None, points 236
+  a new flat run with the calibration on: flat within -0.0022 / 0.0013 dB · checks: Reads like a straight loopback: gain +0.000 dB, delay 46.30 frames.

@@ -1657,7 +1657,7 @@
    "title": "A stored loopback calibration",
    "paras": [
     "Measure the path with the device out of it (the analyzer’s outputs straight into its inputs, or through the same cables, attenuator or adapter you will use), press Store this run as the calibration, then put the device in. With Calibration on, every response is shown less that stored one, gain and phase: what is left is the device alone.",
-    "The analyzer by itself is already flat to about ±0.015 dB, so a calibration earns its keep when something else is in the path: a long cable, a pad, a transformer, an input adapter. It belongs to the project, says which run and sample rate it came from, and stays until you store another or forget it. Use the same wiring and sample rate as the measurement; the app says when they differ.",
+    "The analyzer by itself is already flat to about ±0.015 dB, so a calibration earns its keep when something else is in the path: a long cable, a pad, a transformer, an input adapter. It belongs to the project, says which run and sample rate it came from, and stays until you store another or forget it. Use the same wiring, sample rate and input range as the measurement; the app says when they differ. A calibration is always taken flat, whatever the run it came from was read against, and the app says if it looks like a curve rather than a path (a pad’s few dB are fine; an RIAA shape is not).",
     "The right input as reference does the same job live, when you can spare the second input."
    ]
   },
