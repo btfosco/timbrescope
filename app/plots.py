@@ -480,8 +480,14 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 ax.plot(f, ys("td"), color=t[c], marker="o", markersize=3, linewidth=1.5, label="IN " + c)
             s = next(v for v in segs.values() if v)
             _freq_axis(ax, s[0]["lo"] / 1.1, s[-1]["hi"] * 1.1)
+            # the line styles' key in the legend, beside the channels: a title holding it ran off a narrow picture
+            ax.plot([], [], color=t["muted"], linestyle=(0, (5, 4)), linewidth=1.1, label="even orders")
+            ax.plot([], [], color=t["muted"], linestyle=(0, (2, 3)), linewidth=0.9, label="odd orders")
+            ax.plot([], [], color=t["muted"], linestyle="dotted", linewidth=1, alpha=0.55, label="the noise")
+            lo, hi = ax.get_ylim()
+            ax.set_ylim(lo - 0.3 * (hi - lo), hi)        # room for the legend in a row along the bottom
         ax.set_ylabel("dB against the tones")
-        title = "Multitone distortion against frequency (dashed: even orders · dotted: odd · faint dots: the noise)"
+        title = "Multitone distortion against frequency"
     elif m == "imd" and results.get("mode") == "Single" and (results.get("graph") or {}).get("spectrum"):
         sp = results["graph"]["spectrum"]
         n = sp["cols"]
@@ -664,7 +670,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                     fontsize=7.5, color=t["text"], arrowprops={"arrowstyle": "-", "color": t["muted"], "lw": 0.7},
                     bbox={"boxstyle": "round,pad=0.25", "fc": t["bg"], "ec": t["muted"], "lw": 0.5})
     if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend
-        leg = ax.legend(loc="upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)
+        row = m == "imd" and view == "mtdist"
+        leg = ax.legend(loc="lower center" if row else "upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False,
+                        ncol=5 if row else 1)
         for txt in leg.get_texts():
             txt.set_color(t["muted"])
     ax.set_title(title, color=t["text"], fontsize=10, loc="left")
