@@ -1298,3 +1298,58 @@ def test_a_calibration_is_taken_flat_and_says_when_the_wiring_differs(ctl):
     finish(ctl, ctl.run("fr"))
     r = ctl.results("fr")["results"]
     assert any("calibration was made with" in c["text"] and "wiring" in c["text"].lower() or "Store one with this wiring" in c["text"] for c in r["checks"])
+
+
+def test_flags_allow_for_the_gain_before_the_inputs():
+    from app import engine as E
+    # a 2 V output through a -20 dB divider: 14 dB clear of clipping on the 0 dBV range, which read 'within 1 dB' before
+    base = {"tone": {"channels": "LR"}, "inputRange": 0, "overloaded": False, "checks": [], "extDb": [-20.0, -20.0],
+            "channels": {"L": {"fundamental": 6.0, "peakV": 2.83, "noiseLevel": -90.0}, "R": {"fundamental": 6.0, "peakV": 2.83, "noiseLevel": -90.0}}}
+    assert E.run_flags("thd", base) == []
+    hot = dict(base, channels={c: {"fundamental": 21.5, "peakV": 16.8, "noiseLevel": -90.0} for c in "LR"})   # +21.5 dBV out: 1.5 dBV at the analyzer
+    assert [f["code"] for f in E.run_flags("thd", hot)] == ["near-clip", "near-clip"]
+    # behind a +40 dB preamp a quiet device output is still a tone, read against the band's noise, not a fixed -80 dBV
+    pre = dict(base, extDb=[40.0, 40.0], channels={c: {"fundamental": -85.0, "peakV": 8e-5, "noiseLevel": -120.0} for c in "LR"})
+    assert E.run_flags("thd", pre) == []
+    gone = dict(base, channels={"L": {"fundamental": 6.0, "peakV": 2.83, "noiseLevel": -90.0}, "R": {"fundamental": -88.0, "peakV": 5e-5, "noiseLevel": -90.0}})
+    assert [f["code"] for f in E.run_flags("thd", gone)] == ["no-signal"]
+
+
+def test_reports_grade_from_the_verdict_and_survive_rules_only_runs(ctl):
+    from app import report as RP
+    from pathlib import Path
+    confirm(ctl)
+    ctl.patch_settings({"maxout": {"fft": 8192, "startLevel": -20.0, "top": -10.0}, "fr": {"len": 65536, "level": -6.0}, "limits": {"fr": 0.5}})
+    ctl.set_limit_rules([{"meas": "maxout", "reading": "Gain there", "max": -1.0}])    # a rule the loopback (0 dB) fails
+    mo = finish(ctl, ctl.run("maxout"))["runIds"][0]                                   # a run graded by that rule alone
+    v = ctl.results("maxout")["verdict"]
+    assert v and v["limit"] is None and not v["pass"]
+    rep = RP.make_report(ctl, "pdf", [mo])                                 # crashed on the None limit before
+    assert Path(rep["files"][0]).stat().st_size > 1000
+    g = rep["grades"][0]
+    assert g["grade"] == "fail" and g["byDb"] is None and g["failed"] == ["Gain there"]
+    ctl.set_limit_rules([])
+    fr = finish(ctl, ctl.run("fr"))["runIds"][0]
+    g = RP.make_report(ctl, "pdf", [fr])["grades"][0]
+    dev = max(abs(ctl.results("fr")["results"]["channels"][c]["flatMax"]) for c in "LR")
+    assert g["grade"] in ("pass", "marginal") and g["byDb"] == pytest.approx(0.5 - max(float(v) for v in g["values"].values()), abs=0.01)   # dB of tolerance left, not 20 log(0.5/dev)
+    ctl.set_limit_curve("fr", {"name": "lifted", "points": [[20, 2.5, 3.5], [20000, 2.5, 3.5]]})     # wants 3 dB of lift: the loopback fails it
+    fr = finish(ctl, ctl.run("fr"))["runIds"][0]                            # a run made under the curve
+    g = RP.make_report(ctl, "pdf", [fr])["grades"][0]
+    assert g["grade"] == "fail" and "the limit curve" in g["failed"]       # the verdict fails on the curve: so does the grade
+    ctl.set_limit_curve("fr", None)
+
+
+def test_csv_spectrum_frequencies_follow_the_axis(ctl):
+    import csv, io
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192, "fscale": "Linear"}})
+    rid = finish(ctl, ctl.run("thd"))["runIds"][0]
+    r = ctl.results("thd")["results"]
+    assert r["graph"]["spectrum"].get("lin")
+    text = ctl.run_csv(rid)
+    rows = list(csv.reader(io.StringIO(text)))
+    i = next(k for k, row in enumerate(rows) if row and row[0] == "column centre Hz")
+    f = [float(row[0]) for row in rows[i + 1:i + 1 + r["graph"]["spectrum"]["cols"]]]
+    assert abs((f[1] - f[0]) - (f[-1] - f[-2])) < 1e-3                     # evenly spaced: a linear axis
+    assert f[-1] > 20000

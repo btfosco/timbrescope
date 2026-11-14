@@ -1295,7 +1295,7 @@ def acquire_thd(ctx: Ctx) -> Raw:
     drive, dbv, gain = _drive_and_level(ctx, "thd", f, chans, exact) if tone else (None, float(g["level"]), 0.0)
     meta = {"tone": tone, "f": f if tone else None, "dbv": dbv if tone else None, "channels": chans if tone else None,
             "fft": fft, "avg": n_avg, "out_wiring": w["out"], "in_wiring": w["in"], "exact": exact, "drive": drive,
-            "load_ohms": load_ohms(s)}
+            "load_ohms": load_ohms(s), "ext_db": list(ext_db(s))}
     steps = 1 + (1 if g["range"] == "Auto" and tone else 0) + (2 if tone and g["xtalk"] == "On" and chans == "LR" else 0)
     ctx.progress(0, steps, "Setting the input range")
     if g["range"] == "Auto":
@@ -1708,6 +1708,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "averages": int(raw.arrays["L"].shape[0]),
             "averaging": "Synchronous" if sync else "Exponential" if g.get("avgType") == "Exponential" and raw.arrays["L"].shape[0] > 1 else "Power",
             "noiseAveraging": "Power",                # THD+N, SNR, noise, density, spurs and made-of: never time-averaged
+            "extDb": list(meta.get("ext_db") or [0.0, 0.0]),       # the gain before IN L, IN R the readings were divided by
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None, "fit": fit,
             "channels": chans, "match": match, "crosstalk": xtalk,
@@ -3560,18 +3561,24 @@ def run_flags(meas: str, results: dict) -> List[dict]:
     ch = results.get("channels") or {}
     if meas in ("thd", "gen") and results.get("tone") and isinstance(ch.get("L"), dict):
         played = results.get("channelsPlayed") or (results.get("tone") or {}).get("channels") or "LR"
+        ext = results.get("extDb") or [0.0, 0.0]               # the readings are at the device: the analyzer saw them plus this
         levels = {c: ch[c].get("fundamental") for c in "LR" if c in played and isinstance(ch.get(c), dict)}
+        at_analyzer = {c: (v + ext["LR".index(c)] if v is not None else None) for c, v in levels.items()}
+        heard = {}
         for c, v in levels.items():
-            if v is None or v < -80.0:
+            noise = ch[c].get("noiseLevel")
+            # no tone: nothing stands 10 dB over the band's noise; or, with no noise reading, under -80 dBV at the analyzer
+            heard[c] = v is not None and (v > noise + 10.0 if isinstance(noise, (int, float)) else at_analyzer[c] >= -80.0)
+            if not heard[c]:
                 add("warn", "no-signal", f"IN {c} reads no tone: is it connected?")
-        vals = [v for v in levels.values() if v is not None and v >= -80.0]
+        vals = [v for c, v in levels.items() if heard.get(c)]
         if len(vals) == 2 and abs(vals[0] - vals[1]) > 1.0:
             add("warn", "imbalance", f"The channels differ by {abs(vals[0] - vals[1]):.1f} dB: a cable, a contact or a balance control?")
         rng = results.get("inputRange")
         if isinstance(rng, (int, float)) and not results.get("overloaded"):
             for c in levels:
                 pk = ch[c].get("peakV")
-                if pk and 20 * math.log10(abs(pk)) > rng + 3.01 - 1.0:
+                if pk and 20 * math.log10(abs(pk)) + ext["LR".index(c)] > rng + 3.01 - 1.0:
                     add("warn", "near-clip", f"IN {c} is within 1 dB of clipping on the {rng:+g} dBV range.")
     return out[:6]
 
