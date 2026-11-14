@@ -263,6 +263,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if r.get("loadOhms"):
             rows.append([f"  energy into {r['loadOhms']:g} Ω", pk("L", "energyJ", "mJ", 4, 1000.0), pk("R", "energyJ", "mJ", 4, 1000.0)])
         rows.append(["Quietest quarter second", pk("L", "quietDbv", "dBV", 1), pk("R", "quietDbv", "dBV", 1)])
+        if any((ch.get(c) or {}).get("restV") is not None for c in "LR"):
+            rows.append(["  the analyzer's resting level there, taken off"] + [_fmt(None if (ch.get(c) or {}).get("restV") is None else ch[c]["restV"] * 1000, 3, "mV") for c in "LR"])
         rows.append(["Listened for", f"{r.get('duration'):g} s", f"input +{r.get('inputRange')} dBV"])
     elif m == "wf":
         from .flutter import pct_text

@@ -69,3 +69,24 @@ def test_through_the_app_the_demo_thumps_by_itself(tmp_path):
         assert c.qa.transport.thumps == []
     finally:
         c.shutdown()
+
+
+def test_the_analyzers_resting_level_is_not_a_pop():
+    # an idle input with the analyzer's own offset (8.5 mV, as R read on 0 dBV) and its noise: nothing found, the level given
+    import numpy as np
+    fs = 48000
+    rng = np.random.default_rng(5)
+    quiet = 0.0085 + 2e-6 * rng.standard_normal(2 * fs)
+    raw = E.Raw("pop", fs, {"L": quiet.astype(np.float32), "R": (-0.0012 + 2e-6 * rng.standard_normal(2 * fs)).astype(np.float32)},
+                {"input_range": 0, "overloaded": False, "cancelled": False, "asked": 2.0, "load_ohms": 0.0})
+    r = POP.analyse(raw, ST.defaults())
+    assert not r["channels"]["L"]["found"] and not r["channels"]["R"]["found"]
+    assert r["channels"]["L"]["restV"] == pytest.approx(0.0085, abs=1e-6) and r["channels"]["R"]["restV"] == pytest.approx(-0.0012, abs=1e-6)
+    # a thump on top of it reads from that level, not from zero
+    x = quiet.copy()
+    t = np.arange(fs) / fs
+    x[fs:] += 0.05 * np.exp(-t / 0.02)
+    raw.arrays["L"] = x.astype(np.float32)
+    L = POP.analyse(raw, ST.defaults())["channels"]["L"]
+    assert L["found"] and L["peakV"] == pytest.approx(0.05, rel=0.01) and L["atS"] == pytest.approx(1.0, abs=1e-3)
+    assert any("resting level" in row[0] for row in readings_rows("pop", POP.analyse(raw, ST.defaults())))

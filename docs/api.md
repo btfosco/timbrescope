@@ -1056,7 +1056,9 @@ quarter second), `peakV` (the largest excursion, signed, volts: the largest samp
 `truePeakV` (the same between the samples, band-limited: a switch's edge sharper than the inputs' band rings over it
 there), `peakPos`, `peakNeg`, `atS` (when), `startS`,
 `widthMs` (from the first sample to the last over a tenth of the peak, round the peak), `energyJ` (into the load named
-on the Project page, over that time; null with none), `quietRms`, `quietDbv`. `graph` holds the whole recording as an
+on the Project page, over that time; null with none), `quietRms`, `quietDbv`, `restV` (the analyzer's resting level
+on that input, the quietest quarter second's mean, volts: taken off the recording before anything is read, the graph
+included, since a steady level can't come from the device through AC-coupled inputs). `graph` holds the whole recording as an
 envelope (`dt`, `n`, `L`/`R` `{min, max}` per slice) and `zoom {t0, dt, peakS, L, R}`: 50 ms before the larger channel's
 peak to 250 ms after, in volts. Verdict: the largest |peak| against `limits.pop` (volts). Stopped early, what was
 recorded is kept.

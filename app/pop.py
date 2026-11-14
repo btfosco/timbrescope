@@ -7,8 +7,9 @@ is what a loudspeaker's cone, or the next stage's input, has to take), when it c
 and, with a load named, the energy it put into it.
 
 The inputs are AC-coupled, so a steady DC offset doesn't show: only its arrival does, as a step that decays over a
-fraction of a second. The input range is fixed (nothing can be tried twice): start on the least sensitive, +42 dBV,
-which takes the largest peaks, and come down if the pop turns out small.
+fraction of a second. What is steady is the analyzer's own resting level after the coupling, a few mV: it is taken off
+before the peak is looked for. The input range is fixed (nothing can be tried twice): start on the least sensitive,
++42 dBV, which takes the largest peaks, and come down if the pop turns out small.
 """
 from __future__ import annotations
 
@@ -26,6 +27,21 @@ ENVELOPE_POINTS = 1500             # the whole recording, as the largest and sma
 ZOOM_S = (0.05, 0.25)              # around the peak: this long before it and after it, sample by sample
 WIDTH_FRACTION = 0.1               # the pop lasts from the first to the last sample over a tenth of its peak
 QUIET_S = 0.25                     # the baseline: the quietest stretch this long
+
+
+def _resting(x: np.ndarray, fs: int) -> float:
+    """The analyzer's resting level on this input: the mean of the quietest QUIET_S stretch (least RMS about its mean).
+    On the idle loopback (14 Nov 2026) -1.2 mV on L and 8.5 mV on R on the 0 dBV range, 6.4 and -9.9 mV on +42 dBV,
+    the same 12 s after a range change as at once: read as it was, an idle input "found" a pop that size."""
+    x = np.asarray(x, dtype=float)
+    q = max(8, int(QUIET_S * fs))
+    m = len(x) // q
+    if m < 1:
+        return float(np.median(x)) if len(x) else 0.0
+    seg = x[:m * q].reshape(m, q)
+    mean = seg.mean(axis=1)
+    rms = np.sqrt(np.mean((seg - mean[:, None]) ** 2, axis=1))
+    return float(mean[int(np.argmin(rms))])
 
 
 def acquire(ctx: E.Ctx) -> E.Raw:
@@ -104,9 +120,11 @@ def _channel(x: np.ndarray, fs: int, load: float) -> dict:
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta, fs = raw.meta, raw.fs
     load = float(meta.get("load_ohms") or 0.0)
-    xs = {c: raw.arrays[c].astype(float) for c in "LR"}
+    # the analyzer's own resting level taken off first: steady, a few mV, and no device's (the inputs are AC-coupled)
+    rest = {c: _resting(raw.arrays[c], fs) for c in "LR"}
+    xs = {c: raw.arrays[c].astype(float) - rest[c] for c in "LR"}
     n = len(xs["L"])
-    chans = {c: _channel(xs[c], fs, load) for c in "LR"}
+    chans = {c: dict(_channel(xs[c], fs, load), restV=E.num(rest[c], 7)) for c in "LR"}
     # the whole recording as an envelope, and the stretch around the larger channel's peak sample by sample
     k = max(1, n // ENVELOPE_POINTS)
     m = n // k

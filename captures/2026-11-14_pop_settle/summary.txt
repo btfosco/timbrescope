@@ -1,0 +1,81 @@
+Switching transients on the unbalanced loopback (L+ OUT to IN, R+ OUT to IN, IN- terminated), 14 Nov 2026. Nothing
+connected but cables; driver level, the app quit, settle_s 0.3 (the app's default).
+
+== Before: what the idle input reads ==
+  14 s listened after each range change (or none); the drift, below about 100 Hz, its largest departure from where it
+  ends, by half second (the first half second also holds half the offset: the smoothing's edge); then 2 s stretches
+  from each start, read as the test read them then:
+  range +42 → +0 dBV
+    L drift by half second (µV, from the start): 847 209 89 41 16 11 11 5 4 3 3 3 5 5 3 3 2 5 4 2 8 12 15 16 13 7 2
+    R drift by half second (µV, from the start): 6067 1548 662 294 137 72 43 34 20 18 16 19 18 13 9 6 7 9 3 6 10 10 10 13 14 5 2
+    2 s from  0 s: L POP -1.2 mV (quiet 3.8 µV) · R POP 8.3 mV (quiet 17.9 µV)
+    2 s from  1 s: L POP -1.2 mV (quiet 1.9 µV) · R POP 8.4 mV (quiet 4.0 µV)
+    2 s from  2 s: L POP -1.2 mV (quiet 1.9 µV) · R POP 8.4 mV (quiet 2.1 µV)
+    2 s from  3 s: L POP -1.2 mV (quiet 1.9 µV) · R POP 8.4 mV (quiet 1.8 µV)
+    2 s from  4 s: L POP -1.2 mV (quiet 1.8 µV) · R POP 8.4 mV (quiet 1.8 µV)
+    2 s from  5 s: L POP -1.2 mV (quiet 1.8 µV) · R POP 8.4 mV (quiet 1.8 µV)
+    2 s from  6 s: L POP -1.2 mV (quiet 1.9 µV) · R POP 8.4 mV (quiet 1.8 µV)
+    2 s from  8 s: L POP -1.2 mV (quiet 1.9 µV) · R POP 8.5 mV (quiet 1.8 µV)
+    2 s from 10 s: L POP -1.2 mV (quiet 1.9 µV) · R POP 8.5 mV (quiet 1.8 µV)
+    2 s from 12 s: L POP -1.2 mV (quiet 1.9 µV) · R POP 8.5 mV (quiet 1.8 µV)
+  range +42 → +6 dBV
+    L drift by half second (µV, from the start): 1001 249 108 41 17 4 6 5 6 5 2 3 3 3 3 4 2 8 7 6 7 7 3 4 2 1 1
+    R drift by half second (µV, from the start): 6442 1842 772 332 148 70 43 31 25 15 13 12 5 3 2 4 4 3 2 5 5 6 9 10 8 7 3
+    2 s from  0 s: L POP -1.4 mV (quiet 4.5 µV) · R POP 8.3 mV (quiet 21.6 µV)
+    2 s from  1 s: L POP -1.4 mV (quiet 3.8 µV) · R POP 8.4 mV (quiet 5.2 µV)
+    2 s from  2 s: L POP -1.4 mV (quiet 3.2 µV) · R POP 8.4 mV (quiet 3.3 µV)
+    2 s from  3 s: L POP -1.4 mV (quiet 3.1 µV) · R POP 8.4 mV (quiet 3.1 µV)
+    2 s from  4 s: L POP -1.4 mV (quiet 3.1 µV) · R POP 8.4 mV (quiet 3.1 µV)
+    2 s from  5 s: L POP -1.4 mV (quiet 3.1 µV) · R POP 8.5 mV (quiet 3.0 µV)
+    2 s from  6 s: L POP -1.4 mV (quiet 3.1 µV) · R POP 8.5 mV (quiet 3.0 µV)
+    2 s from  8 s: L POP -1.4 mV (quiet 3.1 µV) · R POP 8.5 mV (quiet 3.0 µV)
+    2 s from 10 s: L POP -1.4 mV (quiet 3.1 µV) · R POP 8.5 mV (quiet 3.1 µV)
+    2 s from 12 s: L POP -1.4 mV (quiet 3.1 µV) · R POP 8.5 mV (quiet 3.1 µV)
+  range +0 → +42 dBV
+    L drift by half second (µV, from the start): 3154 261 121 78 74 58 42 43 49 70 60 73 49 49 39 40 49 56 30 48 48 54 55 55 52 45 39
+    R drift by half second (µV, from the start): 6851 1842 809 348 171 78 77 70 80 66 68 45 34 41 56 49 62 59 78 53 56 59 42 49 40 43 32
+    2 s from  0 s: L POP 6.3 mV (quiet 161.4 µV) · R POP -9.7 mV (quiet 155.1 µV)
+    2 s from  1 s: L POP 6.4 mV (quiet 162.3 µV) · R POP -9.9 mV (quiet 152.6 µV)
+    2 s from  2 s: L POP 6.4 mV (quiet 162.3 µV) · R POP -9.9 mV (quiet 151.8 µV)
+    2 s from  3 s: L POP 6.4 mV (quiet 161.5 µV) · R POP -9.8 mV (quiet 151.8 µV)
+    2 s from  4 s: L POP 6.4 mV (quiet 161.5 µV) · R POP -9.9 mV (quiet 151.0 µV)
+    2 s from  5 s: L POP 6.4 mV (quiet 161.7 µV) · R POP -9.9 mV (quiet 151.0 µV)
+    2 s from  6 s: L POP 6.6 mV (quiet 161.7 µV) · R POP -9.9 mV (quiet 151.3 µV)
+    2 s from  8 s: L POP 6.4 mV (quiet 162.9 µV) · R POP -9.9 mV (quiet 151.1 µV)
+    2 s from 10 s: L POP 6.4 mV (quiet 162.6 µV) · R POP -9.9 mV (quiet 153.0 µV)
+    2 s from 12 s: L POP 6.4 mV (quiet 161.2 µV) · R POP -9.9 mV (quiet 151.9 µV)
+  range +0 → +0 dBV (no change: a new listening only)
+    L drift by half second (µV, from the start): 613 1 2 2 2 5 6 5 11 16 15 11 7 10 13 9 9 7 6 6 5 4 3 3 3 2 2
+    R drift by half second (µV, from the start): 4235 14 12 19 19 14 12 16 17 9 13 12 9 8 11 12 8 7 6 11 12 11 6 5 5 4 3
+    2 s from  0 s: L POP -1.2 mV (quiet 2.2 µV) · R POP 8.5 mV (quiet 2.4 µV)
+    2 s from  1 s: L POP -1.2 mV (quiet 2.3 µV) · R POP 8.5 mV (quiet 2.5 µV)
+    2 s from  2 s: L POP -1.2 mV (quiet 2.3 µV) · R POP 8.5 mV (quiet 2.5 µV)
+    2 s from  3 s: L POP -1.2 mV (quiet 2.3 µV) · R POP 8.5 mV (quiet 2.5 µV)
+    2 s from  4 s: L POP -1.2 mV (quiet 2.3 µV) · R POP 8.5 mV (quiet 2.4 µV)
+    2 s from  5 s: L POP -1.2 mV (quiet 2.3 µV) · R POP 8.5 mV (quiet 2.4 µV)
+    2 s from  6 s: L POP -1.2 mV (quiet 2.3 µV) · R POP 8.5 mV (quiet 2.4 µV)
+    2 s from  8 s: L POP -1.2 mV (quiet 2.3 µV) · R POP 8.5 mV (quiet 2.4 µV)
+    2 s from 10 s: L POP -1.2 mV (quiet 2.6 µV) · R POP 8.5 mV (quiet 3.2 µV)
+    2 s from 12 s: L POP -1.2 mV (quiet 2.9 µV) · R POP 8.5 mV (quiet 3.2 µV)
+  range +42 → +42 dBV (no change: a new listening only)
+    L drift by half second (µV, from the start): 2842 33 34 43 52 52 43 34 35 39 42 51 50 36 41 43 65 53 37 48 30 41 37 34 44 38 39
+    R drift by half second (µV, from the start): 4614 45 41 38 49 59 45 63 61 46 35 40 54 30 53 49 53 65 48 45 56 32 49 54 48 49 32
+    2 s from  0 s: L POP 6.4 mV (quiet 163.2 µV) · R POP -9.9 mV (quiet 151.5 µV)
+    2 s from  1 s: L POP 6.4 mV (quiet 163.2 µV) · R POP -9.8 mV (quiet 150.9 µV)
+    2 s from  2 s: L POP 6.4 mV (quiet 162.6 µV) · R POP -9.8 mV (quiet 150.9 µV)
+    2 s from  3 s: L POP 6.4 mV (quiet 162.6 µV) · R POP -9.8 mV (quiet 152.2 µV)
+    2 s from  4 s: L POP 6.4 mV (quiet 161.5 µV) · R POP -9.9 mV (quiet 151.4 µV)
+    2 s from  5 s: L POP 6.4 mV (quiet 161.5 µV) · R POP -9.9 mV (quiet 151.4 µV)
+    2 s from  6 s: L POP 6.4 mV (quiet 161.6 µV) · R POP -9.9 mV (quiet 152.5 µV)
+    2 s from  8 s: L POP 6.4 mV (quiet 162.2 µV) · R POP -9.9 mV (quiet 151.8 µV)
+    2 s from 10 s: L POP 6.4 mV (quiet 162.1 µV) · R POP -9.8 mV (quiet 151.6 µV)
+    2 s from 12 s: L POP 6.4 mV (quiet 161.7 µV) · R POP -9.9 mV (quiet 151.5 µV)
+  The 'pop' is the same at every start, and with the range unchanged: the analyzer's own resting level (a steady
+  offset after the AC coupling), which the peak was read from zero against. The drift after a change is real but smaller.
+
+== The resting level taken off ==
+  0 dBV, range unchanged for 10 s, nothing plays, 2 s: Pop none / none in 2 s · L none (resting -1.22 mV, quiet 2.6 µV) · R none (resting +8.46 mV, quiet 2.8 µV)
+  0 dBV, a 50 mV, 5 ms half-sine played every 3 s, 4 s: Pop 49.9 mV / 49.8 mV peak, 1.16 s in · L POP 49.9 mV at 1.161 s, 4.7 ms (resting -1.22 mV, quiet 2.3 µV) · R POP 49.8 mV at 1.161 s, 4.7 ms (resting +8.46 mV, quiet 2.4 µV)
+  +42 → +0 dBV, listening at once, nothing plays, 2 s: Pop 467 µV / -3.6 mV peak, 0.00 s in · L POP 467 µV at 0.003 s, 1254.3 ms (resting -1.20 mV, quiet 3.6 µV) · R POP -3.6 mV at 0.000 s, 1132.8 ms (resting +8.31 mV, quiet 17.5 µV)
+  +42 → +6 dBV, listening at once, nothing plays, 2 s: Pop 572 µV / -4.3 mV peak, 0.00 s in · L POP 572 µV at 0.000 s, 1296.4 ms (resting -1.41 mV, quiet 4.2 µV) · R POP -4.3 mV at 0.000 s, 1148.3 ms (resting +8.29 mV, quiet 20.8 µV)
+  (Right after a range change the drift still reads as a pop: hence the settle.)
