@@ -323,3 +323,20 @@ def test_the_harmonic_gate_passes_about_one_noise_slot_in_a_hundred():
     x = sine(f, -10.0, n) + sine(3 * f, -100.0, n) + 2e-5 * rng.standard_normal(n)
     r = M.analyse_tone(x, FS, f)
     assert dict(r.harmonics_dbc)[3] == pytest.approx(-90.0, abs=1.5) and 3.0 < M.harmonic_gate(1, 2) < 3.6 and M.harmonic_gate(16, 2) < 1.5
+
+
+def test_stimuli_are_held_to_the_ceiling_on_their_true_peak():
+    from qa403 import signals
+    fs, n = 48000, 32768
+    want = np.sqrt(2) * 10 ** (-10 / 20)
+    for kind in ("White", "Pink"):
+        full, blk = signals.noise(kind, -10.0, fs, n, 20.0, 20000.0, seed=1)
+        assert signals.true_peak_of(full, periodic=False) <= want * 1.001 and np.max(np.abs(full)) > 0.8 * want
+    for kind in ("Square", "Burst", "Two tones"):
+        try:
+            x, hz = signals.loop_wave(kind, fs, 4096, 1000.0)
+        except (ValueError, TypeError):
+            continue
+        assert signals.true_peak_of(x) == pytest.approx(1.0, abs=1e-3)              # the loop's own peak, between samples
+    x = np.sin(2 * np.pi * np.arange(64) * 16 / 64 + 0.4)                                # a tone near a quarter of the rate: samples miss the crest
+    assert signals.true_peak_of(x) == pytest.approx(1.0, abs=2e-3) and np.max(np.abs(x)) < 0.999

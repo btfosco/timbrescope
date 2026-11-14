@@ -467,7 +467,10 @@ class QA403:
             self._no_playing()
             self._check_ceiling(np.concatenate([out_l, out_r]))
             out_l, out_r = out_l * self.out_scale, out_r * self.out_scale       # volts on each leg, ahead of any attenuator
-            self._set_output_range(self.output_range_for(float(max(np.abs(out_l).max(), np.abs(out_r).max()))))
+            # the range from the waveform's true peak: a stimulus held to the ceiling on its samples still runs higher
+            # between them, and the margin was set against samples
+            self._set_output_range(self.output_range_for(float(max(signals.true_peak_of(out_l, periodic=False),
+                                                                   signals.true_peak_of(out_r, periodic=False)))))
         else:
             # Silent: the quietest output range. The outputs' own noise follows their range (on a loopback, -112 dBV
             # on -12 dBV, -111.3 on -2, -106.7 on +8, -98.3 on +18; 10 Nov 2026), so a noise reading mustn't depend

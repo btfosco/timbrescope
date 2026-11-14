@@ -114,7 +114,7 @@ def periodic_wave(std: str, plan: dict, n: int, seed: int = 7) -> Tuple[np.ndarr
     spec = np.zeros(n // 2 + 1, dtype=complex)
     spec[ks] = mag * np.exp(1j * ph)
     x = np.fft.irfft(spec, n)
-    peak = float(np.max(np.abs(x)))
+    peak = signals.true_peak_of(x)                # the block repeats: its true peak, not its largest sample
     x = x / peak
     rms_bins = np.abs(np.fft.rfft(x)[ks]) / (n / 2) / np.sqrt(2)
     return x, rms_bins

@@ -31,7 +31,7 @@ def test_every_signal_is_a_loop_with_its_peak_at_one():
     fs, n = 48000, 8192
     for kind in signals.LOOP_KINDS:
         x, hz = signals.loop_wave(kind, fs, n)
-        assert np.max(np.abs(x)) == pytest.approx(1.0) and len(x) >= 16, kind
+        assert signals.true_peak_of(x) == pytest.approx(1.0, abs=1e-6) and np.max(np.abs(x)) <= 1.0 and len(x) >= 16, kind   # its true peak, between samples
         assert (hz is None) == (kind in ("White noise", "Pink noise")), kind
     sq, f = signals.loop_wave("Square", fs, n, f=1000.0)
     sp = np.abs(np.fft.rfft(sq)) / (n / 2)

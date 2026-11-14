@@ -55,6 +55,33 @@ def silence(fs: int, n: int) -> np.ndarray:
 
 
 NOISE_CREST = 4.5                     # noise peaks are held to 4.5 x its RMS (13 dB); a sine's are 1.41 x (3 dB)
+PEAK_OVERSAMPLE = 8                   # the true peak of a periodic signal: its samples interpolated this many times over
+NOISE_CLIP_ROUNDS = 4                 # the noise clipped on an oversampled copy and band-limited back this many times
+
+
+def _oversampled(x: np.ndarray, times: int) -> np.ndarray:
+    """x interpolated `times` over by zero-padding its spectrum (exact for a signal periodic in its length)."""
+    n = len(x)
+    X = np.fft.rfft(x)
+    Y = np.zeros(n * times // 2 + 1, dtype=complex)
+    Y[:len(X)] = X
+    if n % 2 == 0:
+        Y[len(X) - 1] *= 0.5
+    return np.fft.irfft(Y, n * times) * times
+
+
+def true_peak_of(x: np.ndarray, periodic: bool = True) -> float:
+    """The waveform's own peak magnitude, between its samples: a sampled signal's largest sample reads under its true
+    peak (by up to 3 dB for a tone at a quarter of the rate), so a stimulus scaled to its samples can overshoot the
+    ceiling and its output range after reconstruction. Periodic signals (a loop, a block that repeats) are interpolated
+    exactly by zero-padding their spectrum; anything else by band-limited interpolation round its largest samples."""
+    x = np.asarray(x, dtype=float)
+    if len(x) < 16:
+        return float(np.max(np.abs(x))) if len(x) else 0.0
+    if periodic and len(x) <= (1 << 21):
+        return float(max(np.max(np.abs(_oversampled(x, PEAK_OVERSAMPLE))), np.max(np.abs(x))))
+    from .measure import true_peak
+    return float(true_peak(x)[0])
 
 
 def noise(kind: str, dbv: float, fs: int, n: int, f_lo: float, f_hi: float, seed: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
@@ -72,8 +99,19 @@ def noise(kind: str, dbv: float, fs: int, n: int, f_lo: float, f_hi: float, seed
     if kind == "Pink":
         shape = shape / np.sqrt(np.maximum(f, f_lo))
     x = np.fft.irfft((rng.standard_normal(len(f)) + 1j * rng.standard_normal(len(f))) * shape, total)
-    x = np.clip(x / np.sqrt(np.mean(x ** 2)), -NOISE_CREST, NOISE_CREST)
+    x = x / np.sqrt(np.mean(x ** 2))
+    # Clipped at its samples alone, the noise's reconstruction overshot them by up to 1.6 dB (the clipped corners ring),
+    # so it is clipped on an oversampled copy and band-limited back, twice, then held at its true peak
+    for _ in range(NOISE_CLIP_ROUNDS):
+        y = _oversampled(x, PEAK_OVERSAMPLE)
+        y = np.clip(y, -NOISE_CREST, NOISE_CREST)
+        Y = np.fft.rfft(y) / PEAK_OVERSAMPLE
+        x = np.fft.irfft(Y[:total // 2 + 1], total)
     x = x * np.sqrt(2) * 10 ** (dbv / 20) / NOISE_CREST
+    tp = true_peak_of(x, periodic=False)
+    want = np.sqrt(2) * 10 ** (dbv / 20)
+    if tp > want:
+        x = x * (want / tp)
     return x, x[lead:lead + n].copy()
 
 
@@ -104,7 +142,7 @@ def periodic_noise(kind: str, dbv: float, fs: int, period: int, f_lo: float, f_h
             crest = float(np.max(np.abs(x)) / np.sqrt(np.mean(x ** 2)))
             if best is None or crest < best[0]:
                 best = (crest, x)
-        noises[k] = best[1] / np.max(np.abs(best[1])) * peak
+        noises[k] = best[1] / true_peak_of(best[1]) * peak        # the loop's true peak reaches the sine's, not its samples
     lead = lead_frames(fs)
     body = np.repeat(noises, 2, axis=0).ravel()                     # each noise twice: settle, then read
     full = np.zeros(n + 2 * lead)
@@ -195,7 +233,7 @@ def loop_wave(kind: str, fs: int, n: int, f: float = 1000.0, f2: float = 7000.0,
         x = np.sin(2 * np.pi * fc * t - deviation / fm * np.cos(2 * np.pi * fm * t))
     else:
         raise ValueError(f"signal {kind!r}: one of {', '.join(LOOP_KINDS)}")
-    peak = float(np.max(np.abs(x)))
+    peak = true_peak_of(x)                        # the loop repeats exactly: its peak between samples is known exactly
     return (x / peak if peak > 0 else x), hz
 
 

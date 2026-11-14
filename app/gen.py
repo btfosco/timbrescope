@@ -44,7 +44,7 @@ def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray,
                                  "to the file's, or convert the file.")
         if len(fl) < 256:
             raise E.MeasureError(f"{p.name} holds under 256 frames.")
-        top = float(max(np.abs(fl).max(), np.abs(fr).max()))
+        top = float(max(signals.true_peak_of(fl, periodic=False), signals.true_peak_of(fr, periodic=False)))   # between the samples too
         if top <= 0:
             raise E.MeasureError(f"{p.name} is silent.")
         left, right, hz = fl / top, fr / top, None

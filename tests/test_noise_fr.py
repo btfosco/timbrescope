@@ -17,7 +17,7 @@ def test_the_noise_signal():
         full, block = signals.noise(kind, -6.0, 48000, 65536, 20.0, 20000.0, seed=3)
         peak = np.sqrt(2) * 10 ** (-6 / 20)
         assert 0.85 * peak < np.max(np.abs(full)) <= peak * (1 + 1e-9)          # peaks up to a sine's, never above
-        assert 20 * np.log10(np.sqrt(np.mean(full ** 2))) == pytest.approx(-6 - 10.0, abs=0.3)  # RMS 10 dB lower
+        assert 20 * np.log10(np.sqrt(np.mean(full ** 2))) == pytest.approx(-6 - 10.0, abs=0.5)  # RMS about 10 dB lower (held to its true peak)
         assert len(block) == 65536
         sp = np.abs(np.fft.rfft(full)) ** 2                  # made in one piece, band-limited exactly (a slice leaks)
         f = np.fft.rfftfreq(len(full), 1 / 48000)

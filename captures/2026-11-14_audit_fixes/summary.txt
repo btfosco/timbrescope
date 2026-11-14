@@ -103,3 +103,9 @@ the app unless the entry says driver level (the app quit).
   typed 1003 Hz, played 1000.488: fundamental read at 1000.488 Hz, level -10.00 dBV, THD+N -101.422 · checks: Reads like a straight loopback: gain -0.006 dB.
   typed 1500 Hz (no tone there): fundamental 1500.0 Hz · checks: No tone stands clear within 1 % of the typed fundamental (1500 Hz): the readings
   live Level & distortion for 30 s on the loopback: glitch alerts 0
+
+== a13: generator at -10 dBV on the loopback: white noise true peak 0.4476 V, pink 0.4484, burst 0.4473, square 0.4489, against the sine's 0.4472 V ==
+  generator White noise  at -10 dBV (sine peak 0.4472 V): true peak 0.4476 V, largest sample 0.4294 V, crest 13.626 dB
+  generator Pink noise   at -10 dBV (sine peak 0.4472 V): true peak 0.4484 V, largest sample 0.4430 V, crest 13.383 dB
+  generator Burst        at -10 dBV (sine peak 0.4472 V): true peak 0.4473 V, largest sample 0.4470 V, crest 10.116 dB
+  generator Square       at -10 dBV (sine peak 0.4472 V): true peak 0.4489 V, largest sample 0.4489 V, crest 1.55 dB
