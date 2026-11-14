@@ -396,6 +396,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         else:
             both("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), "imd", 2, "dB"); both("  the floor under it", "floor", 1, "dB")
             both("d2", "d2", 1, "dB"); both("d3", "d3", 1, "dB")
+            if any((ch.get(c) or {}).get("amfm") for c in "LR"):
+                for k, label in (("am", "  AM part (the level moving)"), ("fm", "  FM part (the timing moving)")):
+                    rows.append([label] + [_fmt(((ch.get(c) or {}).get("amfm") or {}).get(k), 1, "dB") for c in "LR"])
             if r.get("reference"):
                 rows.append(["  read against", str(r["reference"]), ""])
             if r.get("summing"):

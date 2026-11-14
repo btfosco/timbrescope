@@ -341,10 +341,48 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     level = M.dbv(math.sqrt(2 * p1) + math.sqrt(2 * p2)) - M.dbv(math.sqrt(2)) if p1 > 0 and p2 > 0 else None
     if peak_over_tone2_db is not None:                # a composite that isn't two sines: its peak from the sine's level
         level = M.db_power(p2) + peak_over_tone2_db if p2 > 0 else None
-    return {"imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor),
+    # sidebands: the products split into AM and FM, from the orders whose pair both stand clear of the noise
+    split = None
+    if kind == "Sidebands":
+        clear = sorted({r["order"] for r in rows if r["dbc"] is not None} - {r["order"] for r in rows if r["dbc"] is None})
+        split = am_fm(x, fs, f1, f2, clear)
+    return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor),
             "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
             "level": E.num(level, 3), "products": rows}
+
+
+def am_fm(x: np.ndarray, fs: int, f1: float, f2: float, orders: List[int]) -> Optional[dict]:
+    """Sidebands split into AM and FM (Cabot): with both tones on bins, the record's transform (no window) gives each
+    sideband's exact phasor; against the high tone's phase, amplitude modulation makes the lower sideband the conjugate
+    of the upper (l = conj u) and frequency modulation its negative (l = -conj u). Per order n (the pair f2 -/+ (n-1) f1):
+    AM = |u + conj l|, FM = |u - conj l|, against the high tone's amplitude; summed over `orders` (those clear of the
+    noise) as powers. Returns {am, fm: dB against the high tone, None with no order given; orders: {n: {am, fm}}}."""
+    x = np.asarray(x, dtype=float)
+    n = len(x)
+    X = np.fft.rfft(x - x.mean())
+    b = fs / n
+    k1, k2 = int(round(f1 / b)), int(round(f2 / b))
+    if not (0 < k1 < k2 < len(X)) or abs(X[k2]) == 0:
+        return None
+    c = X[k2]
+    rot = np.conj(c) / abs(c)                       # the high tone's phase taken off every sideband
+    am2 = fm2 = 0.0
+    per = {}
+    for order in orders:
+        m = order - 1
+        ku, kl = k2 + m * k1, k2 - m * k1
+        if not (0 < kl and ku < len(X)):
+            continue
+        u, l = X[ku] * rot, X[kl] * rot
+        a = abs(u + np.conj(l)) / abs(c)
+        f = abs(u - np.conj(l)) / abs(c)
+        per[str(order)] = {"am": E.num(20 * math.log10(max(a, 1e-15)), 2), "fm": E.num(20 * math.log10(max(f, 1e-15)), 2)}
+        am2 += a * a
+        fm2 += f * f
+    if not per:
+        return {"am": None, "fm": None, "orders": {}}
+    return {"am": E.num(10 * math.log10(max(am2, 1e-30)), 3), "fm": E.num(10 * math.log10(max(fm2, 1e-30)), 3), "orders": per}
 
 
 def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: Optional[dict], kind: Optional[str] = None,
@@ -600,7 +638,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
-        chans[c] = {**extra, "imd": last["imd"], "floor": last["floor"], "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
+        chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}

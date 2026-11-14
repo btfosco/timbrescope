@@ -533,6 +533,11 @@
           tile('Third order, d3', 'imd_orders', lr((c) => (C[c].d3 === null ? [DASH, '', BELOW] : [m(C[c].d3, 1), 'dB']), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? QA.hzShort(2 * res.f1 - res.f2) + ' and ' + QA.hzShort(2 * res.f2 - res.f1) : 'The second sidebands, ±2×') : '')]),
         ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
           ? [tile('Higher orders', 'imd_orders', lr((c) => { const o = C[c].orders || {}; const ks = Object.keys(o).filter((k) => +k > 3); return [ks.map((k) => (o[k] === null ? '—' : m(o[k], 0))).join(' / '), 'dB', ks.length && ks.every((k) => o[k] === null) ? 'all ' + BELOW : undefined]; }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ' · —: ' + BELOW)] : []),
+        ...(res && res.kind === 'Sidebands' ? [tile('AM and FM parts', 'imd_amfm', lr((c) => {
+          const s = C[c].amfm;
+          if (!s || s.am === null || s.am === undefined) return [DASH, '', 'no pair clear of the noise'];
+          return [m(s.am, 1) + ' / ' + m(s.fm, 1), 'dB', 'AM / FM'];
+        }), 'AM: the level moving · FM: the timing moving · against the high tone')] : []),
         tile('The two tones', 'imd_std', lr((c) => [m(C[c].tone1, 1) + ' / ' + m(C[c].tone2, 1), 'dBV']), res ? QA.hzShort(res.f1) + ' / ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1' : ''),
         tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].watts !== null && C[c].watts !== undefined ? m(C[c].level, 2) + ' dBV' : QA.volts(C[c].level))), res && res.loadOhms ? 'Into ' + res.loadOhms + ' Ω, the sine with the same peak' : 'The sine with the same peak'),
       ];

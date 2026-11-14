@@ -96,3 +96,28 @@ Level & distortion, -10 dBV, each run read again through four windows:
      at 1 kHz the rows read -11 dBV in the bursts and -31 dBV between; changes at [11, 407, 509, 905, 1007] ms (bursts every 500 ms, 100 ms long)
      the same run with 4096-point frames: 61 rows of 85.333 ms every 21.333 ms (re-read, nothing played again)
   (In the window: the bursts as bright bands at 0, 0.5 and 1.0 s, each edge a thin line across the band: the level's switching.)
+
+== SMPTE split into AM and FM ==
+  Driver level, the app quit: SMPTE (60.06 Hz + 7 kHz on bins of 65536, 4:1, -10 dBV) with the 7 kHz tone's level and/or phase
+  modulated by the 60 Hz one by known amounts, played on both outputs and read by imd.analyse_block (AM / FM in dB against 7 kHz):
+     played AM 0 % (-inf dB), FM 0 % (-inf dB) · L: SMPTE None dB, AM None dB, FM None dB, floor -114.827 dB · per order AM/FM (none clear)
+     played AM 0 % (-inf dB), FM 0 % (-inf dB) · R: SMPTE None dB, AM None dB, FM None dB, floor -115.468 dB · per order AM/FM (none clear)
+     played AM 0.5 % (-46.02 dB), FM 0 % (-inf dB) · L: SMPTE -46.02 dB, AM -46.021 dB, FM -120.457 dB, floor -115.494 dB · per order AM/FM o2 -46.0/-122.4 o5 -114.4/-125.0
+     played AM 0.5 % (-46.02 dB), FM 0 % (-inf dB) · R: SMPTE -46.019 dB, AM -46.02 dB, FM -127.164 dB, floor -115.086 dB · per order AM/FM o2 -46.0/-127.2
+     played AM 0 % (-inf dB), FM 0.3 % (-50.46 dB) · L: SMPTE -50.454 dB, AM -125.585 dB, FM -50.454 dB, floor -115.897 dB · per order AM/FM o2 -125.6/-50.5
+     played AM 0 % (-inf dB), FM 0.3 % (-50.46 dB) · R: SMPTE -50.459 dB, AM -111.498 dB, FM -50.458 dB, floor -116.485 dB · per order AM/FM o2 -125.9/-50.5 o5 -111.7/-126.5
+     played AM 0.2 % (-53.98 dB), FM 0.1 % (-60.00 dB) · L: SMPTE -53.517 dB, AM -53.981 dB, FM -59.992 dB, floor -116.846 dB · per order AM/FM o2 -54.0/-60.0
+     played AM 0.2 % (-53.98 dB), FM 0.1 % (-60.00 dB) · R: SMPTE -53.518 dB, AM -53.981 dB, FM -60.002 dB, floor -115.563 dB · per order AM/FM o2 -54.0/-60.0 o5 -111.2/-126.4
+     played AM 0.03 % (-70.46 dB), FM 0.03 % (-70.46 dB) · L: SMPTE -68.346 dB, AM -70.469 dB, FM -70.424 dB, floor -115.044 dB · per order AM/FM o2 -70.5/-70.4
+     played AM 0.03 % (-70.46 dB), FM 0.03 % (-70.46 dB) · R: SMPTE -68.351 dB, AM -70.467 dB, FM -70.466 dB, floor -115.352 dB · per order AM/FM o2 -70.5/-70.5
+     played AM 0.01 % (-80.00 dB), FM 0.01 % (-80.00 dB) · L: SMPTE -77.874 dB, AM -80.047 dB, FM -79.916 dB, floor -115.228 dB · per order AM/FM o2 -80.0/-79.9
+     played AM 0.01 % (-80.00 dB), FM 0.01 % (-80.00 dB) · R: SMPTE -77.912 dB, AM -80.024 dB, FM -80.013 dB, floor -114.72 dB · per order AM/FM o2 -80.0/-80.0
+  Through the app (Intermodulation, At one level, -10 dBV, nothing modulated): the loopback's own products sit at the floor:
+     SMPTE (Sidebands) L: done · IMD -116.712 dB, floor -117.689 dB, amfm {'am': None, 'fm': None, 'orders': {}}
+     SMPTE (Sidebands) R: done · IMD -110.818 dB, floor -117.14 dB, amfm {'am': -108.842, 'fm': -108.235, 'orders': {'3': {'am': -111.17, 'fm': -110.81}, '5': {'am': -112.66, 'fm': -111.73}}}
+     DIN (Sidebands) L: done · IMD -111.642 dB, floor -116.791 dB, amfm {'am': -114.559, 'fm': -129.792, 'orders': {'5': {'am': -114.56, 'fm': -129.79}}}
+     DIN (Sidebands) R: done · IMD -110.953 dB, floor -116.126 dB, amfm {'am': -114.647, 'fm': -117.255, 'orders': {'3': {'am': -114.65, 'fm': -117.26}}}
+     CCIF (Difference) L: done · IMD None dB, floor -132.145 dB, amfm None
+     CCIF (Difference) R: done · IMD -128.251 dB, floor -130.746 dB, amfm None
+     SMPTE readings rows: [['  AM part (the level moving)', '-116.4 dB', '—'], ['  FM part (the timing moving)', '-129.8 dB', '—']]
+  (Products barely clear of the noise split about evenly, as noise does; difference tones carry no split, amfm null.)

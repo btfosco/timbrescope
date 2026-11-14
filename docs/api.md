@@ -1143,6 +1143,15 @@ against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9)
 the standards' own figures stop at the 5th order for sidebands and the 3rd for difference tones. Each step and channel
 carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`.
 
+Read by sidebands (SMPTE, DIN, or `Custom` with `Sidebands`), each channel also carries `amfm {am, fm, orders}`: the
+products split by their phases into an AM part (the high tone's level moving with the low tone) and an FM part (its
+phase moving), after Cabot. Each order's pair f2 ± n·f1 is read without a window (the tones sit on bins), turned to the
+high tone's phase; the lower sideband is the upper's conjugate for AM and its negative conjugate for FM, so
+|u + conj l| is the order's AM depth and |u − conj l| its peak phase swing in radians. `am`, `fm`: dB against the high
+tone, the orders whose two products both stand clear of the noise added as powers, null when no order does;
+`orders {"2": {am, fm}, ...}` the same per order. Both are on the scale of `imd` summed as `Voltages`: a device with
+only AM reads `am` equal to `imd`. Null for difference tones, DIM and the periodic tests.
+
 Two conventions differ between analyzers, so both are analysis settings, stored with the run and named in its results
 (`reference`, `summing`); a run can be read again under another.
 - `imd.sum`: how an order's products add. `Voltages` (the default): an order's two products as voltages, the orders
