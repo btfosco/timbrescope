@@ -742,6 +742,9 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
     for g in ("thd", "noise", "tvf", "tvl"):
         if s[g]["band"] == "Custom" and not s[g]["lo"] < s[g]["hi"]:
             raise SettingsError(g, "hi", "the band's upper edge must be above its lower edge")
+    if s["thd"]["avgType"] == "Synchronous" and s["thd"]["round"] == "Off" and s["thd"]["wave"] == "Sine":
+        raise SettingsError("thd", "avgType", "Synchronous averaging needs Round to the FFT On: a tone between bins has a different "
+                                              "phase in every block, and averaging the blocks in time would cancel it")
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
         raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
     gn = s["gen"]

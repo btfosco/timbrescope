@@ -1569,12 +1569,16 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     maxh = {"H5": 5, "H10": 10}.get(g["harm"])
     harm_hi = hi if g["harm"] == "Band" else None      # H5 / H10: as far as the analyzer captures, not just the band
     tone = meta["tone"]
-    sync = g["avgType"] == "Synchronous" and tone and raw.arrays["L"].shape[0] > 1
+    # synchronous averaging needs the tone periodic in the block: with Round to the FFT Off it isn't, and the blocks'
+    # phases differ, so the tone would partly cancel (power averaging instead, and a check says so)
+    sync_asked = g["avgType"] == "Synchronous" and tone and raw.arrays["L"].shape[0] > 1
+    sync = sync_asked and not meta.get("exact")
+    starts = meta.get("block_starts")
     sps, chans = {}, {}
     f0, strongest = None, 0.0
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
-        sp = (M.average_spectra(list(blocks), fs, win, "sync" if sync else "power", None if sync else exp_weights(g, len(blocks)))
+        sp = (M.average_spectra(list(blocks), fs, win, "sync" if sync else "power", None if sync else exp_weights(g, len(blocks)), starts)
               if len(blocks) > 1 else M.spectrum(blocks[0], fs, win))
         sps[c] = sp
     # The fundamental: the generator's tone, a typed frequency, or the strongest peak, and that across both inputs (it
@@ -1607,7 +1611,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED)
         fund = r.fundamental_dbv
         floors = dict(rh.harmonic_floors_dbc)
-        x0 = blocks.mean(axis=0) if sync else blocks[0]
+        x0 = M.aligned_mean(blocks, starts) if sync else blocks[0]
         harm = [{"n": h, "hz": num(h * f0, 3), "dbc": num(v, 2), "dbv": num(rh.fundamental_dbv + v, 2),
                  "floorDbc": num(floors.get(h), 1),
                  "phase": harmonic_phase(x0, f0, h, fs) if v is not None and math.isfinite(v) else None}
@@ -1663,7 +1667,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"THD reads above THD+N: it counts harmonics to {g['harm']} wherever they fall, as far as "
                                               f"{0.45 * fs / 1000:g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
                                               "Harmonics counted: All in band keeps both to the band."})
-    first = {c: (raw.arrays[c].astype(float).mean(axis=0) if sync else raw.arrays[c][0].astype(float)) for c in "LR"}
+    if sync_asked and not sync:
+        checks.append({"level": "warn", "text": "Synchronous averaging needs the tone on an FFT bin (Round to the FFT On): with it Off "
+                                                "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
+    first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][0].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],

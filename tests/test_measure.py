@@ -273,3 +273,16 @@ def test_a_device_s_own_delay_doesn_t_lower_the_smoothed_response(delay_ms):
     yn = np.roll(x, analyzer + d)
     rn = M.noise_response(x, yn, fs, 8192, 20.0, 20000.0, 24, delay_frames=float(analyzer))
     assert np.max(np.abs(rn.gain_db[(rn.f > 100)])) < 0.5, float(np.min(rn.gain_db))
+
+
+def test_synchronous_averaging_aligns_blocks_that_start_a_hop_apart():
+    # live mode: blocks an eighth of a block apart (90 degrees a block at the tone); unaligned they cancel the tone
+    n, hop = 16384, 2048
+    f = centred(1000, n)
+    x = sine(f, -20.0, n + 7 * hop) + np.random.default_rng(5).normal(0, 10 ** (-90 / 20), n + 7 * hop)
+    starts = [j * hop for j in range(8)]
+    blocks = [x[s:s + n] for s in starts]
+    aligned = M.analyse_tone_spectrum(M.average_spectra(blocks, FS, mode="sync", starts=starts), f)
+    plain = M.analyse_tone_spectrum(M.average_spectra(blocks, FS, mode="sync"), f)
+    assert aligned.level_dbv == pytest.approx(-20.0, abs=0.05) and plain.level_dbv < -40.0
+    assert M.aligned_mean(blocks, starts).shape == (n,)

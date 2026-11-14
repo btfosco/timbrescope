@@ -15,3 +15,10 @@ the app unless the entry says driver level (the app quit).
       warn: IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.00046 % at the last level).
       warn: Left out: 20000 Hz: the second harmonic lies beyond the reach of THD+N (20000 Hz), so distortion there can't be seen. 96 or 192 kHz with the 20-30k or 20-80k band reaches it.
       warn: At 9457.42 Hz the third harmonic lies beyond the reach of THD+N (20000 Hz): symmetrical clipping (push-pull, solid-state) can't be seen there, only the compression backstop catches it.
+
+== a1: synchronous averaging in live mode, 4 x 32k at 1 kHz, Faster and Every block ==
+  live Faster      Power       4 x 32k at 1 kHz -10 dBV: level -10.002 dBV, THD -119.81 dB, THD+N -100.578 dB, H3 [None] · averaging Power
+  live Faster      Synchronous 4 x 32k at 1 kHz -10 dBV: level -10.002 dBV, THD -119.134 dB, THD+N -103.2 dB, H3 [None] · averaging Synchronous
+  live Every block Power       4 x 32k at 1 kHz -10 dBV: level -10.002 dBV, THD -120.454 dB, THD+N -100.104 dB, H3 [-135.53] · averaging Power
+  live Every block Synchronous 4 x 32k at 1 kHz -10 dBV: level -10.002 dBV, THD -119.78 dB, THD+N -106.345 dB, H3 [None] · averaging Synchronous
+  Round Off + Synchronous refused: 400 invalid_setting: thd.avgType: Synchronous averaging needs Round to the FFT On: a tone between bins has a different p

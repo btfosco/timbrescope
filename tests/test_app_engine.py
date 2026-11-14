@@ -845,3 +845,16 @@ def test_listening_takes_the_fundamental_from_whichever_input_has_the_signal():
     assert r["fundamentalHz"] == pytest.approx(f, abs=1.0)
     R = r["channels"]["R"]
     assert R["level"] == pytest.approx(-6.02, abs=0.05) and R["thd"] == pytest.approx(-60.0, abs=0.5)
+
+
+def test_synchronous_averaging_needs_the_tone_on_a_bin(qa):
+    with pytest.raises(ST.SettingsError):
+        ST.validate_patch(ST.defaults(), {"thd": {"avg": 4, "avgType": "Synchronous", "round": "Off"}})
+    s = cfg(thd={"avg": 4, "avgType": "Synchronous", "round": "On"})
+    r = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(qa, s)), s)
+    assert r["averaging"] == "Synchronous" and r["channels"]["L"]["level"] == pytest.approx(s["thd"]["level"], abs=0.1)
+    s["thd"]["round"] = "Off"                              # an old run made that way: power averaging, and a check
+    raw = E.ACQUIRE["thd"](E.Ctx(qa, s))
+    assert raw.meta["exact"]
+    r = E.ANALYSE["thd"](raw, s)
+    assert r["averaging"] == "Power" and any("Synchronous averaging needs" in c["text"] for c in r["checks"])

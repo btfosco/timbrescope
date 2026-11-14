@@ -383,17 +383,29 @@ def weighting_gain(name: str, f: np.ndarray) -> np.ndarray:
     raise ValueError(f"weighting {name!r}: choose none, A, C, 468 or ARM")
 
 
-def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "power", weights=None) -> Spectrum:
+def aligned_mean(blocks, starts=None) -> np.ndarray:
+    """The blocks averaged in time, each first rolled back by how far after the first it started (modulo the block), so
+    anything periodic in the block (a bin-centred tone and its harmonics) adds up whatever the blocks' spacing: without
+    that, blocks a hop apart cancel the tone (an eighth of a block at 1 kHz is 90 degrees a block)."""
+    blocks = [np.asarray(b, dtype=float) for b in blocks]
+    n = len(blocks[0])
+    if starts is None or len(starts) != len(blocks):
+        return np.mean(blocks, axis=0)
+    s0 = int(starts[0])
+    return np.mean([np.roll(b, (int(s) - s0) % n) for b, s in zip(blocks, starts)], axis=0)
+
+
+def average_spectra(blocks, fs: int, window_name: str = "hann", mode: str = "power", weights=None, starts=None) -> Spectrum:
     """One spectrum from several equal blocks. "power" averages the bins' power: the noise floor keeps its level but
-    the grass gets steadier, about sqrt(n) less scatter. "sync" averages the blocks in time first: anything repeating
-    with the block (the analyzer's own tone and its harmonics, bin-centred) stays and random noise falls by 10*log10(n)
-    dB, which can lift harmonics out of the noise. Sync needs the stimulus locked to the blocks, as the analyzer's own
-    generator is."""
+    the grass gets steadier, about sqrt(n) less scatter. "sync" averages the blocks in time first (aligned_mean, from
+    `starts`, each block's first frame): anything repeating with the block (the analyzer's own tone and its harmonics,
+    bin-centred) stays and random noise falls by 10*log10(n) dB, which can lift harmonics out of the noise. Sync needs
+    the stimulus periodic in the block, as the analyzer's own bin-centred tones are."""
     blocks = [np.asarray(b, dtype=float) for b in blocks]
     if not blocks or any(len(b) != len(blocks[0]) for b in blocks):
         raise ValueError("average_spectra needs one or more blocks of equal length")
     if mode == "sync":
-        sp = spectrum(np.mean(blocks, axis=0), fs, window_name)
+        sp = spectrum(aligned_mean(blocks, starts), fs, window_name)
         sp.peak_amp = np.max([spectrum(b, fs, window_name).amp for b in blocks], axis=0) if len(blocks) > 1 else None
         return sp
     if mode != "power":
