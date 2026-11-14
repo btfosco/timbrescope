@@ -194,3 +194,7 @@ signs of a noise-limited one; other analyzers' SMPTE readings and the analyzer's
 quasi-peak, psophometric, C-message, residual distortion, transducer gain, wow, flutter. The recipes for line stages,
 power amplifiers and headphone amplifiers now ask for tone controls flat at their first step. (Nothing here is a
 reading: the 600 ohm and grounding figures were not measured, the bench having no 600 ohm load wired.)
+
+== Answers to the parked questions (owner, 13 Nov 2026) ==
+8. Periodic noise the default: a fresh project's Frequency response, Noise method left as it comes, ran periodic
+   random noise: done in 11.7 s (16 averages, block 16384), 1 kHz +0.0010 dB, coherence mean 1.00000.

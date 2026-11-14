@@ -1940,7 +1940,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
         return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
                                                  "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None")}, **extra))
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
-    periodic = g["method"] == "Noise" and g.get("periodic", "Random") == "Periodic"
+    periodic = g["method"] == "Noise" and g.get("periodic", "Periodic") == "Periodic"
     if periodic:
         nfft, navg = int(g["nfft"]), int(g["navg"])
         # navg noises, each played twice (settle, then read), and room for the analyzer's delay

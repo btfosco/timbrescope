@@ -56,9 +56,9 @@ def test_periodic_noise_reads_a_response_exactly_with_few_averages():
 
 def test_the_setting_reaches_the_run_and_the_results():
     s = ST.defaults()
-    assert s["fr"]["periodic"] == "Random"                                 # as it always was, unless asked for
-    s2 = ST.validate_patch(s, {"fr": {"method": "Noise", "periodic": "Periodic"}})
-    assert s2["fr"]["periodic"] == "Periodic" and ST.SCHEMA["fr"]["periodic"].relevant(ST.validate_patch(s, {"fr": {"method": "Chirp"}})["fr"]) is False
+    assert s["fr"]["periodic"] == "Periodic"                               # the default, the owner's choice (13 Nov 2026)
+    s2 = ST.validate_patch(s, {"fr": {"method": "Noise", "periodic": "Random"}})
+    assert s2["fr"]["periodic"] == "Random" and ST.SCHEMA["fr"]["periodic"].relevant(ST.validate_patch(s, {"fr": {"method": "Chirp"}})["fr"]) is False
 
 
 def test_hum_nearly_in_step_with_the_period_averages_out():

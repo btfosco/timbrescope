@@ -310,7 +310,7 @@
       const lenOpts = [65536, 131072, 262144, 524288, 1048576].map((n) => ({ v: n, label: QA.kpts(n) + ' · ' + QA.secs(n / c.rate) }));
       const ptsOpts = [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }, { v: '12', label: '12 per octave' }];
       const rel = F.ref === 'Right input';
-      const noise = F.method === 'Noise', per = F.periodic === 'Periodic', nLen = per ? 2 * F.nfft * F.navg : F.nfft * (F.navg + 1) / 2;
+      const noise = F.method === 'Noise', per = F.periodic !== 'Random', nLen = per ? 2 * F.nfft * F.navg : F.nfft * (F.navg + 1) / 2;
       const emphRow = (meas, g) => R.seg(meas, 'emph', 'Generator shaped by', [{ v: 'None', label: 'Flat' }, { v: 'RIAA inv', label: 'Inverse RIAA' }], 'fr_emph',
         g.emph === 'RIAA inv' ? 'As a cartridge sends it, for a phono stage: 19 dB less at 20 Hz, 20 dB more at 20 kHz than the level set, which is the level at 1 kHz.' : 'The same level at every frequency.');
       const gen = [R.seg('fr', 'method', 'Method', [{ v: 'Chirp', label: 'Log sweep' }, { v: 'Stepped', label: 'Stepped' }, { v: 'Noise', label: 'Noise' }], 'fr_method',

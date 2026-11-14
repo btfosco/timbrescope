@@ -83,7 +83,7 @@ def test_a_loopback_by_periodic_noise_with_hum_in_it(qa_loop):
 
 
 def test_a_loopback_by_noise_with_hum_in_it(qa_loop):
-    s = ST.validate_patch(ST.defaults(), {"fr": {"method": "Noise", "nfft": 32768, "navg": 8, "level": -10.0, "range": 6}})
+    s = ST.validate_patch(ST.defaults(), {"fr": {"method": "Noise", "periodic": "Random", "nfft": 32768, "navg": 8, "level": -10.0, "range": 6}})
     raw = E.ACQUIRE["fr"](E.Ctx(qa_loop, s))
     r = E.ANALYSE["fr"](raw, s)
     assert r["method"] == "Noise" and r["noise"] == "Pink" and r["nfft"] == 32768

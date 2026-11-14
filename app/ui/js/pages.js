@@ -76,7 +76,7 @@
     const S = QA.settings(), rate = QA.rate();
     if (meas === 'thd') return S.thd.fft * S.thd.avg / rate + 0.4 + (S.thd.xtalk === 'On' && S.path.chan === 'Both' ? 2 * S.thd.fft / rate + 0.3 : 0) + (S.thd.range === 'Auto' ? 0.5 : 0) + (S.thd.snr === 'Measured' && S.thd.wave === 'Sine' ? 2 * S.thd.fft / rate + 1 : 0);
     if (meas === 'noise') return S.noise.fft * S.noise.avg / rate + 0.4 + (S.noise.floors === 'Off' ? 0 : (S.noise.floors === 'On' ? 2 : 8) * (32768 / rate + S.analyzer.settle));
-    if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? (S.fr.periodic !== 'Periodic' ? S.fr.nfft * (S.fr.navg + 1) / 2 : 2 * S.fr.nfft * S.fr.navg) / rate + 0.5 : (S.fr.len / rate + 0.5) * (S.fr.sweeps || 1);
+    if (meas === 'fr') return S.fr.method === 'Stepped' ? QA.stepTime(QA.stepPoints(S.fr, 'fr').length, 32768, S.fr.dwell) : S.fr.method === 'Noise' ? (S.fr.periodic === 'Random' ? S.fr.nfft * (S.fr.navg + 1) / 2 : 2 * S.fr.nfft * S.fr.navg) / rate + 0.5 : (S.fr.len / rate + 0.5) * (S.fr.sweeps || 1);
     if (meas === 'imp') return S.imp.len / rate + 0.6;
     if (meas === 'trend') return S.trend.duration + S.trend.fft / rate + 1.5;
     if (meas === 'pop') return S.pop.duration + 1;
