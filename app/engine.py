@@ -2980,6 +2980,83 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
 
 
 THDN_MARKS = (1, 3, 10)           # percent: where a level sweep set at the output reports the output it reached
+NM_BANDS = (20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500,
+            3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000)      # third octaves, ISO 266
+NM_CHANCE_DB = 1.0                 # a band counts toward the worst only where chance alone would move it less than this
+
+
+def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -> Tuple[List[Optional[float]], List[int]]:
+    """The noise in each third-octave band (NM_BANDS), dBV, of a step's recording, the tone and every harmonic of it
+    taken out: their bins (the window's main lobe and one more either side) replaced by the median of the bins around,
+    so the band keeps its noise. Returns (the bands' levels, None where no bin falls in a band or above 0.45 fs; the
+    bins x averages each was read from)."""
+    x = np.asarray(x, dtype=float)
+    blocks = [x[i * n:(i + 1) * n] for i in range(max(1, min(avg, len(x) // n)))] if n and len(x) >= n else [x]
+    blocks = [b - b.mean() for b in blocks]
+    sp = M.average_spectra(blocks, fs, win) if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
+    p = sp.pwr.copy()
+    lobe = M._LOBE.get(win, 2) + 1
+    mask = np.zeros(len(p), dtype=bool)
+    mask[:2] = True
+    if f0 and f0 > 0:
+        k0 = f0 / sp.bin_hz
+        h = 1
+        while h * f0 < fs / 2:
+            k = int(round(h * k0))
+            mask[max(k - lobe, 0):k + lobe + 1] = True
+            h += 1
+    for i in np.flatnonzero(mask):
+        lo_, hi_ = max(0, i - 24), min(len(p), i + 25)
+        near = p[lo_:hi_][~mask[lo_:hi_]]
+        p[i] = float(np.median(near)) if len(near) else 0.0
+    levels, bins = [], []
+    for fc in NM_BANDS:
+        a, b = fc * 2 ** (-1 / 6), fc * 2 ** (1 / 6)
+        sel = (sp.f >= a) & (sp.f < b)
+        if b > 0.45 * fs or not sel.any():
+            levels.append(None)
+            bins.append(0)
+            continue
+        levels.append(num(10 * math.log10(max(float(p[sel].sum()), 1e-30)), 2))
+        bins.append(int(sel.sum()) * len(blocks))
+    return levels, bins
+
+
+def noise_modulation(raw: Raw, steps: List[dict], g: dict, played: str) -> Optional[dict]:
+    """Fielder's noise modulation from a level sweep: every step's noise by third-octave band (noise_bands), and per
+    channel the spread of each band over the steps (highest less lowest, dB), what chance alone would spread it by (three
+    standard deviations of a band power read from that many bins through that window: 4.34 sqrt(ENBW / bins) dB each),
+    and the band that spread most among those where chance stays under NM_CHANCE_DB. None for fewer than two steps."""
+    if len(steps) < 2:
+        return None
+    f0 = float(raw.meta.get("f") or 0.0)
+    win = WINDOW_KEYS.get(g.get("win", "Hann"), "hann")
+    out = {"f": list(NM_BANDS), "levels": [st["dbv"] for st in steps], "chanceDb": NM_CHANCE_DB,
+           "ranges": sorted({int(st["inputRange"]) for st in steps if st.get("inputRange") is not None})}
+    enbw = M.enbw(win)
+    for c in "LR":
+        if c not in played:
+            out[c] = None
+            continue
+        rows, bins = [], None
+        for i, st in enumerate(steps):
+            if st.get(c) is None:
+                rows.append(None)
+                continue
+            lv, bins = noise_bands(step_block(raw, c, i), raw.fs, f0, int(raw.meta["steps"][i].get("n") or 0),
+                                   int(raw.meta["steps"][i].get("avg") or 1), win)
+            rows.append(lv)
+        spread = []
+        for b in range(len(NM_BANDS)):
+            vals = [r[b] for r in rows if r is not None and r[b] is not None]
+            spread.append(num(max(vals) - min(vals), 2) if len(vals) >= 2 else None)
+        chance = [num(3 * 4.343 * math.sqrt(enbw / bins[b]), 2) if bins and bins[b] else None for b in range(len(NM_BANDS))]
+        ok = [b for b in range(len(NM_BANDS)) if spread[b] is not None and chance[b] is not None and chance[b] <= NM_CHANCE_DB]
+        w = max(ok, key=lambda b: spread[b]) if ok else None
+        out[c] = {"bands": rows, "spread": spread, "bins": bins, "chance": chance,
+                  "worst": {"db": spread[w], "hz": NM_BANDS[w], "chanceDb": chance[w]} if w is not None else None,
+                  "from": NM_BANDS[ok[0]] if ok else None}
+    return out
 
 
 def _out_of(row: dict, c: str, unit: str) -> Optional[float]:
@@ -3080,7 +3157,12 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         summary = f"{len(steps)} levels · worst THD+N from −20 dBV " + (f"{max(worst):.1f}" if worst else "—") + " dB"
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
-    return {"meas": "tvl", "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
+    nm = noise_modulation(raw, steps, g, played)
+    if nm and len(nm["ranges"]) > 1:
+        checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
+                       + " dBV), and the analyzer's own noise floor moves with it, about 6 dB a range: that reads as noise modulation. "
+                       "For this view, set Input range to the one the loudest step needs, for every step."})
+    return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
             "floors": floors_of(raw, g), "summary": summary, "checks": checks}

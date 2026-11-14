@@ -37,3 +37,26 @@ recording read four ways. THD+N on IN L, and the harmonics found:
 (First built to read the resampled record with no window, as Cabot does: on the analyzer's inputs the slow drift after a
 range change and hum then spread over the band, -74 dB at 20 Hz. On a bin, Hann leaks nothing of the tone past two
 bins and still tapers those: the default reads through the window chosen.)
+
+== 1. Noise modulation by band (Fielder), on the level sweep ==
+Stepped level sweep at 40 Hz, -40 to 0 dBV in 5 dB steps, the loopback:
+  40 Hz, -40 to 0 dBV in 5 dB steps, 16384 points x 4 (17 s): L worst {'db': 9.47, 'hz': 1250, 'chanceDb': 0.81} from 1000 Hz · 1 kHz band -134.9 to -125.6 dBV (chance 0.9) · 100 Hz band moves 14.96 (chance 2.82)
+  40 Hz, -40 to 0 dBV in 5 dB steps, 16384 points x 4 (17 s): R worst {'db': 13.34, 'hz': 1000, 'chanceDb': 0.9} from 1000 Hz · 1 kHz band -135.4 to -122.0 dBV (chance 0.9) · 100 Hz band moves 15.99 (chance 2.82)
+  40 Hz, -40 to 0 dBV in 5 dB steps, 65536 points x 8 (106 s): L worst {'db': 14.33, 'hz': 100, 'chanceDb': 1.0} from 100 Hz · 1 kHz band -134.7 to -125.8 dBV (chance 0.32) · 100 Hz band moves 14.33 (chance 1.0)
+  40 Hz, -40 to 0 dBV in 5 dB steps, 65536 points x 8 (106 s): R worst {'db': 13.86, 'hz': 100, 'chanceDb': 1.0} from 100 Hz · 1 kHz band -134.9 to -122.3 dBV (chance 0.32) · 100 Hz band moves 13.86 (chance 1.0)
+  (Auto range moved to +6 dBV at the top step: the floor jumps about 6 dB with the range. The result now warns of it.)
+The same, the input range fixed at +6 dBV:
+  40 Hz, -40 to 0 dBV in 5 dB steps, 65536 x 8, input range fixed at +6 dBV (103 s): ranges [6]
+     L: worst {'db': 10.68, 'hz': 100, 'chanceDb': 1.0} from 100 Hz
+     R: worst {'db': 10.86, 'hz': 100, 'chanceDb': 1.0} from 100 Hz
+      -40.0 dBV: L bands 100 -140.8  400 -135.1  1k -130.9  4k -124.9  16k -117.9 dBV
+      -35.0 dBV: L bands 100 -140.7  400 -135.4  1k -131.1  4k -124.9  16k -117.8 dBV
+      -30.0 dBV: L bands 100 -140.4  400 -134.2  1k -130.8  4k -124.5  16k -117.5 dBV
+      -25.0 dBV: L bands 100 -140.6  400 -134.4  1k -130.9  4k -125.0  16k -118.3 dBV
+      -20.0 dBV: L bands 100 -140.4  400 -135.0  1k -131.3  4k -124.7  16k -117.6 dBV
+      -15.0 dBV: L bands 100 -139.9  400 -133.4  1k -131.0  4k -125.2  16k -118.4 dBV
+      -10.0 dBV: L bands 100 -138.2  400 -133.1  1k -129.2  4k -124.7  16k -118.3 dBV
+       -5.0 dBV: L bands 100 -134.9  400 -133.3  1k -128.9  4k -124.0  16k -117.7 dBV
+       +0.0 dBV: L bands 100 -130.1  400 -128.9  1k -125.7  4k -121.2  16k -115.3 dBV
+     checks: ["The tone's H3 (120 Hz) falls on the mains' second multiple (120 Hz): if there is"]
+  (The QA403's own floor holds within chance to -15 dBV and then rises with the level: real, and in the Guide.)

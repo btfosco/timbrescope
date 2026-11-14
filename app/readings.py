@@ -441,6 +441,11 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append([f"Output at {pct} % THD+N"] + [_fmt(((ch.get(c) or {}).get("outAt") or {}).get(pct), 4, u) for c in "LR"])
         both("Largest output", "maxOut", 4, u); both(f"THD+N at 1 {u}", "thdnAtOne", 1, "dB")
         both("Worst THD+N, short of the stop", "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 4, "dB"); both("  the gain it is measured against", "gainRef", 4, "dB")
+    if m == "tvl" and r.get("noiseMod"):
+        nm = r["noiseMod"]
+        rows.append(["Noise modulation, the band that moved most"] + [(f"{nm[c]['worst']['db']:.2f} dB at {_hz(nm[c]['worst']['hz'])}" if nm.get(c) and nm[c].get("worst") else "—") for c in "LR"])
+        rows.append(["  what chance alone would move it"] + [(f"{nm[c]['worst']['chanceDb']:.2f} dB" if nm.get(c) and nm[c].get("worst") else "—") for c in "LR"])
+        rows.append(["  bands counted from"] + [(_hz(nm[c]["from"]) if nm.get(c) and nm[c].get("from") else "—") for c in "LR"])
     if m == "tvl":
         from .dynamics import text as dyn_text
         rows.append(["Static curve"] + [dyn_text((ch.get(c) or {}).get("dynamics")) if ch.get(c) else "—" for c in "LR"])

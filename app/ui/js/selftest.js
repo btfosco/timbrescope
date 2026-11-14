@@ -511,6 +511,8 @@
       await choose('select[data-set="tvl.fft"]', 8192);
       await until('settings', () => QA.settings().tvl.from === -20 && QA.settings().tvl.step === 5 && QA.settings().tvl.fft === 8192);
       const r = await runOnce('tvl', 120000);
+      await choose('select[data-set="tvl.show"]', 'Noise modulation');
+      await until('the noise by band, a curve a step, and its tile', () => QA.graph.model() && QA.graph.model().kind === 'noisemod' && QA.graph.model().series.length >= 4 && $('[data-tile="noise_mod"]'));
       for (const v of ['Output level', 'Gain', 'THD+N']) { await choose('select[data-set="tvl.show"]', v); await until(v, () => QA.settings().tvl.show === v); }
       return r.results.summary;
     });

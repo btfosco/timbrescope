@@ -801,7 +801,17 @@ phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`
 output: at how many steps the output was held within `tolDb` of the target; the frequencies where the generator reached
 the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median over the reference stretch, from 3 dB under the loudest
 step down 20 dB), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
-where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `dynamics`
+where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`
+(`tvl`; Fielder's noise modulation, as Cabot's Fundamentals of Modern Audio Measurement describes it): `{f (the
+third-octave centres, 20 Hz to 20 kHz), levels (each step's generator level, dBV), chanceDb, ranges (the input ranges
+the steps used: more than one moves the analyzer's own floor, about 6 dB a range, and a check says so), L|R: {bands (per step, the
+noise in each band, dBV: the step's spectrum through `tvl.win` with the tone and every harmonic replaced by the median
+of the bins around them; null above 0.45 of the rate or with no bin in the band), spread (per band, the highest less
+the lowest over the steps, dB), bins (per band, bins x averages read), chance (per band, what noise alone would spread
+it by: three standard deviations of a band power read from that many bins through the window, 4.34 sqrt(ENBW / bins)
+dB each), worst {db, hz, chanceDb} (the band that spread most among those whose chance is `chanceDb`, 1 dB, or less),
+from (the lowest such band)}}`; null with under two steps. The view `Noise
+modulation` draws it. `dynamics`
 per channel (`tvl`): the static curve, the fundamental against the generator's level fitted with two straight lines
 meeting at a knee (`app/dynamics.py`): `{kind ("linear", "compression", "limiting" (10 : 1 or more), "expansion",
 "upward compression", "upward expansion"), ratio (the steeper slope over the shallower; a linear device's 1 / its

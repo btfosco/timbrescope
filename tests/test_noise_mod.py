@@ -1,0 +1,56 @@
+"""Noise modulation (Fielder; Cabot, Fundamentals of Modern Audio Measurement): the noise in each third-octave band at
+every step of a level sweep, the tone and its harmonics left out, and how far each band moves over the levels."""
+import math
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from qa403 import sweep as SW
+
+FS = 48000
+N = 16384
+
+
+def sweep(noise_of_level, f=40.0, levels=range(-40, 1, 5), avg=4, h3=-80.0):
+    """A level sweep's raw record: each step the tone (bin-centred), its third harmonic, and white noise whose level
+    the function gives against the step's level."""
+    fb = round(f / (FS / N)) * FS / N
+    steps = []
+    rng = np.random.default_rng(7)
+    for lv in levels:
+        t = np.arange(N * avg) / FS
+        a = math.sqrt(2) * 10 ** (lv / 20)
+        x = a * np.sin(2 * np.pi * fb * t) + a * 10 ** (h3 / 20) * np.sin(2 * np.pi * 3 * fb * t)
+        x = x + rng.normal(0, 10 ** (noise_of_level(lv) / 20), len(t))
+        steps.append(SW.Step(set_value=float(lv), freq_hz=fb, level_dbv=float(lv), input_range=0, output_range=None, readings={},
+                             raw=(x, x, 0), n=N, averages=avg))
+    return E._stepped_raw("tvl", FS, SW.SweepResult("level", steps), {"f": fb, "channels": "LR", "drive": None}), fb
+
+
+def test_steady_noise_barely_moves_and_the_tone_and_its_harmonics_are_left_out():
+    raw, fb = sweep(lambda lv: -100.0)                      # -100 dBV of white noise at every level
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"freq": fb, "from": -40, "to": 0, "step": 5, "fft": N, "avg": 4}})
+    nm = E.analyse_tvl(raw, s)["noiseMod"]
+    L = nm["L"]
+    assert nm["f"][0] == 20 and nm["f"][-1] == 20000 and len(L["bands"]) == 9
+    # a third octave of white noise: its share of 24 kHz, whatever the tone's level (the tone at 40 Hz and H3 at 120 Hz out)
+    k1 = nm["f"].index(1000)
+    assert L["bands"][-1][k1] == pytest.approx(-100 + 10 * math.log10(1000 * (2 ** (1 / 6) - 2 ** (-1 / 6)) / 24000), abs=1.0)
+    assert L["bands"][-1][nm["f"].index(40)] < -110 and L["bands"][-1][nm["f"].index(125)] < -110      # the tone and H3: gone
+    # chance alone: the worst of fifteen bands, each moving by up to about its chance figure
+    assert L["worst"]["db"] < 2.0 and L["worst"]["db"] <= 2 * L["worst"]["chanceDb"] and L["from"] >= 400
+    assert all(c is None or c > 0 for c in L["chance"]) and L["chance"][nm["f"].index(40)] > 2                  # few bins: much
+
+
+def test_noise_that_rises_with_the_signal_is_named():
+    raw, fb = sweep(lambda lv: -100.0 + max(0.0, lv + 20) * 0.4)    # 8 dB more noise at 0 dBV than under -20 dBV
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"freq": fb, "from": -40, "to": 0, "step": 5, "fft": N, "avg": 4}})
+    r = E.analyse_tvl(raw, s)
+    assert r["noiseMod"]["L"]["worst"]["db"] == pytest.approx(8.0, abs=1.2)
+    from app import readings
+    assert any(row[0].startswith("Noise modulation") and "dB at" in row[1] for row in readings.readings_rows("tvl", r))
+    pytest.importorskip("matplotlib")
+    from app import plots
+    assert plots.render_png("tvl", r, ST.validate_patch(s, {"tvl": {"show": "Noise modulation"}}), width=500, height=300)[:4] == b"\x89PNG"

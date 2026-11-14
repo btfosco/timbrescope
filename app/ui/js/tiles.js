@@ -139,6 +139,18 @@
     return tile(rule === 'Time constant' ? 'Attack, time constant' : rule === 'ANSI S3.22' ? 'Attack, within 3 dB' : 'Burst within 1 dB after', 'recovery', rows,
       rule === 'Within 1 dB' ? 'After the burst starts: a compressor’s attack' : 'After the burst starts · ' + rule + ' · release ' + ['L', 'R'].filter((c) => rv.channels[c]).map((c) => m(rv.channels[c].releaseMs, 0)).join(' / ') + ' ms');
   };
+  // Noise modulation (Fielder): the band whose noise moved most over the sweep's levels
+  const nmTile = (res) => {
+    const nm = res ? res.noiseMod : null;
+    const rows = ['L', 'R'].map((c) => {
+      const x = nm ? nm[c] : null;
+      if (!nm) return row(c, DASH, '', res ? 'needs two steps or more' : '');
+      if (!x) return row(c, DASH, '', 'not playing');
+      if (!x.worst) return row(c, DASH, '', 'every band too few bins: more averages or a larger FFT');
+      return row(c, m(x.worst.db, 2), 'dB', 'at ' + QA.hzShort(x.worst.hz) + ' · chance ' + m(x.worst.chanceDb, 1) + (nm.ranges && nm.ranges.length > 1 ? ' · ranges changed' : ' · from ' + QA.hzShort(x.from)));
+    });
+    return tile('Noise modulation', 'noise_mod', rows, res ? 'How far a third octave’s noise moved over the levels, the tone and its harmonics left out' : '');
+  };
   // A level sweep's static curve: output against input as two straight lines meeting at a knee (app/dynamics.py)
   const dynTile = (res) => {
     const C = res ? res.channels : null;
@@ -595,6 +607,7 @@
         tile('At −20 dBV (100 mV)', 'at20', at(-20), 'The limit applies from −20 to 0 dBV', { verdict: v }),
         tile('At −40 dBV (10 mV)', 'at40', at(-40)),
         dynTile(res),
+        nmTile(res),
         tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep, across all ' + steps.length + ' levels' + (C && C.L && C.L.departureAt !== undefined && C.L.departureAt !== null ? ' · the largest at ' + m(C.L.departureAt, 1) + ' dBV' : '') : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
           (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
@@ -624,6 +637,7 @@
       tile('Largest output', 'maxout', lr((c) => parts(C[c].maxOut)), res && d.gainDb ? 'Gain at the probe ' + Object.keys(d.gainDb).map((c) => sg(d.gainDb[c], 2)).join(' / ') + ' dB' : ''),
       tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 3) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep: compression shows below 0' : ''),
       dynTile(res),
+      nmTile(res),
       tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)) + ' at most')],
         (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
     ];

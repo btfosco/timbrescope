@@ -22,7 +22,7 @@ FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram", "envelope"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
-         "tvl": ("thdn", "output", "gain", "harmonics", "evenodd"),
+         "tvl": ("thdn", "output", "gain", "harmonics", "evenodd", "noisemod"),
          "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "wf": ("deviation", "spectrum"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
 
 
@@ -35,7 +35,8 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
             "fr": FR_VIEWS,
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
-            "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd"},
+            "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd",
+                    "Noise modulation": "noisemod"},
             "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
             "pop": {"The pop": "pop", "Whole recording": "whole"},
             "wf": {"Deviation": "deviation", "Spectrum": "spectrum"},
@@ -547,6 +548,23 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         else:
             title = "Output impedance · " + {"impedance": "|Z|", "df": "damping factor", "phase": "phase of Z",
                                              "rx": "R (solid) and X (dashed)"}[view] + f" · from {loads}"
+    elif m == "tvl" and view == "noisemod":
+        nm = results.get("noiseMod") or {}
+        f = nm.get("f") or []
+        lv = nm.get("levels") or []
+        for c in "RL":
+            ch = nm.get(c)
+            if not ch:
+                continue
+            k = len(ch["bands"])
+            for i, row in enumerate(ch["bands"]):
+                if row is None:
+                    continue
+                ax.plot(f, [np.nan if v is None else v for v in row], color=t[c], linewidth=1.0, alpha=0.3 + 0.7 * (i + 1) / max(k, 1),
+                        linestyle="solid" if c == "L" else (0, (4, 2)), label=("IN " + c) if i == k - 1 else None)
+        _freq_axis(ax, 16.0, 25000.0)
+        ax.set_ylabel("dBV in each third octave")
+        title = "Stepped level sweep · noise modulation: the noise by band at each level (" + (f"{min(lv):g} to {max(lv):g} dBV, fainter quieter)" if lv else "")
     else:  # tvl
         steps = results["steps"]
         d = results.get("drive")

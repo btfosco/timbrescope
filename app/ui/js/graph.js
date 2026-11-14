@@ -349,6 +349,39 @@
     return M;
   }
 
+  // Noise modulation (Fielder): each step's noise by third-octave band, the tone and its harmonics left out, one curve
+  // a step, fainter for quieter steps; the left solid, the right dashed.
+  function noiseModModel(res) {
+    const nm = res.noiseMod, f = nm.f, chans = ['L', 'R'].filter((c) => nm[c]);
+    const vals = [];
+    chans.forEach((c) => nm[c].bands.forEach((row) => (row || []).forEach((v) => { if (ok(v)) vals.push(v); })));
+    const M = { kind: 'noisemod', x: logAxis(16, 25000), y: fitAxis(vals, 10, { fmt: sgFmt }), xUnit: 'Hz', yUnit: 'dBV', series: [], markers: [] };
+    chans.slice().reverse().forEach((c) => {
+      if (!chOn(c)) return;
+      const k = nm[c].bands.length;
+      nm[c].bands.forEach((row, i) => {
+        if (!row) return;
+        M.series.push({ type: 'line', pts: f.map((x, j) => [x, row[j]]).filter((p) => ok(p[1])), color: chColor(c), width: i === k - 1 ? 1.6 : 1, alpha: 0.25 + 0.75 * (i + 1) / k, dash: c === 'R' ? [5, 3] : undefined });
+      });
+    });
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let j = 0;
+      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[j] / fx))) j = k; });
+      const parts = [{ t: QA.hz(f[j]) + ' band', head: true }];
+      chans.forEach((c) => {
+        if (!chOn(c)) return;
+        const col = nm[c].bands.map((row) => (row ? row[j] : null)).filter(ok);
+        parts.push({ t: c + (col.length ? ' ' + m(Math.min.apply(null, col), 1) + ' to ' + m(Math.max.apply(null, col), 1) + ' dBV · moves ' + m(nm[c].spread[j], 2) + ' dB' : ' —') + (nm[c].chance && ok(nm[c].chance[j]) ? ' (chance alone ' + m(nm[c].chance[j], 1) + ')' : ''), color: chColor(c) });
+      });
+      return { x: f[j], parts };
+    };
+    M.title = 'Noise modulation';
+    M.hint = 'dBV in each third octave against frequency, the tone and its harmonics left out · one curve a step, fainter for quieter';
+    M.chip = 'Levels ' + m(Math.min.apply(null, nm.levels), 1) + ' to ' + m(Math.max.apply(null, nm.levels), 1) + ' dBV · ' + nm.levels.length + ' steps';
+    return M;
+  }
+
   // X–Y: the right input against the left, over the frames the scope shows, on equal scales.
   function xyModel(res, cvId) {
     const w = res.graph.waveform;
@@ -1526,6 +1559,7 @@
     if (page === 'wf') return wfModel(res, S);
     if (page === 'imp') return impModel(res, S);
     if (page === 'imd') return res.mode !== 'Single' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
+    if (page === 'tvl' && S.show === 'Noise modulation') return res.noiseMod ? noiseModModel(res) : null;
     return own(steppedModel(page, res, S, ovs));
   }
   const own = (M) => { if (M) M.ownOverlays = true; return M; };       // this model drew its overlays itself
@@ -1860,7 +1894,7 @@
   }
 
   // The note behind the graph's (i): plot_<kind> where there is one, else the note the view already has under another name.
-  const PLOT_NOTE = { hum: 'hum_view', xy: 'xy', envelope: 'envelope', transfer: 'transfer', recovery: 'recovery', bands: 'rta', pop: 'pop_view', popwhole: 'pop_view', cmrr: 'cmrr',
+  const PLOT_NOTE = { hum: 'hum_view', xy: 'xy', envelope: 'envelope', noisemod: 'noise_mod', transfer: 'transfer', recovery: 'recovery', bands: 'rta', pop: 'pop_view', popwhole: 'pop_view', cmrr: 'cmrr',
     trend: 'trend_show', maxsearch: 'maxout_view', maxfreq: 'maxout_view', maxburst: 'maxout_view', zoutspk: 'zout_spk' };
   function plotTopic(page, M) {
     const k = M.kind === 'wave' ? (page === 'noise' ? 'wave_noise' : 'wave') : M.kind, T = QA.S.help.topics;
