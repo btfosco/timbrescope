@@ -37,6 +37,8 @@ UNWEIGHTED = (0.3, 200.0)           # the unweighted reading's band
 WOW = (0.5, 6.0)                    # wow and flutter, unweighted RMS, as they are commonly split
 FLUTTER = (6.0, 200.0)
 DRIFT = (0.05, 0.5)                 # drift: the slow part
+TONE_SMOOTH_S = 0.05                # where the tone is: its envelope smoothed over 50 ms ...
+TONE_WITHIN = 0.5                   # ... within 6 dB of its usual level
 LOOP_S = 2.0                        # the analyzer's own test tone repeats every 2 s: whole cycles of the tone and the flutter
 FLUTTER_RATES = (0.5, 1.0, 2.0, 4.0, 10.0, 20.0)
 GRAPH_POINTS = 2000
@@ -169,12 +171,22 @@ def demodulate(x: np.ndarray, fs: int, carrier: float) -> Optional[dict]:
     m = len(inst) // step
     fi = inst[: m * step].reshape(m, step).mean(axis=1)
     fd = fs / step
+    # only where the tone is: its envelope, smoothed over 50 ms, within 6 dB of its usual level (the 90th percentile);
+    # the longest such stretch is read, so silence before or after it (the end of a record's band) doesn't count
+    env = np.abs(z[: m * step]).reshape(m, step).mean(axis=1)
+    w = max(1, int(TONE_SMOOTH_S * fd))
+    env = np.convolve(env, np.ones(w) / w, mode="same")
+    on = env > TONE_WITHIN * np.percentile(env, 90)
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(int), [0]])))
+    runs = list(zip(edges[::2], edges[1::2]))
+    a, b = max(runs, key=lambda r: r[1] - r[0]) if runs else (0, m)
     e = int(EDGE_S * fd)
-    fi = fi[e: len(fi) - e]
+    fi = fi[a + e: b - e]
     if len(fi) < int(1.0 * fd):
         return None
     mean = float(fi.mean())
-    return {"hz": mean, "level": level, "dev": (fi - mean) / mean, "fd": fd}
+    return {"hz": mean, "level": level, "dev": (fi - mean) / mean, "fd": fd,
+            "tone": {"from": round(a / fd, 2), "to": round(b / fd, 2), "of": round(m / fd, 2)}}
 
 
 def sig(v: float, n: int = 4) -> Optional[float]:
@@ -229,6 +241,8 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float) -> Optional
     return {"carrierHz": E.num(dm["hz"], 6), "level": E.num(dm["level"], 2),
             "speedErrorPct": E.num(100.0 * (dm["hz"] - nominal) / nominal, 4),
             "weightedPeak": pct(two_sigma(w)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
+            # the NAB meter: average-responding, scaled so a sine reads its RMS (pi / 2 sqrt 2 times the rectified mean)
+            "weightedAvg": pct(float(np.mean(np.abs(w))) * math.pi / (2 * math.sqrt(2))), "tone": dm["tone"],
             "unweightedPeak": pct(two_sigma(u)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
             "wowRms": pct(float(np.sqrt(np.mean(wow ** 2)))), "flutterRms": pct(float(np.sqrt(np.mean(fl ** 2)))),
             "driftRms": pct(float(np.sqrt(np.mean(dr ** 2)))), "driftPct": pct(float(trend[-1] - trend[0])),
@@ -246,7 +260,7 @@ def pct_text(v: Optional[float]) -> str:
     return f"{v:.3f}" if a >= 0.01 else f"{v:.4f}" if a >= 0.001 else f"{v:.2g}"
 
 
-HEADLINE = {"IEC/DIN": ("weightedPeak", "weighted, peak (2σ)"), "NAB": ("weightedRms", "weighted, RMS"),
+HEADLINE = {"IEC/DIN": ("weightedPeak", "weighted, peak (2σ)"), "NAB": ("weightedAvg", "weighted, average"),
             "JIS": ("weightedRms", "weighted, RMS"), "Unweighted": ("unweightedPeak", "unweighted, peak (2σ)")}
 
 
@@ -271,6 +285,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if not heard:
         checks.append({"level": "bad", "text": f"No steady tone near {carrier:g} Hz on either input: play the test record's or tape's "
                                                "wow-and-flutter band (3150 Hz, or 3000 Hz), or have the analyzer play its own."})
+    for c in heard:
+        tn = chans[c].get("tone") or {}
+        if tn and tn["to"] - tn["from"] < 0.95 * tn["of"]:
+            checks.append({"level": "ok", "text": f"IN {c}: the tone was there from {tn['from']:g} to {tn['to']:g} s of the {tn['of']:g} s "
+                                                  "recorded: only that stretch was read."})
+            break
     for c in heard:
         if abs(chans[c]["speedErrorPct"]) > 5:
             checks.append({"level": "warn", "text": f"IN {c}'s tone is at {chans[c]['carrierHz']:.5g} Hz, {chans[c]['speedErrorPct']:+.2f} % from "

@@ -215,3 +215,15 @@ reading: the 600 ohm and grounding figures were not measured, the bench having n
    amp-valve step 'Power bandwidth': Across frequency, 20 to 20000 Hz, 1 per octave, THD+N 3 %, top 0.0 dBV
       run on the loopback: done in 28 s · Maximum output at 1 % THD+N: more than 0.9999 V / more than 0.9993 V · frequencies 11, reached at 0 · bandwidth None
       checks: ["IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000458 % at the last level).", "IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000459 % at the last level)."]
+4. Wow & flutter against the owner's NAB and DIN calibration recordings (3 kHz / 3.15 kHz swung at 4 Hz, 30 s of tone then
+   1.8 s of silence, resampled to 48 kHz and played by the analyzer round and round in the place of a deck; read as an
+   outside source for 36 s, range 0 dBV):
+   DIN_0.1 (labelled 0.1 %): W&F 0.100 / 0.100 % (IEC/DIN, weighted, peak (2σ)) · L 0.0996 R 0.0996 · read for 28.4 s, tone 0.08 to 30.08 of 36.01 s · NAB reading 0.07072 · carrier 3149.999906 Hz, speed -0.0000 % · 37 s
+   DIN_0.3 (labelled 0.3 %): W&F 0.299 / 0.299 % (IEC/DIN, weighted, peak (2σ)) · L 0.2988 R 0.2988 · read for 28.4 s, tone 0.08 to 30.08 of 36.01 s · NAB reading 0.2122 · carrier 3149.999721 Hz, speed -0.0000 % · 37 s
+   DIN_1.0 (labelled 1.0 %): W&F 0.996 / 0.996 % (IEC/DIN, weighted, peak (2σ)) · L 0.996 R 0.996 · read for 28.4 s, tone 0.08 to 30.08 of 36.01 s · NAB reading 0.7072 · carrier 3149.99907 Hz, speed -0.0000 % · 37 s
+   NAB_0.1 (labelled 0.1 %): W&F 0.100 / 0.100 % (NAB, weighted, average) · L 0.1 R 0.1 · read for 28.4 s, tone 0.05 to 30.05 of 36.01 s · JIS reading 0.1 · carrier 2999.999863 Hz, speed -0.0000 % · 37 s
+   NAB_0.3 (labelled 0.3 %): W&F 0.300 / 0.300 % (NAB, weighted, average) · L 0.3001 R 0.3001 · read for 28.4 s, tone 0.05 to 30.05 of 36.01 s · JIS reading 0.3 · carrier 2999.999596 Hz, speed -0.0000 % · 37 s
+   NAB_1.0 (labelled 1.0 %): W&F 1.000 / 1.000 % (NAB, weighted, average) · L 1.0 R 1.0 · read for 28.4 s, tone 0.02 to 30.03 of 36.01 s · JIS reading 1.0 · carrier 2999.999559 Hz, speed -0.0000 % · 37 s
+   (Before: the silence at the end was demodulated with the tone and the readings were meaningless, 0.21 % for the DIN
+   0.1 % file; and NAB read the weighted RMS, the same for a sine but about 1 dB over an average-responding NAB meter
+   on real flutter.)

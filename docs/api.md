@@ -1028,13 +1028,17 @@ about 1 kHz, the first and last 0.3 s left out) and its departure from its mean,
 off, read as a fraction of it; the bands are filtered on the record mirrored end to end, and their first and last
 0.5 s aren't counted. Results: `carrier`, `nominal` (the same: the speed error is read against the test
 tone), `standard`, `how`, `plays`, `inputRange`, `overloaded`, and per channel (null where no tone stood 30 times above
-the spectrum around it) `carrierHz`, `level` (dBV), `speedErrorPct`, `weightedPeak`, `weightedRms`, `unweightedPeak`,
+the spectrum around it) `carrierHz`, `level` (dBV), `speedErrorPct`, `weightedPeak`, `weightedRms`, `weightedAvg` (the
+NAB meter: the rectified mean scaled so a sine reads its RMS), `tone {from, to, of}` (the stretch, seconds, where the
+tone was present and was read: within 6 dB of its usual level, the longest such run), `unweightedPeak`,
 `unweightedRms` (0.3 to 200 Hz), `wowRms` (0.5 to 6 Hz), `flutterRms` (6 to 200 Hz), `driftRms` (0.05 to 0.5 Hz),
 `driftPct` (the straight line's rise over the run), `lines` (up to four `{hz, pct}`: the largest peaks of the speed's
 spectrum through a flat-top window, 0.2 to 200 Hz, each standing 12 dB over the spectrum's median and over 0.0001 %), `seconds` and `reading`. Every figure is in %: a peak is the
 two-sigma value (the size the departure stays under 95 % of the time). Weighted is through the wow-and-flutter
 weighting, 0 dB at 4 Hz; its values are those commonly tabulated (`app/flutter.py` `WEIGHTING`). `wf.standard` picks
-`reading`: `"IEC/DIN"` the weighted peak, `"NAB"` and `"JIS"` the weighted RMS, `"Unweighted"` the unweighted peak.
+`reading`: `"IEC/DIN"` the weighted peak, `"NAB"` the weighted average, `"JIS"` the weighted RMS, `"Unweighted"` the
+unweighted peak. Checked against NAB (3 kHz) and DIN (3.15 kHz) calibration recordings swung at 4 Hz to read 0.1, 0.3
+and 1.0 %: within 0.4 %.
 `graph` per channel: `dt`, `weighted`, `unweighted` (the departure against time, %, at most about 2000 points) and
 `spectrum {f, pct}`. Views (`wf.view`): `"Deviation"`, `"Spectrum"`. Verdict: `reading` against `limits.wf` (%).
 

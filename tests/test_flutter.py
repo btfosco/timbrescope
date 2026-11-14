@@ -73,3 +73,25 @@ def test_a_steady_tone_keeps_its_small_figures_and_names_no_line():
     L = F.analyse(raw(fm(8, depth_pct=0.0)), ST.defaults())["channels"]["L"]
     assert 0 < L["weightedPeak"] < 1e-3 and L["lines"] == []                            # not rounded to 0, no noise named as a line
     assert F.pct_text(0.1) == "0.100" and F.pct_text(0.00123) == "0.0012" and F.pct_text(4.5e-7) == "4.5e-07" and F.pct_text(None) == "—"
+
+
+def test_calibration_recordings_read_as_their_meters_read_them():
+    # modelled on NAB and DIN calibration recordings (3 kHz and 3.15 kHz, swung at 4 Hz, 30 s of tone then 1.8 s of
+    # silence): a DIN weighted-peak meter reads the swing's peak, a NAB meter (average-responding, scaled to read a sine's
+    # RMS) reads 1 / sqrt 2 of it, so the NAB file for 0.1 % swings +/-0.1414 %; the silence at the end isn't read
+    def recording(carrier, peak_pct):
+        x = fm(30, carrier=carrier, depth_pct=peak_pct, rate=4.0)
+        return np.concatenate([x, np.zeros(int(1.8 * FS))])
+    din = F.analyse(raw(recording(3150.0, 0.3)), ST.validate_patch(ST.defaults(), {"wf": {"standard": "IEC/DIN"}}))
+    nab = F.analyse(raw(recording(3000.0, 0.3 * math.sqrt(2)), carrier=3000.0), ST.validate_patch(ST.defaults(), {"wf": {"carrier": 3000, "standard": "NAB"}}))
+    assert din["channels"]["L"]["reading"] == pytest.approx(0.3, rel=0.005) and nab["channels"]["L"]["reading"] == pytest.approx(0.3, rel=0.005)
+    assert nab["how"] == "weighted, average" and nab["channels"]["L"]["weightedAvg"] == pytest.approx(nab["channels"]["L"]["weightedRms"], rel=0.005)
+    tone = din["channels"]["L"]["tone"]
+    assert tone["to"] == pytest.approx(30.0, abs=0.1) and tone["of"] == pytest.approx(31.8, abs=0.1) and any("only that stretch" in c["text"] for c in din["checks"])
+    # random flutter: the average-responding NAB figure reads about 1 dB under the true RMS (JIS)
+    rng = np.random.default_rng(5)
+    t = np.arange(20 * FS) / FS
+    wob = np.cumsum(np.interp(t, np.arange(0, 20, 0.05), rng.normal(0, 1, 400))) / FS
+    x = 0.3 * np.sin(2 * np.pi * 3000 * t + 2 * np.pi * 3000 * 0.001 * (wob - wob.mean()) / max(np.ptp(wob), 1e-9) * 2)
+    L = F.analyse(raw(x, carrier=3000.0), ST.validate_patch(ST.defaults(), {"wf": {"carrier": 3000}}))["channels"]["L"]
+    assert -1.5 < 20 * math.log10(L["weightedAvg"] / L["weightedRms"]) < -0.3

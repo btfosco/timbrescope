@@ -268,7 +268,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         def wp(label, key):
             rows.append([label] + [(pct_text((ch.get(c) or {}).get(key)) + " %") if (ch.get(c) or {}).get(key) is not None else "—" for c in "LR"])
         wp(f"W&F, quoted as {r.get('standard')} ({r.get('how')})", "reading")
-        wp("Weighted, peak (2σ)", "weightedPeak"); wp("Weighted, RMS", "weightedRms")
+        wp("Weighted, peak (2σ)", "weightedPeak"); wp("Weighted, RMS", "weightedRms"); wp("Weighted, average (NAB)", "weightedAvg")
         wp("Unweighted, peak (2σ)", "unweightedPeak"); wp("Unweighted, RMS", "unweightedRms")
         wp("Wow, 0.5 to 6 Hz, RMS", "wowRms"); wp("Flutter, 6 to 200 Hz, RMS", "flutterRms")
         wp("Drift, 0.05 to 0.5 Hz, RMS", "driftRms")

@@ -2607,7 +2607,7 @@
    "paras": [
     "How steadily a turntable, a tape deck or a cassette deck turns. Play the wow-and-flutter band of a test record or a test tape: a steady tone, 3150 Hz on most (IEC 386, DIN 45507), 3000 Hz on some (NAB, JIS). The app finds the tone within a fifth of the Test tone either side, follows its frequency for as long as it listens, and reads how far the speed wanders, in % of the speed. Nothing plays from the analyzer unless The tone comes from is The analyzer.",
     "Wow is the slow part, about 0.5 to 6 Hz: a record off centre, a warp, a belt that stretches. Flutter is the fast part, 6 to 200 Hz: a motor, a bearing, a capstan, a pinch roller. Drift, under 0.5 Hz, is the speed creeping; it is read apart and left out of the weighted figure.",
-    "Listen for 10 seconds or more: a platter at 33⅓ rpm turns once in 1.8 s, and a line that comes once a turn needs several turns to be read. The first and last 0.8 s aren’t counted: the filters settle there.",
+    "Listen for 10 seconds or more: a platter at 33⅓ rpm turns once in 1.8 s, and a line that comes once a turn needs several turns to be read. The first and last 0.8 s aren’t counted: the filters settle there. Only the stretch where the tone is present is read: silence or a gap before or after it (the end of a record’s band) is left out, and the result says so.",
     "The readings give every figure: weighted and unweighted, each as a two-sigma peak and as an RMS; wow and flutter apart; drift; the speed error; and the two strongest lines in the speed’s spectrum. Quote it as picks the headline and the figure the limit is held to."
    ]
   },
@@ -2629,9 +2629,9 @@
    "title": "Weighted, unweighted, peak and RMS",
    "paras": [
     "Weighted: the wandering passed through the curve the standards share, which counts it fully at 4 Hz, where a wavering pitch is heard most, and less above and below. Unweighted: everything from 0.3 to 200 Hz, as it comes.",
-    "Peak (two sigma): the size the wandering stays under 95 % of the time, the way the IEC and DIN meters read it. RMS: its average size, as NAB and JIS quote it. For the same deck a weighted RMS reads lower than a weighted peak, so a figure means little without how it was read.",
-    "Quote it as: IEC/DIN, weighted two-sigma peak; NAB and JIS, weighted RMS; Unweighted, the two-sigma peak without the curve. The tile, the summary and the limit use the one chosen; the readings hold them all.",
-    "The weighting’s values are those commonly tabulated for it, 0 dB at 4 Hz; they are not yet checked against the standard’s own text."
+    "Peak (two sigma): the size the wandering stays under 95 % of the time, the way the IEC and DIN meters read it (a steady sine reads its peak). Average, as the NAB meter reads it: the rectified mean, scaled so a sine reads its RMS (on real, random flutter about 1 dB under the true RMS). RMS: the true weighted RMS, as JIS quotes it (WRMS). For the same deck the averaged figures read lower than the peak, so a figure means little without how it was read.",
+    "Quote it as: IEC/DIN, weighted two-sigma peak; NAB, weighted average; JIS, weighted RMS; Unweighted, the two-sigma peak without the curve. The tile, the summary and the limit use the one chosen; the readings hold them all.",
+    "Checked against NAB and DIN calibration recordings (3 kHz and 3.15 kHz, swung at 4 Hz to read 0.1, 0.3 and 1.0 % on a calibrated meter): the readings match them within 0.4 %. Those recordings swing at 4 Hz, where the weighting is 0 dB, so the curve’s other values, those commonly tabulated, are not checked by them."
    ]
   },
   "wf_view": {
