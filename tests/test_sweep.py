@@ -1,4 +1,6 @@
+import math
 import numpy as np
+import math
 import pytest
 
 from qa403 import QA403, AboveCeiling, NotArmed
@@ -188,3 +190,19 @@ def test_the_frequency_sweep_flags_steps_whose_harmonics_are_out_of_reach():
     out = E._sweep_checks(steps[:3], "L", 60.0, 20000.0)
     assert any("third harmonic beyond" in c["text"] and "8000" in c["text"] for c in out)
     assert not any("harmonic" in c["text"] for c in E._sweep_checks(steps[:2], "L", 60.0, 20000.0))
+
+
+def test_normalised_thd_does_not_depend_on_the_order_of_the_steps():
+    from app import engine as E
+    def steps(order):
+        out = []
+        for f in order:
+            gain = -6.0 * math.log2(f / 1000.0) if f > 1000 else 0.0           # a 6 dB/octave roll-off above 1 kHz
+            out.append({"f": f, "L": {"gain": gain, "thd": -60.0, "hAll": [(2, -60.0), (3, -70.0)]}})
+        return out
+    up, down = steps([1000.0, 2000.0, 4000.0, 8000.0]), steps([8000.0, 4000.0, 2000.0, 1000.0])
+    E.normalise_thd(up, "L")
+    E.normalise_thd(down, "L")
+    a = {st["f"]: st["L"]["thdNorm"] for st in up}
+    b = {st["f"]: st["L"]["thdNorm"] for st in down}
+    assert a == b and a[2000.0] > -60.0                                        # H2 of 2 kHz at 4 kHz is 6 dB down: raised back

@@ -3118,8 +3118,9 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     rows = [st for st in steps if st[c] is not None and st[c]["gain"] is not None]
     if len(rows) < 2:
         return
-    fs_ = np.array([st["f"] for st in rows], dtype=float)
-    gs = np.array([st[c]["gain"] for st in rows], dtype=float)
+    order = sorted(range(len(rows)), key=lambda i: rows[i]["f"])    # np.interp needs the frequencies increasing: a custom list
+    fs_ = np.array([rows[i]["f"] for i in order], dtype=float)      # typed high to low, or an outside source's tones in the
+    gs = np.array([rows[i][c]["gain"] for i in order], dtype=float)   # order heard, read 10 dB wrong before
     top = fs_.max() * 1.05
     for st in rows:
         total, n = 0.0, 0
