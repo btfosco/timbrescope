@@ -743,8 +743,9 @@ analysed again),
 `sweeps` (`fr.sweeps`, 1 to 16: the log sweep played that many times and the recordings averaged in time before
 anything is worked out, so noise falls 3 dB a doubling; with two or more, `graph.{L,R}.coh` and `cohMean`, `cohMin`,
 `cohMinAt` say how alike the sweeps read in each band, 1 / `sweeps` at the lowest),
+`irEdgeHz` (where the impulse and step views' Gaussian roll-off sits, −3 dB: 0.15 × the rate, or 0.35 × the sweep's top when the sweep stops lower),
 `gate` (`{ms, lowHz}` with `fr.gate` `On`, log sweep only: the response is then worked out from the first `fr.gateMs` of
-the impulse response, opened a tenth of its length before time 0 and tapered over its last quarter, and starts at `lowHz`, 1 / the gate;
+the impulse response, opened a tenth of its length before time 0 and tapered over its last quarter, the device's own delay fitted inside the gate and taken out before the bands are averaged (it is kept in the phase and in `fittedDelayFrames`), and starts at `lowHz`, 1 / the gate, stopping at the sweep's top;
 else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off: the response against the generator with the phase
 unwrapped, which the `Nyquist` and `Nichols` views draw; with `ref` `Right input`, one entry, L over R; the `Bode` view
 draws `gain` and `phase` on one graph),
@@ -756,8 +757,7 @@ generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against t
 (`[{hz, gain, abs, phase}]`: the response at each frequency listed in `fr.marks`, text, twelve at most; `gain` against
 `gainRef`, `abs` against the generator, null outside the sweep). The verdict adds `within {L, R: {lo, hi: {hz, beyond}}}`:
 the frequencies between which each channel stays inside ± `limits.fr` of its gain at `refHz`, read outward from there
-(`beyond`: still inside at the sweep's end; null when it is outside at the reference itself). Also `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs,
-from the unwrapped phase), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
+(`beyond`: still inside at the sweep's end; null when it is outside at the reference itself). Also `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs) and `pd20kUs` (phase delay at 20 kHz, µs; both, and the graph's `gd` and `pd`, are read from the phase with every fitted delay taken out, the device's own share, and the analyzer's with `fr.delay` `Included`, added back as time, so they don't alias where a delay left in the phase would turn more than half a cycle between bands), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
 what is removed from the phase, so a device's own lag shows), from a log sweep `stepRiseUs`, `stepOvershootPct`,
 `stepSagPct`, `ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; overshoot and ringing are
 read against the step's own top state level, its trend over 1-3 ms extrapolated back to the edge, so a response that
@@ -777,7 +777,7 @@ window's Delay tile shows this, in ms) and `extraDelayUs` (the difference: a dev
 hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from 1 kHz against the
 passband's median gain from 100 Hz to 10 kHz, or the gain at 1 kHz with `fr.bwRef`; `beyond` true: not reached, `hz`
 is the sweep's end), and `gated` (true when the
-chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz).
+chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz, 262144 at 96 kHz, 524288 at 192 kHz, the lengths being in frames and the gate's need a time; a check says so when it was not).
 `pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
 delay, −phase ÷ 360f, µs, the phase unwrapped from the lowest frequency) with the display settings
 (normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with

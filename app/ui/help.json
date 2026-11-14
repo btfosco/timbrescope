@@ -393,7 +393,7 @@
   "fr_len": {
    "title": "Length",
    "paras": [
-    "How long the sweep lasts. Longer puts more energy into every frequency: less noise in the result and finer detail in the bass. 128k (2.7 s) is plenty for a loopback; 512k or 1M for a noisy device."
+    "How long the sweep lasts. Longer puts more energy into every frequency: less noise in the result and finer detail in the bass. 128k (2.7 s) is plenty for a loopback; 512k or 1M for a noisy device. The lengths are in frames, so the same choice lasts half as long at 96 kHz and a quarter at 192 kHz: the sweep needs 2.7 s or more for a distorting device’s harmonics to be gated out of its response (256k at 96 kHz, 512k at 192 kHz), and the result says when it was too short."
    ]
   },
   "points": {
@@ -432,7 +432,7 @@
   "fr_view": {
    "title": "Gain, phase and group delay",
    "paras": [
-    "Gain: how much of each frequency comes through, in dB. Phase: how far each frequency is shifted, in degrees. Group delay: how late each frequency arrives, from the slope of the phase; flat means everything arrives together. The analyzer’s AC-coupled inputs show as about 0.1 ms of extra delay at 20 Hz, 0.26 ms at 10 Hz.",
+    "Gain: how much of each frequency comes through, in dB. Phase: how far each frequency is shifted, in degrees. Group delay: how late each frequency arrives, from the slope of the phase; flat means everything arrives together. The analyzer’s AC-coupled inputs show as about 0.1 ms of extra delay at 20 Hz, 0.26 ms at 10 Hz. A device’s own delay (a DSP stage, a long filter) is fitted and shown as time too, so the group delay reads it in full rather than aliasing where the phase turns more than half a cycle between bands.",
     "Phase delay: the phase turned into time, −phase ÷ (360° × frequency): how late each frequency’s own cycle arrives. Group delay is how late a burst of that frequency arrives. For a simple roll-off the two agree at low frequencies; they part where the phase bends, and an inverting device reads half a cycle of phase delay at every frequency but no group delay. A loudspeaker crossover’s alignment is usually discussed in phase delay.",
     "Impulse, Step and Waterfall are worked out from the log sweep (not the stepped method): the device’s response in time, and how each frequency dies away.",
     "Bode: gain and phase on one graph, the gain against the left scale (solid) and the phase against the right (dashed), as filter and feedback texts draw a response. With Loop gain on it is the loop’s, with the margins marked on the gain.",
@@ -449,7 +449,7 @@
   "fr_delay": {
    "title": "Delay removed or included",
    "paras": [
-    "Removed: the analyzer’s fixed delay (about 46 samples: 0.965 ms at 48 kHz, 0.48 ms at 96 kHz, 0.24 ms at 192 kHz) is taken out, so the phase shows only what the device does. Included: at 48 kHz the phase falls 360° every 1.04 kHz and wraps, and the group delay sits near 965 µs. Include it to measure a device’s own latency, a DAC’s or a digital crossover’s."
+    "Removed: the analyzer’s fixed delay (about 46 samples: 0.965 ms at 48 kHz, 0.48 ms at 96 kHz, 0.24 ms at 192 kHz) is taken out, so the phase shows only what the device does. Included: at 48 kHz the phase falls 360° every 1.04 kHz and wraps, and the group delay sits near 965 µs. Include it to measure a device’s own latency, a DAC’s or a digital crossover’s. Group and phase delay are read with the delay added as time rather than from the wrapped phase, so with it Included they read the full 965 µs at every frequency, not an aliased fraction."
    ]
   },
   "stepped": {
@@ -1251,7 +1251,7 @@
    "title": "Step response",
    "paras": [
     "The response to a step, worked out from the log sweep: how fast it rises (10 to 90 %), how far it overshoots, and the frequency it rings at. The same things a square wave’s edge shows, from the response you already measured.",
-    "It is shown through a smooth roll-off, −3 dB at 0.15 × the sample rate, so a perfectly flat device reads no overshoot and the rise time shown beside it: anything more is the device’s own. At 48 kHz that limits it to about 50 µs; 192 kHz shows an output transformer’s ringing. Overshoot is read against the step’s own top: a device whose response falls at low frequencies has a step that sags in the first milliseconds (a 20 Hz corner loses a fifth of it by 3 ms), and that sag is reported as such (step sag), not as overshoot, as IEEE 181 measures it from the top state level.",
+    "It is shown through a smooth roll-off, −3 dB at 0.15 × the sample rate, or at 0.35 × the sweep’s top frequency when the sweep stops lower (a sweep to 23 kHz at 96 or 192 kHz is read through 8 kHz: past the sweep’s top there is nothing, and that hard edge would ring as overshoot of its own), so a perfectly flat device reads no overshoot and the rise time shown beside it: anything more is the device’s own. At 48 kHz that limits it to about 50 µs; sweeping to 60 kHz or more at 192 kHz shows an output transformer’s ringing. Overshoot is read against the step’s own top: a device whose response falls at low frequencies has a step that sags in the first milliseconds (a 20 Hz corner loses a fifth of it by 3 ms), and that sag is reported as such (step sag), not as overshoot, as IEEE 181 measures it from the top state level.",
     "Where the response is read against the RIAA curve, so is the step: it is the step of what is left once the curve is taken out, so a stage that follows the curve reads a flat device’s rise and no overshoot. A device far from flat that is not read against a curve (a phono stage read as flat, a tone control turned up) has no settled step to measure a rise or an overshoot against: the tile then shows a dash and says so."
    ]
   },
@@ -1633,7 +1633,7 @@
    "title": "Gating the impulse response",
    "paras": [
     "The log sweep gives the device’s impulse response: what comes out for a single click. With the gate on, only the first so many milliseconds of it are kept, and the response is worked out from that alone. Whatever arrives later is left out: a reflection down a long cable, an echo in a delay line or reverb tank, a loudspeaker’s room, mains hum and slow drift.",
-    "The price is the low end. A gate T long can’t tell frequencies under 1/T apart: a 10 ms gate reads nothing below 100 Hz, and the curve starts there. The gate opens just before time 0 and closes with a smooth taper over its last quarter, so it adds no ripple of its own.",
+    "The price is the low end. A gate T long can’t tell frequencies under 1/T apart: a 10 ms gate reads nothing below 100 Hz, and the curve starts there. The gate opens just before time 0 and closes with a smooth taper over its last quarter, so it adds no ripple of its own as long as the device’s response has died away within it (a response that lasts longer, a 20 Hz corner for a 10 ms gate, is cut, and ripples a little). The device’s own delay is taken out before the bands are averaged, as it is without the gate, and the curve stops at the sweep’s top.",
     "Leave it off for amplifiers and line stages: their whole response is the device, and the full impulse reads the bass properly."
    ]
   },

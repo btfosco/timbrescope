@@ -734,6 +734,23 @@ def _wrap_deg(deg: float) -> float:
     return float((deg + 180.0) % 360.0 - 180.0)
 
 
+def _slope_frames(f: np.ndarray, ph_rad: np.ndarray, fs: int) -> float:
+    """The delay a phase slope stands for, in frames: a least-squares line through (f, unwrapped phase) WITH an
+    intercept, so a constant phase (an inverting device's 180 degrees, a -90 degree stage) doesn't bias it (through the
+    origin, 180 degrees read as -3.6 frames at 48 kHz and a flat inverting device -1.6 dB at 19 kHz)."""
+    f = np.asarray(f, dtype=float)
+    ph = np.asarray(ph_rad, dtype=float)
+    if len(f) < 2:
+        return 0.0
+    fm = f - f.mean()
+    den = float(np.sum(fm ** 2))
+    if den <= 0:
+        return 0.0
+    b = float(np.sum(fm * (ph - ph.mean())) / den)
+    d = -b / (2 * np.pi) * fs
+    return d if np.isfinite(d) else 0.0
+
+
 def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0,
                        f_hi: float = 20000.0, per_octave: int = 24, delay_frames: Optional[float] = None,
                        sweep: Optional[Tuple[float, float, float]] = None) -> FrequencyResponse:
@@ -769,8 +786,7 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
     fit = strong & (f >= 100) & (f <= min(10000, 0.4 * fs))
     frac = 0.0
     if fit.sum() > 10:
-        ph = np.unwrap(np.angle(Hw[fit]))
-        frac = -float(np.sum(ph * f[fit]) / (2 * np.pi * np.sum(f[fit] ** 2))) * fs
+        frac = _slope_frames(f[fit], np.unwrap(np.angle(Hw[fit])), fs)
         if abs(frac) < 1:
             fitted = whole + frac
     removed = float(delay_frames) if delay_frames is not None else fitted
@@ -875,10 +891,7 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
         fit = (gxx > gxx.max() * 1e-6) & (f >= 100) & (f <= min(10000, 0.4 * fs))
         if fit.sum() <= 10:
             return 0.0
-        ph = np.unwrap(np.angle(gxy[fit]))
-        ph = ph - 2 * np.pi * round(float(ph[0]) / (2 * np.pi))
-        d = -float(np.sum(ph * f[fit]) / (2 * np.pi * np.sum(f[fit] ** 2))) * fs
-        return d if np.isfinite(d) else 0.0
+        return _slope_frames(f[fit], np.unwrap(np.angle(gxy[fit])), fs)
     gxx, gyy, gxy = spectra(0)
     # A device's own delay turns the phase across each band, and the band's summed cross-spectrum then reads low (as in
     # frequency_response); a long one also slides the response out of the block its stimulus is in. So the delay left
@@ -909,7 +922,7 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
         gain.append(20 * np.log10(max(abs(h), 1e-30)))
         phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
-    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float("nan"), False,
+    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + own, False,
                              np.clip(np.array(cohs), 0.0, 1.0))
 
 
@@ -944,10 +957,8 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
     fit = (gxx > gxx.max() * 1e-6) & (f >= 100) & (f <= min(10000, 0.4 * fs))
     own = 0.0
     if fit.sum() > 10:
-        ph = np.unwrap(np.angle(gxy[fit]))
-        ph = ph - 2 * np.pi * round(float(ph[0]) / (2 * np.pi))
-        d = -float(np.sum(ph * f[fit]) / (2 * np.pi * np.sum(f[fit] ** 2))) * fs
-        own = d if np.isfinite(d) and abs(d) < nfft / 2 else 0.0
+        d = _slope_frames(f[fit], np.unwrap(np.angle(gxy[fit])), fs)
+        own = d if abs(d) < nfft / 2 else 0.0
     gxy = gxy * np.exp(2j * np.pi * f * own / fs)
     strong = gxx > gxx.max() * 1e-6
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -964,7 +975,7 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
         gain.append(20 * np.log10(max(abs(h), 1e-30)))
         phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
-    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float("nan"), False,
+    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + own, False,
                              np.clip(np.array(cohs), 0.0, 1.0))
 
 
@@ -1004,11 +1015,15 @@ def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_
 
 
 def gated_response(h: np.ndarray, fs: int, gate_s: float, f_lo: float = 20.0, f_hi: float = 20000.0,
-                   per_octave: int = 24) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(f, gain dB, phase degrees) from the first gate_s of an impulse response (time 0 at index 0, negative times
-    wrapped to the end), averaged over 1/per_octave-octave bands: what arrives later (a reflection, an echo, a room)
-    is left out. The gate opens a tenth of its length (48 frames at least) before time 0 with a raised-cosine rise, and closes over its last
-    quarter. Nothing is read below 1/gate_s: a gate that long can't tell lower frequencies apart."""
+                   per_octave: int = 24) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """(f, gain dB, phase degrees, the device's own delay in frames) from the first gate_s of an impulse response (time 0
+    at index 0, the analyzer's own delay already out, negative times wrapped to the end), averaged over
+    1/per_octave-octave bands: what arrives later (a reflection, an echo, a room) is left out. The gate opens a tenth
+    of its length (48 frames at least) before time 0 with a raised-cosine rise, and closes over its last quarter.
+    Nothing is read below 1/gate_s: a gate that long can't tell lower frequencies apart, and nothing above f_hi (the
+    sweep's top: the band past it is empty). The device's own delay (the peak inside the gate, then the phase slope)
+    is taken out before the bands are averaged, as frequency_response does (left in, 1 ms read -5.4 dB at 20 kHz at
+    1/24 octave), and put back into the phase at each band's frequency."""
     n = len(h)
     post = max(8, min(int(round(gate_s * fs)), n // 2))
     pre = min(max(48, post // 10), n // 4)        # room for a band-limited click's ringing before time 0
@@ -1017,22 +1032,33 @@ def gated_response(h: np.ndarray, fs: int, gate_s: float, f_lo: float = 20.0, f_
     fall = max(2, post // 4)
     w[post - fall:post] = 0.5 + 0.5 * np.cos(np.pi * (np.arange(fall) + 1) / (fall + 1))
     w[n - pre:] = 0.5 - 0.5 * np.cos(np.pi * (np.arange(pre) + 1) / (pre + 1))
-    H = np.fft.rfft(h * w)
+    hw = h * w
+    H = np.fft.rfft(hw)
     f = np.fft.rfftfreq(n, 1 / fs)
+    whole = int(np.argmax(np.abs(hw[:post])))
+    Hw = H * np.exp(2j * np.pi * f * whole / fs)
+    fit = (f >= 100) & (f <= min(10000, 0.4 * fs, f_hi))
+    own = float(whole)
+    if fit.sum() > 10:
+        frac = _slope_frames(f[fit], np.unwrap(np.angle(Hw[fit])), fs)
+        if abs(frac) < 1:
+            own = whole + frac
+    H = H * np.exp(2j * np.pi * f * own / fs)
     f_lo = max(f_lo, 1.0 / (post / fs))
     edges = f_lo * 2 ** (np.arange(int(np.log2(max(f_hi / f_lo, 1.0001)) * per_octave) + 2) / per_octave)
     centres, gain, phase = [], [], []
     for a, b in zip(edges[:-1], edges[1:]):
-        m = (f >= a) & (f < b)
+        m = (f >= a) & (f < b) & (f <= f_hi)
         if m.sum() == 0:
             continue
         v = H[m].mean()
         if abs(v) <= 0:
             continue
-        centres.append(float(f[m].mean()))
+        fc = float(f[m].mean())
+        centres.append(fc)
         gain.append(20 * np.log10(np.abs(v)))
-        phase.append(np.degrees(np.angle(v)))
-    return np.array(centres), np.array(gain), np.array(phase)
+        phase.append(_wrap_deg(np.degrees(np.angle(v)) - 360.0 * fc * own / fs))
+    return np.array(centres), np.array(gain), np.array(phase), own
 
 
 def _gate_harmonics(H: np.ndarray, n: int, fs: int, f1: float, f2: float, length: float) -> Optional[np.ndarray]:

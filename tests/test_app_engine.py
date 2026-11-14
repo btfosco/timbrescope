@@ -681,9 +681,9 @@ def test_the_impulse_gate_leaves_a_late_echo_out():
     h = np.zeros(n)
     h[0] = 1.0
     h[int(0.020 * fs)] = 0.5                               # an echo 20 ms late, 6 dB down: a comb 9.5 dB peak to peak
-    f, g, p = M.gated_response(h, fs, 0.010, 20.0, 20000.0, 24)
-    assert f[0] >= 100.0 and np.max(np.abs(g)) < 0.02 and np.max(np.abs(p)) < 0.2       # gated at 10 ms: flat, from 100 Hz
-    f, g, p = M.gated_response(h, fs, 0.100, 20.0, 20000.0, 96)
+    f, g, p, own = M.gated_response(h, fs, 0.010, 20.0, 20000.0, 24)
+    assert f[0] >= 100.0 and np.max(np.abs(g)) < 0.02 and np.max(np.abs(p)) < 0.2 and own == 0.0   # gated at 10 ms: flat, from 100 Hz
+    f, g, p, _ = M.gated_response(h, fs, 0.100, 20.0, 20000.0, 96)
     assert f[0] < 25 and np.ptp(g[f < 2000]) > 6                                         # a gate that lets it in: the comb
     # through the app: a loopback reads the same gated or not, where the gate reaches
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
@@ -979,3 +979,75 @@ def test_with_the_right_input_as_reference_the_readings_summary_and_verdict_are_
     s = ST.validate_patch(ST.defaults(), {"fr": {"len": 131072, "level": -10.0, "range": 6, "ref": "Right input"}})
     r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa2, s)), s)
     assert abs(r["channels"]["L"]["flatMax"]) < 0.01 and abs(r["channels"]["L"]["flatMin"]) < 0.01
+
+
+
+def test_group_and_phase_delay_do_not_alias_with_a_delay_left_in_the_phase():
+    """A22: a 1 ms device at 1/3 octave turns more than half a cycle between bands above 500 Hz."""
+    fs = 48000
+    f = 1000.0 * 2 ** (np.arange(-17, 14) / 3.0)                      # 1/3-octave centres, 20 Hz to 20 kHz
+    dev = 48.0                                                           # the device's own delay, frames (1 ms)
+    phase = ((-360.0 * f * dev / fs) + 180.0) % 360.0 - 180.0           # as stored: the analyzer's removed, the device's left in
+    p = {"f": f.tolist(), "phase": phase.tolist(), "delay": 46.3036, "fitted": 46.3036 + dev}
+    gd, pd = E._delays_of(p, fs, False)
+    assert np.allclose(gd, 1000.0, atol=1.0) and np.allclose(pd, 1000.0, atol=1.0)
+    gd_i, pd_i = E._delays_of(p, fs, True)                               # Included: the analyzer's 965 us on top, as time
+    assert np.allclose(gd_i, 1000.0 + 46.3036 / fs * 1e6, atol=1.0) and np.allclose(pd_i, 1000.0 + 46.3036 / fs * 1e6, atol=1.0)
+    assert np.ptp(E._group_delay(f, phase)) > 1000.0                   # from the wrapped phase alone it aliased
+    # a bare loop, the delay Included: 965 us of phase delay at 20 kHz (read 765 before)
+    p0 = {"f": f.tolist(), "phase": [0.0] * len(f), "delay": 46.3036, "fitted": 46.3036}
+    assert E._delays_of(p0, fs, True)[1][-1] == pytest.approx(46.3036 / fs * 1e6, abs=0.5)
+
+
+def test_the_gated_response_takes_the_devices_delay_out_before_averaging_and_stops_at_the_sweeps_top():
+    """A23: with 1 ms of latency in the gate, the band means read -5 dB at 20 kHz at 1/24 octave before."""
+    fs, n = 48000, 1 << 16
+    h = np.zeros(n)
+    h[48] = 1.0                                                          # a flat device 1 ms late
+    f, g, p, own = M.gated_response(h, fs, 0.010, 20.0, 20000.0, 24)
+    assert own == pytest.approx(48.0, abs=0.01) and np.max(np.abs(g)) < 0.02 and f[-1] <= 20000.0
+    want = ((-360.0 * f * 48.0 / fs) + 180.0) % 360.0 - 180.0           # the phase holds the device's delay, as frequency_response leaves it
+    assert np.allclose(((p - want) + 180.0) % 360.0 - 180.0, 0.0, atol=0.5)
+    f3, g3, _, _ = M.gated_response(h, fs, 0.010, 20.0, 20000.0, 3)      # coarse bands: -18 to -27 dB across 9-22 kHz before
+    assert np.max(np.abs(g3)) < 0.05
+
+
+def test_the_delay_fit_has_an_intercept_so_an_inverting_device_reads_flat():
+    """A24: through the origin, 180 degrees read as -3.6 frames and -1.6 dB at 19 kHz at 1/3 octave."""
+    from qa403 import signals
+    fs = 48000
+    _, stim = signals.log_sweep(10.0, 23000.0, 0.0, fs, 131072)
+    resp = -np.roll(stim, 46)                                            # inverting, flat, the analyzer's whole-frame delay
+    fr = M.frequency_response(stim, resp, fs, 20.0, 20000.0, 3, delay_frames=46.0)
+    assert fr.fitted_delay_frames == pytest.approx(46.0, abs=0.05)
+    assert np.max(np.abs(fr.gain_db)) < 0.05 and all(abs(abs(v) - 180.0) < 1.0 for v in fr.phase_deg)
+    # the noise method too
+    rng = np.random.default_rng(3)
+    x = signals.noise("White", -10.0, fs, 1 << 18, 10.0, 23000.0)[0] if hasattr(signals, "noise") else rng.standard_normal(1 << 18)
+    y = -np.roll(x, 46)
+    nr = M.noise_response(x, y, fs, 16384, 20.0, 20000.0, 3, delay_frames=46.0)
+    assert np.max(np.abs(nr.gain_db[nr.f < 20000])) < 0.1 and np.isfinite(nr.fitted_delay_frames) and nr.fitted_delay_frames == pytest.approx(46.0, abs=0.1)
+
+
+def test_a_sweep_too_short_to_gate_its_harmonics_says_so_and_names_the_length(qa):
+    """A25: lengths are frames, the gate needs a time: the 48 kHz default is too short at 96 and 192 kHz."""
+    assert E.gate_length_needed(48000, 10.0, 23000.0) == 131072
+    assert E.gate_length_needed(96000, 10.0, 23000.0) == 262144
+    assert E.gate_length_needed(192000, 10.0, 23000.0) == 524288
+    s = cfg(fr={"len": 65536, "level": -6.0, "range": 0})
+    raw, r = run(qa, "fr", s)
+    short = [c for c in r["checks"] if "too short for the harmonics" in c["text"]]
+    assert len(short) == 1 and short[0]["level"] == "warn" and "128k" in short[0]["text"]
+    raw, r = run(qa, "fr", cfg(fr={"len": 131072, "level": -6.0, "range": 0}))
+    assert not any("too short for the harmonics" in c["text"] for c in r["checks"]) and r["channels"]["L"]["gated"]
+
+
+def test_the_step_views_gaussian_follows_the_sweeps_top():
+    """A26: a bare wire swept to 23 kHz at 192 kHz read 7.6 % overshoot through a Gaussian at 0.15 x the rate."""
+    from qa403 import signals
+    fs = 192000
+    _, stim = signals.log_sweep(10.0, 23000.0, 0.0, fs, 262144)
+    assert E.ir_edge_hz(fs, 23000.0) == pytest.approx(0.35 * 23000.0) and E.ir_edge_hz(48000, 23000.0) == pytest.approx(0.15 * 48000)
+    old = E.ir_views(M.impulse_response(stim, stim, fs, 0, gauss_f3=0.15 * fs), fs)[1]
+    new = E.ir_views(M.impulse_response(stim, stim, fs, 0, gauss_f3=E.ir_edge_hz(fs, 23000.0)), fs)[1]
+    assert old["stepOvershootPct"] > 3.0 and new["stepOvershootPct"] < 0.5

@@ -2480,6 +2480,23 @@ def _phase_delay(f, phase_deg) -> list:
     return [float(v) for v in -ph / (360.0 * np.maximum(f, 1e-9)) * 1e6]
 
 
+def _delays_of(p: dict, fs: int, included: bool) -> Tuple[list, list]:
+    """(group delay, phase delay), microseconds per band, for a channel's response p ({f, phase, delay, fitted}). The
+    stored phase keeps the device's own share of the delay (fitted less the analyzer's, which was removed), and a
+    delay left in the phase aliases once it exceeds 1/(2 df) between bands (1 ms: 500 Hz; a bare loop with the delay
+    Included read 765 us at 20 kHz for 965, a 1 ms device -731 us of group delay). So both are read from the phase with
+    every fitted delay taken out, and the delay is added back as time: the device's own, and the analyzer's when the
+    phase is shown with it Included."""
+    f = np.asarray(p["f"], dtype=float)
+    ph = np.asarray(p["phase"], dtype=float)
+    if len(f) == 0:
+        return [], []
+    own = (p["fitted"] - p["delay"]) if p.get("fitted") is not None and p.get("delay") is not None else 0.0     # frames
+    res = (ph + 360.0 * f * own / fs + 180.0) % 360.0 - 180.0
+    back = own / fs * 1e6 + ((p["delay"] or 0.0) / fs * 1e6 if included else 0.0)
+    return [v + back for v in _group_delay(f, res)], [v + back for v in _phase_delay(f, res)]
+
+
 def _group_delay(f, phase_deg) -> list:
     """Group delay in microseconds, -dphi/domega, from the phase unwrapped first: a phase that wraps through +/-180
     (an inverting stage does it at once) would otherwise read as a spike of tens of milliseconds."""
@@ -2499,6 +2516,30 @@ CSD_MS, CSD_SLICES, CSD_END_MS = 2.0, 24, 8.0   # the waterfall: 24 slices start
 CSD_COLS, CSD_FMIN = 160, 10.0
 IR_EDGE = 0.15                     # the impulse and step views roll off as a Gaussian, -3 dB at 0.15 x the rate (as the
                                    # square wave's stimulus does): a flat device's step doesn't overshoot
+IR_TOP = 0.35                      # ... and no higher than this fraction of the sweep's top: past the sweep there is nothing,
+                                   # and that hard edge rang (a bare wire swept to 23 kHz at 192 kHz read 7.6 % overshoot)
+
+
+def ir_edge_hz(fs: int, f2: Optional[float]) -> float:
+    """Where the impulse and step views' Gaussian sits, -3 dB: IR_EDGE x the rate, or IR_TOP x the sweep's top when the
+    sweep stops lower than that."""
+    edge = IR_EDGE * fs
+    if f2:
+        edge = min(edge, IR_TOP * float(f2))
+    return float(edge)
+
+
+def gate_length_needed(fs: int, f1: float, f2: float) -> int:
+    """The shortest sweep (frames, from ST.FR_LEN) whose harmonic echoes can be gated out of the response at this rate:
+    the H2 echo has to sit 0.2 s or more before the peak (measure._gate_harmonics keeps half that), which is a time, so
+    the frames needed double with the rate. 0 when none of the lengths offered is long enough."""
+    if not (f2 > f1 > 0):
+        return 0
+    need = 0.2 * fs * math.log(f2 / f1) / math.log(2) + 2 * SWEEP_MARGIN
+    for n in ST.FR_LEN:
+        if n >= need:
+            return int(n)
+    return 0
 
 
 BURST_SLICES, BURST_COLS, BURST_SECONDS = 24, 140, 1 / 3
@@ -2852,7 +2893,7 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None) -> Tuple[dic
         if c not in played:
             continue
         y = raw.arrays[c].astype(float)
-        h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=IR_EDGE * fs, against=against)
+        h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=ir_edge_hz(fs, meta["f2"]), against=against)
         full = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, against=against)
         ir[c], reads[c], csd[c] = ir_views(h, fs, full, float(g.get("csdSpan", CSD_MS)), float(g.get("csdWin", CSD_END_MS)),
                                            int(g.get("csdSlices", CSD_SLICES)))
@@ -2910,7 +2951,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 fr = M.noise_response(stim, raw.arrays[c].astype(float), fs, int(meta["nfft"]), lo, hi, n_oct,
                                       delay_frames=loop_delay(raw) or 0.0)
             per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
-                      "fitted": None, "gated": False, "coh": fr.coherence.tolist()}
+                      "fitted": fr.fitted_delay_frames if np.isfinite(fr.fitted_delay_frames) else None, "gated": False, "coh": fr.coherence.tolist()}
     else:
         n_oct = SMOOTH_PER_OCTAVE[g["smooth"]]
         lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
@@ -2926,9 +2967,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 per[c]["coh"] = coh.tolist() if len(cf) == len(fr.f) else np.interp(np.log(fr.f), np.log(cf), coh).tolist()
             if g.get("gate") == "On":             # the response from the first gateMs of the impulse response alone
                 h = M.impulse_response(stim, raw.arrays[c].astype(float), fs, fr.delay_frames or 0.0, sweep, taper=0.0)
-                gf, gg, gp = M.gated_response(h, fs, float(g["gateMs"]) / 1000.0, lo, hi, n_oct)
+                gf, gg, gp, gown = M.gated_response(h, fs, float(g["gateMs"]) / 1000.0, lo, hi, n_oct)
                 if len(gf) >= 3:
-                    per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist())
+                    per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist(), fitted=(fr.delay_frames or 0.0) + gown)
                     gate = {"ms": float(g["gateMs"]), "lowHz": num(float(gf[0]), 3)}
     # a stored loopback calibration and a correction curve from a file, each taken out of the response
     fc = s.get("frCorrection") or {}
@@ -2975,9 +3016,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         if riaa:                                      # both had the curve taken out: put it back into the ratio
             rg, rp = M.riaa_response(fL)
             dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
+        # the delay the device adds is what L's fit holds over R's; the analyzer's own is the path's, as it was
         read["L"] = dict(per["L"], gain=dg.tolist(), phase=dp.tolist(), gainRaw=per["L"].get("gainRaw"),
-                         delay=((per["L"]["delay"] or 0.0) - (per["R"]["delay"] or 0.0)) if per["L"].get("delay") is not None and per["R"].get("delay") is not None else per["L"].get("delay"),
-                         fitted=((per["L"]["fitted"] or 0.0) - (per["R"]["fitted"] or 0.0)) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else per["L"].get("fitted"))
+                         fitted=((per["L"]["delay"] or 0.0) + (per["L"]["fitted"] - per["R"]["fitted"])) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None)
     else:
         rel_ref = False
     for c in "LR":
@@ -2985,7 +3026,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         g1 = _interp(p["f"], p["gain"], ref_hz)
         band = [(f, v) for f, v in zip(p["f"], p["gain"]) if 20 <= f <= 20000]
         flat = (min(v for _, v in band) - g1, max(v for _, v in band) - g1) if band and g1 is not None else (None, None)
-        gd = _group_delay(p["f"], p["phase"])
+        gd, pd = _delays_of(p, fs, False)
         at = []
         for hz in marks:
             ga, pa = _interp(p["f"], p["gain"], hz), _interp(p["f"], p["phase"], hz)
@@ -2994,7 +3035,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         chans[c] = {"playing": c in played, "gain1k": num(_interp(p["f"], p["gain"], 1000.0)), "gainRef": num(g1), "at": at,
                     "flatMin": num(flat[0]), "flatMax": num(flat[1]),
                     "phase20": num(_interp(p["f"], p["phase"], 20.0), 3), "phase20k": num(_interp(p["f"], p["phase"], 20000.0), 3),
-                    "gd20us": num(_interp(p["f"], gd, 20.0), 2), "pd20kUs": num(_interp(p["f"], _phase_delay(p["f"], p["phase"]), 20000.0), 3),
+                    "gd20us": num(_interp(p["f"], gd, 20.0), 2), "pd20kUs": num(_interp(p["f"], pd, 20000.0), 3),
                     "delayFrames": num(p["delay"], 4),
                     "delayMs": num(p["delay"] / fs * 1000, 5) if p["delay"] is not None else None,
                     "fittedDelayFrames": num(p.get("fitted"), 4), "gated": bool(p.get("gated")),
@@ -3040,18 +3081,22 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         tau = (p["delay"] or 0.0) / fs
         if g["delay"] == "Included":
             phase = ((phase - 360 * f * tau + 180) % 360 + 360) % 360 - 180
-        gd = np.asarray(_group_delay(p["f"], p["phase"])) + (tau * 1e6 if g["delay"] == "Included" else 0.0)
+        gd, pd = _delays_of(p, fs, g["delay"] == "Included")       # from the phase with every delay out, the delay added as time
         graph[c] = {"f": [round(float(v), 3) for v in f], "gain": [round(float(v), 5) for v in gain],
                     "phase": [round(float(v), 4) for v in phase], "gd": [round(float(v), 3) for v in gd],
-                    "pd": [round(v, 3) for v in _phase_delay(f, phase)]}
+                    "pd": [round(float(v), 3) for v in pd]}
         if p.get("coh") is not None:
             graph[c]["coh"] = [round(float(v), 4) for v in p["coh"]]
     if rel is not None:
         r1 = _interp(rel["f"], rel["gain"], ref_hz) or 0.0
+        # L over R's delay is what L's fit holds over R's; the analyzer's own cancels
+        rel_p = {"f": rel["f"], "phase": rel["phase"], "delay": 0.0,
+                 "fitted": (per["L"]["fitted"] - per["R"]["fitted"]) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None}
+        rgd, rpd = _delays_of(rel_p, fs, False)
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],
                         "gain": [round(float(v) - (r1 if g["norm"] == "1 kHz" else 0.0), 5) for v in rel["gain"]],
-                        "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in _group_delay(rel["f"], rel["phase"])],
-                        "pd": [round(v, 3) for v in _phase_delay(rel["f"], rel["phase"])]}
+                        "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in rgd],
+                        "pd": [round(float(v), 3) for v in rpd]}
     loop = None
     src = {"L": ("L over R", rel)} if g["ref"] == "Right input" and rel is not None else {c: (c, per[c]) for c in "LR" if c in played}
     if g.get("loop") != "On":
@@ -3108,7 +3153,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         # what a perfectly flat device would read through the same band and roll-off: the floor for the step's rise
         stim = raw.arrays["stim"].astype(float)
         ideal = M.impulse_response(stim, np.roll(stim, int(round(loop_delay(raw) or 0.0))), fs, round(loop_delay(raw) or 0.0),
-                                   gauss_f3=IR_EDGE * fs)
+                                   gauss_f3=ir_edge_hz(fs, meta["f2"]))
         ideal_read = ir_views(ideal, fs)[1]
         stepFloor = ideal_read.get("stepRiseUs")
         stepOverFloor = ideal_read.get("stepOvershootPct")
@@ -3120,6 +3165,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     checks += corrected.pop("calChecks", None) or []
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
+    if meta["method"] == "Chirp" and not stepped and any(not per[c].get("gated") for c in played if len(per[c]["f"])):
+        n_sw = len(raw.arrays["stim"])
+        need = gate_length_needed(fs, float(meta["f1"]), float(meta["f2"]))
+        checks.append({"level": "warn", "text": f"The sweep lasts {n_sw / fs:.2f} s at {fs // 1000} kHz: too short for the harmonics' echoes to be gated out of the "
+                                                "response, so a distorting device's own harmonics ripple its low end (1 % H2 and H3: up to 0.3 dB peak to peak). "
+                                                + (f"A length of {need // 1024}k or more gates them." if need else "A longer sweep would gate them.")})
     if g.get("cal") == "On" and not cal:
         checks.append({"level": "warn", "text": "Calibration is on but none is stored: measure the path without the device, "
                                                 "then store that run as the calibration."})
@@ -3137,6 +3188,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
+            "irEdgeHz": num(ir_edge_hz(fs, meta.get("f2")), 1) if not stepped else None,     # the impulse and step views' Gaussian, -3 dB
             "stepOvershootFloorPct": stepOverFloor if not stepped else None,
             "target": "RIAA" if riaa else "Flat", "emphasis": meta.get("emph") or "None",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
