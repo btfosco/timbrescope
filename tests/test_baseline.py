@@ -108,3 +108,17 @@ def test_a_device_stands_above_the_baseline_and_a_failed_check_keeps_none(tmp_pa
     run(c, "thd")
     o = c.results("thd")["own"]
     assert o and 40 < o["channels"]["L"]["above"] < 60 and not o["close"] and "dB above the analyzer's own (about" in o["text"]
+
+
+def test_the_comparison_allows_for_a_divider_or_preamp_before_the_inputs():
+    base = {"floors": {"0": {"L": {"flat": -112.0, "a": -114.0}, "R": {"flat": -111.0, "a": -113.0}}}, "thd": {"L": {"thd": -115.0}, "R": {"thd": -115.0}}}
+    noise = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0, "channels": {"L": {"unweighted": -72.0}, "R": {"unweighted": -71.0}}}
+    plain = BL.against("noise", noise, base)
+    # behind a -20 dB divider the readings are 20 dB higher at the device, and so is the analyzer's floor there
+    at_device = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0, "channels": {"L": {"unweighted": -52.0}, "R": {"unweighted": -51.0}}}
+    div = BL.against("noise", at_device, base, ext_db=(-20.0, -20.0))
+    assert div["channels"]["L"]["own"] == -92.0 and div["channels"]["L"]["above"] == plain["channels"]["L"]["above"] == 40.0
+    thd = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0, "channels": {"L": {"thdn": -60.0, "level": -40.0}}}
+    o = BL.against("thd", thd, base)
+    o2 = BL.against("thd", {**thd, "channels": {"L": {"thdn": -60.0, "level": -20.0}}}, base, ext_db=(-20.0, 0.0))   # the same signal at the analyzer
+    assert o2["channels"]["L"]["own"] == o["channels"]["L"]["own"]

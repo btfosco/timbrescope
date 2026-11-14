@@ -60,13 +60,15 @@ def own_thdn(base: dict, level_dbv: float, rng, c: str) -> Optional[float]:
     return _psum(n - level_dbv, d) if d is not None else n - level_dbv
 
 
-def against(meas: str, res: dict, base: Optional[dict]) -> Optional[dict]:
+def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Optional[dict]:
     """How a result stands against the analyzer's own: {"channels": {c: {"own", "above", "alone"?}}, "what", "unit",
     "close", "text", "at"}; None where there is nothing to say (no baseline for this rate and wiring, a measurement or a
-    band it doesn't cover)."""
+    band it doesn't cover). ext_db is the gain before IN L, IN R the run's readings were divided by (a divider negative,
+    a preamp positive): the analyzer's floor is referred to the device the same way before the two are compared."""
     if not base or not res:
         return None
     chans, what, unit = {}, None, "dB"
+    ext = {"L": float((ext_db or (0.0, 0.0))[0] or 0.0), "R": float((ext_db or (0.0, 0.0))[1] or 0.0)}
     if meas == "noise":
         if [float(x) for x in (res.get("band") or [])] != BAND:
             return None
@@ -76,6 +78,7 @@ def against(meas: str, res: dict, base: Optional[dict]) -> Optional[dict]:
             own, v = _floor(base, res.get("inputRange"), c, which), ch.get(k)
             if own is None or v is None:
                 continue
+            own -= ext.get(c, 0.0)                      # the analyzer's floor as it stands at the device
             d = v - own
             # the device alone, the analyzer's own taken off as powers: only where the two can be told apart
             alone = 10 * math.log10(10 ** (v / 10) - 10 ** (own / 10)) if SAME_DB <= d < 10 else None
@@ -86,7 +89,8 @@ def against(meas: str, res: dict, base: Optional[dict]) -> Optional[dict]:
         what = "THD+N"
         for c, ch in (res.get("channels") or {}).items():
             v, lvl = ch.get("thdn"), ch.get("level")
-            own = own_thdn(base, lvl, res.get("inputRange"), c) if v is not None else None
+            # the level the analyzer saw: the device's plus the gain before the input
+            own = own_thdn(base, lvl + ext.get(c, 0.0) if lvl is not None else None, res.get("inputRange"), c) if v is not None else None
             if own is None:
                 continue
             chans[c] = {"own": round(own, 1), "above": round(v - own, 1), "alone": None}

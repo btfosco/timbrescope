@@ -1661,17 +1661,18 @@ class Controller:
             try:
                 rec = self.run_record(rid)
                 a = rec.get("analyzer") or {}
+                p = rec["settings"].get("path") or {}
                 who = (a.get("serial") or "", a.get("rate") or res.get("fs"), ST.wiring(rec["settings"]["path"])["in"],
-                       (rec["settings"].get("session") or {}).get("dut"))
+                       (rec["settings"].get("session") or {}).get("dut"), (float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)))
             except Exception:
-                who = ("", None, "", None)
+                who = ("", None, "", None, (0.0, 0.0))
             if len(self._own_who) > 400:
                 self._own_who.clear()
             self._own_who[rid] = who
         base = self._baseline_of(who[0], who[1], who[2])
         if base is None or rid in (base.get("runs") or {}).values():      # the baseline's own runs are it, not above it
             return None
-        return BL.against(m, res, base)
+        return BL.against(m, res, base, who[4] if len(who) > 4 else (0.0, 0.0))
 
     def _job_main(self, job: Job) -> None:
         qa = self.qa
