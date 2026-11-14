@@ -1398,6 +1398,7 @@ def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> f
 
 
 DR_DOWN_DB = 60.0                  # dynamic range: THD+N read with the tone this far down (AES17)
+LEAKY_FOR_NOISE = ("kaiser5", "kaiser7", "bartlett")   # leak a bin-centred tone across the band: no THD+N through them
 HARMONICS_LISTED = 20              # the harmonics table goes this far (as far as 0.45 x the rate allows)
 
 
@@ -1589,20 +1590,28 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         by_peak = g["fund"] == "Strongest peak" or (g["fund"] == "Generator" and not meta.get("f"))
         if f0 is None or (by_peak and peak_c > strongest):
             f0, strongest = _fundamental(g, meta, sps[c], lo, hi), peak_c
-    # a tone the analyzer didn't play, read by resampling it onto a bin with no window (thd.fit), the fundamental from
+    # a tone between bins (one the analyzer didn't play, or its own with Round to the FFT Off), read by resampling it
+    # onto a bin (thd.fit): the analyzer's own at the frequency it played, an outside one at the frequency found in
     # the channel that carries it most
     fit = {"how": "Window", "window": g["win"]}
-    if not tone and f0 and g.get("fit", "Resample") == "Resample":
+    between = (not tone) or bool(meta.get("exact"))
+    if between and f0 and g.get("fit", "Resample") == "Resample":
         try:
-            k0 = int(round(f0 / sps["L"].bin_hz))
-            top = max("LR", key=lambda c: float(sps[c].amp[max(k0 - 2, 0):k0 + 3].max()))    # the channel that carries it
-            f_t = tone_between_bins(raw.arrays[top][0].astype(float), fs, f0)
+            if tone and meta.get("f"):
+                f_t = float(meta["f"])
+            else:
+                k0 = int(round(f0 / sps["L"].bin_hz))
+                top = max("LR", key=lambda c: float(sps[c].amp[max(k0 - 2, 0):k0 + 3].max()))    # the channel that carries it
+                f_t = tone_between_bins(raw.arrays[top][0].astype(float), fs, f0)
             for c in "LR":
                 sps[c], fit = resampled_reading(list(raw.arrays[c].astype(float)), fs, f_t, refine=False, window=win)
             fit["window"] = g["win"]
             f0 = float(f_t)
         except ValueError:
             fit = {"how": "Window", "window": g["win"], "why": "too few cycles in the block to resample"}
+    # a window that leaks a bin-centred tone across the band (its sidelobes never vanish) can't read THD+N, SNR or the
+    # noise: those are read through Hann instead, from the same blocks, and the result says so
+    leaky = win in LEAKY_FOR_NOISE
     for c in "LR":
         sp = sps[c]
         blocks = raw.arrays[c].astype(float)      # this channel's own (they were the right input's for both: the phases, the
@@ -1612,8 +1621,13 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         # synchronous averaging takes real noise out: everything read from the noise comes from a power average of the
         # same blocks instead (THD+N, SNR, noise level and density, spurs, made-of, out-of-band); the tone, its
         # harmonics and their phases keep the time-averaged spectrum
-        spn = M.average_spectra(list(blocks), fs, win, "power") if sync else sp
-        rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi) if sync else r
+        if leaky and fit["how"] == "Resample":
+            spn = resampled_reading(list(blocks), fs, f0, refine=False, window="hann")[0]
+        elif leaky or sync:
+            spn = M.average_spectra(list(blocks), fs, "hann" if leaky else win, "power")
+        else:
+            spn = sp
+        rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi) if (sync or leaky) else r
         fund = r.fundamental_dbv
         floors = dict(rh.harmonic_floors_dbc)
         x0 = M.aligned_mean(blocks, starts) if sync else blocks[0]
@@ -1634,6 +1648,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-rn.thdn_db, 3), "enob": num((-rn.thdn_db - 1.76) / 6.02, 3),
+                    "leakageDbc": num(rn.leakage_dbc, 2),
+                    "noiseWindow": "Hann" if leaky else g["win"],
                     # the residuals as levels (dBV): distortion plus noise, distortion alone, noise alone; the noise's
                     # density with the tone on (medians, so the tone and its harmonics don't count)
                     "thdnLevel": num(fund + rn.thdn_db, 3) if math.isfinite(rn.thdn_db) else None,
@@ -1672,6 +1688,16 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"THD reads above THD+N: it counts harmonics to {g['harm']} wherever they fall, as far as "
                                               f"{0.45 * fs / 1000:g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
                                               "Harmonics counted: All in band keeps both to the band."})
+    if leaky:
+        checks.append({"level": "ok", "text": f"{g['win']} leaks a tone across the whole band even on a bin (its sidelobes never vanish), "
+                                              "so THD+N, SNR and the noise readings were taken through Hann; the spectrum, the harmonics "
+                                              "and THD keep the window chosen."})
+    lk = [chans[c].get("leakageDbc") for c in "LR" if chans[c].get("leakageDbc") is not None and chans[c].get("thdn") is not None
+          and chans[c]["leakageDbc"] > chans[c]["thdn"] - 10]
+    if lk:
+        checks.append({"level": "warn", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
+                                                "the THD+N read: what was taken off it is modelled, and the reading is only as good as the model. "
+                                                "Round to the FFT On, or Read the tone by Resample, keeps the tone on a bin instead."})
     if sync_asked and not sync:
         checks.append({"level": "warn", "text": "Synchronous averaging needs the tone on an FFT bin (Round to the FFT On): with it Off "
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})

@@ -286,3 +286,18 @@ def test_synchronous_averaging_aligns_blocks_that_start_a_hop_apart():
     plain = M.analyse_tone_spectrum(M.average_spectra(blocks, FS, mode="sync"), f)
     assert aligned.level_dbv == pytest.approx(-20.0, abs=0.05) and plain.level_dbv < -40.0
     assert M.aligned_mean(blocks, starts).shape == (n,)
+
+
+def test_leaky_windows_and_off_bin_tones_read_thdn_true():
+    n = 32768
+    rng = np.random.default_rng(1)
+    f = centred(1000, n)
+    x = sine(f, 0.0, n) + sine(3 * f, -110.0, n) + 2e-6 * rng.standard_normal(n)
+    for w in ("kaiser5", "kaiser7", "bartlett", "kaiser14"):
+        r = M.analyse_tone(x, FS, f, window_name=w)
+        assert r.thdn_db == pytest.approx(-108.8, abs=0.6), w         # was -49, -59, -37 for the first three
+        assert r.leakage_dbc is not None
+    y = sine(1000.0, 0.0, n) + sine(3000.0, -110.0, n) + 2e-6 * rng.standard_normal(n)     # between bins
+    assert M.analyse_tone(y, FS, 1000.0, window_name="hann").thdn_db == pytest.approx(-108.8, abs=0.6)
+    assert M.analyse_tone(y, FS, 1000.0, window_name="kaiser14").thdn_db == pytest.approx(-108.8, abs=0.6)
+    assert M.analyse_tone(x, FS, f, window_name="hann").leakage_dbc is None                 # a cosine sum on a bin leaks nothing

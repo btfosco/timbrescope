@@ -640,9 +640,15 @@ How these are worked out:
   median of the bins either side) is subtracted: the floor isn't counted as distortion, so a clean loopback's THD
   reads lower than an analyzer that doesn't do this.
 - **THD+N** is everything in the band outside the fundamental's notch (±10 Hz, or its main lobe if wider), against the
-  fundamental. A tone that isn't bin-centred (`round` Off, a typed fundamental, an external source) leaks into its
-  neighbours: the notch then widens as far as that leakage stands out of the noise, at most a quarter octave each
-  side. Use Blackman-Harris for an external source.
+  fundamental. A tone that isn't bin-centred (an external source, or the analyzer's own with `round` Off) is resampled
+  onto a bin first (`fit` Resample, the default), and read as a bin-centred one. Read through the window instead
+  (`fit` Window), or through a window whose sidelobes never vanish (Kaiser 5, Kaiser 7, Bartlett), the tone leaks past
+  its lobe: that leakage is modelled exactly (the window's own spectrum for a tone at that offset), the notch widened
+  where it stands ten times over the floor (at most a quarter octave each side) and the rest of it taken off the bins
+  outside, bin by bin; per channel `leakageDbc` says how much was in the band (null when none), and a check warns when
+  it comes within 10 dB of the THD+N read. With Kaiser 5, Kaiser 7 or Bartlett chosen, THD+N, SNR and the noise
+  readings are taken through Hann from the same blocks (`noiseWindow`); the spectrum, the harmonics and THD keep the
+  window chosen. Resample (the default) is the best reading of an external source; Kaiser 14 the best window.
 - **Weighting** (A, C) applies to the noise only, THD+N and SNR, as on an analog analyzer where the filter follows
   the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 

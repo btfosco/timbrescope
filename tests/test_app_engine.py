@@ -46,7 +46,10 @@ def test_level_and_distortion_on_a_balanced_loopback(qa):
     assert r["checks"][0]["level"] == "ok"                      # nothing connected, and it reads like a loopback
     # analysis-only changes come from the same recording
     r2 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Bartlett"}}))
-    assert r2["channels"]["L"]["thdn"] > r["channels"]["L"]["thdn"] + 20       # Bartlett's skirts, as on the bench
+    # Bartlett's skirts spread the tone across the band (it read 20 dB worse before): the noise readings now come
+    # through Hann, and the result says so
+    assert r2["channels"]["L"]["thdn"] == pytest.approx(r["channels"]["L"]["thdn"], abs=0.5)
+    assert r2["channels"]["L"]["noiseWindow"] == "Hann" and r2["window"] == "Bartlett" and any("leaks a tone" in c["text"] for c in r2["checks"])
     r3 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"weight": "A", "band": "22-22k", "harm": "H5"}}))
     assert r3["weighting"] == "A" and r3["band"] == [22.0, 22000.0]
     assert r3["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
@@ -877,3 +880,13 @@ def test_synchronous_averaging_keeps_the_noise_readings_honest(qa):
         assert sy["channels"]["L"][k] == pytest.approx(pw["channels"]["L"][k], abs=0.3), k
     assert sy["channels"]["L"]["density"]["at"]["1000"] == pytest.approx(pw["channels"]["L"]["density"]["at"]["1000"], rel=0.1)
     assert sy["channels"]["L"]["level"] == pytest.approx(pw["channels"]["L"]["level"], abs=0.05)
+
+
+def test_round_off_tones_are_resampled_onto_a_bin(qa):
+    s = cfg(thd={"round": "Off", "freq": 1000.0, "fft": 32768, "xtalk": "Off"})
+    raw, r = run(qa, "thd", s)
+    assert raw.meta["exact"] and r["tone"]["hz"] == 1000.0 and r["fit"]["how"] == "Resampled"
+    s2 = ST.validate_patch(s, {"thd": {"fit": "Window", "win": "Flat top"}})
+    r2 = E.analyse_thd(raw, s2)
+    assert r2["fit"]["how"] == "Window" and r2["channels"]["L"]["leakageDbc"] is not None               # the leakage modelled off
+    assert r["channels"]["L"]["thdn"] < -95

@@ -26,3 +26,12 @@ the app unless the entry says driver level (the app quit).
 == a8: 8 x 32k synchronous at 1 kHz: THD+N, SNR, noise and density equal to the power reading; the harmonics' floor 8 dB lower ==
   8 x 32k Synchronous at 1 kHz -10 dBV: level -10.002, THD -119.686, THD+N -100.162, SNR 100.212, noise -110.214 dBV, density 1k 28.165 nV/rtHz · H2 floor -144.3 dBc · averaging Synchronous / noise Power
   the same run re-read as Power:            level -10.002, THD -119.592, THD+N -100.162, SNR 100.212, noise -110.214 dBV, density 1k 28.165 nV/rtHz · H2 floor -136.4 dBc · averaging Power
+
+== a2: Round Off and the leaky windows at 1 kHz -10 dBV, 32k ==
+  Round On, Hann                  : tone 1000.488 Hz, fit Window, level -10.002, THD -120.067, THD+N -101.139, SNR 101.195, leakage None dBc, noise window Hann · 
+  Round Off, Resample (new path)  : tone 1000.000 Hz, fit Resampled, level -10.002, THD -119.297, THD+N -101.22, SNR 101.289, leakage None dBc, noise window Hann · 
+  Round Off, Window Hann          : tone 1000.000 Hz, fit Window, level -10.002, THD -119.486, THD+N -101.134, SNR 101.198, leakage -122.24 dBc, noise window Hann · 
+  Round Off, Window flat top      : tone 1000.000 Hz, fit Window, level -10.002, THD -130.275, THD+N -99.968, SNR 99.972, leakage -88.12 dBc, noise window Flat top · The tone's leakage through the window reaches -88 dB in the band, with
+  Round On, Kaiser 5              : tone 1000.488 Hz, fit Window, level -10.002, THD -119.333, THD+N -101.078, SNR 101.151, leakage None dBc, noise window Hann · Kaiser 5 leaks a tone across the whole band even on a bin (its sidelob
+  Round On, Bartlett              : tone 1000.488 Hz, fit Window, level -10.002, THD -119.839, THD+N -101.133, SNR 101.187, leakage None dBc, noise window Hann · Bartlett leaks a tone across the whole band even on a bin (its sidelob
+  Round On, Kaiser 14             : tone 1000.488 Hz, fit Window, level -10.002, THD -120.222, THD+N -101.144, SNR 101.198, leakage -120.38 dBc, noise window Kaiser 14 · 
