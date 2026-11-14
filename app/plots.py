@@ -667,7 +667,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         leg = ax.legend(loc="upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False)
         for txt in leg.get_texts():
             txt.set_color(t["muted"])
-    ax.set_title(title, fontsize=10, loc="left")
+    ax.set_title(title, color=t["text"], fontsize=10, loc="left")
     return view
 
 
