@@ -1177,6 +1177,11 @@
      "Tilt on a 50 Hz square well above 1.9 %",
      "Small coupling capacitors, or a transformer’s low primary inductance",
      "The low −3 dB corner on Frequency response"
+    ],
+    [
+     "THD+N or a harmonic jumping by many dB from one reading to the next, the tone at a whole fraction of 19 or 38 kHz (9.5, 6.33, 4.75 kHz …)",
+     "A leaking FM stereo pilot (19 kHz) or subcarrier (38 kHz), from a tuner or decoder upstream or picked up nearby, within a hertz of the tone’s harmonic: the two beat, and each block catches the beat at a different point",
+     "Noise & hum with nothing playing: a line at 19 kHz that stays put (38 kHz shows at 96 kHz or more). Move the tone a few hertz: if the readings settle, it was the beat. More blocks averaged smooth it (on the bench, a pilot 0.3 Hz from a harmonic, both 70 dB down, swung THD+N 19 dB from block to block; four blocks averaged, 2 dB); the tuner’s or decoder’s pilot filter"
     ]
    ]
   },

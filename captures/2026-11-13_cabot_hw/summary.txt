@@ -151,3 +151,14 @@ Level & distortion, -10 dBV, each run read again through four windows:
      R: done · TD+N -94.653 dB · 0 of 30 stretches clear · noise -114.79 to -103.65 dB
      readings: products, the worst stretch between two tones: L -109.7 dB at 51.3 to 63 Hz (edges since rounded), R below the noise in every stretch
   (The noise per stretch rises with frequency as the stretches widen: each is scaled to its width, as TD+N is to the band.)
+
+== Guide notes: SMPTE on power amplifiers, and THD+N beating against an FM pilot ==
+  The pilot's beat, driver level, the app quit: 9.5 kHz at -10 dBV with a second harmonic at -70 dB (digital, as a device
+  might make) and a 'pilot' at -70 dB, played on both outputs, recorded 8 s and read block by block (32768 points, Hann):
+     pilot 0.3 Hz from H2 (19000.3 Hz): one block at a time, THD+N -83.7 to -64.3 dB (spread 19.5 dB), THD -83.8 to -64.3 dB · 4 blocks averaged, THD+N -68.0 to -66.1 dB
+          THD+N by block: -67.1 -80.3 -70.0 -64.8 -64.3 -67.9 -83.7 -69.0 -64.5 -64.4
+     pilot clear of H2 (19500 Hz): one block at a time, THD+N -67.0 to -67.0 dB (spread 0.0 dB), THD -70.0 to -70.0 dB · 4 blocks averaged, THD+N -67.0 to -67.0 dB
+          THD+N by block: -67.0 -67.0 -67.0 -67.0 -67.0 -67.0 -67.0 -67.0 -67.0 -67.0
+     no pilot: one block at a time, THD+N -70.0 to -70.0 dB (spread 0.0 dB), THD -70.0 to -70.0 dB · 4 blocks averaged, THD+N -70.0 to -70.0 dB
+          THD+N by block: -70.0 -70.0 -70.0 -70.0 -70.0 -70.0 -70.0 -70.0 -70.0 -70.0
+  (SMPTE's note is Cabot's account; nothing on the loopback has an output inductor, a cold joint or a heating output stage.)
