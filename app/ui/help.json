@@ -1080,6 +1080,7 @@
     "Frequency response at 1 W: the −3 dB corners. Repeat at 192 kHz to see the top end: an output transformer’s resonance, a class-D filter’s peak.",
     "Stepped level sweep in watts, from 0.01 W, stopping at 3 % or 10 %: where the gain starts to compress, and how distortion climbs.",
     "Maximum output: the power at 1 % THD+N found by search (3 % and 10 % for valve amplifiers), at 1 kHz or across the band.",
+    "Power bandwidth: Maximum output, Across frequency, the power at the rated distortion (1 % for a solid-state amplifier, 3 % for a valve one in the recipes) an octave apart from 20 Hz to 20 kHz; its edges are where it falls to half the power at 1 kHz, and to half the rated power when one is given on the Project page (the IHF and FTC test). It drives the amplifier to that distortion at every frequency: the recipes ask before it, and a hot amplifier can rest first.",
     "Stepped frequency sweep at a third of rated power: distortion against frequency shows a transformer saturating at the bottom, or feedback running out at the top.",
     "Intermodulation, SMPTE at 1 W, and CCIF for the top of the band.",
     "Crosstalk sweep at 1 W, each channel driven alone while the other plays into its own load: a solid-state amplifier is usually 60 to 90 dB apart, worse at the top of the band, where capacitance between the channels couples them; a valve amplifier with a shared supply often less, and worse at the bottom.",

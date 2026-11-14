@@ -118,6 +118,14 @@ def _power_amp(valve: bool) -> dict:
             _step("Power at 10 % distortion", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 10,
                                                                    "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
         ]
+    # power bandwidth (IHF, FTC): the power at the rated distortion an octave apart across the band; its edges are where it
+    # falls to half the power at 1 kHz, and to half the rated power when one is given (maxout's bandwidth, ratedBandwidth).
+    # It drives the amplifier to that distortion at every frequency: asked first.
+    pct = 3 if v else 1
+    steps.append(_step("Power bandwidth", "maxout", {"maxout": {"mode": "Across frequency", "start": 20.0, "stop": 20000.0, "pts": "1", "metric": "THD+N",
+                                                                "target": pct, "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}},
+                       ask=f"Next the amplifier is driven to {pct} % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each: its load must "
+                           "take the full power. Let a hot amplifier rest first."))
     steps += [
         _step("Intermodulation at 1 W", "imd", {"imd": {"std": "SMPTE", "mode": "Single", "drive": "Output watts", "outW": 1.0, "range": "Auto",
                                                        "fft": 65536}}, limit=-30.0 if v else -60.0),
@@ -137,8 +145,8 @@ def _power_amp(valve: bool) -> dict:
         "about": ("A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at 1 W, "
                   "response and distortion at 1 W, then distortion against power up to where it "
                   + ("reaches 10 %, the power at 1, 3 and 10 % distortion (a valve amplifier's rating is often its 10 % point), "
-                     "intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off."
-                     if v else "reaches 3 %, the power at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a "
+                     "the power bandwidth at 3 %, intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off."
+                     if v else "reaches 3 %, the power at 1 %, the power bandwidth at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a "
                      "second load half the first.")),
         "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one "
                  + ("twice that" if v else "half that") + " for the last step.",

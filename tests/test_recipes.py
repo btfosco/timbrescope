@@ -23,7 +23,10 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
         if r["id"] != "quick":
             assert clean["steps"][0]["meas"] == "noise"                  # built up slowly: noise first
     valve = next(r for r in built if r["id"] == "amp-valve")
-    assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10]    # the same measurement three times
+    assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10, 3]    # three times, then the power bandwidth
+    for amp in (valve, next(r for r in built if r["id"] == "amp-solid")):          # the power bandwidth, asked for first
+        pb = [st for st in amp["steps"] if st["name"] == "Power bandwidth"]
+        assert len(pb) == 1 and pb[0]["settings"]["maxout"]["mode"] == "Across frequency" and "full power" in pb[0]["ask"]
     assert any(st["note"] for st in valve["steps"]) and "never" in valve["steps"][0]["ask"]
     for rid in ("line-valve", "line-solid", "headphone-valve", "headphone-solid"):       # the input's own limit, the volume turned down
         r = next(x for x in built if x["id"] == rid)
@@ -163,9 +166,9 @@ def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a
     assert [s["state"] for s in kept["steps"]] == ["done"] * 5 + ["not run"] and kept["steps"][3]["graded"] is False
     # a copy of a built-in is one's own to change; the built-in stays
     copy_ = c.copy_recipe("amp-valve", "EL84, my bench")
-    assert copy_["kind"] == "user" and copy_["id"] == "el84-my-bench" and copy_["from"] == "Valve power amplifier" and len(copy_["steps"]) == 11
+    assert copy_["kind"] == "user" and copy_["id"] == "el84-my-bench" and copy_["from"] == "Valve power amplifier" and len(copy_["steps"]) == 12
     copy_["steps"] = copy_["steps"][:3]
-    assert len(c.save_recipe(copy_, copy_["id"])["steps"]) == 3 and len(c.recipe("amp-valve")["steps"]) == 11
+    assert len(c.save_recipe(copy_, copy_["id"])["steps"]) == 3 and len(c.recipe("amp-valve")["steps"]) == 12
     with pytest.raises(ApiError) as e:
         c.delete_recipe("amp-valve")
     assert e.value.code == "builtin_recipe"

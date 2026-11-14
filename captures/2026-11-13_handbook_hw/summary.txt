@@ -210,3 +210,8 @@ reading: the 600 ohm and grounding figures were not measured, the bench having n
    ANSI S3.22     (rule ANSI S3.22): L attack 0.0 ms, release 0.0 ms, squashed 0.0 dB · R attack 0.0 release 0.0
    Time constant  (rule Time constant): L attack None ms, release None ms, squashed 0.0 dB · R attack None release None
    (A loopback doesn't compress. A simulated compressor, attack 5 ms and release 50 ms time constants, read 5 and 50 ms as time constants, and tau ln(GR/3), tau ln(GR/4) by ANSI S3.22.)
+2. Power bandwidth in the power-amplifier recipes (the step's settings run directly on the loopback; its ask tested in demo):
+   amp-solid step 'Power bandwidth': Across frequency, 20 to 20000 Hz, 1 per octave, THD+N 1 %, top 0.0 dBV
+   amp-valve step 'Power bandwidth': Across frequency, 20 to 20000 Hz, 1 per octave, THD+N 3 %, top 0.0 dBV
+      run on the loopback: done in 28 s · Maximum output at 1 % THD+N: more than 0.9999 V / more than 0.9993 V · frequencies 11, reached at 0 · bandwidth None
+      checks: ["IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000458 % at the last level).", "IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000459 % at the last level)."]
