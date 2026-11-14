@@ -404,9 +404,16 @@ def glitches(x: np.ndarray, fs: int, f0: Optional[float]) -> Optional[dict]:
     (+/-2 ms of the residual, volts)} or None."""
     x = np.asarray(x, dtype=float)
     if f0:
-        a, b, dc = fit_fundamental(x, f0, fs)
+        # the tone and its harmonics to H10 fitted out (least squares), so a device's own distortion neither sets the
+        # threshold nor reads as a spike: a 10 mV crackle on a 10 V tone was missed at 0.1 % THD before
         t = np.arange(len(x)) / fs
-        r = x - (a * np.sin(2 * np.pi * f0 * t) + b * np.cos(2 * np.pi * f0 * t) + dc)
+        hs = [h for h in range(1, 11) if h * f0 < 0.45 * fs]
+        cols = [np.ones_like(t)]
+        for h in hs:
+            cols += [np.sin(2 * np.pi * h * f0 * t), np.cos(2 * np.pi * h * f0 * t)]
+        A = np.stack(cols, axis=1)
+        coef, *_ = np.linalg.lstsq(A[:FIT_FRAMES], x[:FIT_FRAMES], rcond=None)
+        r = x - A @ coef
     else:
         r = x - float(np.median(x))
     # A crackle is sharp; hum and harmonics are smooth: look for it in the sample-to-sample steps, where a 1 mV pop
@@ -421,8 +428,21 @@ def glitches(x: np.ndarray, fs: int, f0: Optional[float]) -> Optional[dict]:
     idx = np.flatnonzero(big)
     gap = int(0.002 * fs)                               # spikes within 2 ms are one place
     clusters = 1 + int(np.sum(np.diff(idx) > gap))
-    if clusters > GLITCH_MAX_CLUSTERS:
+    cycles = f0 * len(x) / fs if f0 else 0.0
+    if f0 and cycles >= 3 and len(idx) >= 3:
+        # the device's own (crossover kinks, a rectifier's buzz through it) repeat with the tone: their times fold onto
+        # the same phase of the cycle. Spikes within a tenth of a cycle of each other are one event.
+        starts = idx[np.concatenate([[True], np.diff(idx) > max(1, int(0.1 * fs / f0))])]
+        if len(starts) >= 3:
+            ph = np.exp(2j * np.pi * ((starts / fs) * f0 % 1.0))
+            # two phases a cycle (both zero crossings): fold at twice the frequency as well
+            ph2 = np.exp(2j * np.pi * ((starts / fs) * 2 * f0 % 1.0))
+            if max(abs(ph.mean()), abs(ph2.mean())) > 0.8:
+                return None
+    elif clusters > GLITCH_MAX_CLUSTERS:
         return None
+    if f0 and cycles >= 3 and clusters > 2 * GLITCH_MAX_CLUSTERS:
+        return None                                     # many places, not periodic: not one crackle either (a buzz)
     j = int(idx[np.argmax(np.abs(d[idx]))])
     k = j + int(np.argmax(np.abs(r[j:j + 2])))          # the sample the step leads to or from
     w = int(0.002 * fs)
