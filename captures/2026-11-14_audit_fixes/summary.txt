@@ -76,3 +76,8 @@ the app unless the entry says driver level (the app quit).
 == a86: a calibration stored from a run read against RIAA, then a flat run with it on: flat within -0.002 / +0.001 dB ==
   calibration stored from a run read against RIAA: target None, wiring unbalanced out, unbalanced in, input range None, points 236
   a new flat run with the calibration on: flat within -0.0022 / 0.0013 dB · checks: Reads like a straight loopback: gain +0.000 dB, delay 46.30 frames.
+
+== a47: rules-only report, grading from the verdict, CSV axis ==
+  maxout with a rule only: verdict pass False, limit None, metric Limits on readings
+  report: 2 pages, grades [{'grade': 'fail', 'byDb': None, 'metric': 'Limits on readings', 'limit': None, 'unit': 'dB', 'values': {}, 'failed': ['Gain there'], 'more': 1, 'morePassed': 0, 'runId': 'r0128', 'measurement': 'maxout'}]
+  CSV with a linear axis: first columns at [22.495, 47.484, 72.474, 97.464, 122.453] Hz (evenly spaced)

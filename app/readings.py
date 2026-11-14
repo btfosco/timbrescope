@@ -615,7 +615,8 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
             n = sp["cols"]
             w.writerow(["column centre Hz", "L max dBV", "L min dBV", "R max dBV", "R min dBV"])
             for i in range(n):
-                fq = sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((i + 0.5) / n)
+                fq = (sp["fmin"] + (sp["fmax"] - sp["fmin"]) * (i + 0.5) / n if sp.get("lin")       # the columns as the axis was made
+                      else sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((i + 0.5) / n))
                 w.writerow([round(fq, 3), sp["Lmx"][i] / 10, sp["Lmn"][i] / 10, sp["Rmx"][i] / 10, sp["Rmn"][i] / 10])
             if m == "thd":
                 w.writerow([])

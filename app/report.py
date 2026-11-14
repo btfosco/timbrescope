@@ -77,20 +77,39 @@ RATIO = ("fr", "wave", "pop", "wf")   # limits that are a tolerance, a percentag
 UNITS = {"thd": "dB", "fr": "dB", "noise": "dBV", "tvf": "dB", "tvl": "dB", "imd": "dB", "xtalk": "dB", "wave": "%", "pop": "V", "wf": "%"}
 
 
+DB_OF_DB = ("fr",)              # a limit that is itself in dB (a +/- tolerance): the room is the difference, not a ratio of ratios
+
+
 def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> Optional[dict]:
-    """A verdict graded: pass, marginal (passes, but by less than the margin) or fail, and by how many dB (the worse
-    channel; a tolerance, a percentage or a voltage is compared with its limit as a ratio)."""
-    if not verdict or not verdict.get("values"):
+    """A verdict graded: pass, marginal (passes, but by less than the margin) or fail, from the verdict's own pass
+    (which counts the limits on readings and the limit curve too), and by how much: dB of room against the page's
+    own limit (the worse channel; a percentage or a voltage compared with its limit as a ratio; a +/- dB tolerance as
+    the dB left), None where the page has no own limit. Rules and curves that failed are listed."""
+    if not verdict:
         return None
-    unit, lim = UNITS.get(meas, "dB"), float(verdict["limit"])
-    worst = max(float(v) for v in verdict["values"].values())
-    if meas in RATIO:
-        by = 200.0 if worst <= 0 else (-200.0 if lim <= 0 else 20 * math.log10(lim / worst))
-    else:
-        by = lim - worst
-    by = max(-200.0, min(200.0, by))
-    return {"grade": "fail" if by < 0 else "marginal" if by < margin_db else "pass", "byDb": round(by, 2), "metric": verdict["metric"],
-            "limit": lim, "unit": unit, "values": dict(verdict["values"])}
+    unit = UNITS.get(meas, "dB")
+    failed = [x.get("reading") or x.get("metric") or "a reading" for x in (verdict.get("more") or []) if x.get("ok") is False]
+    curve = verdict.get("curve")
+    if curve is not None and not curve.get("pass"):
+        failed.append("the limit curve")
+    by = None
+    lim = verdict.get("limit")
+    if verdict.get("values") and lim is not None:
+        lim = float(lim)
+        worst = max(float(v) for v in verdict["values"].values())
+        if meas in DB_OF_DB:
+            by = lim - worst                              # dB of tolerance left (not 20 log of a ratio of dBs)
+        elif meas in RATIO:
+            by = 200.0 if worst <= 0 else (-200.0 if lim <= 0 else 20 * math.log10(lim / worst))
+        else:
+            by = lim - worst
+        by = max(-200.0, min(200.0, by))
+    passed = bool(verdict["pass"]) if "pass" in verdict else (by is None or by >= 0)
+    grade_ = "fail" if not passed else "marginal" if (by is not None and by < margin_db) else "pass"
+    return {"grade": grade_, "byDb": None if by is None else round(by, 2), "metric": verdict.get("metric"),
+            "limit": lim, "unit": unit, "values": dict(verdict.get("values") or {}), "failed": failed,
+            "more": sum(1 for x in (verdict.get("more") or []) if x.get("ok") is not None),
+            "morePassed": sum(1 for x in (verdict.get("more") or []) if x.get("ok"))}
 
 
 def _pick(ctl, run_ids, scope) -> List[str]:
@@ -220,11 +239,16 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
 
 
 def _grade_line(g: dict) -> str:
-    vals = " / ".join(f"{c} {v:.4g}" for c, v in sorted(g["values"].items()))
     word = {"pass": "PASS", "marginal": "MARGINAL", "fail": "FAIL"}[g["grade"]]
-    by = f"by {abs(g['byDb']):.1f} dB" if abs(g["byDb"]) < 200 else ""
-    return (f"{g['runId']}  {ST.TITLES[g['measurement']]}  ·  {g['metric']} {vals} {g['unit']}, limit {g['limit']:g} {g['unit']}  ·  "
-            f"{word} {('passes ' + by) if g['grade'] == 'marginal' else by}").rstrip()
+    if g.get("limit") is None or not g.get("values"):
+        own = f"{g['metric']}: {g.get('morePassed', 0)} of {g.get('more', 0)} pass"
+        by = ""
+    else:
+        vals = " / ".join(f"{c} {v:.4g}" for c, v in sorted(g["values"].items()))
+        own = f"{g['metric']} {vals} {g['unit']}, limit {g['limit']:g} {g['unit']}"
+        by = f"by {abs(g['byDb']):.1f} dB" if g.get("byDb") is not None and abs(g["byDb"]) < 200 else ""
+    more = ("  (failed: " + ", ".join(g["failed"]) + ")") if g.get("failed") else ""
+    return (f"{g['runId']}  {ST.TITLES[g['measurement']]}  ·  {own}  ·  {word} {('passes ' + by) if g['grade'] == 'marginal' else by}").rstrip() + more
 
 
 def _write(book, job: dict, toc_in: Optional[list]) -> list:
@@ -244,7 +268,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         lines.append(f"**Runs: {len(recs)}" + (f" · {passed} pass, {failed} fail" if passed or failed else ""))
         for rec in recs:
             v = rec.get("verdict")
-            verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + f" ({v['metric']} limit {v['limit']:g})"
+            verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + (f" ({v['metric']} limit {v['limit']:g})" if v.get("limit") is not None else f" ({v['metric']})")
             lines.append(f"{_run_name(rec)}  {ST.TITLES[rec['meas']]}  {rec['created'].replace('T', ' ')}  ·  {rec['results'].get('summary', '')}{verdict}"
                          + ("".join("  ⚠ " + f["text"] for f in rec["flags"][:2]) if rec.get("flags") else ""))
         lines.append(None)
@@ -253,7 +277,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         tally = {k: sum(1 for g in gs if g["grade"] == k) for k in ("pass", "marginal", "fail")}
         lines.append(f"**Against the limits: {tally['pass']} pass, {tally['marginal']} marginal, {tally['fail']} fail"
                      f"  (marginal: passes by less than {job['margin']:g} dB)")
-        lines += [_grade_line(g) for g in sorted(gs, key=lambda g: g["byDb"])]          # the worst first
+        lines += [_grade_line(g) for g in sorted(gs, key=lambda g: (g["grade"] != "fail", g["byDb"] if g["byDb"] is not None else 999))]   # the worst first
     if lines:
         toc.append(("Summary" if sec["summary"] or sec["grades"] else "Cover", book.pages + 1))
         _text_page(book, lines, title)
@@ -307,7 +331,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str]) -> None
     v = rec.get("verdict")
     sub = rec["created"].replace("T", " ") + "  ·  " + r.get("summary", "")
     if v is not None:
-        sub += "  ·  " + ("PASS" if v["pass"] else "FAIL") + f" ({v['metric']} ≤ {v['limit']:g})"
+        sub += "  ·  " + ("PASS" if v["pass"] else "FAIL") + (f" ({v['metric']} ≤ {v['limit']:g})" if v.get("limit") is not None else f" ({v['metric']})")
     fig.text(0.08, 0.925, sub, fontsize=9)
     y = 0.905
     if drive_line(r):
