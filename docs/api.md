@@ -906,11 +906,15 @@ first on the left output alone, then on the right. `xtalk.method` `Sweep` plays 
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
 reads the floor, which rises 3 dB an octave. A band counts when it stands 6 dB clear of the floor, more where it holds
-few independent readings (the low bands); `method` in the results says which was used. `directions {LR, RL}`, each `{f, db, floor, driven, at1k, at10k,
-at20k, worst, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
-less the local noise), `null` within 6 dB of its floor (the `floor`, in dB against the driven tone); `at…` are read
-between the tones either side (log frequency) as `{hz, db, floor}`; `worst {hz, db}`. Per channel `worst` (L: L→R, R:
-R→L) for the verdict against `limits.xtalk`.
+few independent readings (the low bands); `method` in the results says which was used; the sweep's settling fit (an input's slow
+recovery taken out before the bands are read) runs at the full rate. Stepped tones within three bins of a mains multiple are moved a few
+bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't read as leak. `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
+at20k, worst, counted, boundMax, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
+less the local noise), `null` within 6 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
+threshold on it, floor × (1 + need): what an uncounted tone is under, and `boundMax` the highest of those); `at…` are read
+between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`); `worst {hz, db, bound}` is the worse of the worst
+counted reading and the highest uncounted bound (`bound` says which). Per channel `worst` (L: L→R, R:
+R→L; `worstIsBound`) for the verdict against `limits.xtalk`, and `under` (the highest bound) where nothing counted.
 
 ### Maximum output (`maxout`)
 
@@ -947,9 +951,10 @@ with `prompt.text` asking for both legs of the device's input to be tied togethe
 `POST /api/v1/jobs/{id}/continue {by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
 common-mode pass's drive against the first's: −6.02 with balanced outputs, where one leg carries half), `graph {f, L, R:
 {cmrr, floor, gainDiff, gainCm}}` (per tone: the rejection in dB, null within 6 dB of the floor; `floor`, the most the
-noise lets that step read; the gain across the legs and on both together) and per channel `worst {db, hz}` (the lowest
-rejection; null when nothing came through), `floorWorst`, and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor}`, the nearest tone). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
+noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
+and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
+which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
+floor}`, the nearest tone). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
 
 ### Repeat
 

@@ -63,6 +63,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pts = frequencies(g, fs, n)
     if not pts:
         raise E.MeasureError("no frequencies between From and To")
+    # a tone on a mains multiple would read the device's own hum as the common-mode tone: moved a few bins off it
+    pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
     passes = []
     for k in range(2):
         if k == 1:
@@ -85,7 +87,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         steps.append({"f": a.freq_hz, "dbv": a.level_dbv, "range1": a.input_range, "range2": b.input_range,
                       "overloaded": bool(a.overloaded or b.overloaded)})
     return E.Raw("cmrr", fs, arrays, {"channels": chans, "dbv": gen, "steps": steps, "out_wiring": w["out"], "in_wiring": w["in"],
-                                      "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s)})
+                                      "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s), "moved": moved})
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -108,8 +110,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             gain_d.append(E.num(gd, 3))
             gain_c.append(E.num(M.db_power(pc) - (st["dbv"] + cm_drive), 2) if seen else None)
             db.append(E.num(gd - (M.db_power(pc) - (st["dbv"] + cm_drive)), 2) if seen and gd is not None else None)
-            # the most the floor lets this step read: a rejection better than that reads "more than"
-            floor.append(E.num(gd - (M.db_power(nc) - (st["dbv"] + cm_drive)), 1) if gd is not None and nc > 0 else None)
+            # the most the floor lets this step read: a rejection better than that reads "more than". The common-mode
+            # tone counts only SEEN times its floor over it, so an uncounted one can still be floor x (1 + SEEN): the
+            # floor alone overstated the bound by 6 dB
+            floor.append(E.num(gd - (M.db_power(nc * (1.0 + SEEN)) - (st["dbv"] + cm_drive)), 1) if gd is not None and nc > 0 else None)
         graph[c] = {"cmrr": db, "floor": floor, "gainDiff": gain_d, "gainCm": gain_c}
 
         def at(hz, db=db, floor=floor):
@@ -118,17 +122,29 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             j = int(np.argmin(np.abs(np.log(f / hz))))
             return {"hz": hz, "db": db[j], "floor": floor[j] if db[j] is None else None}
         seen = [(v, graph["f"][i]) for i, v in enumerate(db) if v is not None]
-        worst = min(seen) if seen else None
-        chans[c] = {"worst": None if worst is None else {"db": worst[0], "hz": worst[1]},
-                    "floorWorst": min((x for x in floor if x is not None), default=None),
+        unc = [(fl, graph["f"][i]) for i, (v, fl) in enumerate(zip(db, floor)) if v is None and fl is not None]   # bounds where nothing came through
+        # the lowest: the lower of the lowest counted rejection and the lowest uncounted bound (more than), and which
+        low_seen, low_unc = (min(seen) if seen else None), (min(unc) if unc else None)
+        if low_seen is not None and (low_unc is None or low_seen[0] <= low_unc[0]):
+            worst = {"db": low_seen[0], "hz": low_seen[1], "bound": False}
+        elif low_seen is not None:                     # something came through, but an uncounted tone's bound is lower
+            worst = {"db": low_unc[0], "hz": low_unc[1], "bound": True}
+        else:
+            worst = None                               # nothing came through anywhere: more than floorWorst
+        chans[c] = {"worst": worst, "counted": len(seen),
+                    "floorWorst": low_unc[0] if low_unc is not None else None,
                     "at50": at(50.0), "at60": at(60.0), "at1k": at(1000.0), "at10k": at(10000.0), "at20k": at(20000.0)}
     checks = []
     if any(st["overloaded"] for st in meta["steps"]):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
-    if all(chans[c] is None or chans[c]["worst"] is None for c in "LR"):
+    if all(chans[c] is None or chans[c]["counted"] == 0 for c in "LR"):
         checks.append({"level": "ok", "text": "Nothing came through in the common-mode pass clear of the floor: the rejection is "
                                               "better than this level and FFT size can read."})
-    low = [c for c in played if chans[c] and chans[c]["worst"] and chans[c]["worst"]["db"] < 10]
+    if meta.get("moved"):
+        mv = meta["moved"]
+        checks.append({"level": "ok", "text": (f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, so the device's own hum "
+                                               "isn't read as the common-mode tone: " + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
+    low = [c for c in played if chans[c] and chans[c]["worst"] and not chans[c]["worst"]["bound"] and chans[c]["worst"]["db"] < 10]
     if low:
         checks.append({"level": "warn", "text": "The second pass reads about what the first did: was the input rewired for common "
                                                 "mode (both legs tied together, fed from one generator leg)?"})
@@ -137,6 +153,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         ch = chans[c]
         if ch["worst"] is None:
             return "more than " + (f"{ch['floorWorst']:.0f}" if ch["floorWorst"] is not None else "—")
+        if ch["worst"]["bound"]:
+            return f"more than {ch['worst']['db']:.0f} at {_hz(ch['worst']['hz'])} (a bound: the floor there)"
         return f"{ch['worst']['db']:.1f} at {_hz(ch['worst']['hz'])}"
     return {"meas": "cmrr", "fs": fs, "level": meta["dbv"], "channelsPlayed": played, "cmDriveDb": E.num(cm_drive, 2),
             "loadOhms": meta.get("load_ohms") or None, "channels": chans, "graph": graph,

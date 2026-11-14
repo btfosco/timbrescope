@@ -166,3 +166,7 @@ the app unless the entry says driver level (the app quit).
   DIN across 0.8-3 kHz: 1250.0: f2 1258.3008 (= 5.038 x f1) imd -106.843 < -105.785 | 2000.0: f2 2007.5684 (= 8.038 x f1) imd -107.503 < -109.98
   SMPTE at 192 kHz, 32k FFT (f1 = 10 bins): imd -106.26 (< bound None; noise sum -111.311) d2 None · products seen 2 of 8, floors [-120.3, -120.6, -119.3, -121.2]
   SMPTE -6 dBV 64k (after the fix): imd -108.152 dB, bound -112.383 dB, noise sum -120.032 dB, d2 -118.322, d3 -108.682; products seen 2, +1× -122.31, 3, −2× -115.0, 3, +2× -114.41, 5, +4× -125.46
+
+== a37: loopback: crosstalk sweep L→R '< −105.7 dB at 31.5 Hz (a bound)' with 14 bands counted under it, R→L −110.0 dB at 18.1 kHz; stepped 50–200 Hz: 63 Hz moved to 68.85, bounds −130 to −135 dB, 6 dB over the floors ==
+  sweep: Crosstalk, worst: L→R < -105.7 dB at 31.5 Hz (a bound: nothing counted stands over it) · R→L -110.0 dB at 18.1 kHz · LR counted 14 · low bands (f, floor, bound, db): [(22, -118.4, -107.6, None), (25, -117.2, -106.4, None), (28, -116.7, -105.9, None), (31, -116.5, -105.7, None), (35, -117.0, -106.2, None), (40, -118.1, -107.3, None), (44, -119.6, -108.8, None), (50, -121.5, -110.7, None), (56, -122.4, -111.6, None)]
+  stepped 50-200 Hz: moved [[63, 68.84765625]] · tones [49.8, 68.85, 80.57, 99.61, 124.51, 159.67, 200.68] · Crosstalk, worst: L→R -121.2 dB at 160 Hz · R→L -125.6 dB at 99.6 Hz · bounds [-129.6, -131.2, -134.2, -132.5, -134.7, -133.5, -132.3] · checks: 1 tone moved off a multiple of the mains, so the device's own hum isn't read as leak: 63 →

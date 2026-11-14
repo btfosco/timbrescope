@@ -113,3 +113,55 @@ def test_a_lone_band_of_the_sweep_is_not_crosstalk(monkeypatch):
     assert d["db"][1] is None                                           # 11.5 dB over its floor, alone: not crosstalk
     assert [v is not None for v in d["db"]] == [False, False, False, False, False, True, True, True]
     assert d["worst"]["hz"] == 16000.0 and d["worst"]["db"] == pytest.approx(10 * math.log10(90 * floor), abs=0.01)
+
+
+def test_the_settling_fit_runs_at_the_full_rate_and_leaves_the_sweep_alone():
+    """A37: fitted on every 16th sample with no anti-alias filter, the sweep's content aliased into the slow basis."""
+    from qa403 import signals
+    fs, n = 48000, 131072
+    t = np.arange(n) / fs
+    _, sweep = signals.log_sweep(20.0, 20000.0, -40.0, fs, n)
+    step = 3e-3 * np.exp(-t / 0.5) + 1e-3                              # an input settling: a 3 mV step dying over half a second
+    assert np.max(np.abs(X.settled(step, fs))) < 1e-6                   # the step alone: gone
+    out = X.settled(sweep + step, fs)
+    assert np.sqrt(np.mean((out - sweep) ** 2)) < 5e-4                 # the sweep kept to within -26 dB of itself (its own low end leans on the slow basis a little)
+    tone = 1e-3 * np.sin(2 * np.pi * 31.5 * t)
+    kept = X.settled(tone + step, fs)
+    assert 20 * np.log10(np.sqrt(np.mean(kept[n // 4:3 * n // 4] ** 2)) / np.sqrt(np.mean(tone[n // 4:3 * n // 4] ** 2))) > -0.5
+
+
+def test_stepped_tones_are_moved_off_the_mains_and_bounds_carry_the_threshold():
+    """A38, A39: a tone on a mains multiple read the device's hum as leak; '<' was the best floor without the threshold."""
+    fs, n = 48000, 32768
+    pts, moved = E.off_mains([49.8, 100.0, 125.0, 1000.0], fs, n, 50.0)
+    assert len(moved) == 2 and moved[0][0] == 49.8 and moved[1][0] == 100.0 and 125.0 in pts and 1000.0 in pts
+    assert all(E.mains_hit(f, 50.0, 3 * fs / n) is None for f in pts)
+    assert E.off_mains([49.8, 100.0], fs, n, 0.0) == ([49.8, 100.0], [])
+    r = run()
+    for d in ("LR", "RL"):
+        D = r["directions"][d]
+        assert D["counted"] == 0 and D["worst"] is None and D["boundMax"] is not None
+        for fl, b, need in zip(D["floor"], D["bound"], [X.SEEN] * len(D["floor"])):
+            assert b == pytest.approx(fl + 10 * math.log10(1 + need), abs=0.11)
+        assert D["boundMax"] >= max(x for x in D["floor"] if x is not None) + 5.9
+    assert r["channels"]["L"]["under"] == r["directions"]["LR"]["boundMax"]
+    # one direction leaking at a few tones: the worst is the worse of the counted leak and the highest uncounted bound
+    f = [50.0, 100.0, 1000.0, 10000.0]
+    pd = [1.0] * 4
+    floor = [1e-7, 1e-7, 1e-13, 1e-13]
+    victim = [0.0, 0.0, 1e-8, 1e-8]                                      # -80 dB at 1 and 10 kHz counted; the low tones' bounds -64 dB
+    bands = (f, pd, victim, floor, [X.SEEN] * 4)
+    import types
+    raw = E.Raw("xtalk", fs, {"stim": np.zeros(8, dtype=np.float32)},
+                {"method": "Sweep", "dbv": 0.0, "drive": None, "f1": 20.0, "f2": 20000.0, "input_range": 6, "overloaded": False,
+                 "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR"})
+    saved = X._sweep_directions
+    X._sweep_directions = lambda raw: {"LR": bands, "RL": (f, pd, [0.0] * 4, floor, [X.SEEN] * 4)}
+    try:
+        r2 = X.analyse(raw, ST.defaults())
+    finally:
+        X._sweep_directions = saved
+    # two bands counted at -80 dB, but an uncounted low tone could hold -64 dB: that bound is the worst, and says so
+    LR = r2["directions"]["LR"]
+    assert LR["counted"] == 2 and LR["worst"]["bound"] and LR["worst"]["db"] == pytest.approx(10 * math.log10(1e-7 * 4), abs=0.1)
+    assert "a bound" in r2["summary"] and r2["channels"]["L"]["worstIsBound"]

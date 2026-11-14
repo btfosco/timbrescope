@@ -301,8 +301,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             if not x:
                 return "—"
             return _fmt(x.get("db"), 1, "dB") if x.get("db") is not None else "more than " + _fmt(x.get("floor") if key != "worst" else None, 0, "dB")
-        rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])) if x.get("worst")
-                                         else "more than " + _fmt(x.get("floorWorst"), 0, "dB"))(ch.get(c)) for c in "LR"])
+        rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else "more than " + _fmt(x.get("floorWorst"), 0, "dB") if not x.get("worst") else
+                                         ("more than " + _fmt(x["worst"]["db"], 0, "dB") + " at " + _hz(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
+                                         else (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
             if any((ch.get(c) or {}).get(key) for c in "LR"):
                 rows.append([label, cm("L", key), cm("R", key)])
@@ -378,7 +379,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             v = (D.get(d) or {}).get(key) or {}
             if not v:
                 return "—"
-            return _fmt(v.get("db"), 1, "dB") if v.get("db") is not None else "< " + _fmt(v.get("floor"), 0, "dB") + ", below the noise"
+            if v.get("db") is not None:
+                return ("< " if v.get("bound") else "") + _fmt(v["db"], 1, "dB") + (" (a bound: nothing counted stands over it)" if v.get("bound") else "")
+            return "< " + _fmt(v.get("floor"), 0, "dB") + ", below the noise (a bound)"
         for key, label in (("worst", "Worst"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
             rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
         rows.append(["  worst at", _fmt(((D.get("LR") or {}).get("worst") or {}).get("hz"), 0, "Hz"),

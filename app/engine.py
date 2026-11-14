@@ -729,6 +729,37 @@ def mains_hit(f: float, mains: float, within: float, orders: int = HUM_ORDERS) -
     return n if 1 <= n <= orders and abs(f - n * mains) <= within else None
 
 
+MAINS_CLEAR_BINS = 3               # a stepped tone within this many bins of a mains multiple is moved off it (the hum would read as the tone)
+
+
+def off_mains(pts: List[float], fs: int, n: int, mains: float, bins: int = MAINS_CLEAR_BINS) -> Tuple[List[float], List[Tuple[float, float]]]:
+    """Bin-centred tones with any that sits within `bins` of a multiple of the mains (to HUM_ORDERS) moved to the nearest
+    clear bin further off (upward first), so the device's own hum isn't read as the tone (crosstalk, common-mode
+    rejection: a 49.8 Hz step read -100 dBV of hum as -100 dB of leak). Returns (the tones, [(from, to)] moved)."""
+    hz = fs / n
+    out, moved = [], []
+    for f in pts:
+        if not mains or mains_hit(f, mains, bins * hz) is None:
+            out.append(f)
+            continue
+        k = int(round(f / hz))
+        new = None
+        for d in range(bins + 1, 4 * bins + 2):
+            for cand in (k + d, k - d):
+                fc = cand * hz
+                if cand > 0 and mains_hit(fc, mains, bins * hz) is None and fc not in out:
+                    new = fc
+                    break
+            if new is not None:
+                break
+        if new is None:
+            out.append(f)
+            continue
+        out.append(new)
+        moved.append((f, new))
+    return out, moved
+
+
 def hum_checks(f0: Optional[float], mains: float) -> List[dict]:
     """A tone on the mains or one of its first multiples hides any hum there inside THD+N's notch, and THD+N reads low;
     a harmonic of the tone on one reads the hum as distortion. "Stay well away from the 50 Hz, 100 Hz, and 150 Hz

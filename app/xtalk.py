@@ -91,8 +91,11 @@ def settled(y: np.ndarray, fs: int) -> np.ndarray:
     y = np.asarray(y, dtype=float)
     t = np.arange(len(y)) / fs
     basis = np.stack([np.ones_like(t), t / t[-1]] + [np.exp(-t / tau) for tau in SETTLING_TAUS], axis=1)
-    step = max(1, len(y) // 8192)                          # the fit needs no more points than this to be exact enough
-    coef, *_ = np.linalg.lstsq(basis[::step], y[::step], rcond=None)
+    # fitted at the full rate (the normal equations: milliseconds): on every 16th sample with no anti-alias filter the
+    # sweep's own content aliased into the slow basis, and floors at 22-50 Hz read -111 to -117 dB where an exact fit
+    # reads -140, hiding a leak of -106 to -113 dB
+    g = basis.T @ basis
+    coef = np.linalg.solve(g + 1e-12 * np.trace(g) / g.shape[0] * np.eye(g.shape[0]), basis.T @ y)
     return y - basis @ coef
 
 
@@ -158,6 +161,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pts = E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
     if not pts:
         raise E.MeasureError("no frequencies between From and To")
+    # a tone on a mains multiple would read the device's own hum as leak: moved a few bins off it
+    pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
     drive, gen, gain = E._drive_and_level(ctx, "xtalk", E.PROBE_HZ, "LR")
     rng = "auto" if g["range"] == "Auto" else int(g["range"])
     arrays, meta_steps = {}, {}
@@ -182,7 +187,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         arrays[drv + "R"] = np.stack([st.raw[1].astype(np.float32) for st in res.steps])
         meta_steps[drv] = [{"f": st.freq_hz, "input_range": st.input_range, "overloaded": st.overloaded} for st in res.steps]
     return E.Raw("xtalk", fs, arrays, {"dbv": gen, "drive": drive, "steps": meta_steps, "load_ohms": E.load_ohms(s),
-                                       "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR"})
+                                       "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR", "moved": moved})
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -207,48 +212,67 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # frequency now and then stood 11 dB over its floor and became the "worst" figure, 26 dB over what tone by
             # tone reads there.
             clear = [ok and ((i > 0 and clear[i - 1]) or (i + 1 < len(clear) and clear[i + 1])) for i, ok in enumerate(clear)]
+        bound = []                                     # what an uncounted reading is under: the floor with the threshold on it
         for (fc, pd, pv, nv, need), seen in zip(readings, clear):
             f.append(E.num(fc, 4))
             db.append(E.num(M.db_power(pv / pd), 2) if seen else None)
             floor.append(E.num(M.db_power(nv / pd), 1) if pd > 0 and nv > 0 else None)
+            # a leak counts only `need` times the floor over it (its power, the floor off), so one that doesn't count can
+            # still be floor x (1 + need): the floor alone understated the bound by 5-6 dB (10.8 in the sweep's low bands)
+            bound.append(E.num(M.db_power(nv * (1.0 + need) / pd), 1) if pd > 0 and nv > 0 else None)
             levels.append(E.num(M.db_power(pd), 3) if pd > 0 else None)
         vals = [v for v in db if v is not None]
+        unc = [b for v, b in zip(db, bound) if v is None and b is not None]          # bounds where nothing counted
 
         def at(hz):
-            """Read between the tones either side (log frequency), or the floor there if either is under it."""
+            """Read between the tones either side (log frequency), or the bound there if either is under it."""
             if not f or hz < f[0] / 1.05 or hz > f[-1] * 1.05:
                 return None
             j = int(np.searchsorted(f, hz))
             pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
             if any(db[i] is None for i in pair):
-                fl = [floor[i] for i in pair if floor[i] is not None]
-                return {"hz": hz, "db": None, "floor": max(fl) if fl else None}
+                fl = [bound[i] for i in pair if bound[i] is not None]
+                return {"hz": hz, "db": None, "floor": max(fl) if fl else None, "bound": True}
             return {"hz": hz, "db": E.num(E._interp(f, [v if v is not None else -999 for v in db], hz), 2), "floor": None}
-        worst = int(np.argmax([v if v is not None else -999 for v in db])) if vals else None
-        out[drv + vic] = {"f": f, "db": db, "floor": floor, "driven": levels,
+        # the worst: the worse of the worst counted reading and the highest uncounted bound, and which it is
+        wi = int(np.argmax([v if v is not None else -999 for v in db])) if vals else None
+        bi = int(np.argmax([b if (v is None and b is not None) else -999 for v, b in zip(db, bound)])) if unc else None
+        if wi is not None and (bi is None or db[wi] >= bound[bi]):
+            worst = {"hz": f[wi], "db": db[wi], "bound": False}
+        elif wi is not None:                           # something counted, but an uncounted tone's bound stands higher
+            worst = {"hz": f[bi], "db": bound[bi], "bound": True}
+        else:
+            worst = None                               # nothing counted anywhere: below the noise, under boundMax
+        out[drv + vic] = {"f": f, "db": db, "floor": floor, "bound": bound, "driven": levels,
                           "at1k": at(1000.0), "at10k": at(10000.0), "at20k": at(20000.0),
-                          "worst": None if worst is None else {"hz": f[worst], "db": db[worst]},
+                          "worst": worst, "counted": len(vals),
+                          "boundMax": max(unc) if unc else None,
                           "floorBest": min((x for x in floor if x is not None), default=None)}
     checks = []
     if meta.get("overloaded") if swept else any(st["overloaded"] for drv in "LR" for st in meta["steps"][drv]):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
-    if all(out[d]["worst"] is None for d in ("LR", "RL")):
+    if all(out[d]["counted"] == 0 for d in ("LR", "RL")):
         checks.append({"level": "ok", "text": "No crosstalk clear of the floor either way: the channels are separated better "
                                               "than the analyzer can read at this level."})
+    if meta.get("moved"):
+        mv = meta["moved"]
+        checks.append({"level": "ok", "text": (f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, so the device's own hum "
+                                               "isn't read as leak: " + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
 
     def fmt(d):
         w = out[d]["worst"]
         if w is None:
-            return f"below the noise (< {out[d]['floorBest']:.0f} dB)"
+            return "below the noise" + (f" (< {out[d]['boundMax']:.0f} dB)" if out[d]["boundMax"] is not None else "")
         hz = float(f"{w['hz']:.3g}")                               # 20.5 Hz is said in hertz, 12.6 kHz in kilohertz
-        return f"{w['db']:.1f} dB at " + (f"{hz / 1000:g} kHz" if hz >= 1000 else f"{hz:g} Hz")
+        where = f"{hz / 1000:g} kHz" if hz >= 1000 else f"{hz:g} Hz"
+        return (f"< {w['db']:.1f} dB at {where} (a bound: nothing counted stands over it)" if w["bound"] else f"{w['db']:.1f} dB at {where}")
     def under(d):
-        fl = [x for x in out[d]["floor"] if x is not None]
-        return max(fl) if fl and out[d]["worst"] is None else None
+        return out[d]["boundMax"] if out[d]["counted"] == 0 else None
     summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL")
     return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped",
             "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
-            "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks,
-            # under: where nothing stood clear of the floor, the crosstalk is below the floor everywhere, so below its highest
-            "channels": {"L": {"worst": (out["LR"]["worst"] or {}).get("db"), "under": under("LR")},
-                         "R": {"worst": (out["RL"]["worst"] or {}).get("db"), "under": under("RL")}}}
+            "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [],
+            # worst: the worse of what counted and the highest uncounted bound (the verdict judges it); under: where nothing
+            # counted, the crosstalk is below the highest bound
+            "channels": {"L": {"worst": (out["LR"]["worst"] or {}).get("db"), "worstIsBound": bool((out["LR"]["worst"] or {}).get("bound")), "under": under("LR")},
+                         "R": {"worst": (out["RL"]["worst"] or {}).get("db"), "worstIsBound": bool((out["RL"]["worst"] or {}).get("bound")), "under": under("RL")}}}

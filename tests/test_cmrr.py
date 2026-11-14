@@ -96,3 +96,21 @@ def test_through_the_app_it_waits_then_withdraws_the_hookup(tmp_path):
         assert c.hookup is None and not c.qa.transport.cm_wired       # the wiring changed: confirm again; the demo put back
     finally:
         c.shutdown()
+
+
+def test_the_floor_is_a_bound_with_the_threshold_on_it_and_tones_leave_the_mains():
+    """A38, A39: the floor left the detection threshold out (6 dB), and a tone on the mains read hum as the common mode."""
+    raw, r, asked, s = run(cmrr_db=160.0)
+    L = r["channels"]["L"]
+    assert L["worst"] is None and L["counted"] == 0 and L["floorWorst"] > 100
+    assert r["summary"].startswith("CMRR, lowest: more than") and readings_rows("cmrr", r)[0][1].startswith("more than")
+    # the bound is 6 dB under the floor alone (the tone counts only 3 x its floor over it)
+    fs, n = raw.fs, int(s["cmrr"]["fft"])
+    st = raw.meta["steps"][0]
+    pd, _ = CM._tone(raw.arrays["L1"][0].astype(float), st["f"], fs)
+    pc, nc = CM._tone(raw.arrays["L2"][0].astype(float), st["f"], fs)
+    plain = (10 * math.log10(pd) - st["dbv"]) - (10 * math.log10(nc) - (st["dbv"] + r["cmDriveDb"]))
+    assert r["graph"]["L"]["floor"][0] == pytest.approx(plain - 10 * math.log10(1 + CM.SEEN), abs=0.11)
+    raw2, r2, _, s2 = run(cmrr_db=80.0, start=55.0, stop=70.0, pts="6")      # tones around 60 Hz: the mains multiple is left
+    assert r2["moved"] if "moved" in r2 else raw2.meta["moved"]
+    assert all(E.mains_hit(st["f"], 60.0, 3 * raw2.fs / int(s2["cmrr"]["fft"])) is None for st in raw2.meta["steps"])
