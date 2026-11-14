@@ -496,6 +496,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 32768, 65536, 131072, 262144 | `65536` |  | run | always |
 | `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | mode != "Single" |
+| `view` | Graph | "Spectrum", "Distortion against frequency" | `"Spectrum"` |  | view | std == "Multitone" and mode == "Single" |
 
 ### `maxout`
 

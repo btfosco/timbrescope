@@ -496,6 +496,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "fft": E("run", 65536, "FFT size", (32768, 65536, 131072, 262144), "fft"),
         "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode != "Single"', lambda g: g["mode"] != "Single")),
+        "view": E("view", "Spectrum", "Graph", ("Spectrum", "Distortion against frequency"), "plot_mtdist",
+                  relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
     },
     "maxout": {
         "mode": E("run", "One frequency", "Measure", ("One frequency", "Across frequency", "Burst"), "maxout_mode"),

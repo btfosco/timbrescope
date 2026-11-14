@@ -23,7 +23,7 @@ FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram", "envelope"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd", "noisemod"),
-         "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "wf": ("deviation", "spectrum"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
+         "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd", "mtdist"), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "wf": ("deviation", "spectrum"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
@@ -37,7 +37,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd",
                     "Noise modulation": "noisemod"},
-            "imd": {"": "imd"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
+            "imd": {"Spectrum": "imd", "Distortion against frequency": "mtdist"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
             "pop": {"The pop": "pop", "Whole recording": "whole"},
             "wf": {"Deviation": "deviation", "Spectrum": "spectrum"},
             "trend": {"Level": "level", "THD+N": "thdn", "THD": "thd", "Frequency": "hz", "DC": "dc", "Balance": "balance"},
@@ -49,7 +49,9 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
 def view_setting(m: str, settings: dict) -> str:
     """The label the run's view (or show) setting holds: "" for a page with one view."""
     g = settings.get(m) or {}
-    return str(g.get("view") or g.get("show") or "") if m not in ("imd", "xtalk", "cmrr") else ""
+    if m == "imd":                                  # a second view only for a multitone at one level
+        return str(g.get("view") or "") if g.get("std") == "Multitone" and g.get("mode") == "Single" else ""
+    return str(g.get("view") or g.get("show") or "") if m not in ("xtalk", "cmrr") else ""
 
 
 def default_view(m: str, settings: dict) -> str:
@@ -458,6 +460,28 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
         ax.set_ylabel("dB")
         title = "Crosstalk against frequency (dotted: the floor)"
+    elif m == "imd" and view == "mtdist":
+        segs = {c: ((results.get("channels") or {}).get(c) or {}).get("segments") for c in "LR"}
+        if not any(segs.values()):
+            ax.text(0.5, 0.5, "Distortion against frequency is worked out from a multitone at one level: run one", transform=ax.transAxes,
+                    ha="center", va="center", color=t["muted"], fontsize=9)
+        else:
+            for c in "RL":
+                s = segs[c]
+                if not s:
+                    continue
+                f = [x["hz"] for x in s]
+
+                def ys(k):
+                    return [np.nan if x[k] is None else x[k] for x in s]
+                ax.plot(f, ys("noise"), color=t[c], linestyle="dotted", linewidth=1, alpha=0.55)
+                ax.plot(f, ys("odd"), color=t[c], linestyle=(0, (2, 3)), linewidth=0.9)
+                ax.plot(f, ys("even"), color=t[c], linestyle=(0, (5, 4)), linewidth=1.1)
+                ax.plot(f, ys("td"), color=t[c], marker="o", markersize=3, linewidth=1.5, label="IN " + c)
+            s = next(v for v in segs.values() if v)
+            _freq_axis(ax, s[0]["lo"] / 1.1, s[-1]["hi"] * 1.1)
+        ax.set_ylabel("dB against the tones")
+        title = "Multitone distortion against frequency (dashed: even orders · dotted: odd · faint dots: the noise)"
     elif m == "imd" and results.get("mode") == "Single" and (results.get("graph") or {}).get("spectrum"):
         sp = results["graph"]["spectrum"]
         n = sp["cols"]

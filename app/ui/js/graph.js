@@ -246,7 +246,7 @@
     M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOhms() + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     M.chip = (QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
-      : imd && res.std === 'Multitone' ? res.tonesN + ' tones on odd bins: the gaps between them hold the distortion and noise'
+      : imd && res.std === 'Multitone' ? res.tonesN + ' tones on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
       : 'Hum lines at ' + S.mains + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them') + peakNote;
@@ -1244,6 +1244,39 @@
     return M;
   }
 
+  // Multitone: the products in each stretch between neighbouring tones (solid: all, noise taken off; dashed: even orders;
+  // dotted: odd), the noise in the same stretch (faint dots), against the tones' total, drawn at the stretch's centre.
+  function mtDistModel(res) {
+    const C = res.channels || {}, chans = ['L', 'R'].filter((c) => C[c] && C[c].segments && C[c].segments.length);
+    if (!chans.length) return null;
+    const segs = C[chans[0]].segments, vals = [];
+    chans.forEach((c) => C[c].segments.forEach((s) => ['td', 'even', 'odd', 'noise'].forEach((k) => { if (ok(s[k])) vals.push(s[k]); })));
+    const M = { kind: 'mtdist', x: logAxis(segs[0].lo / 1.1, segs[segs.length - 1].hi * 1.1), y: fitAxis(vals, 20), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
+    chans.slice().reverse().forEach((c) => {
+      if (!chOn(c)) return;
+      const pts = (k) => C[c].segments.filter((s) => ok(s[k])).map((s) => [s.hz, s[k]]);
+      M.series.push({ type: 'line', pts: pts('noise'), color: chColor(c), width: 1.2, dash: [1, 3], alpha: 0.55 });
+      M.series.push({ type: 'line', pts: pts('odd'), color: chColor(c), width: 1, dash: [2, 3] });
+      M.series.push({ type: 'line', pts: pts('even'), color: chColor(c), width: 1.2, dash: [5, 4] });
+      M.series.push({ type: 'line', pts: pts('td'), color: chColor(c), width: 1.9, dots: true });
+    });
+    M.cursor = (t) => {
+      const fx = M.x.inv(t);
+      let i = 0;
+      segs.forEach((s, k) => { if (Math.abs(Math.log(s.hz / fx)) < Math.abs(Math.log(segs[i].hz / fx))) i = k; });
+      const parts = [{ t: QA.hzShort(segs[i].lo) + ' to ' + QA.hzShort(segs[i].hi), head: true }];
+      chans.forEach((c) => {
+        const s = C[c].segments[i];
+        if (s && chOn(c)) parts.push({ t: c + ' products ' + (ok(s.td) ? m(s.td, 1) + ' dB' : 'below the noise') + ' · even ' + (ok(s.even) ? m(s.even, 1) : '—') + ' · odd ' + (ok(s.odd) ? m(s.odd, 1) : '—') + ' · noise ' + (ok(s.noise) ? m(s.noise, 1) : '—'), color: chColor(c) });
+      });
+      return { x: segs[i].hz, parts };
+    };
+    M.title = 'Multitone distortion against frequency';
+    M.hint = 'dB against the tones’ total · each stretch between two tones, at its centre · log frequency';
+    M.chip = 'Solid: the products, the noise taken off · dashed: even orders · dotted: odd orders · faint dots: the noise in the same stretch · a gap: under the noise';
+    return M;
+  }
+
   // IMD against level: the IMD (solid) and d2, d3 (dashed, dotted) per channel, against the level or the output.
   function imdSweepModel(res) {
     const across = res.mode === 'Frequency';
@@ -1560,7 +1593,7 @@
     if (page === 'pop') return popModel(res, S);
     if (page === 'wf') return wfModel(res, S);
     if (page === 'imp') return impModel(res, S);
-    if (page === 'imd') return res.mode !== 'Single' ? imdSweepModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
+    if (page === 'imd') return res.mode !== 'Single' ? imdSweepModel(res) : S.view === 'Distortion against frequency' && res.std === 'Multitone' ? mtDistModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     if (page === 'tvl' && S.show === 'Noise modulation') return res.noiseMod ? noiseModModel(res) : null;
     return own(steppedModel(page, res, S, ovs));
   }
@@ -1936,7 +1969,8 @@
     else if (page === 'wf') views = seg('view', ['Deviation', 'Spectrum']);
     else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC']));
     else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
-    else if (page === 'imd' || page === 'xtalk' || page === 'cmrr') views = '';
+    else if (page === 'imd') views = QA.settings().imd.std === 'Multitone' && QA.settings().imd.mode === 'Single' ? seg('view', ['Spectrum', 'Distortion against frequency']) : '';
+    else if (page === 'xtalk' || page === 'cmrr') views = '';
     else if (page === 'imp') views = seg('view', ['Impedance', 'Phase', 'R and X']);
     else {
       const sch = QA.S.schema && QA.S.schema.groups[page] && QA.S.schema.groups[page].show;
@@ -1988,6 +2022,7 @@
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
     if (page === 'trend') return 'THD and THD+N need a tone playing: this run only listened.';
+    if (page === 'imd' && v === 'Distortion against frequency') return 'Distortion against frequency is worked out from a multitone run made by this version of the app: press Run.';
     if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return 'The envelope is worked out from a run made by this version of the app: press Run.';
     if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';

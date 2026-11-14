@@ -379,6 +379,14 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             if any((ch.get(c) or {}).get("noise") is not None for c in "LR"):
                 both("  noise, with the tones playing (the odd bins)", "noise", 1, "dB"); both("    as a level", "noiseDbv", 1, "dBV")
                 both("  distortion alone (TD+N less that noise)", "td", 1, "dB")
+            def worst(c):
+                s = [x for x in ((ch.get(c) or {}).get("segments") or []) if x.get("td") is not None]
+                if not s:
+                    return "—" if not (ch.get(c) or {}).get("segments") else "below the noise in every stretch"
+                w = max(s, key=lambda x: x["td"])
+                return _fmt(w["td"], 1, "dB") + ", " + _hz(float(f"{w['lo']:.3g}")) + " to " + _hz(float(f"{w['hi']:.3g}"))
+            if any((ch.get(c) or {}).get("segments") for c in "LR"):
+                rows.append(["  products, the worst stretch between two tones", worst("L"), worst("R")])
             both("Response, lowest against 1 kHz", "flatMin", 3, "dB"); both("Response, highest", "flatMax", 3, "dB")
             both("RMS level", "rms", 2, "dBV")
             if any((ch.get(c) or {}).get("snr") is not None for c in "LR"):
@@ -550,6 +558,14 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                     row += [x.get(k) for k in ("level", "volts", "watts", "imd", "d2", "d3", "tone1", "tone2", "floorOff")]
                 w.writerow(row)
             last = r["steps"][-1] if r["steps"] else {}
+            segs = {c: ((r.get("channels") or {}).get(c) or {}).get("segments") for c in "LR"}
+            if any(segs.values()):
+                w.writerow([])
+                w.writerow(["stretch from Hz", "to Hz", "centre Hz"] + [f"{c} {k}" for c in "LR" for k in
+                           ("TD+N dB", "products dB", "even orders dB", "odd orders dB", "noise dB")])
+                s0 = next(v for v in segs.values() if v)
+                for i, s in enumerate(s0):
+                    w.writerow([s["lo"], s["hi"], s["hz"]] + [((segs[c] or [{}] * (i + 1))[i]).get(k) for c in "LR" for k in ("tdn", "td", "even", "odd", "noise")])
             w.writerow([])
             w.writerow(["product (last step)", "Hz", "L dBc", "R dBc"])
             for i, p in enumerate((last.get("L") or last.get("R") or {}).get("products", [])):

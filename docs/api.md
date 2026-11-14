@@ -1126,12 +1126,18 @@ tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` 
 range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`
 and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`.
-`Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on an odd bin, Newman phases, crest factor
+`Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
 about 12 dB) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
 block and are read with a rectangular window; results add `crestDb` and, for Multitone, `tonesN`. Per channel,
 Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `even` and `odd`
 the same for the even gaps (second-order products and noise) and odd ones (third-order and noise), `tones [{hz, dbv,
-gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV);
+gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV),
+`segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
+tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
+the products less that noise, null unless 3 times its power clear of it, `even` and `odd` td split by order (bins that
+are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total, each
+the mean per bin scaled to the stretch's width, so they add as powers to about `imd`; the graph's view `imd.view`
+`Distortion against frequency`, `GET /api/v1/results/imd/plot.png?view=mtdist`);
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 
@@ -1373,10 +1379,14 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `PUT /api/v1/overlays/{m}` `{runIds: [...]}`: draw up to four earlier runs of the same measurement on its graph.
 - `GET /api/v1/results/{m}/plot.png` and `GET /api/v1/runs/{id}/plot.png`: a PNG (matplotlib) with the app's mark, the
   logo and its name, in the bottom margin (a report's graphs carry it above their top right corner), `?view=` (thd:
-  `spectrum`, `waveform`, `residual`, `transfer`; gen: those and `recovery`; noise: `spectrum`, `waveform`, `hum`, `spectrogram`; fr: `gain`, `phase`, `gd`, `pd`,
-  `impulse`, `step`, `waterfall`, `harmonics`, `nyquist`, `nichols`, `coherence`; tvf: `thdn`, `level`, `gain`,
-  `phase`, `snr`, `harmonics`, `thdnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`; zout: `impedance`, `df`,
-  `phase`, `rx`, `spk`; trend: `level`, `thdn`, `thd`, `hz`, `dc`, `balance`; wave: `period`, `rise`, `fall`; imd: `imd`; xtalk: `xtalk`; imp: `impedance`, `phase`, `rx`;
+  `spectrum`, `bands`, `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`; gen: `spectrum`, `bands`,
+  `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`, `recovery`; noise: `spectrum`, `bands`,
+  `waveform`, `hum`, `spectrogram`, `envelope`; fr: `gain`, `phase`, `bode`, `gd`, `pd`, `impulse`, `step`,
+  `waterfall`, `burst`, `harmonics`, `nyquist`, `nichols`, `coherence`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
+  `harmonics`, `evenodd`, `thdnorm`, `hnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`, `evenodd`, `noisemod`; zout:
+  `impedance`, `df`, `phase`, `rx`, `spk`; wave: `period`, `rise`, `fall`; imd: `imd`, `mtdist`; xtalk: `xtalk`; imp:
+  `impedance`, `phase`, `rx`; maxout: `search`, `burst`; wf: `deviation`, `spectrum`; trend: `level`, `thdn`, `thd`,
+  `hz`, `dc`, `balance`; cmrr: `cmrr`; pop: `pop`, `whole`;
   without it, the view the run's settings show), `&width=&height=` in pixels, `&theme=light|dark`.
 - `PUT /api/v1/runs/{id}/annotations` `{annotations: [{view, x, y, text}]}`: replace a run's notes on its graph (at
   most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one

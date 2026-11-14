@@ -120,6 +120,39 @@ def periodic_wave(std: str, plan: dict, n: int, seed: int = 7) -> Tuple[np.ndarr
     return x, rms_bins
 
 
+def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
+    """Multitone distortion against frequency: for each stretch between neighbouring tones, its gap bins read apart.
+    Products land on the even bins (multiples of 4: even orders; twice an odd number: odd orders), the noise alone on
+    the odd ones; the noise per bin is taken from the odd bins of the stretch and its two neighbours, and taken off. Each
+    figure is the mean power per bin scaled to the stretch's whole width (as TD+N is to the band), against the tones'
+    total `sig`, dB: tdn (every gap bin), noise, td (the products less the noise; null unless they stand SEEN times its
+    power clear of it), even and odd (td split by order, adding to it; null when not clear or with no such bin)."""
+    ks = [int(k) for k in ks]
+    gaps = [np.arange(a + 1, b) for a, b in zip(ks[:-1], ks[1:])]
+    quiet = [g[g % 2 == 1] for g in gaps]
+    out = []
+
+    def db(v):
+        return E.num(M.db_power(v / sig), 2) if v > 0 and sig > 0 else None
+    for i, g in enumerate(gaps):
+        w = ks[i + 1] - ks[i]
+        q = np.concatenate(quiet[max(i - 1, 0):i + 2])
+        nq = float(p[q].mean()) if len(q) else 0.0
+        ev, od = g[g % 4 == 0], g[g % 4 == 2]
+        prod = np.concatenate((ev, od))
+        row = {"lo": E.num(ks[i] * hz, 4), "hi": E.num(ks[i + 1] * hz, 4), "hz": E.num(math.sqrt(ks[i] * ks[i + 1]) * hz, 4),
+               "tdn": db(float(p[g].mean()) * w) if len(g) else None, "noise": db(nq * w), "td": None, "even": None, "odd": None}
+        if len(prod):
+            mp = float(p[prod].mean())
+            if mp - nq > SEEN * nq:
+                row["td"] = db((mp - nq) * w)
+            for key, bins in (("even", ev), ("odd", od)):
+                if len(bins) and float(p[bins].mean()) - nq > SEEN * nq:
+                    row[key] = db((float(p[bins].sum()) - nq * len(bins)) / len(prod) * w)
+        out.append(row)
+    return out
+
+
 def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float) -> dict:
     """TD+N and the tones' levels (Multitone), or the NPR in each notch, from one block of a signal that repeats once
     per block: a rectangular window, so each bin holds only what is at its own frequency."""
@@ -149,7 +182,7 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         gains = [M.db_power(float(p[k]) / float(r) ** 2) if p[k] > 0 else None for k, r in zip(ks, played_rms)]
         ref = gains[int(np.argmin(np.abs(ks * hz - 1000.0)))]
         rel = [g - ref for g in gains if g is not None and ref is not None]
-        out.update(imd=tdn(gap), even=tdn(even), odd=tdn(odd),
+        out.update(imd=tdn(gap), even=tdn(even), odd=tdn(odd), segments=segments(p, ks, sig, hz),
                    tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
                    gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
@@ -637,7 +670,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             continue
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
-        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
+        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),

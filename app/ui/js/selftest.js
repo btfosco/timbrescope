@@ -747,6 +747,15 @@
       await until('settings', () => QA.settings().imd.fft === 32768 && QA.settings().imd.std === 'SMPTE');
       const r = await runOnce('imd');
       await until('the spectrum with the tones marked', () => QA.graph.model() && QA.graph.model().kind === 'spectrum' && QA.graph.model().markers.length >= 2);
+      await click('[data-set="imd.std"][data-v="Multitone"]');
+      await click('[data-set="imd.mtExtra"][data-v="Off"]');
+      await until('multitone settings', () => QA.settings().imd.std === 'Multitone' && QA.settings().imd.mtExtra === 'Off');
+      const mt = await runOnce('imd');
+      await click('[data-set="imd.view"][data-v="Distortion against frequency"]');
+      await until('the multitone’s distortion against frequency', () => QA.graph.model() && QA.graph.model().kind === 'mtdist' && QA.graph.model().series.length >= 4);
+      if (!((mt.results.channels.L || {}).segments || []).length) throw new Error('no stretches between the tones');
+      await click('[data-set="imd.view"][data-v="Spectrum"]');
+      await click('[data-set="imd.mtExtra"][data-v="On"]');
       await click('[data-set="imd.std"][data-v="CCIF"]');
       await click('[data-set="imd.mode"][data-v="Sweep"]');
       await type('input[data-set="imd.from"]', '-30');
