@@ -892,7 +892,13 @@ cycles at full level in every 500 and 20 dB down between, read from 16 whole cyc
 `grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
 `{reached, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
 side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
-last level tried, `at` (the metric there, dB) and `why`. Across frequency adds per channel `bandwidth {lo, hi: {hz,
+last level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `over the target
+at every level tried`, or `compression`, with `compressedDb`: the search also stops at the first level where a channel's
+gain has fallen 1 dB under its largest value at that frequency (the device compressing or clipping where the metric can't
+see it), and the figures are then that level's, an upper bound. The metric sees only harmonics within its reach (THD+N's
+band top; 0.45 × the rate for THD): a frequency whose second harmonic lies beyond it is refused (One frequency, Burst) or
+left out (Across frequency, listed in a check, and in the results' `skipped`); one whose third harmonic does is run with a
+check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. Across frequency adds per channel `bandwidth {lo, hi: {hz,
 beyond}}` (where maximum output is 3 dB under its value at 1 kHz) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
 cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.

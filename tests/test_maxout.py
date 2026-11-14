@@ -101,3 +101,31 @@ def test_settings_guard_the_search():
         ST.validate_patch(ST.defaults(), {"maxout": {"startLevel": -10.0, "top": -20.0}})
     assert E.peak_level("maxout", ST.validate_patch(ST.defaults(), {"maxout": {"top": -6.0}})) == -6.0
     assert "maxout" in ST.SEQUENCED and E.verdict("maxout", {"channels": {}}, {}) is None
+
+
+def test_harmonics_beyond_reach_are_refused_skipped_or_flagged():
+    # 12.5 kHz at 48 kHz: H2 at 25 kHz lies beyond THD+N's 20 kHz band: refused outright
+    with pytest.raises(E.MeasureError, match="second harmonic"):
+        go(amp(), freq=10500.0)
+    # 8 kHz: H2 (16 kHz) is in reach, H3 (24 kHz) isn't: the run goes, with a warning about symmetrical clipping
+    raw, r, s = go(amp(dut_clip_v=None), freq=8000.0)
+    assert any("third harmonic" in c["text"] for c in r["checks"]) and r["points"][0]["f"] == pytest.approx(8000.0, rel=0.01)
+    # across frequency, the frequencies beyond reach are left out and listed
+    raw, r, s = go(amp(dut_clip_v=None), mode="Across frequency", start=1000.0, stop=20000.0, pts="1")
+    fs = [p["f"] for p in r["points"]]
+    assert max(fs) < 10000.0 and any("Left out" in c["text"] and "20000 Hz" in c["text"] for c in r["checks"])
+    assert MO.blind(5000.0, 20000.0) is None and MO.blind(7000.0, 20000.0) == "odd" and MO.blind(11000.0, 20000.0) == "all"
+
+
+def test_compression_stops_the_search_where_the_metric_is_blind():
+    # a symmetrically clipping amplifier at 8 kHz: its odd harmonics lie beyond the 20 kHz band, so THD+N never
+    # reaches the target; the gain backstop stops the search instead of climbing to the ceiling
+    raw, r, s = go(amp(dut_gain_db=26.0, dut_clip_v=12.0), freq=8000.0, startLevel=-40.0)
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"] == "compression" and L["compressedDb"] >= MO.COMPRESS_DB
+    assert L["volts"] < 12.0 and L["genDbv"] < -10.0            # stopped near the clip, not at the 0 dBV ceiling
+    assert any("compressing or clipping" in c["text"] for c in r["checks"])
+    assert any(st.get("compressed") for st in raw.meta["steps"])
+    # at 1 kHz the same amplifier reaches 1 % THD+N before the backstop fires
+    raw, r, s = go(amp(dut_gain_db=26.0, dut_clip_v=12.0), freq=1000.0, startLevel=-40.0)
+    assert r["channels"]["L"]["reached"]

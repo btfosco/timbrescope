@@ -33,6 +33,20 @@ RESOLUTION_DB = 0.1            # then halving until the two sides are this close
 FLOOR_DBV = -80.0              # a search that starts above the target steps down no lower than this
 BURST_ON, BURST_PERIOD, BURST_DOWN_DB = 20, 500, 20.0      # CEA-2006: 20 cycles on in 500, 20 dB down between
 BURST_SKIP = 2                 # cycles left out at each end of the burst when it is read (the edges)
+# The search also stops when a channel's gain has fallen this far under its largest value at that frequency: compression,
+# which catches clipping the metric can't see (a harmonic beyond its reach) and is Audio Precision's alternative
+# criterion for maximum output.
+COMPRESS_DB = 1.0
+
+
+def reach_hz(g: dict, fs: int) -> float:
+    """The highest frequency at which the metric can see a harmonic: THD+N's band top, or 0.45 fs for THD."""
+    return E.band_of(g, fs)[1] if g["metric"] == "THD+N" else 0.45 * fs
+
+
+def blind(f: float, reach: float) -> Optional[str]:
+    """None when H2 and H3 are within reach, "odd" when only H3 is out (symmetrical clipping unseen), "all" when H2 is."""
+    return "all" if 2 * f > reach else "odd" if 3 * f > reach else None
 
 
 def _metric(reading, metric: str) -> float:
@@ -151,14 +165,23 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     freqs = frequencies(g, fs)
     if not freqs:
         raise E.MeasureError("no frequencies between From and To")
+    reach = reach_hz(g, fs)
+    blinds = {f: blind(f, reach) for f in freqs}
+    skipped = [f for f in freqs if blinds[f] == "all"]
+    if skipped and g["mode"] != "Across frequency":
+        raise E.MeasureError(f"at {freqs[0]:g} Hz the second harmonic ({2 * freqs[0]:g} Hz) lies beyond the reach of {metric} "
+                             f"({reach:g} Hz): distortion there can't be seen. Use 96 or 192 kHz with the 20-30k or 20-80k band.")
+    freqs = [f for f in freqs if blinds[f] != "all"]
+    if not freqs:
+        raise E.MeasureError(f"no frequency between From and To has its second harmonic within the reach of {metric} ({reach:g} Hz)")
     limit = E.input_limit_dbv(s)
     all_steps, groups, gain = [], [], 0.0
     start = float(g["startLevel"])
     for k, f in enumerate(freqs):
         ctx.check()
-        state = {"gain": gain}
+        state = {"gain": gain, "gmax": {}}
 
-        def measure(lv, f=f, state=state):
+        def measure(lv, f=f, state=state, k=k):
             if ctx.should_stop():
                 raise E.Cancelled("cancelled")
             res = SW.level_sweep(qa, [lv], f, n=n, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
@@ -169,6 +192,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             st = res.steps[0]
             state["gain"] = max(r.gain_db for r in st.readings.values())
             worst = max(_metric(r, metric) for r in st.readings.values())
+            # the backstop: a channel whose gain has fallen COMPRESS_DB under its largest reading is compressing, so the
+            # level counts as over the target whatever the metric read
+            drop = 0.0
+            for c, r in st.readings.items():
+                state["gmax"][c] = max(state["gmax"].get(c, -1e9), r.gain_db)
+                drop = max(drop, state["gmax"][c] - r.gain_db)
+            if drop >= COMPRESS_DB:
+                st.compressed = round(drop, 3)
+                worst = max(worst, target_db + 1e-6)
             # each level tried, as the search goes: the distortion it read against the generator's level
             ctx.point(dict({"trace": f"{f:g} Hz", "x": E.num(lv, 3), "unit": "dBV"},
                            **{c: {"thdn" if metric == "THD+N" else "thd": E.num(_metric(r, metric), 2), "level": E.num(r.fundamental_dbv, 3)}
@@ -191,9 +223,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("nothing measured")
     raw = E._stepped_raw("maxout", fs, SW.SweepResult("level", all_steps), {
         "mode": g["mode"], "metric": metric, "target": float(g["target"]), "freqs": freqs, "channels": chans, "top": top,
-        "out_wiring": w["out"], "in_wiring": w["in"], "load_ohms": E.load_ohms(s)})
-    for st, grp in zip(raw.meta["steps"], groups):
+        "out_wiring": w["out"], "in_wiring": w["in"], "load_ohms": E.load_ohms(s), "reach_hz": reach,
+        "skipped": skipped, "blind_odd": [f for f in freqs if blinds[f] == "odd"]})
+    for st, grp, src in zip(raw.meta["steps"], groups, all_steps):
         st["grp"] = grp
+        if getattr(src, "compressed", None):
+            st["compressed"] = src.compressed
     if g["mode"] == "Burst":
         _acquire_burst(ctx, raw, gain, target_db, top, limit)
     return raw
@@ -209,6 +244,7 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
     delay = SW.LOOPBACK_DELAY_FRAMES.get(fs) or 0.0
     metric = g["metric"]
     bl, br, meta = [], [], []
+    gmax: Dict[str, float] = {}
 
     def measure(lv):
         if ctx.should_stop():
@@ -226,9 +262,17 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
         reads = {c: read_burst(rec.left if c == "L" else rec.right, s0, spc, delay) for c in chans}
         key = "thdn" if metric == "THD+N" else "thd"
         worst = max((r[key] if r[key] is not None else -300.0) for r in reads.values())
+        drop = 0.0                                    # the compression backstop, as in the steady search
+        for c, r in reads.items():
+            if r["level"] is not None:
+                gmax[c] = max(gmax.get(c, -1e9), r["level"] - lv)
+                drop = max(drop, gmax[c] - (r["level"] - lv))
         bl.append(rec.left.astype(np.float32))
         br.append(rec.right.astype(np.float32))
-        meta.append({"dbv": lv, "s0": s0, "spc": spc, "input_range": qa.input_range, "overloaded": rec.overloaded})
+        meta.append({"dbv": lv, "s0": s0, "spc": spc, "input_range": qa.input_range, "overloaded": rec.overloaded,
+                     **({"compressed": round(drop, 3)} if drop >= COMPRESS_DB else {})})
+        if drop >= COMPRESS_DB:
+            worst = max(worst, target_db + 1e-6)
         return meta[-1], worst, ("overload" if rec.overloaded else None)
 
     def progress(lv, worst):
@@ -261,8 +305,16 @@ def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
 
 
 def _point(rows: List[dict], key: str, target_db: float, load: float, top: float) -> dict:
-    """One channel at one frequency: the maximum output, or how far it got."""
+    """One channel at one frequency: the maximum output, or how far it got. A row with "compressed" set is a level where
+    the gain had fallen COMPRESS_DB under its largest: the search stopped there, and the maximum is at most that."""
     x = _crossing(rows, key, target_db)
+    squashed = [r for r in rows if r.get("compressed")]
+    if x is None and squashed:
+        r = min(squashed, key=lambda r: r["gen"])
+        v, wt = E.output_power(r["out"], load)
+        return {"reached": False, "dbv": E.num(r["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(r["gen"], 3),
+                "gain": E.num(r["out"] - r["gen"], 3), "at": E.num(r[key], 2) if r[key] > -299 else None,
+                "compressedDb": E.num(r["compressed"], 2), "why": "compression"}
     if x is not None:
         v, wt = E.output_power(x["out"], load)
         return {"reached": True, "dbv": E.num(x["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(x["gen"], 3),
@@ -289,12 +341,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     freqs = meta["freqs"]
     for st, m in zip(steps, meta["steps"]):
         st["grp"] = m.get("grp", 0)
+        if m.get("compressed"):
+            st["compressed"] = m["compressed"]
     points = []
     for k, f in enumerate(freqs):
         grp = [st for st in steps if st["grp"] == k]
         row = {"f": E.num(f, 4), "played": E.num(grp[0]["f"], 4) if grp else None, "L": None, "R": None}    # as asked; as played (bin-centred)
         for c in played:
-            rows = [{"gen": st["dbv"], "out": st[c]["level"], key: st[c][key] if st[c][key] is not None else -300.0}
+            rows = [{"gen": st["dbv"], "out": st[c]["level"], key: st[c][key] if st[c][key] is not None else -300.0,
+                     "compressed": st.get("compressed")}
                     for st in grp if st[c] is not None and st[c]["level"] is not None]
             row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)))
         points.append(row)
@@ -324,7 +379,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             for c in played:
                 r = read_burst(raw.arrays["b" + c][i], b["s0"], b["spc"], delay)
                 if r["level"] is not None:
-                    rows[c].append({"gen": b["dbv"], "out": r["level"], key: r[key] if r[key] is not None else -300.0})
+                    rows[c].append({"gen": b["dbv"], "out": r["level"], key: r[key] if r[key] is not None else -300.0,
+                                    "compressed": b.get("compressed")})
         burst = {"hz": E.num(meta.get("burst_hz"), 3), "cyclesOn": BURST_ON, "cyclesPeriod": BURST_PERIOD, "downDb": BURST_DOWN_DB,
                  "steps": [{"dbv": b["dbv"], "inputRange": b["input_range"], "overloaded": b["overloaded"]} for b in meta["bursts"]]}
         last = len(meta["bursts"]) - 1
@@ -355,10 +411,25 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         summary += " · headroom " + " / ".join(f"{chans[c]['burst']['headroomDb']:+.1f}" for c in played) + " dB"
     checks = []
     for c in played:
-        if not chans[c]["reached"]:
+        if chans[c].get("why") == "compression":
+            checks.append({"level": "warn", "text": f"IN {c}: at {chans[c]['hz']:g} Hz the gain had fallen {chans[c]['compressedDb']:g} dB under "
+                                                    f"its largest value before {metric} reached {target:g} %: the device is compressing or "
+                                                    f"clipping where the distortion figure can't see it, and the search stopped there. "
+                                                    f"Its maximum output is at most the figure given."})
+        elif not chans[c]["reached"]:
             checks.append({"level": "warn", "text": f"IN {c} didn't reach {target:g} % {metric}: {chans[c].get('why', '')}"
                                                     + (f" ({metric} {100 * 10 ** (chans[c]['at'] / 20):.3g} % at the last level)."
                                                        if chans[c].get("at") is not None else ".")})
+    reach = meta.get("reach_hz")
+    if meta.get("skipped"):
+        checks.append({"level": "warn", "text": "Left out: " + ", ".join(f"{f:g} Hz" for f in meta["skipped"]) + f": the second harmonic lies beyond "
+                                                f"the reach of {metric} ({reach:g} Hz), so distortion there can't be seen. 96 or 192 kHz with the "
+                                                "20-30k or 20-80k band reaches it."})
+    if meta.get("blind_odd"):
+        fo = meta["blind_odd"]
+        checks.append({"level": "warn", "text": (f"At {fo[0]:g} Hz" if len(fo) == 1 else f"At {len(fo)} frequencies from {min(fo):g} Hz")
+                                                + f" the third harmonic lies beyond the reach of {metric} ({reach:g} Hz): symmetrical clipping "
+                                                "(push-pull, solid-state) can't be seen there, only the compression backstop catches it."})
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     return {"meas": "maxout", "fs": fs, "mode": meta["mode"], "metric": metric, "target": target, "targetDb": E.num(target_db, 3),

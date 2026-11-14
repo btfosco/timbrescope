@@ -1,0 +1,17 @@
+Audit fixes, 14 Nov 2026, each checked on the unbalanced loopback (L+ OUT to IN, R+ OUT to IN, IN- terminated) through
+the app unless the entry says driver level (the app quit).
+
+== a6: maximum output: top-octave reach and the compression backstop (1 kHz, 8 kHz, 10.5 kHz, across 1-20 kHz) ==
+  {'mode': 'One frequency', 'freq': 1000.0}: Maximum output at 1 % THD+N: more than 0.9997 V / more than 0.9991 V · L reached False why the generator's limit gain -0.002 · points [1000.0] · compressed steps 0 of 11
+      warn: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.00046 % at the last level).
+      warn: IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.00047 % at the last level).
+  {'mode': 'One frequency', 'freq': 8000.0}: Maximum output at 1 % THD+N: more than 0.9999 V / more than 0.9993 V · L reached False why the generator's limit gain -0.001 · points [8000.0] · compressed steps 0 of 11
+      warn: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000415 % at the last level).
+      warn: IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.000391 % at the last level).
+      warn: At 8000 Hz the third harmonic lies beyond the reach of THD+N (20000 Hz): symmetrical clipping (push-pull, solid-state) can't be seen there, only the compression backstop catches it.
+  {'mode': 'One frequency', 'freq': 10500.0}: failed: at 10500 Hz the second harmonic (21000 Hz) lies beyond the reach of THD+N (20000 Hz): distortion there can't be seen. Use 96 or 192 kHz with the 20-30k or 20-80k band.
+  {'mode': 'Across frequency', 'start': 1000.0, 'stop': 20000.0, 'pts': '1'}: Maximum output at 1 % THD+N: more than 0.9997 V / more than 0.9991 V · L reached False why the generator's limit gain -0.003 · points [1000.0, 2114.7425, 4472.136, 9457.4161] · compressed steps 0 of 20
+      warn: IN L didn't reach 1 % THD+N: the generator's limit (THD+N 0.000459 % at the last level).
+      warn: IN R didn't reach 1 % THD+N: the generator's limit (THD+N 0.00046 % at the last level).
+      warn: Left out: 20000 Hz: the second harmonic lies beyond the reach of THD+N (20000 Hz), so distortion there can't be seen. 96 or 192 kHz with the 20-30k or 20-80k band reaches it.
+      warn: At 9457.42 Hz the third harmonic lies beyond the reach of THD+N (20000 Hz): symmetrical clipping (push-pull, solid-state) can't be seen there, only the compression backstop catches it.

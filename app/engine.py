@@ -727,7 +727,7 @@ def regulated_checks(meta: dict) -> List[dict]:
     return out
 
 
-def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None) -> List[dict]:
+def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None) -> List[dict]:
     out = []
     loose = [st for st in steps if st["settled"] is False]
     if loose:
@@ -742,6 +742,18 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None)
             text += (f" At {st['f']:.4g} Hz the tone is {abs(st['f'] - n * mains):.2g} Hz from the mains' {_ordinal(n) + ' multiple' if n > 1 else 'own frequency'}"
                      f" ({n * mains:g} Hz): a beat with hum there would do it.")
         out.append({"level": "warn", "text": text})
+    # steps whose harmonics lie beyond the reach of the figures: the second beyond THD's top (0.45 fs) or the band's,
+    # and the third likewise, so distortion there reads as noise alone (or as nothing)
+    if reach is not None:
+        deaf = [st["f"] for st in steps if 2 * st["f"] > reach]
+        odd = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"]]
+        if deaf:
+            out.append({"level": "warn", "text": f"{len(deaf)} step(s) from {min(deaf):g} Hz up have their second harmonic beyond {reach:g} Hz, "
+                                                 "the reach of THD and THD+N: distortion there can't be seen. 96 or 192 kHz with the "
+                                                 "20-30k or 20-80k band reaches it."})
+        elif odd:
+            out.append({"level": "warn", "text": f"{len(odd)} step(s) from {min(odd):g} Hz up have their third harmonic beyond {reach:g} Hz: "
+                                                 "symmetrical clipping can't be seen there, only even-order distortion."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and st[c]["thd"] is None and st[c]["thdn"] is not None
                                                              and not st[c].get("hAll") for c in played))
@@ -3097,7 +3109,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + ([{"level": "warn", "text": "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
                                           "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them."}]
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
-            + _sweep_checks(steps, played, float(s["noise"]["mains"])) + sweep_hum_checks(steps, played, float(s["noise"]["mains"])) + regulated_checks(raw.meta)
+            + _sweep_checks(steps, played, float(s["noise"]["mains"]), min(band_of(g, raw.fs)[1], 0.45 * raw.fs))
+            + sweep_hum_checks(steps, played, float(s["noise"]["mains"])) + regulated_checks(raw.meta)
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])}
 
 

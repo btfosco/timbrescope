@@ -502,7 +502,8 @@
   "st_freq": {
    "title": "Frequency",
    "paras": [
-    "The frequency of every step of a level sweep. 1 kHz is usual; repeat low in the band and at 10 kHz to see an output transformer saturate at the bottom or a stage slew at the top. Low, keep the tone clear of the mains and its first few multiples (50, 100, 150 Hz, or 60, 120, 180 Hz): a tone there takes any hum out with it in THD+N’s notch, and the reading is low (Metzler, Audio Measurement Handbook, p.25). 35 Hz is clear of both mains, and so are its second and third harmonics; the app warns when a tone isn’t."
+    "The frequency of every step of a level sweep. 1 kHz is usual; repeat low in the band and at 10 kHz to see an output transformer saturate at the bottom or a stage slew at the top. Low, keep the tone clear of the mains and its first few multiples (50, 100, 150 Hz, or 60, 120, 180 Hz): a tone there takes any hum out with it in THD+N’s notch, and the reading is low (Metzler, Audio Measurement Handbook, p.25). 35 Hz is clear of both mains, and so are its second and third harmonics; the app warns when a tone isn’t.",
+    "High in the band the harmonics leave the reach of the distortion figure: with THD+N over 20 Hz–20 kHz, the third harmonic is out above 6.7 kHz and the second above 10 kHz, so distortion there reads as noise alone. The sweep warns at such steps; 96 or 192 kHz with the 20–30k or 20–80k band reaches them."
    ]
   },
   "noise_gen": {
@@ -889,7 +890,8 @@
   "maxout": {
    "title": "Maximum output",
    "paras": [
-    "How much the device puts out before its distortion reaches a figure you name: 1 % THD+N is the usual one for an amplifier’s rated power. The app raises the generator a step at a time until the distortion passes the target, then closes in on it by halving, to a tenth of a dB. The device is never driven more than one 3 dB step past the target.",
+    "How much the device puts out before its distortion reaches a figure you name: 1 % THD+N is the usual one for an amplifier’s rated power. The app raises the generator a step at a time until the distortion passes the target, then closes in on it by halving, to a tenth of a dB. The device is never driven more than one 3 dB step past the target, and the search also stops when the device’s gain has fallen 1 dB under its largest value (compression): that catches clipping the distortion figure can’t see.",
+    "The distortion figure sees only harmonics within its reach: THD+N’s band (20 Hz to 20 kHz unless you widen it), or 0.45 × the sample rate for THD. Above a third of that reach the third harmonic is out of it, so symmetrical clipping (push-pull, solid-state) can’t be seen and the app warns; above half of it the second harmonic is out too, and the app refuses the frequency (across frequency, it leaves it out). For the top octave run at 96 or 192 kHz with the 20–30k or 20–80k band.",
     "Maximum output is what came out at the target, in volts, and in watts into the load named on the Project page. Input for it is what the generator played to get there: the device’s sensitivity. The generator never goes above At most, nor above the project’s ceiling (0 dBV unless raised on the Project page); a device that still hasn’t reached the target there says so, with the distortion it read at the last level.",
     "The graph shows every level the search tried: distortion against output, with the target as a dashed line."
    ]
