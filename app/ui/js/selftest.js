@@ -275,6 +275,9 @@
       await click('[data-set="thd.view"][data-v="Transfer"]');
       const tm = await until('the transfer curve', () => QA.graph.model() && QA.graph.model().kind === 'transfer' && QA.graph.model());
       if (tm.x.lo !== -100 || tm.x.hi !== 100 || tm.series.length < 3) throw new Error('the transfer curve: ' + tm.series.length + ' lines over ' + tm.x.lo + ' to ' + tm.x.hi);
+      // the spectrogram of the block: short frames through it
+      await click('[data-set="thd.view"][data-v="Spectrogram"]');
+      await until('the block’s spectrogram, its frame under Analysis', () => QA.graph.model() && QA.graph.model().kind === 'spectrogram' && $('select[data-set="thd.sgFrame"]'));
       // the envelope, zoomed by typing, and the spectrum of that stretch under the graph
       await click('[data-set="thd.view"][data-v="Envelope"]');
       await until('the envelope, its stretch button waiting for a zoom', () => QA.graph.model() && QA.graph.model().kind === 'envelope' && $('[data-act="stretch"][disabled]'));

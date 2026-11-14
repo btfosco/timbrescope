@@ -211,6 +211,34 @@ def spectrogram_graph(arrays: Dict[str, np.ndarray], fs: int, win: str) -> Optio
     return out
 
 
+SG_ROWS = 120                      # a block's spectrogram: at most this many frames
+
+
+def block_spectrogram(xs: Dict[str, np.ndarray], fs: int, win: str, frame: int) -> Optional[dict]:
+    """One block's spectrogram: short FFTs of `frame` points through it, a quarter of a frame apart or further (at most
+    SG_ROWS of them), oldest first; SPEC_COLS log-spaced columns (each its loudest bin), whole dB as bytes, base64, as
+    spectrogram_graph keeps them. None when the block holds under two frames."""
+    import base64
+    n = min(len(x) for x in xs.values())
+    frame = int(frame)
+    if n < 2 * frame:
+        return None
+    hop = max(frame // 4, int(math.ceil((n - frame) / (SG_ROWS - 1))))
+    starts = np.arange(0, n - frame + 1, hop)
+    out = {"rows": len(starts), "cols": SPEC_COLS, "fmin": FMIN, "fmax": fs / 2, "dt": hop / fs, "offset": SPEC_OFFSET,
+           "frame": frame, "frameMs": num(frame / fs * 1000, 3), "hopMs": num(hop / fs * 1000, 3), "blocks": 1, "merge": 1}
+    for c, x in xs.items():
+        x = np.asarray(x, dtype=float)
+        grid = np.empty((len(starts), SPEC_COLS), dtype=np.uint8)
+        for r, s0 in enumerate(starts):
+            seg = x[s0:s0 + frame]
+            sp = M.spectrum(seg - seg.mean(), fs, win)
+            mx, _ = columns(sp.f, 20 * np.log10(np.maximum(sp.amp, 1e-12)), fs / 2, cols=SPEC_COLS)
+            grid[r] = np.clip(np.round(np.asarray(mx) / 10.0) + SPEC_OFFSET, 0, 255).astype(np.uint8)
+        out[c] = base64.b64encode(grid.tobytes()).decode("ascii")
+    return out
+
+
 def waveform_graph(xs: Dict[str, np.ndarray], fs: int, dc_removed: bool = False) -> dict:
     n = int(WAVE_MS / 1000 * fs)
     step = max(1, n // 600)
@@ -1637,7 +1665,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                               None if g.get("scopeMs", "Auto") == "Auto" else float(g["scopeMs"]), g.get("trig", "Tone"),
                                               float(g.get("trigV", 0.0)), g.get("trigCh", "L")),
                       "transfer": transfer_graph(first, f0, fs) if (tone or meta.get("f")) and f0 else None,
-                      "envelope": envelope_graph({c: raw.arrays[c][0] for c in "LR"}, fs, f0)},
+                      "envelope": envelope_graph({c: raw.arrays[c][0] for c in "LR"}, fs, f0),
+                      # short FFTs through the first block; not in live mode, where every block would carry it
+                      "spectrogram": None if meta.get("live") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
             "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
             "checks": checks}
 

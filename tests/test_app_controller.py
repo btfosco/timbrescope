@@ -905,10 +905,10 @@ def test_a_report_with_every_view_graded_results_contents_and_the_runs_together(
     plain = RP.make_report(ctl, "pdf", scope="all", sections={"grades": False})
     assert plain["pages"] == pages(plain["files"][0]) >= 4 and plain["views"][a] == ["spectrum"]      # the summary and a page per run (and readings that ran over)
     full = RP.make_report(ctl, "pdf", scope="all", views="all", sections={"contents": True, "harmonics": True, "combined": True})
-    # thd: 7 views (1 + 6 more on 3 pages) and a harmonics page; noise: 6 views (1 + 5 more on 3 pages); thd's two runs
+    # thd: 8 views (1 + 7 more on 4 pages) and a harmonics page; noise: 6 views (1 + 5 more on 3 pages); thd's two runs
     # together, and side by side
-    assert full["views"][a] == ["spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope"] and full["views"][c][0] == "spectrum" and len(full["views"][c]) == 6
-    assert full["pages"] == pages(full["files"][0]) == plain["pages"] + 1 + 2 * (3 + 1) + 3 + 2    # contents; more views, harmonics; together, side by side
+    assert full["views"][a] == ["spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram"] and full["views"][c][0] == "spectrum" and len(full["views"][c]) == 6
+    assert full["pages"] == pages(full["files"][0]) == plain["pages"] + 1 + 2 * (4 + 1) + 3 + 2    # contents; more views, harmonics; together, side by side
     assert Path(full["files"][0]).stat().st_size > Path(plain["files"][0]).stat().st_size
     g = {x["runId"]: x for x in full["grades"]}
     assert g[a]["grade"] == "pass" and g[a]["byDb"] > 3 and g[a]["unit"] == "dB" and g[c]["grade"] == "fail" and g[c]["byDb"] < 0
@@ -916,7 +916,7 @@ def test_a_report_with_every_view_graded_results_contents_and_the_runs_together(
     assert close["grade"] == "marginal" and close["byDb"] == g[a]["byDb"]
     # named views: by the plot's name or the setting's label; a list applies wherever it fits
     assert RP.make_report(ctl, "pdf", scope="all", views={"thd": ["Waveform", "spectrum"]})["views"] == {a: ["waveform", "spectrum"], b: ["waveform", "spectrum"], c: ["spectrum"]}
-    assert RP.make_report(ctl, "pdf", scope="all", views=["spectrogram"])["views"] == {a: ["spectrum"], b: ["spectrum"], c: ["spectrogram"]}
+    assert RP.make_report(ctl, "pdf", scope="all", views=["hum"])["views"] == {a: ["spectrum"], b: ["spectrum"], c: ["hum"]}
     for kw in ({"views": "some"}, {"views": {"thd": ["nope"]}}, {"views": {"nope": ["spectrum"]}}, {"margin_db": -1}, {"margin_db": "x"}, {"views": 3}):
         with pytest.raises(ApiError):
             RP.make_report(ctl, "pdf", scope="all", **kw)

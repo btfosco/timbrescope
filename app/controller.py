@@ -336,7 +336,7 @@ class LiveBench:
                 if lost > self.lost:
                     self.ctl._alert("dropped", f"live {ST.TITLES[self.meas]}", lost - self.lost)
                     self.lost = lost
-                self.meta = {"tone": blk.tone_hz is not None, "f": blk.tone_hz, "dbv": blk.tone_dbv, "channels": blk.channels,
+                self.meta = {"live": True, "tone": blk.tone_hz is not None, "f": blk.tone_hz, "dbv": blk.tone_dbv, "channels": blk.channels,
                              "input_range": blk.input_range, "output_range": blk.output_range, "overloaded": blk.overloaded,
                              "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
                              "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring,

@@ -20,7 +20,7 @@ THEMES = {
 }
 FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd", "Phase delay": "pd", "Impulse": "impulse", "Step": "step", "Waterfall": "waterfall", "Burst decay": "burst",
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
-VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram", "envelope"), "fr": tuple(FR_VIEWS.values()),
+VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram", "envelope"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
          "tvl": ("thdn", "output", "gain", "harmonics", "evenodd", "noisemod"),
          "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd",), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "wf": ("deviation", "spectrum"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
@@ -28,9 +28,9 @@ VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", 
 
 # Each measurement's views, by the label its view (or show) setting uses: "" for a page with one view.
 VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy", "Transfer": "transfer",
-                    "Envelope": "envelope"},
+                    "Envelope": "envelope", "Spectrogram": "spectrogram"},
             "gen": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Residual": "residual", "X–Y": "xy", "Transfer": "transfer",
-                    "Envelope": "envelope", "Recovery": "recovery"},
+                    "Envelope": "envelope", "Spectrogram": "spectrogram", "Recovery": "recovery"},
             "noise": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "waveform", "Hum": "hum", "Spectrogram": "spectrogram", "Envelope": "envelope"},
             "fr": FR_VIEWS,
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
@@ -164,10 +164,11 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
         ax.set_ylabel("dB against 1 kHz")
         title = "Output impedance · the response into " + ((results.get("speaker") or {}).get("name") or "a loudspeaker") + " (worked out, nothing connected)"
-    elif m == "noise" and view == "spectrogram":
+    elif m in ("noise", "thd") and view == "spectrogram":
         sg = g.get("spectrogram")
         if not sg:
-            ax.text(0.5, 0.5, "Needs 4 averages or more", transform=ax.transAxes, ha="center", va="center", color=t["muted"])
+            ax.text(0.5, 0.5, "Needs 4 averages or more" if m == "noise" else "Needs a run (not a live block) of two frames or more",
+                    transform=ax.transAxes, ha="center", va="center", color=t["muted"])
         else:
             import base64
             grid = np.frombuffer(base64.b64decode(sg["L"]), dtype=np.uint8).reshape(sg["rows"], sg["cols"]).astype(float) - sg["offset"]
@@ -177,7 +178,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.pcolormesh(fe, te, grid, cmap="Greys_r" if theme == "bw" else "viridis", vmin=hi - 90, vmax=hi, shading="flat")
             _freq_axis(ax, sg["fmin"], sg["fmax"])
             ax.set_ylabel("seconds")
-        title += " · spectrogram, left channel (dBV per bin, dark to yellow over 90 dB)"
+        title += " · spectrogram, left channel (dBV per bin, dark to yellow over 90 dB)" + (
+            f", frames of {sg['frameMs']:g} ms every {sg['hopMs']:g} ms" if sg and sg.get("frameMs") else "")
     elif m in ("thd", "noise") and view == "bands":
         b = g.get("bands") or {"f": []}
         if not b["f"]:

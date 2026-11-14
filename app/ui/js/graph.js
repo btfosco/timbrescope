@@ -282,8 +282,9 @@
       return { x: f, parts: [{ t: QA.hz(f), head: true }, { t: c + ' loudest ' + m(best, 0) + ' dBV at ' + m(at * H.dt, 1) + ' s · mean ' + m(sum / H.rows, 0) + ' dBV', color: chColor(c) }] };
     };
     M.title = 'Spectrogram';
-    M.hint = 'each block’s spectrum in turn, oldest at the bottom · ' + (c === 'L' ? 'left' : 'right') + ' channel · log frequency';
-    M.chip = 'Colour: ' + lo + ' dBV per bin (dark) to ' + hi + ' dBV (yellow) · ' + m(T, 1) + ' s in ' + H.rows + ' rows of ' + m(H.dt * 1000, 0) + ' ms' + (g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '') + ' · a streak across is a burst; a line that wanders is drift';
+    const one = g.frameMs !== undefined;                                      // of one block: short frames through it
+    M.hint = (one ? 'short FFTs through the first block, oldest at the bottom · ' : 'each block’s spectrum in turn, oldest at the bottom · ') + (c === 'L' ? 'left' : 'right') + ' channel · log frequency';
+    M.chip = 'Colour: ' + lo + ' dBV per bin (dark) to ' + hi + ' dBV (yellow) · ' + (one ? m(T * 1000, 0) + ' ms in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms' : m(T, 1) + ' s in ' + H.rows + ' rows of ' + m(H.dt * 1000, 0) + ' ms' + (g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '')) + ' · a streak across is a burst; a line that wanders is drift';
     return M;
   }
 
@@ -1539,6 +1540,7 @@
     if ((QA.isThd(page) || page === 'noise') && (S.view === 'Waveform' || S.view === 'Residual')) return waveModel(page, res, QA.isThd(page) && S.view === 'Residual');
     if ((QA.isThd(page) || page === 'noise') && S.view === 'Envelope') return res.graph && res.graph.envelope ? envModel(res) : null;
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
+    if (QA.isThd(page) && S.view === 'Spectrogram') return res.graph && res.graph.spectrogram ? spectroModel(res) : null;
     if (QA.isThd(page) || page === 'noise') return own(spectrumModel(page, res, S, ovs));
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
@@ -1925,7 +1927,7 @@
     });
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;
-    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
+    if (QA.isThd(page)) views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Residual', 'X–Y', 'Transfer', 'Envelope', 'Spectrogram'].concat(page === 'gen' && QA.settings().gen.signal === 'Burst' && QA.settings().gen.down !== 'Silent' ? ['Recovery'] : []));
     else if (page === 'noise') views = seg('view', ['Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram', 'Envelope']);
     else if (page === 'fr') views = seg('view', ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics', 'Nyquist', 'Nichols'].concat(S.method === 'Noise' || (S.method === 'Chirp' && S.sweeps > 1) ? ['Coherence'] : []));
     else if (page === 'zout') views = seg('show', ['Impedance', 'Damping factor', 'Phase', 'R and X', 'Into a loudspeaker']);
@@ -1991,6 +1993,7 @@
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: the run on show measured the input’s. Impedance, Phase and R and X show it.';
     if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Readings.' : 'This needs a loudspeaker chosen under Readings (Response into a loudspeaker): it is worked out from this run, nothing is played.';
+    if (QA.isThd(page) && v === 'Spectrogram') return QA.S.live && QA.S.live.measurement === page ? 'The spectrogram of a block is worked out for runs: stop Live and press Run.' : 'The spectrogram needs a run whose block holds two frames or more: press Run (a larger FFT size, or a shorter Spectrogram frame under Analysis).';
     if (QA.isThd(page) && v === 'Transfer') return 'The transfer curve needs a tone whose frequency the app knows: play one from the generator, or type the fundamental under Analysis.';
     if (page === 'gen' && v === 'Recovery') return 'Recovery needs a burst with a quieter tone between bursts, and a block that holds at least two burst periods (a larger FFT size, or fewer cycles in the period).';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';

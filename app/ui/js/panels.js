@@ -285,6 +285,7 @@
           ...(listen ? [R.seg('thd', 'fit', 'Read the tone by', [{ v: 'Resample', label: 'Resampling' }, { v: 'Window', label: 'Its window' }], 'fit_resample', T.fit === 'Window' ? 'The record as it is, through the window below: for a signal that isn’t one steady tone.' : 'Resampled onto a bin, as the analyzer’s own tones are, then read through the window below.')] : []),
           R.sel('thd', 'win', 'Window', c.winOpts, 'win', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
           R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
+          .concat(T.view === 'Spectrogram' ? [R.sel('thd', 'sgFrame', 'Spectrogram frame', [256, 512, 1024, 2048, 4096, 8192].map((v) => ({ v, label: v + ' points · ' + m(v / c.rate * 1000, 1) + ' ms' })), 'plot_spectrogram', 'Shorter: quicker changes, coarser frequencies (bins ' + m(c.rate / T.sgFrame, 0) + ' Hz apart).')] : [])
           .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : T.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + T.avg + ', older ones fade. Smooth in live mode.' : 'Blocks averaged in time: needs the analyzer’s own generator.')] : [],
             [R.sel('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
             fund === 'Typed' ? [R.inp('thd', 'fundHz', 'Fundamental at', 'Hz', 'fund')] : [],
@@ -469,6 +470,7 @@
         c.bandPanel('gen'),
         panel('Analysis', 'analysis', [R.sel('gen', 'fft', 'FFT size', c.fftOpts([4096, 8192, 16384, 32768, 65536, 131072, 262144]), 'fft', c.fftHint(G.fft)),
           R.sel('gen', 'win', 'Window', c.winOpts, 'win', c.winHint(G.win)),
+          ...(G.view === 'Spectrogram' ? [R.sel('gen', 'sgFrame', 'Spectrogram frame', [256, 512, 1024, 2048, 4096, 8192].map((v) => ({ v, label: v + ' points · ' + m(v / c.rate * 1000, 1) + ' ms' })), 'plot_spectrogram', 'Shorter: quicker changes, coarser frequencies (bins ' + m(c.rate / G.sgFrame, 0) + ' Hz apart).')] : []),
           R.sel('gen', 'avg', 'Averages', c.avgOpts, 'avg', 'The last ' + G.avg + ' block' + (G.avg > 1 ? 's' : '') + ' played are kept and analysed.'),
           R.sel('gen', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', G.fund === 'Generator' ? 'The signal’s own frequency, when it has one.' : G.fund === 'Typed' ? 'The frequency you type.' : 'The largest line in the band.')]
           .concat(G.fund === 'Typed' ? [R.inp('gen', 'fundHz', 'Fundamental at', 'Hz', 'fund')] : [],

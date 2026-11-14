@@ -975,6 +975,12 @@ into the block, and the triggers fall on the crossing between the samples (a har
 as a sin x / x oscilloscope shows it). The view `X–Y` draws `R` against `L` from the same frames. `panes` (a view
 setting, also on Noise & hum) adds a second view of the same run under the window's graph.
 
+`graph.spectrogram` (Level & distortion and the generator; the view `Spectrogram`): short FFTs through the first block,
+`thd.sgFrame` points each (256 to 8192, 2048 by default), a quarter of a frame apart or further, 120 frames at most:
+`{rows, cols, fmin, fmax, dt (the frames' spacing, s), offset, frame, frameMs, hopMs, L, R}`, the cells as Noise &
+hum's spectrogram keeps them (whole dB plus `offset`, a byte each, base64, each column its loudest bin). Null for a
+live block, or a block under two frames.
+
 `GET /api/v1/runs/{id}/residual.wav` is what's left of a run, to be heard (Cabot: listening to the distortion products
 tells what kind they are): for Level & distortion and the generator, each block less its own least-squares fundamental
 and DC, through the run's band (edges rounded over a sixth of an octave); for an Intermodulation run in `Single` mode by

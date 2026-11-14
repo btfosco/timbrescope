@@ -90,3 +90,9 @@ Level & distortion, -10 dBV, each run read again through four windows:
   1000.5 Hz at -10 dBV, run 2: true peak 447.38 mV, largest sample 447.37 mV (-0.00 dB), sqrt2 x RMS 447.27 mV, crest 3.01 dB
   Switching transients, nothing switched (2 s): found True, largest sample -1233.0 uV, between the samples -1233.0 uV
   (Before, the 12 kHz tone's peak read the largest sample, 397 mV, and its crest factor 1.97 dB.)
+
+== Spectrogram of one block ==
+  Signal generator burst, 100 cycles of 1 kHz in 500 at -10 dBV, 20 dB down; spectrogram of the 65536-point block, frames of 21.333 ms every 11.312 ms, 119 rows:
+     at 1 kHz the rows read -11 dBV in the bursts and -31 dBV between; changes at [11, 407, 509, 905, 1007] ms (bursts every 500 ms, 100 ms long)
+     the same run with 4096-point frames: 61 rows of 85.333 ms every 21.333 ms (re-read, nothing played again)
+  (In the window: the bursts as bright bands at 0, 0.5 and 1.0 s, each edge a thin line across the band: the level's switching.)

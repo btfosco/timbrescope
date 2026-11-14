@@ -1416,7 +1416,8 @@
    "paras": [
     "Each block the run recorded, one row each, oldest at the bottom, newest at the top; colour is the level per bin, dark violet for quiet through teal to yellow for loud, over the 90 dB below the loudest. Where the spectrum shows the average, this shows how it changed.",
     "A line straight up is steady (hum at the mains frequency and its multiples); one that wanders is drift; a bright streak across is a burst, a click, a valve’s microphonic ring when you tap it (a bright band near its resonance that fades upward), or interference that came and went.",
-    "For a long look, a small FFT and many averages: 4096 × 1000 at 48 kHz is 85 s. The graph has 160 rows at most, so the blocks are then averaged in sevens: 142 rows of 0.6 s each. In live mode it rolls over the last blocks averaged. The cursor gives, at each frequency, the loudest moment and the mean."
+    "For a long look, a small FFT and many averages: 4096 × 1000 at 48 kHz is 85 s. The graph has 160 rows at most, so the blocks are then averaged in sevens: 142 rows of 0.6 s each. In live mode it rolls over the last blocks averaged. The cursor gives, at each frequency, the loudest moment and the mean.",
+    "On Level & distortion and the Signal generator the Spectrogram is of one block, the run’s first: short FFTs through it (Spectrogram frame, 2048 points by default, 43 ms at 48 kHz) a quarter of a frame apart or further, 120 rows at most. Where Noise & hum’s rows are whole blocks, these show what happens within one: distortion arriving during a burst’s attack, a compressor pumping, a clip, a dropout. A short frame sees quicker changes and coarser frequencies (2048 points at 48 kHz: bins 23 Hz apart); a long one the opposite. It is worked out for runs, not for live mode."
    ]
   },
   "peak_hold": {
