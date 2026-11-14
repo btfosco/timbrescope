@@ -81,3 +81,13 @@ the app unless the entry says driver level (the app quit).
   maxout with a rule only: verdict pass False, limit None, metric Limits on readings
   report: 2 pages, grades [{'grade': 'fail', 'byDb': None, 'metric': 'Limits on readings', 'limit': None, 'unit': 'dB', 'values': {}, 'failed': ['Gain there'], 'more': 1, 'morePassed': 0, 'runId': 'r0128', 'measurement': 'maxout'}]
   CSV with a linear axis: first columns at [22.495, 47.484, 72.474, 97.464, 122.453] Hz (evenly spaced)
+
+== a12: run flags with a gain typed before the inputs ==
+  ext gain +0 dB typed before the inputs: level at the device -10.00 dBV, peak 0.447 V, extDb [0.0, 0.0] · flags [] · own: (no baseline)
+  ext gain -20 dB typed before the inputs: level at the device 10.00 dBV, peak 4.471 V, extDb [-20.0, -20.0] · flags ['loopback'] · own: (no baseline)
+  ext gain +20 dB typed before the inputs: level at the device -30.00 dBV, peak 0.045 V, extDb [20.0, 20.0] · flags ['loopback'] · own: (no baseline)
+
+== a126: the window's watts and harmonic count follow the run ==
+  run at 8 ohm: results loadOhms 8.0, output watts (engine) 0.012493
+  page changed to 4 ohm: results loadOhms 8.0, output watts (engine) 0.012493 (the window's Level tile must show the same watts: see the picture)
+  Level tile after the page changed to 4 ohm: 12.493 mW / 12.470 mW, the same as the Output power tile (into 8 ohm)

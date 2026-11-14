@@ -112,7 +112,7 @@
   function bandsModel(page, res, S) {
     const B = res.graph.bands;
     if (!B || !B.f.length) return null;
-    const watts = S.units === 'W' && QA.loadOhms() > 0;
+    const watts = S.units === 'W' && QA.loadOf(res) > 0;
     const off = S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page);
     const unit = S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units;
     const chans = ['L', 'R'].filter((c) => B[c] && B[c].length && chOn(c));
@@ -147,7 +147,7 @@
     const live0 = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const dens = page === 'noise' && S.density === 'On' && ok(res.densityOffsetDb);
     const imd = page === 'imd';                                   // IMD has no units or window settings: dBV, its own window
-    const watts = !imd && S.units === 'W' && QA.loadOhms() > 0;
+    const watts = !imd && S.units === 'W' && QA.loadOf(res) > 0;
     const off = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 0 : QA.unitOff(S, res, page)) + (dens ? res.densityOffsetDb : 0);
     const unit = (imd || S.units === 'V' || (S.units === 'W' && !watts) ? 'dBV' : watts ? 'dBW' : S.units) + (dens ? '/√Hz' : '');
     const win = imd ? (res.std === 'Multitone' || res.std === 'NPR' ? 'rectangular' : 'Blackman-Harris') : S.win;
@@ -243,7 +243,7 @@
     const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
     M.title = 'Spectrum';
     M.peak = S.peak === 'On' && (QA.isThd(page) || page === 'noise') && !!(sp.Lpk || sp.Rpk);
-    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOhms() + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     M.chip = (QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones on bins twice an odd number: the gaps between them hold the distortion and noise'

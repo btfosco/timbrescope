@@ -8,7 +8,7 @@
   QA.unitOff = (S, res, meas) => {
     const eg = isFinite(S.extGain) ? S.extGain : 0;
     if (S.units === 'dBu') return 2.2185 - eg;
-    if (S.units === 'W') { const r = QA.loadOhms(); return (r > 0 ? -10 * Math.log10(r) : 0) - eg; }   // dBW into the load
+    if (S.units === 'W') { const r = QA.loadOf(res); return (r > 0 ? -10 * Math.log10(r) : 0) - eg; }   // dBW into the run's load
     if (S.units === 'dBr') {
       const ref = S.dbrRef === 'Typed' || meas === 'noise' ? S.dbrVal : res && res.channels && res.channels.L ? res.channels.L.level : 0;
       return -(isFinite(ref) ? ref : 0) - eg;
@@ -17,12 +17,16 @@
   };
   // The load named on the Project page, ohms (0: none), for watts
   QA.loadOhms = () => { const s = QA.settings().session || {}; return s.dut === 'device' && +s.load > 0 ? +s.load : 0; };
+  // The load a run was made with (its results say), else today's: watts for a run on show are its own, whatever the Project page says now
+  QA.loadOf = (res) => (res && +res.loadOhms > 0 ? +res.loadOhms : res && res.loadOhms === null ? 0 : QA.loadOhms());
+  // The sample rate a run was made at (its results say), else the analyzer's now
+  QA.rateOf = (res) => (res && +res.fs > 0 ? +res.fs : QA.rate ? QA.rate() : 48000);
   QA.watts = (w) => (w >= 1 ? [m(w, w >= 100 ? 1 : 3), 'W'] : w >= 1e-3 ? [m(w * 1e3, 3), 'mW'] : w >= 1e-6 ? [m(w * 1e6, 3), 'µW'] : w >= 1e-9 ? [m(w * 1e9, 3), 'nW'] : [m(w * 1e12, 3), 'pW']);
   QA.fmtLevel = (dbv, S, res, meas) => {
     if (dbv === null || dbv === undefined || !isFinite(dbv)) return [DASH, S.units === 'V' ? 'V' : S.units, ''];
     const off = QA.unitOff(S, res, meas);
     if (S.units === 'W') {
-      if (!QA.loadOhms()) return [DASH, 'W', 'name the load first'];
+      if (!QA.loadOf(res)) return [DASH, 'W', res && res.loadOhms === null ? 'the run named no load' : 'name the load first'];
       const w = Math.pow(10, (dbv + off) / 10);
       return QA.watts(w).concat([m(dbv + off, 1) + ' dBW']);
     }
@@ -40,7 +44,7 @@
   // How many harmonics THD counts: H5 and H10 as far as the analyzer captures (0.45 of the rate), Band below its top.
   QA.harmTop = (S, res) => {
     if (!res || !res.fundamentalHz) return 0;
-    const hi = S.harm === 'Band' ? (res.band ? res.band[1] : 20000) : 0.45 * (QA.rate ? QA.rate() : 48000);
+    const hi = S.harm === 'Band' ? (res.band ? res.band[1] : 20000) : 0.45 * QA.rateOf(res);
     const cap = { H5: 5, H10: 10 }[S.harm] || 99;
     return Math.min(cap, Math.floor(hi / res.fundamentalHz + 1e-9));
   };

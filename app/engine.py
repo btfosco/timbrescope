@@ -1774,7 +1774,7 @@ def acquire_noise(ctx: Ctx) -> Raw:
             arrays[f"F{r}L"], arrays[f"F{r}R"] = f.left.astype(np.float32), f.right.astype(np.float32)
         _set_range(ctx, rng)
     return Raw("noise", fs, arrays, {"input_range": rng, "fft": fft, "avg": n_avg, "overloaded": over,
-                                     "in_wiring": wiring(s["path"])["in"]})
+                                     "in_wiring": wiring(s["path"])["in"], "load_ohms": load_ohms(s)})
 
 
 def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
@@ -2121,6 +2121,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "bandsWide": [10.0, wide_hi], "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "channels": chans, "floors": floors, "floorsOwn": own, "mains": g["mains"],
+            "loadOhms": raw.meta.get("load_ohms") or None,       # the load the run was made with: the window's watts use it
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": waveform_graph(first, fs, dc_removed=True),
