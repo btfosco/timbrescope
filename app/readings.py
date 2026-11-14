@@ -213,9 +213,12 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             def swept(c):
                 """The sweep's THD at 1 kHz, or the floor it was under: too small for this sweep to read."""
                 x = ch.get(c) or {}
-                if x.get("sweepThd1k") is not None or x.get("sweepFloor1k") is None:
-                    return _fmt(x.get("sweepThd1k"), 1, "dB")
-                return "< " + _fmt(x["sweepFloor1k"], 1, "dB") + ", below the sweep's noise"
+                if x.get("sweepThd1k") is not None:
+                    b = x.get("sweepThdBound1k")
+                    return _fmt(x["sweepThd1k"], 1, "dB") + (f" (up to {_fmt(b, 1, 'dB')} with the harmonics unseen)" if b is not None and b - x["sweepThd1k"] >= 1 else "")
+                if x.get("sweepFloor1k") is None:
+                    return _fmt(None, 1, "dB")
+                return "< " + _fmt(x["sweepFloor1k"], 1, "dB") + ", H2 to H5 all below the sweep's noise (a bound)"
             rows.append(["THD at 1 kHz, from the sweep"] + [swept(c) for c in "LR"])
         if any((ch.get(c) or {}).get("sweepThd1k") is not None for c in "LR"):
             both("  H2", "sweepH2_1k", 1, "dB"); both("  H3", "sweepH3_1k", 1, "dB")

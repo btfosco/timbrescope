@@ -2732,6 +2732,7 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
         return np.fft.rfft(h[q0:q0 + q] * _tukey(q), nfft) * math.sqrt(m / q)
     out = {"f": [num(x, 4) for x in fa]}
     total = np.zeros(len(fa))
+    hidden = np.zeros(len(fa))                             # what the harmonics not claimed could still hold, re the fundamental
     seen_any = np.zeros(len(fa), dtype=bool)
     floor_db = [None] * len(fa)
     own = [None] * len(fa)                                 # the sweep's own leavings where the second harmonic is read
@@ -2768,9 +2769,14 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
                 if art:
                     own[i] = 20 * math.log10(art) + gk[k][i] - ref
             if not amp or (nz and amp ** 2 < clear * nz ** 2):
+                # under the noise gate: the harmonic may hold up to (clear - 1) x the noise there, a bound on it
+                if nz:
+                    hidden[i] += (clear - 1.0) * nz ** 2 / 10 ** (ref / 10)
                 vals.append(None)
                 continue
             if art and 10 * math.log10(amp ** 2) - gk[k][i] < 20 * math.log10(art) + SWEEP_ARTEFACT_CLEAR_DB:
+                # under the artefact gate (over the noise, so this bound is the larger): up to what the gate lets through
+                hidden[i] += max(0.0, art ** 2 * 10 ** ((gk[k][i] + SWEEP_ARTEFACT_CLEAR_DB) / 10) - (nz ** 2 if nz else 0.0)) / 10 ** (ref / 10)
                 vals.append(None)
                 continue
             p = amp ** 2 - (nz ** 2 if nz else 0.0)
@@ -2780,6 +2786,10 @@ def sweep_harmonics(h: np.ndarray, fs: int, length_s: float, f1: float, f2: floa
         out[f"h{k}"] = vals
     out["floor"] = [fl if o is None else num(o, 2) if fl is None else num(max(fl, o), 2) for fl, o in zip(floor_db, own)]
     out["thd"] = [num(10 * math.log10(total[i]), 2) if seen_any[i] and total[i] > 0 else None for i in range(len(fa))]
+    # a bound on THD: what was found plus what every harmonic not claimed could hide (H2 to H5 within the sweep). The
+    # floor alone (H2's window noise) was shown as '<' before, and each harmonic can hide (clear - 1) x its noise: the
+    # true bound sat about 9 dB over it
+    out["bound"] = [num(10 * math.log10(total[i] + hidden[i]), 2) if total[i] + hidden[i] > 0 else None for i in range(len(fa))]
     return out
 
 
@@ -3142,7 +3152,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 return _interp(fa[seen], [hm[key][i] for i in seen], hz)
             r.update(sweepThd1k=num(at("thd"), 2), sweepH2_1k=num(at("h2"), 2), sweepH3_1k=num(at("h3"), 2))
             # what a harmonic at 1 kHz would have had to pass: "under -80 dB" says more than "none found"
-            r["sweepFloor1k"] = hm["floor"][int(np.argmin(np.abs(fa - 1000.0)))] if len(fa) else None
+            # the bound THD is under at 1 kHz: the harmonics found plus what each unseen one could hide. "under -72 dB"
+            # says more than "none found", and more honestly than H2's floor alone did
+            r["sweepFloor1k"] = hm["bound"][int(np.argmin(np.abs(fa - 1000.0)))] if len(fa) else None
+            r["sweepThdBound1k"] = r["sweepFloor1k"]
             # the worst of some hundreds of bands is named only where it stands well clear of the floor there: the
             # largest of that many readings near the floor is the noise's luckiest draw, not the device's distortion
             band = [(x, v) for x, v, fl in zip(hm["f"], hm["thd"], hm["floor"])

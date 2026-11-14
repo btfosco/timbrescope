@@ -1051,3 +1051,31 @@ def test_the_step_views_gaussian_follows_the_sweeps_top():
     old = E.ir_views(M.impulse_response(stim, stim, fs, 0, gauss_f3=0.15 * fs), fs)[1]
     new = E.ir_views(M.impulse_response(stim, stim, fs, 0, gauss_f3=E.ir_edge_hz(fs, 23000.0)), fs)[1]
     assert old["stepOvershootPct"] > 3.0 and new["stepOvershootPct"] < 0.5
+
+
+def test_the_sweeps_thd_bound_covers_every_harmonic_the_sweep_could_not_see(qa):
+    """A27: '<' showed H2's window noise alone; each of H2-H5 can hide (clear - 1) x its noise, so the bound sits higher."""
+    s = cfg(fr={"len": 131072, "level": -10.0, "range": 6})
+    raw, r = run(qa, "fr", s)
+    L = r["channels"]["L"]
+    hm = r["graph"]["harm"]["L"]
+    k = int(np.argmin(np.abs(np.array(hm["f"]) - 1000.0)))
+    assert L["sweepThd1k"] is None and L["sweepFloor1k"] is not None and L["sweepThdBound1k"] == L["sweepFloor1k"]
+    assert hm["floor"][k] is not None and hm["bound"][k] is not None and hm["bound"][k] >= hm["floor"][k] + 3.0   # four harmonics, each a few dB over its noise
+    assert "< " in readings_rows_for(r)
+    # a distorting device: the sum found, and a bound no lower than it
+    from qa403.fake import FakeAnalyzer
+    from qa403.analyzer import QA403
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=0.0, dut_clip_v=0.9)   # soft clip: -10 dBV through a 0.9 V tanh
+    qa2 = QA403(fake, relock_s=0)
+    qa2.connect(); qa2.arm(0.0, output="balanced")
+    raw2, r2 = run(qa2, "fr", cfg(fr={"len": 131072, "level": -4.0, "range": 6}))
+    L2 = r2["channels"]["L"]
+    assert L2["sweepThd1k"] is not None and L2["sweepThdBound1k"] >= L2["sweepThd1k"] - 1e-6
+    hm2 = r2["graph"]["harm"]["L"]
+    assert all(b is None or t is None or b >= t - 1e-6 for b, t in zip(hm2["bound"], hm2["thd"]))
+
+
+def readings_rows_for(r):
+    from app.readings import readings_rows
+    return "\n".join(" | ".join(str(x) for x in row) for row in readings_rows("fr", r))

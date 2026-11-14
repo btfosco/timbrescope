@@ -317,9 +317,10 @@
       if (res && C && (C.L.sweepThd1k !== undefined || C.R.sweepThd1k !== undefined)) {
         // none found at 1 kHz: "<" and the floor it would have had to pass, and why
         const none = (c) => C[c].sweepThd1k === null || C[c].sweepThd1k === undefined, floor = (c) => (C[c].sweepFloor1k === null || C[c].sweepFloor1k === undefined ? null : C[c].sweepFloor1k);
+        const upTo = (c) => (!none(c) && ok(C[c].sweepThdBound1k) && C[c].sweepThdBound1k - C[c].sweepThd1k >= 1 ? 'up to ' + m(C[c].sweepThdBound1k, 1) + ' dB with the harmonics unseen' : '');
         tiles.push(tile('THD from the sweep', 'fr_harm', lr((c) => (none(c) ? (floor(c) === null ? DASH : lt(floor(c), 0)) : m(C[c].sweepThd1k, 1)), 'dB',
-          (c) => (none(c) ? 'below this sweep’s noise' : C[c].sweepThdMax ? 'worst ' + m(C[c].sweepThdMax.db, 1) + ' dB at ' + QA.hzShort(C[c].sweepThdMax.hz) : '')),
-        'At 1 kHz, H2 to H5 · the Harmonics view shows every frequency' + (C && (none('L') || none('R')) ? ' · <: too small for this sweep to tell from noise' : '')));
+          (c) => (none(c) ? 'H2 to H5 all below this sweep’s noise' : upTo(c) || (C[c].sweepThdMax ? 'worst ' + m(C[c].sweepThdMax.db, 1) + ' dB at ' + QA.hzShort(C[c].sweepThdMax.hz) : ''))),
+        'At 1 kHz, H2 to H5 · the Harmonics view shows every frequency' + (C && (none('L') || none('R')) ? ' · <: a bound, the sum of what each harmonic could hide under the noise' : '')));
       }
       if (res && C && (C.L.cohMean !== undefined || C.R.cohMean !== undefined)) {
         tiles.push(tile('Coherence', 'fr_coh', lr((c) => m(C[c].cohMean, 3), '', (c) => 'lowest ' + m(C[c].cohMin, 2) + ', at ' + QA.hzShort(C[c].cohMinAt)), 'Mean, 20 Hz – 20 kHz · 1: the output is all response'));

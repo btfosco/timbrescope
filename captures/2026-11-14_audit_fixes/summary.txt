@@ -146,3 +146,7 @@ the app unless the entry says driver level (the app quit).
   96 kHz len 256k: gated True · check: none · irEdge 8050.0 Hz · step floor 43.45 us / 0.18 % · L rise 43.5 us over 0.18 % ring None · flat -0.0286/0.0011
   192 kHz len 128k: gated False · check: The sweep lasts 0.68 s at 192 kHz: too short for the harmonics' echoes to be gated out of the response, so a distorting device's own harmonics ripple  · irEdge 8050.0 Hz · step floor 42.39 us / 0.21 % · L rise 42.48 us over 0.2 % ring None · flat -0.038/0.0126
   192 kHz len 512k: gated True · check: none · irEdge 8050.0 Hz · step floor 42.42 us / 0.2 % · L rise 42.48 us over 0.2 % ring None · flat -0.0379/0.0005
+
+== a27: loopback chirp, THD from the sweep at 1 kHz: none found, '<' −104.3 dB at −10 dBV and −111.3 dB at 0 dBV against H2's floor −113.1 and −120.3 ==
+  loopback chirp at -10 dBV: THD from the sweep at 1 kHz None dB, bound (shown as <) -104.29 dB, H2's floor -113.14 dB, found H2 None H3 None · worst None
+  loopback chirp at +0 dBV: THD from the sweep at 1 kHz None dB, bound (shown as <) -111.31 dB, H2's floor -120.34 dB, found H2 None H3 None · worst None
