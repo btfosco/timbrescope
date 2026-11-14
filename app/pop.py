@@ -78,6 +78,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     _settle(ctx)
     need = int(math.ceil(dur * fs / BLOCK)) * BLOCK
     ls, rs, got, peak, over, cancelled = [], [], 0, 0.0, False, False
+    meds = []                          # each block's median: the resting level so far, for the largest-so-far shown
     ctx.progress(0, need, "Listening: switch the device now")
     with qa.live(block=BLOCK, queue_blocks=8) as sess:
         while got < need:
@@ -91,7 +92,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             rs.append(blk.right.astype(np.float32))
             got += BLOCK
             over = over or bool(blk.overloaded)
-            peak = max(peak, float(np.max(np.abs(blk.left))), float(np.max(np.abs(blk.right))))
+            meds.append((float(np.median(blk.left)), float(np.median(blk.right))))
+            rl, rr = (float(np.median([m[i] for m in meds])) for i in (0, 1))
+            peak = max(peak, float(np.max(np.abs(blk.left - rl))), float(np.max(np.abs(blk.right - rr))))
             ctx.progress(min(got, need), need, f"Listening, {got / fs:.0f} of {dur:.0f} s · the largest so far {_volts(peak)}")
     if got < fs // 2:
         if cancelled:
