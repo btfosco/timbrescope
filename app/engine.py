@@ -1609,6 +1609,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         #                                           peaks and the wideband level of the left were read from the right)
         r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh, harm_hi)
         rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED)
+        # synchronous averaging takes real noise out: everything read from the noise comes from a power average of the
+        # same blocks instead (THD+N, SNR, noise level and density, spurs, made-of, out-of-band); the tone, its
+        # harmonics and their phases keep the time-averaged spectrum
+        spn = M.average_spectra(list(blocks), fs, win, "power") if sync else sp
+        rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi) if sync else r
         fund = r.fundamental_dbv
         floors = dict(rh.harmonic_floors_dbc)
         x0 = M.aligned_mean(blocks, starts) if sync else blocks[0]
@@ -1622,19 +1627,19 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], loop_delay(raw),
                                          meta.get("phase0", 0.0))
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
-        sp_list = spurs(sp, f0, float(s["noise"]["mains"]))
-        chans[c] = {"spurs": sp_list, "made": thdn_made_of(sp, r, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3),
-                    "snr": num(r.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
-                    "polarity": polarity_of(ph), "oob": out_of_band(sp, hi, f0, float(s["noise"]["mains"])),
+        sp_list = spurs(spn, f0, float(s["noise"]["mains"]))
+        chans[c] = {"spurs": sp_list, "made": thdn_made_of(spn, rn, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(rn.thdn_db, 3),
+                    "snr": num(rn.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
+                    "polarity": polarity_of(ph), "oob": out_of_band(spn, hi, f0, float(s["noise"]["mains"])),
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
-                    "sinad": num(-r.thdn_db, 3), "enob": num((-r.thdn_db - 1.76) / 6.02, 3),
+                    "sinad": num(-rn.thdn_db, 3), "enob": num((-rn.thdn_db - 1.76) / 6.02, 3),
                     # the residuals as levels (dBV): distortion plus noise, distortion alone, noise alone; the noise's
                     # density with the tone on (medians, so the tone and its harmonics don't count)
-                    "thdnLevel": num(fund + r.thdn_db, 3) if math.isfinite(r.thdn_db) else None,
+                    "thdnLevel": num(fund + rn.thdn_db, 3) if math.isfinite(rn.thdn_db) else None,
                     "thdLevel": num(fund + r.thd_db, 3) if math.isfinite(r.thd_db) else None,
-                    "noiseLevel": num(fund - r.snr_db, 3) if math.isfinite(r.snr_db) else None,
-                    "density": noise_density(sp, float(g.get("extGain") or 0.0)),
+                    "noiseLevel": num(fund - rn.snr_db, 3) if math.isfinite(rn.snr_db) else None,
+                    "density": noise_density(spn, float(g.get("extGain") or 0.0)),
                     "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
                     **_wideband(blocks[0], f0 if (tone or meta.get("f")) else None, fs),
@@ -1676,6 +1681,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],
             "averages": int(raw.arrays["L"].shape[0]),
             "averaging": "Synchronous" if sync else "Exponential" if g.get("avgType") == "Exponential" and raw.arrays["L"].shape[0] > 1 else "Power",
+            "noiseAveraging": "Power",                # THD+N, SNR, noise, density, spurs and made-of: never time-averaged
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None, "fit": fit,
             "channels": chans, "match": match, "crosstalk": xtalk,

@@ -61,7 +61,11 @@ def test_averaging_and_auto_range(qa):
     assert raw.arrays["L"].shape == (4, 8192) and r["averages"] == 4
     assert r["inputRange"] == 0                                    # -20 dBV + 3 dB headroom: the 0 dBV range
     rs = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"avgType": "Synchronous"}}))
-    assert rs["averaging"] == "Synchronous" and rs["channels"]["L"]["snr"] > r["channels"]["L"]["snr"] + 4
+    # time averaging lowers the floor the harmonics are read against (about 6 dB for 4 blocks), while SNR, which is
+    # real noise, reads as with power averaging
+    assert rs["averaging"] == "Synchronous" and rs["channels"]["L"]["snr"] == pytest.approx(r["channels"]["L"]["snr"], abs=0.5)
+    floor = lambda res: res["channels"]["L"]["harmonics"][0]["floorDbc"]       # noqa: E731
+    assert floor(rs) < floor(r) - 4
     with pytest.raises(E.MeasureError):
         run(qa, "thd", cfg(thd={"fft": 1048576, "avg": 16}))
 
@@ -858,3 +862,18 @@ def test_synchronous_averaging_needs_the_tone_on_a_bin(qa):
     assert raw.meta["exact"]
     r = E.ANALYSE["thd"](raw, s)
     assert r["averaging"] == "Power" and any("Synchronous averaging needs" in c["text"] for c in r["checks"])
+
+
+def test_synchronous_averaging_keeps_the_noise_readings_honest(qa):
+    # 8 blocks averaged in time lower the spectrum's noise by 9 dB, which the harmonics may use; THD+N, SNR, the noise
+    # level and the density must read as with power averaging, since that noise is real
+    s = cfg(thd={"avg": 8, "avgType": "Synchronous", "round": "On"})
+    raw = E.ACQUIRE["thd"](E.Ctx(qa, s))
+    sy = E.ANALYSE["thd"](raw, s)
+    s["thd"]["avgType"] = "Power"
+    pw = E.ANALYSE["thd"](raw, s)
+    assert sy["averaging"] == "Synchronous" and sy["noiseAveraging"] == "Power"
+    for k in ("thdn", "snr", "noiseLevel"):
+        assert sy["channels"]["L"][k] == pytest.approx(pw["channels"]["L"][k], abs=0.3), k
+    assert sy["channels"]["L"]["density"]["at"]["1000"] == pytest.approx(pw["channels"]["L"]["density"]["at"]["1000"], rel=0.1)
+    assert sy["channels"]["L"]["level"] == pytest.approx(pw["channels"]["L"]["level"], abs=0.05)

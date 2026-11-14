@@ -22,3 +22,7 @@ the app unless the entry says driver level (the app quit).
   live Every block Power       4 x 32k at 1 kHz -10 dBV: level -10.002 dBV, THD -120.454 dB, THD+N -100.104 dB, H3 [-135.53] · averaging Power
   live Every block Synchronous 4 x 32k at 1 kHz -10 dBV: level -10.002 dBV, THD -119.78 dB, THD+N -106.345 dB, H3 [None] · averaging Synchronous
   Round Off + Synchronous refused: 400 invalid_setting: thd.avgType: Synchronous averaging needs Round to the FFT On: a tone between bins has a different p
+
+== a8: 8 x 32k synchronous at 1 kHz: THD+N, SNR, noise and density equal to the power reading; the harmonics' floor 8 dB lower ==
+  8 x 32k Synchronous at 1 kHz -10 dBV: level -10.002, THD -119.686, THD+N -100.162, SNR 100.212, noise -110.214 dBV, density 1k 28.165 nV/rtHz · H2 floor -144.3 dBc · averaging Synchronous / noise Power
+  the same run re-read as Power:            level -10.002, THD -119.592, THD+N -100.162, SNR 100.212, noise -110.214 dBV, density 1k 28.165 nV/rtHz · H2 floor -136.4 dBc · averaging Power

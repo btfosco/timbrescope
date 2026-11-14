@@ -592,7 +592,11 @@ ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels`
 ### Level & distortion (`thd`)
 
 `tone {hz, dbv, channels}` (or `null` when listening only), `fundamentalHz`, `band [lo,
-hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange`, `overloaded`, `fit`, and per channel:
+hi]`, `weighting`, `window`, `averages`, `averaging` (`Power`, `Exponential` or `Synchronous`: with Synchronous the level,
+THD, the harmonics, their phases and the spectrum come from the blocks averaged in time, each shifted into line with the
+first from its start frame, while THD+N, SNR, the noise level and density, spurs, made-of and the out-of-band check come
+from a power average of the same blocks, since time averaging takes real noise out: `noiseAveraging` is always `Power`),
+`inputRange`, `outputRange`, `overloaded`, `fit`, and per channel:
 
 `fit` says how the fundamental was read. The analyzer's own tone sits on a bin and is read through `thd.win`:
 `{how: "Window", window}`. Listening only, a tone from outside falls between the bins; with `thd.fit` `"Resample"`
