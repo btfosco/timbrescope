@@ -47,3 +47,8 @@ the app unless the entry says driver level (the app quit).
   R: worst band 1.1 dB at 6300 Hz (chance 0.9, for the worst of all 0.92, over it 0.18), counted from 6300 Hz · spreads 1k..20k: [1.23, 1.35, 1.54, 1.23, 1.03, 1.09, 1.0, 0.87, 1.1, 0.5, 0.92, 0.77, 0.61, None]
   steps played at: 41.0156, 41.0156 Hz (typed 40)
   checks: The tone's H3 (120 Hz) falls on the mains' second multiple (120 Hz): if there is
+
+== a5: log sweep on the loopback, Harmonics view: the floor at 1 kHz -118.1 dB with and without a flat -6 dB correction curve (gain 0 and +6) ==
+  harmonics keys: f, h2, h3, h4, h5, floor, thd
+  no curve:  H2 at 1 kHz (None, None, -118.12) (dBc, THD, floor) · sweepH2_1k None · gain at 1 kHz -0.0022
+  -6 dB curve: H2 at 1 kHz (None, None, -118.12) · sweepH2_1k None · gain at 1 kHz 5.9978 · corrected {'cal': None, 'curve': 'flat -6 dB pad'}

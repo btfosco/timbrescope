@@ -1245,3 +1245,19 @@ def test_outputs_off_silences_whatever_plays(ctl):
     assert ctl.outputs_off()["job"] == job["id"]
     assert ctl.wait_job(job["id"], 60)["state"] in ("done", "cancelled") and not ctl.status()["armed"]
     assert ctl.outputs_off() == {"job": None, "live": False, "idle": False, "outputOn": ctl.status()["outputOn"]}   # nothing to stop: no harm
+
+
+def test_the_sweeps_harmonics_do_not_move_with_a_correction_curve_or_calibration(ctl):
+    confirm(ctl)
+    ctl.patch_settings({"fr": {"len": 65536, "level": -10.0, "corr": "Off", "cal": "Off"}})
+    finish(ctl, ctl.run("fr"))
+    before = ctl.results("fr")["results"]["graph"]["harm"]["L"]
+    ctl.set_fr_curve("pad", [[10, -6.0], [30000, -6.0]])
+    ctl.patch_settings({"fr": {"corr": "On"}})
+    after = ctl.results("fr")["results"]["graph"]["harm"]["L"]
+    assert ctl.results("fr")["results"]["channels"]["L"]["gain1k"] == pytest.approx(6.0, abs=1e-3)      # the curve is applied
+    for k in ("h2", "h3", "thd", "floor"):
+        assert after[k] == before[k], k                                                                  # the harmonics are not
+    ctl.set_fr_calibration()                                                  # a calibration stored from the corrected run
+    ctl.patch_settings({"fr": {"cal": "On"}})
+    assert ctl.results("fr")["results"]["graph"]["harm"]["L"]["thd"] == before["thd"]

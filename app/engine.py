@@ -2662,6 +2662,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         p = per[c]
         if not len(p["f"]):
             continue
+        p["gainRaw"] = list(p["gain"])            # the gain as measured, before anything is taken out: the harmonics' reference
         if cal and cal.get(c):
             gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], cal["f"], cal[c]["gain"], cal[c]["phase"])
             p.update(gain=gg.tolist(), phase=pp.tolist())
@@ -2782,8 +2783,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         meta_emph = {"emph": meta.get("emph") or "None"}                       # the shape the sweep was played with
         for c, r in reads.items():
             h_full = r.pop("_ungated")
-            # against the device's gain as measured: a target curve taken out of the response is put back for this
-            own_gain = (np.asarray(per[c]["gain"], dtype=float) + (M.riaa_response(per[c]["f"])[0] if riaa else 0.0)).tolist()
+            # against the device's gain as it was measured, before a calibration, a correction curve or a target curve
+            # was taken out of the response (each of those moved every harmonic by its own gain)
+            own_gain = per[c].get("gainRaw") or (np.asarray(per[c]["gain"], dtype=float) + (M.riaa_response(per[c]["f"])[0] if riaa else 0.0)).tolist()
             hm = sweep_harmonics(h_full, fs, stim_len, meta["f1"], meta["f2"], per[c]["f"], own_gain,
                                  SMOOTH_PER_OCTAVE[g["smooth"]], ideal,
                                  shape=(lambda x: emphasis_db(meta_emph, x)) if meta_emph["emph"] == "RIAA inv" else None)
