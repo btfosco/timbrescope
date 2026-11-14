@@ -367,6 +367,11 @@ class QA403:
         self.ceiling_dbv = None
 
     @property
+    def input_changed_at(self) -> float:
+        """time.monotonic() when the input range last changed (or the analyzer connected)."""
+        return self._input_changed_at
+
+    @property
     def armed(self) -> bool:
         return self.ceiling_dbv is not None
 

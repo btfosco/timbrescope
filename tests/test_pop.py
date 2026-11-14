@@ -13,6 +13,13 @@ from qa403 import QA403
 from qa403.fake import FakeAnalyzer
 
 
+@pytest.fixture(autouse=True)
+def no_settle(monkeypatch):
+    """The simulated inputs don't drift: no wait after a range change, but where a test asks for one."""
+    monkeypatch.setattr(POP, "SETTLE_S", 0.0)
+    monkeypatch.setattr(POP, "SETTLE_COARSE_S", 0.0)
+
+
 def listen(thumps=(), pops=(), **g):
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
     fake.thumps, fake.pops = list(thumps), list(pops)
@@ -90,3 +97,43 @@ def test_the_analyzers_resting_level_is_not_a_pop():
     L = POP.analyse(raw, ST.defaults())["channels"]["L"]
     assert L["found"] and L["peakV"] == pytest.approx(0.05, rel=0.01) and L["atS"] == pytest.approx(1.0, abs=1e-3)
     assert any("resting level" in row[0] for row in readings_rows("pop", POP.analyse(raw, ST.defaults())))
+
+
+def test_listening_waits_for_the_inputs_to_settle_after_a_range_change(monkeypatch):
+    import time
+    monkeypatch.setattr(POP, "SETTLE_S", 0.6)
+    monkeypatch.setattr(POP, "SETTLE_COARSE_S", 0.2)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    said = []
+    s = ST.validate_patch(ST.defaults(), {"pop": {"duration": 2.0, "range": 0 if qa.input_range != 0 else 6}})
+    t0 = time.monotonic()
+    POP.acquire(E.Ctx(qa, s, progress=lambda k, n, msg: said.append((time.monotonic() - t0, msg))))
+    first_listen = next(t for t, m in said if m.startswith("Listening"))
+    assert any("don't switch yet" in m for _, m in said) and first_listen >= 0.55
+    assert all(t < first_listen for t, m in said if "don't switch yet" in m)
+    # the range unchanged and long settled: no wait
+    time.sleep(0.6)
+    said.clear()
+    t0 = time.monotonic()
+    POP.acquire(E.Ctx(qa, s, progress=lambda k, n, msg: said.append((time.monotonic() - t0, msg))))
+    assert not any("don't switch yet" in m for _, m in said)
+    # cancelled while settling
+    qa.set_input_range(42)
+    with pytest.raises(E.Cancelled):
+        POP.acquire(E.Ctx(qa, s, should_stop=lambda: True))
+
+
+def test_the_coarse_ranges_settle_sooner(monkeypatch):
+    import time
+    monkeypatch.setattr(POP, "SETTLE_S", 5.0)
+    monkeypatch.setattr(POP, "SETTLE_COARSE_S", 0.3)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.set_input_range(0)
+    s = ST.validate_patch(ST.defaults(), {"pop": {"duration": 2.0, "range": 42}})
+    t0 = time.monotonic()
+    POP.acquire(E.Ctx(qa, s))
+    assert time.monotonic() - t0 < 2.5                         # +42 dBV: the short settle, not the long one

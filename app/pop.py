@@ -9,11 +9,13 @@ and, with a load named, the energy it put into it.
 The inputs are AC-coupled, so a steady DC offset doesn't show: only its arrival does, as a step that decays over a
 fraction of a second. What is steady is the analyzer's own resting level after the coupling, a few mV: it is taken off
 before the peak is looked for. The input range is fixed (nothing can be tried twice): start on the least sensitive,
-+42 dBV, which takes the largest peaks, and come down if the pop turns out small.
++42 dBV, which takes the largest peaks, and come down if the pop turns out small. After a change of range the inputs
+drift for seconds, so listening waits SETTLE_S from the change.
 """
 from __future__ import annotations
 
 import math
+import time
 from typing import Dict, Optional
 
 import numpy as np
@@ -27,6 +29,29 @@ ENVELOPE_POINTS = 1500             # the whole recording, as the largest and sma
 ZOOM_S = (0.05, 0.25)              # around the peak: this long before it and after it, sample by sample
 WIDTH_FRACTION = 0.1               # the pop lasts from the first to the last sample over a tenth of its peak
 QUIET_S = 0.25                     # the baseline: the quietest stretch this long
+# After an input-range change, before listening. On the idle loopback (14 Nov 2026) the inputs drifted by millivolts
+# after a change, falling over seconds (on R, +42 to 0 dBV: 1.5 mV half a second in, 0.3 mV at 2 s), so a recording
+# started at once found a "pop". What counts is the found-threshold: from +24 dBV up it is near 1 mV and 3 s clears it
+# (15 idle runs on +24, +30, +42: nothing found); on +18 dBV and below it is 20 to 90 microvolts and the drift stays near
+# it for seconds (0 dBV: 5 s, 3 of 5 idle runs found something; 6.5 s, 2; 8 s, none; +6, +12, +18 at 8 s: none of 15).
+SETTLE_S = 8.0                     # +18 dBV and the more sensitive ranges
+SETTLE_COARSE_S = 3.0              # +24 dBV and up
+COARSE_FROM_DBV = 24
+
+
+def _settle(ctx: E.Ctx) -> None:
+    """Wait until the settle for the input range has passed since it last changed, saying so (the person mustn't switch
+    yet)."""
+    qa = ctx.qa
+    need = SETTLE_COARSE_S if int(getattr(qa, "input_range", 0) or 0) >= COARSE_FROM_DBV else SETTLE_S
+    end = float(getattr(qa, "input_changed_at", 0.0) or 0.0) + need
+    while True:
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        ctx.check()
+        ctx.progress(0, 1, f"The inputs settling after the range change, {math.ceil(left):.0f} s: don't switch yet")
+        time.sleep(min(0.25, left))
 
 
 def _resting(x: np.ndarray, fs: int) -> float:
@@ -50,6 +75,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     fs = qa.sample_rate
     dur = float(g["duration"])
     E._set_range(ctx, int(g["range"]))
+    _settle(ctx)
     need = int(math.ceil(dur * fs / BLOCK)) * BLOCK
     ls, rs, got, peak, over, cancelled = [], [], 0, 0.0, False, False
     ctx.progress(0, need, "Listening: switch the device now")

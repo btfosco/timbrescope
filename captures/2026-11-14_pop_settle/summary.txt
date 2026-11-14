@@ -79,3 +79,111 @@ connected but cables; driver level, the app quit, settle_s 0.3 (the app's defaul
   +42 → +0 dBV, listening at once, nothing plays, 2 s: Pop 467 µV / -3.6 mV peak, 0.00 s in · L POP 467 µV at 0.003 s, 1254.3 ms (resting -1.20 mV, quiet 3.6 µV) · R POP -3.6 mV at 0.000 s, 1132.8 ms (resting +8.31 mV, quiet 17.5 µV)
   +42 → +6 dBV, listening at once, nothing plays, 2 s: Pop 572 µV / -4.3 mV peak, 0.00 s in · L POP 572 µV at 0.000 s, 1296.4 ms (resting -1.41 mV, quiet 4.2 µV) · R POP -4.3 mV at 0.000 s, 1148.3 ms (resting +8.29 mV, quiet 20.8 µV)
   (Right after a range change the drift still reads as a pop: hence the settle.)
+
+== The settle after a range change (5 idle runs each, driver level through pop.acquire, the offset taken off) ==
+  after +42 → 0 dBV, settle 5 s: 3 of 5 found something
+      none (peak 19 µV, threshold 23) / 26 µV at 0.96 s (peak 26 µV, threshold 24)
+      none (peak 16 µV, threshold 20) / 20 µV at 1.99 s (peak 20 µV, threshold 20)
+      none (peak 15 µV, threshold 20) / none (peak 15 µV, threshold 20)
+      none (peak 16 µV, threshold 20) / 21 µV at 1.56 s (peak 21 µV, threshold 20)
+      none (peak 15 µV, threshold 20) / none (peak 19 µV, threshold 20)
+  after +42 → 0 dBV, settle 6.5 s: 2 of 5 found something
+      none (peak 14 µV, threshold 20) / 23 µV at 0.22 s (peak 23 µV, threshold 20)
+      none (peak 16 µV, threshold 20) / none (peak 18 µV, threshold 20)
+      none (peak 13 µV, threshold 20) / none (peak 20 µV, threshold 20)
+      none (peak 15 µV, threshold 20) / 21 µV at 0.54 s (peak 21 µV, threshold 20)
+      none (peak 16 µV, threshold 20) / none (peak 17 µV, threshold 20)
+  after +42 → 0 dBV, settle 8 s: 0 of 5 found something
+      none (peak 14 µV, threshold 22) / none (peak 20 µV, threshold 23)
+      none (peak 16 µV, threshold 22) / none (peak 17 µV, threshold 24)
+      none (peak 17 µV, threshold 23) / none (peak 21 µV, threshold 25)
+      none (peak 20 µV, threshold 22) / none (peak 17 µV, threshold 23)
+      none (peak 15 µV, threshold 22) / none (peak 20 µV, threshold 23)
+  0 dBV unchanged: 1 of 5 found something
+      none (peak 22 µV, threshold 25) / none (peak 18 µV, threshold 26)
+      none (peak 17 µV, threshold 21) / none (peak 14 µV, threshold 21)
+      none (peak 16 µV, threshold 21) / none (peak 22 µV, threshold 22)
+      none (peak 18 µV, threshold 21) / none (peak 17 µV, threshold 22)
+      -24 µV at 0.22 s (peak 24 µV, threshold 20) / none (peak 13 µV, threshold 20)
+  Per range, the found-threshold against how long the drift stays over half of it (12 s listened after the change;
+  on the sensitive ranges the noise's own peaks reach half the threshold, so 'until 12 s' there is the noise):
+    +42 → +0 dBV · L: threshold 24 µV, drift over half of it until 12.00 s · R: threshold 26 µV, drift over half of it until 11.75 s
+    +42 → +6 dBV · L: threshold 32 µV, drift over half of it until 12.00 s · R: threshold 32 µV, drift over half of it until 11.50 s
+    +42 → +12 dBV · L: threshold 46 µV, drift over half of it until 10.25 s · R: threshold 44 µV, drift over half of it until 12.00 s
+    +42 → +18 dBV · L: threshold 84 µV, drift over half of it until 10.25 s · R: threshold 79 µV, drift over half of it until 8.25 s
+    +0 → +24 dBV · L: threshold 843 µV, drift over half of it until 1.25 s · R: threshold 891 µV, drift over half of it until 2.25 s
+    +0 → +30 dBV · L: threshold 896 µV, drift over half of it until 1.50 s · R: threshold 943 µV, drift over half of it until 4.75 s
+    +0 → +36 dBV · L: threshold 1078 µV, drift over half of it until 1.50 s · R: threshold 1078 µV, drift over half of it until 2.00 s
+    +0 → +42 dBV · L: threshold 1592 µV, drift over half of it until 0.75 s · R: threshold 1525 µV, drift over half of it until 1.75 s
+  Settles chosen, tried 5 times each:
+  +42 dBV from 0, settle 3 s: 0 of 5 found something
+      none (715 of 1589 µV) / none (677 of 1523 µV)
+      none (702 of 1590 µV) / none (794 of 1527 µV)
+      none (693 of 1602 µV) / none (663 of 1513 µV)
+      none (772 of 1591 µV) / none (677 of 1532 µV)
+      none (719 of 1579 µV) / none (659 of 1525 µV)
+  +30 dBV from 0, settle 3 s: 0 of 5 found something
+      none (392 of 895 µV) / none (408 of 948 µV)
+      none (436 of 901 µV) / none (450 of 943 µV)
+      none (440 of 895 µV) / none (481 of 940 µV)
+      none (377 of 902 µV) / none (427 of 947 µV)
+      none (404 of 901 µV) / none (472 of 939 µV)
+  +24 dBV from 0, settle 3 s: 0 of 5 found something
+      none (394 of 846 µV) / none (453 of 900 µV)
+      none (408 of 844 µV) / none (394 of 897 µV)
+      none (363 of 842 µV) / none (429 of 895 µV)
+      none (411 of 845 µV) / none (448 of 892 µV)
+      none (398 of 843 µV) / none (384 of 895 µV)
+  +18 dBV from +42, settle 8 s: 0 of 5 found something
+      none (41 of 88 µV) / none (37 of 77 µV)
+      none (48 of 89 µV) / none (40 of 80 µV)
+      none (40 of 89 µV) / none (40 of 79 µV)
+      none (40 of 90 µV) / none (40 of 79 µV)
+      none (38 of 88 µV) / none (39 of 78 µV)
+  +12 dBV from +42, settle 8 s: 0 of 5 found something
+      none (37 of 48 µV) / none (28 of 42 µV)
+      none (22 of 47 µV) / none (21 of 42 µV)
+      none (24 of 49 µV) / none (29 of 45 µV)
+      none (26 of 48 µV) / none (29 of 45 µV)
+      none (27 of 49 µV) / none (35 of 45 µV)
+  +6 dBV from +42, settle 8 s: 0 of 5 found something
+      none (19 of 32 µV) / none (26 of 30 µV)
+      none (20 of 33 µV) / none (28 of 34 µV)
+      none (20 of 29 µV) / none (18 of 28 µV)
+      none (17 of 31 µV) / none (19 of 30 µV)
+      none (26 of 31 µV) / none (20 of 31 µV)
+  Through the app (a Level & distortion run on 0 dBV first; Switching transients, 2 s, idle):
+    range +42 dBV: done in 6.0 s · Pop none / none in 2 s · resting L +5.66 mV, R -9.17 mV
+        0.2 s The inputs settling after the range change, 3 s: don't switch yet
+        1.0 s The inputs settling after the range change, 2 s: don't switch yet
+        2.1 s The inputs settling after the range change, 1 s: don't switch yet
+        3.1 s Listening: switch the device now
+    range +0 dBV: done in 11.0 s · Pop none / -26 µV peak, 0.02 s in · resting L -1.25 mV, R +8.48 mV
+        0.2 s The inputs settling after the range change, 8 s: don't switch yet
+        1.3 s The inputs settling after the range change, 7 s: don't switch yet
+        2.3 s The inputs settling after the range change, 6 s: don't switch yet
+        3.3 s The inputs settling after the range change, 5 s: don't switch yet
+        4.4 s The inputs settling after the range change, 4 s: don't switch yet
+        5.4 s The inputs settling after the range change, 3 s: don't switch yet
+        6.2 s The inputs settling after the range change, 2 s: don't switch yet
+        7.3 s The inputs settling after the range change, 1 s: don't switch yet
+        8.3 s Listening: switch the device now
+    range +0 dBV: done in 2.9 s · Pop none / none in 2 s · resting L -1.25 mV, R +8.48 mV
+        0.2 s Listening: switch the device now
+    range +6 dBV: done in 11.0 s · Pop none / none in 2 s · resting L -1.45 mV, R +8.48 mV
+        0.2 s The inputs settling after the range change, 8 s: don't switch yet
+        1.1 s The inputs settling after the range change, 7 s: don't switch yet
+        2.1 s The inputs settling after the range change, 6 s: don't switch yet
+        3.1 s The inputs settling after the range change, 5 s: don't switch yet
+        4.2 s The inputs settling after the range change, 4 s: don't switch yet
+        5.2 s The inputs settling after the range change, 3 s: don't switch yet
+        6.2 s The inputs settling after the range change, 2 s: don't switch yet
+        7.3 s The inputs settling after the range change, 1 s: don't switch yet
+        8.1 s Listening: switch the device now
+    range +42 dBV: done in 6.0 s · Pop none / none in 2 s · resting L +5.66 mV, R -9.19 mV
+        0.2 s The inputs settling after the range change, 3 s: don't switch yet
+        1.1 s The inputs settling after the range change, 2 s: don't switch yet
+        2.1 s The inputs settling after the range change, 1 s: don't switch yet
+        3.1 s Listening: switch the device now
+  (The one find, 26 µV on R at 0.02 s on 0 dBV, is the input's own noise at the threshold: 1 of 5 idle runs found
+  about that with the range unchanged too. No settle helps there.)
