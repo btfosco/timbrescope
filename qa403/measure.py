@@ -281,15 +281,35 @@ def detector_level(x: np.ndarray, fs: int, kind: str, read: str = "Mean") -> Opt
     "Quasi-peak" (ITU-R BS.468: read "Mean", the mean of the detector's output after its first second, as a needle
     settles on noise, or "Highest", the most it reached after that), or "Average" (the rectified mean, as CCIR-ARM asks
     for). None when the record is too short for the quasi-peak."""
-    x = np.asarray(x, dtype=float)
-    e = min(int(EDGE_S * fs), len(x) // 4)             # the record's ends, tapered before filtering (band_signal), are left out:
-    if kind == "Average":                              # exactly the tapered length, or short records read 2.5 dB low
-        y = x[e:len(x) - e] if len(x) > 2 * e + 16 else x
-        return dbv(float(np.mean(np.abs(y))) * math.pi / (2 * math.sqrt(2)))
+    return detector_level_records([np.asarray(x, dtype=float)], fs, kind, read)
+
+
+def detector_level_records(records: List[np.ndarray], fs: int, kind: str, read: str = "Mean") -> Optional[float]:
+    """detector_level over several contiguous records of the same signal (each filtered by band_signal on its own):
+    the meter runs through each record and its readings are pooled, every frame weighing the same, so a join between
+    records is never heard (laid end to end, the DC and hum-phase jump at a join read as a click: +2.5 to +6.7 dB on the
+    quasi-peak's Highest). Average: the rectified mean over every record's untapered middle. Quasi-peak: the detector's
+    output after its first second in each record, pooled; None when no record holds 2 s."""
     k = int(QP_SETTLE_S * fs)
-    if len(x) < 2 * k:
+    if kind == "Average":
+        num_, den = 0.0, 0
+        for x in records:
+            x = np.asarray(x, dtype=float)
+            e = min(int(EDGE_S * fs), len(x) // 4)     # the record's ends, tapered before filtering (band_signal), are left out:
+            y = x[e:len(x) - e] if len(x) > 2 * e + 16 else x    # exactly the tapered length, or short records read 2.5 dB low
+            num_ += float(np.sum(np.abs(y)))
+            den += len(y)
+        return dbv(num_ / den * math.pi / (2 * math.sqrt(2))) if den else None
+    qs = []
+    for x in records:
+        x = np.asarray(x, dtype=float)
+        if len(x) < 2 * k:
+            continue
+        e = min(int(EDGE_S * fs), len(x) // 4)
+        qs.append(quasi_peak(x, fs)[k:len(x) - e])
+    if not qs:
         return None
-    q = quasi_peak(x, fs)[k:len(x) - e]
+    q = np.concatenate(qs)
     return dbv(float(np.max(q) if read == "Highest" else np.mean(q)) / _qp_sine(fs) / math.sqrt(2))
 
 

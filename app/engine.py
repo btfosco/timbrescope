@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -188,18 +188,75 @@ SPEC_COLS = 256
 SPEC_OFFSET = 200                  # stored as one byte per cell: whole dB plus this, 0..255 (-200 to +55 dBV)
 
 
-def spectrogram_graph(arrays: Dict[str, np.ndarray], fs: int, win: str) -> Optional[dict]:
+def block_hop(starts: Optional[Sequence[int]], segments: Optional[Sequence[int]], nfft: int) -> int:
+    """Frames from one block's start to the next: the median step between starts within a record, or the block itself
+    when the starts aren't known (consecutive blocks) or every block is a record of its own."""
+    if not starts or len(starts) < 2:
+        return nfft
+    segs = list(segments) if segments is not None and len(segments) == len(starts) else [0] * len(starts)
+    steps = [b - a for (a, b), (sa, sb) in zip(zip(starts[:-1], starts[1:]), zip(segs[:-1], segs[1:])) if sa == sb and 0 < b - a <= nfft]
+    return int(np.median(steps)) if steps else nfft
+
+
+def record_count(n: int, nfft: int, starts: Optional[Sequence[int]], segments: Optional[Sequence[int]]) -> int:
+    """How many contiguous records contiguous_records would rebuild n blocks of nfft frames into."""
+    if not starts or len(starts) != n or n == 0:
+        return 1 if n else 0
+    segs = list(segments) if segments is not None and len(segments) == n else [0] * n
+    order = sorted(range(n), key=lambda i: (segs[i], int(starts[i])))
+    count, last = 0, None
+    for i in order:
+        s = int(starts[i])
+        if last is None or segs[i] != last[0] or not 0 <= s - last[1] <= nfft:
+            count += 1
+        last = (segs[i], s)
+    return count
+
+
+def contiguous_records(blocks: np.ndarray, starts: Optional[Sequence[int]] = None, segments: Optional[Sequence[int]] = None) -> List[np.ndarray]:
+    """The blocks rebuilt into the contiguous records they were cut from, each frame once: consecutive blocks of one
+    record joined, overlapping ones (live, at the Faster hop) joined by their new part only, and a new record begun at a
+    record boundary (another `segments` value, or a gap). Without starts the blocks are taken as one record laid end to
+    end, as they were recorded in one go."""
+    blocks = np.asarray(blocks)
+    n, nfft = blocks.shape[0], blocks.shape[1]
+    if not starts or len(starts) != n:
+        return [np.concatenate(list(blocks))] if n else []
+    segs = list(segments) if segments is not None and len(segments) == n else [0] * n
+    order = sorted(range(n), key=lambda i: (segs[i], int(starts[i])))
+    recs, cur, last = [], [], None
+    for i in order:
+        s = int(starts[i])
+        if cur and segs[i] == last[0] and 0 < s - last[1] <= nfft:
+            cur.append(blocks[i][nfft - (s - last[1]):])     # the part not already in the record
+        elif cur and segs[i] == last[0] and s == last[1]:
+            continue                                         # the same block twice
+        else:
+            if cur:
+                recs.append(np.concatenate(cur))
+            cur = [blocks[i]]
+        last = (segs[i], s)
+    if cur:
+        recs.append(np.concatenate(cur))
+    return recs
+
+
+def spectrogram_graph(arrays: Dict[str, np.ndarray], fs: int, win: str, starts: Optional[Sequence[int]] = None,
+                      segments: Optional[Sequence[int]] = None) -> Optional[dict]:
     """The spectrum of each block in turn, oldest first: how hum, noise and microphonics change over the recording.
     Rows of `merge` consecutive blocks power-averaged, SPEC_COLS log-spaced columns (each its loudest bin), whole dB
-    as bytes, base64."""
+    as bytes, base64. A row's time is the blocks' hop (live blocks overlap: the axis ran N/hop too long), and `records`
+    says how many separate records the blocks came from (a gap of unknown length between each)."""
     import base64
     n_blocks, nfft = arrays["L"].shape
     if n_blocks < 4:
         return None
     merge = int(math.ceil(n_blocks / SPEC_ROWS))
     rows = n_blocks // merge
-    out = {"rows": rows, "cols": SPEC_COLS, "fmin": FMIN, "fmax": fs / 2, "dt": merge * nfft / fs, "offset": SPEC_OFFSET,
-           "blocks": n_blocks, "merge": merge}
+    hop = block_hop(starts, segments, nfft)
+    out = {"rows": rows, "cols": SPEC_COLS, "fmin": FMIN, "fmax": fs / 2, "dt": merge * hop / fs, "offset": SPEC_OFFSET,
+           "blocks": n_blocks, "merge": merge, "hop": hop / fs, "block": nfft / fs,
+           "records": record_count(n_blocks, nfft, starts, segments)}
     for c in "LR":
         grid = np.empty((rows, SPEC_COLS), dtype=np.uint8)
         for r in range(rows):
@@ -1803,18 +1860,22 @@ def acquire_noise(ctx: Ctx) -> Raw:
     per = max(1, min(n_avg, max(1, (1 << 22) // fft)))
     first = _quiet_range(ctx, g["range"], per * fft)
     blocks_l, blocks_r, over = [], [], first.overloaded
-    rec = first
+    starts, segments, segment = [], [], 0              # each block's first frame in its record, and which record: a run over
+    rec = first                                        # 2^22 frames is several records, with a gap between them
     while True:
         k = len(rec.left) // fft
         for j in range(k):
             if len(blocks_l) < n_avg:
                 blocks_l.append(rec.left[j * fft:(j + 1) * fft].astype(np.float32))
                 blocks_r.append(rec.right[j * fft:(j + 1) * fft].astype(np.float32))
+                starts.append(j * fft)
+                segments.append(segment)
         if len(blocks_l) >= n_avg:
             break
         ctx.check()
         rec = qa.record(min(per, n_avg - len(blocks_l)) * fft)
         over = over or rec.overloaded
+        segment += 1
     rng = qa.input_range
     arrays = {"L": np.stack(blocks_l), "R": np.stack(blocks_r)}
     if floors:
@@ -1826,6 +1887,7 @@ def acquire_noise(ctx: Ctx) -> Raw:
             arrays[f"F{r}L"], arrays[f"F{r}R"] = f.left.astype(np.float32), f.right.astype(np.float32)
         _set_range(ctx, rng)
     return Raw("noise", fs, arrays, {"input_range": rng, "fft": fft, "avg": n_avg, "overloaded": over,
+                                     "block_starts": starts, "block_segments": segments,
                                      "in_wiring": wiring(s["path"])["in"], "load_ohms": load_ohms(s)})
 
 
@@ -2171,31 +2233,40 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[floa
 NOISE_STATS_MIN = 4                # a noise reading of this many blocks or more says how they spread
 
 
-def block_stats(blocks: np.ndarray, fs: int, win: str, lo: float, hi: float, wt: str) -> Optional[dict]:
+def block_stats(blocks: np.ndarray, fs: int, win: str, lo: float, hi: float, wt: str,
+                starts: Optional[Sequence[int]] = None, segments: Optional[Sequence[int]] = None) -> Optional[dict]:
     """The noise of each block on its own, in the band and weighting, dBV: the highest, the lowest, the mean and the
     standard deviation of a succession of noise readings (Metzler, AMH p.17). Noise that comes and goes (pops,
-    crackle, a hum that beats) spreads them; steady hiss doesn't. None for fewer than NOISE_STATS_MIN blocks."""
+    crackle, a hum that beats) spreads them; steady hiss doesn't. None for fewer than NOISE_STATS_MIN blocks.
+    Overlapping blocks (live, at the Faster hop) share frames, so their readings are correlated: `overlap` is the
+    shared fraction and `independent` about how many whole blocks' worth of frames they hold."""
     if len(blocks) < NOISE_STATS_MIN:
         return None
     v = np.array([_band_rms(M.spectrum(b - b.mean(), fs, win), lo, hi, wt) for b in blocks])
     v = v[np.isfinite(v)]
     if len(v) < NOISE_STATS_MIN:
         return None
-    return {"n": int(len(v)), "max": num(float(v.max()), 2), "min": num(float(v.min()), 2), "mean": num(float(v.mean()), 2),
-            "sd": num(float(v.std(ddof=1)), 2)}
+    nfft = blocks.shape[1]
+    hop = block_hop(starts, segments, nfft)
+    out = {"n": int(len(v)), "max": num(float(v.max()), 2), "min": num(float(v.min()), 2), "mean": num(float(v.mean()), 2),
+           "sd": num(float(v.std(ddof=1)), 2), "overlap": num(1.0 - hop / nfft, 3) if hop < nfft else 0.0,
+           "independent": int(round(1 + (len(v) - 1) * hop / nfft)) if hop < nfft else int(len(v))}
+    return out
 
 
-def noise_detected(blocks: np.ndarray, fs: int, lo: float, hi: float, wt: str, kind: str) -> Dict[str, Optional[float]]:
-    """The noise as a quasi-peak or an average-responding meter reads it (Noise & hum's Detector), from the blocks laid
-    end to end through the band and the weighting: {"Mean", "Highest"} for the quasi-peak (its mean reading and the most
-    it reached), {"Mean"} for the average; {} for RMS (the band's RMS is the reading). None in place of a record too short."""
+def noise_detected(blocks: np.ndarray, fs: int, lo: float, hi: float, wt: str, kind: str,
+                   starts: Optional[Sequence[int]] = None, segments: Optional[Sequence[int]] = None) -> Dict[str, Optional[float]]:
+    """The noise as a quasi-peak or an average-responding meter reads it (Noise & hum's Detector), from the blocks
+    rebuilt into the contiguous records they came from (contiguous_records), each through the band and the weighting:
+    {"Mean", "Highest"} for the quasi-peak (its mean reading and the most it reached), {"Mean"} for the average; {} for
+    RMS (the band's RMS is the reading). None in place of a record too short."""
     if kind not in ("Quasi-peak", "Average"):
         return {}
-    x = M.band_signal(np.concatenate(list(blocks)), fs, lo, hi, wt)
+    recs = [M.band_signal(r, fs, lo, hi, wt) for r in contiguous_records(blocks, starts, segments)]
     reads = ("Mean", "Highest") if kind == "Quasi-peak" else ("Mean",)
     out = {}
     for rd in reads:
-        v = M.detector_level(x, fs, kind, rd)
+        v = M.detector_level_records(recs, fs, kind, rd)
         out[rd] = num(v, 3) if v is not None else None
     return out
 
@@ -2223,6 +2294,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     sps, chans, hums = {}, {}, {}
     short = []                                             # channels whose record was too short for the quasi-peak meter
     wide_hi = min(80000.0, math.floor(0.45 * fs / 1000.0) * 1000.0)
+    starts, segments = raw.meta.get("block_starts"), raw.meta.get("block_segments")    # where each block sits in its record
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
         sp = M.average_spectra(list(blocks), fs, win, "power", exp_weights(g, len(blocks))) if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
@@ -2234,7 +2306,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         hums[c] = hs
         total = 10 ** (rms / 10)
         hiss = max(total - hs["power"], total * 1e-6)
-        dets = noise_detected(blocks, fs, lo, hi, wt, g.get("detector", "RMS"))
+        dets = noise_detected(blocks, fs, lo, hi, wt, g.get("detector", "RMS"), starts, segments)
         det = dets.get(g.get("qpRead", "Mean") if g.get("detector") == "Quasi-peak" else "Mean")
         read = det if det is not None else rms             # the figure the SNRs are taken from: the chosen meter's
         if g.get("detector") == "Quasi-peak" and det is None:
@@ -2255,7 +2327,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     "humCoarse": bool(hs.get("coarse")),
                     "biggestLine": big, "snr": num(float(g["snrRef"]) - read, 3), "spurs": spurs(sp, None, float(g["mains"])),
                     "detected": det, "detectedMean": dets.get("Mean"), "detectedHighest": dets.get("Highest"),
-                    "blocks": block_stats(blocks, fs, win, lo, hi, wt),
+                    "blocks": block_stats(blocks, fs, win, lo, hi, wt, starts, segments),
                     "density": noise_density(sp, float(g.get("extGain") or 0.0), float(g["mains"]))}
     floors = own = None
     if "F6L" in raw.arrays:
@@ -2281,7 +2353,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                       "waveform": waveform_graph(first, fs, dc_removed=True),
                       "envelope": envelope_graph(first, fs),
                       "mains": cycle,
-                      "spectrogram": spectrogram_graph(raw.arrays, fs, win)},
+                      "spectrogram": spectrogram_graph(raw.arrays, fs, win, starts, segments)},
             "inputCondition": noise_input_text(s),
             # signal to noise against the device's rated output (Project page), as a spec states it: "S/N @ rated power"
             "rated": rated_text(s), "ratedDbv": num(rated_dbv(s), 3) if rated_dbv(s) is not None else None,
@@ -2293,8 +2365,9 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
             + (", " + noise_input_text(s) if noise_input_text(s) else ""),
             "checks": ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
-            + ([{"level": "warn", "text": f"The quasi-peak meter needs 2 s of record and this run holds {raw.arrays['L'].shape[0] * raw.arrays['L'].shape[1] / fs:.2f} s "
-                                          "(FFT size x averages): the noise figure, the SNRs and the limit read RMS instead."}] if short else [])
+            + ([{"level": "warn", "text": f"The quasi-peak meter needs 2 s of continuous record and this run's longest holds "
+                                          f"{max(len(r) for r in contiguous_records(raw.arrays['L'], starts, segments)) / fs:.2f} s "
+                                          "(FFT size x averages, each frame once): the noise figure, the SNRs and the limit read RMS instead."}] if short else [])
             + band_checks(g, fs) + out_of_band_checks(chans)}
 
 

@@ -127,3 +127,47 @@ def test_noise_density_leaves_hum_lines_out_of_its_median():
     noise = 3e-6 * rng.standard_normal(65536)
     d = E.noise_density(M.spectrum(noise, fs, "hann"), 40.0, 60.0)
     assert d["input"]["1000"] == pytest.approx(d["at"]["1000"] / 100, abs=6e-4) and d["input"]["100"] is None
+
+
+def test_the_meters_run_through_each_record_as_it_was_heard_not_the_blocks_laid_end_to_end():
+    """A20: a run over 2^22 frames is several records, and live blocks overlap: the join read as a click before."""
+    from app import engine as E
+    from qa403 import measure as M
+    fs, nfft = 48000, 32768
+    rng = np.random.default_rng(5)
+    t = np.arange(8 * nfft) / fs
+    x = 1e-4 * rng.standard_normal(8 * nfft) + 2e-3 * np.sin(2 * np.pi * 60 * t)      # hiss with hum: a join jumps the hum's phase
+    blocks = np.stack([x[i * nfft:(i + 1) * nfft] for i in range(8)])
+    whole = M.detector_level(M.band_signal(x, fs, 20.0, 20000.0, "A"), fs, "Quasi-peak", "Highest")
+    # overlapping live blocks at a half-block hop over the same 4.5 blocks of audio: rebuilt, they read as the record does
+    hop = nfft // 2
+    ov = np.stack([x[i * hop:i * hop + nfft] for i in range(8)])
+    starts = [i * hop for i in range(8)]
+    recs = E.contiguous_records(ov, starts, [0] * 8)
+    assert len(recs) == 1 and len(recs[0]) == 7 * hop + nfft and np.array_equal(recs[0], x[:7 * hop + nfft])
+    joined = M.detector_level(M.band_signal(np.concatenate(list(ov)), fs, 20.0, 20000.0, "A"), fs, "Quasi-peak", "Highest")
+    rebuilt = E.noise_detected(ov, fs, 20.0, 20000.0, "A", "Quasi-peak", starts, [0] * 8)["Highest"]
+    part = M.detector_level(M.band_signal(x[:7 * hop + nfft], fs, 20.0, 20000.0, "A"), fs, "Quasi-peak", "Highest")
+    assert rebuilt == pytest.approx(part, abs=0.05) and joined > part + 3.0        # laid end to end the joins read as clicks
+    # two records of four blocks with a gap: each run on its own, pooled; no join between them
+    two = E.contiguous_records(blocks, [0, nfft, 2 * nfft, 3 * nfft] * 2, [0] * 4 + [1] * 4)
+    assert len(two) == 2 and all(len(r) == 4 * nfft for r in two)
+    pooled = E.noise_detected(blocks, fs, 20.0, 20000.0, "A", "Quasi-peak", [0, nfft, 2 * nfft, 3 * nfft] * 2, [0] * 4 + [1] * 4)
+    halves = [M.detector_level(M.band_signal(x[i * 4 * nfft:(i + 1) * 4 * nfft], fs, 20.0, 20000.0, "A"), fs, "Quasi-peak", "Highest") for i in range(2)]
+    assert pooled["Highest"] == pytest.approx(max(halves), abs=0.05)
+    # the average meter over two records: every frame weighs the same
+    av = E.noise_detected(blocks, fs, 20.0, 20000.0, "none", "Average", [0, nfft, 2 * nfft, 3 * nfft] * 2, [0] * 4 + [1] * 4)["Mean"]
+    assert av == pytest.approx(M.detector_level(M.band_signal(x, fs, 20.0, 20000.0, "none"), fs, "Average"), abs=0.1)
+    # without starts: one record laid end to end, as before (a run recorded in one go)
+    assert E.noise_detected(blocks, fs, 20.0, 20000.0, "A", "Quasi-peak")["Highest"] == pytest.approx(whole, abs=1e-3)
+    # a record too short for the quasi-peak, however many overlapping blocks it is cut into
+    short = np.stack([x[i * 2048:i * 2048 + 16384] for i in range(8)])            # 8 blocks over 0.64 s of audio
+    assert E.noise_detected(short, fs, 20.0, 20000.0, "A", "Quasi-peak", [i * 2048 for i in range(8)], [0] * 8)["Highest"] is None
+    # block statistics and the spectrogram know the hop
+    bs = E.block_stats(ov, fs, "hann", 20.0, 20000.0, "none", starts, [0] * 8)
+    assert bs["overlap"] == pytest.approx(0.5) and bs["independent"] == 4 and bs["n"] == 8
+    assert E.block_stats(blocks, fs, "hann", 20.0, 20000.0, "none")["overlap"] == 0.0
+    sg = E.spectrogram_graph({"L": ov, "R": ov}, fs, "hann", starts, [0] * 8)
+    assert sg["dt"] == pytest.approx(hop / fs) and sg["records"] == 1
+    sg2 = E.spectrogram_graph({"L": blocks, "R": blocks}, fs, "hann", [0, nfft, 2 * nfft, 3 * nfft] * 2, [0] * 4 + [1] * 4)
+    assert sg2["dt"] == pytest.approx(nfft / fs) and sg2["records"] == 2

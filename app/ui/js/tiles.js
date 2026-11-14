@@ -256,7 +256,7 @@
           }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
         ownTile(),
         // the blocks one by one: how the noise spread over the run (pops, crackle, a beating hum spread it; steady hiss doesn't)
-        ...(res && C && C.L && C.L.blocks ? [tile('Across the ' + C.L.blocks.n + ' blocks', 'noise_blocks', lr((c) => (C[c].blocks ? m(C[c].blocks.max, 1) : DASH), 'dBV', (c) => (C[c].blocks ? 'mean ' + m(C[c].blocks.mean, 1) + ' · σ ' + m(C[c].blocks.sd, 2) + ' dB' : '')), 'The loudest block · the blocks’ mean and standard deviation, in the band and weighting')] : []),
+        ...(res && C && C.L && C.L.blocks ? [tile('Across the ' + C.L.blocks.n + ' blocks', 'noise_blocks', lr((c) => (C[c].blocks ? m(C[c].blocks.max, 1) : DASH), 'dBV', (c) => (C[c].blocks ? 'mean ' + m(C[c].blocks.mean, 1) + ' · σ ' + m(C[c].blocks.sd, 2) + ' dB' : '')), 'The loudest block · the blocks’ mean and standard deviation, in the band and weighting' + (C.L.blocks.overlap ? ' · the blocks overlap: about ' + C.L.blocks.independent + ' independent' : ''))] : []),
         tile('A- and C-weighted', 'weight', lr((c) => m(C[c].a, 1) + ' / ' + m(C[c].c, 1), 'dBV'), res ? 'Same band; unweighted ' + m(C.L.unweighted, 1) + ' / ' + m(C.R.unweighted, 1) + ' dBV' : ''),
         humTile(res, C),
         oobTile(res, C),

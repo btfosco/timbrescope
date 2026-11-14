@@ -284,7 +284,8 @@
     M.title = 'Spectrogram';
     const one = g.frameMs !== undefined;                                      // of one block: short frames through it
     M.hint = (one ? 'short FFTs through the first block, oldest at the bottom · ' : 'each block’s spectrum in turn, oldest at the bottom · ') + (c === 'L' ? 'left' : 'right') + ' channel · log frequency';
-    M.chip = 'Colour: ' + lo + ' dBV per bin (dark) to ' + hi + ' dBV (yellow) · ' + (one ? m(T * 1000, 0) + ' ms in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms' : m(T, 1) + ' s in ' + H.rows + ' rows of ' + m(H.dt * 1000, 0) + ' ms' + (g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '')) + ' · a streak across is a burst; a line that wanders is drift';
+    const overlapping = !one && g.block && g.hop && g.hop < g.block * 0.999;       // live blocks at the Faster hop share frames
+    M.chip = 'Colour: ' + lo + ' dBV per bin (dark) to ' + hi + ' dBV (yellow) · ' + (one ? m(T * 1000, 0) + ' ms in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms' : m(T, 1) + ' s in ' + H.rows + ' rows every ' + m(H.dt * 1000, 0) + ' ms' + (overlapping ? ' (blocks of ' + m(g.block * 1000, 0) + ' ms, overlapping)' : g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '') + (g.records > 1 ? ' · ' + g.records + ' records, a gap between each' : '')) + ' · a streak across is a burst; a line that wanders is drift';
     return M;
   }
 

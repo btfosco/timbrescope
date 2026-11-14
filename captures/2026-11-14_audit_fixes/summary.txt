@@ -124,3 +124,12 @@ the app unless the entry says driver level (the app quit).
   Average    8192 x 1 (0.17 s): detected -116.169 dBV, rms -115.182 dBV, detector in the result Average (asked Average) · density 100 Hz None nV/rtHz 1k 14.423 · 
   Average    32768 x 4 (2.73 s): detected -116.276 dBV, rms -115.124 dBV, detector in the result Average (asked Average) · density 100 Hz 13.399 nV/rtHz 1k 11.419 · 
   RMS        32768 x 1 (0.68 s): detected None dBV, rms -115.061 dBV, detector in the result RMS (asked RMS) · density 100 Hz 9.961 nV/rtHz 1k 10.476 · 
+
+== a20: loopback, 8 x 32k: live Faster quasi-peak highest -104.68 dBV, Every block -104.62, plain run -104.48; average -113.6 all three ways; spectrogram dt 0.25 s at the 0.25 s hop; 100 x 64k reads as 2 records ==
+  run   Quasi-peak 100 x 64k (2 records, 136 s): detected -107.169 (highest -102.589) dBV, rms -112.928 · blocks n 100 overlap 0.0 · spectrogram records 2 dt 1.365 s merge 1
+  run   Quasi-peak 8 x 32k: detected -104.925 (mean -104.925, highest -104.478) dBV, rms -110.446 · blocks n 8 overlap 0.0 independent 8 · spectrogram dt 0.6827 s hop 0.6826666666666666 block 0.6826666666666666 records 1
+  live  Quasi-peak Faster      8 x 32k: detected -104.981 (mean -104.981, highest -104.679) dBV, rms -111.045 · blocks n 8 overlap 0.634 independent 4 · spectrogram dt 0.2500 s hop 0.25 block 0.6826666666666666 records 1 · 
+  live  Quasi-peak Every block 8 x 32k: detected -105.794 (mean -105.794, highest -104.621) dBV, rms -111.839 · blocks n 8 overlap 0.0 independent 8 · spectrogram dt 0.6827 s hop 0.6826666666666666 block 0.6826666666666666 records 1 · 
+  run   Average    8 x 32k: detected -113.63 (mean -113.63, highest None) dBV, rms -111.883 · blocks n 8 overlap 0.0 independent 8 · spectrogram dt 0.6827 s hop 0.6826666666666666 block 0.6826666666666666 records 1
+  live  Average    Faster      8 x 32k: detected -113.587 (mean -113.587, highest None) dBV, rms -111.622 · blocks n 8 overlap 0.634 independent 4 · spectrogram dt 0.2500 s hop 0.25 block 0.6826666666666666 records 1 · 
+  live  Average    Every block 8 x 32k: detected -115.117 (mean -115.117, highest None) dBV, rms -113.503 · blocks n 8 overlap 0.0 independent 8 · spectrogram dt 0.6827 s hop 0.6826666666666666 block 0.6826666666666666 records 1 · 

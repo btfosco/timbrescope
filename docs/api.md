@@ -688,9 +688,11 @@ view `Recovery`). Null when the block holds under two burst periods or no burst 
 
 ### Noise & hum (`noise`)
 
-`blocks {n, max, min, mean, sd}` per channel (with 4 averages or more: each block's noise on its own, dBV, and their
-standard deviation in dB), `detector` and per channel `detected` (with `noise.detector` `Quasi-peak`, ITU-R BS.468's meter, or `Average`, CCIR-ARM's:
-the noise as that meter reads it, dBV, a sine reading its RMS; null for `RMS`, or a quasi-peak record under 2 s; the
+`blocks {n, max, min, mean, sd, overlap, independent}` per channel (with 4 averages or more: each block's noise on its own, dBV, and their
+standard deviation in dB; live blocks at the Faster hop share frames: `overlap` is the shared fraction, 0 for consecutive blocks, and
+`independent` about how many whole blocks' worth they hold), `detector` and per channel `detected` (with `noise.detector` `Quasi-peak`, ITU-R BS.468's meter, or `Average`, CCIR-ARM's:
+the noise as that meter reads it, dBV, a sine reading its RMS, the meter run through each contiguous record the blocks came from (a run over
+2^22 frames is several records; live blocks overlap and are rebuilt into one, each frame once) and its readings pooled; null for `RMS`, or no contiguous record of 2 s; the
 limit grades it; `detector` names the meter in force, which is `RMS` when the record was too short for the quasi-peak, with the one asked for in `detectorAsked` and a check saying so; with the quasi-peak, `noise.qpRead` `Mean` (the meter's mean after its first second) or `Highest`
 (the most it reached) picks which is `detected`, and both come back as `detectedMean` and `detectedHighest`, the
 choice as `qpRead`), `rated`, `ratedDbv`, `snrRated {L, R}` (the device's rated output from `session.rated` and
