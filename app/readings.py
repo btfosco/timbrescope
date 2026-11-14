@@ -424,7 +424,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both("Rise time, 10-90 %", "riseUs", 2, "µs"); both("Fall time", "fallUs", 2, "µs")
             rows.append(["  the stimulus's own", _fmt(st.get("riseUs"), 2, "µs"), _fmt(st.get("riseUs"), 2, "µs")])
             both("Overshoot", "overshootPct", 2, "%"); both("Undershoot", "undershootPct", 2, "%")
-            both("Ringing", "ringKhz", 2, "kHz"); both("Settling to 1 %", "settleUs", 1, "µs")
+            both("Ringing", "ringKhz", 2, "kHz")
+            rows.append(["Settling to 1 %"] + [(_fmt(x["settleUs"], 1, "µs") if x.get("settleUs") is not None else f"> {x['settleBeyondUs']:.0f} µs, not settled" if x.get("settleBeyondUs") else "—")
+                                                for x in ((ch.get(c) or {}) for c in "LR")])
             both("Tilt", "tiltPct", 3, "%"); both("  a low corner near", "lfCornerHz", 2, "Hz"); both("Slew rate", "slewVus", 3, "V/µs")
             both("  rising", "slewRiseVus", 3, "V/µs"); both("  falling", "slewFallVus", 3, "V/µs")
         else:

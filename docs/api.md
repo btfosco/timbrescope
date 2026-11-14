@@ -863,7 +863,10 @@ and a change the wrong way (the loads swapped the other way round). No verdict.
 peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
 gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
 is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %),
-`overshootPct`, `undershootPct` (against the flat top's own line), `ringKhz` and `settleUs` (to 1 %), `tiltPct` (each
+`overshootPct`, `undershootPct` (against the flat top's own line, fitted from where the output has settled, `fitFrom`
+as a fraction of the half period, and read over the whole half period), `ringKhz` and `settleUs` (to 1 %; null with
+`settleBeyondUs`, the half period, and `settled` false when the output was still outside 1 % at the next edge: tilt
+and the corner are then null too), `topRises` (a flat top rising towards the next edge: no corner is read from it), `tiltPct` (each
 flat top's sag against half the step, the stimulus's own shape taken off; null when the period is too short for a flat
 top) and `lfCornerHz` (π fL / f ≈ tilt; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
 it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a triangle `linearityPct`, `symmetryPct`,

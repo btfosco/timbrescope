@@ -101,52 +101,101 @@ def _edge_time(y, lo, hi, centre, rising) -> Optional[float]:
     return b - a
 
 
+FIT_END = 0.9                   # the flat top's line is fitted up to this fraction of the half period ...
+FIT_FROM = 0.3                  # ... from this one, or from where the output has settled if that is later
+FIT_LEAST = 0.2                 # ... keeping at least this much of the half period to fit over
+
+
+def corner_from_tilt(tilt: float, f: float) -> float:
+    """A first-order low corner from the tilt of a square at f: the sag is an exponential, not the straight line the
+    tilt is read from, so pi fL / f understates it a little; this inversion matches the line fit to under 0.4 % at
+    practical tilts (several corners at once read about their sum)."""
+    return f / math.pi * tilt / (1.0 - 0.1 * tilt)
+
+
 def analyse_square(y: np.ndarray, T: float) -> dict:
-    """Metrics of one period y (rolled so its rising edge is at an eighth of the way in), T seconds long."""
+    """Metrics of one period y (rolled so its rising edge is at an eighth of the way in), T seconds long. The flat top's
+    line is fitted from where the output has settled (within SETTLE of it) to FIT_END of the half period, and
+    overshoot, ringing and settling are read over the whole half period against it; an output still outside SETTLE
+    when the next edge comes is reported unsettled (settleUs None, settleBeyondUs the half period), and its tilt is not
+    read."""
     M = len(y)
     dt = T / M
     e1, e2 = M // 8, M // 8 + M // 2                   # the rising and falling edges
     half = M // 2
-    hi_seg = np.arange(e1 + int(0.3 * half), e1 + int(0.9 * half))
-    lo_seg = np.arange(e2 + int(0.3 * half), e2 + int(0.9 * half)) % M
     t = np.arange(M)
-    p_hi = np.polyfit(t[hi_seg], y[hi_seg], 1)
-    lo_t = np.where(lo_seg < e1, lo_seg + M, lo_seg)
-    p_lo = np.polyfit(lo_t, y[lo_seg], 1)
-    top, bottom = np.polyval(p_hi, e1 + half / 2), np.polyval(p_lo, e2 + half / 2)
-    amp = top - bottom
+
+    def fit(start: float):
+        hi_seg = np.arange(e1 + int(start * half), e1 + int(FIT_END * half))
+        lo_seg = np.arange(e2 + int(start * half), e2 + int(FIT_END * half)) % M
+        p_hi = np.polyfit(t[hi_seg], y[hi_seg], 1)
+        lo_t = np.where(lo_seg < e1, lo_seg + M, lo_seg)
+        p_lo = np.polyfit(lo_t, y[lo_seg], 1)
+        return p_hi, p_lo
+
+    def tops(p_hi, p_lo):
+        top, bottom = np.polyval(p_hi, e1 + half / 2), np.polyval(p_lo, e2 + half / 2)
+        return top, bottom, top - bottom
+
+    p_hi, p_lo = fit(FIT_FROM)
+    top, bottom, amp = tops(p_hi, p_lo)
     out = {"vpp": float(amp)}
     if not amp > 0:
         return out
+    # the whole half period after the rising edge, short of the next edge's own run-up (an edge is band-limited, so it
+    # starts about a rise time before its centre)
+    rise0 = _edge_time(y, bottom, top, e1, True) or int(0.02 * half)
+    margin = int(min(0.25 * half, 2 * rise0))
+    whole = np.arange(e1, e1 + half - margin)
+    whole_lo = np.arange(e2, e2 + half - margin) % M
+    lo_x = np.where(whole_lo < e1, whole_lo + M, whole_lo)
+
+    def deviation(p_hi, p_lo, amp):
+        return y[whole] - np.polyval(p_hi, whole), np.polyval(p_lo, lo_x) - y[whole_lo]
+
+    def settled_from(dev, amp):
+        """The fraction of the half period after which the deviation stays within SETTLE of the line (1 when it never does)."""
+        big = np.flatnonzero(np.abs(dev) > SETTLE * amp)
+        return (whole[big[-1]] + 1 - e1) / half if big.size else 0.0
+
+    dev_hi, dev_lo = deviation(p_hi, p_lo, amp)
+    at = max(settled_from(dev_hi, amp), settled_from(dev_lo, amp))
+    if FIT_FROM < at <= FIT_END - FIT_LEAST:           # settled later than the fit began: fit again from there
+        p_hi, p_lo = fit(at)
+        top, bottom, amp = tops(p_hi, p_lo)
+        dev_hi, dev_lo = deviation(p_hi, p_lo, amp)
+        at = max(settled_from(dev_hi, amp), settled_from(dev_lo, amp))
+    settled = bool(at <= FIT_END - FIT_LEAST)
     rise = _edge_time(y, bottom, top, e1, True)
     fall = _edge_time(y, bottom, top, e2, False)
-    # Overshoot: the peak just after each edge against the flat top's own line there (so tilt doesn't count).
-    first = np.arange(e1, e1 + int(0.3 * half))
-    dev_hi = y[first] - np.polyval(p_hi, first)
+    # Overshoot: the largest excursion past the flat top's own line (so tilt doesn't count), anywhere in the half period
     k = int(np.argmax(dev_hi))
     over = max(0.0, float(dev_hi[k]) / amp)
-    first_lo = np.arange(e2, e2 + int(0.3 * half)) % M
-    dev_lo = np.polyval(p_lo, np.where(first_lo < e1, first_lo + M, first_lo)) - y[first_lo]
     under = max(0.0, float(dev_lo.max()) / amp)
-    # Ringing: extrema of the deviation after the overshoot's peak, while they stay above the floor.
+    # Ringing: extrema of the deviation after the overshoot's peak, while they stay above the floor
     ring_hz, settle = None, None
     d = dev_hi[k:]
     ext = [i for i in range(1, len(d) - 1) if (d[i] - d[i - 1]) * (d[i + 1] - d[i]) < 0 and abs(d[i]) > RING_FLOOR * amp]
     if len(ext) >= 2:
         ring_hz = 1.0 / (2 * float(np.mean(np.diff(ext))) * dt)
     mid = _cross(y, bottom + amp / 2, e1 - half // 4, +1)
-    big = np.flatnonzero(np.abs(y[first] - np.polyval(p_hi, first)) > SETTLE * amp)
-    if mid is not None and big.size:
-        settle = max(0.0, (first[big[-1]] - mid) * dt)
+    big = np.flatnonzero(np.abs(dev_hi) > SETTLE * amp)
+    if settled and mid is not None and big.size:
+        settle = max(0.0, (whole[big[-1]] - mid) * dt)
+    elif settled and mid is not None:
+        settle = 0.0
     # Tilt, as on a scope: each flat top's sag over its half period against its height above the middle (half the
-    # step), positive when it droops. A first-order low corner fL tilts it by about pi fL / f.
-    tilt = (-(p_hi[0] * half) + p_lo[0] * half) / amp
+    # step), positive when it droops; only from a settled top. A first-order low corner fL tilts it by about pi fL / f.
+    tilt = (-(p_hi[0] * half) + p_lo[0] * half) / amp if settled else None
     slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / dt
     d = np.diff(np.concatenate([y, y[:1]])) / dt
     return {"slewRiseVus": float(np.max(d)) / 1e6, "slewFallVus": float(np.max(-d)) / 1e6, "vpp": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
             "overshootPct": 100 * over, "undershootPct": 100 * under, "ringKhz": None if ring_hz is None else ring_hz / 1000,
-            "settleUs": None if settle is None else settle * 1e6, "tiltPct": 100 * tilt,
-            "lfCornerHz": abs(tilt) / (math.pi * T) if T > 0 and abs(tilt) >= TILT_MEANINGFUL else None, "slewVus": slew / 1e6}
+            "settleUs": None if settle is None else settle * 1e6, "settleBeyondUs": None if settled else half * dt * 1e6,
+            "settled": bool(settled), "fitFrom": float(at if at > FIT_FROM else FIT_FROM),
+            "tiltPct": None if tilt is None else 100 * tilt, "topRises": None if tilt is None else bool(tilt < -TILT_MEANINGFUL),
+            "lfCornerHz": corner_from_tilt(tilt, 1.0 / T) if tilt is not None and T > 0 and tilt >= TILT_MEANINGFUL else None,
+            "slewVus": slew / 1e6}
 
 
 def analyse_triangle(y: np.ndarray, T: float) -> dict:
@@ -301,9 +350,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # tell a sag from the edges, none.
             if tilt_ok and r.get("tiltPct") is not None:
                 r["tiltPct"] -= ref.get("tiltPct") or 0.0
-                r["lfCornerHz"] = abs(r["tiltPct"]) / 100 / (math.pi * T) if abs(r["tiltPct"]) / 100 >= TILT_MEANINGFUL else None
+                r["topRises"] = bool(r["tiltPct"] / 100 < -TILT_MEANINGFUL)
+                r["lfCornerHz"] = corner_from_tilt(r["tiltPct"] / 100, f) if r["tiltPct"] / 100 >= TILT_MEANINGFUL else None
             else:
-                r["tiltPct"], r["lfCornerHz"] = None, None
+                r["tiltPct"], r["lfCornerHz"], r["topRises"] = None, None, None
         chans[c] = {key: (E.num(v, 5) if isinstance(v, float) else v) for key, v in r.items()}
         graph[c] = [E.num(v, 6) for v in _decimate(y, PERIOD_POINTS)]
         for name, (a, b) in windows.items():
@@ -316,6 +366,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"The stimulus's own edges rise in {ref['riseUs']:.1f} µs at {fs // 1000} kHz: the "
                                               "device can't read faster than that." + (" 192 kHz gives edges four times faster."
                                                                                        if fs < 192000 else "")})
+        for c in played:
+            if chans.get(c) and chans[c].get("settled") is False:
+                checks.append({"level": "warn", "text": f"IN {c}: the output was still more than 1 % from its flat top when the next edge came "
+                                                        f"({T / 2 * 1e6:.0f} µs after the last): overshoot and ringing are read, but settling and "
+                                                        "tilt can't be, and the flat top's line is a guess. A lower square frequency gives it room."})
+            elif chans.get(c) and chans[c].get("topRises"):
+                checks.append({"level": "ok", "text": f"IN {c}: the flat top rises towards the next edge rather than sagging: a bass boost, or "
+                                                      "a slow settling, not a low corner."})
     if shape == "Triangle":
         for c in played:
             extra = (chans[c].get("flatPct") or 0) - (ref.get("flatPct") or 0) if chans.get(c) else 0

@@ -52,3 +52,11 @@ the app unless the entry says driver level (the app quit).
   harmonics keys: f, h2, h3, h4, h5, floor, thd
   no curve:  H2 at 1 kHz (None, None, -118.12) (dBc, THD, floor) · sweepH2_1k None · gain at 1 kHz -0.0022
   -6 dB curve: H2 at 1 kHz (None, None, -118.12) · sweepH2_1k None · gain at 1 kHz 5.9978 · corrected {'cal': None, 'curve': 'flat -6 dB pad'}
+
+== a7: 1 kHz and 40 Hz squares on the loopback: 0.06 % overshoot, settled in 43 us, tilt 0.09 % at 1 kHz; 2.35 % and a 0.30 Hz corner at 40 Hz (the analyzer's own) ==
+  square 1000 Hz L: rise 47.0 µs, overshoot 0.06 %, ringing None, settled True in 42.91863 µs (beyond None), fit from 0.30, tilt 0.09497 %, corner None, top rises False
+  square 1000 Hz R: rise 47.0 µs, overshoot 0.06 %, ringing None, settled True in 42.91587 µs (beyond None), fit from 0.30, tilt 0.09583 %, corner None, top rises False
+     checks: The stimulus's own edges rise in 47.1 µs at 48 kHz: the device can't read faster than that
+  square 40 Hz L: rise 47.1 µs, overshoot 0.08 %, ringing None, settled True in 41.67767 µs (beyond None), fit from 0.30, tilt 2.35394 %, corner 0.30255, top rises False
+  square 40 Hz R: rise 47.1 µs, overshoot 0.08 %, ringing None, settled True in 41.67608 µs (beyond None), fit from 0.30, tilt 2.3633 %, corner 0.30375, top rises False
+     checks: The stimulus's own edges rise in 47.1 µs at 48 kHz: the device can't read faster than that

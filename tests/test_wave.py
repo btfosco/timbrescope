@@ -113,3 +113,21 @@ def test_slew_rate_up_and_down():
     r2 = W.analyse_triangle(z, T)
     assert r2["slewFallVus"] == pytest.approx(0.5 * want, rel=0.03) and r2["slewRiseVus"] > 0.9 * want
     assert r2["slewVus"] == pytest.approx(max(r2["slewRiseVus"], r2["slewFallVus"]), rel=1e-6)
+
+
+def test_ringing_is_found_over_the_whole_half_period_and_a_slow_top_is_not_a_corner():
+    # a 20 kHz resonance on a 1 kHz square at 192 kHz: its ringing (50 µs a cycle) outlasted the old 0.3 x T/2 window,
+    # and read 45 % at 3 kHz and nothing at 9.6 kHz; now the whole half period is searched and the reading holds
+    f0, z = 20000.0, 0.1
+    H = lambda f: f0 ** 2 / (f0 ** 2 - f ** 2 + 2j * z * f0 * f)          # noqa: E731
+    r1 = W.analyse_square(*period_through("Square", 1000, 192000, 65536, H))
+    r2 = W.analyse_square(*period_through("Square", 100, 192000, 65536, H))
+    assert r1["overshootPct"] == pytest.approx(r2["overshootPct"], rel=0.02) and r1["ringKhz"] == pytest.approx(19.9, rel=0.03)
+    assert r1["settled"] and 300 < r1["settleUs"] < 400 and r1["fitFrom"] > W.FIT_FROM        # the line fitted after the ringing
+    # a slow first-order low-pass (3 kHz) on a 1 kHz square: its top is still rising at the fit's start; no corner from it
+    r3 = W.analyse_square(*period_through("Square", 1000, 48000, 65536, lambda f: 1 / (1 + 1j * f / 3000.0)))
+    assert r3["topRises"] and r3["lfCornerHz"] is None
+    # a device that never settles within the half period says so
+    r4 = W.analyse_square(*period_through("Square", 5000, 192000, 65536, lambda f: 1 / (1 + 1j * f / 1500.0)))
+    assert not r4["settled"] and r4["settleUs"] is None and r4["settleBeyondUs"] == pytest.approx(100.0, rel=0.05) and r4["tiltPct"] is None
+    assert W.corner_from_tilt(100 * math.pi * 2.0 / 50 / 100, 50.0) == pytest.approx(2.0, rel=0.02)
