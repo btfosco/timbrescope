@@ -817,10 +817,13 @@ third-octave centres, 20 Hz to 20 kHz), levels (each step's generator level, dBV
 the steps used: more than one moves the analyzer's own floor, about 6 dB a range, and a check says so), L|R: {bands (per step, the
 noise in each band, dBV: the step's spectrum through `tvl.win` with the tone and every harmonic replaced by the median
 of the bins around them; null above 0.45 of the rate or with no bin in the band), spread (per band, the highest less
-the lowest over the steps, dB), bins (per band, bins x averages read), chance (per band, what noise alone would spread
-it by: three standard deviations of a band power read from that many bins through the window, 4.34 sqrt(ENBW / bins)
-dB each), worst {db, hz, chanceDb} (the band that spread most among those whose chance is `chanceDb`, 1 dB, or less),
-from (the lowest such band)}}`; null with under two steps. The view `Noise
+the lowest over the steps, dB), bins (per band, the bins x averages its noise was read from, the masked ones left out),
+chance (per band, what steady noise alone spreads it by over that many steps: the 99th percentile of the spread, by
+Monte Carlo from the band's sigma, 4.34 sqrt(K / bins) dB, K the window's n sum w^4 / (sum w^2)^2, 1.94 for Hann), worst
+{db, hz, chanceDb, chanceWorstDb, excessDb} (the band that spread most among those whose chance is `chanceDb`, 1 dB,
+or less; chanceWorstDb is what chance allows the largest spread over all those bands, the same percentile, and excessDb
+the worst band's spread over it: modulation that is more than chance when positive), from (the lowest such band)}}`;
+null with under two steps. The view `Noise
 modulation` draws it. `dynamics`
 per channel (`tvl`): the static curve, the fundamental against the generator's level fitted with two straight lines
 meeting at a knee (`app/dynamics.py`): `{kind ("linear", "compression", "limiting" (10 : 1 or more), "expansion",

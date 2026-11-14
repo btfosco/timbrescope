@@ -41,3 +41,9 @@ the app unless the entry says driver level (the app quit).
   R: worst band 1.79 dB at 6300 Hz (chance 0.51), counted from 2000 Hz · spreads 1k..20k: [0.95, 1.55, 1.53, 1.12, 1.22, 0.83, 0.58, 0.9, 1.79, 0.51, 0.78, 0.77, 1.59, None]
   steps played at: 41.0156, 41.0156 Hz (typed 40)
   checks: The tone's H3 (120 Hz) falls on the mains' second multiple (120 Hz): if there is
+
+== a14: the same sweep: worst band 1.0 dB L / 1.1 dB R, 0.1 and 0.2 dB over what chance allows the worst (steady noise) ==
+  L: worst band 1.03 dB at 8000 Hz (chance 0.79, for the worst of all 0.93, over it 0.1), counted from 6300 Hz · spreads 1k..20k: [1.6, 2.12, 1.49, 0.59, 1.01, 1.43, 0.61, 1.15, 0.83, 1.03, 0.97, 0.75, 0.78, None]
+  R: worst band 1.1 dB at 6300 Hz (chance 0.9, for the worst of all 0.92, over it 0.18), counted from 6300 Hz · spreads 1k..20k: [1.23, 1.35, 1.54, 1.23, 1.03, 1.09, 1.0, 0.87, 1.1, 0.5, 0.92, 0.77, 0.61, None]
+  steps played at: 41.0156, 41.0156 Hz (typed 40)
+  checks: The tone's H3 (120 Hz) falls on the mains' second multiple (120 Hz): if there is

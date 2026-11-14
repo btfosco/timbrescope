@@ -3157,6 +3157,31 @@ THDN_MARKS = (1, 3, 10)           # percent: where a level sweep set at the outp
 NM_BANDS = (20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500,
             3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000)      # third octaves, ISO 266
 NM_CHANCE_DB = 1.0                 # a band counts toward the worst only where chance alone would move it less than this
+NM_DRAWS = 4000                    # Monte Carlo draws behind the chance figures (seeded: the same answer every time)
+
+
+def _window_kurtosis(win: str) -> float:
+    """n sum(w^4) / (sum w^2)^2 for the window: the factor a windowed band power's variance carries over a plain sum of
+    independent bins (Hann 1.94, Blackman-Harris 2.76; the ENBW, 1.5 and 2.0, is the wrong factor for a sum)."""
+    w = M.window(win, 4096)
+    return float(len(w) * np.sum(w ** 4) / np.sum(w ** 2) ** 2)
+
+
+def nm_chance(sigmas: List[Optional[float]], steps: int) -> Tuple[List[Optional[float]], Optional[float]]:
+    """What chance alone spreads the bands by, with no modulation at all: per band the 99th percentile of the spread
+    (highest less lowest) of `steps` readings scattered by its sigma (dB), and the 99th percentile of the largest such
+    spread over all the bands given, which is what the worst band is picked by. Monte Carlo, seeded."""
+    idx = [i for i, s in enumerate(sigmas) if s is not None and s > 0]
+    if not idx or steps < 2:
+        return [None] * len(sigmas), None
+    rng = np.random.default_rng(12345)
+    x = rng.standard_normal((NM_DRAWS, steps, len(idx))) * np.array([sigmas[i] for i in idx])
+    spread = x.max(axis=1) - x.min(axis=1)                 # draws x bands
+    per = np.percentile(spread, 99, axis=0)
+    out: List[Optional[float]] = [None] * len(sigmas)
+    for j, i in enumerate(idx):
+        out[i] = num(float(per[j]), 2)
+    return out, num(float(np.percentile(spread.max(axis=1), 99)), 2)
 
 
 def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -> Tuple[List[Optional[float]], List[int]]:
@@ -3202,16 +3227,18 @@ def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -
 
 def noise_modulation(raw: Raw, steps: List[dict], g: dict, played: str) -> Optional[dict]:
     """Fielder's noise modulation from a level sweep: every step's noise by third-octave band (noise_bands), and per
-    channel the spread of each band over the steps (highest less lowest, dB), what chance alone would spread it by (three
-    standard deviations of a band power read from that many bins through that window: 4.34 sqrt(ENBW / bins) dB each),
-    and the band that spread most among those where chance stays under NM_CHANCE_DB. None for fewer than two steps."""
+    channel the spread of each band over the steps (highest less lowest, dB), what chance alone would spread it by
+    (nm_chance: the 99th percentile of that spread for steady noise, from the band's sigma, 4.34 sqrt(kurtosis / bins)
+    dB, the window's n sum w^4 / (sum w^2)^2 over the bins read), the band that spread most among those where chance
+    stays under NM_CHANCE_DB, and how far that beats what chance allows the worst of them all (excessDb). None for fewer
+    than two steps."""
     if len(steps) < 2:
         return None
     f0 = float(raw.meta.get("f") or 0.0)
     win = WINDOW_KEYS.get(g.get("win", "Hann"), "hann")
     out = {"f": list(NM_BANDS), "levels": [st["dbv"] for st in steps], "chanceDb": NM_CHANCE_DB,
            "ranges": sorted({int(st["inputRange"]) for st in steps if st.get("inputRange") is not None})}
-    enbw = M.enbw(win)
+    kurt = _window_kurtosis(win)
     for c in "LR":
         if c not in played:
             out[c] = None
@@ -3231,11 +3258,17 @@ def noise_modulation(raw: Raw, steps: List[dict], g: dict, played: str) -> Optio
         for b in range(len(NM_BANDS)):
             vals = [r[b] for r in rows if r is not None and r[b] is not None]
             spread.append(num(max(vals) - min(vals), 2) if len(vals) >= 2 else None)
-        chance = [num(3 * 4.343 * math.sqrt(enbw / bins[b]), 2) if bins and bins[b] else None for b in range(len(NM_BANDS))]
+        n_steps = sum(1 for r in rows if r is not None)
+        sigma = [4.343 * math.sqrt(kurt / bins[b]) if bins and bins[b] else None for b in range(len(NM_BANDS))]
+        chance, _ = nm_chance(sigma, n_steps)
         ok = [b for b in range(len(NM_BANDS)) if spread[b] is not None and chance[b] is not None and chance[b] <= NM_CHANCE_DB]
         w = max(ok, key=lambda b: spread[b]) if ok else None
-        out[c] = {"bands": rows, "spread": spread, "bins": bins, "chance": chance,
-                  "worst": {"db": spread[w], "hz": NM_BANDS[w], "chanceDb": chance[w]} if w is not None else None,
+        worst = None
+        if w is not None:
+            _, chance_worst = nm_chance([sigma[b] if b in ok else None for b in range(len(NM_BANDS))], n_steps)
+            worst = {"db": spread[w], "hz": NM_BANDS[w], "chanceDb": chance[w], "chanceWorstDb": chance_worst,
+                     "excessDb": num(spread[w] - chance_worst, 2) if chance_worst is not None else None}
+        out[c] = {"bands": rows, "spread": spread, "bins": bins, "chance": chance, "worst": worst,
                   "from": NM_BANDS[ok[0]] if ok else None}
     return out
 

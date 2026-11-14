@@ -66,3 +66,18 @@ def test_the_mask_follows_the_tone_as_played_not_as_typed():
     s = ST.validate_patch(ST.defaults(), {"tvl": {"freq": F_TYPED, "from": -40, "to": 0, "step": 5, "fft": N, "avg": 4}})
     nm = E.analyse_tvl(raw, s)["noiseMod"]["L"]
     assert nm["worst"]["db"] < 2.0
+
+
+def test_chance_is_the_spread_steady_noise_stays_under():
+    # steady noise, 9 steps: the worst band must not beat what chance allows the worst of the bands counted (the old
+    # chance figure, 3 sigma of one band, was beaten by steady noise about half the time)
+    hits = 0
+    for seed in range(4):
+        raw, fb = sweep(lambda lv: -100.0, levels=range(-40, 1, 5))
+        s = ST.validate_patch(ST.defaults(), {"tvl": {"freq": F_TYPED, "from": -40, "to": 0, "step": 5, "fft": N, "avg": 4}})
+        w = E.analyse_tvl(raw, s)["noiseMod"]["L"]["worst"]
+        assert w["chanceWorstDb"] >= w["chanceDb"] and w["excessDb"] == pytest.approx(w["db"] - w["chanceWorstDb"], abs=0.01)
+        hits += w["excessDb"] > 0
+    assert hits == 0
+    per, worst = E.nm_chance([0.1, 0.2, None], 6)
+    assert per[2] is None and 0.4 < per[0] < 0.55 and 0.8 < per[1] < 1.1 and worst >= per[1]
