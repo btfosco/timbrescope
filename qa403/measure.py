@@ -282,9 +282,9 @@ def detector_level(x: np.ndarray, fs: int, kind: str, read: str = "Mean") -> Opt
     settles on noise, or "Highest", the most it reached after that), or "Average" (the rectified mean, as CCIR-ARM asks
     for). None when the record is too short for the quasi-peak."""
     x = np.asarray(x, dtype=float)
-    e = int(EDGE_S * fs)                               # the record's ends, tapered before filtering, are left out
-    if kind == "Average":
-        y = x[e:len(x) - e] if len(x) > 4 * e else x
+    e = min(int(EDGE_S * fs), len(x) // 4)             # the record's ends, tapered before filtering (band_signal), are left out:
+    if kind == "Average":                              # exactly the tapered length, or short records read 2.5 dB low
+        y = x[e:len(x) - e] if len(x) > 2 * e + 16 else x
         return dbv(float(np.mean(np.abs(y))) * math.pi / (2 * math.sqrt(2)))
     k = int(QP_SETTLE_S * fs)
     if len(x) < 2 * k:

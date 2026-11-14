@@ -117,3 +117,10 @@ the app unless the entry says driver level (the app quit).
   noise  8192 x 4 at 48 kHz, R: hum -126.49 dBV share 0.0562, lines [(1, -129.62, 13.3), (3, -132.53, 11.7), (5, -137.64, 7.3), (7, -140.52, 5.3)], kind None, coarse False, largest line [{'hz': 60.0, 'dbv': -129.62, 'above': 13.29, 'clear': True}, {'hz': 120.0, 'dbv': None, 'above': 1.01, 'clear': False}, {'hz': 180.0, 'dbv': -132.53, 'above': 11.67, 'clear': True}]
   noise  2048 x 4 at 48 kHz, L: hum None dBV share 0.0, lines [], kind None, coarse True, largest line []
   noise  2048 x 4 at 48 kHz, R: hum None dBV share 0.0, lines [], kind None, coarse True, largest line []
+
+== a17: loopback: Average at 0.17 s reads 1.0 dB under RMS (was 3.5); quasi-peak at 0.68 s says 'needs 2 s' and reads RMS; at 2.7 s -110.8 dBV against RMS -115.2 ==
+  Quasi-peak 32768 x 1 (0.68 s): detected None dBV, rms -115.204 dBV, detector in the result RMS (asked Quasi-peak) · density 100 Hz 16.431 nV/rtHz 1k 12.63 · The quasi-peak meter needs 2 s of record and this run holds 0.68 s (FF
+  Quasi-peak 32768 x 4 (2.73 s): detected -110.83 dBV, rms -115.19 dBV, detector in the result Quasi-peak (asked Quasi-peak) · density 100 Hz 14.3 nV/rtHz 1k 11.913 · 
+  Average    8192 x 1 (0.17 s): detected -116.169 dBV, rms -115.182 dBV, detector in the result Average (asked Average) · density 100 Hz None nV/rtHz 1k 14.423 · 
+  Average    32768 x 4 (2.73 s): detected -116.276 dBV, rms -115.124 dBV, detector in the result Average (asked Average) · density 100 Hz 13.399 nV/rtHz 1k 11.419 · 
+  RMS        32768 x 1 (0.68 s): detected None dBV, rms -115.061 dBV, detector in the result RMS (asked RMS) · density 100 Hz 9.961 nV/rtHz 1k 10.476 · 

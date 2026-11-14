@@ -93,3 +93,37 @@ def test_the_blocks_one_by_one_spread_little_on_hiss_and_more_with_a_pop():
     b2 = r["channels"]["L"]["blocks"]
     assert b2["max"] > b["max"] + 10 and b2["sd"] > 3
     assert E.analyse_noise(E.acquire_noise(E.Ctx(qa, ST.validate_patch(s, {"noise": {"avg": 2}}))), s)["channels"]["L"]["blocks"] is None
+
+
+def test_the_average_detector_is_unbiased_on_short_records_and_the_quasi_peak_says_when_it_cannot_read():
+    from qa403 import measure as M
+    fs = 48000
+    rng = np.random.default_rng(1)
+    for n in (8192, 16384, 32768, 131072):                 # 0.17 to 2.7 s: the average read 2.5 dB low under 0.4 s before
+        x = M.band_signal(1e-4 * rng.standard_normal(n), fs, 20.0, 20000.0, "none")
+        avg = M.detector_level(x, fs, "Average")
+        rms = M.dbv(float(np.sqrt(np.mean(x[len(x) // 4:-len(x) // 4] ** 2))))
+        assert avg == pytest.approx(rms - 1.05, abs=0.35), n          # Gaussian noise: the average meter reads 1.05 dB under RMS
+    assert M.detector_level(M.band_signal(1e-4 * rng.standard_normal(32768), fs, 20.0, 20000.0, "none"), fs, "Quasi-peak") is None   # 0.68 s: too short
+
+
+def test_noise_density_leaves_hum_lines_out_of_its_median():
+    from app import engine as E
+    from qa403 import measure as M
+    fs = 48000
+    rng = np.random.default_rng(2)
+    for n in (65536, 16384):                               # 0.73 Hz bins: the skirts leave most of the third octave clean; 2.9 Hz: they cover it
+        t = np.arange(n) / fs
+        noise = 3e-6 * rng.standard_normal(n)
+        clean = E.noise_density(M.spectrum(noise, fs, "hann"), 0.0, 60.0)["at"]["100"]
+        hummed = noise + 3e-4 * np.sin(2 * np.pi * 120 * t) + 2e-4 * np.sin(2 * np.pi * 60 * t)    # lines 40 dB over the bins near 100 Hz
+        with_mask = E.noise_density(M.spectrum(hummed, fs, "hann"), 0.0, 60.0)["at"]["100"]
+        without = E.noise_density(M.spectrum(hummed, fs, "hann"), 0.0, None)["at"]["100"]
+        if n == 65536:
+            assert with_mask == pytest.approx(clean, rel=0.35)
+        else:
+            assert without > 1.3 * clean                   # the skirts lifted the figure 3 dB before (fivefold at 192 kHz)
+            assert with_mask is None or with_mask == pytest.approx(clean, rel=0.5)   # masked: read from what is clean, or say it can't be
+    noise = 3e-6 * rng.standard_normal(65536)
+    d = E.noise_density(M.spectrum(noise, fs, "hann"), 40.0, 60.0)
+    assert d["input"]["1000"] == pytest.approx(d["at"]["1000"] / 100, abs=6e-4) and d["input"]["100"] is None

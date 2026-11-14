@@ -623,7 +623,7 @@ that isn't one steady tone.
 | `snrMeasured`, `noiseOff`, `ein`, `dynamicRange`, `dynamicRangeRef`, `snrRange` | with `thd.snr` `Measured` (two extra acquisitions): the tone over the noise read with the generator off (dB), that noise (dBV, the band and weighting; on input range `snrRange`), the noise less the measured gain (equivalent input noise, dBV), and the tone over the THD+N residual read with it 60 dB lower (dynamic range after AES17, dB); `dynamicRangeRef` is the level the dynamic range is measured from (dBV, the tone's own, not the device's maximum) |
 | `thdEven`, `thdOdd`, `thdGroup` | the even harmonics, the odd ones, and orders `thd.hFrom`..`thd.hTo` (top level `harmonicGroup`), each summed, dB against the fundamental; null under the floor |
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N, THD and the noise alone as levels, dBV (the fundamental plus each ratio) |
-| `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone and harmonics don't count) |
+| `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone, its harmonics and the mains lines' skirts don't count; `input` at 1 kHz only) |
 | `rmsWide`, `peakV`, `samplePeakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), the true peak between the samples (volts: the largest samples looked between to a sixteenth of a sample with a band-limited interpolation; a tone at a quarter of the rate can read 3 dB higher than its largest sample), the largest sample, crest factor from the true peak (dB; 3.01 for a sine) |
 | `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it. Hum is every multiple of the mains up to 3 kHz whose line (its lobe's power less the noise expected there, from the ring of bins beside it with every other multiple's lobe left out) stands clear of that noise by a chi-squared quantile spread over the multiples tested (about 1 false line in 50 spectra), other than where one falls on the tone or a harmonic; `above` is the lobe's power over the noise's, dB |
 | `polarity` | from `phase`: `same` (within 45° of 0°: not inverted), `inverted` (within 45° of 180°), `unclear` (neither: one tone can't say), or null without a phase |
@@ -691,7 +691,7 @@ view `Recovery`). Null when the block holds under two burst periods or no burst 
 `blocks {n, max, min, mean, sd}` per channel (with 4 averages or more: each block's noise on its own, dBV, and their
 standard deviation in dB), `detector` and per channel `detected` (with `noise.detector` `Quasi-peak`, ITU-R BS.468's meter, or `Average`, CCIR-ARM's:
 the noise as that meter reads it, dBV, a sine reading its RMS; null for `RMS`, or a quasi-peak record under 2 s; the
-limit grades it; with the quasi-peak, `noise.qpRead` `Mean` (the meter's mean after its first second) or `Highest`
+limit grades it; `detector` names the meter in force, which is `RMS` when the record was too short for the quasi-peak, with the one asked for in `detectorAsked` and a check saying so; with the quasi-peak, `noise.qpRead` `Mean` (the meter's mean after its first second) or `Highest`
 (the most it reached) picks which is `detected`, and both come back as `detectedMean` and `detectedHighest`, the
 choice as `qpRead`), `rated`, `ratedDbv`, `snrRated {L, R}` (the device's rated output from `session.rated` and
 `session.ratedUnit`, in words and dBV, and the signal-to-noise ratio against it; null when none is given), `inputCondition` (what the device's input saw, from `noise.input`: `Shorted`, `Terminated` with
@@ -699,7 +699,7 @@ choice as `qpRead`), `rated`, `ratedDbv`, `snrRated {L, R}` (the device's rated 
 2 kHz; read as RMS), `window`, `averages`, `inputRange`, `overloaded`, `mains`, `densityOffsetDb` (add it to the
 spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`; all eight ranges with `noise.floors` `Every range`), and per channel `rms` (band and
 weighting chosen), `unweighted`, `a`, `c`, `itu468` (dBV), `density {at, input}` (nV/√Hz at "100", "1000", "10000" Hz:
-the median over a third of an octave, and divided by `extGain` when one is typed: the device's input noise), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise
+the median over a third of an octave with every mains line's and harmonic's skirt left out, as far as it reaches; null with fewer than 6 clean bins in the third octave; `input` is `at` divided by `extGain` at 1 kHz only, where the typed gain holds, the device's input noise there), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise
 around), `biggestLine`, `snr` (against `noise.snrRef`), and the noise split in two: `hum` (every multiple of the mains
 up to 3 kHz that stands 10 dB clear of the noise around it, each less the noise under it, together; dBV, in the band
 and weighting; null: none), `hiss` (the rest, dBV), `humShare` (of the noise's power, 0 to 1), `humLines [{n, hz, dbv,

@@ -1704,7 +1704,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "thdnLevel": num(fund + rn.thdn_db, 3) if math.isfinite(rn.thdn_db) else None,
                     "thdLevel": num(fund + r.thd_db, 3) if math.isfinite(r.thd_db) else None,
                     "noiseLevel": num(fund - rn.snr_db, 3) if math.isfinite(rn.snr_db) else None,
-                    "density": noise_density(spn, float(g.get("extGain") or 0.0)),
+                    "density": noise_density(spn, float(g.get("extGain") or 0.0), float(s["noise"]["mains"]), f0),
                     "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
                     **_wideband(blocks[0], f0 if (tone or meta.get("f")) else None, fs),
@@ -2112,19 +2112,59 @@ def _band_rms(sp: M.Spectrum, lo: float, hi: float, wt: str) -> float:
 DENSITY_AT = (100.0, 1000.0, 10000.0)
 
 
-def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0) -> dict:
+DENSITY_CLEAN_BINS = 6             # a density point needs this many bins of plain noise in its third octave
+
+
+def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_hz: float = 3000.0) -> np.ndarray:
+    """The bins a line's leakage reaches: every mains multiple (to top_hz) and harmonic of f0, each masked out to where
+    its window's skirt falls under a third of the noise beside it (a line 40 dB over the floor reaches 5 Hann bins
+    out), at least its lobe. For reading noise between lines."""
+    lobe = M._LOBE.get(sp.window, 2)
+    mask = np.zeros(len(sp.f), dtype=bool)
+    lines = []
+    if mains:
+        lines += [n * mains for n in range(1, int(top_hz / mains) + 1)]
+    if f0:
+        lines += [h * f0 for h in range(1, int(0.45 * sp.fs / f0) + 1)]
+    for f in lines:
+        k0 = int(round(f / sp.bin_hz))
+        a, b = max(k0 - lobe, 1), min(k0 + lobe + 1, len(sp.pwr))
+        if b <= a:
+            continue
+        k = a + int(np.argmax(sp.pwr[a:b]))
+        ring = np.concatenate([sp.pwr[max(k - 48, 1):max(k - 8, 1)], sp.pwr[k + 9:k + 49]])    # beside the line, its own skirt left out
+        floor = float(np.median(ring)) / M._median_factor(sp.averages) if len(ring) else 0.0
+        ratio = float(sp.pwr[k]) / floor if floor > 0 else 1.0
+        frac = abs(M._peak_offset(sp.amp, k))             # a line between bins leaks far more than one on a bin
+        r = lobe + 1
+        while r < 32 and float(max(M.leakage(sp.window, r - frac), M.leakage(sp.window, r + frac))) ** 2 * ratio > 0.1:
+            r += 1
+        mask[max(k - r, 0):k + r + 1] = True
+    return mask
+
+
+def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[float] = None, f0: Optional[float] = None) -> dict:
     """The noise's spectral density, nV/sqrt(Hz), at 100 Hz, 1 kHz and 10 kHz: the median bin over a third of an octave
-    around each (so a hum line or a stray tone doesn't lift it), and the same divided by the external gain (a device's
-    gain typed under Display), which refers it to the device's input: its equivalent input noise."""
+    around each, with the bins within a lobe of a mains multiple (`mains`) or of a tone f0 and its harmonics left out
+    first (a line's skirt lifted the 100 Hz median by up to x5 before), null where fewer than DENSITY_CLEAN_BINS are
+    left; and the same divided by the external gain (a device's gain typed under Display), which refers it to the
+    device's input at 1 kHz only, where that gain is stated (a stage's gain at 100 Hz and 10 kHz is not the 1 kHz
+    figure: a phono stage's is 13 dB off either way)."""
     out = {"at": {}, "input": {}}
+    lobe = M._LOBE.get(sp.window, 2)
+    mask = _line_skirts(sp, mains or 0.0, f0)
     for f in DENSITY_AT:
-        m = (sp.f >= f / 2 ** (1 / 6)) & (sp.f < f * 2 ** (1 / 6))
-        if not m.any() or f >= sp.fs * 0.45:
+        m = (sp.f >= f / 2 ** (1 / 6)) & (sp.f < f * 2 ** (1 / 6)) & ~mask
+        key = str(int(f))
+        if f >= sp.fs * 0.45:
+            continue
+        if m.sum() < DENSITY_CLEAN_BINS:
+            out["at"][key] = None
+            out["input"][key] = None
             continue
         d = math.sqrt(float(np.median(sp.pwr[m])) / M._median_factor(sp.averages) / sp.bin_hz) * 1e9   # median -> mean
-        key = str(int(f))
         out["at"][key] = num(d, 3)
-        out["input"][key] = num(d / 10 ** (ext_gain_db / 20), 3) if ext_gain_db else None
+        out["input"][key] = num(d / 10 ** (ext_gain_db / 20), 3) if ext_gain_db and f == 1000 else None
     return out
 
 
@@ -2181,6 +2221,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     lo, hi = band_of(g, fs)
     wt = weighting_of(g, s)
     sps, chans, hums = {}, {}, {}
+    short = []                                             # channels whose record was too short for the quasi-peak meter
     wide_hi = min(80000.0, math.floor(0.45 * fs / 1000.0) * 1000.0)
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
@@ -2196,6 +2237,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         dets = noise_detected(blocks, fs, lo, hi, wt, g.get("detector", "RMS"))
         det = dets.get(g.get("qpRead", "Mean") if g.get("detector") == "Quasi-peak" else "Mean")
         read = det if det is not None else rms             # the figure the SNRs are taken from: the chosen meter's
+        if g.get("detector") == "Quasi-peak" and det is None:
+            short.append(c)
         chans[c] = {"rms": num(rms, 3), "unweighted": num(_band_rms(sp, lo, hi, "none"), 3), "a": num(_band_rms(sp, lo, hi, "A"), 3),
                     "c": num(_band_rms(sp, lo, hi, "C"), 3), "itu468": num(_band_rms(sp, lo, hi, "468"), 3),
                     "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
@@ -2213,7 +2256,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     "biggestLine": big, "snr": num(float(g["snrRef"]) - read, 3), "spurs": spurs(sp, None, float(g["mains"])),
                     "detected": det, "detectedMean": dets.get("Mean"), "detectedHighest": dets.get("Highest"),
                     "blocks": block_stats(blocks, fs, win, lo, hi, wt),
-                    "density": noise_density(sp, float(g.get("extGain") or 0.0))}
+                    "density": noise_density(sp, float(g.get("extGain") or 0.0), float(g["mains"]))}
     floors = own = None
     if "F6L" in raw.arrays:
         floors, own = {}, {}
@@ -2244,11 +2287,14 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "rated": rated_text(s), "ratedDbv": num(rated_dbv(s), 3) if rated_dbv(s) is not None else None,
             "snrRated": {c: (num(rated_dbv(s) - (chans[c]["detected"] if chans[c].get("detected") is not None else chans[c]["rms"]), 2)
                              if rated_dbv(s) is not None and chans[c].get("rms") is not None else None) for c in "LR"},
-            "detector": g.get("detector", "RMS"), "qpRead": g.get("qpRead", "Mean") if g.get("detector") == "Quasi-peak" else None,
+            "detector": "RMS" if short else g.get("detector", "RMS"), "qpRead": g.get("qpRead", "Mean") if g.get("detector") == "Quasi-peak" and not short else None,
+            "detectorAsked": g.get("detector", "RMS"),
             "summary": "Noise " + ({"Quasi-peak": "(quasi-peak) ", "Average": "(average) "}.get(g.get("detector"), "") if all(chans[c].get("detected") is not None for c in "LR") else "")
             + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
             + (", " + noise_input_text(s) if noise_input_text(s) else ""),
             "checks": ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
+            + ([{"level": "warn", "text": f"The quasi-peak meter needs 2 s of record and this run holds {raw.arrays['L'].shape[0] * raw.arrays['L'].shape[1] / fs:.2f} s "
+                                          "(FFT size x averages): the noise figure, the SNRs and the limit read RMS instead."}] if short else [])
             + band_checks(g, fs) + out_of_band_checks(chans)}
 
 
