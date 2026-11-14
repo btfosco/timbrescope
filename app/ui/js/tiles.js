@@ -322,8 +322,8 @@
       if (res && res.stepRiseFloorUs !== null && res.stepRiseFloorUs !== undefined) {
         const rise = (c) => C[c].stepRiseUs !== null && C[c].stepRiseUs !== undefined;
         tiles.push(tile('Step response', 'fr_step', lr((c) => (rise(c) ? m(C[c].stepRiseUs, 1) : DASH), 'µs',
-          (c) => (rise(c) ? 'overshoot ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings at ' + m(C[c].ringKhz, 1) + ' kHz' : '') : 'no settled step: the response is far from flat')),
-          'Rise time, 10 % to 90 %' + (res.target === 'RIAA' ? ', against the RIAA curve' : '') + ' · a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs here'));
+          (c) => (rise(c) ? 'overshoot ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings at ' + m(C[c].ringKhz, 1) + ' kHz' : '') + (ok(C[c].stepSagPct) && Math.abs(C[c].stepSagPct) >= 1 ? ' · sags ' + m(C[c].stepSagPct, 1) + ' %' : '') : 'no settled step: the response is far from flat')),
+          'Rise time, 10 % to 90 %' + (res.target === 'RIAA' ? ', against the RIAA curve' : '') + ' · a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs' + (ok(res.stepOvershootFloorPct) && res.stepOvershootFloorPct >= 0.5 ? ' and ' + m(res.stepOvershootFloorPct, 1) + ' % overshoot' : '') + ' here'));
       }
       tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), '20 Hz – 20 kHz: lowest / highest, against ' + QA.hzShort((res && res.refHz) || 1000), { verdict: v }));
       if (v && v.within) {

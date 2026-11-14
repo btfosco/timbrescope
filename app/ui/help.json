@@ -1251,7 +1251,7 @@
    "title": "Step response",
    "paras": [
     "The response to a step, worked out from the log sweep: how fast it rises (10 to 90 %), how far it overshoots, and the frequency it rings at. The same things a square wave’s edge shows, from the response you already measured.",
-    "It is shown through a smooth roll-off, −3 dB at 0.15 × the sample rate, so a perfectly flat device reads no overshoot and the rise time shown beside it: anything more is the device’s own. At 48 kHz that limits it to about 50 µs; 192 kHz shows an output transformer’s ringing.",
+    "It is shown through a smooth roll-off, −3 dB at 0.15 × the sample rate, so a perfectly flat device reads no overshoot and the rise time shown beside it: anything more is the device’s own. At 48 kHz that limits it to about 50 µs; 192 kHz shows an output transformer’s ringing. Overshoot is read against the step’s own top: a device whose response falls at low frequencies has a step that sags in the first milliseconds (a 20 Hz corner loses a fifth of it by 3 ms), and that sag is reported as such (step sag), not as overshoot, as IEEE 181 measures it from the top state level.",
     "Where the response is read against the RIAA curve, so is the step: it is the step of what is left once the curve is taken out, so a stage that follows the curve reads a flat device’s rise and no overshoot. A device far from flat that is not read against a curve (a phono stage read as flat, a tone control turned up) has no settled step to measure a rise or an overshoot against: the tile then shows a dash and says so."
    ]
   },

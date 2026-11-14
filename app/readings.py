@@ -223,6 +223,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 both("Step response, rise 10-90 %", "stepRiseUs", 2, "µs")
                 rows.append(["  a flat device's, here", _fmt(r["stepRiseFloorUs"], 2, "µs"), _fmt(r["stepRiseFloorUs"], 2, "µs")])
                 both("Step response, overshoot", "stepOvershootPct", 2, "%")
+                if r.get("stepOvershootFloorPct") is not None:
+                    rows.append(["  a flat device's, here", _fmt(r["stepOvershootFloorPct"], 2, "%"), _fmt(r["stepOvershootFloorPct"], 2, "%")])
+                both("  the step's sag by 1-3 ms (a low corner)", "stepSagPct", 2, "%")
                 if any((ch.get(c) or {}).get("ringKhz") is not None for c in "LR"):
                     both("Ringing", "ringKhz", 2, "kHz")
             else:

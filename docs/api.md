@@ -750,8 +750,10 @@ the frequencies between which each channel stays inside ± `limits.fr` of its ga
 (`beyond`: still inside at the sweep's end; null when it is outside at the reference itself). Also `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs,
 from the unwrapped phase), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
 what is removed from the phase, so a device's own lag shows), from a log sweep `stepRiseUs`, `stepOvershootPct`,
-`ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; `stepRiseFloorUs` at the top level is a
-flat device's; with `fr.target` `RIAA` the impulse, the step and the waterfall are of the response against the curve, as
+`stepSagPct`, `ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; overshoot and ringing are
+read against the step's own top state level, its trend over 1-3 ms extrapolated back to the edge, so a response that
+falls at low frequencies, whose step sags there, reads its sag as `stepSagPct` (by 1-3 ms, percent of the top), not as
+overshoot (IEEE 181); `stepRiseFloorUs` and `stepOvershootFloorPct` at the top level are a flat device's; with `fr.target` `RIAA` the impulse, the step and the waterfall are of the response against the curve, as
 the gain is; all three `null` where the step has no settled value to rise to, a response far from flat) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
 Farina: each harmonic's impulse response lands ahead of the main one; `graph.harm.{L,R} {f, h2..h5, thd, floor}` in
 dB against what the device put out at the frequency driven, whatever target the response is read against and

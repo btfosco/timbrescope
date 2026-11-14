@@ -890,3 +890,16 @@ def test_round_off_tones_are_resampled_onto_a_bin(qa):
     r2 = E.analyse_thd(raw, s2)
     assert r2["fit"]["how"] == "Window" and r2["channels"]["L"]["leakageDbc"] is not None               # the leakage modelled off
     assert r["channels"]["L"]["thdn"] < -95
+
+
+def test_step_overshoot_does_not_count_bass_sag(qa):
+    # a flat device, then its recording through a 20 Hz high-pass (a coupling capacitor): the step sags, it doesn't ring
+    s = ST.defaults()
+    raw = E.acquire_fr(E.Ctx(qa, s))
+    flat = E.analyse_fr(raw, s)["channels"]["L"]
+    y = raw.arrays["L"].astype(float)
+    f = np.fft.rfftfreq(len(y), 1 / 48000)
+    raw.arrays["L"] = np.fft.irfft(np.fft.rfft(y) * (1j * f / (1j * f + 20.0)), len(y)).astype(np.float32)
+    L = E.analyse_fr(raw, s)["channels"]["L"]
+    assert L["stepOvershootPct"] < 1.0 and L["stepSagPct"] > 15 and abs(flat["stepSagPct"]) < 1    # it read 13 % overshoot before
+    assert L["stepRiseUs"] == pytest.approx(flat["stepRiseUs"], rel=0.1)
