@@ -241,7 +241,12 @@ window.QA = (() => {
   QA.on = (name, fn) => { QA.actions[name] = fn; };
   QA.errors = [];
   // The label a page's view setting holds (as annotations are kept): "" for a page with one view
-  QA.viewLabel = (page) => { const g = QA.settings()[page] || {}; return page === 'imd' || page === 'xtalk' || page === 'cmrr' ? '' : String(g.view || g.show || ''); };
+  QA.viewLabel = (page) => {
+    const g = QA.settings()[page] || {};
+    // Intermodulation's spectrum keeps '' (notes made before have it); a multitone at one level has a second view
+    if (page === 'imd') return g.std === 'Multitone' && g.mode === 'Single' && g.view === 'Distortion against frequency' ? g.view : '';
+    return page === 'xtalk' || page === 'cmrr' ? '' : String(g.view || g.show || '');
+  };
   QA.report = (where, e) => { QA.errors.push(where + ': ' + (e && e.message ? e.message : e && e.code ? e.code + ' ' + e.message : e)); };
   window.addEventListener('error', (e) => QA.report('error', (e.message || 'script error') + ' at ' + (e.filename || '').split('/').pop() + ':' + e.lineno));
   window.addEventListener('unhandledrejection', (e) => QA.report('promise', e.reason));

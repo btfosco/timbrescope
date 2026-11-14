@@ -37,7 +37,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd",
                     "Noise modulation": "noisemod"},
-            "imd": {"Spectrum": "imd", "Distortion against frequency": "mtdist"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
+            "imd": {"": "imd", "Spectrum": "imd", "Distortion against frequency": "mtdist"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
             "pop": {"The pop": "pop", "Whole recording": "whole"},
             "wf": {"Deviation": "deviation", "Spectrum": "spectrum"},
             "trend": {"Level": "level", "THD+N": "thdn", "THD": "thd", "Frequency": "hz", "DC": "dc", "Balance": "balance"},
@@ -49,8 +49,9 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
 def view_setting(m: str, settings: dict) -> str:
     """The label the run's view (or show) setting holds: "" for a page with one view."""
     g = settings.get(m) or {}
-    if m == "imd":                                  # a second view only for a multitone at one level
-        return str(g.get("view") or "") if g.get("std") == "Multitone" and g.get("mode") == "Single" else ""
+    if m == "imd":            # a second view only for a multitone at one level; the spectrum keeps "", as notes made before have it
+        mt = g.get("std") == "Multitone" and g.get("mode") == "Single" and g.get("view") == "Distortion against frequency"
+        return "Distortion against frequency" if mt else ""
     return str(g.get("view") or g.get("show") or "") if m not in ("xtalk", "cmrr") else ""
 
 

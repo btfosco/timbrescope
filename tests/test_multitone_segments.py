@@ -59,3 +59,14 @@ def test_even_plus_odd_is_the_products():
     for x in r["segments"]:
         if x["td"] is not None and x["even"] is not None and x["odd"] is not None:
             assert abs(_sum_db([x["even"], x["odd"]]) - x["td"]) < 0.01
+
+
+def test_view_labels_keep_the_spectrums_notes():
+    from app import plots, settings as ST
+    s = ST.defaults()
+    assert plots.view_label("imd", "imd") == "" and plots.view_label("imd", "mtdist") == "Distortion against frequency"
+    assert plots.default_view("imd", s) == "imd"
+    s["imd"].update(std="Multitone", mode="Single", view="Distortion against frequency")
+    assert plots.default_view("imd", s) == "mtdist" and plots.view_setting("imd", s) == "Distortion against frequency"
+    s["imd"]["std"] = "SMPTE"                                       # the view only applies to a multitone
+    assert plots.default_view("imd", s) == "imd"

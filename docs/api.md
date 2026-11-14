@@ -1390,7 +1390,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   without it, the view the run's settings show), `&width=&height=` in pixels, `&theme=light|dark`.
 - `PUT /api/v1/runs/{id}/annotations` `{annotations: [{view, x, y, text}]}`: replace a run's notes on its graph (at
   most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one
-  view; `x`, `y` in that view's own units). They come back in `GET /results/{m}` as `annotations`, in the run's
+  view and on Intermodulation's spectrum (`Distortion against frequency` for a multitone's second view); `x`, `y` in that view's own units). They come back in `GET /results/{m}` as `annotations`, in the run's
   record, on its PNGs and in the report.
 - `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?}` → `{path, bytes}`:
   the graph saved in the project's `reports/graphs/` folder, with its notes; `bw` is black and white with the right
