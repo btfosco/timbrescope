@@ -119,7 +119,8 @@
       return row(c, x.hum === null ? DASH : m(x.hum, 1), 'dBV', (x.hum === null ? 'no hum found · ' : '') + 'hiss ' + m(x.hiss, 1) + ' dBV' + (x.hum === null ? '' : ' · hum is ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? '<1' : m(100 * x.humShare, 0)) + ' % of the noise' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join(' ') + ' p-p' : '')));
     });
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
-    return tile('Hum and hiss', 'hum_hiss', rows, res ? (kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : 'No multiple of the mains stands clear of the noise') : '');
+    const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].humCoarse), found = C && ['L', 'R'].some((c) => C[c] && C[c].hum !== null && C[c].hum !== undefined);
+    return tile('Hum and hiss', 'hum_hiss', rows, res ? (kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : found ? 'Too little hum to say what kind: under a tenth of the noise, no line 15 dB clear' : 'No multiple of the mains stands clear of the noise') : '');
   };
   // What lies above the audio band, as far as the sample rate shows
   const oobTile = (res, C) => {

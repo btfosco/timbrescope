@@ -139,7 +139,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both("Hum (the mains and its multiples)", "hum", 2, "dBV"); both("Hiss (the rest)", "hiss", 2, "dBV")
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
             rows.append(["Hum, peak to peak"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
-            rows.append(["Hum is mostly"] + [((ch.get(c) or {}).get("humKind") or {}).get("name", "") for c in "LR"])
+            rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name") or ("bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "")) for c in "LR"])
             if r.get("mainsHz"):
                 rows.append(["Mains frequency, as found", f"{r['mainsHz']:.3f} Hz", ""])
         for rng, v in (r.get("floors") or {}).items():

@@ -538,15 +538,27 @@ def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float 
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
 
 
-def harmonic_gate(averages: int, lobe: int, positions: int = 1) -> float:
+def z_of(p: float) -> float:
+    """The standard normal quantile at p (0.5 < p < 1), by bisection on erfc: no scipy needed."""
+    lo, hi = 0.0, 12.0
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if 0.5 * math.erfc(-mid / math.sqrt(2.0)) < p:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[float] = None) -> float:
     """How far over its expected noise a harmonic's lobe power has to stand to count: the HARMONIC_FALSE quantile of
     noise alone, spread over the `positions` bins it is searched over. The lobe's 2 lobe + 1 bins of an M-fold power
     average are about M (2 lobe + 1) independent draws (a window's neighbouring bins are correlated), chi-squared with
     twice that in degrees of freedom; Wilson-Hilferty gives the quantile. One Hann spectrum: 3.2 (5 dB); four: 1.9;
     sixteen: 1.4 (the fixed 3 dB gate let 13 % of pure-noise slots through on one spectrum)."""
     k = max(1, int(averages)) * (2 * lobe + 1)
-    p = 1.0 - HARMONIC_FALSE / max(1, positions)
-    z = {0.99: 2.3263, 0.998: 2.8782}.get(round(p, 3)) or (2.3263 if p < 0.995 else 2.8782)
+    p = 1.0 - (HARMONIC_FALSE if false is None else false) / max(1, positions)
+    z = z_of(min(max(p, 0.5 + 1e-9), 1 - 1e-12))
     return float((1 - 2 / (9 * k) + z * math.sqrt(2 / (9 * k))) ** 3)
 
 

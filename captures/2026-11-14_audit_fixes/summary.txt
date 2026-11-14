@@ -109,3 +109,11 @@ the app unless the entry says driver level (the app quit).
   generator Pink noise   at -10 dBV (sine peak 0.4472 V): true peak 0.4484 V, largest sample 0.4430 V, crest 13.383 dB
   generator Burst        at -10 dBV (sine peak 0.4472 V): true peak 0.4473 V, largest sample 0.4470 V, crest 10.116 dB
   generator Square       at -10 dBV (sine peak 0.4472 V): true peak 0.4489 V, largest sample 0.4489 V, crest 1.55 dB
+
+== a15: Noise & hum on the loopback at 32768, 8192 and 2048 points x 4: the 60 Hz line at -130 dBV 17 dB clear with odd multiples at the two sizes that can resolve it, 'too coarse' at 2048 ==
+  noise 32768 x 4 at 48 kHz, L: hum -126.69 dBV share 0.0579, lines [(1, -130.04, 17.5), (3, -132.63, 17.1), (5, -137.96, 12.5), (7, -143.22, 6.7)], kind odd multiples of the mains, coarse False, largest line [{'hz': 60.0, 'dbv': -130.04, 'above': 17.51, 'clear': True}, {'hz': 120.0, 'dbv': None, 'above': -0.34, 'clear': False}, {'hz': 180.0, 'dbv': -132.63, 'above': 17.08, 'clear': True}]
+  noise 32768 x 4 at 48 kHz, R: hum -126.97 dBV share 0.0541, lines [(1, -129.85, 17.6), (3, -133.23, 18.1), (5, -137.18, 13.8), (7, -144.55, 7.5)], kind odd multiples of the mains, coarse False, largest line [{'hz': 60.0, 'dbv': -129.85, 'above': 17.55, 'clear': True}, {'hz': 120.0, 'dbv': None, 'above': 1.51, 'clear': False}, {'hz': 180.0, 'dbv': -133.23, 'above': 18.14, 'clear': True}]
+  noise  8192 x 4 at 48 kHz, L: hum -126.61 dBV share 0.0554, lines [(1, -129.42, 13.5), (3, -132.47, 11.1), (5, -138.37, 6.4), (9, -141.71, 4.9)], kind None, coarse False, largest line [{'hz': 60.0, 'dbv': -129.42, 'above': 13.53, 'clear': True}, {'hz': 120.0, 'dbv': None, 'above': 0.07, 'clear': False}, {'hz': 180.0, 'dbv': -132.47, 'above': 11.14, 'clear': True}]
+  noise  8192 x 4 at 48 kHz, R: hum -126.49 dBV share 0.0562, lines [(1, -129.62, 13.3), (3, -132.53, 11.7), (5, -137.64, 7.3), (7, -140.52, 5.3)], kind None, coarse False, largest line [{'hz': 60.0, 'dbv': -129.62, 'above': 13.29, 'clear': True}, {'hz': 120.0, 'dbv': None, 'above': 1.01, 'clear': False}, {'hz': 180.0, 'dbv': -132.53, 'above': 11.67, 'clear': True}]
+  noise  2048 x 4 at 48 kHz, L: hum None dBV share 0.0, lines [], kind None, coarse True, largest line []
+  noise  2048 x 4 at 48 kHz, R: hum None dBV share 0.0, lines [], kind None, coarse True, largest line []

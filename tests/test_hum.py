@@ -149,3 +149,28 @@ def test_what_lies_above_the_audio_band():
     assert not E.out_of_band(M.spectrum(h, fs, "hann"), 20000.0, 1000.0, 60.0)["suspect"]
     # at 48 kHz there is nothing up there to see
     assert E.out_of_band(M.spectrum(x[::4], 48000, "hann"), 20000.0, 1000.0, 60.0) is None
+
+
+def test_hiss_alone_gets_no_hum_and_the_kind_does_not_change_with_the_weighting():
+    # pure white noise, one spectrum: a hum kind used to be named in about half of such runs
+    named = 0
+    for seed in range(12):
+        sp = M.spectrum(blocks([], seed=seed, n_blocks=1)[0], FS, "hann")
+        h = E.hum_split(sp, 60.0, 20.0, 20000.0, "none")
+        named += E.hum_kind(h) is not None and (h["power"] > 0)
+        assert len(h["lines"]) <= 1, seed                                 # at most a stray line, never a diagnosis's worth
+    assert named <= 1
+    # one hum, its kind the same under every weighting (it was 'the mains itself' under C and 'a buzz' under A)
+    parts = [(60.0, 1e-4, 0.1), (120.0, 3e-5, 0.5), (180.0, 3e-5, 0.9)] + [(60.0 * k, 1e-5, 0.2 * k) for k in range(7, 21)]
+    sp = spectrum(blocks(parts, noise=2e-6))
+    kinds = {wt: E.hum_kind(E.hum_split(sp, 60.0, 20.0, 20000.0, wt))["name"] for wt in ("none", "A", "C", "468")}
+    assert len(set(kinds.values())) == 1, kinds
+    # a line between bins reads its own level (the peak bin read 1.4 dB low)
+    sp = spectrum(blocks([(50.0, 1e-3, 0.3)], noise=1e-5))
+    line = [l for l in E.hum_split(sp, 50.0, 20.0, 20000.0, "none")["lines"] if l["n"] == 1][0]
+    assert line["dbv"] == pytest.approx(20 * np.log10(1e-3 / np.sqrt(2)), abs=0.15)
+    assert E.hum_lines(sp, 50.0)[0]["dbv"] == pytest.approx(line["dbv"], abs=0.05)
+    # bins too coarse to read a ring beside any multiple say so, instead of 'no hum'
+    sp = M.spectrum(blocks([(60.0, 1e-3, 0)], n_blocks=1)[0][:512], FS, "hann")            # 94 Hz bins
+    h = E.hum_split(sp, 60.0, 20.0, 20000.0, "none")
+    assert h["coarse"] and h["lines"] == []

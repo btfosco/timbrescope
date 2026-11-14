@@ -625,7 +625,7 @@ that isn't one steady tone.
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N, THD and the noise alone as levels, dBV (the fundamental plus each ratio) |
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone and harmonics don't count) |
 | `rmsWide`, `peakV`, `samplePeakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), the true peak between the samples (volts: the largest samples looked between to a sixteenth of a sample with a band-limited interpolation; a tone at a quarter of the rate can read 3 dB higher than its largest sample), the largest sample, crest factor from the true peak (dB; 3.01 for a sine) |
-| `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it. Hum is every multiple of the mains up to 3 kHz that stands 10 dB clear of the noise around it, other than where one falls on the tone or a harmonic |
+| `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it. Hum is every multiple of the mains up to 3 kHz whose line (its lobe's power less the noise expected there, from the ring of bins beside it with every other multiple's lobe left out) stands clear of that noise by a chi-squared quantile spread over the multiples tested (about 1 false line in 50 spectra), other than where one falls on the tone or a harmonic; `above` is the lobe's power over the noise's, dB |
 | `polarity` | from `phase`: `same` (within 45° of 0°: not inverted), `inverted` (within 45° of 180°), `unclear` (neither: one tone can't say), or null without a phase |
 | `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed (volts), and the positive over the negative in dB: 0 for a wave treated alike both ways |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
@@ -703,7 +703,12 @@ the median over a third of an octave, and divided by `extGain` when one is typed
 around), `biggestLine`, `snr` (against `noise.snrRef`), and the noise split in two: `hum` (every multiple of the mains
 up to 3 kHz that stands 10 dB clear of the noise around it, each less the noise under it, together; dBV, in the band
 and weighting; null: none), `hiss` (the rest, dBV), `humShare` (of the noise's power, 0 to 1), `humLines [{n, hz, dbv,
-above}]`, `humKind {name, text}` (what its make-up usually points to: the mains frequency itself, twice the mains:
+above, p}]` (each line's level is its lobe less the noise, `p` that power unweighted; the test is the one `made` describes),
+`humCoarse` (true when the bins are too coarse to read a noise ring beside any multiple: nothing is said about hum
+then, rather than 'none'), `lines` (the first three multiples: `{hz, dbv, above, clear}`, `dbv` null where the line
+doesn't stand clear), `humKind {name, text}` (what its make-up usually points to, judged from the lines' unweighted
+powers so the weighting doesn't change it, and named only where hum is a tenth of the noise's power or a line stands
+15 dB clear: the mains frequency itself, twice the mains:
 ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak). Top level `mainsHz` is the mains
 as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
 (what a baseline keeps), and per channel `bands {audio, noHum, wide}`: the noise unweighted over 20 Hz to 20 kHz, 400 Hz

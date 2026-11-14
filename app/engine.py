@@ -1829,17 +1829,63 @@ def acquire_noise(ctx: Ctx) -> Raw:
                                      "in_wiring": wiring(s["path"])["in"], "load_ohms": load_ohms(s)})
 
 
+HUM_FALSE = 0.002                  # a line counts as hum where noise alone would give one this seldom (the quantile's nominal
+RING_OUT_BINS = 24                 # rate; the ring's own scatter makes it about 1 spectrum in 50 with one average, 1 in 100 with four)
+                                   # the noise beside a line: from just past its lobe out to this many bins (or 30 Hz) either side
+
+
+def _mains_mask(sp: M.Spectrum, mains: float, half: float, f0: Optional[float] = None) -> np.ndarray:
+    """The bins within `half` of any multiple of the mains (and of a tone f0 and its harmonics): not noise."""
+    mask = np.zeros(len(sp.f), dtype=bool)
+    if mains:
+        k = np.round(sp.f / mains)
+        mask |= (k >= 1) & (np.abs(sp.f - k * mains) <= half)
+    if f0:
+        k = np.round(sp.f / f0)
+        mask |= (k >= 1) & (np.abs(sp.f - k * f0) <= 2 * half)
+    return mask
+
+
+def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float) -> Optional[dict]:
+    """A line expected at f: {p: its lobe power less the noise expected there (V^2), noise: that noise, ratio: lobe
+    power over noise, dbv: the line's level from its lobe, k: the bin}, from the bin nearest its peak within `half`,
+    the noise from the ring beside it (RING_OUT_BINS wide at least 30 Hz, every other multiple's lobe left out).
+    None where the ring is too thin to read (bins too coarse)."""
+    near = np.flatnonzero(np.abs(sp.f - f) <= half)
+    if not len(near):
+        return None
+    k = int(near[np.argmax(sp.amp[near])])
+    out = max(30.0, (lobe + RING_OUT_BINS) * sp.bin_hz)
+    d = np.abs(sp.f - sp.f[k])
+    ring = (d <= out) & (d > (lobe + 1.5) * sp.bin_hz) & ~mask
+    if ring.sum() < 4:
+        return None
+    floor_bin = float(np.median(sp.pwr[ring])) / M._median_factor(sp.averages)      # the mean noise power per bin
+    a, b = max(k - lobe, 1), k + lobe + 1
+    raw = float(sp.pwr[a:b].sum())
+    noise = (b - a) * floor_bin
+    p = max(raw - noise, 0.0)
+    return {"p": p, "noise": noise, "ratio": raw / noise if noise > 0 else float("inf"), "dbv": M.dbv(math.sqrt(p)) if p > 0 else None,
+            "k": k, "lobe": (a, b)}
+
+
 def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
+    """The first three multiples of the mains as lines: {hz, dbv (the line's own level, its lobe less the noise),
+    above (dB over the noise in its lobe)}; a multiple whose line doesn't stand clear, or whose ring can't be read,
+    is left out (the same test as hum_split)."""
     out = []
+    if not mains:
+        return out
+    lobe = M._LOBE.get(sp.window, 2)
+    half = max(2.0, (lobe + 0.5) * sp.bin_hz)
+    mask = _mains_mask(sp, mains, half)
+    gate = M.harmonic_gate(sp.averages, lobe, 60, HUM_FALSE)
     for h in (1, 2, 3):
-        f = h * mains
-        near = np.abs(sp.f - f) <= max(2.0, 1.5 * sp.bin_hz)
-        around = (np.abs(sp.f - f) <= 30.0) & (np.abs(sp.f - f) > max(3.0, 3 * sp.bin_hz))
-        if not near.any() or not around.any():
-            continue
-        level = M.dbv(float(sp.amp[near].max()))
-        floor = float(np.median(20 * np.log10(np.maximum(sp.amp[around], 1e-15))))
-        out.append({"hz": f, "dbv": num(level, 2), "above": num(level - floor, 2)})
+        ln = _line_at(sp, h * mains, lobe, mask, half)
+        if ln is None:
+            continue                                   # the bins too coarse to read a ring beside it
+        clear = ln["ratio"] >= gate and ln["dbv"] is not None
+        out.append({"hz": h * mains, "dbv": num(ln["dbv"], 2) if clear else None, "above": num(10 * math.log10(max(ln["ratio"], 1e-9)), 2), "clear": clear})
     return out
 
 
@@ -1889,38 +1935,45 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
     whose own frequency and harmonics are left out where a multiple falls on one. Returns {"power": V^2, "lines":
     [{n, hz, dbv, above}], "odd": V^2, "even": V^2, "high": V^2 (the 7th multiple and above)}."""
     g = M.weighting_gain(wt, sp.f)
-    half = max(2.0, 2.5 * sp.bin_hz)                   # a Hann line's main lobe, and the mains a little off its nominal
-    out = {"power": 0.0, "lines": [], "odd": 0.0, "even": 0.0, "high": 0.0}
+    lobe = M._LOBE.get(sp.window, 2)
+    half = max(2.0, (lobe + 0.5) * sp.bin_hz)        # the line's main lobe, and the mains a little off its nominal
+    out = {"power": 0.0, "lines": [], "odd": 0.0, "even": 0.0, "high": 0.0, "unweighted": 0.0, "tested": 0, "coarse": False}
     if not mains:
         return out
+    mask = _mains_mask(sp, mains, half, f0)
+    multiples = []
     n = 1
     while n * mains <= min(hi, HUM_TOP_HZ, sp.f[-1] - 40.0):
         f = n * mains
         n += 1
         if f < lo or (f0 and abs(f / f0 - round(f / f0)) * f0 <= 2 * half and round(f / f0) >= 1):
             continue
-        near = np.abs(sp.f - f) <= half
-        around = (np.abs(sp.f - f) <= 30.0) & (np.abs(sp.f - f) > max(3.0, 3.5 * sp.bin_hz))
-        if f0:                                        # the tone and its harmonics are not the noise around a line
-            k = np.round(sp.f / f0)
-            around &= ~((k >= 1) & (np.abs(sp.f - k * f0) <= 2 * half))
-        if not near.any() or around.sum() < 4:
+        multiples.append((n - 1, f))
+    # a line counts where its lobe power clears the noise expected there by a chi-squared quantile for the averages
+    # and the window, HUM_FALSE spread over every multiple tested (at 10 dB over the ring's median, with no allowance
+    # for 50-60 tries, pure hiss got a hum diagnosis about half the time)
+    gate = M.harmonic_gate(sp.averages, lobe, max(1, len(multiples)), HUM_FALSE)
+    unread = 0
+    for m, f in multiples:
+        ln = _line_at(sp, f, lobe, mask, half)
+        if ln is None:
+            unread += 1
             continue
-        floor_bin = float(np.median(sp.pwr[around])) / M._median_factor(sp.averages)      # the mean noise power per bin
-        peak = float(sp.amp[near].max())
-        floor_amp = float(np.median(sp.amp[around]))
-        above = 20 * math.log10(max(peak, 1e-15) / max(floor_amp, 1e-15))
-        if above < HUM_CLEAR_DB:
+        out["tested"] += 1
+        if ln["ratio"] < gate or ln["p"] <= 0:
             continue
-        p = float((sp.pwr[near] * g[near]).sum()) - float(g[near].sum()) * floor_bin
-        if p <= 0:
+        a, b = ln["lobe"]
+        floor_bin = ln["noise"] / (b - a)
+        pw = float((sp.pwr[a:b] * g[a:b]).sum()) - float(g[a:b].sum()) * floor_bin     # weighted as the band is
+        if pw <= 0:
             continue
-        m = n - 1
-        out["lines"].append({"n": m, "hz": num(f, 2), "dbv": num(M.dbv(peak), 2), "above": num(above, 1)})
-        out["power"] += p
-        out["odd" if m % 2 else "even"] += p
+        out["lines"].append({"n": m, "hz": num(f, 2), "dbv": num(ln["dbv"], 2), "above": num(10 * math.log10(ln["ratio"]), 1), "p": ln["p"]})
+        out["power"] += pw
+        out["unweighted"] += ln["p"]
+        out["odd" if m % 2 else "even"] += ln["p"]       # the make-up is judged unweighted (A-weighting hid the mains itself)
         if m >= 7:
-            out["high"] += p
+            out["high"] += ln["p"]
+    out["coarse"] = out["tested"] == 0 and unread > 0    # the bins too coarse to read a ring beside any multiple
     return out
 
 
@@ -1950,12 +2003,15 @@ def hum_kind(h: dict) -> Optional[dict]:
 
 
 def _hum_kind(h: dict) -> Optional[Tuple[str, str]]:
-    p = h["power"]
+    """From the lines' unweighted powers (each its lobe less the noise): the weighting changes the hum's level, not
+    what made it."""
+    p = h.get("unweighted") or h["power"]
     if p <= 0 or not h["lines"]:
         return None
-    first = sum(10 ** (l["dbv"] / 10) for l in h["lines"] if l["n"] == 1)
-    second = sum(10 ** (l["dbv"] / 10) for l in h["lines"] if l["n"] == 2)
-    lines_p = sum(10 ** (l["dbv"] / 10) for l in h["lines"]) or 1.0
+    lp = lambda l: l.get("p") if l.get("p") is not None else 10 ** (l["dbv"] / 10)       # noqa: E731
+    first = sum(lp(l) for l in h["lines"] if l["n"] == 1)
+    second = sum(lp(l) for l in h["lines"] if l["n"] == 2)
+    lines_p = sum(lp(l) for l in h["lines"]) or 1.0
     if h["high"] / p > 0.3:
         return ("a buzz", "A buzz: much of it is in high multiples of the mains. Usually the rectifier's charging pulses reaching the signal: "
                 "a ground return shared with the reservoir capacitor, or wiring near the rectifier or transformer.")
@@ -2150,7 +2206,10 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                               "wide": num(_band_rms(sp, 10.0, wide_hi, "none"), 2)},
                     # hum: every multiple of the mains that stands clear, together; hiss: the rest of the band
                     "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2),
-                    "humShare": num(hs["power"] / total, 4) if total > 0 else None, "humLines": hs["lines"], "humKind": hum_kind(hs),
+                    "humShare": num(hs["power"] / total, 4) if total > 0 else None, "humLines": hs["lines"],
+                    # a kind only where hum is a real share of the band, or a line stands well clear: a hair of hum on hiss says nothing
+                    "humKind": hum_kind(hs) if (total > 0 and hs["power"] / total >= 0.1) or any(l["above"] >= 15 for l in hs["lines"]) else None,
+                    "humCoarse": bool(hs.get("coarse")),
                     "biggestLine": big, "snr": num(float(g["snrRef"]) - read, 3), "spurs": spurs(sp, None, float(g["mains"])),
                     "detected": det, "detectedMean": dets.get("Mean"), "detectedHighest": dets.get("Highest"),
                     "blocks": block_stats(blocks, fs, win, lo, hi, wt),
