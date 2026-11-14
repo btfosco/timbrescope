@@ -133,3 +133,7 @@ the app unless the entry says driver level (the app quit).
   run   Average    8 x 32k: detected -113.63 (mean -113.63, highest None) dBV, rms -111.883 · blocks n 8 overlap 0.0 independent 8 · spectrogram dt 0.6827 s hop 0.6826666666666666 block 0.6826666666666666 records 1
   live  Average    Faster      8 x 32k: detected -113.587 (mean -113.587, highest None) dBV, rms -111.622 · blocks n 8 overlap 0.634 independent 4 · spectrogram dt 0.2500 s hop 0.25 block 0.6826666666666666 records 1 · 
   live  Average    Every block 8 x 32k: detected -115.117 (mean -115.117, highest None) dBV, rms -113.503 · blocks n 8 overlap 0.0 independent 8 · spectrogram dt 0.6827 s hop 0.6826666666666666 block 0.6826666666666666 records 1 · 
+
+== a21: loopback on both inputs: against the generator each channel flat within 0.015 dB; with the right input as reference L over R flat within 0.0002 dB, summary 'Flat within ±0.000 dB, 20 Hz – 20 kHz, L over R', R shown as the reference ==
+  Generator  : Flat within ±0.015 dB, 20 Hz – 20 kHz · reference Generator · L readOf 'against the generator' flat -0.0046 / 0.0145 dB, phase 20k -1.117°, at 10k [0.0005, 0.0, 0.0024] · R readOf 'against the generator' flat -0.0065 / 0.0144 · verdict True
+  Right input: Flat within ±0.000 dB, 20 Hz – 20 kHz, L over R · reference Right input · L readOf 'L over R' flat -0.0 / 0.0002 dB, phase 20k 0.021°, at 10k [0.0, 0.0, 0.0001] · R readOf 'the reference, against the generator' flat -0.0048 / 0.0142 · verdict True

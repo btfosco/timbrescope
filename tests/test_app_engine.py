@@ -1,4 +1,5 @@
 import copy
+import math
 
 import numpy as np
 import pytest
@@ -941,3 +942,40 @@ def test_the_glitch_catcher_ignores_the_devices_own_spikes_and_sees_through_its_
     x[15000] += 0.01
     g = E.glitches(x, fs, 1000.0)
     assert g is not None and g["at"] == pytest.approx(15000 / fs, abs=1e-4)
+
+
+def test_with_the_right_input_as_reference_the_readings_summary_and_verdict_are_of_l_over_r():
+    """A21: fed by a source with its own response, a flat device read its source's roll-off as its own and failed."""
+    from qa403.fake import FakeAnalyzer
+    from qa403.dut import FeedbackLoop
+    from qa403.analyzer import QA403
+    fake = FakeAnalyzer(jig=FeedbackLoop(t0=1.0, lo=(), hi=(5000.0,), mode="broken"))   # IN R: one pole at 5 kHz; IN L straight
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="unbalanced")
+    s = ST.defaults()
+    s["path"].update(mode="Unbalanced")
+    for ref in ("Generator", "Right input"):
+        s = ST.validate_patch(s, {"fr": {"len": 131072, "level": -10.0, "range": 6, "ref": ref}})
+        r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+        L, R = r["channels"]["L"], r["channels"]["R"]
+        if ref == "Generator":
+            assert r["reference"] == "Generator" and L["readOf"] == "against the generator"
+            assert abs(L["flatMax"]) < 0.05 and R["flatMin"] == pytest.approx(-12.1, abs=0.5)      # L flat, R the pole (against 1 kHz, where it is already -0.17 dB)
+            assert "L over R" not in r["summary"]
+        else:
+            # L over R = 1 + jf/5k: rising 12.3 dB at 20 kHz; the right channel's readings are of the reference itself
+            assert r["reference"] == "Right input" and L["readOf"] == "L over R" and R["readOf"].startswith("the reference")
+            assert L["flatMax"] == pytest.approx(12.0, abs=0.5) and L["flatMin"] > -0.3    # against 1 kHz, where L/R is already +0.17 dB
+            assert R["flatMin"] == pytest.approx(-12.1, abs=0.5)
+            assert L["corners"]["hi1"]["hz"] == pytest.approx(2800.0, rel=0.06)         # +1 dB over the passband's median (+0.17 dB): 5k * sqrt(10^0.117 - 1)
+            assert L["phase20k"] == pytest.approx(math.degrees(math.atan(4.0)), abs=1.0)
+            assert r["summary"].startswith("Flat within ±1") and r["summary"].endswith("L over R")
+    # a loopback on both inputs: L over R is the analyzer's own channel match, and reads flat
+    fake2 = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa2 = QA403(fake2, relock_s=0)
+    qa2.connect()
+    qa2.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"fr": {"len": 131072, "level": -10.0, "range": 6, "ref": "Right input"}})
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa2, s)), s)
+    assert abs(r["channels"]["L"]["flatMax"]) < 0.01 and abs(r["channels"]["L"]["flatMin"]) < 0.01

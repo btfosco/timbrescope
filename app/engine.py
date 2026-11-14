@@ -2963,8 +2963,25 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         marks = ST.parse_list(g.get("marks", ""), 1.0, 96000.0, "Hz", 12)
     except ValueError:
         marks = []
+    # with the right input as the reference the device's response is L over R: everything read of the left channel
+    # (flatness, corners, phase, delay, the marks, the summary and the verdict) is read of that, and the right channel's
+    # readings are of the reference itself, against the generator. Only the graphs and the match followed before.
+    rel_ref = g.get("ref") == "Right input"
+    read = dict(per)
+    fL, fR = per["L"]["f"], per["R"]["f"]
+    if rel_ref and len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
+        dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
+        dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
+        if riaa:                                      # both had the curve taken out: put it back into the ratio
+            rg, rp = M.riaa_response(fL)
+            dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
+        read["L"] = dict(per["L"], gain=dg.tolist(), phase=dp.tolist(), gainRaw=per["L"].get("gainRaw"),
+                         delay=((per["L"]["delay"] or 0.0) - (per["R"]["delay"] or 0.0)) if per["L"].get("delay") is not None and per["R"].get("delay") is not None else per["L"].get("delay"),
+                         fitted=((per["L"]["fitted"] or 0.0) - (per["R"]["fitted"] or 0.0)) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else per["L"].get("fitted"))
+    else:
+        rel_ref = False
     for c in "LR":
-        p = per[c]
+        p = read[c]
         g1 = _interp(p["f"], p["gain"], ref_hz)
         band = [(f, v) for f, v in zip(p["f"], p["gain"]) if 20 <= f <= 20000]
         flat = (min(v for _, v in band) - g1, max(v for _, v in band) - g1) if band and g1 is not None else (None, None)
@@ -2983,17 +3000,21 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                     "fittedDelayFrames": num(p.get("fitted"), 4), "gated": bool(p.get("gated")),
                     "extraDelayUs": num((p["fitted"] - p["delay"]) / fs * 1e6, 3)
                     if p.get("fitted") is not None and p["delay"] is not None else None,
-                    "corners": corners(p["f"], p["gain"], g.get("bwRef", "Passband median"))}
+                    "corners": corners(p["f"], p["gain"], g.get("bwRef", "Passband median")),
+                    # what the readings are of: the device (L over R) or the reference itself, with the right input as reference
+                    "readOf": ("L over R" if c == "L" else "the reference, against the generator") if rel_ref else "against the generator"}
         if p.get("coh") is not None:                   # noise: how much of the output the input explains, in the band
             band = [(f, v, k) for k, (f, v) in enumerate(zip(p["f"], p["coh"])) if 20 <= f <= 20000]
             if band:
                 worst = min(band, key=lambda b: b[1])
                 chans[c].update(cohMean=num(float(np.mean([b[1] for b in band])), 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
     rel = None
-    fL, fR = per["L"]["f"], per["R"]["f"]
     if len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
         dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
         dp = np.array(per["L"]["phase"]) - np.array(per["R"]["phase"])
+        if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
+            rg, rp = M.riaa_response(fL)
+            dg, dp = dg - rg, dp - rp
         rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
         r1 = _interp(fL, dg, 1000.0)
         dev = [abs(v - r1) for f, v in zip(fL, dg) if 20 <= f <= 20000] if r1 is not None else []
@@ -3091,9 +3112,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         ideal_read = ir_views(ideal, fs)[1]
         stepFloor = ideal_read.get("stepRiseUs")
         stepOverFloor = ideal_read.get("stepOvershootPct")
-    devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in played if chans[c]["flatMin"] is not None]
-    gains = [chans[c]["gain1k"] for c in played if chans[c]["gain1k"] is not None]     # already gains, against the generator
-    delays = [chans[c]["fittedDelayFrames"] for c in played if chans[c]["fittedDelayFrames"] is not None]
+    judged = "L" if rel_ref else played                 # the summary and the verdict: the device's response only
+    devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in judged if chans[c]["flatMin"] is not None]
+    gains = [v for v in (_interp(per[c]["f"], per[c]["gain"], 1000.0) for c in played if len(per[c]["f"])) if v is not None]   # against the generator: the path's
+    delays = [per[c].get("fitted") for c in played if per[c].get("fitted") is not None]
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, float(np.mean(delays)) if delays and not stepped else None, fs, at_hz=1000.0)
     checks += corrected.pop("calChecks", None) or []
     if meta.get("overloaded"):
@@ -3117,7 +3139,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "stepOvershootFloorPct": stepOverFloor if not stepped else None,
             "target": "RIAA" if riaa else "Flat", "emphasis": meta.get("emph") or "None",
-            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", 20 Hz – 20 kHz",
+            "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
+            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", 20 Hz – 20 kHz"
+            + (", L over R" if rel_ref else ""),
             "checks": checks}
 
 

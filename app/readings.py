@@ -155,6 +155,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["  at 1 kHz / 10 kHz / 20 kHz"] + [" / ".join(_fmt(mt.get(k), 2, "°") for k in ("phase1kDeg", "phase10kDeg", "phase20kDeg"))] * 2)
         if (r.get("refHz") or 1000.0) != 1000.0:
             both(f"Gain at {ref}, the reference", "gainRef", 4, "dB")
+        if r.get("reference") == "Right input":
+            rows.append(["Readings are of", "L over R", "the reference itself, against the generator"])
         if r.get("target") == "RIAA":
             both("Against the RIAA curve, lowest", "flatMin", 4, "dB"); both("Against the RIAA curve, highest", "flatMax", 4, "dB")
         else:
