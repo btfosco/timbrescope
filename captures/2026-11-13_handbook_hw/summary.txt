@@ -205,3 +205,8 @@ reading: the 600 ohm and grounding figures were not measured, the bench having n
    468 weighted, quasi-peak: L RMS -107.68 dBV, mean reading -103.13, highest -102.63; read as Mean: -103.13
    468 weighted, quasi-peak: R RMS -108.12 dBV, mean reading -103.35, highest -102.90; read as Mean: -103.35
       the same run read as Highest: Noise (quasi-peak) -102.6 / -102.9 dBV (qpRead Highest)
+6. Attack and release by a chosen rule (burst 200 cycles of 1 kHz in 2000, -10 dBV, 20 dB down; one run, re-read):
+   Within 1 dB    (rule Within 1 dB): L attack 0.0 ms, release 0.0 ms, squashed 0.0 dB · R attack 0.0 release 0.0
+   ANSI S3.22     (rule ANSI S3.22): L attack 0.0 ms, release 0.0 ms, squashed 0.0 dB · R attack 0.0 release 0.0
+   Time constant  (rule Time constant): L attack None ms, release None ms, squashed 0.0 dB · R attack None release None
+   (A loopback doesn't compress. A simulated compressor, attack 5 ms and release 50 ms time constants, read 5 and 50 ms as time constants, and tau ln(GR/3), tau ln(GR/4) by ANSI S3.22.)

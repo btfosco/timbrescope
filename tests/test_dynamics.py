@@ -87,3 +87,19 @@ def test_attack_overshoot_and_release_from_the_burst():
     flat = np.sin(2 * np.pi * 1000 * np.arange(3 * FS) / FS) * np.where(((np.arange(3 * FS) // 48) % 1000) < 200, 1.0, 0.1)
     q = RV.analyse({"L": np.array([flat]), "R": np.array([flat])}, FS, 1000.0, 200, 1000, 20.0)["channels"]["L"]
     assert q["attackMs"] == 0.0 and abs(q["overshootDb"]) < 0.2 and abs(q["compression"]) < 0.1
+
+
+def test_attack_and_release_by_each_rule():
+    x = _compressed_bursts(5.0, 50.0)
+    gr = 15 * (1 - 1 / 4)
+    read = lambda rule: RV.analyse({"L": np.array([x]), "R": np.array([x])}, FS, 1000.0, 200, 1000, 20.0, rule=rule)  # noqa: E731
+    one, ansi, tau = read("Within 1 dB"), read("ANSI S3.22"), read("Time constant")
+    assert one["rule"] == "Within 1 dB" and one["channels"]["L"]["releaseMs"] == one["channels"]["L"]["recoveryMs"]
+    A = ansi["channels"]["L"]
+    assert A["attackMs"] == pytest.approx(5 * math.log(gr / 3), abs=2.0) and A["releaseMs"] == pytest.approx(50 * math.log(gr / 4), abs=3.0)
+    T = tau["channels"]["L"]
+    assert T["attackMs"] == pytest.approx(5.0, abs=1.5) and T["releaseMs"] == pytest.approx(50.0, abs=2.5)     # the time constants set
+    assert "Time constant" in tau["text"] and T["recoveryMs"] == one["channels"]["L"]["recoveryMs"]              # 1 dB recovery kept as it was
+    flat = np.sin(2 * np.pi * 1000 * np.arange(3 * FS) / FS) * np.where(((np.arange(3 * FS) // 48) % 1000) < 200, 1.0, 0.1)
+    q = RV.analyse({"L": np.array([flat]), "R": np.array([flat])}, FS, 1000.0, 200, 1000, 20.0, rule="Time constant")["channels"]["L"]
+    assert q["attackMs"] is None and q["releaseMs"] is None                                                      # no change to time

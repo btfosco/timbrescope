@@ -82,7 +82,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["Burst over the quiet tone (played " + f"{rv['downDb']:g} dB)"] + rvc("stands", 2, "dB"))
             rows.append(["Burst squashed by"] + rvc("compression", 2, "dB"))
             rows.append(["Back within 1 dB after"] + rvc("recoveryMs", 1, "ms")); rows.append(["Back within 0.1 dB after"] + rvc("settleMs", 1, "ms"))
-            rows.append(["Burst within 1 dB after it starts"] + rvc("attackMs", 1, "ms")); rows.append(["  its overshoot first"] + rvc("overshootDb", 2, "dB"))
+            rule = rv.get("rule") or "Within 1 dB"
+            rows.append([f"Attack, read as {rule}"] + rvc("attackMs", 1, "ms")); rows.append(["  the burst's overshoot first"] + rvc("overshootDb", 2, "dB"))
+            rows.append([f"Release, read as {rule}"] + rvc("releaseMs", 1, "ms"))
             rows.append(["Deepest departure after the burst"] + rvc("dip", 2, "dB")); rows.append(["Shift of the output's mean"] + rvc("baselineV", 3, "mV", 1000.0))
             rows.append(["Mean back after"] + rvc("baselineMs", 1, "ms"))
         _oob_rows(rows, ch)

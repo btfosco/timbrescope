@@ -148,7 +148,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if meta["signal"] == "Burst" and g.get("down") != "Silent" and meta.get("f"):
         from . import recovery as RV
         r["recovery"] = RV.analyse({c: raw.arrays[c].astype(float) for c in "LR"}, raw.fs, float(meta["f"]), int(g["on"]), int(g["period"]),
-                                   float(g["down"]), meta.get("channels") or "LR")
+                                   float(g["down"]), meta.get("channels") or "LR", g.get("timing", "Within 1 dB"))
         if r["recovery"] is None:
             r.setdefault("checks", []).append({"level": "warn", "text": "The recovery after the burst couldn't be read: the block must hold at "
                                                "least two burst periods (a larger FFT size, or fewer cycles in the period), and the burst must come back."})

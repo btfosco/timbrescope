@@ -587,6 +587,9 @@ SCHEMA["gen"] = {
     "on": N("run", 10.0, "Cycles on", 1.0, 100000.0, "", "sig_gen", relevant=_gs("Burst")),
     "period": N("run", 100.0, "In every", 2.0, 1000000.0, "cycles", "sig_gen", relevant=_gs("Burst")),
     "down": E("run", "Silent", "Between bursts", ("Silent", 10, 20, 40), "sig_gen", "dB", relevant=_gs("Burst")),
+    # how the burst's attack and release are read (recovery.py RULES)
+    "timing": E("analysis", "Within 1 dB", "Attack and release read", ("Within 1 dB", "ANSI S3.22", "Time constant"), "dynamics",
+                relevant=cond('signal == "Burst" and down != "Silent"', lambda g: g["signal"] == "Burst" and g.get("down") != "Silent")),
     "modHz": N("run", 100.0, "Modulated at", 0.1, 20000.0, "Hz", "sig_gen", relevant=_gs("AM", "FM")),
     "depth": N("run", 50.0, "Depth", 0.0, 100.0, "%", "sig_gen", relevant=_gs("AM")),
     "deviation": N("run", 100.0, "Deviation", 0.0, 20000.0, "Hz", "sig_gen", relevant=_gs("FM")),

@@ -598,6 +598,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `on` | Cycles on | 1 … 100000 | `10.0` |  | run | signal in ('Burst',) |
 | `period` | In every | 2 … 1e+06 | `100.0` | cycles | run | signal in ('Burst',) |
 | `down` | Between bursts | "Silent", 10, 20, 40 | `"Silent"` | dB | run | signal in ('Burst',) |
+| `timing` | Attack and release read | "Within 1 dB", "ANSI S3.22", "Time constant" | `"Within 1 dB"` |  | analysis | signal == "Burst" and down != "Silent" |
 | `modHz` | Modulated at | 0.1 … 20000 | `100.0` | Hz | run | signal in ('AM', 'FM') |
 | `depth` | Depth | 0 … 100 | `50.0` | % | run | signal in ('AM',) |
 | `deviation` | Deviation | 0 … 20000 | `100.0` | Hz | run | signal in ('FM',) |

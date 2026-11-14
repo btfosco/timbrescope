@@ -134,8 +134,10 @@
   const attackTile = (res) => {
     const rv = res && res.recovery;
     if (!rv || !rv.overloaded || !['L', 'R'].some((c) => rv.channels[c] && rv.channels[c].attackMs !== null && rv.channels[c].attackMs !== undefined)) return '';
-    const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; return x.attackMs === null || x.attackMs === undefined ? row(c, DASH, '', 'the burst is too short to settle') : row(c, m(x.attackMs, x.attackMs < 10 ? 1 : 0), 'ms', 'overshoot ' + sg(x.overshootDb, 1) + ' dB'); });
-    return tile('Burst within 1 dB after', 'recovery', rows, 'After the burst starts: a compressor’s attack');
+    const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; return x.attackMs === null || x.attackMs === undefined ? row(c, DASH, '', rv.rule === 'Time constant' ? 'no change to time' : 'the burst is too short to settle') : row(c, m(x.attackMs, x.attackMs < 10 ? 1 : 0), 'ms', 'overshoot ' + sg(x.overshootDb, 1) + ' dB'); });
+    const rule = rv.rule || 'Within 1 dB';
+    return tile(rule === 'Time constant' ? 'Attack, time constant' : rule === 'ANSI S3.22' ? 'Attack, within 3 dB' : 'Burst within 1 dB after', 'recovery', rows,
+      rule === 'Within 1 dB' ? 'After the burst starts: a compressor’s attack' : 'After the burst starts · ' + rule + ' · release ' + ['L', 'R'].filter((c) => rv.channels[c]).map((c) => m(rv.channels[c].releaseMs, 0)).join(' / ') + ' ms');
   };
   // A level sweep's static curve: output against input as two straight lines meeting at a knee (app/dynamics.py)
   const dynTile = (res) => {

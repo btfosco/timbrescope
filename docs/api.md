@@ -651,9 +651,12 @@ channels {L|R: {burst, rest (dBV), stands (the burst over the settled quiet tone
 played: 0 when not overloaded), recoveryMs, settleMs (after the burst's end until the quiet tone stays within 1 dB and
 0.1 dB of where it settles: a compressor's release), attackMs, overshootDb (after the burst's start until the burst
 stays within 1 dB of where it settles, read from its first whole cycle, and how far above that it stood first: a
-compressor's attack; null with under 8 cycles on), dip, dipMs (its deepest departure and when), baselineV, baselineMs
+compressor's attack; null with under 8 cycles on), releaseMs (the quiet tone's return read by the same rule as
+attackMs; `gen.timing` picks the rule for both: `Within 1 dB`, the default and recoveryMs's own; `ANSI S3.22`, 3 dB
+after the step up and 4 dB after the step down; `Time constant`, the time from the first whole cycle until 63 % of the
+change in dB is made, null with no change to time), dip, dipMs (its deepest departure and when), baselineV, baselineMs
 (the largest shift of the output's mean and how long until it is back to a tenth), periods}}, graph {ms, on, L|R: {env,
-base}}}`: the tone's
+base}}, rule}`: the tone's
 level a cycle at a time against the settled quiet tone, the burst periods in the first block laid over each other (the
 view `Recovery`). Null when the block holds under two burst periods or no burst came back.
 

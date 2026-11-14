@@ -28,6 +28,10 @@ import numpy as np
 
 WITHIN_DB = 1.0
 FINE_DB = 0.1
+# How the attack and the release are read (gen.timing): within so many dB of where the level settles, after the step up
+# and after the step down; or the time constant, the time to make 63 % of the change in dB
+RULES = {"Within 1 dB": (1.0, 1.0), "ANSI S3.22": (3.0, 4.0), "Time constant": None}
+TAU = 1.0 - 1.0 / math.e
 POINTS = 600                    # points of the graph, across one burst period
 
 
@@ -43,7 +47,16 @@ def _per_cycle(x: np.ndarray, spc: int):
     return amp, mean
 
 
-def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down_db: float) -> Optional[dict]:
+def _tau_ms(dep: np.ndarray, ms: float) -> Optional[float]:
+    """The time constant of a departure (dB, a cycle apart, from the first whole cycle): the time from that cycle until
+    the departure is down to 37 % of what it was there (63 % of the change made). None when there is no change to time."""
+    if len(dep) < 3 or abs(dep[0]) < 0.05:
+        return None
+    hit = np.flatnonzero(np.abs(dep) <= (1 - TAU) * abs(dep[0]))
+    return float(hit[0] * ms) if len(hit) else None
+
+
+def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down_db: float, rule: str = "Within 1 dB") -> Optional[dict]:
     """One channel's recovery from a block of the recording; None when the block holds under two burst periods or no
     burst is found in it. spc: frames to the tone's cycle; on, period: cycles; down_db: how far the quiet part was
     played under the burst."""
@@ -78,6 +91,7 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
     def back(within):
         out = np.flatnonzero(np.abs(dep[:-1]) > within)                 # (the last cycle is the next burst's edge)
         return 0.0 if len(out) == 0 else float((out[-1] + 2) * ms)      # +1 for the cycle dropped, +1 to the first one inside
+    within = RULES.get(rule, RULES["Within 1 dB"])
     k = int(np.argmax(np.abs(dep[:-1]))) if len(dep) > 1 else 0
     base = b[on + 1:period - 1] - float(np.median(b[on + int(rest_n * 0.7):period - 1]))
     kb = int(np.argmax(np.abs(base))) if len(base) else 0
@@ -96,19 +110,24 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
         b_set = float(np.median(a[on // 2:on - 1]))
         bdep = 20 * np.log10(np.maximum(a[1:on - 1], 1e-12) / b_set) if b_set > 0 else np.zeros(0)
         if len(bdep):
-            outside = np.flatnonzero(np.abs(bdep) > WITHIN_DB)
-            attack_ms = 0.0 if len(outside) == 0 else float((outside[-1] + 2) * ms)
+            if within is None:
+                attack_ms = _tau_ms(bdep, ms)
+            else:
+                outside = np.flatnonzero(np.abs(bdep) > within[0])
+                attack_ms = 0.0 if len(outside) == 0 else float((outside[-1] + 2) * ms)
             over_db = float(np.max(bdep))
     return {"burst": 20 * math.log10(burst / math.sqrt(2)), "rest": 20 * math.log10(settled / math.sqrt(2)),
             "stands": stands, "compression": float(down_db) - stands,
             "recoveryMs": back(WITHIN_DB), "settleMs": back(FINE_DB) if noise_db < FINE_DB / 3 else None,
+            "releaseMs": _tau_ms(dep[:-1], ms) if within is None else back(within[1]),
             "attackMs": attack_ms, "overshootDb": over_db,
             "dip": float(dep[k]) if len(dep) else 0.0, "dipMs": float((k + 1) * ms),
             "baselineV": shift, "baselineMs": base_ms, "periods": int(usable),
             "_dep": np.concatenate([[np.nan], dep]), "_env": a, "_base": b - float(np.median(b[on + int(rest_n * 0.7):period - 1]))}
 
 
-def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: int, down_db: float, played: str = "LR") -> Optional[dict]:
+def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: int, down_db: float, played: str = "LR",
+            rule: str = "Within 1 dB") -> Optional[dict]:
     """The recovery of every channel that played, with a graph over one burst period: {"downDb", "onMs", "periodMs",
     "channels": {c: {...}}, "graph": {"ms": [...], c: {"env": dB against the settled quiet tone, "base": volts}},
     "text": a sentence}. None when it can't be read (too short a block, no burst found)."""
@@ -117,7 +136,7 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
     for c in "LR":
         if c not in played or c not in blocks:
             continue
-        r = analyse_channel(np.asarray(blocks[c][0], dtype=float), fs, spc, on, period, down_db)
+        r = analyse_channel(np.asarray(blocks[c][0], dtype=float), fs, spc, on, period, down_db, rule)
         if r is None:
             continue
         env = 20 * np.log10(np.maximum(r.pop("_env"), 1e-12) / (10 ** (r["rest"] / 20) * math.sqrt(2)))
@@ -138,7 +157,9 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
                 else f"The quiet tone takes {worst['recoveryMs']:.0f} ms to come back within 1 dB (deepest {worst['dip']:+.1f} dB, {worst['dipMs']:.0f} ms after the burst)")
                 + (f"; the output's mean shifts {1000 * abs(worst['baselineV']):.3g} mV and takes {worst['baselineMs']:.0f} ms to return." if worst.get("baselineMs") else ".")
                 + (f" The burst itself settles within 1 dB {worst['attackMs']:.0f} ms after it starts, overshooting {worst['overshootDb']:+.1f} dB first: "
-                   "for a compressor, its attack (and the quiet tone's return, its release)." if (worst.get("attackMs") or 0) > 2 * ms else ""))
-    return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5),
+                   "for a compressor, its attack (and the quiet tone's return, its release)." if rule == "Within 1 dB" and (worst.get("attackMs") or 0) > 2 * ms else
+                   f" Read as {rule}: attack {worst['attackMs']:.0f} ms, release {worst['releaseMs']:.0f} ms (overshoot {worst['overshootDb']:+.1f} dB)."
+                   if rule != "Within 1 dB" and worst.get("attackMs") is not None and worst.get("releaseMs") is not None else ""))
+    return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule,
             "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
             "overloaded": comp >= 0.5}
