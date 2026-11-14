@@ -231,6 +231,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "fund": E("analysis", "Generator", "Fundamental", ("Generator", "Strongest peak", "Typed"), "fund"),
+        # a tone the analyzer didn't play: resampled onto a bin and read with no window, or through the window
+        "fit": E("analysis", "Resample", "Read the tone by", ("Resample", "Window"), "fit_resample",
+                 relevant=cond('wave == "Off: listen only"', lambda g: g.get("wave") == "Off: listen only")),
         "fundHz": N("analysis", 1000.0, "Fundamental at", 1.0, 96000.0, "Hz", "fund", relevant=lambda g: g["fund"] == "Typed"),
         "harm": E("analysis", "H10", "Harmonics counted", ("H10", "H5", "Band"), "harm"),
         "hFrom": N("analysis", 2, "Harmonic group, from", 2, 20, "", "harm_groups"),     # harmonics are read to H20 (engine.HARMONICS_LISTED):
@@ -330,6 +333,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "quiet": N("run", 5.0, "Stop after a silence of", 1.0, 60.0, "s", "st_outside", relevant=_outside),
         "silence": N("run", -50.0, "Quieter than this is silence", -120.0, 40.0, "dBV", "st_outside", relevant=_outside),
         "ref": N("analysis", 1000.0, "Levels against the tone nearest", 10.0, 96000.0, "Hz", "st_outside", relevant=_outside),
+        "fit": E("analysis", "Resample", "Read the tone by", ("Resample", "Window"), "fit_resample", relevant=_outside),
         # the test file that plays this sweep's tones (POST /api/v1/tvf/testfile): kept with the project, never marked
         "fileRate": E("label", 44100, "Test file: sample rate", (44100, 48000, 96000, 192000), "st_testfile", "Hz"),
         "fileBits": E("label", 24, "Test file: bits", (16, 24), "st_testfile"),
@@ -711,10 +715,13 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> d
     turned_off = isinstance(patch.get("analyzer"), dict) and "capture384" in patch["analyzer"] and "rate" not in patch["analyzer"]
     if turned_off and out["analyzer"]["capture384"] != "On" and out["analyzer"]["rate"] == 384000:
         out["analyzer"]["rate"] = 192000               # 384 kHz capture turned off while in use: back to the top rate that plays
-    # the frequency sweep turned to an outside source: its tones fall between the FFT's bins, so a window whose skirts
-    # read them as noise is swapped for Kaiser 14 (unless the same change names a window)
+    # the frequency sweep turned to an outside source and read through its window as it is (tvf.fit "Window"): its tones
+    # fall between the FFT's bins, so a window whose skirts read them as noise is swapped for Kaiser 14 (unless the same
+    # change names a window). Resampled onto bins (the default), any window reads them as the analyzer's own.
     tp = patch.get("tvf") if isinstance(patch.get("tvf"), dict) else {}
-    if (tp.get("source") == "Outside source" and "win" not in tp and settings.get("tvf", {}).get("source") != "Outside source"
+    was = settings.get("tvf", {})
+    turned = (("source" in tp and was.get("source") != "Outside source") or ("fit" in tp and was.get("fit", "Resample") != "Window"))
+    if (turned and "win" not in tp and out["tvf"]["source"] == "Outside source" and out["tvf"].get("fit") == "Window"
             and out["tvf"]["win"] in LEAKY_WINDOWS):
         out["tvf"]["win"] = "Kaiser 14"
     check_consistency(out, rate)

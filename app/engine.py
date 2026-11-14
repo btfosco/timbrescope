@@ -1227,6 +1227,36 @@ def acquire_thd(ctx: Ctx) -> Raw:
     return Raw("thd", fs, arrays, meta)
 
 
+def tone_between_bins(x: np.ndarray, fs: int, f0: float) -> float:
+    """A tone's frequency to a ten-millionth of a hertz, from f0 within a bin of it: placed between the bins of a Hann
+    spectrum first, then by qa403.measure.tone_frequency."""
+    x = np.asarray(x, dtype=float)
+    sp0 = M.spectrum(x - x.mean(), fs, "hann")
+    k0 = int(round(f0 / sp0.bin_hz))
+    if 1 < k0 < len(sp0.amp) - 1:
+        f0 = (k0 + M._peak_offset(sp0.amp, k0)) * sp0.bin_hz
+    return M.tone_frequency(x, fs, f0)
+
+
+def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: str = "hann") -> Tuple[M.Spectrum, dict]:
+    """A tone from outside put on a bin, as the analyzer's own tones are: its frequency found from the first block
+    (refine: f0 is a seed within a bin; else f0 is the frequency, found already), each block resampled onto a bin at that
+    (qa403.measure.resample_onto_bin) and their spectra through `window` averaged. On a bin, a cosine-sum window (Hann,
+    Blackman-Harris) leaks nothing of the tone or its harmonics past its main lobe, while it still tapers what isn't
+    periodic in the block (the inputs' slow drift, hum): with no window ("rect") those spread over the band. Returns (the
+    spectrum, {how, toneHz, rateHz, periods, frames, window})."""
+    blocks = [np.asarray(b, dtype=float) for b in blocks]
+    f = tone_between_bins(blocks[0], fs, f0) if refine else float(f0)
+    ys, fs_r, k = [], fs, 0
+    for b in blocks:
+        y, fs_r, k = M.resample_onto_bin(b, fs, f)
+        ys.append(y)
+    n = min(len(y) for y in ys)
+    ys = [y[:n] - y[:n].mean() for y in ys]
+    sp = M.average_spectra(ys, fs_r, window) if len(ys) > 1 else M.spectrum(ys[0], fs_r, window)
+    return sp, {"how": "Resampled", "toneHz": num(f, 7), "rateHz": num(fs_r, 4), "periods": int(k), "frames": int(n)}
+
+
 def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> float:
     if g["fund"] == "Typed":
         return float(g["fundHz"])
@@ -1423,6 +1453,20 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         by_peak = g["fund"] == "Strongest peak" or (g["fund"] == "Generator" and not meta.get("f"))
         if f0 is None or (by_peak and peak_c > strongest):
             f0, strongest = _fundamental(g, meta, sps[c], lo, hi), peak_c
+    # a tone the analyzer didn't play, read by resampling it onto a bin with no window (thd.fit), the fundamental from
+    # the channel that carries it most
+    fit = {"how": "Window", "window": g["win"]}
+    if not tone and f0 and g.get("fit", "Resample") == "Resample":
+        try:
+            k0 = int(round(f0 / sps["L"].bin_hz))
+            top = max("LR", key=lambda c: float(sps[c].amp[max(k0 - 2, 0):k0 + 3].max()))    # the channel that carries it
+            f_t = tone_between_bins(raw.arrays[top][0].astype(float), fs, f0)
+            for c in "LR":
+                sps[c], fit = resampled_reading(list(raw.arrays[c].astype(float)), fs, f_t, refine=False, window=win)
+            fit["window"] = g["win"]
+            f0 = float(f_t)
+        except ValueError:
+            fit = {"how": "Window", "window": g["win"], "why": "too few cycles in the block to resample"}
     for c in "LR":
         sp = sps[c]
         blocks = raw.arrays[c].astype(float)      # this channel's own (they were the right input's for both: the phases, the
@@ -1494,7 +1538,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "averages": int(raw.arrays["L"].shape[0]),
             "averaging": "Synchronous" if sync else "Exponential" if g.get("avgType") == "Exponential" and raw.arrays["L"].shape[0] > 1 else "Power",
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
-            "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
+            "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None, "fit": fit,
             "channels": chans, "match": match, "crosstalk": xtalk,
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
                       "waveform": scope_graph(first, fs, f0 if (tone or meta.get("f")) else None, (meta.get("channels") or "L")[0],
@@ -2830,6 +2874,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
     played = raw.meta.get("channels") or "LR"
     load = float(raw.meta.get("load_ohms") or 0.0)
     floors = sweep_floors(raw, lo, hi, win, wt)
+    resample = bool(raw.meta.get("outside")) and g.get("fit", "Resample") == "Resample"
     out = []
     for i, st in enumerate(raw.meta["steps"]):
         row = {"set": st["set"], "f": num(st["f"], 4), "dbv": st["dbv"], "inputRange": st["input_range"],
@@ -2842,7 +2887,13 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
                 continue
             x = step_block(raw, c, i)
             nk = int(st.get("n") or len(x))
-            r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
+            if resample:                              # a tone from outside: onto a bin, no window (tvf.fit)
+                sp_r, fitd = resampled_reading([x - x.mean()], fs, float(st["f"]), window=win)
+                fitd["window"] = g["win"]
+                r = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10)
+                row["fit"] = fitd
+            else:
+                r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
             ph = None if raw.meta.get("outside") else phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
@@ -2914,13 +2965,16 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c)]
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,
-            "outside": dict(outside, ref=ref) if outside else None,
+            "outside": dict(outside, ref=ref, fit=g.get("fit", "Resample")) if outside else None,
             "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
             "floors": floors_of(raw, g),
             "summary": f"{len(steps)} {'tones heard' if outside else 'steps'} · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
             "regulated": regulated_summary(raw.meta),
-            "checks": (_outside.outside_checks(raw.meta, steps, g["win"]) if outside else [])
+            "checks": (_outside.outside_checks(raw.meta, steps, g["win"] if g.get("fit", "Resample") == "Window" else "Kaiser 14") if outside else [])
+            + ([{"level": "warn", "text": "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
+                                          "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them."}]
+               if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
             + _sweep_checks(steps, played, float(s["noise"]["mains"])) + sweep_hum_checks(steps, played, float(s["noise"]["mains"])) + regulated_checks(raw.meta)
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])}
 

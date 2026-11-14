@@ -222,6 +222,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14" | `"Hann"` |  | analysis | always |
 | `fund` | Fundamental | "Generator", "Strongest peak", "Typed" | `"Generator"` |  | analysis | always |
+| `fit` | Read the tone by | "Resample", "Window" | `"Resample"` |  | analysis | wave == "Off: listen only" |
 | `fundHz` | Fundamental at | 1 … 96000 | `1000.0` | Hz | analysis | fund == "Typed" |
 | `harm` | Harmonics counted | "H10", "H5", "Band" | `"H10"` |  | analysis | always |
 | `hFrom` | Harmonic group, from | 2 … 20 | `2` |  | analysis | always |
@@ -323,6 +324,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `quiet` | Stop after a silence of | 1 … 60 | `5.0` | s | run | source == "Outside source" |
 | `silence` | Quieter than this is silence | -120 … 40 | `-50.0` | dBV | run | source == "Outside source" |
 | `ref` | Levels against the tone nearest | 10 … 96000 | `1000.0` | Hz | analysis | source == "Outside source" |
+| `fit` | Read the tone by | "Resample", "Window" | `"Resample"` |  | analysis | source == "Outside source" |
 | `fileRate` | Test file: sample rate | 44100, 48000, 96000, 192000 | `44100` | Hz | label | always |
 | `fileBits` | Test file: bits | 16, 24 | `24` |  | label | always |
 | `fileTone` | Test file: each tone lasts | 1 … 60 | `3.0` | s | label | always |

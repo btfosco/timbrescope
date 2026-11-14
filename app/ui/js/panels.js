@@ -282,7 +282,8 @@
         c.inputPanel('thd', listen ? null : c.driveSig('thd', lv)),
         c.bandPanel('thd'),
         panel('Analysis', 'analysis', [R.sel('thd', 'fft', 'FFT size', c.fftOpts([1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]), 'fft', c.fftHint(T.fft)),
-          R.sel('thd', 'win', 'Window', c.winOpts, 'win', c.winHint(T.win)),
+          ...(listen ? [R.seg('thd', 'fit', 'Read the tone by', [{ v: 'Resample', label: 'Resampling' }, { v: 'Window', label: 'Its window' }], 'fit_resample', T.fit === 'Window' ? 'The record as it is, through the window below: for a signal that isn’t one steady tone.' : 'Resampled onto a bin, as the analyzer’s own tones are, then read through the window below.')] : []),
+          R.sel('thd', 'win', 'Window', c.winOpts, 'win', listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(T.win), listen && T.fit !== 'Window' && T.win === 'Rectangle' ? 'warn' : ''),
           R.sel('thd', 'avg', 'Averages', c.avgOpts, 'avg', c.avgHint('thd')), c.liveRow('thd')]
           .concat(T.avg > 1 ? [R.seg('thd', 'avgType', 'Averaging', ['Power', 'Synchronous', 'Exponential'], 'avg', T.avgType === 'Power' ? 'Spectra averaged: works on any signal.' : T.avgType === 'Exponential' ? 'A running average: each new block counts 1/' + T.avg + ', older ones fade. Smooth in live mode.' : 'Blocks averaged in time: needs the analyzer’s own generator.')] : [],
             [R.sel('thd', 'fund', 'Fundamental', ['Generator', 'Strongest peak', 'Typed'], 'fund', fundHint)],
@@ -831,7 +832,8 @@
       panel('Each step', 'stepped', [c.rangeRow('tvf'),
         R.sel('tvf', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
         R.sel('tvf', 'avg', 'Averages per step', [1, 2, 4, 8, 16].map((v) => ({ v, label: v === 1 ? '1: none' : String(v) })), 'st_avg', F.avg > 1 ? F.avg + ' blocks a step, their spectra averaged: each tone must last longer.' : 'One block a step.'),
-        R.sel('tvf', 'win', 'Window', c.winOpts, 'win', leaky ? 'An outside source’s tones fall between the bins, and this window’s skirts read as noise: choose Kaiser 14.' : c.winHint(F.win), leaky ? 'warn' : ''),
+        R.seg('tvf', 'fit', 'Read the tone by', [{ v: 'Resample', label: 'Resampling' }, { v: 'Window', label: 'Its window' }], 'fit_resample', F.fit === 'Window' ? 'Each step as it is, through the window below.' : 'Each step resampled onto a bin, as the analyzer’s own tones are, then read through the window below.'),
+        R.sel('tvf', 'win', 'Window', c.winOpts, 'win', F.fit === 'Window' && leaky ? 'An outside source’s tones fall between the bins, and this window’s skirts read as noise: choose Kaiser 14.' : F.fit !== 'Window' && F.win === 'Rectangle' ? 'No window at all: the inputs’ drift and hum then spread over the band. Hann leaks nothing of a tone on a bin.' : c.winHint(F.win), (F.fit === 'Window' && leaky) || (F.fit !== 'Window' && F.win === 'Rectangle') ? 'warn' : ''),
         R.txt('Measures', c.inText, 'var(--text-2)', 'measures')]),
       panels[2], panels[3],
       panel('A test file to match', 'st_testfile', planRows.concat([

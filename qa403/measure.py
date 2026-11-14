@@ -139,6 +139,55 @@ def quasi_peak(x: np.ndarray, fs: int) -> np.ndarray:
     return out
 
 
+RESAMPLE_REACH = 128                # the resampler's kernel reaches this many samples either side ...
+RESAMPLE_ATTEN_DB = 140.0           # ... a Kaiser-windowed sinc whose own error stays under this
+
+
+def tone_frequency(x: np.ndarray, fs: float, f0: float, rounds: int = 4) -> float:
+    """A steady tone's frequency to a small fraction of a bin, from f0 within half a bin of it: a least-squares fit at
+    f0 in each half of the record, and the phase the tone gains from one half to the next (repeated: each round's
+    error is a small fraction of the last's). Harmonics and noise hardly move it; a fit has no window to bias it."""
+    x = np.asarray(x, dtype=float)
+    n = len(x) // 2
+    for _ in range(rounds):
+        ph = []
+        for h in (0, 1):
+            t = (np.arange(n) + h * n) / fs
+            A = np.stack([np.sin(2 * np.pi * f0 * t), np.cos(2 * np.pi * f0 * t), np.ones(n)], axis=1)
+            (a, b, _), *_ = np.linalg.lstsq(A, x[h * n:(h + 1) * n], rcond=None)
+            ph.append(math.atan2(b, a))
+        d = (ph[1] - ph[0] + math.pi) % (2 * math.pi) - math.pi
+        f0 = f0 + d / (2 * math.pi * n / fs)
+    return float(f0)
+
+
+def resample_onto_bin(x: np.ndarray, fs: float, f0: float) -> Tuple[np.ndarray, float, int]:
+    """The record resampled to a rate a hair under fs at which it holds a whole number k of f0's cycles, so an FFT of
+    it with no window has f0 exactly on bin k and its harmonics on 2k, 3k ... (Audio Precision's "frequency
+    shifting"): (samples, their rate, k). Band-limited: a Kaiser-windowed sinc reaching RESAMPLE_REACH samples either
+    side, its error under RESAMPLE_ATTEN_DB below the signal to 0.46 of the rate; that reach is left off each end."""
+    x = np.asarray(x, dtype=float)
+    L = RESAMPLE_REACH
+    beta = 0.1102 * (RESAMPLE_ATTEN_DB - 8.7)
+    n0 = len(x) - 2 * L
+    k = int(math.floor(f0 * n0 / fs))
+    if k < 2:
+        raise ValueError(f"{len(x)} frames hold under two cycles of {f0:g} Hz")
+    N = int(math.floor(k * fs / f0))                    # k whole cycles in N frames, N at most n0
+    fs_r = f0 * N / k
+    step = fs / fs_r
+    q = np.arange(-L + 1, L + 1)
+    y = np.empty(N)
+    for a in range(0, N, 8192):
+        j = np.arange(a, min(N, a + 8192))
+        p = L + j * step
+        i = np.floor(p).astype(int)
+        t = (p - i)[:, None] - q[None, :]
+        w = np.i0(beta * np.sqrt(np.clip(1 - (t / L) ** 2, 0, 1))) / np.i0(beta)
+        y[a:a + len(j)] = np.sum(x[i[:, None] + q[None, :]] * np.sinc(t) * w, axis=1)
+    return y, float(fs_r), k
+
+
 def detector_level(x: np.ndarray, fs: int, kind: str, read: str = "Mean") -> Optional[float]:
     """A signal's level in dBV as a meter with that detector reads it, scaled so that a steady sine reads its RMS:
     "Quasi-peak" (ITU-R BS.468: read "Mean", the mean of the detector's output after its first second, as a needle

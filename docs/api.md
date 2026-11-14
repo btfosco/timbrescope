@@ -592,7 +592,21 @@ ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels`
 ### Level & distortion (`thd`)
 
 `tone {hz, dbv, channels}` (or `null` when listening only), `fundamentalHz`, `band [lo,
-hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange`, `overloaded`, and per channel:
+hi]`, `weighting`, `window`, `averages`, `averaging`, `inputRange`, `outputRange`, `overloaded`, `fit`, and per channel:
+
+`fit` says how the fundamental was read. The analyzer's own tone sits on a bin and is read through `thd.win`:
+`{how: "Window", window}`. Listening only, a tone from outside falls between the bins; with `thd.fit` `"Resample"`
+(the default) it is read as Audio Precision's "frequency shifting" reads it (Cabot, Fundamentals of Modern Audio
+Measurement): its frequency found to about 1e-7 Hz from the phase of a least-squares fit in each half of the first
+block (seeded from the strongest peak, or `fundHz`, within a bin), every block resampled (a 256-tap Kaiser-windowed
+sinc, its error under -140 dB to 0.46 of the rate) to a rate a hair under the analyzer's at which it holds a whole number
+of the tone's cycles, and the blocks' spectra through `thd.win` averaged: `{how: "Resampled", toneHz, rateHz, periods,
+frames, window}`. On a bin, a cosine-sum window (Hann, Blackman-Harris) leaks nothing of the tone or its harmonics past
+its main lobe, so a 40 Hz tone's harmonics read where Hann on the record as it is puts THD+N 40 dB high, while the
+window still tapers what doesn't repeat with the block (the inputs' drift, hum); `Rectangle` reads it with no window at
+all, which lets those spread. The spectrum and every reading from it are then of the resampled record (`rateHz`); the
+time views, phases and peaks stay the record's own. `"Window"` reads the record as it is through `thd.win`, for a signal
+that isn't one steady tone.
 
 | Key | Meaning |
 |---|---|
@@ -982,13 +996,17 @@ there on and reads them as a step (`app/outside.py`). The next tone is a new ste
 3 dB in level, or after silence or anything that isn't one tone (a glide, music). It ends `tvf.quiet` seconds into a
 silence once a tone has been recorded, at `tvf.listen` seconds, at 400 tones, or when cancelled (kept from two
 tones). `tvf.range` `"Auto"` is set once at Run from what arrives and goes up a range whenever a block clips (the
-tone being recorded is dropped). Nothing heard is a failed job saying what to do. Setting `tvf.source` to `"Outside
-source"` also sets `tvf.win` to `"Kaiser 14"` when it was `Hann`, `Hamming`, `Bartlett`, `Rectangle` or `Flat top`
-(unless the same change names a window): those windows' skirts read the tones, which fall between the bins, as noise.
+tone being recorded is dropped). Nothing heard is a failed job saying what to do. With `tvf.fit` `"Window"`, setting
+`tvf.source` to `"Outside source"` (or `tvf.fit` to `"Window"` while it is) also sets `tvf.win` to `"Kaiser 14"` when
+it was `Hann`, `Hamming`, `Bartlett`, `Rectangle` or `Flat top` (unless the same change names a window): read as they
+are, the tones fall between the bins and those windows' skirts read them as noise.
+
+Each step is read as a tone from outside: with `tvf.fit` `"Resample"` (the default) resampled onto a bin and read through
+`tvf.win`, as Level & distortion's `fit` above (each step's `fit` says how), with `"Window"` as it is through `tvf.win`.
 
 The run is a `tvf` run: `steps` as usual, in the order heard, `f` the frequency measured; each step's `gain` is its
 fundamental against the step nearest `tvf.ref` Hz (an analysis setting), `phase` is null, `dbv` is 0, `level` (the
-run's) is null, and there is no floor trace. `outside {heardS, ended ("quiet", "time", "full", "cancelled"), raised
+run's) is null, and there is no floor trace. `outside {heardS, fit, ended ("quiet", "time", "full", "cancelled"), raised
 (the ranges it moved up to), dropped, lost, ref {hz, dbv {L, R}}}`. Checks say how it ended, a range that went up, a
 tone that clipped, and a window (Hann, Hamming, Bartlett, Rectangle, Flat top) whose skirts read the tones between
 bins as noise: Kaiser 14 or Blackman-Harris read them right. The settings that set the analyzer's own tones

@@ -1,0 +1,39 @@
+Ideas from Cabot, Fundamentals of Modern Audio Measurement (AES 1999), tried on the analyzer through the unbalanced
+loopback (L+ OUT to IN, R+ OUT to IN, IN- terminated), 13 Nov 2026.
+
+== 3. A tone from outside resampled onto a bin ("frequency shifting") ==
+The analyzer played tones between bins in the place of an outside source (driver level, the app quit); the same
+recording read four ways. THD+N on IN L, and the harmonics found:
+  Level & distortion, listening, the analyzer playing 30.3 Hz at -10 dBV (8192 points):
+      resampled, Hann: THD+N -104.0 THD -113.178 H2 -113.88 H3 -121.43 at 30.29990 Hz (rate 47995.119, 5 cycles)
+      resampled, no window: THD+N -79.2 THD -86.438 H2 -86.44 H3 None at 30.29990 Hz (rate 47995.119, 5 cycles)
+      as it is, Hann: THD+N -50.6 THD -5.779 H2 -5.78 H3 -65.09 at 29.29690 Hz
+      as it is, Kaiser 14: THD+N -104.0 THD — H2 None H3 None at 29.29690 Hz
+  Level & distortion, listening, the analyzer playing 60.7 Hz at -10 dBV (8192 points):
+      resampled, Hann: THD+N -101.8 THD -117.458 H2 -122.39 H3 -120.06 at 60.70000 Hz (rate 47995.4839, 10 cycles)
+      resampled, no window: THD+N -76.0 THD — H2 None H3 None at 60.70000 Hz (rate 47995.4839, 10 cycles)
+      as it is, Hann: THD+N -40.2 THD -59.671 H2 -59.67 H3 None at 58.59380 Hz
+      as it is, Kaiser 14: THD+N -89.6 THD — H2 None H3 None at 58.59380 Hz
+  Level & distortion, listening, the analyzer playing 40.3 Hz at -10 dBV (65536 points):
+      resampled, Hann: THD+N -104.1 THD -116.743 H2 -119.89 H3 -120.89 at 40.30000 Hz (rate 47999.5404, 54 cycles)
+      resampled, no window: THD+N -76.8 THD — H2 None H3 None at 40.30000 Hz (rate 47999.5404, 54 cycles)
+      as it is, Hann: THD+N -94.6 THD -116.851 H2 -120.11 H3 -120.91 at 40.28320 Hz
+      as it is, Kaiser 14: THD+N -103.9 THD -117.097 H2 -120.47 H3 -121.14 at 40.28320 Hz
+  Level & distortion, listening, the analyzer playing 997.3 Hz at -10 dBV (65536 points):
+      resampled, Hann: THD+N -104.4 THD -121.534 H2 -141.49 H3 -122.75 at 997.30000 Hz (rate 47999.8431, 1356 cycles)
+      resampled, no window: THD+N -103.1 THD -121.633 H2 -140.73 H3 -122.77 at 997.30000 Hz (rate 47999.8431, 1356 cycles)
+      as it is, Hann: THD+N -104.6 THD -121.519 H2 -141.35 H3 -122.75 at 997.55860 Hz
+      as it is, Kaiser 14: THD+N -104.6 THD -121.418 H2 -137.48 H3 -122.73 at 997.55860 Hz
+  Level & distortion, listening, the analyzer playing 17321.7 Hz at -10 dBV (65536 points):
+      resampled, Hann: THD+N -104.5 THD — H2 None H3 None at 17321.70000 Hz (rate 47999.5726, 23557 cycles)
+      resampled, no window: THD+N -104.3 THD — H2 None H3 None at 17321.70000 Hz (rate 47999.5726, 23557 cycles)
+      as it is, Hann: THD+N -104.7 THD — H2 None H3 None at 17321.77730 Hz
+      as it is, Kaiser 14: THD+N -104.8 THD — H2 None H3 None at 17321.77730 Hz
+  Outside-source sweep, the analyzer playing the item-18 program (9 tones, -10 dBV, one 20 dB down), THD+N on IN L:
+      resampled, Hann     : 1000: -104.4  20: -102.8  31.5: -103.0  100: -103.2  315: -103.4  1000: -83.3  3150: -103.4  1e+04: -103.4  2e+04: -103.6
+      resampled, no window: 1000: -103.0  20: -74.1  31.5: -103.0  100: -88.1  315: -99.5  1000: -83.2  3150: -102.7  1e+04: -103.2  2e+04: -103.5
+      as it is, Kaiser 14 : 1000: -104.6  20: -102.6  31.5: -102.8  100: -103.4  315: -103.0  1000: -83.3  3150: -103.7  1e+04: -103.7  2e+04: -103.7
+      as it is, Hann      : 1000: -104.6  20: -61.4  31.5: -59.2  100: -73.9  315: -74.3  1000: -83.3  3150: -103.7  1e+04: -103.7  2e+04: -103.7
+(First built to read the resampled record with no window, as Cabot does: on the analyzer's inputs the slow drift after a
+range change and hum then spread over the band, -74 dB at 20 Hz. On a bin, Hann leaks nothing of the tone past two
+bins and still tapers those: the default reads through the window chosen.)

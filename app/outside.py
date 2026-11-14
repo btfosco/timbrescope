@@ -290,7 +290,7 @@ def outside_checks(meta: dict, steps: List[dict], window: str = "Hann") -> List[
         out.append({"level": "bad", "text": "Some tones clipped the input: choose a higher input range."})
     if o.get("dropped"):
         out.append({"level": "warn", "text": f"{o['dropped']} block(s) were lost while it streamed: a tone being recorded then may be missing."})
-    if window in LEAKY:
+    if window in LEAKY:                            # read through a window (tvf.fit "Window") that leaks
         out.append({"level": "warn", "text": f"An outside source's tones fall between the FFT's bins, and the {window} window's skirts then read as "
                                              "noise: THD+N at low frequencies reads high. Choose Kaiser 14 (or Blackman-Harris) under Window: "
                                              "it is worked out again from the recording."})
