@@ -1261,3 +1261,19 @@ def test_the_sweeps_harmonics_do_not_move_with_a_correction_curve_or_calibration
     ctl.set_fr_calibration()                                                  # a calibration stored from the corrected run
     ctl.patch_settings({"fr": {"cal": "On"}})
     assert ctl.results("fr")["results"]["graph"]["harm"]["L"]["thd"] == before["thd"]
+
+
+def test_a_run_is_re_analysed_against_its_own_project_page(ctl):
+    # a run made with a rated output of 100 W into 8 ohms keeps that frame when the Project page later says otherwise
+    confirm(ctl)
+    ctl.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "rated": 100.0, "ratedUnit": "W"}, "noise": {"fft": 16384, "avg": 1}})
+    finish(ctl, ctl.run("noise"))
+    before = ctl.results("noise")["results"]["snrRated"]["L"]
+    assert before is not None
+    ctl.patch_settings({"session": {"load": 4.0, "rated": 10.0}})
+    ctl.patch_settings({"limits": {"noise": -90.0}})                  # a limit change re-analyses the run on show
+    after = ctl.results("noise")["results"]["snrRated"]["L"]
+    assert after == pytest.approx(before, abs=0.01)
+    ctl.patch_settings({"session": {"dut": "none"}})                  # the analyzer check's setting: still the run's own
+    ctl.patch_settings({"limits": {"noise": -95.0}})
+    assert ctl.results("noise")["results"]["snrRated"]["L"] == pytest.approx(before, abs=0.01)

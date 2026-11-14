@@ -64,3 +64,7 @@ the app unless the entry says driver level (the app quit).
 == b1: log sweep on the loopback: rise 51.0 us and overshoot 0.2 % on both channels, the flat device's own; sag 0.4-0.5 % ==
   log sweep 20 Hz-20 kHz L: step rise 51.0 µs (flat device 50.99), overshoot 0.2 % (flat device 0.2), sag 0.37 %, ringing None
   log sweep 20 Hz-20 kHz R: step rise 50.98 µs (flat device 50.99), overshoot 0.2 % (flat device 0.2), sag 0.51 %, ringing None
+
+== a58: noise run with rated 100 W: SNR re rated 146.37 dB before and after the page changed to 10 W / 4 ohm ==
+  noise run with rated 100 W into 8 ohm: SNR re rated 146.37 dB
+  page changed to 10 W into 4 ohm, limit changed (re-analysed): SNR re rated 146.37 dB (must be the same)

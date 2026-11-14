@@ -1332,7 +1332,7 @@ class Controller:
                     verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
                     info = self.session.add_run(m, snap, raw, results, verdict, {"analyzer": raw.meta["analyzer"], "repeat": job.cycle})
                     self.current[m] = info["id"]
-                    self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
+                    self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, info["id"])) if self._analysis_differs(m, snap) else results
                     job.run_ids.append(info["id"])
                     job.results.append({"measurement": m, "runId": info["id"], "summary": results.get("summary"), "verdict": verdict,
                                         "checks": results.get("checks", [])})
@@ -1762,7 +1762,7 @@ class Controller:
                             nested.append(info["id"])
                             self.overlays[m] = nested[:-1][-4:]
                         self.current[m] = info["id"]
-                        self._results[m] = E.ANALYSE[m](raw, self.settings) if self._analysis_differs(m, snap) else results
+                        self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, info["id"])) if self._analysis_differs(m, snap) else results
                         job.run_ids.append(info["id"])
                         if _clipped(results):
                             self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
@@ -2417,13 +2417,16 @@ class Controller:
             self.error = f"Couldn't analyse {rid} again: {e}"
 
     def _analysis_settings(self, m: str, rid: str) -> dict:
-        """The run's own acquisition settings with the current analysis and display settings applied."""
+        """The run's own acquisition settings (its Project page too: the rated output, load and device it was made with,
+        which its readings are stated against) with the current analysis and display settings, the limits and the mains
+        frequency applied."""
         snap = copy.deepcopy(self.session.run_record(rid)["settings"])
         for k, f in ST.SCHEMA[m].items():
             if f.kind in ("analysis", "view"):
                 snap[m][k] = self.settings[m][k]
         snap["limits"] = copy.deepcopy(self.settings["limits"])
-        snap["session"] = copy.deepcopy(self.settings["session"])
+        snap.setdefault("session", {})["name"] = self.settings["session"].get("name")      # a label: today's
+        snap.setdefault("noise", {})["mains"] = self.settings["noise"]["mains"]           # the bench's, whatever the page
         for k in ANALYSIS_EXTRAS:                    # what analysis uses beside the settings: as it stands now, like them
             snap.pop(k, None)
             if self.settings.get(k) is not None:
