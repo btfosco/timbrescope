@@ -925,8 +925,8 @@ gain has fallen 1 dB under its largest value at that frequency (the device compr
 see it), and the figures are then that level's, an upper bound. The metric sees only harmonics within its reach (THD+N's
 band top; 0.45 × the rate for THD): a frequency whose second harmonic lies beyond it is refused (One frequency, Burst) or
 left out (Across frequency, listed in a check, and in the results' `skipped`); one whose third harmonic does is run with a
-check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. Across frequency adds per channel `bandwidth {lo, hi: {hz,
-beyond}}` (where maximum output is 3 dB under its value at 1 kHz) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
+check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. For THD the FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC; where THD still can't be resolved the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
+beyond, over?, unknown?}}` (where maximum output is 3 dB under its value at 1 kHz, read outward from 1 kHz: `over` places the edge between a frequency over the target at every level and its neighbour, `unknown` ends the walk where a limit stopped the search; `{lo: null, hi: null, underAtRef, refDbv, atRefDbv}` when the output at 1 kHz is already 3 dB under the reference) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
 cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 

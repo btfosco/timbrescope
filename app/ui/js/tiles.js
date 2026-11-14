@@ -468,11 +468,12 @@
         tiles.push(tile('Dynamic headroom', 'maxout_mode', ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0, h = on && C[c].burst ? C[c].burst.headroomDb : null, hr = on && C[c].burst ? C[c].burst.headroomRatedDb : null; return row(c, h === null || h === undefined ? DASH : sg(h, 2), 'dB', on && (h === null || h === undefined) ? 'needs both reached' : hr !== null && hr !== undefined ? sg(hr, 2) + ' dB against rated' : ''); }), 'Burst over steady: what the supply gives for 20 ms'));
       }
       if (res && res.mode === 'Across frequency') {
-        const e = (k) => (!k ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));
-        tiles.push(tile('Half power', 'maxout_mode', ['L', 'R'].map((c) => { const b = C && C[c] && C[c].bandwidth; return b ? row(c, e(b.hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(b.hi)) ? 'kHz' : 'Hz', 'low end ' + e(b.lo)) : row(c, DASH, '', C && C[c] ? 'needs 1 kHz reached' : ''); }), 'Where maximum output is 3 dB under its 1 kHz value · >, <: beyond the sweep'));
-        if (C && ['L', 'R'].some((c) => C[c] && C[c].ratedBandwidth)) tiles.push(tile('Power bandwidth', 'rated', ['L', 'R'].map((c) => { const b = C && C[c] && C[c].ratedBandwidth; return b ? row(c, e(b.hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(b.hi)) ? 'kHz' : 'Hz', 'low end ' + e(b.lo)) : row(c, DASH, '', 'not measured'); }), 'Where maximum output falls to half the rated power · >, <: beyond the sweep'));
+        const e = (k) => (!k ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz) + (k.unknown ? '?' : ''));
+        const bwRow = (c, b, none) => (!b ? row(c, DASH, '', none) : b.underAtRef ? row(c, DASH, '', 'already ' + m(b.refDbv - b.atRefDbv, 1) + ' dB under at 1 kHz') : row(c, e(b.hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(b.hi)) ? 'kHz' : 'Hz', 'low end ' + e(b.lo)));
+        tiles.push(tile('Half power', 'maxout_mode', ['L', 'R'].map((c) => bwRow(c, C && C[c] && C[c].bandwidth, C && C[c] ? 'needs 1 kHz reached' : '')), 'Where maximum output is 3 dB under its 1 kHz value · >, <: beyond the sweep · ?: a limit stopped the search there'));
+        if (C && ['L', 'R'].some((c) => C[c] && C[c].ratedBandwidth)) tiles.push(tile('Power bandwidth', 'rated', ['L', 'R'].map((c) => bwRow(c, C && C[c] && C[c].ratedBandwidth, 'not measured')), 'Where maximum output falls to half the rated power · >, <: beyond the sweep'));
       }
-      tiles.push(tile('Search', 'maxout', [row('LR', res ? String(res.steps.length) : DASH, '', res ? 'levels tried' : '')], res ? 'Up in 3 dB steps, then halving to 0.1 dB' : ''));
+      tiles.push(tile('Search', 'maxout', [row('LR', res ? String(res.steps.length) : DASH, '', res ? 'levels tried' : '')], res ? 'Up in 3 dB steps, then halving to 0.1 dB · each channel to its own target' + (res.judgedByThdn && res.judgedByThdn.length ? ' · THD+N judged where THD could not be resolved' : '') : ''));
       return tiles;
     },
     xtalk(res, S, v) {

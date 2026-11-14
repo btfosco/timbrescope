@@ -352,8 +352,11 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 rows.append(["  against the rated output"] + [_fmt(pt(c, "burst").get("headroomRatedDb"), 2, "dB") for c in "LR"])
         if r.get("mode") == "Across frequency":
             def bw(c, k):
-                e = ((pt(c).get("bandwidth") or {}).get(k)) or {}
-                return "—" if not e else ("beyond " if e.get("beyond") else "") + _hz(e["hz"])
+                b = pt(c).get("bandwidth") or {}
+                if b.get("underAtRef"):
+                    return f"already {b['refDbv'] - b['atRefDbv']:.1f} dB under at 1 kHz"
+                e = b.get(k) or {}
+                return "—" if not e else ("unknown beyond " if e.get("unknown") else "beyond " if e.get("beyond") else "") + _hz(e["hz"])
             rows.append(["Half power, low"] + [bw(c, "lo") for c in "LR"])
             rows.append(["Half power, high"] + [bw(c, "hi") for c in "LR"])
             if any(pt(c).get("ratedBandwidth") for c in "LR"):

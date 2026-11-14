@@ -129,3 +129,62 @@ def test_compression_stops_the_search_where_the_metric_is_blind():
     # at 1 kHz the same amplifier reaches 1 % THD+N before the backstop fires
     raw, r, s = go(amp(dut_gain_db=26.0, dut_clip_v=12.0), freq=1000.0, startLevel=-40.0)
     assert r["channels"]["L"]["reached"]
+
+
+def test_thd_that_cannot_be_resolved_is_not_zero_distortion():
+    """A28: the tone within two lobes of DC read THD -inf, mapped to -300 dB, and the search climbed 20 dB past clipping."""
+    from types import SimpleNamespace
+    assert MO._judge(SimpleNamespace(thd_db=None, thdn_db=-30.0), "THD") == (-30.0, "THD+N")
+    assert MO._judge(SimpleNamespace(thd_db=-50.0, thdn_db=-30.0), "THD") == (-50.0, "THD")
+    assert MO._judge(SimpleNamespace(thd_db=None, thdn_db=None), "THD") == (-300.0, "THD")
+    raw, r, s = go(amp(), metric="THD", freq=20.0)                  # 20 Hz on an 8k FFT at 48 kHz: bin 3.4 before
+    L = r["channels"]["L"]
+    assert all(st["n"] == 131072 for st in raw.meta["steps"])        # the FFT grew until the tone sat on bin 32 or higher
+    assert L["reached"] and 1.0 < L["volts"] < 8.5 and r["judgedByThdn"] == []
+    assert not any("judged by THD+N" in c["text"] for c in r["checks"])
+
+
+def test_half_power_edges_are_never_invented():
+    """A29: the walk never tested its start nor clamped t: lo = hi = 800 Hz for a flat maximum under its rating, 1.5e21 Hz."""
+    flat = [(100.0, 20.0), (1000.0, 20.0), (10000.0, 20.0)]
+    hp = MO._half_power(flat, 26.0)                                    # rated 6 dB above what the device gives
+    assert hp["lo"] is None and hp["hi"] is None and hp["underAtRef"] and hp["refDbv"] == 26.0 and hp["atRefDbv"] == 20.0
+    hp = MO._half_power(flat, 20.0)                                    # flat at the reference: beyond both ends, no 800 Hz
+    assert hp["lo"]["beyond"] and hp["hi"]["beyond"] and hp["lo"]["hz"] == 100.0 and hp["hi"]["hz"] == 10000.0
+    hp = MO._half_power([(100.0, 20.0), (1000.0, 20.0), (10000.0, 19.9)], 20.0)   # a slight slope: no 1.5e21 Hz
+    assert hp["hi"]["beyond"] and hp["hi"]["hz"] == 10000.0
+    assert MO._half_power([(100, 10.0), (1000, 10.0), (10000, 4.0)], 10.0)["hi"]["hz"] == pytest.approx(3162.0, rel=0.01)
+    # over the target at every level at 10 kHz: below the edge, which lies between 1 and 10 kHz
+    hp = MO._half_power([(100.0, 10.0, "reached"), (1000.0, 10.0, "reached"), (10000.0, None, "over")], 10.0)
+    assert hp["hi"]["hz"] == pytest.approx(3162.0, rel=0.01) and hp["hi"]["over"] and not hp["hi"]["beyond"]
+    # a limit stopped the search at 100 Hz: unknown beyond 1 kHz
+    hp = MO._half_power([(100.0, None, "limit"), (1000.0, 10.0, "reached"), (10000.0, 10.0, "reached")], 10.0)
+    assert hp["lo"] == {"hz": 1000.0, "beyond": True, "unknown": True}
+    assert MO._status({"reached": False, "why": "over the target at every level tried", "dbv": 1.0}) == "over"
+    assert MO._status({"reached": False, "why": "the inputs' limit", "dbv": 1.0}) == "limit"
+    assert MO._status({"reached": False, "why": "compression", "dbv": 1.0}) == "reached"
+    rows = readings_rows("maxout", {"meas": "maxout", "mode": "Across frequency", "metric": "THD+N", "target": 1, "freq": 1000.0, "summary": "x",
+                                    "channelsPlayed": "LR", "loadOhms": 8.0, "steps": [], "points": [], "burst": None, "checks": [],
+                                    "channels": {"L": {"reached": True, "dbv": 20.0, "volts": 10.0, "watts": 12.5, "genDbv": 0.0, "gain": 20.0, "hz": 1000.0,
+                                                       "bandwidth": {"lo": None, "hi": None, "underAtRef": True, "refDbv": 26.0, "atRefDbv": 20.0}},
+                                                 "R": {"reached": True, "dbv": 20.0, "volts": 10.0, "watts": 12.5, "genDbv": 0.0, "gain": 20.0, "hz": 1000.0,
+                                                       "bandwidth": {"lo": {"hz": 1000.0, "beyond": True, "unknown": True}, "hi": {"hz": 3162.0, "beyond": False, "over": True}}}}})
+    low = [r for r in rows if r[0] == "Half power, low"][0]
+    assert low[1].startswith("already 6.0 dB under") and low[2].startswith("unknown beyond 1 kHz")
+
+
+def test_both_channels_reach_their_own_maximum():
+    """A30: the search followed the worse channel; the better one was left 'more than X: the inputs' limit'."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R"}, dut_gain_db=20.0, dut_clip_v=12.0)    # IN R unbalanced: 6 dB less, clips later
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["reached"] and R["reached"]
+    assert R["genDbv"] == pytest.approx(L["genDbv"] + 6.0, abs=0.6)   # the same clip, 6 dB further up the generator
+    assert R["volts"] == pytest.approx(L["volts"], rel=0.1)
+    assert not any("didn't reach" in c["text"] for c in r["checks"])
+    # the burst too
+    rawb, rb, _ = go(qa, mode="Burst")
+    assert rb["channels"]["L"]["burst"]["reached"] and rb["channels"]["R"]["burst"]["reached"]
