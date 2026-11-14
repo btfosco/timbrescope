@@ -269,7 +269,9 @@
       await click('[data-set="thd.view"][data-v="Waveform"]');
       await until('the waveform', () => QA.graph.model() && QA.graph.model().kind === 'wave');
       await click('[data-set="thd.view"][data-v="Residual"]');
-      await until('the residual', () => QA.graph.model() && QA.graph.model().kind === 'residual');
+      await until('the residual, with Listen and Save it beside it', () => QA.graph.model() && QA.graph.model().kind === 'residual' && $('[data-act="listen"]') && $('[data-act="listen-save"]'));
+      const heard = await QA.blob('/api/v1/runs/' + QA.S.results.thd.runId + '/residual.wav');      // fetched, not played
+      if (!(heard.blob.size > 100000) || !(+heard.gainDb > 20)) throw new Error('the residual to hear: ' + heard.blob.size + ' bytes, raised ' + heard.gainDb + ' dB');
       await click('[data-set="thd.view"][data-v="Transfer"]');
       const tm = await until('the transfer curve', () => QA.graph.model() && QA.graph.model().kind === 'transfer' && QA.graph.model());
       if (tm.x.lo !== -100 || tm.x.hi !== 100 || tm.series.length < 3) throw new Error('the transfer curve: ' + tm.series.length + ' lines over ' + tm.x.lo + ' to ' + tm.x.hi);

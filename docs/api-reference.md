@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 126 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 128 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -71,6 +71,8 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | GET | `/api/v1/runs` | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
 | GET | `/api/v1/runs/{runId}/audio.wav` | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1. |
 | POST | `/api/v1/runs/{runId}/audio` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}. |
+| GET | `/api/v1/runs/{runId}/residual.wav` | What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN Intermodulation run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs. |
+| POST | `/api/v1/runs/{runId}/residual` | Write what's left of a run, to be heard, to a WAV file: {path?} (the project's recordings folder without one). Returns {path, bytes, what, rate, seconds, gainDb, rmsV}. |
 | GET | `/api/v1/runs/{runId}/stretch` | A stretch of a Level & distortion, Signal generator or Noise & hum run's first block: ?from=&to= (ms). Returns {from, to, frames, window, binHz, levels, peaks, spectrum, waveform, blockMs}: the stretch's own spectrum, waveform and level. |
 | POST | `/api/v1/tvf/testfile` | Write a WAV file of the stepped frequency sweep's tones, to play from an outside source (a computer through a DAC, a CD): {path?} (the project's recordings folder without one); its format and timing are the tvf.file* settings. Returns {path, bytes, rate, bits, tones, frequencies, seconds, toneS, gapS, dbfs, needS, short}. |
 | GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |

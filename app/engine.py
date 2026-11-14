@@ -259,6 +259,96 @@ def stretch_view(xs: Dict[str, np.ndarray], fs: int, a: int, b: int, win: str, f
             "spectrum": spectrum_graph(sps, fs), "waveform": scope_graph(seg, fs, None, ms=min(10.0, (b - a) / fs * 1000), trig="Free")}
 
 
+LISTEN_MIN_S = 4.0                 # what's left is repeated to at least this long, to be heard
+LISTEN_MAX_S = 20.0
+LISTEN_PEAK = 0.5                  # and raised so its peak is half of full scale (-6 dBFS)
+
+
+def _band_only(x: np.ndarray, fs: int, lo: float, hi: float) -> np.ndarray:
+    """x through the band, zero-phase, by FFT, the edges rounded over a sixth of an octave so it doesn't ring."""
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / fs)
+    g = np.ones(len(f))
+    a, b = lo * 2 ** (-1 / 6), hi * 2 ** (1 / 6)
+    g[f < a] = 0.0
+    g[f > b] = 0.0
+    up = (f >= a) & (f < lo)
+    g[up] = 0.5 - 0.5 * np.cos(np.pi * (np.log(f[up] / a) / np.log(lo / a)))
+    dn = (f > hi) & (f <= b)
+    g[dn] = 0.5 + 0.5 * np.cos(np.pi * (np.log(f[dn] / hi) / np.log(b / hi)))
+    return np.fft.irfft(X * g, len(x))
+
+
+def _faded(x: np.ndarray, fs: int, ms: float = 10.0) -> np.ndarray:
+    k = min(int(ms / 1000 * fs), len(x) // 4)
+    if k > 1:
+        w = 0.5 - 0.5 * np.cos(np.pi * np.arange(k) / k)
+        x = x.copy()
+        x[:k] *= w
+        x[-k:] *= w[::-1]
+    return x
+
+
+def listen_signal(meas: str, raw: Raw, results: dict) -> Tuple[Dict[str, np.ndarray], dict]:
+    """What's left of a run, to be heard (Cabot: listening to the distortion products tells what kind they are):
+    Level & distortion and the generator, the residual, each block less its own fitted fundamental and DC, in the run's
+    band; Intermodulation by sidebands (SMPTE, DIN, a pair read so), the high tone's demodulated envelope: the low tone
+    filtered off, the high tone's amplitude demodulated, the carrier filtered off again, as an analog SMPTE analyzer
+    outputs it. Every block in turn with short fades, repeated to LISTEN_MIN_S; raised so the peak is LISTEN_PEAK.
+    Returns ({L, R: samples, full scale 1}, {what, rate, seconds, gainDb (how far it was raised), rmsV {L, R} (before)}).
+    Raises MeasureError when the run has nothing of the kind."""
+    fs = int(raw.fs)
+    if meas in ("thd", "gen"):
+        f0 = results.get("fundamentalHz")
+        if not f0:
+            raise MeasureError("No fundamental to take out: this run had no tone to read.")
+        lo, hi = results.get("band") or [20.0, 20000.0]
+        hi = min(float(hi), 0.45 * fs)
+        what = f"the residual: the record less its {float(f0):.6g} Hz fundamental, {float(lo):g} Hz to {hi / 1000:g} kHz"
+        def part(x):
+            # the frequency refined on the block first (the results keep it to 0.1 mHz, which over a block leaves microvolts
+            # of the fundamental behind), and the residual filtered mirrored end to end: the inputs drift after a range
+            # change, and a block whose ends differ by millivolts would otherwise ring at the band's edge
+            x = np.asarray(x, dtype=float)
+            f = M.tone_frequency(x, fs, float(f0))
+            a, b, dc = fit_fundamental(x, f, fs)
+            t = np.arange(len(x)) / fs
+            r = x - (a * np.sin(2 * np.pi * f * t) + b * np.cos(2 * np.pi * f * t) + dc)
+            u = (t - t.mean()) / max(float(np.ptp(t)), 1e-9)
+            r = r - np.polyval(np.polyfit(u, r, 3), u)          # the drift's slow curve too: nothing of it is audio
+            return _band_only(np.concatenate([r, r[::-1]]), fs, float(lo), hi)[:len(r)]
+    elif meas == "imd" and results.get("mode") == "Single" and results.get("std") in ("SMPTE", "DIN", "Custom") and results.get("f1") and results.get("f2") \
+            and (raw.meta.get("kind") or "Sidebands") == "Sidebands":
+        f_lo, f_hi = sorted((float(results["f1"]), float(results["f2"])))
+        cut = min(max(4 * f_lo, 0.25 * f_hi), 0.6 * f_hi)       # under the high tone's sidebands, over the low tone's harmonics
+        what = f"the {f_hi:g} Hz tone's demodulated envelope: the products of {f_lo:g} Hz on it, as an SMPTE analyzer hears them"
+        def part(x):
+            x = np.asarray(x, dtype=float)
+            X = np.fft.fft(x - x.mean())
+            f = np.fft.fftfreq(len(x), 1 / fs)
+            z = np.fft.ifft(np.where((f > cut) & (f < min(2 * f_hi - cut, 0.45 * fs)), 2 * X, 0))   # the high tone and its sidebands, analytic
+            env = np.abs(z)
+            env = env - env.mean()
+            return _band_only(np.concatenate([env, env[::-1]]), fs, 5.0, min(f_hi - cut, 0.45 * fs))[:len(env)]
+    else:
+        raise MeasureError("Listening is for a Level & distortion or Signal generator run's residual, or an Intermodulation run read by sidebands (SMPTE, DIN).")
+    out, rms = {}, {}
+    for c in "LR":
+        a = raw.arrays[c]
+        blocks = a if np.ndim(a) == 2 else [a]
+        parts = [_faded(part(b), fs) for b in blocks]
+        y = np.concatenate(parts)
+        rms[c] = float(np.sqrt(np.mean(y ** 2)))
+        reps = max(1, int(math.ceil(LISTEN_MIN_S * fs / max(len(y), 1))))
+        out[c] = np.tile(y, reps)[: int(LISTEN_MAX_S * fs)]
+    peak = max(float(np.max(np.abs(v))) for v in out.values()) if out else 0.0
+    gain = LISTEN_PEAK / peak if peak > 0 else 1.0
+    for c in out:
+        out[c] = out[c] * gain
+    return out, {"what": what, "rate": fs, "seconds": num(len(out["L"]) / fs, 3), "gainDb": num(20 * math.log10(gain), 2),
+                 "rmsV": {c: num(v, 9) for c, v in rms.items()}}
+
+
 FIT_FRAMES = 1 << 18               # the fundamental is fitted over at most this much of the block
 
 

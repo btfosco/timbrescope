@@ -975,6 +975,17 @@ into the block, and the triggers fall on the crossing between the samples (a har
 as a sin x / x oscilloscope shows it). The view `X–Y` draws `R` against `L` from the same frames. `panes` (a view
 setting, also on Noise & hum) adds a second view of the same run under the window's graph.
 
+`GET /api/v1/runs/{id}/residual.wav` is what's left of a run, to be heard (Cabot: listening to the distortion products
+tells what kind they are): for Level & distortion and the generator, each block less its own least-squares fundamental
+and DC, through the run's band (edges rounded over a sixth of an octave); for an Intermodulation run in `Single` mode by
+sidebands (SMPTE, DIN, a pair of your own), the high tone's demodulated envelope (the low tone filtered off, the high
+tone's analytic signal's magnitude, its mean and the carrier filtered off again), as an analog SMPTE analyzer outputs
+it. Every block in turn with 10 ms fades, repeated to at least 4 s (20 s at most), raised so its peak is half of full
+scale: 2 channels, 16 bits, at the run's rate; the `X-Gain-Db` header says how far it was raised. `POST
+/api/v1/runs/{id}/residual` `{path?}` writes it (the project's recordings folder without a path) and returns `{path,
+bytes, what, rate, seconds, gainDb, rmsV {L, R}}`. Other runs: `409 nothing_to_hear`. The window plays it from the
+Residual view (Listen) and saves it (Save it).
+
 `graph.envelope {dt, t0, winMs, ms, L, R}` (Level & distortion, the generator, Noise & hum; the view `Envelope`): the
 level in dBV against time across the first block as recorded, the RMS of `winMs` windows (1 ms, or two periods of a
 tone under 2 kHz; 5 ms on Noise & hum) every `dt` seconds from `t0`, at most 1500 points. `GET
@@ -1701,7 +1712,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
 | Recipes and the baseline | `recipes`, `recipe`, `save_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
-| Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch` |
+| Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
 | Limits, curves and references | `limits`, `set_limit_rules`, `set_limit_curve`, `delete_limit_curve`, `fr_correction`, `store_fr_calibration`, `clear_fr_calibration`, `set_fr_curve`, `set_weighting`, `set_generator_reference`, `speaker`, `set_speaker`, `delete_speaker`, `parts`, `set_parts`, `import_ltspice`, `reference`, `show_reference`, `delete_reference`, `tvf_testfile` |
 | Projects and reports | `projects`, `project`, `new_project`, `open_project`, `close_project`, `edit_project`, `save_project_as`, `delete_project`, `export_project`, `import_project`, `forget_recent`, `log`, `report`, `download`, `reveal`, `dialog` |

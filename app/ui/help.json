@@ -2754,6 +2754,15 @@
     "The analyzer has some noise modulation of its own. Measured on a QA403 loopback at 40 Hz with the input range fixed: its floor held within chance from −40 to −15 dBV, then rose with the level, by about 5 dB in the 1 kHz band at 0 dBV and more in the lowest bands, where the tone’s own close-in skirt and its intermodulation with hum (40 + 60 Hz) grow with it. Measure the loopback the same way first, at the levels the device will put out, and compare.",
     "The tone and every harmonic are taken out by replacing their bins with the median of the bins around them, so the band keeps its noise. A band read from few bins moves by chance from step to step: three standard deviations of its power are 4.34 × √(1.5 ÷ bins) dB through Hann, 1.5 dB for a band of 50 bins. So the worst band is looked for only where chance alone would move it by 1 dB or less, and the tile and readings give that figure beside it; the cursor gives every band’s. How far chance moves a band depends on its width times the time it was read for, not on the FFT size: at 16384 points and 4 averages (1.4 s a step) the bands from about 800 Hz up count; the 100 Hz band needs about 11 s a step (65536 points and 8 averages is 11 s at 48 kHz). The worst of many bands also reads a little over any one band’s chance: on steady noise it is up to about twice the chance figure."
    ]
+  },
+  "listen": {
+   "title": "Listening to what’s left",
+   "paras": [
+    "A distortion figure says how much; listening says what kind. Richard Cabot (Fundamentals of Modern Audio Measurement) puts it plainly: listening to the distortion products often tells you where they come from and how they will sound, which no single number does.",
+    "Listen, on the Residual view of Level & distortion and the Signal generator, plays the residual on the Mac’s speakers: the record less its own fitted fundamental and DC, in the band, every block of the run one after another, repeated to at least four seconds with short fades so it loops without clicks. Crossover distortion is a buzz with an edge; a single-ended stage’s second harmonic is a smooth tone an octave up; hum, hiss and their mix are easy to tell apart by ear.",
+    "On Intermodulation, with SMPTE, DIN or a pair of your own read by sidebands, Listen plays the high tone’s demodulated envelope: the low tone filtered off, the high tone amplitude-demodulated and the carrier filtered off again, as an analog SMPTE analyzer’s output carries it. A clean device gives near silence; one that compresses or crosses over badly gives a buzz at the low tone’s rate.",
+    "The residual is tiny, a hundred thousand times under the tone on good gear, so it is raised to play at a comfortable level, and the gain is given (Raised by … dB): the sound is the shape, not the level. Save the residual writes the same as a WAV file (two channels, 16 bits) to the project’s recordings folder. The API’s GET /runs/{id}/residual.wav returns it."
+   ]
   }
  },
  "guides": {

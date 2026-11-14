@@ -525,6 +525,18 @@ class Client:
         """Have the app write a run's recording to a WAV file (the project's recordings folder without a path)."""
         return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (("path", path), ("part", part), ("normalise", normalise)) if v})
 
+    def run_residual(self, run_id: str, out: Optional[str] = None) -> bytes:
+        """What's left of a run, to be heard, as WAV bytes (a Level & distortion or generator run's residual, an SMPTE / DIN
+        run's demodulated products); out: also written there."""
+        wav = self.request("GET", f"/api/v1/runs/{run_id}/residual.wav", raw=True, timeout=120)
+        if out:
+            Path(out).write_bytes(wav)
+        return wav
+
+    def export_run_residual(self, run_id: str, path: Optional[str] = None):
+        """Have the app write what's left of a run, to be heard, to a WAV file (the project's recordings folder without a path)."""
+        return self.request("POST", f"/api/v1/runs/{run_id}/residual", {"path": path} if path else {})
+
     def run_stretch(self, run_id: str, frm_ms: float, to_ms: float):
         """A stretch of a Level & distortion, Signal generator or Noise & hum run's first block, from and to in ms: its
         own spectrum, waveform and level."""

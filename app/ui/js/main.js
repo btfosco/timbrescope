@@ -1239,6 +1239,26 @@
     const out = await call(() => QA.post('/api/v1/runs/' + r.runId + '/audio', {}));
     if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 2).replace('+', '') + ' s at ' + out.rate / 1000 + ' kHz, 1.0 = 1 V' + (out.parts.length > 1 ? ' (the API has its other recordings: ' + out.parts.filter((p) => p !== 'main').join(', ') + ')' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
+  // What's left of a run, played on the Mac's speakers (GET /runs/{id}/residual.wav), and saved as a WAV
+  QA.on('listen', async () => {
+    const page = QA.page(), r = QA.S.results[page];
+    if (!r || !r.runId) return;
+    if (QA.S.listen && QA.S.listen.audio) QA.S.listen.audio.pause();
+    let got;
+    try { got = await QA.blob('/api/v1/runs/' + r.runId + '/residual.wav'); } catch (e) { QA.fail(e); return; }
+    const audio = new Audio(URL.createObjectURL(got.blob));
+    audio.loop = true;
+    QA.S.listen = { run: r.runId, audio, gainDb: got.gainDb };
+    audio.play().catch((e) => { QA.S.listen = null; QA.toast('Couldn’t play it: ' + e); QA.render(); });
+    QA.render();
+  });
+  QA.on('listen-stop', () => { if (QA.S.listen && QA.S.listen.audio) QA.S.listen.audio.pause(); QA.S.listen = null; QA.render(); });
+  QA.on('listen-save', async () => {
+    const r = QA.S.results[QA.page()];
+    if (!r || !r.runId) return;
+    const out = await call(() => QA.post('/api/v1/runs/' + r.runId + '/residual', {}));
+    if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 1).replace('+', '') + ' s, raised ' + QA.sg(out.gainDb, 0).replace('+', '') + ' dB', 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
+  });
   // A stretch of the run's first block: what the zoomed Envelope view shows, read on its own
   QA.on('stretch', async () => {
     const page = QA.page(), r = QA.S.results[page], M = QA.graph.model();

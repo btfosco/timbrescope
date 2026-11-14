@@ -60,3 +60,10 @@ The same, the input range fixed at +6 dBV:
        +0.0 dBV: L bands 100 -130.1  400 -128.9  1k -125.7  4k -121.2  16k -115.3 dBV
      checks: ["The tone's H3 (120 Hz) falls on the mains' second multiple (120 Hz): if there is"]
   (The QA403's own floor holds within chance to -15 dBV and then rises with the level: real, and in the Guide.)
+
+== 2. Listening to what's left: the residual, and SMPTE's demodulated products ==
+  Level & distortion, 1 kHz at -10 dBV, 4 blocks of 32768: THD+N -103.1 dB (its residual 2.20 uV) · residual WAV 2 ch, 16 bit, 48000 Hz, 5.5 s, peak 0.500 of full scale · raised 89.43 dB · residual RMS L 2.76 uV R 2.84 uV · saved r0064_thd_residual.wav
+  SMPTE at -10 dBV (SMPTE IMD below the noise (< 0.00018 %) / 0.000105 %): demodulated products 4.096 s, raised 95.65 dB, RMS L 1.58 uV
+  In the window: Listen on the Residual view played it (muted for the test: 2.06 s into a 5.46 s loop) and became
+  "Stop (raised 89 dB)"; Stop ended it. (First version: the residual read 9 to 47 uV, from the block's drift ringing at the
+  band's edge and the fundamental's frequency kept to 0.1 mHz; refined per block and filtered mirrored, it reads 2.8 uV.)

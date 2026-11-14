@@ -43,6 +43,13 @@ window.QA = (() => {
     return older.concat(latest);
   };
   QA.get = (p, q) => QA.api('GET', p + (q ? '?' + new URLSearchParams(q).toString() : ''));
+  // a file from the API as a blob (a WAV to play), with the gain header beside it
+  QA.blob = async (path) => {
+    let r;
+    try { r = await fetch(path, { headers: { Authorization: 'Bearer ' + QA.token } }); } catch (e) { throw { status: 0, code: 'unreachable', message: 'The app stopped answering: ' + e }; }
+    if (!r.ok) { let err = {}; try { err = ((await r.json()) || {}).error || {}; } catch (e) { err = {}; } throw { status: r.status, code: err.code || 'http_' + r.status, message: err.message || r.statusText }; }
+    return { blob: await r.blob(), gainDb: r.headers.get('X-Gain-Db') };
+  };
   QA.post = (p, b) => QA.api('POST', p, b || {});
   QA.patch = (p, b) => QA.api('PATCH', p, b);
   QA.put = (p, b) => QA.api('PUT', p, b);

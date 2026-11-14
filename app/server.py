@@ -511,6 +511,17 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), bool(b.get("normalise"))))
 
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/residual\.wav", "What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN Intermodulation run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs.")
+    def get_run_residual(self, rid):
+        wav, info = self.ctl.run_listen(rid)
+        self._send(200, wav, "audio/wav", {"Content-Disposition": f'attachment; filename="{rid}_{info["measurement"]}_residual.wav"',
+                                           "X-Gain-Db": str(info["gainDb"])})
+
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/residual", "Write what's left of a run, to be heard, to a WAV file: {path?} (the project's recordings folder without one). Returns {path, bytes, what, rate, seconds, gainDb, rmsV}.")
+    def post_run_residual(self, rid):
+        b = self._body()
+        self._json(200, self.ctl.export_run_listen(rid, b.get("path")))
+
     @route("GET", r"/api/v1/runs/(r[0-9]+)/stretch", "A stretch of a Level & distortion, Signal generator or Noise & hum run's first block: ?from=&to= (ms). Returns {from, to, frames, window, binHz, levels, peaks, spectrum, waveform, blockMs}: the stretch's own spectrum, waveform and level.")
     def get_run_stretch(self, rid):
         try:

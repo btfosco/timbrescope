@@ -21,7 +21,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -2329,6 +2329,40 @@ class Controller:
             self._log("project", f"Test file written to {p}: {len(freqs)} tones, {tone_s:g} s each, {rate} Hz, {bits} bits")
         return {"path": str(p), "bytes": len(wav), "rate": rate, "bits": bits, "tones": len(freqs), "frequencies": [round(f, 3) for f in freqs],
                 "seconds": round(len(x) / rate, 2), "toneS": tone_s, "gapS": gap_s, "dbfs": dbfs, "needS": round(need, 2), "short": tone_s < need}
+
+    def run_listen(self, rid: str) -> Tuple[bytes, dict]:
+        """(WAV bytes, what it is) for what's left of a run, to be heard (engine.listen_signal): two channels, 16 bits,
+        at the run's rate, raised to a comfortable level (gainDb says how far)."""
+        from . import outside as OUT
+        with self.lock:
+            rec = self.run_record(rid)
+            try:
+                raw = self.session.raw(rid)
+            except Exception as e:
+                raise ApiError(500, "no_recording", f"Couldn't read {rid}'s recordings: {e}")
+        try:
+            sig, info = E.listen_signal(rec["meas"], raw, rec.get("results") or {})
+        except E.MeasureError as e:
+            raise ApiError(409, "nothing_to_hear", str(e))
+        wav = OUT.wav_bytes(np.stack([sig["L"], sig["R"]], axis=1), int(info["rate"]), 16)
+        return wav, dict(info, runId=rid, measurement=rec["meas"])
+
+    def export_run_listen(self, rid: str, path: Optional[str] = None) -> dict:
+        """Write what's left of a run, to be heard, to a WAV file: in the project's recordings folder unless a path is given."""
+        wav, info = self.run_listen(rid)
+        with self.lock:
+            sess = self._need_project("save a residual")
+            p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"{rid}_{info['measurement']}_residual.wav"
+        if p.suffix.lower() not in (".wav", ".wave"):
+            p = p.with_name(p.name + ".wav")
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(wav)
+        except OSError as e:
+            raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}")
+        with self.lock:
+            self._log("project", f"{rid}'s residual ({info['seconds']:g} s, raised {info['gainDb']:g} dB) written to {p}")
+        return dict(info, path=str(p), bytes=len(wav))
 
     def run_stretch(self, rid: str, frm_ms: float, to_ms: float) -> dict:
         """A stretch of a Level & distortion, Signal generator or Noise & hum run's first block, from frm_ms to to_ms:
