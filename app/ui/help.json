@@ -602,7 +602,7 @@
     "The harmonics added at 2, 3, 4 … times the tone frequency, as far as the Harmonics setting allows, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB 0.01 %.",
     "Typical at 1 V: good solid-state line gear −90 to −110 dB; a valve line stage −50 to −70 dB (0.03 to 0.3 %); a power amplifier is usually rated where it reaches 1 %. A QA403 measuring itself through cables reads about −114 to −117 dB balanced and −122 dB unbalanced: its own limit.",
     "If it reads high, lower the level and look at which harmonics lead: click a harmonic’s marker on the spectrum for its share of THD and what it usually points to.",
-    "How it is read: each harmonic is looked for within two bins of its multiple of the measured fundamental and summed over the window’s main lobe, less the noise expected there (the median of the bins either side); one less than 3 dB above that noise counts as nothing. The sum is set against the fundamental alone (THD-F) and is never weighted."
+    "How it is read: each harmonic is summed over the window’s main lobe at its multiple of the fundamental (exactly on the bin for the analyzer’s own tone; within two bins of it for a tone from outside), less the noise expected there (the median of the bins either side). One that doesn’t stand clear of that noise counts as nothing: clear means more than noise alone reaches in about 1 case in 100, worked out for the averages and the window (about 5 dB over the floor on one Hann spectrum, 3 dB with four averaged, 1.5 dB with sixteen). With no harmonic clear, THD reads ‘<’ the sum of their floors. The sum is set against the fundamental alone (THD-F) and is never weighted."
    ]
   },
   "thdn": {

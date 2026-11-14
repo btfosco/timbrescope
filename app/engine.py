@@ -1643,6 +1643,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
         sp_list = spurs(spn, f0, float(s["noise"]["mains"]))
         chans[c] = {"spurs": sp_list, "made": thdn_made_of(spn, rn, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(rn.thdn_db, 3),
+                    "thdFloor": num(r.thd_floor_db, 2),       # the harmonics' floors summed: THD is under this when none stands clear
                     "snr": num(rn.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
                     "polarity": polarity_of(ph), "oob": out_of_band(spn, hi, f0, float(s["noise"]["mains"])),
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
@@ -3129,6 +3130,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
             noise = -r.snr_db if r.snr_db is not None and math.isfinite(r.snr_db) and r.snr_db < 250 else None
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5),
                       "phase": num(ph, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
+                      "thdFloor": num(r.thd_floor_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
                       "even": harmonic_groups(hs)["even"], "odd": harmonic_groups(hs)["odd"]}

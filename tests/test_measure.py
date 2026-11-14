@@ -301,3 +301,25 @@ def test_leaky_windows_and_off_bin_tones_read_thdn_true():
     assert M.analyse_tone(y, FS, 1000.0, window_name="hann").thdn_db == pytest.approx(-108.8, abs=0.6)
     assert M.analyse_tone(y, FS, 1000.0, window_name="kaiser14").thdn_db == pytest.approx(-108.8, abs=0.6)
     assert M.analyse_tone(x, FS, f, window_name="hann").leakage_dbc is None                 # a cosine sum on a bin leaks nothing
+
+
+def test_the_harmonic_gate_passes_about_one_noise_slot_in_a_hundred():
+    # a clean tone in noise: with the fixed 3 dB gate 13 % of the harmonic slots passed on one spectrum
+    n = 32768
+    f = centred(1000, n)
+    rng = np.random.default_rng(9)
+    passed = {1: 0, 4: 0}
+    slots = {1: 0, 4: 0}
+    for k in (1, 4):
+        for trial in range(40):
+            blocks = [sine(f, -10.0, n) + 2e-5 * rng.standard_normal(n) for _ in range(k)]
+            sp = M.average_spectra(blocks, FS, "hann") if k > 1 else M.spectrum(blocks[0], FS, "hann")
+            r = M.analyse_tone_spectrum(sp, f, max_harmonic=20)
+            passed[k] += sum(1 for _, v in r.harmonics_dbc if np.isfinite(v))
+            slots[k] += len(r.harmonics_dbc)
+            assert r.thd_floor_db is not None and r.thd_floor_db < -100
+    assert passed[1] / slots[1] < 0.03 and passed[4] / slots[4] < 0.02
+    # a real harmonic 6 dB over its floor is still found on one spectrum; the gate's values
+    x = sine(f, -10.0, n) + sine(3 * f, -100.0, n) + 2e-5 * rng.standard_normal(n)
+    r = M.analyse_tone(x, FS, f)
+    assert dict(r.harmonics_dbc)[3] == pytest.approx(-90.0, abs=1.5) and 3.0 < M.harmonic_gate(1, 2) < 3.6 and M.harmonic_gate(16, 2) < 1.5

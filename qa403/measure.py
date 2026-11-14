@@ -509,6 +509,7 @@ class ToneResult:
     fundamental_dbv: float = float("nan")  # the fundamental alone (its main lobe): what a gain or response reading uses
     harmonic_floors_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, the noise in its lobe, dBc)
     leakage_dbc: Optional[float] = None    # the tone's modelled leakage left in the band outside the notch, dBc (None: none)
+    thd_floor_db: Optional[float] = None   # the harmonics' floors summed, dBc: what THD is under when none stands clear
 
     @property
     def thd_pct(self) -> float:
@@ -532,6 +533,21 @@ def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float 
     SNR), as on an analog analyzer, where the filter follows the notch: the fundamental, the harmonics and the level
     stay unweighted."""
     return analyse_tone_spectrum(spectrum(x, fs, window_name), f0, lo, hi, weighting, max_harmonic, harm_hi)
+
+
+HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
+
+
+def harmonic_gate(averages: int, lobe: int, positions: int = 1) -> float:
+    """How far over its expected noise a harmonic's lobe power has to stand to count: the HARMONIC_FALSE quantile of
+    noise alone, spread over the `positions` bins it is searched over. The lobe's 2 lobe + 1 bins of an M-fold power
+    average are about M (2 lobe + 1) independent draws (a window's neighbouring bins are correlated), chi-squared with
+    twice that in degrees of freedom; Wilson-Hilferty gives the quantile. One Hann spectrum: 3.2 (5 dB); four: 1.9;
+    sixteen: 1.4 (the fixed 3 dB gate let 13 % of pure-noise slots through on one spectrum)."""
+    k = max(1, int(averages)) * (2 * lobe + 1)
+    p = 1.0 - HARMONIC_FALSE / max(1, positions)
+    z = {0.99: 2.3263, 0.998: 2.8782}.get(round(p, 3)) or (2.3263 if p < 0.995 else 2.8782)
+    return float((1 - 2 / (9 * k) + z * math.sqrt(2 / (9 * k))) ** 3)
 
 
 def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 20000.0, weighting: str = "none",
@@ -569,16 +585,21 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # fundamental (a 17.6 Hz tone in an 8k FFT read THD -7.8 dB before this). THD reads nothing; THD+N stands.
         orders = range(0)
     med = _median_factor(s.averages)
+    exact = frac == 0.0                           # a bin-centred tone: its harmonics sit exactly on their bins
+    gate = harmonic_gate(s.averages, lobe, 1 if exact else 5)
     harmonics, floors, ph, ph_w = [], [], 0.0, 0.0
     for h in orders:
-        c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is, searched over 2 bins either side
+        c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is: on the bin, or searched over 2 bins either side
         if c + lobe >= nbins:
             break
-        lo_k = max(c - 2, 1)
-        kh = lo_k + int(np.argmax(s.amp[lo_k:min(c + 3, nbins)]))
+        if exact:
+            kh = c
+        else:
+            lo_k = max(c - 2, 1)
+            kh = lo_k + int(np.argmax(s.amp[lo_k:min(c + 3, nbins)]))
         raw = lobe_power(s, kh)
         noise = (2 * lobe + 1) * _local_noise(s.pwr, kh, lobe) / med
-        p = raw - noise if raw > 2 * noise else 0.0    # the floor isn't distortion; under 3 dB above it reads nothing
+        p = raw - noise if raw > gate * noise else 0.0    # the floor isn't distortion; one not clear of it reads nothing
         harmonics.append((h, p))
         floors.append((h, noise))
         ph += p
@@ -625,7 +646,8 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       thd_db=db_power(ph / p1), thdn_db=db_power(rest_w / pn),
                       snr_db=db_power(pn / max(rest_w - ph_w, 1e-30)),
                       harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1),
-                      harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc)
+                      harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
+                      thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None)
 
 
 @dataclass

@@ -629,14 +629,16 @@ that isn't one steady tone.
 | `polarity` | from `phase`: `same` (within 45° of 0°: not inverted), `inverted` (within 45° of 180°), `unclear` (neither: one tone can't say), or null without a phase |
 | `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed (volts), and the positive over the negative in dB: 0 for a wave treated alike both ways |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
-| `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic less than 3 dB above the noise around it (`floorDbc` is that noise); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
+| `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic not clear of the noise around it (`floorDbc` is that noise; clear: more than noise alone reaches in about 1 case in 100, a chi-squared quantile for the averages and the window's lobe, about 5 dB on one Hann spectrum, 3 dB with four averaged); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
+| `thdFloor` | the harmonics' floors summed, dB against the fundamental: THD is under this when no harmonic stands clear (`thd` null), and the window shows it as `<` |
 | `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 13 dB in a single spectrum so that noise alone shows none, neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
 
 How these are worked out:
 
 - **THD** sums the harmonics `thd.harm` names: `H10` (the default) or `H5` count H2 up to H10 or H5 as far as the
   analyzer captures (0.45 × the sample rate), whatever the band; `Band` counts every harmonic below the band's top.
-  Each harmonic is found within 2 bins of h × the measured fundamental, and the noise expected in its bins (from the
+  Each harmonic is read at h × the fundamental (exactly on the bin for a bin-centred tone; found within 2 bins of it
+  otherwise), and the noise expected in its bins (from the
   median of the bins either side) is subtracted: the floor isn't counted as distortion, so a clean loopback's THD
   reads lower than an analyzer that doesn't do this.
 - **THD+N** is everything in the band outside the fundamental's notch (±10 Hz, or its main lobe if wider), against the

@@ -91,3 +91,10 @@ the app unless the entry says driver level (the app quit).
   run at 8 ohm: results loadOhms 8.0, output watts (engine) 0.012493
   page changed to 4 ohm: results loadOhms 8.0, output watts (engine) 0.012493 (the window's Level tile must show the same watts: see the picture)
   Level tile after the page changed to 4 ohm: 12.493 mW / 12.470 mW, the same as the Output power tile (into 8 ohm)
+
+== a9: 8 single-spectrum runs at 1 kHz -10 dBV: the harmonics found are the loopback's own (H5, H7, H9, H19 at about -125 dBc, the same every run); THD floors -126 dB ==
+  run 1: THD -122.79 dB, THD floor -126.21 dB, harmonics found [2, 5, 19]
+  run 2: THD -120.919 dB, THD floor -125.84 dB, harmonics found [5, 7, 9, 19]
+  run 3: THD -122.872 dB, THD floor -126.83 dB, harmonics found [3, 5, 7, 9, 19]
+  8 single-spectrum runs at 1 kHz -10 dBV on the loopback: 8 with a finite THD, 29 harmonics above H3 found in all, THD floors -126.83 to -125.22 dB
+  readings THD row: [['THD', '-122.4 dB', '-123.3 dB']]
