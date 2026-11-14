@@ -903,3 +903,41 @@ def test_step_overshoot_does_not_count_bass_sag(qa):
     L = E.analyse_fr(raw, s)["channels"]["L"]
     assert L["stepOvershootPct"] < 1.0 and L["stepSagPct"] > 15 and abs(flat["stepSagPct"]) < 1    # it read 13 % overshoot before
     assert L["stepRiseUs"] == pytest.approx(flat["stepRiseUs"], rel=0.1)
+
+
+def test_a_typed_fundamental_finds_the_tone_near_it_or_says_there_is_none(qa):
+    s = cfg(thd={"fft": 32768, "fund": "Typed", "fundHz": 1003.0, "xtalk": "Off"})      # the generator plays 1000.49 Hz
+    raw, r = run(qa, "thd", s)
+    assert abs(r["fundamentalHz"] - r["tone"]["hz"]) < 0.5 and r["channels"]["L"]["fundamental"] == pytest.approx(s["thd"]["level"], abs=0.1)
+    assert not any("No tone stands clear" in c["text"] for c in r["checks"])
+    r2 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"fundHz": 1500.0}}))
+    assert any("No tone stands clear" in c["text"] for c in r2["checks"])
+    assert E.typed_fundamental(1003.0, M.spectrum(raw.arrays["L"][0].astype(float), 48000, "hann"))[1]
+
+
+def test_an_outside_tone_that_drifts_between_blocks_is_read_on_a_bin():
+    fs, n = 48000, 16384
+    rng = np.random.default_rng(2)
+    blocks = []
+    for j in range(4):
+        f = 1000.3 * (1 + 5e-4 * j)                                                  # 500 ppm a block, as a record might
+        t = np.arange(n) / fs
+        blocks.append(np.sqrt(2) * 0.3 * np.sin(2 * np.pi * f * t) + np.sqrt(2) * 0.3 * 10 ** (-100 / 20) * np.sin(2 * np.pi * 3 * f * t) + 3e-6 * rng.standard_normal(n))
+    sp, fit = E.resampled_reading(blocks, fs, 1000.3)
+    res = M.analyse_tone_spectrum(sp, fit["toneHz"])
+    assert res.thdn_db < -96 and dict(res.harmonics_dbc)[3] == pytest.approx(-100.0, abs=1.5)
+
+
+def test_the_glitch_catcher_ignores_the_devices_own_spikes_and_sees_through_its_harmonics():
+    fs, n = 48000, 32768
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(4)
+    for f0 in (300.0, 700.0, 1000.0):                                               # crossover kinks at every zero crossing
+        tone = 1.0 * np.sin(2 * np.pi * f0 * t)
+        xo = np.sign(tone) * np.maximum(np.abs(tone) - 0.0003, 0) + 2e-6 * rng.standard_normal(n)
+        assert E.glitches(xo, fs, f0) is None, f0
+    # a 10 mV crackle on a 10 V tone with 0.3 % third harmonic: the harmonic used to set the threshold and hide it
+    x = 10.0 * np.sin(2 * np.pi * 1000 * t) + 0.03 * np.sin(2 * np.pi * 3000 * t) + 2e-5 * rng.standard_normal(n)
+    x[15000] += 0.01
+    g = E.glitches(x, fs, 1000.0)
+    assert g is not None and g["at"] == pytest.approx(15000 / fs, abs=1e-4)

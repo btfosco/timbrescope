@@ -1378,8 +1378,14 @@ def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: s
     blocks = [np.asarray(b, dtype=float) for b in blocks]
     f = tone_between_bins(blocks[0], fs, f0) if refine else float(f0)
     ys, fs_r, k = [], fs, 0
+    # a tone from outside can drift between blocks (a record, a tape): each block is refined from the first's
+    # frequency and resampled at its own, so the tone stays on a bin in every block (500 ppm a block read THD+N
+    # 8 dB wrong before); the analyzer's own tone (refine False) is where it was put
     for b in blocks:
-        y, fs_r, k = M.resample_onto_bin(b, fs, f)
+        fb = M.tone_frequency(b, fs, f) if refine and len(blocks) > 1 else f
+        if abs(fb - f) > 0.5 * fs / len(b):          # pulled more than half a bin: a slip, not drift: keep the first
+            fb = f
+        y, fs_r, k = M.resample_onto_bin(b, fs, fb)
         ys.append(y)
     n = min(len(y) for y in ys)
     ys = [y[:n] - y[:n].mean() for y in ys]
@@ -1387,14 +1393,34 @@ def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: s
     return sp, {"how": "Resampled", "toneHz": num(f, 7), "rateHz": num(fs_r, 4), "periods": int(k), "frames": int(n)}
 
 
+TYPED_WITHIN = 0.01                # a typed fundamental: the strongest peak within this fraction of it (or 10 bins) is the tone
+
+
 def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> float:
     if g["fund"] == "Typed":
-        return float(g["fundHz"])
+        return typed_fundamental(float(g["fundHz"]), sp)[0]
     if g["fund"] == "Generator" and meta.get("f"):
         return float(meta["f"])
     band = (sp.f >= lo) & (sp.f <= hi)
     i = np.flatnonzero(band)[int(np.argmax(sp.amp[band]))]
     return float(sp.f[i])
+
+
+def typed_fundamental(f_typed: float, sp: M.Spectrum) -> Tuple[float, bool]:
+    """(the tone nearest the typed frequency, whether one stands there): the strongest bin within TYPED_WITHIN of it
+    (at least 10 bins either side), as long as it stands 20 dB over the median of the span; else the typed frequency
+    itself and False. Typed 1000 Hz for a 1003 Hz tone, the fundamental read 43 dB low and THD+N 9 dB wrong before."""
+    k = f_typed / sp.bin_hz
+    half = max(10.0, TYPED_WITHIN * k)
+    a, b = max(1, int(k - half)), min(len(sp.amp) - 1, int(k + half) + 1)
+    if b <= a + 1:
+        return f_typed, False
+    seg = sp.amp[a:b]
+    j = int(np.argmax(seg))
+    floor = float(np.median(seg)) or 1e-30
+    if seg[j] < 10 * floor:                           # nothing 20 dB over the span's median: no tone there
+        return f_typed, False
+    return float((a + j + M._peak_offset(sp.amp, a + j)) * sp.bin_hz), True
 
 
 DR_DOWN_DB = 60.0                  # dynamic range: THD+N read with the tone this far down (AES17)
@@ -1609,6 +1635,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             f0 = float(f_t)
         except ValueError:
             fit = {"how": "Window", "window": g["win"], "why": "too few cycles in the block to resample"}
+    # a typed fundamental with no tone near it: say so, rather than reading noise there as the tone
+    typed_missing = g["fund"] == "Typed" and not typed_fundamental(float(g["fundHz"]), sps["L"])[1] and not typed_fundamental(float(g["fundHz"]), sps["R"])[1]
     # a window that leaks a bin-centred tone across the band (its sidelobes never vanish) can't read THD+N, SNR or the
     # noise: those are read through Hann instead, from the same blocks, and the result says so
     leaky = win in LEAKY_FOR_NOISE
@@ -1699,6 +1727,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
                                                 "the THD+N read: what was taken off it is modelled, and the reading is only as good as the model. "
                                                 "Round to the FFT On, or Read the tone by Resample, keeps the tone on a bin instead."})
+    if typed_missing:
+        checks.append({"level": "warn", "text": f"No tone stands clear within 1 % of the typed fundamental ({float(g['fundHz']):g} Hz): the "
+                                                "readings there are of noise. Check the frequency, or let the app take the strongest peak."})
     if sync_asked and not sync:
         checks.append({"level": "warn", "text": "Synchronous averaging needs the tone on an FFT bin (Round to the FFT On): with it Off "
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})

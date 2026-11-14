@@ -98,3 +98,8 @@ the app unless the entry says driver level (the app quit).
   run 3: THD -122.872 dB, THD floor -126.83 dB, harmonics found [3, 5, 7, 9, 19]
   8 single-spectrum runs at 1 kHz -10 dBV on the loopback: 8 with a finite THD, 29 harmonics above H3 found in all, THD floors -126.83 to -125.22 dB
   readings THD row: [['THD', '-122.4 dB', '-123.3 dB']]
+
+== a10/a11: typed fundamental, drifting outside tones, the glitch catcher ==
+  typed 1003 Hz, played 1000.488: fundamental read at 1000.488 Hz, level -10.00 dBV, THD+N -101.422 · checks: Reads like a straight loopback: gain -0.006 dB.
+  typed 1500 Hz (no tone there): fundamental 1500.0 Hz · checks: No tone stands clear within 1 % of the typed fundamental (1500 Hz): the readings
+  live Level & distortion for 30 s on the loopback: glitch alerts 0
