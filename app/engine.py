@@ -1084,8 +1084,11 @@ PROBE_HZ = 1000.0                  # where the response and frequency sweeps pro
 PROBE_FFT = 32768                  # probe at their own frequency
 PROBE_NOISY_DB = -30.0             # a probe whose THD+N reads above this is mostly noise: no gain to go on
 TRIM_FFT = 8192                    # one short reading at the level set, to correct for a gain that changed with level:
-TRIM_TOL_DB = 0.02                 # done when within this; one correction, at most TRIM_UP_DB up (a device compressing)
+TRIM_TOL_DB = 0.02                 # done when within this; each correction at most TRIM_UP_DB up (a device compressing)
 TRIM_UP_DB, TRIM_DOWN_DB = 1.0, 3.0  # and TRIM_DOWN_DB down, never above the ceiling
+TRIM_TRIES = 4                     # readings at most: read, correct, read again ... the last one says what was reached
+TRIM_SHORT_DB = 0.25               # the run is flagged where what was reached ends this far from the target
+TRIM_CLIP_THDN_DB = -20.0          # 10 % THD+N at the level set: the output is clipping there
 
 
 def load_ohms(s: dict) -> float:
@@ -1315,25 +1318,40 @@ def arm_dbv(meas: str, s: dict) -> float:
 
 
 def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool = False) -> Tuple[float, float]:
-    """One short reading at `gen`, and one correction towards the target (a gain that falls as the level rises, a
-    device starting to compress, reads low otherwise). Returns (generator level, correction in dB)."""
+    """Short readings at `gen`, each followed by a correction towards the target (a gain that falls as the level
+    rises, a device starting to compress, reads low otherwise), until the output is within TRIM_TOL_DB or TRIM_TRIES
+    readings are spent; the last reading says what was reached. Fills d with achievedDbv, shortDb (target less
+    reached) and thdnDb there. Returns (generator level, the corrections in dB, together). Refuses a level the device
+    gives only by clipping (short of the target with THD+N over TRIM_CLIP_THDN_DB): an amplifier clipping at 25 W
+    asked for 40 W ran at 33.5 W and 13.5 % THD+N before, under a report saying 40 W."""
     _set_range(ctx, auto_range(ctx.qa, d["targetDbv"]))
-    ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
-    rec = _record_tone(ctx, TRIM_FFT, f, gen, chans, exact)
-    ctx.check()
-    if rec.overloaded:
-        raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
-                           f"3 dB above {d['text']}, so the device's gain rises with level. Stopped there.")
-    out = max(M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz).fundamental_dbv
-              for c in chans)
-    err = d["targetDbv"] - out
-    if not math.isfinite(err) or abs(err) <= TRIM_TOL_DB:
-        return gen, 0.0
-    step = max(-TRIM_DOWN_DB, min(TRIM_UP_DB, err))
-    if gen + step > drive_ceiling(d) + 1e-9:
-        raise MeasureError(f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
-                           f"at the device, above the {drive_ceiling(d):+.1f} dBV ceiling. Nothing louder was played.")
-    return round(float(gen + step), 4), round(float(step), 4)
+    total, out, thdn, err = 0.0, None, None, 0.0
+    for k in range(TRIM_TRIES):
+        ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
+        rec = _record_tone(ctx, TRIM_FFT, f, gen, chans, exact)
+        ctx.check()
+        if rec.overloaded:
+            raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
+                               f"3 dB above {d['text']}, so the device's gain rises with level. Stopped there.")
+        tones = [M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz) for c in chans]
+        out = max(t.fundamental_dbv for t in tones)
+        thdn = max((t.thdn_db for t in tones if t.thdn_db is not None and math.isfinite(t.thdn_db)), default=None)
+        err = d["targetDbv"] - out
+        if not math.isfinite(err) or abs(err) <= TRIM_TOL_DB or k == TRIM_TRIES - 1:
+            break
+        step = max(-TRIM_DOWN_DB, min(TRIM_UP_DB, err))
+        if gen + step > drive_ceiling(d) + 1e-9:
+            raise MeasureError(f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
+                               f"at the device, above the {drive_ceiling(d):+.1f} dBV ceiling. Nothing louder was played.")
+        gen = round(float(gen + step), 4)
+        total += step
+    short = err if math.isfinite(err) else 0.0
+    if short > TRIM_SHORT_DB and thdn is not None and thdn > TRIM_CLIP_THDN_DB:
+        raise MeasureError(f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
+                           f"at {100 * 10 ** (thdn / 20):.3g} % THD+N: it is clipping. Ask for less, or measure its maximum output.")
+    d.update(achievedDbv=round(float(out), 4) if out is not None else None, shortDb=round(float(short), 4), thdnDb=round(float(thdn), 3) if thdn is not None else None,
+             trimTries=k + 1)
+    return gen, round(float(total), 4)
 
 
 def _drive_and_level(ctx: Ctx, meas: str, f: float, chans: str, exact: bool = False):
@@ -3388,9 +3406,50 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)
+    refined = 0
+    if drive is not None and not cancelled and len(res.steps) > 1:
+        # the output where THD+N first rises through 1, 3 and 10 %: read between two steps 2 dB apart it was always on
+        # the optimistic side (hard clipping: +0.64 dB, 15.8 % in watts, at 1 %), yet quoted to three figures. Each
+        # mark is refined by halving between the steps either side, to TVL_REFINE_DB, as maximum output does.
+        def run_one(lv):
+            r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
+                                input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
+                                settle_db=g["settle"], stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop)
+            return r1.steps[0] if r1.steps else None
+        for c in chans:
+            for pct in THDN_MARKS:
+                thr = 20 * math.log10(pct / 100)
+                for _ in range(TVL_REFINE_MAX):
+                    ordered = sorted(res.steps, key=lambda st: st.level_dbv)
+                    pair = None
+                    for a, b in zip(ordered, ordered[1:]):
+                        ra, rb = a.readings.get(c), b.readings.get(c)
+                        if ra is None or rb is None or ra.thdn_db is None or rb.thdn_db is None:
+                            continue
+                        if ra.thdn_db <= thr < rb.thdn_db:
+                            pair = (a, b)
+                            break
+                    if pair is None or pair[1].level_dbv - pair[0].level_dbv <= TVL_REFINE_DB:
+                        break
+                    ctx.check()
+                    mid = round(0.5 * (pair[0].level_dbv + pair[1].level_dbv), 4)
+                    ctx.progress(len(res.steps), len(res.steps) + 1, f"Refining {pct:g} % THD+N: {mid:+.2f} dBV")
+                    st = run_one(mid)
+                    if st is None:
+                        break
+                    res.steps.append(st)
+                    refined += 1
+                    if targets is not None:
+                        targets.append(round(mid + gain, 4))
+        if refined:
+            order = sorted(range(len(res.steps)), key=lambda i: res.steps[i].level_dbv)
+            res.steps = [res.steps[i] for i in order]
+            if targets is not None:
+                targets = [targets[i] for i in order]
     raw = _stepped_raw("tvl", qa.sample_rate, res, {"f": f, "channels": chans, "out_wiring": w["out"],
                                                      "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s),
-                                                     "stop_reason": res.stop_reason, "note": note, "cancelled": cancelled})
+                                                     "stop_reason": res.stop_reason, "note": note, "cancelled": cancelled,
+                                                     "refined": refined})
     if targets is not None:
         for st, t in zip(raw.meta["steps"], targets):
             st["target"] = t
@@ -3528,6 +3587,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
 
 
 THDN_MARKS = (1, 3, 10)           # percent: where a level sweep set at the output reports the output it reached
+TVL_REFINE_DB = 0.1                # ... each mark refined by halving between the steps either side until they are this close
+TVL_REFINE_MAX = 6                 # ... in at most this many extra steps a mark (a 2 dB step needs five)
 NM_BANDS = (20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500,
             3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000)      # third octaves, ISO 266
 NM_CHANCE_DB = 1.0                 # a band counts toward the worst only where chance alone would move it less than this
@@ -3723,7 +3784,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                 x = _crossing(rows, c, 20 * math.log10(pct / 100))
                 marks[str(pct)] = None if x is None else output_power(x, load)[0 if unit == "V" else 1]
             outs = [_out_of(st, c, unit) for st in rows if _out_of(st, c, unit) is not None]
-            chans[c] = {"outAt": marks, "thdnAtOne": _at_output(rows, c, one), "maxOut": max(outs) if outs else None,
+            chans[c] = {"outAt": marks, "outAtRefined": bool(raw.meta.get("refined")), "thdnAtOne": _at_output(rows, c, one), "maxOut": max(outs) if outs else None,
                         "worstTopThdn": max(st[c]["thdn"] for st in body), "gainDeparture": departure, "gainFirst": g0,
                         "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
             continue
@@ -3879,6 +3940,15 @@ def run_flags(meas: str, results: dict) -> List[dict]:
             add(chk["level"], code, text)
     if results.get("overloaded") and not any(f["code"] == "clipped" for f in out):
         add("bad", "clipped", "The input clipped: choose a higher input range.")
+    d = results.get("drive") or {}
+    # a level set at the device's output: what the trim reached, where it fell short or the output was clipping there
+    if isinstance(d, dict) and d.get("shortDb") is not None and abs(d["shortDb"]) > TRIM_SHORT_DB:
+        add("warn", "short", f"The level set at the device's output, {d.get('text', '')}, was not reached: the output read "
+                             f"{d.get('achievedDbv'):+.2f} dBV, {d['shortDb']:.2f} dB {'short' if d['shortDb'] > 0 else 'over'} after "
+                             f"{d.get('trimTries', 1)} trims (a limiter, a device compressing, or a gain that changes with level).")
+    if isinstance(d, dict) and d.get("thdnDb") is not None and d["thdnDb"] > TRIM_CLIP_THDN_DB:
+        add("warn", "clipping", f"At {d.get('text', 'the level set')} the device's output reads {100 * 10 ** (d['thdnDb'] / 20):.3g} % THD+N: "
+                                "it is clipping there.")
     ch = results.get("channels") or {}
     if meas in ("thd", "gen") and results.get("tone") and isinstance(ch.get("L"), dict):
         played = results.get("channelsPlayed") or (results.get("tone") or {}).get("channels") or "LR"

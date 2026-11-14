@@ -32,6 +32,8 @@ def drive_line(r: dict) -> str:
     else:
         what = d["text"]
         gen = f"generator {d.get('generatorDbv', 0):+.2f} dBV" + (f" (trimmed {d['trimDb']:+.2f} dB)" if d.get("trimDb") else "")
+        if d.get("achievedDbv") is not None:
+            gen += f"; reached {d['achievedDbv']:+.2f} dBV" + (f", {d['shortDb']:.2f} dB short" if (d.get("shortDb") or 0) > 0.25 else "")
     return (f"Set at the device's output: {what}; gain {gains} at the {d['probeDbv']:+.1f} dBV probe, "
             f"{d['probeHz']:.0f} Hz; {gen}")
 

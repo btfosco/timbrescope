@@ -292,3 +292,51 @@ def test_the_generator_reference_from_a_run_set_at_the_output(tmp_path):
             c.set_generator_reference(dbv=6.0)                           # above the ceiling at the device
     finally:
         c.shutdown()
+
+
+def test_the_trim_iterates_records_what_was_reached_and_refuses_a_clipping_level():
+    """A32: one capped trim, never re-read, labelled the run with the target whatever came out."""
+    # a soft clip at 5 V asked for 3 V: the gain sags 1.3 dB there, more than one +1 dB trim could give
+    qa, fake = amp(gain_db=20.0, clip_v=5.0)
+    s = amp_settings(drive="Output volts", outV=3.0)
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)
+    d = r["drive"]
+    assert d["trimTries"] >= 2 and 1.0 < d["trimDb"] < 2.5                  # more than the single +1 dB trim could give
+    assert abs(d["shortDb"]) <= 0.1 and d["achievedDbv"] == pytest.approx(20 * math.log10(3.0), abs=0.1)
+    assert not any(f["code"] in ("short", "clipping") for f in E.run_flags("thd", r))
+    assert "reached" in drive_line(r)
+    # a limiter: 2 V asked of a device that clips hard at 1 V peak-ish: short and clipping, refused
+    qa2, _ = amp(gain_db=20.0, clip_v=1.0)
+    s2 = amp_settings(drive="Output volts", outV=2.0)
+    with pytest.raises(E.MeasureError, match="clipping"):
+        E.acquire_thd(E.Ctx(qa2, s2))
+    # the flags: a shortfall recorded on a run reads as a warning
+    fake_res = {"checks": [], "drive": {"text": "2 V", "shortDb": 1.25, "achievedDbv": 3.77, "trimTries": 4, "thdnDb": -40.0}}
+    flags = E.run_flags("thd", fake_res)
+    assert any(f["code"] == "short" and "1.25 dB short" in f["text"] for f in flags)
+    fake_res["drive"].update(shortDb=0.0, thdnDb=-15.0)
+    assert any(f["code"] == "clipping" for f in E.run_flags("thd", fake_res))
+
+
+def test_the_level_sweeps_percent_marks_are_refined_between_the_steps():
+    """A31: THD+N in dB interpolated across a 2 dB step read the 1 % output up to 0.64 dB high."""
+    qa, fake = amp()
+    s = amp_settings()
+    s["tvl"].update(drive="Output watts", fromW=0.1, toW=20.0, step=2.0, fft=8192, stopAt="Off", floor="Off", xtalk="Off")
+    raw = E.acquire_tvl(E.Ctx(qa, s))
+    r = E.analyse_tvl(raw, s)
+    L = r["channels"]["L"]
+    assert raw.meta["refined"] >= 4 and L["outAtRefined"]
+    gens = [st["dbv"] for st in raw.meta["steps"]]
+    assert gens == sorted(gens)                                            # the extra steps sit in level order
+    assert L["outAt"]["1"] is not None
+    # the mark lies between two steps within 0.1 dB of each other in generator level
+    steps = sorted(r["steps"], key=lambda st: st["dbv"])
+    thr = -40.0
+    pairs = [(a, b) for a, b in zip(steps, steps[1:]) if a["L"]["thdn"] <= thr < b["L"]["thdn"]]
+    assert pairs and pairs[0][1]["dbv"] - pairs[0][0]["dbv"] <= E.TVL_REFINE_DB + 1e-6
+    # the same device through the maximum-output search agrees within a tenth of a dB at 1 %
+    from app import maxout as MO
+    s2 = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Test amp", "load": 8.0}, "maxout": {"fft": 8192}})
+    mo = MO.analyse(MO.acquire(E.Ctx(qa, s2)), s2)
+    assert L["outAt"]["1"] == pytest.approx(mo["channels"]["L"]["watts"], rel=0.05)

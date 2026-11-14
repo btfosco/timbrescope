@@ -372,7 +372,10 @@ analyzer's inputs:
    part way: keep its target well under the limit for a device whose gain rises somewhere in the band.
 
 The run records it all as `results.drive`: `{by, unit ("V"|"W"), loadOhms, target, from, targetDbv, fromDbv, text
-("1 W into 8 Ω"), key, probeDbv, probeHz, probeRange, gainDb {L, R}, probeOutDbv {L, R}, generatorDbv, trimDb}` (a level
+("1 W into 8 Ω"), key, probeDbv, probeHz, probeRange, gainDb {L, R}, probeOutDbv {L, R}, generatorDbv, trimDb, trimTries,
+achievedDbv, shortDb, thdnDb}` (the trim reads, corrects and reads again, up to 4 times, until the output is within 0.02 dB;
+`achievedDbv` is what the last reading gave, `shortDb` the target less that, `thdnDb` the THD+N there; a shortfall over 0.25 dB,
+or THD+N over 10 % there, raises a flag on the run, and a level the device gives only by clipping is refused) (a level
 sweep: `generatorFrom`, `generatorDbv` for its last step, `endsAtCeiling`, and no trim). `results.loadOhms` is the load
 named when the run was taken, and per channel `volts` (RMS) and `watts` (null without a load) go with every Level &
 distortion reading and every step.
@@ -849,7 +852,8 @@ window and in report plots; the numbers in the results stay in dB. The view
 setting `tvl.xAxis` (`As set`, `Generator level`, `Output level`, `Output volts`, `Output watts`) picks what the window
 and report plots draw a level sweep against, from the same steps (`dbv`, and per channel `level`, `volts`, `watts`). A `tvl`
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
-percentage, read between the steps either side; null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
+percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
+extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
 and `worstTopThdn` over every step but the one that tripped a THD+N stop. `tvf` has `level`; `tvl` has `freq`. `spread` (with settling: how far apart, in dB, the
 step's readings were, the largest on any input; the last is kept)
 
