@@ -27,10 +27,10 @@ RANGES = (0, 6, 12, 18, 24, 30, 36, 42)
 FFT_ALL = (1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576)
 FFT_STEP = (8192, 16384, 32768, 65536, 131072)
 FR_LEN = (65536, 131072, 262144, 524288, 1048576)
-WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14")
+WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple")
 WINDOW_KEYS = {"Rectangle": "rect", "Bartlett": "bartlett", "Hamming": "hamming", "Hann": "hann",
                "Blackman-Harris": "blackmanharris", "Flat top": "flattop", "Kaiser 5": "kaiser5", "Kaiser 7": "kaiser7",
-               "Kaiser 14": "kaiser14"}
+               "Kaiser 14": "kaiser14", "Equiripple": "equiripple"}
 BANDS = ("20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom")      # 30 and 80 kHz: the old THD+N bandwidths, at 96 and 192 kHz
 NOISE_INPUTS = ("Not stated", "Shorted", "Terminated", "Generator, silent")
 WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")

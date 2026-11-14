@@ -13,7 +13,9 @@ import numpy as np
 
 # Half-width, in bins, of a bin-centred tone's main lobe per window; harmonics and the fundamental are summed over it.
 _LOBE = {"rect": 1, "bartlett": 2, "hamming": 2, "hann": 2, "blackmanharris": 4, "flattop": 5,
-         "kaiser5": 2, "kaiser7": 3, "kaiser14": 5}      # Kaiser: the main lobe's null is at sqrt(1 + (beta/pi)^2) bins
+         "kaiser5": 2, "kaiser7": 3, "kaiser14": 5,      # Kaiser: the main lobe's null is at sqrt(1 + (beta/pi)^2) bins
+         "equiripple": 7}                                # Dolph-Chebyshev at 170 dB: its null at arccosh(10^8.5) / pi = 6.47 bins
+EQUIRIPPLE_DB = 170.0                                    # Audio Precision's "Equiripple": every sidelobe this far down
 _KAISER_BETA = {"kaiser5": 5.0, "kaiser7": 7.0, "kaiser14": 14.0}
 # The cosine-sum windows' coefficients (Bartlett, the triangle, is the one that isn't), for their leakage shape.
 _COSINE_SUMS = {"rect": (1.0,), "hann": (0.5, 0.5), "hamming": (0.54, 0.46),
@@ -40,7 +42,52 @@ def window(name: str, n: int) -> np.ndarray:
         return 0.35875 - 0.48829 * np.cos(k) + 0.14128 * np.cos(2 * k) - 0.01168 * np.cos(3 * k)
     if name in _KAISER_BETA:
         return np.kaiser(n + 1, _KAISER_BETA[name])[:n]          # periodic, as the others
+    if name == "equiripple":
+        if n <= _CHEB_EXACT:
+            return _chebyshev(n + 1, EQUIRIPPLE_DB)[:n]
+        # longer: built at _CHEB_EXACT points (where the construction keeps its precision) and interpolated band-limited
+        # (its spectrum is a few bins wide, so zero-padding the transform is exact to far under its sidelobes)
+        base = _chebyshev(_CHEB_EXACT + 1, EQUIRIPPLE_DB)[:_CHEB_EXACT]
+        X = np.fft.rfft(base)
+        Y = np.zeros(n // 2 + 1, dtype=complex)
+        Y[:len(X)] = X
+        if n % 2 == 0 and _CHEB_EXACT % 2 == 0:
+            Y[len(X) - 1] *= 0.5
+        return np.fft.irfft(Y, n) * n / _CHEB_EXACT
     raise ValueError(f"window {name!r}: choose one of {WINDOWS}")
+
+
+_CHEB_CACHE: dict = {}
+_CHEB_EXACT = 131072                # the Dolph-Chebyshev construction keeps 170 dB up to about this many points
+
+
+def _chebyshev(m: int, at_db: float) -> np.ndarray:
+    """The m-point Dolph-Chebyshev window with every sidelobe at_db down (symmetric, peak 1): the inverse DFT of a
+    Chebyshev polynomial sampled round the unit circle (the construction of scipy.signal.windows.chebwin)."""
+    key = (m, at_db)
+    if key in _CHEB_CACHE:
+        return _CHEB_CACHE[key]
+    order = m - 1.0
+    beta = np.cosh(np.arccosh(10 ** (at_db / 20.0)) / order)
+    x = beta * np.cos(np.pi * np.arange(m) / m)
+    p = np.zeros(m)
+    hi, lo, mid = x > 1, x < -1, np.abs(x) <= 1
+    p[hi] = np.cosh(order * np.arccosh(x[hi]))
+    p[lo] = (2 * (m % 2) - 1) * np.cosh(order * np.arccosh(-x[lo]))
+    p[mid] = np.cos(order * np.arccos(x[mid]))
+    if m % 2:
+        w = np.real(np.fft.fft(p))
+        k = (m + 1) // 2
+        w = np.concatenate((w[k - 1:0:-1], w[:k]))
+    else:
+        w = np.real(np.fft.fft(p * np.exp(1j * np.pi / m * np.arange(m))))
+        k = m // 2 + 1
+        w = np.concatenate((w[k - 1:0:-1], w[1:k]))
+    w = w / np.max(w)
+    if len(_CHEB_CACHE) > 8:
+        _CHEB_CACHE.clear()
+    _CHEB_CACHE[key] = w
+    return w
 
 
 @dataclass
@@ -332,9 +379,9 @@ def leakage(window_name: str, nu) -> np.ndarray:
     nu = np.asarray(nu, dtype=float)
     if window_name == "bartlett":
         return np.sinc(nu / 2) ** 2
-    if window_name in _KAISER_BETA:
+    if window_name in _KAISER_BETA or window_name == "equiripple":
         grid, w = _kaiser_leakage(window_name)
-        return np.interp(np.abs(nu), grid, w, right=0.0)
+        return np.interp(np.abs(nu), grid, w, right=float(w[-1]) if window_name == "equiripple" else 0.0)
     a = _COSINE_SUMS[window_name]
     w = a[0] * np.sinc(nu)
     for m in range(1, len(a)):
@@ -346,9 +393,10 @@ _KAISER_CACHE: dict = {}
 
 
 def _kaiser_leakage(name: str):
-    """(offsets in bins, |W| / W(0)) of a Kaiser window, from a zero-padded FFT: no closed form as the cosine sums have."""
+    """(offsets in bins, |W| / W(0)) of a Kaiser (or the equiripple) window, from a zero-padded FFT: no closed form as the
+    cosine sums have."""
     if name not in _KAISER_CACHE:
-        n, pad = 1024, 64
+        n, pad = (4096, 16) if name == "equiripple" else (1024, 64)
         W = np.abs(np.fft.rfft(window(name, n), n * pad))
         _KAISER_CACHE[name] = (np.arange(len(W)) / pad, W / W[0])
     return _KAISER_CACHE[name]
@@ -358,7 +406,7 @@ def enbw(window_name: str) -> float:
     """Equivalent noise bandwidth in bins: a bin-centred tone puts 1/enbw of its power in its own bin."""
     if window_name == "bartlett":
         return 4.0 / 3.0
-    if window_name in _KAISER_BETA:
+    if window_name in _KAISER_BETA or window_name == "equiripple":
         w = window(window_name, 4096)
         return float(len(w) * np.sum(w ** 2) / np.sum(w) ** 2)
     a = _COSINE_SUMS[window_name]

@@ -67,3 +67,16 @@ The same, the input range fixed at +6 dBV:
   In the window: Listen on the Residual view played it (muted for the test: 2.06 s into a 5.46 s loop) and became
   "Stop (raised 89 dB)"; Stop ended it. (First version: the residual read 9 to 47 uV, from the block's drift ringing at the
   band's edge and the fundamental's frequency kept to 0.1 mHz; refined per block and filtered mirrored, it reads 2.8 uV.)
+
+== Equiripple window (Dolph-Chebyshev, 170 dB) ==
+Level & distortion, -10 dBV, each run read again through four windows:
+  30.029 Hz, 65536 points, Hann           : THD+N -103.5 THD -118.008 H2 -129.18 H3 -121.94 H4 -138.06
+  30.029 Hz, 65536 points, Blackman-Harris: THD+N -103.5 THD -118.358 H2 None H3 -122.32 H4 None
+  30.029 Hz, 65536 points, Kaiser 14      : THD+N -103.4 THD -118.387 H2 None H3 -122.28 H4 None
+  30.029 Hz, 65536 points, Equiripple     : THD+N -103.5 THD -118.507 H2 None H3 -122.57 H4 None
+  999.756 Hz, 65536 points, Hann           : THD+N -103.4 THD -121.316 H2 None H3 -122.84 H4 -142.12
+  999.756 Hz, 65536 points, Blackman-Harris: THD+N -103.4 THD -121.503 H2 None H3 -122.75 H4 None
+  999.756 Hz, 65536 points, Kaiser 14      : THD+N -103.2 THD -121.441 H2 None H3 -122.74 H4 None
+  999.756 Hz, 65536 points, Equiripple     : THD+N -103.4 THD -121.338 H2 None H3 -122.6 H4 None
+  (The wider windows read more noise per bin, so a line near the floor that Hann shows (H2 -129 dB at 30 Hz) is lost
+  in theirs; Equiripple's reach is for lines far under the tone close beside it, under this analyzer's own noise.)
