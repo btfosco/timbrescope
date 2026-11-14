@@ -190,6 +190,47 @@ RESAMPLE_REACH = 128                # the resampler's kernel reaches this many s
 RESAMPLE_ATTEN_DB = 140.0           # ... a Kaiser-windowed sinc whose own error stays under this
 
 
+def sinc_at(x: np.ndarray, p: np.ndarray, reach: int = 64, atten_db: float = 120.0) -> np.ndarray:
+    """x's band-limited value at fractional sample positions p (a Kaiser-windowed sinc reaching `reach` samples either
+    side; positions near the ends are read against the record reflected there)."""
+    x = np.asarray(x, dtype=float)
+    p = np.asarray(p, dtype=float)
+    beta = 0.1102 * (atten_db - 8.7)
+    q = np.arange(-reach + 1, reach + 1)
+    i = np.floor(p).astype(int)
+    t = (p - i)[:, None] - q[None, :]
+    idx = i[:, None] + q[None, :]
+    idx = np.where(idx < 0, -idx, idx)
+    idx = np.where(idx >= len(x), 2 * (len(x) - 1) - idx, idx)
+    w = np.i0(beta * np.sqrt(np.clip(1 - (t / reach) ** 2, 0, 1))) / np.i0(beta)
+    return np.sum(x[np.clip(idx, 0, len(x) - 1)] * np.sinc(t) * w, axis=1)
+
+
+TRUE_PEAK_UP = 16                   # true peak: looked for between samples at a sixteenth of a sample
+
+
+def true_peak(x: np.ndarray, candidates: int = 32) -> Tuple[float, int]:
+    """The waveform's peak magnitude between its samples, and the sample nearest it: the largest samples (each local peak
+    of |x| within 3 dB of the largest, at most `candidates` of them) looked between, a sixteenth of a sample apart, a
+    sample either side, with a band-limited interpolation (sinc_at). Never under the largest sample."""
+    x = np.asarray(x, dtype=float)
+    if len(x) < 4:
+        k = int(np.argmax(np.abs(x))) if len(x) else 0
+        return (float(abs(x[k])) if len(x) else 0.0), k
+    a = np.abs(x)
+    top = float(a.max())
+    loc = np.flatnonzero((a[1:-1] >= a[:-2]) & (a[1:-1] >= a[2:]) & (a[1:-1] >= top / math.sqrt(2))) + 1
+    if len(loc) == 0:
+        loc = np.array([int(np.argmax(a))])
+    loc = loc[np.argsort(-a[loc])][:candidates]
+    off = np.arange(-TRUE_PEAK_UP, TRUE_PEAK_UP + 1) / TRUE_PEAK_UP
+    p = (loc[:, None] + off[None, :]).ravel()
+    v = np.abs(sinc_at(x, p))
+    j = int(np.argmax(v))
+    best = max(float(v[j]), top)
+    return best, int(round(p[j])) if v[j] >= top else int(np.argmax(a))
+
+
 def tone_frequency(x: np.ndarray, fs: float, f0: float, rounds: int = 4) -> float:
     """A steady tone's frequency to a small fraction of a bin, from f0 within half a bin of it: a least-squares fit at
     f0 in each half of the record, and the phase the tone gains from one half to the next (repeated: each round's

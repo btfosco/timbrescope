@@ -80,3 +80,13 @@ Level & distortion, -10 dBV, each run read again through four windows:
   999.756 Hz, 65536 points, Equiripple     : THD+N -103.4 THD -121.338 H2 None H3 -122.6 H4 None
   (The wider windows read more noise per bin, so a line near the floor that Hann shows (H2 -129 dB at 30 Hz) is lost
   in theirs; Equiripple's reach is for lines far under the tone close beside it, under this analyzer's own noise.)
+
+== True (inter-sample) peak ==
+  12000.0 Hz at -10 dBV, run 1: true peak 447.69 mV, largest sample 397.18 mV (-1.04 dB), sqrt2 x RMS 447.52 mV, crest 3.01 dB
+  12000.0 Hz at -10 dBV, run 2: true peak 447.64 mV, largest sample 397.13 mV (-1.04 dB), sqrt2 x RMS 447.52 mV, crest 3.01 dB
+  16999.5 Hz at -10 dBV, run 1: true peak 447.88 mV, largest sample 447.88 mV (+0.00 dB), sqrt2 x RMS 447.78 mV, crest 3.01 dB
+  16999.5 Hz at -10 dBV, run 2: true peak 447.88 mV, largest sample 447.88 mV (+0.00 dB), sqrt2 x RMS 447.78 mV, crest 3.01 dB
+  1000.5 Hz at -10 dBV, run 1: true peak 447.37 mV, largest sample 447.37 mV (-0.00 dB), sqrt2 x RMS 447.27 mV, crest 3.01 dB
+  1000.5 Hz at -10 dBV, run 2: true peak 447.38 mV, largest sample 447.37 mV (-0.00 dB), sqrt2 x RMS 447.27 mV, crest 3.01 dB
+  Switching transients, nothing switched (2 s): found True, largest sample -1233.0 uV, between the samples -1233.0 uV
+  (Before, the 12 kHz tone's peak read the largest sample, 397 mV, and its crest factor 1.97 dB.)

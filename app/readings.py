@@ -103,7 +103,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both(f"THD, H{hgr[0]} to H{hgr[1]}", "thdGroup", 1, "dB")
         both("THD+N as a level", "thdnLevel", 2, "dBV"); both("THD as a level", "thdLevel", 2, "dBV"); both("Noise alone", "noiseLevel", 2, "dBV")
         rows.append(["Noise density at 1 kHz, tone on"] + [_fmt((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000"), 2, "nV/√Hz") for c in "LR"])
-        both("Wideband RMS", "rmsWide", 3, "dBV"); both("Peak", "peakV", 5, "V"); both("Crest factor", "crest", 2, "dB")
+        both("Wideband RMS", "rmsWide", 3, "dBV"); both("Peak, true (between samples)", "peakV", 5, "V"); both("  the largest sample", "samplePeakV", 5, "V")
+        both("Crest factor", "crest", 2, "dB")
         if r.get("match"):
             rows.append(["Channel match, R−L", _fmt(r["match"]["db"], 4, "dB"), _fmt(r["match"]["deg"], 3, "°")])
         if r.get("crosstalk"):
@@ -256,6 +257,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             v = x.get(key)
             return _fmt(None if v is None else v * scale, dp, unit)
         rows.append(["Pop, largest peak", pk("L", "peakV"), pk("R", "peakV")])
+        rows.append(["  between the samples", pk("L", "truePeakV"), pk("R", "truePeakV")])
         rows.append(["  at", pk("L", "atS", "s", 3), pk("R", "atS", "s", 3)])
         rows.append(["  lasts", pk("L", "widthMs", "ms", 2), pk("R", "widthMs", "ms", 2)])
         if r.get("loadOhms"):

@@ -19,6 +19,7 @@ import numpy as np
 
 from . import engine as E
 from .settings import wiring
+from qa403 import measure as M
 
 BLOCK = 8192
 ENVELOPE_POINTS = 1500             # the whole recording, as the largest and smallest sample in each of this many slices
@@ -69,13 +70,17 @@ def _channel(x: np.ndarray, fs: int, load: float) -> dict:
     n = len(x)
     i = int(np.argmax(np.abs(x)))
     pk = float(x[i])
+    # the true peak, between the samples round the largest, beside it: a switch's edge can be sharper than the inputs'
+    # band, and then the band-limited waveform between the samples rings over the voltage there was; the largest sample
+    # stays the peak (and what the limit grades)
+    tp = math.copysign(M.true_peak(x[max(0, i - 256):i + 257])[0], pk)
     q = max(8, int(QUIET_S * fs))
     # the baseline: the quietest stretch of the recording (its RMS), which the pop has to stand clear of
     m = n // q
     seg = x[:m * q].reshape(m, q) if m else x.reshape(1, -1)
     rms = np.sqrt(np.mean((seg - seg.mean(axis=1, keepdims=True)) ** 2, axis=1))
     quiet = float(rms.min())
-    out = {"peakV": E.num(pk, 6), "peakPos": E.num(float(x.max()), 6), "peakNeg": E.num(float(x.min()), 6),
+    out = {"peakV": E.num(pk, 6), "truePeakV": E.num(tp, 6), "peakPos": E.num(float(x.max()), 6), "peakNeg": E.num(float(x.min()), 6),
            "atS": E.num(i / fs, 4), "quietRms": E.num(quiet, 9), "quietDbv": E.num(20 * math.log10(max(quiet, 1e-12)), 2),
            "found": bool(abs(pk) > max(10 * quiet, 2e-5))}
     if not out["found"]:

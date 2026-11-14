@@ -1447,17 +1447,19 @@ def _cycle_peaks(x: np.ndarray, f0: float, fs: int) -> Optional[Tuple[float, flo
 
 
 def _wideband(x: np.ndarray, f0: Optional[float] = None, fs: int = 0) -> dict:
-    """The whole signal as a meter sees it, no band and no weighting, DC removed: RMS (dBV), peak (volts), and the
-    crest factor, peak over RMS in dB (3.01 for a sine, more with spikes or noise on top)."""
+    """The whole signal as a meter sees it, no band and no weighting, DC removed: RMS (dBV), peak (volts: the true peak,
+    between the samples, qa403.measure.true_peak; samplePeakV the largest sample), and the crest factor, true peak over
+    RMS in dB (3.01 for a sine, more with spikes or noise on top)."""
     x = np.asarray(x, dtype=float)
     x = x - x.mean()
     rms = float(np.sqrt(np.mean(x ** 2)))
-    peak = float(np.max(np.abs(x))) if len(x) else 0.0
+    sample = float(np.max(np.abs(x))) if len(x) else 0.0
+    peak = M.true_peak(x)[0] if len(x) else 0.0
     pos, neg = (float(x.max()), float(x.min())) if len(x) else (0.0, 0.0)
     between = _cycle_peaks(x, f0, fs) if f0 and fs else None
     if between is not None:
         pos, neg = between
-    return {"rmsWide": num(M.dbv(rms), 3) if rms > 0 else None, "peakV": num(peak, 6),
+    return {"rmsWide": num(M.dbv(rms), 3) if rms > 0 else None, "peakV": num(peak, 6), "samplePeakV": num(sample, 6),
             "crest": num(20 * math.log10(peak / rms), 3) if rms > 0 and peak > 0 else None,
             # the two peaks apart: a stage that clips or bends one half first (single-ended, a tired valve) reads unequal
             "peakPos": num(pos, 6), "peakNeg": num(neg, 6),

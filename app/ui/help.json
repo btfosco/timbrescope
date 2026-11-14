@@ -1512,7 +1512,8 @@
    "title": "Wideband level, peak and crest factor",
    "paras": [
     "The whole signal at the input as a simple meter would read it: no band limits, no weighting, only DC removed. RMS in dBV, the largest instantaneous voltage, and the crest factor, peak over RMS in dB.",
-    "A clean sine has a crest factor of 3.01 dB. Less means the top is flattened (clipping); more means something sharp rides on it (an oscillation burst, switching spikes) or that noise or hum is a good part of the signal. Level, by contrast, is the RMS inside the band."
+    "A clean sine has a crest factor of 3.01 dB. Less means the top is flattened (clipping); more means something sharp rides on it (an oscillation burst, switching spikes) or that noise or hum is a good part of the signal. Level, by contrast, is the RMS inside the band.",
+    "The peak is the waveform’s own, between its samples: a sampled tone’s largest sample is lower than its true peak when the samples straddle the crest, by up to 3 dB for a tone at a quarter of the sample rate (12 kHz at 48 kHz), as Cabot points out. The app looks between the largest samples with the same band-limited interpolation the scope draws with, to a sixteenth of a sample, and gives the largest sample beside it in the readings. The crest factor is taken from the true peak."
    ]
   },
   "harm_groups": {
@@ -1728,7 +1729,8 @@
     "What a device puts out when it is switched on or off, when a relay closes or a mute lifts. Nothing plays: press Run, throw the switch while the app listens, and it finds the largest excursion in the recording.",
     "The peak is in volts, with its sign: it is what a loudspeaker’s cone or the next stage’s input has to take. Lasts is the time from the first sample to the last that stands over a tenth of the peak. With a load named on the Project page, the energy the pop put into it is worked out too: a few millijoules is a click, tens of millijoules is a thump you would not want through a tweeter.",
     "The analyzer’s inputs are AC-coupled, so a steady DC offset doesn’t show; its arrival does, as a step that decays over a fraction of a second.",
-    "The input range is fixed for the run, since a pop can’t be tried twice: start on +42 dBV, whose full scale is far above anything the inputs may see, and come down if the pop turns out small. If the input clips, the app says so. The inputs themselves take 40 V RMS at most, and never more than ±56 V of peak and DC together, whatever the range: a valve stage’s switch-on surge through a coupling capacitor can pass that, so use a divider rated for it where it might (Something before an input, on the Signal path page, tells the app it is there)."
+    "The input range is fixed for the run, since a pop can’t be tried twice: start on +42 dBV, whose full scale is far above anything the inputs may see, and come down if the pop turns out small. If the input clips, the app says so. The inputs themselves take 40 V RMS at most, and never more than ±56 V of peak and DC together, whatever the range: a valve stage’s switch-on surge through a coupling capacitor can pass that, so use a divider rated for it where it might (Something before an input, on the Signal path page, tells the app it is there).",
+    "The largest peak is the largest sample. The readings give the true peak, between the samples, beside it: a switch’s edge can be sharper than the inputs’ band, and the band-limited waveform between the samples then rings over the voltage there was, so the sample is the safer figure for a limit."
    ]
   },
   "pop_view": {

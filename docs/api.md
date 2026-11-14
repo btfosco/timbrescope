@@ -620,7 +620,7 @@ that isn't one steady tone.
 | `thdEven`, `thdOdd`, `thdGroup` | the even harmonics, the odd ones, and orders `thd.hFrom`..`thd.hTo` (top level `harmonicGroup`), each summed, dB against the fundamental; null under the floor |
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N, THD and the noise alone as levels, dBV (the fundamental plus each ratio) |
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone and harmonics don't count) |
-| `rmsWide`, `peakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), peak (volts), crest factor (dB; 3.01 for a sine) |
+| `rmsWide`, `peakV`, `samplePeakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), the true peak between the samples (volts: the largest samples looked between to a sixteenth of a sample with a band-limited interpolation; a tone at a quarter of the rate can read 3 dB higher than its largest sample), the largest sample, crest factor from the true peak (dB; 3.01 for a sine) |
 | `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it. Hum is every multiple of the mains up to 3 kHz that stands 10 dB clear of the noise around it, other than where one falls on the tone or a harmonic |
 | `polarity` | from `phase`: `same` (within 45° of 0°: not inverted), `inverted` (within 45° of 180°), `unclear` (neither: one tone can't say), or null without a phase |
 | `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed (volts), and the positive over the negative in dB: 0 for a wave treated alike both ways |
@@ -1046,7 +1046,9 @@ analyzer's rate, and `short` whether `fileTone` is less. `400 no_tones` when no 
 nothing plays; the analyzer listens for `pop.duration` seconds on the fixed input
 range `pop.range` (no Auto: the default is +42 dBV) while the person at the bench switches the device. Results:
 `duration`, `inputRange`, `overloaded`, and per channel `found` (something stood ten times clear of the quietest
-quarter second), `peakV` (the largest excursion, signed, volts), `peakPos`, `peakNeg`, `atS` (when), `startS`,
+quarter second), `peakV` (the largest excursion, signed, volts: the largest sample, which the limit grades),
+`truePeakV` (the same between the samples, band-limited: a switch's edge sharper than the inputs' band rings over it
+there), `peakPos`, `peakNeg`, `atS` (when), `startS`,
 `widthMs` (from the first sample to the last over a tenth of the peak, round the peak), `energyJ` (into the load named
 on the Project page, over that time; null with none), `quietRms`, `quietDbv`. `graph` holds the whole recording as an
 envelope (`dt`, `n`, `L`/`R` `{min, max}` per slice) and `zoom {t0, dt, peakS, L, R}`: 50 ms before the larger channel's
