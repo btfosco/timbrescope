@@ -105,17 +105,17 @@ def test_multitone_separates_the_orders_and_reads_the_response():
     assert np.max(np.abs(x)) == pytest.approx(1.0) and np.allclose(rms, rms[0])           # equal tones, peak 1 V
     clean = _periodic("Multitone")
     L = clean["channels"]["L"]
-    assert L["imd"] < -95 and abs(L["even"] - L["odd"]) < 1.0                                 # just the floor, both kinds
+    assert L["imd"] < -95 and L["even"] is None and L["odd"] is None and L["td"] is None      # just the floor: no products clear of it
     assert abs(L["flatMin"]) < 0.01 and abs(L["flatMax"]) < 0.01 and abs(L["gain1k"]) < 0.01
     assert L["level"] == pytest.approx(-10.0, abs=0.05) and clean["crestDb"] == pytest.approx(11.9, abs=0.5)
     assert len(L["tones"]) == 31 and clean["tonesN"] == 31
     even = _periodic("Multitone", (0.01, 0.0))["channels"]["L"]                              # second order only
-    assert even["even"] > L["even"] + 30 and abs(even["odd"] - L["odd"]) < 1.0
+    assert even["even"] > L["noise"] + 30 and even["odd"] is None
     odd = _periodic("Multitone", (0.0, 0.01))["channels"]["L"]                                # third order only
-    assert odd["odd"] > L["odd"] + 20 and abs(odd["even"] - L["even"]) < 1.0
+    assert odd["odd"] > L["noise"] + 20 and odd["even"] is None
     # the odd bins: the noise alone, the same whatever the distortion (Metzler, AMH p.75)
-    assert abs(L["noise"] - L["even"]) < 1.5 and abs(even["noise"] - L["noise"]) < 1.0 and abs(odd["noise"] - L["noise"]) < 1.0
-    assert (L["td"] is None or L["td"] < L["imd"]) and even["td"] > L["noise"] + 25
+    assert abs(even["noise"] - L["noise"]) < 1.0 and abs(odd["noise"] - L["noise"]) < 1.0
+    assert even["td"] > L["noise"] + 25 and even["td"] == pytest.approx(even["even"], abs=0.3)   # even + odd = td
     assert "TD+N" in clean["summary"]
 
 
@@ -310,3 +310,82 @@ def test_npr_is_the_density_beside_each_notch_not_the_band_s_mean():
         assert row["npr"] == pytest.approx(want, abs=1.5), (fc, row["npr"], want)
     by_hz = {round(row["hz"]): row["npr"] for row in r["notches"]}
     assert by_hz[250] - by_hz[4000] == pytest.approx(10 * math.log10(4000 / 250), abs=2.0)     # pink: 12 dB more at 250 Hz than at 4 kHz
+
+
+
+def _pw(*dbs):
+    return 10 * math.log10(sum(10 ** (d / 10) for d in dbs))
+
+
+def test_multitone_products_are_summed_over_their_own_bins_so_td_plus_noise_is_tdn():
+    """A33: TD was scaled to the band (+3 dB, over TD+N), even and odd to all the bins (+6 dB), each stretch doubled."""
+    r = _periodic("Multitone", (0.001, 0.003))["channels"]["L"]
+    assert r["td"] is not None and r["even"] is not None and r["odd"] is not None
+    assert _pw(r["even"], r["odd"]) == pytest.approx(r["td"], abs=0.3)             # even + odd = TD
+    assert _pw(r["td"], r["noise"]) == pytest.approx(r["imd"], abs=0.5)            # TD + N = TD+N
+    assert r["td"] < r["imd"]
+    seg = [s_ for s_ in r["segments"] if s_["td"] is not None and s_["even"] is not None and s_["odd"] is not None]
+    assert seg and all(_pw(s_["even"], s_["odd"]) == pytest.approx(s_["td"], abs=0.3) for s_ in seg)
+    assert all(_pw(s_["td"], s_["noise"]) <= s_["tdn"] + 0.6 for s_ in seg)
+
+
+def test_a_tones_own_harmonics_are_not_read_as_intermodulation():
+    """A34: DIN's 249.76 Hz x 4 sat on the 1 kHz point's products; a 0.73 Hz 'product' was kept."""
+    fs = 48000
+    f1 = 249.76
+    ps = I.products("DIN", f1, 1000.0, fs)
+    lobe = 12.0 * fs / 65536
+    assert all(not I._on_harmonic(f, f1, 1000.0, lobe) for _, f, _ in ps) and all(f > 2 * lobe for _, f, _ in ps)
+    assert len(I.products("DIN", f1, 1000.0, fs, avoid_harmonics=False)) > len(ps)
+    assert len(I.products("DIN", 249.76, 8000.0, fs)) == len(I.products("DIN", 249.76, 8000.0, fs, avoid_harmonics=False))   # the standard pair itself is clear
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": "DIN", "mode": "Frequency", "fStart": 800.0, "fStop": 3000.0, "fPts": "ISO", "fft": 65536}})
+    how = I.spec("DIN", s["imd"])
+    f1b, f2b, _ = I.tones("DIN", fs, 65536, s["imd"])
+    pts = I.pairs_across(s["imd"], "DIN", f1b, f2b, how, fs, 65536)
+    assert pts
+    for fc, a, b in pts:                                   # every point's products clear of both tones' harmonics
+        assert all(not I._on_harmonic(f, a, b, lobe) for _, f, _ in I.products("DIN", a, b, fs, how["kind"], how["max_order"], avoid_harmonics=False))
+    near = [p for p in pts if abs(p[0] - 1250.0) < 1.0]                      # 1250 Hz = 5 x f1: every product on a harmonic before
+    assert near and abs(near[0][2] / near[0][1] - round(near[0][2] / near[0][1])) * near[0][1] > lobe   # nudged off 5 x f1
+    assert len(pts) >= 2
+
+
+def test_sidebands_are_read_against_clean_noise_when_the_low_tone_is_few_bins_wide():
+    """A35: at 192 kHz on a 32k FFT SMPTE's low tone is 10 bins; the neighbouring sidebands filled the noise window."""
+    fs, n = 192000, 32768
+    f1, f2 = 60.0 * (fs / n) / (fs / n), 7000.0
+    from qa403 import signals
+    f1, f2 = signals.bin_centred(60.0, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(7)
+    low, high = 0.8 * np.sin(2 * np.pi * f1 * t), 0.2 * np.sin(2 * np.pi * f2 * t)
+    x = low + high * (1 + 2 * 10 ** (-70 / 20) * np.sin(2 * np.pi * f1 * t)) + 1e-6 * rng.standard_normal(n)   # AM sidebands 70 dB under the high tone
+    r = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")
+    assert r["d2"] is not None and r["d2"] == pytest.approx(-70.0 + 6.02, abs=1.0)        # the pair as voltages: 6 dB over one sideband
+    assert r["floor"] < -95 and r["bound"] < -90
+
+
+def test_the_imd_bound_is_the_detection_threshold_summed_as_the_reading_is():
+    """A36: '<' showed the plain noise sum, 4.8 to 7.8 dB under what could hide there; an unseen partner was dropped."""
+    fs, n = 48000, 65536
+    from qa403 import signals
+    f1, f2 = signals.bin_centred(60.0, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(3)
+    x = 0.8 * np.sin(2 * np.pi * f1 * t) + 0.2 * np.sin(2 * np.pi * f2 * t) + 2e-6 * rng.standard_normal(n)
+    v = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")
+    p = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "powers")
+    assert v["imd"] is None and p["imd"] is None
+    assert v["bound"] == pytest.approx(v["floor"] + 10 * math.log10(2 * I.SEEN), abs=0.3)     # pairs as voltages: 3 x, and 2 x for the pair
+    assert p["bound"] == pytest.approx(p["floor"] + 10 * math.log10(I.SEEN), abs=0.3)
+    # one sideband of a pair seen, the other just under the gate: the pair's voltage sum keeps the partner's net power
+    y = x + 0.2 * 2 * 10 ** (-60 / 20) * 0.5 * (np.cos(2 * np.pi * (f2 - f1) * t) * 1.0 + np.cos(2 * np.pi * (f2 + f1) * t) * 0.0)
+    one = I.analyse_block(y, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")
+    assert one["d2"] is not None and one["d2"] >= -60 - 0.3 - 6.1                            # the lone sideband, 6 dB under a pair, plus the partner's net
+
+
+def test_the_bound_reaches_the_channel_summary():
+    clean = qa_with()
+    r, _ = run(clean, std="SMPTE", level=-6.0)
+    for c in "LR":
+        assert r["channels"][c]["bound"] is not None and r["channels"][c]["bound"] > r["channels"][c]["floor"]

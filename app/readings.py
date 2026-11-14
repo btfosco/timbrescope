@@ -392,7 +392,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         std = r.get("std")
         if std == "Multitone":
             both("TD+N" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB")
-            both("  second order (the gaps on multiples of 4)", "even", 1, "dB"); both("  third order (the gaps between the tones)", "odd", 1, "dB")
+            both("  distortion alone (TD, the noise taken off)", "td", 1, "dB")
+            both("  even orders (the gaps on multiples of 4)", "even", 1, "dB"); both("  odd orders (the gaps between the tones)", "odd", 1, "dB")
             if any((ch.get(c) or {}).get("noise") is not None for c in "LR"):
                 both("  noise, with the tones playing (the odd bins)", "noise", 1, "dB"); both("    as a level", "noiseDbv", 1, "dBV")
                 both("  distortion alone (TD+N less that noise)", "td", 1, "dB")
@@ -419,7 +420,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 rows.append([f"  notch at {nt['hz']:g} Hz"] + [_fmt((((ch.get(c) or {}).get("notches") or [{}] * 3)[i] or {}).get("npr"), 1, "dB") for c in "LR"])
             both("RMS level", "rms", 2, "dBV")
         else:
-            both("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), "imd", 2, "dB"); both("  the floor under it", "floor", 1, "dB")
+            both("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), "imd", 2, "dB"); both("  the noise in the products' lobes", "floor", 1, "dB")
+            both("  below this when nothing is seen (a bound)", "bound", 1, "dB")
             both("d2", "d2", 1, "dB"); both("d3", "d3", 1, "dB")
             if any((ch.get(c) or {}).get("amfm") for c in "LR"):
                 for k, label in (("am", "  AM part (the level moving)"), ("fm", "  FM part (the timing moving)")):

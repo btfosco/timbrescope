@@ -1313,7 +1313,7 @@
     };
     M.title = res.std + ' IMD against ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
     M.hint = (pct ? 'percent of the reference tone, log' : 'dB against the reference tone') + (across ? ' · ' + (res.kind === 'Difference' ? 'the pair ' + QA.hzShort(res.f2 - res.f1) + ' apart, drawn at its centre' : 'the upper tone stepped, over ' + QA.hzShort(res.f1)) + ' · ' + m(res.level, 1) + ' dBV' : '') + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
-    M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise floor, generator off · ' : '') + rows.length + (across ? ' frequencies' : ' levels') + (res.stopped ? ' · stopped: ' + res.stopped : '');
+    M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise in the products’ lobes, generator off · ' : '') + rows.length + (across ? ' frequencies' : ' levels') + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
   }
 

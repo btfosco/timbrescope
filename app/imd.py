@@ -16,8 +16,9 @@ have it (3.01 dB lower); "One tone" (3.01 dB higher). The nine products of DIM a
 
 The level is the composite's peak, given as the sine with the same peak (as the APx500 sets it): the ceiling is a
 peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every product is read like a harmonic, its lobe's
-power less the noise beside it, and none is claimed within 3 dB of the floor. IMD is the products' sum against the
-reference tone (each counted only 6 dB clear of its floor, so a clean device reads as below the noise, with the floor's own sum as the limit); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
+power less the noise beside it, and none is claimed within 6 dB of the floor. IMD is the products' sum against the
+reference tone (each counted only 6 dB clear of its floor, so a clean device reads as below the noise, with a bound: the
+detection threshold summed the way the reading is); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
 A sweep steps the level (by the generator, or at the device's output from a probe of the gain) and can stop at an IMD
 limit, as the level sweep does at THD+N.
 
@@ -68,6 +69,8 @@ WINDOW = "blackmanharris"
 SIDEBANDS = 4                  # SMPTE and DIN: 7 kHz +/- n x 60 Hz up to n = 4 (2nd to 5th order)
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is 3 x the floor's (6 dB above):
                                # with eight products to read, 3 dB lets the noise pass for one too often
+HARMONICS_AVOIDED = 10         # a product within a lobe of m x f1 or m x f2, m up to this, is a tone's own harmonic, not IMD
+NOISE_SPAN = 16                # the noise beside a product: the median of this many clean bins each side of its lobe, at least
 
 
 def _top(fs: int) -> float:
@@ -124,9 +127,11 @@ def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
     """Multitone distortion against frequency: for each stretch between neighbouring tones, its gap bins read apart.
     Products land on the even bins (multiples of 4: even orders; twice an odd number: odd orders), the noise alone on
     the odd ones; the noise per bin is taken from the odd bins of the stretch and its two neighbours, and taken off. Each
-    figure is the mean power per bin scaled to the stretch's whole width (as TD+N is to the band), against the tones'
-    total `sig`, dB: tdn (every gap bin), noise, td (the products less the noise; null unless they stand SEEN times its
-    power clear of it), even and odd (td split by order, adding to it; null when not clear or with no such bin)."""
+    tdn and noise are the mean power per bin scaled to the stretch's whole width (as TD+N is to the band); td, even and
+    odd are the products less the noise summed over the bins they can occupy (so td + noise = tdn and even + odd = td;
+    scaled to the width they read 3 and 6 dB high before); against the tones' total `sig`, dB: tdn (every gap bin),
+    noise, td (null unless the products stand SEEN times the noise clear of it), even and odd (td split by order; null
+    when not clear or with no such bin)."""
     ks = [int(k) for k in ks]
     gaps = [np.arange(a + 1, b) for a, b in zip(ks[:-1], ks[1:])]
     quiet = [g[g % 2 == 1] for g in gaps]
@@ -145,10 +150,10 @@ def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
         if len(prod):
             mp = float(p[prod].mean())
             if mp - nq > SEEN * nq:
-                row["td"] = db((mp - nq) * w)
+                row["td"] = db((mp - nq) * len(prod))
             for key, bins in (("even", ev), ("odd", od)):
                 if len(bins) and float(p[bins].mean()) - nq > SEEN * nq:
-                    row[key] = db((float(p[bins].sum()) - nq * len(bins)) / len(prod) * w)
+                    row[key] = db(float(p[bins].sum()) - nq * len(bins))
         out.append(row)
     return out
 
@@ -176,13 +181,20 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         def tdn(bins):
             return E.num(M.db_power(float(p[bins].mean()) * nb / sig), 3) if len(bins) and sig > 0 else None
         nq = float(p[quiet].mean()) if len(quiet) else 0.0            # the noise per bin with the signal on
-        prod = float(p[gap[gap % 2 == 0]].mean()) if len(gap[gap % 2 == 0]) else 0.0
-        out.update(noise=tdn(quiet), noiseDbv=E.num(M.db_power(nq * nb), 3) if nq > 0 else None,
-                   td=E.num(M.db_power(max(prod - nq, 1e-30) * nb / sig), 3) if sig > 0 and prod > nq else None)
+
+        def alone(bins):
+            """The products on `bins` alone, the noise taken off, summed over the bins they can occupy (not scaled to the
+            band as the noise is: so TD + N = TD+N and even + odd = TD), against the tones; None unless they stand
+            SEEN times the noise clear of it (pure noise showed 'distortion alone' in 17 of 40 runs before)."""
+            if not len(bins) or sig <= 0:
+                return None
+            mp = float(p[bins].mean())
+            return E.num(M.db_power((mp - nq) * len(bins) / sig), 3) if mp - nq > SEEN * nq else None
+        out.update(noise=tdn(quiet), noiseDbv=E.num(M.db_power(nq * nb), 3) if nq > 0 else None, td=alone(gap[gap % 2 == 0]))
         gains = [M.db_power(float(p[k]) / float(r) ** 2) if p[k] > 0 else None for k, r in zip(ks, played_rms)]
         ref = gains[int(np.argmin(np.abs(ks * hz - 1000.0)))]
         rel = [g - ref for g in gains if g is not None and ref is not None]
-        out.update(imd=tdn(gap), even=tdn(even), odd=tdn(odd), segments=segments(p, ks, sig, hz),
+        out.update(imd=tdn(gap), even=alone(even), odd=alone(odd), segments=segments(p, ks, sig, hz),
                    tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
                    gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
@@ -307,8 +319,10 @@ def amplitudes(level_dbv: float, ratio: float) -> Tuple[float, float]:
     return peak * ratio / (ratio + 1), peak / (ratio + 1)
 
 
-def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None, max_order: Optional[int] = None) -> List[Tuple[str, float, int]]:
-    """(name, Hz, order) of the products read, up to max_order."""
+def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None, max_order: Optional[int] = None,
+             avoid_harmonics: bool = True) -> List[Tuple[str, float, int]]:
+    """(name, Hz, order) of the products read, up to max_order: within the band, clear of DC and of the two tones, and
+    (avoid_harmonics) clear of the tones' own harmonics, which are not intermodulation."""
     sp = spec(std, None, kind)
     kind, top = sp["kind"], int(max_order or sp["max_order"])
     out = []
@@ -326,18 +340,63 @@ def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None
         for n in range(1, top):
             out += [(f"{n + 1}, −{n}×", f2 - n * f1, n + 1), (f"{n + 1}, +{n}×", f2 + n * f1, n + 1)]
     lobe = 12.0 * fs / 65536                      # a product within a lobe or so of a tone can't be told from it
-    return [p for p in out if 0 < p[1] < 0.45 * fs and abs(p[1] - f1) > lobe and abs(p[1] - f2) > lobe]
+    out = [p for p in out if 2 * lobe < p[1] < 0.45 * fs and abs(p[1] - f1) > lobe and abs(p[1] - f2) > lobe]
+    if avoid_harmonics:
+        # ... nor from a tone's own harmonic: DIN's 249.76 Hz x 4 sits on the 1 kHz point's products, and a device with
+        # 0.05 % H2 read 0.45 % IMD there
+        out = [p for p in out if not _on_harmonic(p[1], f1, f2, lobe)]
+    return out
 
 
-def _read(sp: M.Spectrum, f: float) -> Tuple[float, float]:
-    """(power less the noise beside it, the noise in the lobe) at f: volts squared."""
+def _on_harmonic(f: float, f1: float, f2: float, lobe: float) -> bool:
+    """Whether f lies within a lobe of m x f1 or m x f2, m from 2 to HARMONICS_AVOIDED."""
+    for base in (f1, f2):
+        m = round(f / base)
+        if 2 <= m <= HARMONICS_AVOIDED and abs(f - m * base) <= lobe:
+            return True
+    return False
+
+
+def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[float, float]:
+    """(power less the noise beside it, the noise in the lobe) at f: volts squared. `mask` marks the bins that hold a
+    known component (the tones, every product, their harmonics): the noise is the median of the clean bins beside the
+    lobe, NOISE_SPAN each side at least, the window widened until it holds them (with the low tone 10 bins wide the
+    neighbouring sidebands filled a fixed window and read as noise: sidebands 70 dB clear read 'below the noise')."""
     lobe = M._LOBE[WINDOW]
     k = int(round(f / sp.bin_hz))
     a = max(k - 1, 1)
     k = a + int(np.argmax(sp.amp[a:k + 2]))
     raw = float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
-    noise = (2 * lobe + 1) * M._local_noise(sp.pwr, k, lobe) / M._median_factor(sp.averages)
+    if mask is None:
+        per_bin = M._local_noise(sp.pwr, k, lobe)
+    else:
+        per_bin = 0.0
+        span = NOISE_SPAN
+        for _ in range(5):
+            lo_a, lo_b = max(1, k - lobe - 1 - span), max(1, k - lobe - 1)
+            hi_a, hi_b = min(len(sp.pwr), k + lobe + 2), min(len(sp.pwr), k + lobe + 2 + span)
+            idx = np.concatenate([np.arange(lo_a, lo_b), np.arange(hi_a, hi_b)])
+            idx = idx[~mask[idx]]
+            if len(idx) >= NOISE_SPAN // 2 or span >= 16 * NOISE_SPAN:
+                per_bin = float(np.median(sp.pwr[idx])) if len(idx) else M._local_noise(sp.pwr, k, lobe)
+                break
+            span *= 2
+    noise = (2 * lobe + 1) * per_bin / M._median_factor(sp.averages)
     return max(raw - noise, 0.0), noise
+
+
+def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: Optional[str]) -> np.ndarray:
+    """The bins holding a known component: the two tones, every product to a high order (a reading's neighbours
+    included), and the tones' harmonics, each with its lobe and a bin either side."""
+    lobe = M._LOBE[WINDOW] + 1
+    mask = np.zeros(len(sp.pwr), dtype=bool)
+    fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, SIDEBANDS + 5), avoid_harmonics=False)]
+    fr += [m * f1 for m in range(2, HARMONICS_AVOIDED + 1)] + [m * f2 for m in range(2, HARMONICS_AVOIDED + 1)]
+    for f in fr:
+        if 0 < f < sp.f[-1]:
+            k = int(round(f / sp.bin_hz))
+            mask[max(0, k - lobe):k + lobe + 1] = True
+    return mask
 
 
 def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: Optional[str] = None,
@@ -346,28 +405,41 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     how = spec(std, None, kind)
     kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
-    p1, _ = _read(sp, f1)
-    p2, _ = _read(sp, f2)
+    mask = _known_mask(sp, std, f1, f2, fs, kind)
+    p1, _ = _read(sp, f1, mask)
+    p2, _ = _read(sp, f2, mask)
     # against the high tone (sidebands and DIM), or for difference tones: both tones' RMS sum, their voltages summed,
     # or one of the pair
     ref = (p2 if kind != "Difference" else p1 + p2 if ref == "rms" else (math.sqrt(p1) + math.sqrt(p2)) ** 2 if ref == "both" else p1)
     rows, total, by_order, floor, amps = [], 0.0, {}, 0.0, {}
+    net, bound_amps, bound_pow = {}, {}, 0.0          # per order: each product's net power (seen or not); the detection threshold
     for name, f, order in products(std, f1, f2, fs, kind, max_order):
-        p, noise = _read(sp, f)
+        p, noise = _read(sp, f, mask)
         seen = p > SEEN * noise                       # clearly above the floor: only those count
         floor += noise
+        net.setdefault(order, []).append((p, seen))
+        bound_amps[order] = bound_amps.get(order, 0.0) + math.sqrt(SEEN * noise)
+        bound_pow += SEEN * noise
         if seen:
             total += p
             by_order[order] = by_order.get(order, 0.0) + p
-            amps[order] = amps.get(order, 0.0) + math.sqrt(p)
         rows.append({"name": name, "hz": E.num(f, 3), "order": order,
                      "dbc": E.num(M.db_power(p / ref), 2) if seen and ref > 0 else None,
                      "dbv": E.num(M.db_power(p), 2) if seen else None,
                      "floorDbc": E.num(M.db_power(noise / ref), 1) if ref > 0 and noise > 0 else None})
 
-    if summing == "volts" and kind != "DIM":          # an order's two products add as voltages, the orders as powers
+    volts = summing == "volts" and kind != "DIM"
+    if volts:
+        # an order's two products add as voltages, the orders as powers; in an order with one product seen, the
+        # unseen partner adds its net power (what is there, down to nothing), rather than nothing at all: dropped, the
+        # pair read 2-3 dB low
+        for o, lst in net.items():
+            if any(seen for _, seen in lst):
+                amps[o] = sum(math.sqrt(max(p, 0.0)) for p, _ in lst)
         by_order = {o: a * a for o, a in amps.items()}
         total = sum(by_order.values())
+    # the bound a reading of nothing is under: the detection threshold of every product, summed as the reading is
+    bound = sum(a * a for a in bound_amps.values()) if volts else bound_pow
 
     def db(p):
         return E.num(M.db_power(p / ref), 3) if ref > 0 and p > 0 else None
@@ -379,7 +451,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     if kind == "Sidebands":
         clear = sorted({r["order"] for r in rows if r["dbc"] is not None} - {r["order"] for r in rows if r["dbc"] is None})
         split = am_fm(x, fs, f1, f2, clear)
-    return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor),
+    return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
             "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
             "level": E.num(level, 3), "products": rows}
@@ -479,11 +551,33 @@ def pairs_across(g: dict, std: str, f1: float, f2: float, how: dict, fs: int, n:
             continue
         if how["kind"] == "Sidebands" and b < 4 * a:      # the sidebands must stand clear of the low tone's own harmonics
             continue
-        if not products(std, a, b, fs, how["kind"], min(how["max_order"], 3)):
+        # a product on a tone's own harmonic (DIN's 249.76 Hz x 4 at the 1 kHz point) reads the harmonic as IMD: the
+        # upper tone is nudged a few bins off the collision, or the point left out
+        nudged = _clear_of_harmonics(std, a, b, fs, n, how)
+        if nudged is None:
+            continue
+        a, b = nudged
+        if (a, b) in seen or not products(std, a, b, fs, how["kind"], min(how["max_order"], 3)):
             continue
         seen.add((a, b))
         out.append((float(fc), a, b))
     return out
+
+
+def _clear_of_harmonics(std: str, a: float, b: float, fs: int, n: int, how: dict, tries: Optional[int] = None) -> Optional[Tuple[float, float]]:
+    """(f1, f2) with the upper tone moved by whole bins, the nearest first, until no product up to the standard's order
+    lies on a harmonic of either tone; None when none within `tries` bins (two lobes' worth unless given) is clear."""
+    hz = fs / n
+    if tries is None:
+        tries = int(math.ceil(2 * 12.0 * fs / 65536 / hz)) + 2
+    for k in [0] + [s * i for i in range(1, tries + 1) for s in (1, -1)]:
+        bb = b + k * hz
+        if bb <= a or bb >= 0.45 * fs:
+            continue
+        # clear when leaving the harmonics out drops nothing at this upper tone
+        if len(products(std, a, bb, fs, how["kind"], how["max_order"])) == len(products(std, a, bb, fs, how["kind"], how["max_order"], avoid_harmonics=False)):
+            return a, bb
+    return None
 
 
 def acquire(ctx: E.Ctx) -> E.Raw:
@@ -671,7 +765,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
-        chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
+        chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}

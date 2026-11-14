@@ -1160,10 +1160,15 @@ the left's, reading by reading, and `balance {worst, at, first, last}` sums it u
 both tones' RMS sum unless `imd.ccifRef` says otherwise). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
 `level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %,
 and the +29 dBV input stop). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
-window and count only 6 dB clear of their floor. Results: `std`, `f1`, `f2` (bin-centred), `ratio`, `mode`, `level`,
-`drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, tone1,
+window and count only 6 dB clear of their floor; the noise beside a product is the median of the clean bins either side of its
+lobe (every tone, product and harmonic left out, the window widened until it holds enough), and a product lying on a
+harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper
+tone is moved a few bins off such a collision, or the point left out). Results: `std`, `f1`, `f2` (bin-centred), `ratio`, `mode`, `level`,
+`drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
 tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` in dB against the reference tone,
-`null` under the floor, with `floor` the floor's own sum, read beside the products with the signal on, and, swept with
+`null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
+of nothing is under: each product's detection threshold (3 × its lobe noise) summed as the reading is (the window shows `<` it); in an order with
+one product seen the unseen partner adds its net power to the voltage sum; and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
 range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`
 and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
@@ -1171,13 +1176,14 @@ and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Ve
 `Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
 about 12 dB) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
 block and are read with a rectangular window; results add `crestDb` and, for Multitone, `tonesN`. Per channel,
-Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `even` and `odd`
-the same for the even gaps (second-order products and noise) and odd ones (third-order and noise), `tones [{hz, dbv,
+Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `td` the products alone
+(the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless 3 × the noise clear of it), `even` and `odd`
+the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,
 gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV),
 `segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
 tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
-the products less that noise, null unless 3 times its power clear of it, `even` and `odd` td split by order (bins that
-are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total, each
+the products less that noise summed over their bins, null unless 3 times its power clear of it, `even` and `odd` td split by order (bins that
+are multiples of 4, and twice an odd number; null when not clear or with no such bin; `tdn` and `noise` scaled to the stretch's width, the products not); dB against the tones' total, each
 the mean per bin scaled to the stretch's width, so they add as powers to about `imd`; the graph's view `imd.view`
 `Distortion against frequency`, `GET /api/v1/results/imd/plot.png?view=mtdist`);
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as

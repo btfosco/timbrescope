@@ -158,3 +158,11 @@ the app unless the entry says driver level (the app quit).
 == a31: loopback as a device at 0.3 V: trim 0.0 dB in 1 try, reached −10.458 dBV (0.0004 dB short), no flags; level sweep 0.01–0.5 V: 18 steps, no mark reached, nothing refined ==
   thd set at 0.3 V: generator -10.4563 dBV, trim 0.0 dB in 1 tries, reached -10.458 dBV (0.0004 dB short), THD+N there -101.986 dB · L level -10.4587 dBV · flags []
   tvl set at the output 0.01-0.5 V: 18 steps, outAt {'1': None, '3': None, '10': None}, refined False · summary 18 levels · largest output 0.5 / 0.499 V
+
+== a33: loopback: SMPTE −6 dBV, bound −112.4 dB against the noise sum −120.0 (7.6 dB, voltage pairs); multitone TD+N −93.0, TD/even/odd dashes, noise −93.0; DIN across frequency the 1250 Hz point's upper tone nudged to 5.038 × f1; SMPTE at 192 kHz on 32k, noise sum −111 (read −47 to −59 before) ==
+  SMPTE -6 dBV 64k: imd -107.062 (< bound None dB; noise sum -118.032 dB) d2 None d3 -107.062 · SMPTE IMD 0.000444 % / 0.00044 %
+  Multitone -10 dBV: TD+N -93.005 dB, TD None, even None, odd None, noise -93.046 dB · segments with td 1 of 30
+  DIN job done 
+  DIN across 0.8-3 kHz: 1250.0: f2 1258.3008 (= 5.038 x f1) imd -106.843 < -105.785 | 2000.0: f2 2007.5684 (= 8.038 x f1) imd -107.503 < -109.98
+  SMPTE at 192 kHz, 32k FFT (f1 = 10 bins): imd -106.26 (< bound None; noise sum -111.311) d2 None · products seen 2 of 8, floors [-120.3, -120.6, -119.3, -121.2]
+  SMPTE -6 dBV 64k (after the fix): imd -108.152 dB, bound -112.383 dB, noise sum -120.032 dB, d2 -118.322, d3 -108.682; products seen 2, +1× -122.31, 3, −2× -115.0, 3, +2× -114.41, 5, +4× -125.46
