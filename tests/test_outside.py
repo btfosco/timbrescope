@@ -108,6 +108,18 @@ class _QA:
         return _Live(self, block)
 
 
+def test_choosing_an_outside_source_chooses_a_window_that_reads_tones_between_bins():
+    s = ST.defaults()
+    assert s["tvf"]["win"] == "Hann"
+    out = ST.validate_patch(s, {"tvf": {"source": "Outside source"}})
+    assert out["tvf"]["win"] == "Kaiser 14"
+    assert ST.validate_patch(s, {"tvf": {"source": "Outside source", "win": "Hann"}})["tvf"]["win"] == "Hann"       # named: kept
+    bh = ST.validate_patch(s, {"tvf": {"win": "Blackman-Harris"}})
+    assert ST.validate_patch(bh, {"tvf": {"source": "Outside source"}})["tvf"]["win"] == "Blackman-Harris"         # already fine
+    back = ST.validate_patch(out, {"tvf": {"win": "Hann"}})
+    assert ST.validate_patch(back, {"tvf": {"listen": 60}})["tvf"]["win"] == "Hann"                               # chosen again: kept
+
+
 def test_the_sweep_runs_reads_and_is_levelled_against_1_khz():
     s = ST.validate_patch(ST.defaults(), {"tvf": {"source": "Outside source", "range": 6, "floor": "On", "nest": "-20"}})
     assert not E.needs_tone("tvf", s) and E.nest_plan("tvf", s) == [("", {})]
@@ -122,10 +134,10 @@ def test_the_sweep_runs_reads_and_is_levelled_against_1_khz():
     assert r["outside"]["ref"]["hz"] == pytest.approx(1000, abs=0.1) and r["summary"].startswith("3 tones heard")
     assert any("recorded 3 tones" in c["text"] for c in r["checks"])
     assert all(st["L"]["thd"] is None or st["L"]["thd"] < -90 for st in steps)
-    assert any("Kaiser 14" in c["text"] for c in r["checks"])                  # Hann: the tones between bins leak
-    s2 = ST.validate_patch(s, {"tvf": {"win": "Kaiser 14"}})
-    r2 = E.analyse_tvf(raw, s2)
-    assert all(st["L"]["thdn"] < -86 for st in r2["steps"]) and not any("Kaiser 14" in c["text"] for c in r2["checks"])
+    assert s["tvf"]["win"] == "Kaiser 14" and not any("Kaiser 14" in c["text"] for c in r["checks"])      # chosen with the source
+    assert all(st["L"]["thdn"] < -86 for st in steps)
+    r2 = E.analyse_tvf(raw, ST.validate_patch(s, {"tvf": {"win": "Hann"}}))                                  # Hann chosen again
+    assert any("Kaiser 14" in c["text"] for c in r2["checks"]) and max(st["L"]["thdn"] for st in r2["steps"]) > -80
 
 
 def test_auto_range_climbs_when_a_tone_clips(monkeypatch):

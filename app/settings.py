@@ -706,8 +706,17 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> d
     turned_off = isinstance(patch.get("analyzer"), dict) and "capture384" in patch["analyzer"] and "rate" not in patch["analyzer"]
     if turned_off and out["analyzer"]["capture384"] != "On" and out["analyzer"]["rate"] == 384000:
         out["analyzer"]["rate"] = 192000               # 384 kHz capture turned off while in use: back to the top rate that plays
+    # the frequency sweep turned to an outside source: its tones fall between the FFT's bins, so a window whose skirts
+    # read them as noise is swapped for Kaiser 14 (unless the same change names a window)
+    tp = patch.get("tvf") if isinstance(patch.get("tvf"), dict) else {}
+    if (tp.get("source") == "Outside source" and "win" not in tp and settings.get("tvf", {}).get("source") != "Outside source"
+            and out["tvf"]["win"] in LEAKY_WINDOWS):
+        out["tvf"]["win"] = "Kaiser 14"
     check_consistency(out, rate)
     return out
+
+
+LEAKY_WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Flat top")   # their skirts read a tone between bins as noise
 
 
 def check_consistency(s: dict, rate: Optional[int] = None) -> None:

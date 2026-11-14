@@ -198,3 +198,6 @@ reading: the 600 ohm and grounding figures were not measured, the bench having n
 == Answers to the parked questions (owner, 13 Nov 2026) ==
 8. Periodic noise the default: a fresh project's Frequency response, Noise method left as it comes, ran periodic
    random noise: done in 11.7 s (16 averages, block 16384), 1 kHz +0.0010 dB, coherence mean 1.00000.
+5. Outside source chooses its window: the frequency sweep's window Hann, the source switched to Outside source: the
+   window became Kaiser 14 (a named window in the same change is kept); a run with nothing playing failed as before,
+   saying what to play.

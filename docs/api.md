@@ -977,7 +977,9 @@ there on and reads them as a step (`app/outside.py`). The next tone is a new ste
 3 dB in level, or after silence or anything that isn't one tone (a glide, music). It ends `tvf.quiet` seconds into a
 silence once a tone has been recorded, at `tvf.listen` seconds, at 400 tones, or when cancelled (kept from two
 tones). `tvf.range` `"Auto"` is set once at Run from what arrives and goes up a range whenever a block clips (the
-tone being recorded is dropped). Nothing heard is a failed job saying what to do.
+tone being recorded is dropped). Nothing heard is a failed job saying what to do. Setting `tvf.source` to `"Outside
+source"` also sets `tvf.win` to `"Kaiser 14"` when it was `Hann`, `Hamming`, `Bartlett`, `Rectangle` or `Flat top`
+(unless the same change names a window): those windows' skirts read the tones, which fall between the bins, as noise.
 
 The run is a `tvf` run: `steps` as usual, in the order heard, `f` the frequency measured; each step's `gain` is its
 fundamental against the step nearest `tvf.ref` Hz (an analysis setting), `phase` is null, `dbv` is 0, `level` (the

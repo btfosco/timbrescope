@@ -24,6 +24,7 @@ from typing import Deque, List, Optional, Sequence, Tuple
 import numpy as np
 
 from . import engine as E
+from . import settings as ST
 from .settings import wiring
 from qa403 import sweep as SW
 
@@ -274,7 +275,7 @@ def rebase(steps: List[dict], chans: str, ref_hz: float) -> Optional[dict]:
     return out
 
 
-LEAKY = ("Rectangle", "Bartlett", "Hamming", "Hann", "Flat top")   # windows whose skirts a tone between bins reads as noise
+LEAKY = ST.LEAKY_WINDOWS            # windows whose skirts read a tone between bins as noise
 
 
 def outside_checks(meta: dict, steps: List[dict], window: str = "Hann") -> List[dict]:
