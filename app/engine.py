@@ -3177,6 +3177,10 @@ def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -
         h = 1
         while h * f0 < fs / 2:
             k = int(round(h * k0))
+            # centred on the local peak (within 2 bins), so a harmonic a hair off its expected bin is still taken out whole
+            a_, b_ = max(k - 2, 1), min(k + 3, len(p))
+            if b_ > a_:
+                k = a_ + int(np.argmax(p[a_:b_]))
             mask[max(k - lobe, 0):k + lobe + 1] = True
             h += 1
     for i in np.flatnonzero(mask):
@@ -3187,12 +3191,12 @@ def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -
     for fc in NM_BANDS:
         a, b = fc * 2 ** (-1 / 6), fc * 2 ** (1 / 6)
         sel = (sp.f >= a) & (sp.f < b)
-        if b > 0.45 * fs or not sel.any():
+        if b > 0.45 * fs or not (sel & ~mask).any():      # nothing of the band's own noise left to read (the tone fills it)
             levels.append(None)
             bins.append(0)
             continue
         levels.append(num(10 * math.log10(max(float(p[sel].sum()), 1e-30)), 2))
-        bins.append(int(sel.sum()) * len(blocks))
+        bins.append(int((sel & ~mask).sum()) * len(blocks))        # the bins the band's noise was read from (not the filled ones)
     return levels, bins
 
 
@@ -3217,7 +3221,10 @@ def noise_modulation(raw: Raw, steps: List[dict], g: dict, played: str) -> Optio
             if st.get(c) is None:
                 rows.append(None)
                 continue
-            lv, bins = noise_bands(step_block(raw, c, i), raw.fs, f0, int(raw.meta["steps"][i].get("n") or 0),
+            # the tone as this step played it (bin-centred for its block), not as typed: masked at the typed frequency, the
+            # harmonics from about H8 up fell outside the mask and were summed as noise (up to 40 dB of false modulation)
+            f_step = float(raw.meta["steps"][i].get("f") or f0)
+            lv, bins = noise_bands(step_block(raw, c, i), raw.fs, f_step, int(raw.meta["steps"][i].get("n") or 0),
                                    int(raw.meta["steps"][i].get("avg") or 1), win)
             rows.append(lv)
         spread = []

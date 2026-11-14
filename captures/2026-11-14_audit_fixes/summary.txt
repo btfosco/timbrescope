@@ -35,3 +35,9 @@ the app unless the entry says driver level (the app quit).
   Round On, Kaiser 5              : tone 1000.488 Hz, fit Window, level -10.002, THD -119.333, THD+N -101.078, SNR 101.151, leakage None dBc, noise window Hann · Kaiser 5 leaks a tone across the whole band even on a bin (its sidelob
   Round On, Bartlett              : tone 1000.488 Hz, fit Window, level -10.002, THD -119.839, THD+N -101.133, SNR 101.187, leakage None dBc, noise window Hann · Bartlett leaks a tone across the whole band even on a bin (its sidelob
   Round On, Kaiser 14             : tone 1000.488 Hz, fit Window, level -10.002, THD -120.222, THD+N -101.144, SNR 101.198, leakage -120.38 dBc, noise window Kaiser 14 · 
+
+== a4: level sweep at 40 Hz (played 41.0156 Hz), 6 steps, 16384 x 4: worst band 1.9 dB L / 1.8 dB R on the loopback ==
+  L: worst band 1.89 dB at 2000 Hz (chance 0.89), counted from 2000 Hz · spreads 1k..20k: [2.11, 1.44, 1.12, 1.89, 1.19, 1.14, 1.73, 0.97, 1.87, 1.03, 1.24, 1.05, 1.64, None]
+  R: worst band 1.79 dB at 6300 Hz (chance 0.51), counted from 2000 Hz · spreads 1k..20k: [0.95, 1.55, 1.53, 1.12, 1.22, 0.83, 0.58, 0.9, 1.79, 0.51, 0.78, 0.77, 1.59, None]
+  steps played at: 41.0156, 41.0156 Hz (typed 40)
+  checks: The tone's H3 (120 Hz) falls on the mains' second multiple (120 Hz): if there is

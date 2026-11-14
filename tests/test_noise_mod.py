@@ -11,6 +11,7 @@ from qa403 import sweep as SW
 
 FS = 48000
 N = 16384
+F_TYPED = 40.0
 
 
 def sweep(noise_of_level, f=40.0, levels=range(-40, 1, 5), avg=4, h3=-80.0):
@@ -26,7 +27,8 @@ def sweep(noise_of_level, f=40.0, levels=range(-40, 1, 5), avg=4, h3=-80.0):
         x = x + rng.normal(0, 10 ** (noise_of_level(lv) / 20), len(t))
         steps.append(SW.Step(set_value=float(lv), freq_hz=fb, level_dbv=float(lv), input_range=0, output_range=None, readings={},
                              raw=(x, x, 0), n=N, averages=avg))
-    return E._stepped_raw("tvl", FS, SW.SweepResult("level", steps), {"f": fb, "channels": "LR", "drive": None}), fb
+    # meta f is the frequency as typed, each step's its own as played (bin-centred), as acquire_tvl records them
+    return E._stepped_raw("tvl", FS, SW.SweepResult("level", steps), {"f": float(F_TYPED), "channels": "LR", "drive": None}), fb
 
 
 def test_steady_noise_barely_moves_and_the_tone_and_its_harmonics_are_left_out():
@@ -38,10 +40,10 @@ def test_steady_noise_barely_moves_and_the_tone_and_its_harmonics_are_left_out()
     # a third octave of white noise: its share of 24 kHz, whatever the tone's level (the tone at 40 Hz and H3 at 120 Hz out)
     k1 = nm["f"].index(1000)
     assert L["bands"][-1][k1] == pytest.approx(-100 + 10 * math.log10(1000 * (2 ** (1 / 6) - 2 ** (-1 / 6)) / 24000), abs=1.0)
-    assert L["bands"][-1][nm["f"].index(40)] < -110 and L["bands"][-1][nm["f"].index(125)] < -110      # the tone and H3: gone
+    assert L["bands"][-1][nm["f"].index(40)] is None and L["bands"][-1][nm["f"].index(125)] < -110      # the tone's band: nothing left; H3 gone
     # chance alone: the worst of fifteen bands, each moving by up to about its chance figure
     assert L["worst"]["db"] < 2.0 and L["worst"]["db"] <= 2 * L["worst"]["chanceDb"] and L["from"] >= 400
-    assert all(c is None or c > 0 for c in L["chance"]) and L["chance"][nm["f"].index(40)] > 2                  # few bins: much
+    assert all(c is None or c > 0 for c in L["chance"]) and L["chance"][nm["f"].index(50)] > 2                  # few bins: much
 
 
 def test_noise_that_rises_with_the_signal_is_named():
@@ -54,3 +56,13 @@ def test_noise_that_rises_with_the_signal_is_named():
     pytest.importorskip("matplotlib")
     from app import plots
     assert plots.render_png("tvl", r, ST.validate_patch(s, {"tvl": {"show": "Noise modulation"}}), width=500, height=300)[:4] == b"\x89PNG"
+
+
+def test_the_mask_follows_the_tone_as_played_not_as_typed():
+    # the harmonics of the played (bin-centred) tone walk away from multiples of the typed frequency: with the mask at
+    # the typed one, H8 and up were summed as noise and read as tens of dB of modulation. Strong harmonics at every step:
+    raw, fb = sweep(lambda lv: -110.0, h3=-60.0)
+    assert fb != F_TYPED and raw.meta["f"] == F_TYPED
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"freq": F_TYPED, "from": -40, "to": 0, "step": 5, "fft": N, "avg": 4}})
+    nm = E.analyse_tvl(raw, s)["noiseMod"]["L"]
+    assert nm["worst"]["db"] < 2.0
