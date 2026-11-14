@@ -228,8 +228,13 @@
       const fl = res && res.floors;
       return [
         // with a detector chosen, the figure is what that meter reads (quasi-peak for 468, average for ARM), the RMS beside it
-        tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : '') + (res && res.detector && res.detector !== 'RMS' && C && C.L.detected !== null && C.L.detected !== undefined ? ', ' + res.detector.toLowerCase() : ''), 'noise',
-          lr3((c) => { const d = C[c].detected; if (d === null || d === undefined) return QA.fmtLevel(C[c].rms, S, res, 'noise'); const f = QA.fmtLevel(d, S, res, 'noise'); return [f[0], f[1], 'RMS ' + m(C[c].rms, 1) + ' dBV']; }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
+        tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : '') + (res && res.detector && res.detector !== 'RMS' && C && C.L.detected !== null && C.L.detected !== undefined ? ', ' + res.detector.toLowerCase() + (res.qpRead === 'Highest' ? ', highest' : '') : ''), 'noise',
+          lr3((c) => {
+            const d = C[c].detected; if (d === null || d === undefined) return QA.fmtLevel(C[c].rms, S, res, 'noise');
+            const f = QA.fmtLevel(d, S, res, 'noise'), hi = res.qpRead === 'Highest';
+            const other = res.detector === 'Quasi-peak' ? (hi ? C[c].detectedMean : C[c].detectedHighest) : null;     // the quasi-peak's other reading beside it
+            return [f[0], f[1], 'RMS ' + m(C[c].rms, 1) + (other !== null && other !== undefined ? ' · ' + (hi ? 'mean ' : 'highest ') + m(other, 1) : '') + ' dBV'];
+          }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
         ownTile(),
         // the blocks one by one: how the noise spread over the run (pops, crackle, a beating hum spread it; steady hiss doesn't)
         ...(res && C && C.L && C.L.blocks ? [tile('Across the ' + C.L.blocks.n + ' blocks', 'noise_blocks', lr((c) => (C[c].blocks ? m(C[c].blocks.max, 1) : DASH), 'dBV', (c) => (C[c].blocks ? 'mean ' + m(C[c].blocks.mean, 1) + ' · σ ' + m(C[c].blocks.sd, 2) + ' dB' : '')), 'The loudest block · the blocks’ mean and standard deviation, in the band and weighting')] : []),

@@ -44,6 +44,12 @@ def test_a_sine_reads_its_rms_on_either_detector_and_noise_reads_higher_on_the_q
     assert M.detector_level(n, FS, "Average") == pytest.approx(-40.0 - 1.05, abs=0.2)   # sqrt(2/pi) against the RMS, times 1.11
     assert M.detector_level(n, FS, "Quasi-peak") > -40.0 + 3.0     # the peaks of noise: several dB over its RMS
     assert M.detector_level(n[:FS], FS, "Quasi-peak") is None      # too short to settle
+    # read as the most it reached: a sine the same, noise higher than the mean reading, a click far higher
+    assert M.detector_level(x, FS, "Quasi-peak", "Highest") == pytest.approx(M.detector_level(x, FS, "Quasi-peak"), abs=0.05)
+    assert M.detector_level(n, FS, "Quasi-peak", "Highest") > M.detector_level(n, FS, "Quasi-peak") + 0.1      # steady hiss: a little
+    click = n.copy()
+    click[2 * FS:2 * FS + 48] += 0.2
+    assert M.detector_level(click, FS, "Quasi-peak", "Highest") > M.detector_level(click, FS, "Quasi-peak") + 6
 
 
 def test_noise_and_hum_reads_with_the_chosen_detector_and_grades_on_it():
@@ -55,6 +61,11 @@ def test_noise_and_hum_reads_with_the_chosen_detector_and_grades_on_it():
     L = r["channels"]["L"]
     assert L["detected"] is not None and L["detected"] > L["rms"] + 2 and r["summary"].startswith("Noise (quasi-peak)")
     assert E.verdict("noise", r, {"noise": L["detected"] - 0.1})["pass"] is False      # graded on what the meter reads
+    assert L["detectedMean"] == L["detected"] and L["detectedHighest"] > L["detectedMean"] and r["qpRead"] == "Mean"
+    raw = E.acquire_noise(E.Ctx(qa, s))
+    hi = E.analyse_noise(raw, ST.validate_patch(s, {"noise": {"qpRead": "Highest"}}))
+    assert hi["channels"]["L"]["detected"] == hi["channels"]["L"]["detectedHighest"] and hi["qpRead"] == "Highest"
+    assert E.verdict("noise", hi, {"noise": hi["channels"]["L"]["detectedMean"] + 0.1})["pass"] is False      # graded on the highest
     r2 = E.analyse_noise(E.acquire_noise(E.Ctx(qa, s)), ST.validate_patch(s, {"noise": {"detector": "RMS"}}))
     assert r2["channels"]["L"]["detected"] is None and not r2["summary"].startswith("Noise (")
 

@@ -110,7 +110,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if r.get("inputCondition"):
             rows.append(["Read with"] + [r["inputCondition"]] * 2)
         if any((ch.get(c) or {}).get("detected") is not None for c in "LR"):
-            both(f"Noise, {str(r.get('detector', '')).lower()} detector", "detected", 2, "dBV")
+            both(f"Noise, {str(r.get('detector', '')).lower()} detector" + (", highest" if r.get("qpRead") == "Highest" else ""), "detected", 2, "dBV")
+            if r.get("detector") == "Quasi-peak":
+                both("  its mean reading", "detectedMean", 2, "dBV"); both("  the most it reached", "detectedHighest", 2, "dBV")
         both("Noise (band, weighting)", "rms", 2, "dBV"); both("Unweighted", "unweighted", 2, "dBV"); both("A-weighted", "a", 2, "dBV")
         both("C-weighted", "c", 2, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
         if any((ch.get(c) or {}).get("blocks") for c in "LR"):

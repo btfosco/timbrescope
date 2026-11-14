@@ -201,3 +201,7 @@ reading: the 600 ohm and grounding figures were not measured, the bench having n
 5. Outside source chooses its window: the frequency sweep's window Hann, the source switched to Outside source: the
    window became Kaiser 14 (a named window in the same change is kept); a run with nothing playing failed as before,
    saying what to play.
+3. Quasi-peak read both ways (Noise & hum, 468 weighted, 8 blocks of 32768, the loopback's silent outputs):
+   468 weighted, quasi-peak: L RMS -107.68 dBV, mean reading -103.13, highest -102.63; read as Mean: -103.13
+   468 weighted, quasi-peak: R RMS -108.12 dBV, mean reading -103.35, highest -102.90; read as Mean: -103.35
+      the same run read as Highest: Noise (quasi-peak) -102.6 / -102.9 dBV (qpRead Highest)

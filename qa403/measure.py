@@ -139,10 +139,11 @@ def quasi_peak(x: np.ndarray, fs: int) -> np.ndarray:
     return out
 
 
-def detector_level(x: np.ndarray, fs: int, kind: str) -> Optional[float]:
+def detector_level(x: np.ndarray, fs: int, kind: str, read: str = "Mean") -> Optional[float]:
     """A signal's level in dBV as a meter with that detector reads it, scaled so that a steady sine reads its RMS:
-    "Quasi-peak" (ITU-R BS.468: the mean of the detector's output after its first second, as a needle settles on noise),
-    or "Average" (the rectified mean, as CCIR-ARM asks for). None when the record is too short for the quasi-peak."""
+    "Quasi-peak" (ITU-R BS.468: read "Mean", the mean of the detector's output after its first second, as a needle
+    settles on noise, or "Highest", the most it reached after that), or "Average" (the rectified mean, as CCIR-ARM asks
+    for). None when the record is too short for the quasi-peak."""
     x = np.asarray(x, dtype=float)
     e = int(EDGE_S * fs)                               # the record's ends, tapered before filtering, are left out
     if kind == "Average":
@@ -151,7 +152,8 @@ def detector_level(x: np.ndarray, fs: int, kind: str) -> Optional[float]:
     k = int(QP_SETTLE_S * fs)
     if len(x) < 2 * k:
         return None
-    return dbv(float(np.mean(quasi_peak(x, fs)[k:len(x) - e])) / _qp_sine(fs) / math.sqrt(2))
+    q = quasi_peak(x, fs)[k:len(x) - e]
+    return dbv(float(np.max(q) if read == "Highest" else np.mean(q)) / _qp_sine(fs) / math.sqrt(2))
 
 
 _QP_SINE: dict = {}

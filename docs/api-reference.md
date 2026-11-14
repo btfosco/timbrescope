@@ -301,6 +301,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `detector` | Detector | "RMS", "Quasi-peak", "Average" | `"RMS"` |  | analysis | always |
+| `qpRead` | Quasi-peak read as | "Mean", "Highest" | `"Mean"` |  | analysis | detector == "Quasi-peak" |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14" | `"Hann"` |  | analysis | always |
 | `mains` | Mains | 50, 60 | `60` | Hz | analysis | always |
 | `snrRef` | SNR against | -100 … 60 | `0.0` | dBV | analysis | always |

@@ -309,6 +309,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         # how the noise is read: RMS, or as the standards' meters read it (468: quasi-peak; CCIR-ARM: average-responding)
         "detector": E("analysis", "RMS", "Detector", ("RMS", "Quasi-peak", "Average"), "detector"),
+        "qpRead": E("analysis", "Mean", "Quasi-peak read as", ("Mean", "Highest"), "detector",
+                    relevant=cond('detector == "Quasi-peak"', lambda g: g.get("detector") == "Quasi-peak")),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "mains": E("analysis", 60, "Mains", (50, 60), "mains", "Hz"),
         "snrRef": N("analysis", 0.0, "SNR against", -100.0, 60.0, "dBV", "snrref"),
