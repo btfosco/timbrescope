@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import APP_VERSION, CONFIG_DIR
-from . import recipes as RC
 from . import settings as ST
 from .controller import ApiError, Controller
 
@@ -332,13 +331,25 @@ class Handler(BaseHTTPRequestHandler):
     def post_job_cancel(self, jid):
         self._json(200, self.ctl.cancel_job(jid))
 
-    @route("GET", r"/api/v1/recipes", "Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run).")
+    @route("GET", r"/api/v1/recipes", "Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes.")
     def get_recipes(self):
-        self._json(200, {"recipes": self.ctl.recipes()})
+        recipes, unreadable = self.ctl._recipe_listing()
+        self._json(200, {"recipes": recipes, "folder": self.ctl.recipe_folder(), "unreadable": unreadable})
 
-    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own: {name, about?, needs?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}]}.")
+    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, session?, levels?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}.")
     def post_recipes(self):
-        self._json(200, self.ctl.save_recipe(self._body()))
+        b = self._body()
+        self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
+
+    @route("POST", r"/api/v1/recipes/check", "Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, text}. Needs no project.")
+    def post_recipe_check(self):
+        b = self._body()
+        self._json(200, self.ctl.check_recipe(b.get("recipe"), b.get("original"), b.get("editing"), b.get("levels")))
+
+    @route("POST", r"/api/v1/recipes/import", "Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) | replace | rename, save?: true}. With save false, only read: {recipe, id, file, clash}.")
+    def post_recipe_import(self):
+        b = self._body()
+        self._json(200, self.ctl.import_recipe(b.get("path"), b.get("ifExists"), b.get("save", True) is not False))
 
     @route("GET", r"/api/v1/recipe-runs", "The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome.")
     def get_recipe_runs(self):
@@ -401,11 +412,13 @@ class Handler(BaseHTTPRequestHandler):
     def delete_baseline(self):
         self._json(200, self.ctl.forget_baseline())
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One recipe, with its steps.")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written).")
     def get_recipe(self, rid):
-        self._json(200, RC.public(self.ctl.recipe(rid)))
+        raw = self.query.get("raw", "") not in ("", "0", "false", "no")
+        picks = {k[len("pick."):]: v for k, v in self.query.items() if k.startswith("pick.") and len(k) > len("pick.")}
+        self._json(200, self.ctl.recipe(rid, raw=raw, levels=None if raw or not picks else picks))
 
-    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own recipes (a built-in one can't be changed: copy it).")
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own recipes; its id and file stay what they are (a built-in one can't be changed: copy it).")
     def put_recipe(self, rid):
         self._json(200, self.ctl.save_recipe(self._body(), rid))
 
@@ -417,9 +430,14 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_copy(self, rid):
         self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool}: the window goes to each step's page unless false.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}}: the window goes to each step's page unless show is false; the levels chosen, the defaults unless given.")
     def post_recipe_run(self, rid):
-        self._json(202, self.ctl.run_recipe(rid, self._body().get("show")))
+        b = self._body()
+        self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels")))
+
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/export", "Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}.")
+    def post_recipe_export(self, rid):
+        self._json(200, self.ctl.export_recipe(rid, self._body().get("path")))
 
     @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it.")
     def post_job_continue(self, jid):
@@ -836,15 +854,18 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, p.read_bytes(), ctype, {"Content-Disposition": f'attachment; filename="{p.name}"'})
 
     def _allowed(self, p: Path) -> bool:
-        """A path the API may hand out or show: inside the projects folder, or the open project's own folder."""
+        """A path the API may hand out or show: inside the projects folder, the open project's own folder, or the recipe
+        folder."""
         if not p.exists():
             return False
         roots = [self.ctl.store.root.resolve()]
         if self.ctl.session is not None:
             roots.append(self.ctl.session.path.resolve())
+        if self.ctl.store.recipe_dir is not None:
+            roots.append(self.ctl.store.recipe_dir.resolve())
         return any(r == p or r in p.parents for r in roots)
 
-    @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the projects folder or the open project).")
+    @route("POST", r"/api/v1/reveal", "Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder).")
     def post_reveal(self):
         p = Path(str(self._body().get("path", ""))).resolve()
         if not self._allowed(p):

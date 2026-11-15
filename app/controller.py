@@ -34,8 +34,10 @@ from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
 from . import APP_VERSION, CONFIG_DIR
 from . import baseline as BL
+from . import canned
 from . import engine as E
 from . import headline as HL
+from . import levels as LV
 from . import limits as LM
 from . import recipes as RC
 from . import settings as ST
@@ -43,6 +45,10 @@ from .store import ProjectExists, Session, SessionUnreadable, Store, project_fol
 
 
 ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
+# What earlier versions offered as "What it is" that is no recipe now (the headphone amplifier before it was two, the phono
+# stages before they were named valve and solid-state): forgotten when a project is opened, as before
+RETIRED_KINDS = ("headphone", "phono-mm", "phono-mc")
+IMPORT_MAX = 1_000_000          # a recipe file bigger than this isn't one
 
 
 def _wiring_of(settings: dict) -> str:
@@ -120,6 +126,8 @@ class Job:
         if self.recipe is not None:
             out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.note,
                              "steps": [{"name": st["name"], "meas": st["meas"], "load": st["load"]} for st in self.recipe["steps"]]}
+            if self.recipe.get("levels"):              # only a recipe that offers levels: the ones it runs at, in words
+                out["recipe"]["levels"] = dict(self.recipe.get("levelText") or {})
         return out
 
 
@@ -625,6 +633,9 @@ class Controller:
                 self._to_file("app", f"Timbrescope {APP_VERSION} started" + (" (demo)" if demo else ""))
             except OSError:
                 self._file_log = None
+        self._canned_pub: Optional[List[dict]] = None   # the built-in recipes as listed (they don't change while the app runs)
+        self._own_cache: Optional[tuple] = None          # (the folder's stamp, the user's recipes checked, the unreadable, as listed)
+        self._log_recipe_sync(getattr(store, "recipe_sync", None) or {})
         if project is None and store.prefs().get("openLastAtStart"):
             last = next((e for e in store.recent() if e["exists"]), None)
             project = last["path"] if last else None
@@ -678,8 +689,10 @@ class Controller:
                 for k, v in kv.items():
                     if k in s[g]:
                         s[g][k] = v
-        if s["session"].get("kind") not in ST.SCHEMA["session"]["kind"].choices:
+        kind = s["session"].get("kind")
+        if not isinstance(kind, str) or (kind and not RC.ID_RE.match(kind)) or kind in RETIRED_KINDS:
             s["session"]["kind"] = ""                # a kind that is no longer one (the headphone amplifier before it was two): none put forward
+        # any other recipe's id is kept, even one that isn't in the recipe folder here: it comes back when the file does
         imd = saved.get("imd")
         if isinstance(imd, dict) and "sum" not in imd and imd.get("ccifRef") == "One tone":
             # Saved before the IMD conventions became settings (November 2026), when "One tone" was simply the default:
@@ -994,6 +1007,8 @@ class Controller:
                 raise ApiError(409, "not_available", "384 kHz capture is greyed out for now: it isn't confirmed for the QA403 "
                                                      "(QuantAsylum's own application shows that rate greyed out). "
                                                      "The highest rate is 192 kHz.", group="analyzer", key="capture384")
+            if isinstance(patch, dict) and isinstance(patch.get("session"), dict) and "kind" in patch["session"]:
+                self._check_kind(patch["session"]["kind"], self.settings["session"].get("kind"))
             try:
                 new = ST.validate_patch(self.settings, patch, rate=None)
             except ST.SettingsError as e:
@@ -1434,86 +1449,362 @@ class Controller:
             return job.public()
 
     # -- recipes ---------------------------------------------------------------------------------------------------------
-    def recipes(self) -> List[dict]:
-        """Every recipe on offer: the built-in ones, the user's own (kept with the app, for every project), and what is
-        planned (greyed out)."""
-        with self.lock:
-            own = self.store.recipes()
-        return ([RC.public(r) for r in RC.builtin()]
-                + [RC.public(dict(r, id=rid, kind="user")) for rid, r in sorted(own.items(), key=lambda kv: kv[1].get("name", "").lower())]
-                + [RC.public(r) for r in RC.PLANNED])
+    def _log_recipe_sync(self, rep: dict) -> None:
+        """What the store did with the recipe folder at start-up, in the app's log: one line for each thing it did."""
+        if rep.get("migratedTo"):
+            moved = ", ".join(f"{a} as {b}.json" if a != b else f"{b}.json" for a, b in rep.get("migrated") or [])
+            self._log("app", (f"Your recipes moved from recipes.json into the recipe folder: {moved}" if moved else
+                              "recipes.json held no recipes of yours") + f"; the old file is kept as {rep['migratedTo']}")
+        for old, new in rep.get("moved") or []:
+            self._log("app", f"A recipe file of yours, {old}, had a built-in recipe's file name: it is now {new}")
+        for rid in rep.get("rewritten") or []:
+            self._log("app", f"The built-in recipe {rid}.json was written again: it differed from this version's")
+        for rid in rep.get("removed") or []:
+            self._log("app", f"The built-in recipe {rid}.json was taken out of the recipe folder: this version no longer has it")
+        for text in rep.get("errors") or []:
+            self._log("app", text)
 
-    def recipe(self, rid: str) -> dict:
-        for r in RC.builtin():
+    def _own_cached(self) -> tuple:
+        """(the user's recipes checked, the unreadable files, the user's recipes as listed), worked out again only when
+        the recipe folder changed. Not to be changed by the caller."""
+        stamp = self.store.recipes_stamp()
+        hit = self._own_cache
+        if stamp is not None and hit is not None and hit[0] == stamp:
+            return hit[1:]
+        own, bad = self.store.user_recipes()
+        out: Dict[str, dict] = {}
+        for rid, r in own.items():
+            try:
+                clean = RC.check(r)
+            except RC.RecipeError as e:
+                bad.append({"file": f"{rid}.json", "error": str(e)})
+                continue
+            out[rid] = RC.stored(clean, {k: str(r[k])[:80] for k in ("from", "made", "changed") if isinstance(r.get(k), str)})
+        listed = []
+        for rid, r in sorted(out.items(), key=lambda kv: (RC.fold(kv[1].get("name")), kv[0])):
+            try:
+                listed.append(RC.public(dict(r, id=rid, kind="user", file=f"{rid}.json")))
+            except LV.LevelError as e:
+                bad.append({"file": f"{rid}.json", "error": str(e)})
+                del out[rid]
+        self._own_cache = (stamp, out, sorted(bad, key=lambda b: b["file"]), listed)
+        return self._own_cache[1:]
+
+    def _own_recipes(self) -> Tuple[Dict[str, dict], List[dict]]:
+        """The user's recipes as kept ({id: the stored form, checked}), and the files in the recipe folder that can't be
+        read as one ([{file, error}]; a recipe that fails the check among them, in the check's words)."""
+        own, bad, _ = self._own_cached()
+        return dict(own), [dict(b) for b in bad]
+
+    def _recipe_ids(self) -> set:
+        return set(canned.ids()) | set(self._own_recipes()[0])
+
+    def _kind_ok(self, kind: Any, holds: Optional[str]) -> bool:
+        """Whether "What it is" (session.kind) may be set to this: empty, a recipe's id present now, or what the project
+        already holds (a recipe of the user's that isn't in the folder here is kept)."""
+        return kind == "" or (holds is not None and kind == holds) or (isinstance(kind, str) and kind in self._recipe_ids())
+
+    def _check_kind(self, kind: Any, holds: Optional[str]) -> None:
+        if not self._kind_ok(kind, holds):
+            raise ApiError(400, "invalid_setting", f"session.kind: no recipe “{kind}”: one of the recipes' ids, or empty",
+                           group="session", key="kind")
+
+    def _recipe_listing(self) -> Tuple[List[dict], List[dict]]:
+        """Every recipe on offer, as listed (the built-in ones in their order, the user's by name, then what is planned),
+        and the recipe folder's files that can't be read."""
+        with self.lock:
+            _, bad, mine = self._own_cached()
+            if self._canned_pub is None:
+                self._canned_pub = [RC.public(r) for r in RC.canned_raw()]
+            return copy.deepcopy(self._canned_pub + mine) + [RC.public(r) for r in RC.PLANNED], [dict(b) for b in bad]
+
+    def recipes(self) -> List[dict]:
+        """Every recipe on offer: the built-in ones, the user's own (files in the recipe folder, for every project), and
+        what is planned (greyed out). Each bound at its default levels."""
+        return self._recipe_listing()[0]
+
+    def recipe_unreadable(self) -> List[dict]:
+        """The files in the recipe folder that can't be read as recipes, and why: [{file, error}]."""
+        with self.lock:
+            return self._own_recipes()[1]
+
+    def recipe_folder(self) -> Optional[str]:
+        return str(self.store.recipe_dir) if self.store.recipe_dir is not None else None
+
+    def _stored_recipe(self, rid: str) -> dict:
+        """A recipe as written, with its id, kind and file: a built-in one as its file has it, or one of the user's."""
+        rid = str(rid)
+        for r in RC.canned_raw():
             if r["id"] == rid:
                 return r
+        for r in RC.PLANNED:
+            if r["id"] == rid:
+                return copy.deepcopy(r)
         with self.lock:
-            own = self.store.recipes().get(str(rid))
-        if own is None:
+            own, _ = self._own_recipes()
+        if rid not in own:
             raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
-        return dict(own, id=str(rid), kind="user")
+        return dict(copy.deepcopy(own[rid]), id=rid, kind="user", file=f"{rid}.json")
 
-    def save_recipe(self, recipe: dict, rid: Optional[str] = None) -> dict:
-        """Keep a recipe of the user's own: a new one (its id made from its name), or one of theirs replaced. The built-in
-        ones can't be changed: copy one and change the copy."""
+    def recipe(self, rid: str, raw: bool = False, levels: Optional[dict] = None) -> dict:
+        """One recipe: bound at its default levels or at `levels` ({level: choice id, or a number}), for reading, with
+        its steps' titles and the templates beside (RC.public); or `raw`, as its file has it (levels, tokens and
+        placeholders as written) with its id, kind and file."""
+        src = self._stored_recipe(rid)
+        if raw:
+            return dict({"format": canned.FORMAT, "version": canned.VERSION},
+                        **{k: v for k, v in src.items() if k not in ("format", "version", "builtin")})
+        try:
+            return RC.public(src, levels)
+        except LV.LevelError as e:
+            raise ApiError(400, "bad_level", str(e)) from None
+
+    def save_recipe(self, recipe: dict, rid: Optional[str] = None, if_exists: Optional[str] = None) -> dict:
+        """Keep a recipe of the user's own, as a file in the recipe folder: a new one (its id made from its name), or one
+        of theirs replaced (`rid`: its id and file stay what they were, whatever its name becomes). A new one whose name
+        is taken: `if_exists` "rename" (the default) takes the first free id; "refuse" answers 409 recipe_exists, saying
+        what is in the way; "replace" writes over it. The built-in recipes, and their names (when refusing or replacing,
+        and when an edit changes the name to one), are read-only: 409 builtin_recipe."""
+        mode = if_exists or "rename"
+        if mode not in ("rename", "refuse", "replace"):
+            raise ApiError(400, "bad_request", "ifExists is rename, refuse or replace")
         try:
             clean = RC.check(recipe)
         except RC.RecipeError as e:
             raise ApiError(400, "bad_recipe", str(e)) from None
         with self.lock:
-            own = self.store.recipes()
-            builtin_ids = {r["id"] for r in RC.builtin()} | {r["id"] for r in RC.PLANNED}
+            own, bad = self._own_recipes()
+            builtin_ids = set(canned.ids()) | {r["id"] for r in RC.PLANNED}
+            canned_names = {RC.fold(r["name"]): r["name"] for r in canned.load()}
             if rid is not None:
                 if rid in builtin_ids:
                     raise ApiError(409, "builtin_recipe", "A built-in recipe can't be changed: copy it, and change the copy.")
                 if rid not in own:
                     raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
+                nm = RC.fold(clean["name"])
+                if nm in canned_names and nm != RC.fold(own[rid].get("name")):
+                    raise ApiError(409, "builtin_recipe", RC.builtin_name_message(canned_names[nm]))
+            elif mode == "rename":
+                rid = RC.slug(clean["name"], set(own) | builtin_ids | {Path(b["file"]).stem for b in bad})
             else:
-                rid = RC.slug(clean["name"], set(own) | builtin_ids)
-            clean["made"] = (own.get(rid) or {}).get("made") or _now()
-            clean["changed"] = _now()
-            if isinstance(recipe.get("from"), str):
-                clean["from"] = recipe["from"][:80]
-            elif rid in own and own[rid].get("from"):
-                clean["from"] = own[rid]["from"]
-            own[rid] = clean
-            self.store.save_recipes(own)
+                cl = RC.clash(clean["name"], own, bad)
+                if cl is not None and cl["builtin"]:
+                    raise ApiError(409, "builtin_recipe", RC.builtin_name_message(cl["name"]),
+                                   **{k: cl[k] for k in ("id", "name", "file", "by")})
+                if cl is not None and mode == "refuse":
+                    extra = {k: cl[k] for k in ("id", "name", "file", "by", "error") if k in cl}
+                    if cl["by"] == "name":
+                        raise ApiError(409, "recipe_exists", f"A recipe of yours is already called “{cl['name']}” ({cl['file']}). Change the name, or overwrite it.", **extra)
+                    if cl["by"] == "id":
+                        raise ApiError(409, "recipe_exists", f"This name makes the file {cl['file']}, which holds your recipe “{cl['name']}”. Change the name, or overwrite it.", **extra)
+                    raise ApiError(409, "recipe_exists", f"A file of that name, {cl['file']}, is in the recipe folder but couldn't be read ({cl.get('error')}). Change the name, or overwrite it.", **extra)
+                rid = cl["id"] if cl is not None else RC.slug(clean["name"], set())
+            prev = own.get(rid) or {}
+            frm = recipe["from"][:80] if isinstance(recipe.get("from"), str) and recipe["from"] else prev.get("from")
+            stored = RC.stored(clean, {"from": frm, "made": prev.get("made") or _now(), "changed": _now()})
+            self.store.save_user_recipe(rid, stored)
+            self._own_cache = None
+            self._log("app", f"Saved the recipe “{clean['name']}” ({rid}.json)")
             self._bump()
-            return RC.public(dict(clean, id=rid, kind="user"))
+            return RC.public(dict(stored, id=rid, kind="user", file=f"{rid}.json"))
 
     def copy_recipe(self, rid: str, name: Optional[str] = None) -> dict:
-        """A copy of any recipe, as one of the user's own, to change."""
-        src = self.recipe(rid)
+        """A copy of any recipe, as one of the user's own, to change: its levels, steps and words as written."""
+        src = self.recipe(rid, raw=True)
         copy_ = {k: copy.deepcopy(src.get(k)) for k in ("about", "needs", "device", "session", "steps")}
+        if src.get("levels"):
+            copy_["levels"] = copy.deepcopy(src["levels"])
         copy_["name"] = str(name or "").strip() or src["name"] + ", copy"
         copy_["from"] = src["name"]
-        return self.save_recipe(copy_)
+        return self.save_recipe(copy_, if_exists="rename")
 
     def delete_recipe(self, rid: str) -> dict:
         with self.lock:
-            own = self.store.recipes()
+            own, _ = self._own_recipes()
             if rid not in own:
-                if any(r["id"] == rid for r in RC.builtin()):
+                if rid in set(canned.ids()) | {r["id"] for r in RC.PLANNED}:
                     raise ApiError(409, "builtin_recipe", "A built-in recipe can't be deleted.")
                 raise ApiError(404, "no_recipe", f"No recipe {rid!r}.")
-            del own[rid]
-            self.store.save_recipes(own)
+            try:
+                self.store.delete_user_recipe(rid)
+                self._own_cache = None
+            except KeyError:
+                raise ApiError(404, "no_recipe", f"No recipe {rid!r}.") from None
+            self._log("app", f"Deleted the recipe “{own[rid].get('name')}” ({rid}.json)")
             self._bump()
             return {"deleted": rid}
+
+    def check_recipe(self, recipe: Any, original: Any = None, editing: Optional[str] = None, levels: Optional[dict] = None) -> dict:
+        """A recipe as the creator has it, checked without saving: the first thing the check refuses (`problem`), the
+        values that don't fit their settings (`problems`), the id and file saving would take and what is in the way
+        (`clash`), the change summary (against `original`: an id, read as written, or a recipe), each step's level and
+        relative values in words with what they work out at now (`steps`), and its words at `levels` (`text`). Needs
+        no project and no analyzer."""
+        if not isinstance(recipe, dict):
+            raise ApiError(400, "bad_request", "recipe is the recipe to check: {recipe: {...}, original?, editing?, levels?}")
+        out: dict = {"ok": False, "problem": None, "problems": [], "id": "", "file": "", "clash": None, "changes": None,
+                     "steps": [], "picks": {}, "levelText": {}}
+        clean = None
+        try:
+            clean = RC.check(recipe)
+        except RC.RecipeError as e:
+            out["problem"] = {"step": e.step, "field": e.field, "message": str(e)}
+        work = clean if clean is not None else recipe
+        try:
+            out["problems"] = RC.problems(work)
+        except Exception:                                # noqa: BLE001  (a draft of any shape: the problem says what is wrong)
+            out["problems"] = []
+        out["ok"] = out["problem"] is None and not out["problems"]
+        name = str(recipe.get("name") or "").strip()
+        with self.lock:
+            own, bad = self._own_recipes()
+            settings = copy.deepcopy(self.settings)
+        if editing:
+            out["id"] = str(editing)
+        elif name:
+            out["id"] = RC.slug(name, set())
+        out["file"] = f"{out['id']}.json" if out["id"] else ""
+        out["clash"] = RC.clash(name, own, bad, editing or None) if name else None
+        orig = None
+        if isinstance(original, str) and original:
+            try:
+                orig = self.recipe(original, raw=True)
+            except ApiError:
+                orig = None
+        elif isinstance(original, dict):
+            orig = original
+        if orig is not None:
+            try:
+                orig = RC.check(orig)
+            except RC.RecipeError:
+                pass
+            if not editing:                              # a new recipe's name is its own: only an edit changes the name
+                orig = dict(orig, name=work.get("name") if isinstance(work, dict) else orig.get("name"))
+        try:
+            out["changes"] = RC.changes(work, orig)
+        except Exception:                                # noqa: BLE001
+            out["changes"] = None
+        bound = None
+        try:
+            try:
+                bound = LV.apply(work, levels)
+            except LV.LevelError:
+                bound = LV.apply(work)
+        except Exception:                                # noqa: BLE001  (a level the draft can't bind: the problem says why)
+            bound = None
+        decl = (bound or {}).get("levels") or (work.get("levels") if isinstance(work.get("levels"), dict) else {})
+        load = settings["session"].get("load")
+        for i, st in enumerate(work.get("steps") or [] if isinstance(work.get("steps"), list) else []):
+            entry: dict = {"tokens": {}, "preview": {}, "why": {}}
+            st = st if isinstance(st, dict) else {}
+            if st.get("load") is not None:
+                load = st["load"]
+            s = dict(settings, session=dict(settings["session"], load=load))
+            bst = ((bound or {}).get("steps") or [{}] * (i + 1))[i] if bound else {}
+            for g, kv in (st.get("settings") or {}).items() if isinstance(st.get("settings"), dict) else ():
+                for k, v in (kv or {}).items() if isinstance(kv, dict) else ():
+                    if not isinstance(v, dict):
+                        continue
+                    entry["tokens"].setdefault(g, {})[k] = RC.token_words(v, decl)
+                    bv = ((bst.get("settings") or {}).get(g) or {}).get(k, v) if bst else v
+                    try:
+                        entry["preview"].setdefault(g, {})[k] = RC.resolve(bv, s, None)
+                    except Exception as e:               # noqa: BLE001
+                        entry["preview"].setdefault(g, {})[k] = None
+                        entry["why"].setdefault(g, {})[k] = str(e)
+            out["steps"].append(entry)
+        if bound is not None:
+            out["picks"], out["levelText"] = bound.get("picks") or {}, bound.get("levelText") or {}
+            out["text"] = {"about": bound.get("about") or "", "needs": bound.get("needs") or "",
+                           "steps": [{"name": (st or {}).get("name") or "", "ask": (st or {}).get("ask") or ""} for st in bound.get("steps") or []]}
+        return out
+
+    def import_recipe(self, path: str, if_exists: Optional[str] = None, save: bool = True) -> dict:
+        """A recipe file read in (one exported, posted, or written by hand): checked, then kept as one of the user's
+        (`if_exists` as save_recipe's, "refuse" by default), or with `save` false only read, for the creator."""
+        mode = if_exists or "refuse"
+        if mode not in ("rename", "refuse", "replace"):
+            raise ApiError(400, "bad_request", "ifExists is refuse, replace or rename")
+        p = Path(str(path or "")).expanduser()
+        try:
+            if not str(path or "").strip() or not p.is_file():
+                raise ValueError(f"there is no file at {p}" if str(path or "").strip() else "no path was given")
+            if p.stat().st_size > IMPORT_MAX:
+                raise ValueError("it is over 1 MB: not a recipe file")
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError) as e:
+            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p.name or p}: {e}") from None
+        if not isinstance(data, dict):
+            raise ApiError(400, "bad_file", f"{p.name} isn't a recipe file: it holds no recipe.")
+        if data.get("format", canned.FORMAT) != canned.FORMAT:
+            raise ApiError(400, "bad_file", f"{p.name} isn't a recipe file (its format is {data.get('format')!r}).")
+        v = data.get("version", canned.VERSION)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v > canned.VERSION:
+            raise ApiError(400, "bad_file", f"{p.name} was written by a newer version of the app (recipe file version {v}): "
+                                            f"this one reads version {canned.VERSION}.")
+        for k in ("builtin", "order", "made", "changed"):
+            data.pop(k, None)
+        try:
+            clean = RC.check(data)
+        except RC.RecipeError as e:
+            raise ApiError(400, "bad_recipe", f"{p.name}: {e}") from None
+        stored = RC.stored(clean, {"from": str(data["from"])[:80] if isinstance(data.get("from"), str) else None})
+        if not save:
+            with self.lock:
+                own, bad = self._own_recipes()
+            rid = RC.slug(clean["name"], set())
+            return {"recipe": stored, "id": rid, "file": f"{rid}.json", "clash": RC.clash(clean["name"], own, bad)}
+        try:
+            return self.save_recipe(stored, if_exists=mode)
+        except ApiError as e:
+            if e.status == 409:
+                e.extra["recipe"] = stored
+            raise
+
+    def export_recipe(self, rid: str, path: str) -> dict:
+        """A recipe written out as a file of its own, to post or keep (a user's recipe file exactly; a built-in one
+        without its marker and place in the list, saying which it came from)."""
+        src = self.recipe(rid, raw=True)
+        try:
+            clean = RC.check(src)
+        except RC.RecipeError as e:
+            raise ApiError(400, "bad_recipe", str(e)) from None
+        if src.get("kind") == "builtin":
+            meta = {"from": src["name"]}
+        else:
+            meta = {k: src.get(k) for k in ("from", "made", "changed")}
+        data = canned.dumps(RC.stored(clean, meta)).encode("utf-8")
+        p = Path(str(path or "")).expanduser()
+        if p.name and not p.suffix:
+            p = p.with_name(p.name + ".json")
+        try:
+            if not str(path or "").strip():
+                raise OSError("no path was given")
+            p.write_bytes(data)
+        except OSError as e:
+            raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}") from None
+        self._log("app", f"Exported the recipe “{src['name']}” to {p}")
+        return {"path": str(p), "bytes": len(data)}
 
     def recipe_runs(self) -> List[dict]:
         """The open project's runs of recipes, oldest first: {id, recipe, name, started, finished, state, steps: [...]}."""
         with self.lock:
             return copy.deepcopy(self.session.data.get("recipeRuns") or []) if self.session else []
 
-    def run_recipe(self, rid: str, show: Optional[bool] = None) -> dict:
-        """Run a recipe as one job. It stops for each thing it has to ask (state waiting, see continue_job); every step's
-        run is kept in the project, and the whole run under an id of its own (recipe_runs)."""
-        recipe = copy.deepcopy(self.recipe(rid))
+    def run_recipe(self, rid: str, show: Optional[bool] = None, levels: Optional[dict] = None) -> dict:
+        """Run a recipe as one job, at its default levels or those chosen (`levels`: {level: choice id, or a number in
+        its own unit}). It stops for each thing it has to ask (state waiting, see continue_job); every step's run is kept
+        in the project, and the whole run under an id of its own (recipe_runs). A level the project can't give (it needs
+        the load or the rated output, and the Project page gives none) is refused before anything plays."""
+        raw = self.recipe(rid, raw=True)
         try:
-            recipe = dict(RC.check(recipe), id=recipe["id"], kind=recipe.get("kind", "user"))
+            clean = dict(RC.check(raw), id=raw["id"], kind=raw.get("kind", "user"))
         except RC.RecipeError as e:
             raise ApiError(400, "bad_recipe", str(e)) from None
+        try:
+            recipe = LV.apply(clean, levels)
+        except LV.LevelError as e:
+            raise ApiError(400, "bad_level", str(e)) from None
         shows = self._shows(show)
         with self.lock:
             self._need_project("run a recipe")
@@ -1530,6 +1821,9 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
             if int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
                 raise ApiError(409, "capture_only", "384 kHz is capture only: a recipe plays signals. Choose 192 kHz or lower.")
+            why = LV.unmet(recipe, self.settings)
+            if why:
+                raise ApiError(409, "level_unmet", f"{why}")
             self._stop_live_and_idle()
             self.job_count += 1
             job = Job(f"j{self.job_count:04d}", "recipe", [st["meas"] for st in recipe["steps"]])
@@ -1590,9 +1884,15 @@ class Controller:
                     job.answers[st["note"]] = job.answer
         with self.lock:
             try:
+                reset = RC.defaults_patch(m) if st.get("base") == "defaults" else {}
                 if st["preset"]:
+                    if reset:                          # the defaults first, then the saved setup, then the step's own
+                        self.patch_settings(reset)
+                        reset = {}
                     self.apply_preset(m, st["preset"])
                 patch = RC.step_patch(st, self.settings, self._recipe_prior(job))
+                if reset:                              # the defaults under the step's own settings, as one change
+                    patch = dict(patch, **{m: dict(reset[m], **patch.get(m, {}))})
                 if st["limit"] not in (None, False):
                     patch = dict(patch, limits={m: st["limit"], "on": True})
                 if patch:
@@ -1633,6 +1933,9 @@ class Controller:
         entry = {"id": job.recipe_run, "recipe": job.recipe["id"], "name": job.recipe["name"], "job": job.id, "started": job.created,
                  "finished": job.finished, "state": job.state, "note": job.note or job.error, "answers": dict(job.answers), "steps": steps,
                  "passed": sum(1 for s in steps if s["pass"] is True), "failed": sum(1 for s in steps if s["pass"] is False)}
+        if job.recipe.get("levels"):                   # only a recipe that offers levels: which were chosen, and their words
+            entry["levels"] = dict(job.recipe.get("levelText") or {})
+            entry["picks"] = copy.deepcopy(job.recipe.get("picks") or {})
         runs = self.session.data.setdefault("recipeRuns", [])
         runs.append(entry)
         del runs[:-200]
@@ -1947,6 +2250,8 @@ class Controller:
                         if rstep is not None:
                             extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
                                                "stepName": rstep["name"]}
+                            if job.recipe.get("levels"):
+                                extra["recipe"]["levels"] = dict(job.recipe.get("levelText") or {})
                             if job.answers:
                                 extra["answers"] = dict(job.answers)
                         info = self.session.add_run(m, snap, raw, results, verdict, extra)
@@ -3396,6 +3701,9 @@ class Controller:
                     if k not in ST.SCHEMA[g]:
                         ignored.append(f"{g}.{k}")
                         continue
+                    if (g, k) == ("session", "kind") and not self._kind_ok(v, self.settings["session"].get("kind")):
+                        ignored.append(f"session.kind: no recipe {v!r} here")
+                        continue
                     if not self.capture_384 and g == "analyzer" and ((k == "capture384" and v == "On") or (k == "rate" and str(v) == str(P.CAPTURE_RATE))):
                         ignored.append(f"{g}.{k}: 384 kHz capture is greyed out for now")
                         continue
@@ -3583,6 +3891,8 @@ class Controller:
                 if tpl is None:
                     raise ApiError(404, "no_template", f"No template {template!r}.")
             patch = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name)}
+            if isinstance(fields, dict) and "kind" in fields:
+                self._check_kind(fields["kind"], None)
             try:
                 settings = ST.validate_patch(self.settings, patch)
             except ST.SettingsError as e:
@@ -3688,6 +3998,7 @@ class Controller:
     def state(self) -> dict:
         with self.lock:
             info = self.project_info()
+            recipes, unreadable = self._recipe_listing()
             return {"rev": self.rev, "app": {"version": APP_VERSION, "dataDir": str(self.store.root),
                                              "projectsFolder": str(self.store.root)},
                     "analyzer": self.status(), "project": info, "session": info, "settings": copy.deepcopy(self.settings),
@@ -3696,7 +4007,8 @@ class Controller:
                     "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
-                    "recipes": self.recipes(), "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
+                    "recipes": recipes, "recipeFolder": self.recipe_folder(), "recipeUnreadable": unreadable,
+                    "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "prefs": self.store.prefs(), "stamps": dict(self._stamps), "windowAsk": self.window_ask,
                     "references": list(self.session.references) if self.session else [],

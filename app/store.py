@@ -19,10 +19,12 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+from . import canned
+from . import recipes as RC
 from .engine import Raw
 
 from . import APP_NAME, CONFIG_DIR, LEGACY_PROJECTS_DIR       # noqa: E402,F401 (CONFIG_DIR is taken from here by others)
@@ -35,6 +37,11 @@ PROJECT_EXT = ".qa403"
 PROJECT_FILE = "project.json"
 LEGACY_FILE = "session.json"    # before projects
 RECENT_MAX = 10
+RECIPE_FOLDER = "recipes"       # the recipe folder, in the app's own folder: the user's recipe files and the built-in ones' copies
+BUILTIN_LIST = ".builtin-ids"   # in it: the built-in recipes the app put there at its last start, one id per line
+RECIPE_MAX = 1_000_000          # a recipe file bigger than this isn't read
+MARKER_WORDS = ("carries the built-in marker (\"builtin\": true), so it isn't read as one of yours: take that line out to "
+                "make the file yours")
 DEFAULT_PREFS = {"openLastAtStart": False,
                  "followRuns": True}       # the window goes to a measurement when something starts it running
 
@@ -454,6 +461,11 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         self.config_dir = Path(config_dir) if config_dir else None     # None: recent list and preferences in memory
         self._mem: Dict[str, object] = {"recent": [], "prefs": dict(DEFAULT_PREFS), "templates": {}, "presets": {}, "recipes": {}, "baselines": {}, "parts": {}}
+        # the recipe folder: the user's recipes, one file each, beside read-only copies of the built-in ones (None: in memory)
+        self.recipe_dir: Optional[Path] = self.config_dir / RECIPE_FOLDER if self.config_dir else None
+        self._recipe_cache: Dict[str, tuple] = {}       # file name -> ((name, mtime_ns, size), what it was read as)
+        self._mem_rev = 0                               # in memory: counts the changes to the user's recipes
+        self.recipe_sync = self.sync_recipes()
 
     # -- projects -----------------------------------------------------------------------------------------------------
     def default_location(self, name: str) -> Path:
@@ -609,13 +621,243 @@ class Store:
     def save_presets(self, presets: Dict[str, dict]) -> None:
         self._write("presets", presets)
 
-    # -- recipes of the user's own: {id: recipe}, kept with the app, for every project -----------------------------------
-    def recipes(self) -> Dict[str, dict]:
-        t = self._read("recipes")
-        return t if isinstance(t, dict) else {}
+    # -- recipes: one file each in the recipe folder, kept with the app, for every project --------------------------------
+    @staticmethod
+    def _marked(p: Path) -> bool:
+        """Whether a file in the recipe folder carries the built-in marker ("builtin": true): read as JSON, or, where it
+        isn't JSON any more, by the line itself."""
+        try:
+            raw = p.read_bytes()
+        except OSError:
+            return False
+        try:
+            d = json.loads(raw.decode("utf-8"))
+            return isinstance(d, dict) and d.get("builtin") is True
+        except (UnicodeDecodeError, ValueError):
+            return re.search(rb'"builtin"\s*:\s*true', raw) is not None
 
-    def save_recipes(self, recipes: Dict[str, dict]) -> None:
-        self._write("recipes", recipes)
+    @staticmethod
+    def _write_file(p: Path, data: bytes, mode: int) -> None:
+        tmp = p.with_name(p.name + ".tmp")
+        try:
+            tmp.unlink()
+        except FileNotFoundError:
+            pass
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, p)
+        os.chmod(p, mode)
+
+    def sync_recipes(self) -> dict:
+        """At every start: the recipe folder made, the old recipes.json moved into it once, a file of the user's in the
+        way of a built-in recipe moved aside, the built-in recipes written into it read-only (with the marker), and those
+        this version no longer ships removed (only files the app itself put there, by its own list). Reports what it
+        did: {migrated: [[old id, new id]], migratedTo, moved: [[old, new]], rewritten: [id], removed: [id], errors}.
+        Nothing without the marker is ever deleted or overwritten; the built-in recipes are served from the package
+        whatever happens here."""
+        rep: dict = {"migrated": [], "migratedTo": None, "moved": [], "rewritten": [], "removed": [], "errors": []}
+        d = self.recipe_dir
+        if d is None:
+            return rep
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            rep["errors"].append(f"The recipe folder {d} can't be made: {e}")
+            return rep
+        try:
+            self._migrate_recipes(rep)
+        except OSError as e:
+            rep["errors"].append(f"recipes.json couldn't be moved into the recipe folder: {e}")
+        ids = canned.ids()
+        for rid in ids:                                    # a file of the user's where a built-in recipe goes: moved aside
+            p = d / f"{rid}.json"
+            try:
+                if p.exists() and not self._marked(p):
+                    k = 2
+                    while (d / f"{rid}-{k}.json").exists():
+                        k += 1
+                    os.rename(p, d / f"{rid}-{k}.json")
+                    rep["moved"].append([p.name, f"{rid}-{k}.json"])
+            except OSError as e:
+                rep["errors"].append(f"{p.name} couldn't be moved aside for the built-in recipe of that name: {e}")
+        for rid in ids:                                    # the built-in recipes, as this version ships them
+            p = d / f"{rid}.json"
+            try:
+                new = canned.raw_bytes(rid)
+                if p.exists():
+                    if not self._marked(p):
+                        rep["errors"].append(f"{p.name} isn't the built-in recipe's (it has no marker): left as it is")
+                        continue
+                    if p.read_bytes() == new:
+                        if (p.stat().st_mode & 0o777) != 0o444:
+                            os.chmod(p, 0o444)
+                        continue
+                    rep["rewritten"].append(rid)
+                self._write_file(p, new, 0o444)
+            except OSError as e:
+                rep["errors"].append(f"The built-in recipe {rid}.json couldn't be written into the recipe folder: {e}")
+        listed = d / BUILTIN_LIST
+        try:
+            if listed.exists():                            # those it put there that this version no longer ships
+                for rid in [x.strip() for x in listed.read_text(encoding="utf-8").splitlines()]:
+                    p = d / f"{rid}.json"
+                    if rid and RC.ID_RE.match(rid) and rid not in ids and p.exists() and self._marked(p):
+                        p.unlink()
+                        rep["removed"].append(rid)
+            self._write_file(listed, "".join(f"{rid}\n" for rid in ids).encode("utf-8"), 0o644)
+        except OSError as e:
+            rep["errors"].append(f"The list of the built-in recipes in the recipe folder couldn't be kept: {e}")
+        return rep
+
+    def _migrate_recipes(self, rep: dict) -> None:
+        """The user's recipes of earlier versions, kept as one file ({id: recipe}, ~/.timbrescope/recipes.json): each
+        written into the recipe folder as a file of its own, then the old file renamed recipes.json.migrated. Nothing
+        is deleted; a file that can't be read is left where it is."""
+        old = self.config_dir / "recipes.json"
+        if not old.exists():
+            return
+        try:
+            data = json.loads(old.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError) as e:
+            rep["errors"].append(f"recipes.json can't be read: {e} (left as it is)")
+            return
+        if not isinstance(data, dict):
+            rep["errors"].append("recipes.json can't be read: it isn't an object of recipes (left as it is)")
+            return
+        d = self.recipe_dir
+        canned_ids = set(canned.ids()) | {r["id"] for r in RC.PLANNED}
+        for rid in sorted(data):
+            rec = data[rid]
+            if not isinstance(rec, dict):
+                rep["errors"].append(f"recipes.json: {rid!r} isn't a recipe: left out")
+                continue
+            body = {"format": canned.FORMAT, "version": canned.VERSION}
+            body.update({k: v for k, v in rec.items() if k not in ("format", "version", "builtin", "id", "kind", "order", "file")})
+            text = canned.dumps(body).encode("utf-8")
+            same = [p.stem for p in sorted(d.glob("*.json")) if p.is_file() and p.read_bytes() == text]
+            if same:                                       # written by an earlier start that didn't finish: not again
+                continue
+            if RC.ID_RE.match(str(rid)) and rid not in canned_ids and not (d / f"{rid}.json").exists():
+                new = str(rid)
+            else:
+                new = RC.slug(rec.get("name") or rid, canned_ids | {p.stem for p in d.glob("*.json")})
+            self._write_file(d / f"{new}.json", text, 0o644)
+            rep["migrated"].append([str(rid), new])
+        dest, k = self.config_dir / "recipes.json.migrated", 2
+        while dest.exists():
+            dest, k = self.config_dir / f"recipes.json.migrated.{k}", k + 1
+        os.rename(old, dest)
+        rep["migratedTo"] = dest.name
+
+    def _read_recipe_file(self, p: Path, canned_ids: set) -> tuple:
+        """("builtin", None) for a built-in recipe's copy, ("user", content) for one of the user's, ("bad", why)."""
+        try:
+            if p.stat().st_size > RECIPE_MAX:
+                return ("bad", "it is over 1 MB: not a recipe")
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError) as e:
+            return ("bad", f"it isn't JSON ({e})")
+        if not isinstance(d, dict):
+            return ("bad", "it isn't a recipe: a recipe file holds one object")
+        if d.get("format", canned.FORMAT) != canned.FORMAT:
+            return ("bad", f"it isn't a recipe file (format {d.get('format')!r})")
+        v = d.get("version", canned.VERSION)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return ("bad", "its version isn't a number")
+        if v > canned.VERSION:
+            return ("bad", f"written by a newer version of the app (recipe file version {v:g})")
+        stem = p.name[:-len(".json")]
+        if d.get("builtin") is True:
+            return ("builtin", None) if stem in canned_ids else ("bad", MARKER_WORDS)
+        if not RC.ID_RE.match(stem):
+            return ("bad", "its name isn't a recipe's id: letters, digits, - and _ only (80 at most), then .json")
+        if stem in canned_ids:
+            return ("bad", "a built-in recipe has that file name: rename the file to read it as one of yours")
+        return ("user", d)
+
+    def user_recipes(self) -> Tuple[Dict[str, dict], List[dict]]:
+        """The user's recipes, {id: the file's content}, and the files in the folder that can't be read as one,
+        [{file, error}]. Files carrying the built-in marker are never read as the user's (the built-in recipes come
+        from the package). A file is parsed again only when it changed."""
+        if self.recipe_dir is None:
+            return copy.deepcopy(self._mem["recipes"]), []
+        canned_ids = set(canned.ids()) | {r["id"] for r in RC.PLANNED}
+        own: Dict[str, dict] = {}
+        bad: List[dict] = []
+        seen = set()
+        try:
+            entries = sorted(os.scandir(self.recipe_dir), key=lambda e: e.name)
+        except OSError as e:
+            return {}, [{"file": str(self.recipe_dir), "error": f"the recipe folder can't be read: {e}"}]
+        for e in entries:
+            if e.name.startswith(".") or not e.name.endswith(".json"):
+                continue
+            try:
+                if not e.is_file():
+                    continue
+                st = e.stat()
+            except OSError:
+                continue
+            key = (e.name, st.st_mtime_ns, st.st_size)
+            hit = self._recipe_cache.get(e.name)
+            if hit is None or hit[0] != key:
+                hit = (key, self._read_recipe_file(Path(e.path), canned_ids))
+                self._recipe_cache[e.name] = hit
+            seen.add(e.name)
+            what, val = hit[1]
+            if what == "user":
+                own[e.name[:-len(".json")]] = copy.deepcopy(val)
+            elif what == "bad":
+                bad.append({"file": e.name, "error": val})
+        for name in [n for n in self._recipe_cache if n not in seen]:
+            del self._recipe_cache[name]
+        return own, bad
+
+    def recipes(self) -> Dict[str, dict]:
+        """The user's recipes: {id: the file's content}."""
+        return self.user_recipes()[0]
+
+    def recipes_stamp(self):
+        """Something that changes whenever the user's recipes may have: each file's name, time and size, or a count of
+        the changes made in memory. None when the folder can't be looked at."""
+        if self.recipe_dir is None:
+            return ("memory", self._mem_rev)
+        try:
+            out = []
+            for e in os.scandir(self.recipe_dir):
+                if e.name.endswith(".json") and not e.name.startswith("."):
+                    st = e.stat()
+                    out.append((e.name, st.st_mtime_ns, st.st_size))
+            return tuple(sorted(out))
+        except OSError:
+            return None
+
+    def save_user_recipe(self, rid: str, stored: dict) -> None:
+        """Write one of the user's recipes as <id>.json (in its place, if a file of that name is there: the caller has
+        asked first). Never a built-in recipe's id."""
+        if not RC.ID_RE.match(str(rid)) or rid in set(canned.ids()):
+            raise KeyError(rid)
+        if self.recipe_dir is None:
+            self._mem["recipes"][rid] = copy.deepcopy(stored)
+            self._mem_rev += 1
+            return
+        self.recipe_dir.mkdir(parents=True, exist_ok=True)
+        self._recipe_cache.pop(f"{rid}.json", None)
+        self._write_file(self.recipe_dir / f"{rid}.json", canned.dumps(stored).encode("utf-8"), 0o644)
+
+    def delete_user_recipe(self, rid: str) -> None:
+        """Delete one of the user's recipe files (never one carrying the built-in marker): KeyError if there is none."""
+        if self.recipe_dir is None:
+            if rid not in self._mem["recipes"]:
+                raise KeyError(rid)
+            del self._mem["recipes"][rid]
+            self._mem_rev += 1
+            return
+        p = self.recipe_dir / f"{rid}.json"
+        if not RC.ID_RE.match(str(rid)) or not p.is_file() or self._marked(p):
+            raise KeyError(rid)
+        p.unlink()
+        self._recipe_cache.pop(p.name, None)
 
     def parts(self) -> dict:
         """The bench's own parts, kept with the app: {"loads": [{name, ohms, watts}], "dividers": [{name, db, maxV}]}."""

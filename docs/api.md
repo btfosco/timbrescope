@@ -34,6 +34,8 @@ This page says how to use them.
 - [Runs and jobs](#runs-and-jobs)
   - [A sweep's points while it runs](#a-sweeps-points-while-it-runs)
 - [Recipes](#recipes)
+  - [The recipe folder](#the-recipe-folder)
+  - [A recipe's levels](#a-recipes-levels)
   - [The analyzer's baseline](#the-analyzers-baseline)
 - [Results](#results)
   - [Level & distortion (thd)](#level--distortion-thd)
@@ -258,6 +260,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 | `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
+| `recipeFolder`, `recipeUnreadable` | The recipe folder (`null` when the app keeps nothing on disk), and the files in it that can't be read as recipes, `[{file, error}]` |
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth}` |
@@ -519,14 +522,24 @@ A recipe measures a kind of device whole: a list of steps run in order as one jo
 `kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
 valve and solid-state headphone amplifiers, a valve and a solid-state phono stage, each for moving magnet and for moving coil, a quick check), `user`
 (your own, kept with the app for every project) and `planned` (shown, not to be run: none just now). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
-for a device) and `steps`.
+for a device), `file` and `steps`; a built-in one has `order` (its place in the list), one of yours `made` and
+`changed`, and a recipe that offers its level as a choice `levels`, `picks` and `levelText` (see
+[Levels](#a-recipes-levels)). The answer is `{recipes, folder, unreadable}`: `folder` is the recipe folder (below), and
+`unreadable` lists the files in it that can't be read as recipes, `[{file, error}]`, each with why.
 
-A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}`:
+A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}`:
 - `meas`: the measurement (any but `imp`); the same one may appear as often as wanted.
 - `settings`: `{group: {key: value}}` for the measurement's own group (and `path`), applied to the project before the
-  step runs, as if set on its page, so the page shows what was measured. A value may be `{"timesLoad": 2}` (twice the
-  load named on the Project page) or `{"ceiling": true}` (the project's ceiling). `preset`: a saved setup of that
-  measurement by name, applied first. Neither: the page as it stands.
+  step runs, as if set on its page, so the page shows what was measured. A value may be given relative to the
+  project: `{"timesLoad": 2}` (twice the load named on the Project page), `{"ceiling": true}` (the project's ceiling),
+  `{"rated": -3, "unit": "V", "else": 1}` (the rated output on the Project page, 3 dB down, or 1 V when it gives none),
+  `{"ratedDbv": 0, "else": 9.03}` (the same in dBV), `{"timesRate": 0.48}` (that much of the sample rate: a response
+  as wide as the rate allows), `{"fromGain": {"mv": 5, "else": -6}}` (the output for 5 mV in, from the gain a Level &
+  distortion step before it measured), or a level token, `{"level": "V"}` (see [Levels](#a-recipes-levels)).
+  `preset`: a saved setup of that measurement by name, applied first.
+- `base`: what the settings the step doesn't give are: `"page"` (the default: as the measurement's page stands when
+  the step runs) or `"defaults"` (every run and analysis setting of the measurement put back to the app's default
+  first, so the step runs the same whatever the page was left at, and `settings` holds only what differs).
 - `load`: ohms. If it differs from the project's load the job waits (`prompt.step` `load`) with the outputs off; the
   Continue is the person's word that it is connected, the project's `session.load` follows, and the hookup's
   confirmation moves to the new load.
@@ -535,20 +548,132 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
 - `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
   measurement); left out: the project's limit as it is; `false`: not graded. `onFail`: `continue` (default) or `stop`.
 
-- `POST /api/v1/recipes/{id}/run`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run, note, steps}`. Its
-  `results` have one row per step run: `{step, name, measurement, runId, summary, verdict, load, answers}`. It needs
-  the hookup confirmed if any step plays, a recipe for cables only refuses when the Project page names a device (and
-  the other way round) with 409 `wrong_bench`, and a step that can't run (a setting that doesn't fit, a target out of
-  reach) ends the job `failed`, its error saying which step and why. A recipe that stopped to ask anything ends with
-  the hookup withdrawn.
+- `POST /api/v1/recipes/{id}/run` `{show?, levels?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
+  note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
+  `{"level": "2v"}`, a choice's id or a number in the level's own unit; the defaults unless given (400 `bad_level`
+  for a level or choice it doesn't have). Its `results` have one row per step run: `{step, name, measurement, runId,
+  summary, verdict, load, answers}`. It needs the hookup confirmed if any step plays, a recipe for cables only refuses
+  when the Project page names a device (and the other way round) with 409 `wrong_bench`, a level that needs what the
+  Project page doesn't give (the load, the rated output) is refused before anything plays with 409 `level_unmet`, and
+  a step that can't run (a setting that doesn't fit, a target out of reach, a level above the ceiling) ends the job
+  `failed`, its error saying which step and why. A recipe that stopped to ask anything ends with the hookup withdrawn.
 - `POST /api/v1/jobs/{id}/continue` `{by, answer?}` carries a waiting recipe on, as any waiting job.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, `{id, recipe, name, started, finished, state, note, answers,
-  passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state}]}`; the state carries the last
-  twelve as `recipeRuns`, and each step's run record says `recipe {id, name, run, step, stepName}`.
-- `POST /api/v1/recipes` `{name, about?, needs?, steps}` keeps a new recipe of your own (its `id` is made from its
-  name); `GET`, `PUT` and `DELETE /api/v1/recipes/{id}` read, replace and delete one; `POST /api/v1/recipes/{id}/copy`
-  `{name?}` copies any recipe, a built-in one too, as yours to change. A built-in recipe can't be changed or deleted
-  (409 `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
+  passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state}]}` (and, for a recipe with levels,
+  `levels` in words and `picks`); the state carries the last twelve as `recipeRuns`, and each step's run record says
+  `recipe {id, name, run, step, stepName}` (with `levels` for a recipe that has them).
+- `GET /api/v1/recipes/{id}`: one recipe, bound at its default levels, or at `?pick.<level>=<choice id or number>`
+  (`?pick.level=2v&pick.level33=same-voltage`): its words and values as they would run. `?raw=1`: as its file has it,
+  levels, tokens and placeholders as written, with `id`, `kind` and `file` (any `pick.` is then ignored). A recipe
+  read without `raw` and sent back with `PUT` keeps its levels: beside every text with a placeholder and every
+  setting that follows a level it carries the template as written (`aboutTpl`, `needsTpl`, and on a step `nameTpl`,
+  `askTpl`, `settingsTpl`), and whatever you changed is kept as you sent it.
+- `POST /api/v1/recipes` `{name, about?, needs?, session?, levels?, steps, ifExists?}` keeps a new recipe of your own,
+  its `id` made from its name. `ifExists` says what happens when the name is taken: `rename` (the default) takes the
+  first free id (`my-amp-2`); `refuse` answers 409 `recipe_exists` with what is in the way; `replace` writes over it.
+  `PUT /api/v1/recipes/{id}` replaces one of yours (its id and file stay what they were, whatever its name becomes),
+  `DELETE /api/v1/recipes/{id}` deletes one; `POST /api/v1/recipes/{id}/copy` `{name?}` copies any recipe, a built-in
+  one too, as yours to change (its levels with it). A built-in recipe can't be changed or deleted (409
+  `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
+- When a name is taken: with `ifExists` `refuse` or `replace`, a built-in recipe's name (or the id it makes) is
+  refused with 409 `builtin_recipe` (the built-in recipes are read-only); then a recipe of yours with that name
+  (`by: "name"`), one whose id the name makes (`by: "id"`), or a file of that name in the folder that can't be read
+  (`by: "file"`, with its `error`) is what is in the way. The 409 says which in `error {id, name, file, by, error?}`,
+  beside `code` and `message`. `PUT` refuses a name changed to a built-in recipe's.
+- `POST /api/v1/recipes/check` `{recipe, original?, editing?, levels?}` checks a recipe without keeping it (no project
+  or analyzer needed), and answers
+
+  ```json
+  {"ok": false,
+   "problem": {"step": 1, "field": "settings", "message": "step 2: no setting thd.nope"},
+   "problems": [{"step": 0, "group": "thd", "key": "fft", "message": "choose one of 1024, 2048, …"}],
+   "id": "my-line-stage", "file": "my-line-stage.json",
+   "clash": {"id": "my-line-stage", "name": "My line stage", "file": "my-line-stage.json", "builtin": false, "by": "id"},
+   "changes": {"fromDefaults": [...], "fromOriginal": {"recipe": [...], "steps": [...]}, "counts": {"fromDefaults": 4, "fromOriginal": 1}},
+   "steps": [{"tokens": {"thd": {"outV": "measurement level, in volts"}}, "preview": {"thd": {"outV": 1.0}}, "why": {}}],
+   "picks": {"level": "1v"}, "levelText": {"level": "1 V"},
+   "text": {"about": "…", "needs": "…", "steps": [{"name": "Gain and distortion at 1 V", "ask": "…"}]}}
+  ```
+
+  `problem` is the first thing the check refuses (`step` counts from 0), `problems` the values that don't fit their
+  setting (its type, bounds and choices; the rate and the project aren't looked at), and `ok` is true when there are
+  neither. `id` and `file` are what saving would take (with `editing`, the recipe being edited), and `clash` what is in
+  the way (the rule above; `builtin: true` for a built-in recipe's name; editing, only the name counts). `changes` is
+  the change summary: `fromDefaults`, each setting a step gives that differs from the app's default (`kind` `value`),
+  follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against another limit, a saved
+  setup it takes first (`preset`) and a step that leaves the rest as the page stands (`page`), each `{step, stepName,
+  meas, group, key, label, unit, kind, value, default, inEffect, text}` (`inEffect` false: the setting does nothing as
+  the step sets the rest); `fromOriginal`, given `original` (a recipe's id, read as written, or a recipe), what changed
+  from it: the name (when editing), about, needs, what it runs with and its levels, then steps `added`, `removed` and
+  `changed` with their `fields`, steps paired by measurement and name. `steps` gives each step's level and relative
+  values in words, with what they work out at now (`preview`, against the open project, or the app's settings with
+  none open; `null` with the reason in `why` when it can't be), and `text` the recipe's words at `levels`.
+- `POST /api/v1/recipes/import` `{path, ifExists?, save?}` reads a recipe file in as one of yours: `ifExists` `refuse`
+  by default (409 `recipe_exists` or `builtin_recipe`, carrying the checked recipe as `recipe` so it can be opened and
+  renamed), `replace` or `rename`. A file that can't be read, isn't a recipe file, is over 1 MB or is from a newer
+  version is refused with 400 `bad_file`; one that isn't sound with 400 `bad_recipe`. Its `builtin`, `order`, `made` and
+  `changed` are left out. `save: false` only reads it: `{recipe, id, file, clash}`.
+- `POST /api/v1/recipes/{id}/export` `{path}` writes a recipe out as a file of its own (`.json` added when the path has
+  no suffix): `{path, bytes}`, or 400 `bad_path`. A built-in one is written without its marker and place, with `from`
+  its name, so the file is yours to post, import or drop into the folder.
+
+### The recipe folder
+
+Every recipe is a JSON file, named by its id: `~/.timbrescope/recipes/<id>.json` (the state's `recipeFolder`, the
+answer's `folder`). At every start the app writes the built-in recipes there as this version ships them, read-only
+(mode 0444) and carrying `"builtin": true`; they are there to read, copy and share, and what runs is always what the app
+ships, whatever the folder's copy says (a changed one is written again at the next start, and the app log says so). A
+built-in recipe a later version no longer ships is removed from the folder; nothing without the marker is ever written
+over or removed, and a file carrying the marker that the app didn't put there (a copy made in the Finder) is listed as
+unreadable until that line is taken out. Your recipes are the other files there, writable; a file dropped in appears
+at once, and one that can't be read is listed in `unreadable`. The recipes of earlier versions, kept as one file
+(`~/.timbrescope/recipes.json`), were moved into the folder once, the old file renamed `recipes.json.migrated`.
+
+A recipe file (one of yours, or an exported one):
+
+```json
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "name": "My valve amplifier",
+ "device": "amp",
+ "about": "A valve power amplifier at {level} into the load named on the Project page: its distortion, then its response.",
+ "needs": "A power load of the amplifier's rated impedance.",
+ "session": {"dut": "device"},
+ "levels": {"level": {"label": "Measurement level", "default": "1w", "custom": "W", "choices": [
+   {"id": "1w", "label": "1 W", "short": "1 W", "watts": 1.0},
+   {"id": "2.83v", "label": "2.83 V (1 W into 8 Ω)", "short": "2.83 V", "volts": 2.83}]}},
+ "steps": [
+  {"name": "Gain and distortion at {level}", "meas": "thd", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 65536}},
+   "preset": "", "load": null, "ask": "Connect the analyzer's outputs to the amplifier's inputs.", "note": "Mains volts",
+   "limit": -40.0, "onFail": "continue", "base": "defaults"},
+  {"name": "Response", "meas": "fr", "settings": {}, "preset": "", "load": null, "ask": "", "note": "", "limit": null, "onFail": "continue"}
+ ],
+ "from": "Valve power amplifier",
+ "made": "2026-11-15T14:02:11",
+ "changed": "2026-11-15T14:09:40"
+}
+```
+
+`format` says what the file is (a file without it is still read if it is sound); a file of a higher `version` isn't
+read. The id is the file's name, never stored inside it.
+
+### A recipe's levels
+
+A recipe may offer the level it measures at as a choice: `levels` names up to four, each `{label, default, choices,
+custom?}`. A choice is `{id, label, short?}` and its level, one way: in units (`volts`, `mv`, `dbv`, or `watts`, `mw`;
+two units of a kind only when they are the same level rounded, as `{"mv": 5.0, "dbv": -46.0}`), from the rated output
+on the Project page (`{"rated": -3}`, with `"else": {"volts": 1}` for a project that gives none; without it the run is
+refused), or the same as another level held at a load (`{"same": "level", "keep": "V" | "W", "at": 330}`: that level's
+voltage or power into 330 Ω, kept as the load changes). `custom` is the unit a value of one's own is typed in (`V`,
+`mV`, `dBV`, `W`, `mW`); without it, only the choices.
+
+A step follows a level with a token in place of a value: `{"level": "V"}` is the chosen level in volts, `{"level":
+"dBV", "dB": -6}` 6 dB under it in dBV, `{"level": "V", "times": 2}` twice it (a square's peak to peak), `{"level":
+"W", "param": "level33"}` the level named `level33`. Volts convert among themselves and watts likewise; between volts
+and watts the load named on the Project page when the step runs is used. A placeholder, `{level}`, in the about, the
+needs and a step's name and question becomes the chosen choice's `short` words. Every value worked out is rounded as
+the other relative values are.
 
 ### The analyzer's baseline
 
@@ -1603,7 +1728,7 @@ What differs from page to page:
 | Impedance | `imp` | needs `session.dut` `"jig"`; repeat |
 | Several measurements as one job (no button: a script's shorthand) | | `POST /api/v1/sequence` `{measurements}` |
 | A sweep drawing itself while it runs | | `GET /api/v1/jobs/{id}/points` |
-| Recipes | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
+| Recipes | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`; `POST /api/v1/recipes/check`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
 | Analyzer, Signal path, Project | | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle`, `/parts`, `/prefs`; what to do when the analyzer is unplugged: `analyzer.reconnect` |
 
 How the window looks is the window's own, not the app's: the appearance and layout, the date form, folded panels,
@@ -1721,6 +1846,11 @@ shown to a person.
 | 409 | `session_unreadable` | the project's file can't be read, or is from a newer version |
 | 409 | `no_project` | measuring, live, runs and reports need an open project |
 | 409 | `project_exists` | a new project or a copy would go where something already is |
+| 409 | `recipe_exists` | a recipe of yours already has that name, or the file that name makes already holds one, or a file of that name is in the folder but can't be read: `id`, `name`, `file`, `by` (`name`, `id` or `file`) and, for an unreadable file, `error` say which; send `ifExists: "replace"` to write over it |
+| 409 | `builtin_recipe` | a built-in recipe can't be changed or deleted; and its name is refused on `POST /recipes` with `ifExists` `refuse` or `replace`, and on `PUT` when the name changes to one |
+| 400 | `bad_level` | a level or choice the recipe doesn't have, or a value of one's own out of range or not offered (and a generator reference's level that isn't a number) |
+| 409 | `level_unmet` | the chosen level needs what the Project page doesn't give (the load, the rated output) |
+| 400 | `bad_file` | an imported file that can't be read, isn't a recipe file, is over 1 MB, or is from a newer version |
 | 409 | `no_window` | a dialog was asked for with no window (headless) |
 | 400 | `confirm_name`, `bad_location` | deleting needs the project's name; a location that can't be written |
 | 413 | `too_large` | a body over 2 MB |
@@ -1829,7 +1959,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Settings | `schema`, `settings`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
-| Recipes and the baseline | `recipes`, `recipe`, `save_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
+| Recipes and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
 | Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
@@ -1846,7 +1976,7 @@ set group.key=value ...          values are JSON where they parse (numbers, null
 undo | redo | revert M run|applied
 hookup | confirm --by "who, how" | revoke | outputs-off
 run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
-recipes | recipe ID [--wait] [--no-show]
+recipes | recipe ID [--level NAME=CHOICE ...] [--wait] [--no-show] | recipe-import PATH [--replace] | recipe-export ID PATH
 job ID | points ID [--after N] | wait ID | cancel ID | continue ID --by "who, how" [--answer TEXT]
 live start thd|noise | live latest | live keep | live stop
 results M [--graph] | readings M | run-results RUN | plot [M] [--run RUN] [--view V] --out FILE [--theme T]

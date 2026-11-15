@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 130 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 133 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -33,8 +33,10 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | GET | `/api/v1/jobs/{jobId}/points` | The points of the sweep a job is running, as they are measured: ?after=N (the points you hold), ?series=S (the curve you hold them of). {measurement, series, xUnit, count, after, points: [{trace, x, L: {reading: value}, R: {...}}]}. The job's progress carries points and series, so a change in the state says when to ask. |
 | GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). It answers sooner when the job stops to wait for the bench (state waiting), and with the job still running when the timeout passes. |
 | POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
-| GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run). |
-| POST | `/api/v1/recipes` | Keep a recipe of your own: {name, about?, needs?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?}]}. |
+| GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes. |
+| POST | `/api/v1/recipes` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, session?, levels?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. |
+| POST | `/api/v1/recipes/check` | Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, text}. Needs no project. |
+| POST | `/api/v1/recipes/import` | Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) / replace / rename, save?: true}. With save false, only read: {recipe, id, file, clash}. |
 | GET | `/api/v1/recipe-runs` | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
 | GET | `/api/v1/speaker` | The project's own loudspeaker impedance, for the response Output impedance predicts into it. |
 | PUT | `/api/v1/speaker` | Set the project's loudspeaker impedance (what Into a loudspeaker predicts the response into): {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}. |
@@ -49,11 +51,12 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | POST | `/api/v1/path/measure` | Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' / 'divider', by?}. The figure goes into the path settings and the project keeps the reading. |
 | POST | `/api/v1/analyzer/relock` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
 | DELETE | `/api/v1/baseline` | Forget the connected analyzer's baseline for the rate and wiring in use. |
-| GET | `/api/v1/recipes/{id}` | One recipe, with its steps. |
-| PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes (a built-in one can't be changed: copy it). |
+| GET | `/api/v1/recipes/{id}` | One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written). |
+| PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes; its id and file stay what they are (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
 | POST | `/api/v1/recipes/{id}/copy` | A copy of any recipe as one of your own, to change: {name?}. |
-| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool}: the window goes to each step's page unless false. |
+| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}}: the window goes to each step's page unless show is false; the levels chosen, the defaults unless given. |
+| POST | `/api/v1/recipes/{id}/export` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
 | POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
 | POST | `/api/v1/live/start` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
 | POST | `/api/v1/live/peak/reset` | Start live mode's peak hold again from the next block. |
@@ -134,7 +137,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | GET | `/api/v1/log` | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
 | POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, marginDb?, theme?: light/bw, title?}. |
 | GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the projects folder or the open project). |
-| POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the projects folder or the open project). |
+| POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder). |
 | POST | `/api/v1/selftest` | The window posts its self-test result here (python -m app --smoke). |
 | GET | `/api/v1/selftest` | The window's last self-test result, or null. |
 | POST | `/api/v1/quit` | Quit the app: the analyzer is left at rest, the window closes. |
@@ -158,7 +161,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `name` | Name | text, up to 500 characters | `"Bench session"` |  | label | always |
 | `dut` | What's connected | "none", "device", "jig" | `"none"` |  | label | always |
-| `kind` | What it is | "", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-valve", "phono-solid" | `""` |  | label | always |
+| `kind` | What it is | text, up to 500 characters | `""` |  | label | always |
 | `device` | Device | text, up to 500 characters | `""` |  | label | always |
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
@@ -691,7 +694,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_calibration` | 400 | Run … holds too little to calibrate from. |
 | `bad_command` | 400 | command is one of: |
 | `bad_curve` | 400 | points is a list of [Hz, dB]. |
-| `bad_file` | 400 | Couldn't read …: … |
+| `bad_file` | 400 | Couldn't read a recipe from …: … |
 | `bad_format` | 400 | format is pdf, csv or both |
 | `bad_host` | 403 | This server answers only http://127.0.0.1 and http://localhost. |
 | `bad_json` | 400 | The request body isn't valid JSON. |
@@ -707,6 +710,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_path` | 400 | Couldn't write …: … |
 | `bad_query` | 400 | … must be a whole number. |
 | `bad_range` | 400 | fmin and fmax in Hz, fmin below fmax. |
+| `bad_recipe` | 400 | …: … |
 | `bad_request` | 400 | keys: a list of group.key. |
 | `bad_scope` | 400 | scope is shown, latest or all |
 | `bad_section` | 400 | sections are … |
@@ -726,6 +730,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `internal` | 500 | …: … |
 | `invalid_setting` | 400 | No setting …. |
 | `jig_connected` | 409 | The Project page says the impedance jig is connected: only Impedance |
+| `level_unmet` | 409 | … |
 | `method_not_allowed` | 405 | … … |
 | `no_baseline` | 404 | No baseline is kept for this analyzer at this sample rate and wiring. |
 | `no_level` | 409 | Run … has no single generator level to take. |
@@ -764,6 +769,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `nothing_to_import` | 400 | There are no runs in …. |
 | `nothing_to_report` | 409 | No runs to report: run a measurement first. |
 | `pad_in_the_way` | 400 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
+| `recipe_exists` | 409 | A recipe of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
 | `too_big` | 400 | That file is too big to read. |

@@ -17,4 +17,4 @@ dev = ["pytest>=8"]
 packages = ["qa403", "app"]
 
 [tool.setuptools.package-data]
-app = ["ui/*.html", "ui/*.css", "ui/*.json", "ui/js/*.js"]
+app = ["ui/*.html", "ui/*.css", "ui/*.json", "ui/js/*.js", "recipes/*.json"]

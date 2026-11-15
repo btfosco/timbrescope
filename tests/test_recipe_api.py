@@ -1,0 +1,408 @@
+"""Recipes over the API: saving when a name is taken (refuse, replace, rename), a recipe read and sent back keeping its
+levels, copies, the check the creator leans on, import and export, a step at the app's defaults, running at a chosen
+level, and what a project's kind may be. The levels are a recipe of the test's own, saved here (the built-in recipes'
+levels are tested with their files)."""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("matplotlib")                    # the app's server pulls in the plots
+
+from app import canned  # noqa: E402
+from app import recipes as RC  # noqa: E402
+from app import settings as ST  # noqa: E402
+from app.client import Client, ClientError  # noqa: E402
+from app.controller import ApiError, Controller  # noqa: E402
+from app.server import AppServer  # noqa: E402
+from app.store import Store  # noqa: E402
+from qa403.fake import FakeAnalyzer  # noqa: E402
+
+LEVELS = {"level": {"label": "Measurement level", "default": "1w", "custom": "W", "choices": [
+              {"id": "1w", "label": "1 W", "short": "1 W", "watts": 1.0},
+              {"id": "2.83v", "label": "2.83 V (1 W into 8 Ω)", "short": "2.83 V", "volts": 2.83},
+              {"id": "third", "label": "A third of the rated power", "short": "a third of rated power", "rated": -4.7712}]},
+          "level4": {"label": "Into 4 Ω", "default": "same-power", "choices": [
+              {"id": "same-power", "label": "The same power as into 8 Ω", "short": "the same power", "same": "level", "keep": "W", "at": 8},
+              {"id": "same-voltage", "label": "The same voltage as into 8 Ω", "short": "the same voltage", "same": "level", "keep": "V", "at": 8}]}}
+MINE = {"name": "My valve amplifier", "device": "amp", "session": {"dut": "device"}, "levels": LEVELS,
+        "about": "A valve power amplifier at {level} into 8 Ω, then {level4} into 4 Ω.", "needs": "An 8 Ω and a 4 Ω load.",
+        "steps": [{"name": "Gain and distortion at {level}", "meas": "thd", "base": "defaults", "limit": -40, "ask": "Connect the amplifier.",
+                   "note": "Mains volts", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}},
+                  {"name": "Into 4 Ω at {level4}", "meas": "thd", "load": 4,
+                   "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W", "param": "level4"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]}
+BY = "the recipe API test, on the simulated analyzer"
+
+
+@pytest.fixture
+def app(tmp_path):
+    make = lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)   # noqa: E731
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, fake_factory=make)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    yield c, ctl, tmp_path
+    ctl.shutdown()
+    srv.stop()
+
+
+def refused(fn, *a, **k):
+    with pytest.raises(ClientError) as e:
+        fn(*a, **k)
+    return e.value
+
+
+def stored(tmp_path, rid):
+    return json.loads((tmp_path / "cfg" / "recipes" / f"{rid}.json").read_text())
+
+
+def without_changed(d):
+    return {k: v for k, v in d.items() if k != "changed"}
+
+
+def through(ctl, job, answers=None):
+    for _ in range(20):
+        j = ctl.wait_job(job["id"], 60)
+        if j["state"] != "waiting":
+            return j
+        ctl.continue_job(j["id"], by=BY, answer=(answers or {}).get(j["prompt"].get("note")))
+    raise AssertionError("the recipe never ended")
+
+
+def device_project(c, ctl, name="Levels", **session):
+    c.new_project(name)
+    c.edit_project(**dict({"dut": "device", "device": "An amplifier", "load": 8.0}, **session))
+    ctl.patch_settings({"analyzer": {"settle": 0.1}})
+    c.connect(demo=True)
+    c.confirm_hookup(by=BY)
+
+
+# -- when a name is taken ---------------------------------------------------------------------------------------------------
+def test_a_taken_name_is_refused_replaced_or_renamed_and_the_built_in_names_are_read_only(app):
+    c, ctl, tmp = app
+    first = c.save_recipe({"name": "My amp", "steps": [{"meas": "thd"}]}, if_exists="refuse")
+    assert first["id"] == "my-amp" and first["kind"] == "user" and first["file"] == "my-amp.json"
+    e = refused(c.save_recipe, {"name": "my amp ", "steps": [{"meas": "noise"}]}, if_exists="refuse")       # by name, whatever the case
+    assert (e.status, e.code) == (409, "recipe_exists")
+    assert {k: e.body[k] for k in ("id", "name", "file", "by")} == {"id": "my-amp", "name": "My amp", "file": "my-amp.json", "by": "name"}
+    assert e.body["code"] == "recipe_exists" and "Change the name, or overwrite it" in e.body["message"]     # the extras beside code and message
+    again = c.save_recipe({"name": "My amp", "steps": [{"meas": "noise"}]}, if_exists="replace")
+    assert again["id"] == "my-amp" and [s["meas"] for s in again["steps"]] == ["noise"] and again["made"] == first["made"]
+    assert c.save_recipe({"name": "My amp", "steps": [{"meas": "noise"}]})["id"] == "my-amp-2"                # rename: today's default
+    renamed = c.save_recipe({"name": "Big amp", "steps": [{"meas": "thd"}]}, "my-amp")                      # PUT keeps the id and file
+    assert renamed["id"] == "my-amp" and renamed["name"] == "Big amp" and stored(tmp, "my-amp")["name"] == "Big amp"
+    c.delete_recipe("my-amp-2")
+    e = refused(c.save_recipe, {"name": "My amp", "steps": [{"meas": "thd"}]}, if_exists="refuse")         # by id: the file it makes holds another
+    assert e.body["by"] == "id" and e.body["id"] == "my-amp" and e.body["name"] == "Big amp"
+    for mode in ("refuse", "replace"):                                                                       # a built-in recipe's name, or its id
+        e = refused(c.save_recipe, {"name": "Line stage, solid-state", "steps": [{"meas": "thd"}]}, if_exists=mode)
+        assert e.code == "builtin_recipe" and "read-only" in e.message and e.body["id"] == "line-solid"
+        assert refused(c.save_recipe, {"name": "Quick", "steps": [{"meas": "thd"}]}, if_exists=mode).code == "builtin_recipe"
+    kept = c.save_recipe({"name": "Line stage, solid-state", "steps": [{"meas": "thd"}]})                    # rename: accepted, as today
+    assert kept["id"] == "line-stage-solid-state" and kept["name"] == "Line stage, solid-state"
+    assert c.save_recipe(dict(kept, about="still saves"), kept["id"])["about"] == "still saves"              # already holding the name: saves
+    e = refused(c.save_recipe, {"name": "Check the analyzer", "steps": [{"meas": "thd"}]}, "my-amp")        # PUT changing the name to one
+    assert e.code == "builtin_recipe" and stored(tmp, "my-amp")["name"] == "Big amp"
+    assert refused(c.save_recipe, {"name": "x", "steps": [{"meas": "thd"}]}, "line-solid").code == "builtin_recipe"
+    assert refused(c.save_recipe, {"name": "x", "steps": [{"meas": "thd"}]}, "nobody").code == "no_recipe"
+    assert refused(c.request, "POST", "/api/v1/recipes", {"name": "x", "steps": [{"meas": "thd"}], "ifExists": "maybe"}).code == "bad_request"
+
+
+def test_a_file_of_that_name_that_can_t_be_read_is_in_the_way_too(app):
+    c, ctl, tmp = app
+    (tmp / "cfg" / "recipes" / "my-amp.json").write_text("{this isn't JSON")
+    assert [u["file"] for u in c.recipe_folder()["unreadable"]] == ["my-amp.json"]
+    e = refused(c.save_recipe, {"name": "My amp", "steps": [{"meas": "thd"}]}, if_exists="refuse")
+    assert e.code == "recipe_exists" and e.body["by"] == "file" and e.body["name"] is None and "isn't JSON" in e.body["error"]
+    assert c.save_recipe({"name": "My amp", "steps": [{"meas": "thd"}]})["id"] == "my-amp-2"                 # rename steps round it
+    c.delete_recipe("my-amp-2")
+    over = c.save_recipe({"name": "My amp", "steps": [{"meas": "thd"}]}, if_exists="replace")
+    assert over["id"] == "my-amp" and stored(tmp, "my-amp")["name"] == "My amp" and c.recipe_folder()["unreadable"] == []
+
+
+def test_a_recipe_whose_id_is_check_or_import_is_still_one_of_yours(app):
+    c, ctl, tmp = app
+    for name in ("Check", "Import"):
+        r = c.save_recipe({"name": name, "steps": [{"meas": "thd"}]})
+        assert r["id"] == name.lower() and c.recipe(r["id"])["name"] == name
+        assert c.save_recipe({"name": name, "about": "changed", "steps": [{"meas": "thd"}]}, r["id"])["about"] == "changed"
+        assert c.delete_recipe(r["id"]) == {"deleted": r["id"]}
+    assert c.check_recipe({"name": "Fine", "steps": [{"meas": "thd"}]})["ok"] is True                        # the routes are still there
+
+
+# -- read, sent back, copied ----------------------------------------------------------------------------------------------------
+def test_a_recipe_read_and_sent_back_keeps_its_levels_and_what_was_changed(app):
+    c, ctl, tmp = app
+    mine = c.save_recipe(MINE)
+    rid = mine["id"]
+    before = stored(tmp, rid)
+    assert before["steps"][0]["settings"]["thd"]["outW"] == {"level": "W"} and before["about"] == MINE["about"]
+    assert mine["steps"][0]["name"] == "Gain and distortion at 1 W" and mine["steps"][0]["nameTpl"] == "Gain and distortion at {level}"
+    assert mine["picks"] == {"level": "1w", "level4": "same-power"} and mine["levelText"] == {"level": "1 W", "level4": "the same power"}
+    assert mine["steps"][1]["settingsTpl"] == {"thd": {"outW": {"level": "W", "param": "level4"}}} and mine["aboutTpl"] == MINE["about"]
+    c.save_recipe(c.recipe(rid), rid)                                                    # read and sent back unchanged
+    assert without_changed(stored(tmp, rid)) == without_changed(before)
+    at = c.recipe(rid, levels={"level": "2.83v", "level4": "same-voltage"})              # at other picks: bound tokens, templates beside
+    assert at["steps"][0]["name"] == "Gain and distortion at 2.83 V" and "is" in at["steps"][1]["settings"]["thd"]["outW"]
+    c.save_recipe(at, rid)
+    assert without_changed(stored(tmp, rid)) == without_changed(before)
+    pub = c.recipe(rid)
+    pub["steps"][0]["settings"]["thd"]["outW"] = 3.0                                     # changed: kept as sent, a plain value now
+    pub["steps"][0]["name"] = "At three watts"
+    c.save_recipe(pub, rid)
+    now = stored(tmp, rid)
+    assert now["steps"][0]["settings"]["thd"]["outW"] == 3.0 and now["steps"][0]["name"] == "At three watts"
+    assert now["steps"][1]["settings"]["thd"]["outW"] == {"level": "W", "param": "level4"} and now["about"] == MINE["about"]
+    c.save_recipe(MINE, rid)
+    bad = c.recipe(rid, levels={"level": "2.83v"})
+    del bad["steps"][0]["settingsTpl"]                                                    # a bound token without its template
+    e = refused(c.save_recipe, bad, rid)
+    assert e.code == "bad_recipe" and "?raw=1" in e.message and "step 1: thd.outW" in e.message
+    trimmed = c.copy_recipe(rid, "Trimmed")
+    trimmed["steps"] = trimmed["steps"][1:]                                               # a step list cut short, sent back
+    assert len(c.save_recipe(trimmed, trimmed["id"])["steps"]) == 1
+    assert stored(tmp, "trimmed")["steps"][0]["settings"]["thd"]["outW"] == {"level": "W", "param": "level4"}
+
+
+def test_a_recipe_is_read_as_written_or_at_the_levels_chosen(app):
+    c, ctl, tmp = app
+    rid = c.save_recipe(MINE)["id"]
+    raw = c.recipe(rid, raw=True)
+    assert raw["format"] == "timbrescope-recipe" and raw["kind"] == "user" and raw["file"] == f"{rid}.json"
+    assert raw["steps"][0]["name"] == "Gain and distortion at {level}" and raw["levels"]["level"]["default"] == "1w" and "picks" not in raw
+    both = c.request("GET", f"/api/v1/recipes/{rid}", query={"raw": 1, "pick.level": "2.83v"})                 # raw wins
+    assert both["steps"][0]["name"] == "Gain and distortion at {level}"
+    at = c.request("GET", f"/api/v1/recipes/{rid}", query={"pick.level": "1.5"})                               # a value of one's own
+    assert at["steps"][0]["name"] == "Gain and distortion at 1.5 W" and at["picks"]["level"] == 1.5
+    assert at["steps"][0]["settings"]["thd"]["outW"] == 1.5 and at["steps"][1]["settings"]["thd"]["outW"] == 1.5
+    for bad in ({"pick.level": "9v"}, {"pick.nope": "1w"}, {"pick.level": "5000"}):
+        e = refused(c.request, "GET", f"/api/v1/recipes/{rid}", query=bad)
+        assert (e.status, e.code) == (400, "bad_level")
+    canned_raw = c.recipe("line-solid", raw=True)
+    assert canned_raw["kind"] == "builtin" and canned_raw["file"] == "line-solid.json" and "builtin" not in canned_raw and canned_raw["order"]
+    assert refused(c.recipe, "nobody").code == "no_recipe"
+
+
+def test_every_built_in_recipe_copies_with_its_levels_and_a_copy_of_one_s_own_keeps_them(app):
+    c, ctl, tmp = app
+    for raw in RC.canned_raw():
+        cp = c.copy_recipe(raw["id"])
+        mine = c.recipe(cp["id"], raw=True)
+        RC.check(mine)
+        assert bool(mine.get("levels")) == bool(raw.get("levels")) and mine["levels" if raw.get("levels") else "name"]
+        assert mine["steps"] == RC.check(raw)["steps"] and cp["from"] == raw["name"]
+        c.delete_recipe(cp["id"])
+    own = c.save_recipe(MINE)
+    cp = c.copy_recipe(own["id"], "My copy")
+    assert stored(tmp, cp["id"])["levels"] == RC.check(MINE)["levels"] and stored(tmp, cp["id"])["steps"] == RC.check(MINE)["steps"]
+
+
+# -- the check ----------------------------------------------------------------------------------------------------------------------
+def test_the_check_says_what_is_wrong_what_is_in_the_way_and_what_the_levels_give(app):
+    c, ctl, tmp = app
+    r = c.check_recipe({"name": "x", "steps": [{"meas": "thd"}, {"meas": "thd", "settings": {"thd": {"nope": 1}}}]})
+    assert r["ok"] is False and r["problem"] == {"step": 1, "field": "settings", "message": "step 2: no setting thd.nope"}
+    r = c.check_recipe({"name": "x", "steps": [{"meas": "thd", "settings": {"thd": {"fft": 1000, "freq": "high"}}}]})
+    assert r["ok"] is False and r["problem"] is None and [(p["step"], p["key"]) for p in r["problems"]] == [(0, "fft"), (0, "freq")]
+    assert "choose one of" in r["problems"][0]["message"]
+    mine = c.save_recipe(MINE)
+    r = c.check_recipe(MINE, levels={"level": "2.83v"})
+    assert r["ok"] and r["id"] == "my-valve-amplifier" and r["file"] == "my-valve-amplifier.json"
+    assert r["clash"] == {"id": mine["id"], "name": MINE["name"], "file": mine["file"], "builtin": False, "by": "name"}
+    assert r["steps"][0]["tokens"] == {"thd": {"outW": "measurement level, in watts"}}
+    assert r["steps"][0]["preview"] == {"thd": {"outW": None}} and "load" in r["steps"][0]["why"]["thd"]["outW"]     # no project: no load named
+    assert r["steps"][1]["preview"] == {"thd": {"outW": 1.001}}                       # 2.83 V into 8 Ω, held as the same power into 4 Ω
+    assert r["picks"] == {"level": "2.83v", "level4": "same-power"} and r["levelText"]["level"] == "2.83 V"
+    assert r["text"]["steps"][0]["name"] == "Gain and distortion at 2.83 V" and r["text"]["about"].startswith("A valve power amplifier at 2.83 V")
+    c.new_project("Previews")
+    c.edit_project(dut="device", device="An amplifier", load=8.0)
+    assert c.check_recipe(MINE, levels={"level": "2.83v"})["steps"][0]["preview"] == {"thd": {"outW": 1.001}}
+    assert c.check_recipe(dict(MINE, name="Quick"))["clash"]["builtin"] is True
+    assert c.check_recipe(MINE, editing=mine["id"])["clash"] is None                    # editing: never its own clash
+    c.save_recipe({"name": "Another", "steps": [{"meas": "thd"}]})
+    assert c.check_recipe(dict(MINE, name="another"), editing=mine["id"])["clash"]["by"] == "name"
+    assert c.check_recipe(dict(MINE, name="Quick check"), editing=mine["id"])["clash"]["builtin"] is True
+    held = c.save_recipe({"name": "Quick check", "steps": [{"meas": "thd"}]})            # one already holding a built-in name
+    assert c.check_recipe({"name": "Quick check", "steps": [{"meas": "noise"}]}, editing=held["id"])["clash"] is None
+    lv = c.check_recipe(dict(MINE, steps=[dict(MINE["steps"][0], settings={"thd": {"outV": {"level": "V", "param": "nope"}}})]))
+    assert lv["ok"] is False and "no level named 'nope'" in lv["problem"]["message"] and "text" not in lv
+    assert refused(c.request, "POST", "/api/v1/recipes/check", {"recipe": "no"}).code == "bad_request"
+
+
+def test_the_change_summary_against_the_defaults_and_the_original(app):
+    c, ctl, tmp = app
+    blank = {"name": "Mine", "steps": [{"meas": "thd", "base": "defaults", "settings": {}}]}
+    assert c.check_recipe(blank)["changes"]["counts"] == {"fromDefaults": 0, "fromOriginal": 0}
+    away = c.check_recipe({"name": "Mine", "steps": [{"meas": "thd", "base": "defaults", "limit": False,
+                                                      "settings": {"thd": {"fft": 65536, "outV": 2.0}}}]})["changes"]["fromDefaults"]
+    assert [(e["key"], e["kind"]) for e in away] == [("fft", "value"), ("outV", "value"), ("limit", "ungraded")]
+    assert away[0]["text"] == "Level & distortion, step 1: FFT size 65536 (the app’s default is 131072)" and away[0]["inEffect"] is True
+    assert away[1]["inEffect"] is False and away[1]["text"].endswith("(no effect as set)")      # the output level, with the level set at the generator
+    copy_ = c.recipe("analyzer", raw=True)
+    draft = dict(copy.deepcopy(copy_), name="Check the analyzer, copy")
+    r = c.check_recipe(draft, original="analyzer")["changes"]
+    assert r["counts"]["fromDefaults"] > 0 and r["counts"]["fromOriginal"] == 0              # a copy's own name isn't a change
+    draft["steps"][1]["settings"]["thd"]["fft"] = 65536
+    del draft["steps"][2]
+    r = c.check_recipe(draft, original="analyzer")["changes"]
+    assert r["counts"]["fromOriginal"] == 2 and [s["change"] for s in r["fromOriginal"]["steps"]] == ["changed", "removed"]
+    assert r["fromOriginal"]["steps"][0]["fields"][0]["text"] == "FFT size: was 131072, now 65536"
+    mine = c.save_recipe(MINE)
+    edited = dict(copy.deepcopy(MINE), name="My amplifier, renamed")
+    edited["levels"]["level"]["default"] = "2.83v"
+    r = c.check_recipe(edited, original=mine["id"], editing=mine["id"])["changes"]
+    assert [x["field"] for x in r["fromOriginal"]["recipe"]] == ["name", "levels"] and r["counts"]["fromOriginal"] == 2
+
+
+# -- import and export -------------------------------------------------------------------------------------------------------------
+def test_a_recipe_exported_and_imported_and_the_files_refused(app):
+    c, ctl, tmp = app
+    mine = c.save_recipe(MINE)
+    out = c.export_recipe(mine["id"], str(tmp / "posted"))                              # .json added
+    assert out["path"] == str(tmp / "posted.json") and out["bytes"] == Path(out["path"]).stat().st_size
+    assert json.loads(Path(out["path"]).read_text()) == stored(tmp, mine["id"])           # exactly the user's file
+    e = refused(c.import_recipe, out["path"])                                             # refuse, by default
+    assert e.code == "recipe_exists" and e.body["by"] == "name" and e.body["recipe"]["levels"] == RC.check(MINE)["levels"]
+    assert c.import_recipe(out["path"], if_exists="rename")["id"] == "my-valve-amplifier-2"
+    assert c.import_recipe(out["path"], if_exists="replace")["id"] == "my-valve-amplifier"
+    peek = c.import_recipe(out["path"], save=False)
+    assert peek["id"] == "my-valve-amplifier" and peek["clash"]["by"] == "name" and peek["recipe"]["steps"][0]["name"] == "Gain and distortion at {level}"
+    built = c.export_recipe("quick", str(tmp / "quick.json"))                            # a built-in one: no marker, no place, from its name
+    got = json.loads(Path(built["path"]).read_text())
+    assert "builtin" not in got and "order" not in got and got["from"] == "Quick check" and got["format"] == "timbrescope-recipe"
+    e = refused(c.import_recipe, built["path"])
+    assert e.code == "builtin_recipe" and e.body["recipe"]["name"] == "Quick check"
+    marked = dict(got, builtin=True, order=5, name="Marked by hand", made="2020-01-01T00:00:00")
+    (tmp / "marked.json").write_text(json.dumps(marked))
+    r = c.import_recipe(str(tmp / "marked.json"))
+    f = stored(tmp, r["id"])
+    assert "builtin" not in f and "order" not in f and f["made"] != "2020-01-01T00:00:00" and f["from"] == "Quick check"
+    (tmp / "big.json").write_text(json.dumps(dict(got, about="x" * 1_100_000)))
+    files = {"none.json": None, "notjson.json": "{nope", "list.json": "[1, 2]", "newer.json": json.dumps(dict(got, version=2)),
+             "setup.json": json.dumps({"format": "qa403-setup", "version": 1}), "big.json": False}
+    for name, text in files.items():
+        if text:
+            (tmp / name).write_text(text)
+        e = refused(c.import_recipe, str(tmp / name))
+        assert (e.status, e.code) == (400, "bad_file"), name
+    (tmp / "unsound.json").write_text(json.dumps({"name": "x", "steps": [{"meas": "nope"}]}))
+    assert refused(c.import_recipe, str(tmp / "unsound.json")).code == "bad_recipe"
+    assert refused(c.export_recipe, "quick", str(tmp / "no" / "such" / "folder" / "q.json")).code == "bad_path"
+    assert refused(c.export_recipe, "nobody", str(tmp / "q.json")).code == "no_recipe"
+
+
+# -- a step at the app's defaults; running at a level -------------------------------------------------------------------------------
+def test_a_step_at_the_app_s_defaults_puts_back_a_page_left_changed(app):
+    c, ctl, tmp = app
+    device_project(c, ctl)
+    c.set(thd={"win": "Flat top", "avg": 4, "freq": 2000.0})                          # the page, left changed
+    r = c.save_recipe({"name": "Defaults", "session": {"dut": "device"}, "steps": [
+        {"meas": "thd", "base": "defaults", "settings": {"thd": {"fft": 8192, "range": "Auto", "xtalk": "Off"}}},
+        {"meas": "thd", "settings": {"thd": {"fft": 8192, "range": "Auto", "xtalk": "Off"}}}]})
+    assert r["steps"][0]["base"] == "defaults" and "base" not in r["steps"][1]
+    j = c.run_recipe(r["id"], wait=True, timeout=300)
+    assert j["state"] == "done", j.get("error")
+    first, second = (c.run_record(x)["settings"]["thd"] for x in j["runIds"])
+    d = ST.defaults()["thd"]
+    assert (first["win"], first["avg"], first["freq"], first["fft"]) == (d["win"], d["avg"], d["freq"], 8192)
+    assert (second["win"], second["avg"]) == (d["win"], d["avg"])                       # the page now stands as the first left it
+
+
+def test_a_recipe_runs_at_the_level_chosen_and_says_so(app):
+    c, ctl, tmp = app
+    device_project(c, ctl, rated=0.0)
+    mine = c.save_recipe(MINE)
+    cp = c.copy_recipe(mine["id"], "Mine at 2.83 V")
+    job = ctl.run_recipe(cp["id"], levels={"level": "2.83v"})
+    assert job["recipe"]["levels"] == {"level": "2.83 V", "level4": "the same power"}
+    assert [s["name"] for s in job["recipe"]["steps"]] == ["Gain and distortion at 2.83 V", "Into 4 Ω at the same power"]
+    j = through(ctl, job, {"Mains volts": "230 V"})
+    assert j["state"] == "done", j.get("error")
+    recs = [ctl.run_record(x) for x in j["runIds"]]
+    assert [r["settings"]["thd"]["outW"] for r in recs] == [1.001, 1.001]               # 2.83 V into 8 Ω; the same power into 4 Ω
+    assert [r["settings"]["session"]["load"] for r in recs] == [8.0, 4.0]
+    assert recs[0]["recipe"]["levels"] == {"level": "2.83 V", "level4": "the same power"} and recs[0]["recipe"]["stepName"] == "Gain and distortion at 2.83 V"
+    kept = c.recipe_runs()[-1]
+    assert kept["levels"] == {"level": "2.83 V", "level4": "the same power"} and kept["picks"] == {"level": "2.83v", "level4": "same-power"}
+    assert c.state()["recipeRuns"][-1]["picks"]["level"] == "2.83v"
+    c.edit_project(load=8.0)
+    c.confirm_hookup(by=BY)
+    j = through(ctl, ctl.run_recipe(cp["id"], levels={"level": "2.83v", "level4": "same-voltage"}), {"Mains volts": "230 V"})
+    assert j["state"] == "done" and [ctl.run_record(x)["settings"]["thd"]["outW"] for x in j["runIds"]] == [1.001, 2.002]     # 2.83 V into 4 Ω
+    c.edit_project(load=8.0)
+    c.confirm_hookup(by=BY)
+    e = refused(c.run_recipe, cp["id"], levels={"level": "third"})                      # needs the rated output: refused before anything plays
+    assert (e.status, e.code) == (409, "level_unmet") and "rated output" in e.message and c.state()["job"]["id"] == j["id"]
+    assert c.status()["armed"] is False
+    assert refused(c.run_recipe, cp["id"], levels={"level": "nope"}).code == "bad_level"
+    assert refused(c.run_recipe, cp["id"], levels={"nope": "1w"}).code == "bad_level"
+    c.edit_project(rated=60.0)
+    job = ctl.run_recipe(cp["id"], levels={"level": "third"})
+    assert job["recipe"]["steps"][0]["name"] == "Gain and distortion at a third of rated power"
+    ctl.cancel_job(job["id"])
+    ctl.wait_job(job["id"], 60)
+
+
+def test_a_recipe_without_levels_runs_and_is_kept_as_before(app):
+    c, ctl, tmp = app
+    c.new_project("Plain", dut="none")
+    ctl.patch_settings({"analyzer": {"settle": 0.1}})
+    c.connect(demo=True)
+    c.confirm_hookup(by=BY)
+    plain = c.save_recipe({"name": "Plain", "session": {"dut": "none"}, "steps": [{"meas": "thd", "name": "One", "settings": {"thd": {"fft": 8192}}}]})
+    assert "levels" not in plain and "picks" not in plain and "levelText" not in plain
+    j = c.run_recipe(plain["id"], wait=True, timeout=300)
+    assert j["state"] == "done" and "levels" not in j["recipe"]
+    assert c.run_record(j["runIds"][0])["recipe"] == {"id": "plain", "name": "Plain", "run": "q0001", "step": 0, "stepName": "One"}
+    kept = c.recipe_runs()[-1]
+    assert "levels" not in kept and "picks" not in kept
+
+
+# -- what a project's kind may be -----------------------------------------------------------------------------------------------------
+def test_a_project_keeps_a_recipe_of_its_own_as_its_kind_and_forgets_only_the_retired_ones(app):
+    c, ctl, tmp = app
+    mine = c.save_recipe({"name": "Mine", "steps": [{"meas": "thd"}]})
+    p = c.new_project("Kind", kind=mine["id"])
+    assert c.settings()["session"]["kind"] == "mine"
+    c.delete_recipe("mine")
+    c.close_project()
+    c.open_project(p["path"])
+    assert c.settings()["session"]["kind"] == "mine"                                      # kept: it comes back when the file does
+    c.edit_project(kind="mine")                                                           # what it already holds: accepted
+    e = refused(c.edit_project, kind="nothing-of-the-kind")
+    assert e.code == "invalid_setting" and e.body["group"] == "session" and e.body["key"] == "kind"
+    c.edit_project(kind="phono-solid")
+    c.edit_project(kind="")
+    for old in ("headphone", "phono-mm", "phono-mc", "not an id", 5):
+        assert Controller._merge_defaults({"session": {"kind": old}})["session"]["kind"] == ""
+    for kept in ("line-valve", "my-own-thing", ""):
+        assert Controller._merge_defaults({"session": {"kind": kept}})["session"]["kind"] == kept
+    f = Path(p["path"]) / "project.json"
+    d = json.loads(f.read_text())
+    d["settings"]["session"]["kind"] = "headphone"
+    c.close_project()
+    f.write_text(json.dumps(d))
+    c.open_project(p["path"])
+    assert c.settings()["session"]["kind"] == ""
+
+
+def test_a_template_s_kind_that_is_no_recipe_here_is_left_out_and_said(app):
+    c, ctl, tmp = app
+    c.new_project("Templated")
+    setup = ctl.setup()
+    setup["settings"]["session"]["kind"] = "a-recipe-from-elsewhere"
+    got = ctl.apply_setup(setup)
+    assert "session.kind: no recipe 'a-recipe-from-elsewhere' here" in got["ignored"] and c.settings()["session"]["kind"] == ""
+    setup["settings"]["session"]["kind"] = "amp-valve"
+    assert ctl.apply_setup(setup)["ignored"] == [] and c.settings()["session"]["kind"] == "amp-valve"
+    with pytest.raises(ApiError):
+        ctl.patch_settings({"session": {"kind": "a-recipe-from-elsewhere"}})
+
+
+def test_the_state_carries_the_recipe_folder(app):
+    c, ctl, tmp = app
+    st = c.state()
+    assert st["recipeFolder"] == str(tmp / "cfg" / "recipes") and st["recipeUnreadable"] == []
+    assert [r["id"] for r in st["recipes"]][:len(canned.ids())] == canned.ids()
+    listed = c.request("GET", "/api/v1/recipes")
+    assert listed["folder"] == st["recipeFolder"] and listed["unreadable"] == [] and listed["recipes"] == st["recipes"]

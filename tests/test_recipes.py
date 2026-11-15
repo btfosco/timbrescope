@@ -4,6 +4,8 @@ import time
 
 import pytest
 
+from app import canned
+from app import levels as LV
 from app import recipes as RC
 from app import settings as ST
 from app.controller import ApiError, Controller
@@ -12,15 +14,20 @@ from qa403.fake import FakeAnalyzer
 
 
 def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
-    built = RC.builtin()
-    assert [r["id"] for r in built] == ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc", "quick"]
-    for r in built:
-        clean = RC.check(r)                                              # each passes the check a user's recipe gets
+    built = RC.builtin()                                                 # each bound at its default levels
+    before = ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc", "quick"]
+    ids = [r["id"] for r in built]
+    assert [i for i in ids if i in before] == before and ids == canned.ids()      # those of before, in their order (test_transparency holds the whole list)
+    for raw in RC.canned_raw():                                          # as their files have them: checked, then bound
+        clean = RC.check(raw)                                            # each passes the check a user's recipe gets
+        bound = LV.apply(clean)
         assert clean["steps"] and all(st["meas"] in ST.MEASUREMENTS for st in clean["steps"])
-        for st in clean["steps"]:                                        # and every setting it names exists, with a value that is allowed
-            s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": 8.0}})
+        s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": 8.0}})
+        for st in bound["steps"]:                                        # and every setting it names exists, with a value that is allowed
+            if st["load"] is not None:
+                s = ST.validate_patch(s, {"session": {"load": st["load"]}})
             ST.validate_patch(s, RC.step_patch(st, s))
-        if r["id"] != "quick":
+        if raw["id"] != "quick":
             assert clean["steps"][0]["meas"] in ("noise", "thd")         # built up slowly: noise first (the phono ones read the gain first, for the S/N)
     valve = next(r for r in built if r["id"] == "amp-valve")
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10, 3]    # three times, then the power bandwidth
@@ -42,7 +49,7 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     assert [st["limit"] for st in vmm["steps"]] == [-45.0, 60.0, 1.0, -40.0, None, -40.0]             # a valve stage's own limits (the gain step first, then noise as S/N ≥ 60 dB)
     assert [st["limit"] for st in mm["steps"]] == [-55.0, 70.0, 0.5, -50.0, None, -50.0]
     assert [st["limit"] for st in vmc["steps"]][:4] == [-35.0, 50.0, 1.0, -30.0] and "warm up" in vmm["steps"][0]["ask"] and "warm up" not in mm["steps"][0]["ask"]
-    assert {"phono-valve", "phono-solid"} <= set(ST.SCHEMA["session"]["kind"].choices)                 # each kind's recipe is put forward by its name
+    assert ST.SCHEMA["session"]["kind"].type == "text" and not ST.SCHEMA["session"]["kind"].choices     # any recipe's id: see the kind's own test
     assert [st["meas"] for st in mm["steps"]] == ["thd", "noise", "fr", "tvf", "maxout", "xtalk"] == [st["meas"] for st in mc["steps"]]     # the gain first: the noise step is S/N against it
     assert mm["steps"][0]["settings"]["thd"]["level"] == -46.0 and mc["steps"][0]["settings"]["thd"]["level"] == -66.0      # 5 mV and 0.5 mV
     assert mm["steps"][2]["settings"]["fr"]["emph"] == "RIAA inv" and mm["steps"][2]["settings"]["fr"]["target"] == "RIAA" and mm["steps"][2]["limit"] == 0.5
@@ -99,7 +106,7 @@ def through(c, job, answers=None, limit=40):
 def test_the_analyzer_s_own_recipe_runs_through_on_a_loopback(tmp_path):
     c = controller(tmp_path)
     listed = c.recipes()
-    assert [r["kind"] for r in listed].count("builtin") == 12 and all(r["kind"] != "planned" for r in listed)
+    assert [r["kind"] for r in listed].count("builtin") == len(canned.ids()) and all(r["kind"] != "planned" for r in listed)
     with pytest.raises(ApiError) as e:
         c.run_recipe("analyzer")
     assert e.value.code == "hookup_not_confirmed"
@@ -213,3 +220,21 @@ def test_a_load_a_step_has_connected_takes_its_rating_from_the_parts_list_not_th
     assert seen == [(4.0, 10.0), (16.0, 0.0), (8.0, 100.0)]          # listed: its rating; not listed: none given; never the last one's
     recs = [c.run_record(r)["settings"]["session"] for r in j["runIds"]]
     assert [(r["load"], r["loadWatts"]) for r in recs] == [(4.0, 10.0), (16.0, 0.0), (8.0, 100.0)]
+
+
+def test_a_project_s_kind_is_any_recipe_s_id(tmp_path):
+    """What it is (session.kind) takes the built-in recipes' ids and the user's own, and refuses an id that is no recipe."""
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    c.new_project("Kinds", fields={"kind": "phono-valve"})
+    assert c.get_settings()["session"]["kind"] == "phono-valve"
+    c.patch_settings({"session": {"kind": "phono-solid"}})
+    mine = c.save_recipe({"name": "My own", "steps": [{"meas": "thd"}]})
+    c.patch_settings({"session": {"kind": mine["id"]}})
+    assert c.get_settings()["session"]["kind"] == "my-own"
+    with pytest.raises(ApiError) as e:
+        c.patch_settings({"session": {"kind": "no-such-recipe"}})
+    assert e.value.code == "invalid_setting" and e.value.extra == {"group": "session", "key": "kind"}
+    with pytest.raises(ApiError):
+        c.new_project("Kinds 2", fields={"kind": "no-such-recipe"})
+    c.patch_settings({"session": {"kind": ""}})
+    c.shutdown()
