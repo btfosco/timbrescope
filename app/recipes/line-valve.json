@@ -37,7 +37,7 @@
     {
      "id": "rated-3",
      "label": "3 dB under the rated output (Project page)",
-     "short": "3 dB under rated output",
+     "short": "3 dB under rated",
      "rated": -3.0
     }
    ]

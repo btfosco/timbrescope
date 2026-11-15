@@ -182,7 +182,7 @@ def test_a_line_stage_at_each_level():
     assert own["steps"][1]["settings"]["thd"]["outV"] == 1.5 and own["steps"][1]["name"] == "Gain and distortion at 1.5 V"
     r3 = LV.apply(r, {"level": "rated-3"})
     t = r3["steps"][1]["settings"]["thd"]["outV"]
-    assert LV.is_bound(t) and r3["steps"][1]["name"] == "Gain and distortion at 3 dB under rated output"
+    assert LV.is_bound(t) and r3["steps"][1]["name"] == "Gain and distortion at 3 dB under rated" and "at 3 dB under rated out into the load" in r3["about"]
     two_v = device(load=10000.0, rated=2.0, ratedUnit="V")
     assert LV.resolve(t, two_v) == 1.416 and LV.resolve(r3["steps"][0]["settings"]["noise"]["snrRef"], two_v) == round(20 * math.log10(2) - 3, 3)
     for st, was in zip(r3["steps"], LV.apply(r)["steps"]):                               # the steps that don't follow the level don't move
