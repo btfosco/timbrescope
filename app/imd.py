@@ -297,7 +297,24 @@ def tones(std: str, fs: int, n: int, g: Optional[dict] = None) -> Tuple[float, f
     return signals.bin_centred(f1, fs, n), signals.bin_centred(f2, fs, n), ratio
 
 
-def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None) -> dict:
+STD_MAX_ORDER_HZ = 750.0        # SMPTE as RP120's demodulator reads it: every sideband pair out to about 750 Hz (AP: 40-750 Hz)
+
+
+def standard_max_order(std: str, kind: str, f1: Optional[float] = None) -> int:
+    """The order count the chosen standard itself implies: SMPTE, every AM sideband pair to STD_MAX_ORDER_HZ (orders
+    2-13 at 60 Hz, as the demodulator reads them); DIN and IEC 60268-3, d2 + d3; CCIF and other difference tones, d3;
+    anything else, the four pairs (orders 2-5) the app read before."""
+    if kind == "Difference":
+        return 3
+    if std == "SMPTE":
+        f = float(f1) if f1 else STANDARDS["SMPTE"][0]
+        return max(2, int(math.floor(STD_MAX_ORDER_HZ / f)) + 1)
+    if std == "DIN":
+        return 3
+    return SIDEBANDS + 1
+
+
+def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Optional[float] = None) -> dict:
     """How a two-tone recording is read: {kind, max_order, ref}. kind: "Sidebands" (a low tone modulating a high one:
     products at f2 +/- n f1, against f2) or "Difference" (two close tones: products at multiples of f2 - f1 and beside
     the pair). max_order: the standard's own (5 for sidebands, 3 for difference tones) unless the settings say more or
@@ -309,14 +326,22 @@ def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None) -> dict
         return {"kind": "DIM", "max_order": DIM_PRODUCTS + 1, "ref": "one", "sum": "power"}
     kind = kind or ("Difference" if std == "CCIF" else g.get("kind", "Sidebands") if std == "Custom" else "Sidebands")
     mo = g.get("maxOrder", "Standard")
-    return {"kind": kind, "max_order": (3 if kind == "Difference" else SIDEBANDS + 1) if mo in ("Standard", None) else int(mo),
+    if mo in ("Standard", None):
+        max_order = standard_max_order(std, kind, f1)
+    elif isinstance(mo, str) and mo.startswith("4 pairs"):
+        max_order = SIDEBANDS + 1
+    else:
+        max_order = int(mo)
+    summing = {"Powers": "power", "AM only (RP120)": "am"}.get(g.get("sum", "Voltages"), "volts")
+    return {"kind": kind, "max_order": max_order,
             "ref": "one" if kind != "Difference" else REFS.get(g.get("ccifRef", "Both, RMS"), "rms"),
-            "sum": "power" if g.get("sum", "Voltages") == "Powers" else "volts"}
+            "sum": summing}
 
 
 REFS = {"Both, RMS": "rms", "Both tones": "both", "One tone": "one"}
 REF_TEXT = {"rms": "both tones, their RMS sum", "both": "both tones, their voltages summed", "one": "one tone"}
-SUM_TEXT = {"volts": "an order's products added as voltages, the orders as powers", "power": "every product added as a power"}
+SUM_TEXT = {"volts": "an order's products added as voltages, the orders as powers", "power": "every product added as a power",
+            "am": "each order's pair read as amplitude modulation of the high tone (as RP120's demodulator does; the FM part left out)"}
 
 
 def dim_unit(fs: int, n: int, f1: float, f2: float, corner: float) -> Tuple[np.ndarray, float]:
@@ -474,7 +499,16 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     if kind == "Sidebands":
         clear = sorted({r["order"] for r in rows if r["dbc"] is not None} - {r["order"] for r in rows if r["dbc"] is None})
         split = am_fm(x, fs, f1, f2, clear)
+    if summing == "am" and kind == "Sidebands":
+        # AM only, as SMPTE RP120 defines it (percentage amplitude modulation of the high tone, read by a demodulator)
+        # and as Audio Precision's SMPTE reads it: the AM part of each clear pair, the orders summed as powers; pure
+        # phase modulation reads nothing here where the voltage sum read it in full
+        am_orders = (split or {}).get("orders") or {}
+        am_pow = {int(o): 10 ** (v["am"] / 10) * ref for o, v in am_orders.items() if v.get("am") is not None}
+        total = sum(am_pow.values())
+        by_order = am_pow
     return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
+            "summing": summing,
             "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
             "level": E.num(level, 3), "products": rows}
@@ -630,7 +664,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     chans = w["channels"]
     std = g["std"]
     f1, f2, ratio = tones(std, fs, n, dict(g, _mains=float(s["noise"]["mains"])))
-    how = spec(std, g)
+    how = spec(std, g, f1=f1)
     pplan, unit, unit_rms, crest = None, None, None, None
     if std in PERIODIC:
         pplan = periodic_plan(std, fs, n)
@@ -761,7 +795,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta, fs = raw.meta, raw.fs
     std, f1, f2 = meta["std"], meta["f1"], meta["f2"]
-    how = spec(std, s["imd"], meta.get("kind"))          # the kind as measured; the order and reference as set now
+    how = spec(std, s["imd"], meta.get("kind"), f1)      # the kind as measured; the order and reference as set now
     how["mains"] = float((s.get("noise") or {}).get("mains") or 0.0)      # NPR: the mains' multiples are left out of a notch
     if meta.get("dimPeakDb") is not None:
         how["peak_db"] = float(meta["dimPeakDb"])
@@ -820,6 +854,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
+                    "summing": last.get("summing"),
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}

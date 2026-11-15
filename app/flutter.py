@@ -147,16 +147,39 @@ def _band(x: np.ndarray, fs: float, lo: float, hi: float, weighted: bool = False
     return np.fft.irfft(X * g, len(x))
 
 
-def two_sigma(d: np.ndarray) -> float:
-    """The handbook's "two sigma" peak: the value the departure's size exceeds only 5 % of the time, read on the band's
-    output upsampled PEAK_UP times (at 1 kHz samples the crests of 100-200 Hz flutter fell between samples: 5-7 % low)."""
+PEAKS = {"2σ (95th percentile)": "p95", "2 × standard deviation": "2sd", "Highest peak": "max"}     # wf.peak
+FLUTTER_BANDS = {"Flutter to 200 Hz (IEC, AMH)": (6.0, 200.0), "Flutter to 100 Hz (AES6)": (6.0, 100.0)}   # wf.split
+
+
+def _upsampled(d: np.ndarray) -> np.ndarray:
+    """The band's output upsampled PEAK_UP times: at 1 kHz samples the crests of 100-200 Hz flutter fell between
+    samples (5-7 % low)."""
     d = np.asarray(d, dtype=float)
-    if len(d) >= 16:
-        D = np.fft.rfft(d)
-        up = np.zeros(len(d) * PEAK_UP // 2 + 1, dtype=complex)
-        up[:len(D)] = D
-        d = np.fft.irfft(up, len(d) * PEAK_UP) * PEAK_UP
+    if len(d) < 16:
+        return d
+    D = np.fft.rfft(d)
+    up = np.zeros(len(d) * PEAK_UP // 2 + 1, dtype=complex)
+    up[:len(D)] = D
+    return np.fft.irfft(up, len(d) * PEAK_UP) * PEAK_UP
+
+
+def peak_stat(d: np.ndarray, how: str = "p95") -> float:
+    """The departure's peak, three ways, on the upsampled band: "p95", the value its size exceeds 5 % of the time (the
+    AES6 / Virtins "2-sigma" statistic: 2 sigma for a Gaussian, 0.997 of a sine's peak); "2sd", twice its standard
+    deviation (the QA401's); "max", the highest peak in the record, which a once-a-turn dip reads in full where the
+    percentile hides it (0.2 % for 20 ms every 1.8 s reads 0.004 % at the percentile). IEC 60386's and DIN 45507's
+    quasi-peak meter maximum isn't offered: its detector's time constants weren't to hand (see the parked questions)."""
+    d = _upsampled(d)
+    if how == "2sd":
+        return 2.0 * float(np.std(d))
+    if how == "max":
+        return float(np.max(np.abs(d))) if len(d) else 0.0
     return float(np.percentile(np.abs(d), 95.0))
+
+
+def two_sigma(d: np.ndarray) -> float:
+    """The 95th-percentile peak (peak_stat "p95"), as before."""
+    return peak_stat(d, "p95")
 
 
 def demodulate(x: np.ndarray, fs: int, carrier: float) -> Optional[dict]:
@@ -227,7 +250,7 @@ def sig(v: float, n: int = 4) -> Optional[float]:
     return float(f"{v:.{n}g}") if math.isfinite(v) else None
 
 
-def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float) -> Optional[dict]:
+def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str = "p95", flutter_band=FLUTTER) -> Optional[dict]:
     dm = demodulate(x, fs, carrier)
     if dm is None:
         return None
@@ -243,7 +266,7 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float) -> Optional
     band = lambda lo, hi, weighted=False: _band(ext, fd, lo, hi, weighted)[e: n - e]      # noqa: E731
     w = band(0.0, 200.0, weighted=True)
     u = _band(ext, fd, UNWEIGHTED[0], UNWEIGHTED[1], False, True)[e: n - e]
-    wow, fl, dr = (band(*b) for b in (WOW, FLUTTER, DRIFT))
+    wow, fl, dr = (band(*b) for b in (WOW, tuple(flutter_band), DRIFT))
     pct = lambda v: sig(100.0 * v)                     # noqa: E731
     # the speed's departure, as a spectrum: each line's peak size, %, against its frequency
     # through a flat-top window, so a line between two bins reads its own size (a Hann window read 10 % low there)
@@ -283,10 +306,14 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float) -> Optional
     return {"carrierHz": E.num(hz_mean, 6), "level": E.num(dm["level"], 2),
             "speedErrorPct": E.num(100.0 * (hz_mean - nominal) / nominal, 3),
             "speedErrorTolPct": E.num(tol, 3) if tol is not None else None,
-            "weightedPeak": pct(two_sigma(w)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
+            "weightedPeak": pct(peak_stat(w, peak)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
+            # every peak statistic, whatever the headline's: the percentile, twice the SD, the highest
+            "weightedPeakP95": pct(peak_stat(w, "p95")), "weightedPeak2sd": pct(peak_stat(w, "2sd")), "weightedPeakMax": pct(peak_stat(w, "max")),
+            "unweightedPeakP95": pct(peak_stat(u, "p95")), "unweightedPeak2sd": pct(peak_stat(u, "2sd")), "unweightedPeakMax": pct(peak_stat(u, "max")),
+            "flutterBand": [float(flutter_band[0]), float(flutter_band[1])],
             # the NAB meter: average-responding, scaled so a sine reads its RMS (pi / 2 sqrt 2 times the rectified mean)
             "weightedAvg": pct(float(np.mean(np.abs(w))) * math.pi / (2 * math.sqrt(2))), "tone": dm["tone"],
-            "unweightedPeak": pct(two_sigma(u)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
+            "unweightedPeak": pct(peak_stat(u, peak)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
             "wowRms": pct(float(np.sqrt(np.mean(wow ** 2)))), "flutterRms": pct(float(np.sqrt(np.mean(fl ** 2)))),
             "driftRms": pct(float(np.sqrt(np.mean(dr ** 2)))), "driftPct": pct(float(trend[-1] - trend[0])),
             "lines": lines, "seconds": E.num(len(w) / fd, 2),
@@ -313,10 +340,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     nominal = carrier                                  # the speed error: against the test tone's own frequency
     std = g.get("standard", "IEC/DIN")
     key, how = HEADLINE.get(std, HEADLINE["IEC/DIN"])
+    peak = PEAKS.get(g.get("peak"), "p95")
+    if key.endswith("Peak"):
+        how = how.replace("peak (2σ)", {"p95": "peak (2σ, 95th percentile)", "2sd": "peak (2 × SD)", "max": "highest peak"}[peak])
+    fband = FLUTTER_BANDS.get(g.get("split"), FLUTTER)
     chans: Dict[str, Optional[dict]] = {}
     graph: Dict[str, dict] = {}
     for c in "LR":
-        r = _channel(raw.arrays[c].astype(float), fs, carrier, nominal)
+        r = _channel(raw.arrays[c].astype(float), fs, carrier, nominal, peak, fband)
         if r is not None:
             graph[c] = r.pop("_graph")
             r["reading"] = r[key]
@@ -344,5 +375,6 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     summary = ("W&F " + " / ".join("—" if not chans[c] else pct_text(chans[c]["reading"]) for c in "LR") + f" % ({std}, {how})"
                if heard else "No test tone found")
     return {"meas": "wf", "fs": fs, "carrier": carrier, "nominal": nominal, "standard": std, "how": how, "plays": bool(meta.get("plays")),
+            "peak": g.get("peak", "2σ (95th percentile)"), "split": g.get("split", "Flutter to 200 Hz (IEC, AMH)"), "flutterBand": list(fband),
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded")), "channels": chans,
             "graph": graph, "summary": summary, "checks": checks}

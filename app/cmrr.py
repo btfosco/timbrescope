@@ -11,8 +11,11 @@ With the outputs wired balanced, one leg carries half the differential voltage, 
 less than the first; that is taken into account. The second pass is read as a harmonic is (the tone's lobe less the
 noise beside it); under 6 dB clear of the floor it is reported as better than the floor allows.
 
-IEC 60268-3 also asks for the test with 10 ohms in series with one leg (a source that isn't perfectly balanced): put
-the resistor in for the second pass to measure that.
+IEC 60268-3 (edition 3 on, clause 15.15 in 2018) tests with 10 ohms in series with one leg, then the other, and reports
+the lower rejection: a source that isn't perfectly balanced, as real ones aren't, which an input's common-mode
+impedance (10-50 kohm) then limits to about 20 log(Zcm / 10 ohm), 60-74 dB however well it is trimmed. Method "IEC
+60268-3, 10 Ω imbalance" adds those two passes after the balanced one and reports their lower figure as CMRR, the
+balanced-source figure beside it (Audio Precision ships both as "CMRR" and "CMRR IEC").
 """
 from __future__ import annotations
 
@@ -36,6 +39,15 @@ def rewire_text(out_wiring: str) -> str:
     leg = "OUT+" if out_wiring == "balanced" else "the output's centre pin"
     return (f"Tie the two legs of the device's input together and feed both from {leg} of the analyzer, the device's "
             "ground to the analyzer's ground (the shell). Leave its output on the analyzer's inputs as it is. Then Continue.")
+
+
+IEC_OHMS = 10.0
+
+
+def imbalance_text(which: str) -> str:
+    other = "−" if which == "+" else "+"
+    return (f"IEC 60268-3's imbalance: put a {IEC_OHMS:g} Ω resistor in series with the {which} leg of the device's input (between the "
+            f"tied feed and that leg), the {other} leg fed as it was. Then Continue.")
 
 
 def frequencies(g: dict, fs: int, n: int) -> List[float]:
@@ -65,17 +77,22 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("no frequencies between From and To")
     # a tone on a mains multiple would read the device's own hum as the common-mode tone: moved a few bins off it
     pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
+    iec = g.get("method", "Balanced source").startswith("IEC")
     passes = []
-    for k in range(2):
+    for k in range(4 if iec else 2):
         if k == 1:
             ctx.pause(rewire_text(w["out"]), {"measurement": "cmrr", "step": "common mode"})
+        elif k == 2:
+            ctx.pause(imbalance_text("+"), {"measurement": "cmrr", "step": "imbalance +"})
+        elif k == 3:
+            ctx.pause(imbalance_text("−"), {"measurement": "cmrr", "step": "imbalance −"})
         # the first pass picks its ranges as it goes; the second reads something small on the most sensitive range
         # that doesn't clip (the rejected signal: far under the first pass's level)
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
                                  gain_guess_db=0.0 if k == 0 else -40.0, dwell_s=float(g["dwell"]), keep_raw=True,
                                  should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
-                                 on_step=E.step_feed(ctx, trace="Differential" if k == 0 else "Common mode", first="level"),
-                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, ("Differential" if k == 0 else "Common mode") + f": {v:g} Hz"))
+                                 on_step=E.step_feed(ctx, trace=PASS_NAMES[k], first="level"),
+                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, (4 if iec else 2) * m, PASS_NAMES[k] + f": {v:g} Hz"))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)
         passes.append(res)
@@ -83,11 +100,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     for k, res in enumerate(passes, 1):
         arrays[f"L{k}"] = np.stack([st.raw[0].astype(np.float32) for st in res.steps])
         arrays[f"R{k}"] = np.stack([st.raw[1].astype(np.float32) for st in res.steps])
-    for a, b in zip(*(p.steps for p in passes)):
+    for row in zip(*(p.steps for p in passes)):
+        a, b = row[0], row[1]
         steps.append({"f": a.freq_hz, "dbv": a.level_dbv, "range1": a.input_range, "range2": b.input_range,
-                      "overloaded": bool(a.overloaded or b.overloaded)})
+                      "overloaded": bool(any(st.overloaded for st in row))})
     return E.Raw("cmrr", fs, arrays, {"channels": chans, "dbv": gen, "steps": steps, "out_wiring": w["out"], "in_wiring": w["in"],
-                                      "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s), "moved": moved})
+                                      "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s), "moved": moved,
+                                      "method": "IEC 60268-3, 10 Ω imbalance" if iec else "Balanced source", "passes": len(passes)})
+
+
+PASS_NAMES = ("Differential", "Common mode", "Imbalance, + leg", "Imbalance, − leg")
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -102,19 +124,35 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             chans[c], graph[c] = None, None
             continue
         db, floor, gain_d, gain_c = [], [], [], []
+        iec_passes = [k for k in (3, 4) if f"{c}{k}" in raw.arrays]        # the imbalance passes (IEC 60268-3), where run
+        per_pass = {k: [] for k in [2] + iec_passes}                         # each common-mode pass's rejection per step
         for i, st in enumerate(meta["steps"]):
             pd, _ = _tone(raw.arrays[c + "1"][i].astype(float), st["f"], fs)
-            pc, nc = _tone(raw.arrays[c + "2"][i].astype(float), st["f"], fs)
             gd = M.db_power(pd) - st["dbv"] if pd > 0 else None
-            seen = pc > SEEN * nc and pd > 0
             gain_d.append(E.num(gd, 3))
-            gain_c.append(E.num(M.db_power(pc) - (st["dbv"] + cm_drive), 2) if seen else None)
-            db.append(E.num(gd - (M.db_power(pc) - (st["dbv"] + cm_drive)), 2) if seen and gd is not None else None)
+            reads = {}
+            for k in [2] + iec_passes:
+                pk, nk = _tone(raw.arrays[f"{c}{k}"][i].astype(float), st["f"], fs)
+                seen_k = pk > SEEN * nk and pd > 0
+                reads[k] = (E.num(gd - (M.db_power(pk) - (st["dbv"] + cm_drive)), 2) if seen_k and gd is not None else None,
+                            E.num(gd - (M.db_power(nk * (1.0 + SEEN)) - (st["dbv"] + cm_drive)), 1) if gd is not None and nk > 0 else None,
+                            E.num(M.db_power(pk) - (st["dbv"] + cm_drive), 2) if seen_k else None)
+                per_pass[k].append(reads[k][0])
+            # the figure: the balanced source's pass, or with IEC's imbalance passes the lower of the two (a bound only
+            # where both are bounds; a counted reading beats a bound)
+            use = [reads[k] for k in iec_passes] if iec_passes else [reads[2]]
+            counted = [r for r in use if r[0] is not None]
+            if counted:
+                pick = min(counted, key=lambda r: r[0])
+                db.append(pick[0]); floor.append(pick[1]); gain_c.append(pick[2])
+            else:
+                fl = [r[1] for r in use if r[1] is not None]
+                db.append(None); floor.append(min(fl) if fl else None); gain_c.append(None)
             # the most the floor lets this step read: a rejection better than that reads "more than". The common-mode
             # tone counts only SEEN times its floor over it, so an uncounted one can still be floor x (1 + SEEN): the
             # floor alone overstated the bound by 6 dB
-            floor.append(E.num(gd - (M.db_power(nc * (1.0 + SEEN)) - (st["dbv"] + cm_drive)), 1) if gd is not None and nc > 0 else None)
-        graph[c] = {"cmrr": db, "floor": floor, "gainDiff": gain_d, "gainCm": gain_c}
+        graph[c] = {"cmrr": db, "floor": floor, "gainDiff": gain_d, "gainCm": gain_c,
+                    "cmrrBalanced": per_pass[2], "cmrrPlus": per_pass.get(3), "cmrrMinus": per_pass.get(4)}
 
         def at(hz, db=db, floor=floor):
             """The rejection at hz, read between the tones either side (log frequency), as the Crosstalk page reads its
@@ -166,7 +204,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if ch["worst"]["bound"]:
             return f"more than {ch['worst']['db']:.0f} at {_hz(ch['worst']['hz'])} (a bound: the floor there)"
         return f"{ch['worst']['db']:.1f} at {_hz(ch['worst']['hz'])}"
+    if meta.get("method", "").startswith("IEC"):
+        checks.append({"level": "ok", "text": f"IEC 60268-3's method: {IEC_OHMS:g} Ω in series with each leg in turn, the lower rejection of the two "
+                                              "reported; the balanced-source pass is kept beside it (cmrrBalanced)."})
     return {"meas": "cmrr", "fs": fs, "level": meta["dbv"], "channelsPlayed": played, "cmDriveDb": E.num(cm_drive, 2),
+            "method": meta.get("method", "Balanced source"),
             "loadOhms": meta.get("load_ohms") or None, "channels": chans, "graph": graph,
             "summary": "CMRR, lowest: " + " / ".join(fmt(c) for c in played) + " dB", "checks": checks}
 

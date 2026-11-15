@@ -1154,7 +1154,7 @@ about 1 kHz, the first and last 0.3 s left out) and its departure from its mean,
 off, read as a fraction of it; the bands are filtered on the record mirrored end to end, and their first and last
 0.5 s aren't counted. Results: `carrier`, `nominal` (the same: the speed error is read against the test
 tone), `standard`, `how`, `plays`, `inputRange`, `overloaded`, and per channel (null where no tone stood 30 times above
-the spectrum around it) `carrierHz`, `level` (dBV: the RMS of the band-passed analytic signal over the stretch read), `speedErrorPct` (over whole periods of the strongest slow line, to three decimals), `speedErrorTolPct` (what the wow's residue leaves uncertain; the analyzer's clock adds its own tens of ppm), `weightedPeak`, `weightedRms`, `weightedAvg` (the
+the spectrum around it) `carrierHz`, `level` (dBV: the RMS of the band-passed analytic signal over the stretch read), `speedErrorPct` (over whole periods of the strongest slow line, to three decimals), `speedErrorTolPct` (what the wow's residue leaves uncertain; the analyzer's clock adds its own tens of ppm), `weightedPeakP95`, `weightedPeak2sd`, `weightedPeakMax` (and the unweighted three: the peak as a 95th percentile, twice the SD, the highest; `wf.peak` picks which `weightedPeak`, `unweightedPeak` and the headline use), `flutterBand` (`wf.split`: 6 to 200 Hz, or to 100 Hz as AES6 ends flutter), `weightedPeak`, `weightedRms`, `weightedAvg` (the
 NAB meter: the rectified mean scaled so a sine reads its RMS), `tone {from, to, of}` (the stretch, seconds, where the
 tone was present and was read: within 6 dB of its usual level, the longest such run), `unweightedPeak`,
 `unweightedRms` (0.3 to 200 Hz), `wowRms` (0.5 to 6 Hz), `flutterRms` (6 to 200 Hz), `driftRms` (0.05 to 0.5 Hz),
@@ -1471,7 +1471,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `harmonics`, `evenodd`, `thdnorm`, `hnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`, `evenodd`, `noisemod`; zout:
   `impedance`, `df`, `phase`, `rx`, `spk`; wave: `period`, `rise`, `fall`; imd: `imd`, `mtdist`; xtalk: `xtalk`; imp:
   `impedance`, `phase`, `rx`; maxout: `search`, `burst`; wf: `deviation`, `spectrum`; trend: `level`, `thdn`, `thd`,
-  `hz`, `dc`, `balance` (trend's `balance` and `balanceOf` are from the tone's own level with a tone, the band level with Listen, null with one channel; each series' statistics carry `energyMean` beside `mean` and `belowFloor`, the readings with nothing above the floor); cmrr: `cmrr`; pop: `pop`, `whole`;
+  `hz`, `dc`, `balance` (trend's `balance` and `balanceOf` are from the tone's own level with a tone, the band level with Listen, null with one channel; each series' statistics carry `energyMean` beside `mean` and `belowFloor`, the readings with nothing above the floor); cmrr: `cmrr` (with `cmrr.method` `IEC 60268-3, 10 Ω imbalance` the run has four passes, the app stopping for a 10 Ω resistor in the + leg, then the − leg; `cmrr` per step is then the lower of the two imbalance passes, `graph.cmrrBalanced`, `cmrrPlus`, `cmrrMinus` each pass's own, and the result carries `method`); pop: `pop`, `whole`;
   without it, the view the run's settings show), `&width=&height=` in pixels, `&theme=light|dark`.
 - `PUT /api/v1/runs/{id}/annotations` `{annotations: [{view, x, y, text}]}`: replace a run's notes on its graph (at
   most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one

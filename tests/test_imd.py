@@ -55,7 +55,7 @@ def test_third_order_and_a_clean_loopback():
     d2 = r["channels"]["L"]["d2"]
     assert r["channels"]["L"]["d3"] > -40 and (d2 is None or d2 < -120)        # a pure cubic: no second order to speak of
     clean = qa_with()
-    r, _ = run(clean, std="SMPTE", level=-6.0)
+    r, _ = run(clean, std="SMPTE", level=-6.0, maxOrder="4 pairs (orders 2–5)")      # the four pairs: with the standard's 12 a noise-made product shows now and then
     for c in "LR":
         assert r["channels"][c]["floor"] < -110
     assert "below the noise" in r["summary"] or all(r["channels"][c]["imd"] < -130 for c in "LR" if r["channels"][c]["imd"] is not None)
@@ -177,7 +177,8 @@ def test_your_own_pair_the_orders_and_the_dfd_reference():
     # the same pair read as sidebands is another measurement: 10 kHz +/- n x 9 kHz
     r3, _ = run(qa, std="Custom", f1=100.0, f2=5000.0, ratio=4.0, kind="Sidebands", level=-6.0)
     assert r3["kind"] == "Sidebands" and r3["reference"] == "the upper tone" and r3["channels"]["L"]["products"][0]["hz"] == pytest.approx(4900.0, abs=2)
-    assert I.products("SMPTE", 60.0, 7000.0, 48000) == I.products("Custom", 60.0, 7000.0, 48000, "Sidebands", 5)
+    assert I.products("SMPTE", 60.0, 7000.0, 48000, None, 5) == I.products("Custom", 60.0, 7000.0, 48000, "Sidebands", 5)
+    assert max(o for _, _, o in I.products("SMPTE", 60.0, 7000.0, 48000)) == 13          # the standard's own: every pair to 750 Hz
     assert len(I.products("SMPTE", 60.0, 7000.0, 48000, None, 9)) == 16
     assert [p[0] for p in I.products("CCIF", 19000.0, 20000.0, 96000)] == ["d2", "d3 low", "d3 high"]
     with pytest.raises(ST.SettingsError):
@@ -386,7 +387,7 @@ def test_the_imd_bound_is_the_detection_threshold_summed_as_the_reading_is():
 
 def test_the_bound_reaches_the_channel_summary():
     clean = qa_with()
-    r, _ = run(clean, std="SMPTE", level=-6.0)
+    r, _ = run(clean, std="SMPTE", level=-6.0, maxOrder="4 pairs (orders 2–5)")      # the four pairs: with the standard's 12 a noise-made product shows now and then
     for c in "LR":
         assert r["channels"][c]["bound"] is not None and r["channels"][c]["bound"] > r["channels"][c]["floor"]
 

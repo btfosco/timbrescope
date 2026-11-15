@@ -25,7 +25,7 @@ QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -6.0, "range
          "tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192}, "xtalk": {"pts": "1", "fft": 8192}, "zout": {"load2": 4, "pts": "1", "fft": 8192},
          "cmrr": {"pts": "1", "fft": 8192}, "wave": {}, "imd": {}, "maxout": {"top": -6.0}, "trend": {"duration": 4.0, "fft": 8192},
          "pop": {"duration": 2.0, "range": 0}, "gen": {"duration": 1.0, "fft": 8192}, "imp": {"len": 65536},
-         "wf": {"duration": 4.0, "source": "The analyzer", "depth": 0.1}}
+         "wf": {"duration": 8.0, "source": "The analyzer", "depth": 0.1}}
 
 
 @pytest.fixture

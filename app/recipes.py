@@ -66,8 +66,9 @@ def _line_stage(valve: bool) -> dict:
         "needs": "The load the stage normally works into (10 kΩ to 100 kΩ), and another for the output impedance step.",
         "session": {"dut": "device"},
         "steps": [
-            _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
-                  limit=-75.0 if v else -95.0, ask="Set any tone controls flat (or switched out) and any loudness switch off. "
+            _step("Noise and hum, as S/N against 1 V", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted",
+                                                                        "grade": "S/N against the reference", "snrRef": 0.0}},
+                  limit=75.0 if v else 95.0, ask="Set any tone controls flat (or switched out) and any loudness switch off. "
                   "Short the stage's inputs, with its volume where it will be used."),
             _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
                                                                "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
@@ -94,8 +95,10 @@ def _line_stage(valve: bool) -> dict:
 def _power_amp(valve: bool) -> dict:
     v = valve
     steps = [
-        _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
-              limit=-65.0 if v else -85.0, ask="Set any tone controls flat (or switched out) and any loudness switch off. Short the amplifier's inputs. " + ("Its load stays connected: a valve amplifier is never "
+        _step("Noise and hum, as S/N against the rated output", "noise",
+              {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted",
+                         "grade": "S/N against the reference", "snrRef": {"ratedDbv": 0.0, "else": 9.03}}},        # no rated output named: 1 W into 8 ohm
+              limit=85.0 if v else 100.0, ask="Set any tone controls flat (or switched out) and any loudness switch off. Short the amplifier's inputs. " + ("Its load stays connected: a valve amplifier is never "
               "run without one." if v else "Its load stays connected.")),
         _step("Gain and distortion at 1 W", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output watts", "outW": 1.0, "range": "Auto",
                                                            "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
@@ -158,8 +161,9 @@ def _power_amp(valve: bool) -> dict:
 def _headphone(valve: bool) -> dict:
     v = valve
     steps = [
-        _step("Noise and hum", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
-              limit=-80.0 if v else -95.0, ask="Set any tone controls flat (or switched out). Short the amplifier's inputs, with its volume where it will be used."
+        _step("Noise and hum, as S/N against 1 V", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted",
+                                                                    "grade": "S/N against the reference", "snrRef": 0.0}},
+              limit=80.0 if v else 95.0, ask="Set any tone controls flat (or switched out). Short the amplifier's inputs, with its volume where it will be used."
               + (" Its load stays connected." if v else "")),
         _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
                                                            "fft": 32768, "avg": 1, "xtalk": "Off"}}, limit=-46.0 if v else -80.0,
@@ -381,6 +385,16 @@ def resolve(value: Any, settings: dict) -> Any:
             return round(load * float(value["timesLoad"]), 6)
         if value.get("ceiling"):
             return ST.ceiling(settings)
+        if "ratedDbv" in value:
+            # {"ratedDbv": dB, "else": x}: the rated output (Project page) in dBV, that many dB up or down; `else` when
+            # the project gives none
+            from . import engine as E
+            dbv = E.rated_dbv(settings)
+            if dbv is None:
+                if "else" not in value:
+                    raise RecipeError("this step needs the rated output on the Project page")
+                return value["else"]
+            return round(dbv + float(value["ratedDbv"]), 3)
         if "rated" in value:
             # {"rated": dB, "unit": "W" | "V", "else": x}: the rated output (Project page) that many dB up or down, in watts
             # or volts; `else` when the project gives none

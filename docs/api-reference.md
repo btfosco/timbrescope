@@ -317,6 +317,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `mains` | Mains | 50, 60 | `60` | Hz | analysis | always |
 | `snrRef` | SNR against | -100 … 60 | `0.0` | dBV | analysis | always |
+| `grade` | The limit grades | "Level", "S/N against the reference" | `"Level"` |  | analysis | always |
 | `units` | Units | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
@@ -484,8 +485,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `ratio` | Lower tone to upper | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
 | `kind` | Products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
 | `lowTone` | SMPTE low tone | "As the standard", "Off the mains" | `"As the standard"` |  | run | std == "SMPTE" |
-| `maxOrder` | Read up to order | "Standard", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
-| `sum` | An order's products add as | "Voltages", "Powers" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
+| `maxOrder` | Read up to order | "Standard", "4 pairs (orders 2\u20135)", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
+| `sum` | An order's products add as | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | Difference products against | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
 | `mtExtra` | Crosstalk and SNR | "On", "Off" | `"On"` |  | run | std == "Multitone" and mode == "Single" |
 | `mode` | Measure | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
@@ -544,6 +545,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
+| `method` | Method | "Balanced source", "IEC 60268-3, 10 \u03a9 imbalance" | `"Balanced source"` |  | run | always |
 
 ### `wf`
 
@@ -551,12 +553,14 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `source` | The tone comes from | "Outside source", "The analyzer" | `"Outside source"` |  | run | always |
 | `carrier` | Test tone | 3150, 3000 | `3150` | Hz | run | always |
-| `duration` | Listen for | 4 … 120 | `30.0` | s | run | always |
+| `duration` | Listen for | 7 … 120 | `30.0` | s | run | always |
 | `level` | Level at the device | -60 … 0 | `-10.0` | dBV | run | source == "The analyzer" |
 | `rate` | Flutter added, at | 0.5, 1.0, 2.0, 4.0, 10.0, 20.0 | `4.0` | Hz | run | source == "The analyzer" |
 | `depth` | Flutter added, peak | 0 … 5 | `0.0` | % | run | source == "The analyzer" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `standard` | Quote it as | "IEC/DIN", "NAB", "JIS", "Unweighted" | `"IEC/DIN"` |  | analysis | always |
+| `peak` | Peak read as | "2\u03c3 (95th percentile)", "2 \u00d7 standard deviation", "Highest peak" | `"2\u03c3 (95th percentile)"` |  | analysis | always |
+| `split` | Wow and flutter split | "Flutter to 200 Hz (IEC, AMH)", "Flutter to 100 Hz (AES6)" | `"Flutter to 200 Hz (IEC, AMH)"` |  | analysis | always |
 | `view` | Graph | "Deviation", "Spectrum" | `"Deviation"` |  | view | always |
 
 ### `pop`
@@ -595,7 +599,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `on` | Show limits | true, false | `false` |  | view | always |
 | `thd` | THD+N at most | -200 … 0 | `-100.0` | dB | view | always |
 | `fr` | Within ± | 0.001 … 20 | `0.1` | dB | view | always |
-| `noise` | Noise at most | -200 … 0 | `-110.0` | dBV | view | always |
+| `noise` | Noise at most | -200 … 200 | `-110.0` | dBV | view | always |
 | `tvf` | Worst THD+N at most | -200 … 0 | `-100.0` | dB | view | always |
 | `tvl` | THD+N at most, -20 to 0 dBV | -200 … 0 | `-85.0` | dB | view | always |
 | `wave` | Square overshoot at most | 0 … 100 | `10.0` | % | view | always |

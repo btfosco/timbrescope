@@ -89,3 +89,54 @@ def test_the_generator_s_noise_stops_at_the_band_s_top_by_default():
     f = np.fft.rfftfreq(n, 1 / FS)
     inband = lambda x: np.abs(np.fft.rfft(x))[(f >= 20) & (f <= 20000)] ** 2     # noqa: E731
     assert 10 * math.log10(inband(band).sum() / inband(full).sum()) > 0.1
+
+
+def test_the_flutter_peak_is_read_three_ways_and_the_highest_catches_a_once_a_turn_dip():
+    from app import flutter as F
+    fd = 1000.0
+    t = np.arange(int(10 * fd)) / fd
+    gauss = 0.001 * np.random.default_rng(5).standard_normal(len(t))          # random flutter, sigma 0.1 %
+    assert F.peak_stat(gauss, "p95") == pytest.approx(2 * np.std(gauss), rel=0.08) and F.peak_stat(gauss, "2sd") == pytest.approx(2 * np.std(gauss), rel=1e-3)
+    assert F.peak_stat(gauss, "max") > 1.5 * F.peak_stat(gauss, "p95")
+    sine = 0.002 * np.sin(2 * np.pi * 4 * t)
+    assert F.peak_stat(sine, "p95") == pytest.approx(0.002 * 0.997, rel=0.01) and F.peak_stat(sine, "max") == pytest.approx(0.002, rel=0.01)
+    dip = np.zeros(len(t))                                                   # 0.2 % for 20 ms once every 1.8 s (a platter's turn), smooth-edged
+    for k in range(0, len(t), int(1.8 * fd)):
+        dip[k:k + 20] = -0.002 * np.hanning(22)[1:-1]
+    assert F.peak_stat(dip, "p95") < 1e-5 and F.peak_stat(dip, "max") == pytest.approx(0.002, rel=0.05)      # the percentile hides it; the peak reads it
+    assert F.two_sigma(sine) == F.peak_stat(sine, "p95")
+    assert F.FLUTTER_BANDS["Flutter to 100 Hz (AES6)"] == (6.0, 100.0) and F.PEAKS["Highest peak"] == "max"
+
+
+def test_the_standard_s_own_order_count_and_am_only_summing():
+    fs, n = 48000, 32768
+    assert I.standard_max_order("SMPTE", "Sidebands", 60.0) == 13 and I.standard_max_order("SMPTE", "Sidebands", 50.0) == 16
+    assert I.standard_max_order("DIN", "Sidebands") == 3 and I.standard_max_order("CCIF", "Difference") == 3 and I.standard_max_order("Custom", "Sidebands") == 5
+    assert I.spec("SMPTE", {"maxOrder": "Standard"}, f1=60.0)["max_order"] == 13 and I.spec("SMPTE", {"maxOrder": "4 pairs (orders 2–5)"})["max_order"] == 5
+    assert I.spec("SMPTE", {"sum": "AM only (RP120)"})["sum"] == "am" and I.spec("SMPTE", {"sum": "Powers"})["sum"] == "power"
+    f1, f2 = signals.bin_centred(60.0, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    low, high = 0.4 * np.sin(2 * np.pi * f1 * t), 0.1 * np.sin(2 * np.pi * f2 * t)
+    noise = 1e-6 * np.random.default_rng(3).standard_normal(n)
+    # amplitude modulation of the high tone by the low one: AM only reads what the voltage sum does
+    am = low + high * (1 + 0.01 * np.sin(2 * np.pi * f1 * t)) + noise
+    v, a = I.analyse_block(am, fs, "SMPTE", f1, f2, summing="volts"), I.analyse_block(am, fs, "SMPTE", f1, f2, summing="am")
+    assert v["imd"] == pytest.approx(-40.0, abs=0.3) and a["imd"] == pytest.approx(v["imd"], abs=0.3) and a["summing"] == "am"
+    # pure phase modulation (jitter, a varying delay): the voltage sum reads it in full, the demodulator reads nothing
+    pm = low + 0.1 * np.sin(2 * np.pi * f2 * t + 0.01 * np.sin(2 * np.pi * f1 * t)) + noise
+    v, a = I.analyse_block(pm, fs, "SMPTE", f1, f2, summing="volts"), I.analyse_block(pm, fs, "SMPTE", f1, f2, summing="am")
+    assert v["imd"] == pytest.approx(-40.0, abs=0.5) and (a["imd"] is None or a["imd"] < v["imd"] - 25)
+
+
+def test_a_noise_limit_can_grade_the_s_n_against_the_reference():
+    res = {"channels": {"L": {"rms": -90.0, "snr": 90.0}, "R": {"rms": -88.0, "snr": 88.0}}, "grade": "Level", "snrRef": 0.0}
+    v = E.verdict("noise", res, {"noise": -89.0})
+    assert v["metric"] == "Noise" and v["perChannel"] == {"L": True, "R": False} and not v.get("atLeast")
+    v = E.verdict("noise", dict(res, grade="S/N against the reference"), {"noise": 89.0})
+    assert v["metric"] == "S/N against 0 dBV" and v["perChannel"] == {"L": True, "R": False} and v["atLeast"] and v["values"] == {"L": 90.0, "R": 88.0}
+    from app import recipes as RC
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "An amplifier", "rated": 50.0, "ratedUnit": "W", "load": 8.0}})
+    assert RC.resolve({"ratedDbv": 0.0, "else": 9.03}, s) == pytest.approx(10 * math.log10(50 * 8), abs=0.01)
+    assert RC.resolve({"ratedDbv": -3.0, "else": 9.03}, ST.defaults()) == 9.03
+    steps = [st for r in RC.builtin() for st in r["steps"] if st["meas"] == "noise" and r["device"] in ("line", "amp", "headphone")]
+    assert steps and all(st["settings"]["noise"]["grade"] == "S/N against the reference" and st["limit"] > 0 for st in steps)

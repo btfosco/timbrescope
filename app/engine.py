@@ -2720,6 +2720,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "overloadedBlocks": raw.meta.get("overloaded_blocks"),
             "channels": chans, "floors": floors, "floorsOwn": own, "settleS": settle, "outputsOwn": outs, "mains": g["mains"],
+            "grade": g.get("grade", "Level"), "snrRef": float(g.get("snrRef") or 0.0),
             "loadOhms": raw.meta.get("load_ohms") or None,       # the load the run was made with: the window's watts use it
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3)), g.get("rtaBase", "Base 10")),
@@ -4438,7 +4439,10 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         if meas == "thd":
             v = r.get("thdn")
         elif meas == "noise":
-            v = r.get("detected") if r.get("detected") is not None else r.get("rms")      # as the chosen meter reads it
+            if results.get("grade") == "S/N against the reference":
+                v = r.get("snr")                      # the S/N against noise.snrRef: the limit is a floor (C10)
+            else:
+                v = r.get("detected") if r.get("detected") is not None else r.get("rms")      # as the chosen meter reads it
         elif meas == "fr":
             v = None if r.get("flatMin") is None else max(abs(r["flatMin"]), abs(r["flatMax"]))
         elif meas == "tvf":
@@ -4465,8 +4469,11 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
               "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk", "pop": "Pop, peak",
               "wf": "Wow & flutter, " + str(results.get("how", "")),
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
-    passes = {c: v <= lim for c, v in vals.items()}
-    out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}
+    floor_rule = meas == "noise" and results.get("grade") == "S/N against the reference"
+    if floor_rule:
+        metric = f"S/N against {float(results.get('snrRef') or 0.0):g} dBV"
+    passes = {c: (v >= lim if floor_rule else v <= lim) for c, v in vals.items()}
+    out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes, "atLeast": floor_rule}
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}

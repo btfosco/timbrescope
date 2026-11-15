@@ -259,3 +259,12 @@ the app unless the entry says driver level (the app quit).
   multitone L: SNR 96.92 dB, as a sine with the same peak None dB, noise off -115.66 dBV, crest 11.75 dB
   SMPTE off the mains: f1 49.8047 Hz, IMD L None (bound -104.606), d2 None; no mains flag: True
   multitone L: SNR 96.8 dB, as a sine with the same peak 105.54 dB, noise off -115.54 dBV, crest 11.75 dB
+
+== s5b: Step 5b on the loopback: W&F with 0.2 % at 4 Hz added reads 0.199 % at the 95th percentile, 0.283 % as twice the SD (a sine's root 2), 0.229 % as the highest peak (one excursion over the sine's 0.2); flutter RMS 0.0012 % to 200 Hz and to 100 Hz alike; SMPTE with the standard's 12 pairs reads a bound of -100.7 dB (nothing clear on this run), 4 pairs the same, AM-only and powers likewise; noise graded as S/N against 0 dBV reads 117.7 / 118.2 dB against a 100 dB floor, PASS. The IEC CMRR method ran on the simulated analyzer only (it needs rewiring at the bench) ==
+  W&F 0.2 % at 4 Hz: weighted peak p95 0.1991 %, 2sd 0.2831 %, max 0.2291 % (sine: 0.997 / 1.41 x RMS / 1.0 of 0.2); headline weighted, peak (2σ, 95th percentile); flutter RMS to 200 Hz 0.001165 %, band [6.0, 200.0]
+    quoted as the highest peak: reading 0.2291 % (weighted, highest peak); flutter RMS to 100 Hz 0.001165 %, band [6.0, 100.0]
+  SMPTE, standard orders (to 750 Hz): IMD None dB (bound -100.715), orders read [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], AM/FM {'am': None, 'fm': None}
+    AM only: IMD None dB, d2 None, summing None
+    powers: IMD None dB
+    4 pairs: IMD None dB, orders [2, 3, 4, 5]
+  noise graded as S/N against 0 dBV, limit 100 dB: S/N 117.728 / 118.183 dB, verdict {'metric': 'S/N against 0 dBV', 'limit': 100.0, 'pass': True, 'atLeast': True}

@@ -325,6 +325,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "mains": E("analysis", 60, "Mains", (50, 60), "mains", "Hz"),
         "snrRef": N("analysis", 0.0, "SNR against", -100.0, 60.0, "dBV", "snrref"),
+        "grade": E("analysis", "Level", "The limit grades", ("Level", "S/N against the reference"), "snrref"),
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "W"), "units"),
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
@@ -473,9 +474,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ratio": N("run", 4.0, "Lower tone to upper", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "kind": E("run", "Sidebands", "Products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "lowTone": E("run", "As the standard", "SMPTE low tone", ("As the standard", "Off the mains"), "imd_std", relevant=cond('std == "SMPTE"', lambda g: g["std"] == "SMPTE")),
-        "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", 2, 3, 5, 7, 9), "imd_orders",
+        "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9), "imd_orders",
                       relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
-        "sum": E("analysis", "Voltages", "An order's products add as", ("Voltages", "Powers"), "imd_sum",
+        "sum": E("analysis", "Voltages", "An order's products add as", ("Voltages", "Powers", "AM only (RP120)"), "imd_sum",
                  relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
         "ccifRef": E("analysis", "Both, RMS", "Difference products against", ("Both, RMS", "Both tones", "One tone"), "imd_ref",
                      relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
@@ -538,17 +539,20 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
+        "method": E("run", "Balanced source", "Method", ("Balanced source", "IEC 60268-3, 10 Ω imbalance"), "cmrr"),
     },
     # wow and flutter (app/flutter.py): a test record's or tape's steady tone, its frequency's wandering read as speed
     "wf": {
         "source": E("run", "Outside source", "The tone comes from", ("Outside source", "The analyzer"), "wf_source"),
         "carrier": E("run", 3150, "Test tone", (3150, 3000), "wf", "Hz"),
-        "duration": N("run", 30.0, "Listen for", 4.0, 120.0, "s", "wf"),      # AMH's 30 s run: 10 s read slow wow a few % high
+        "duration": N("run", 30.0, "Listen for", 7.0, 120.0, "s", "wf"),      # AMH's 30 s run; at least 7 s, so 5 s are counted (AES6: 5 s or more)
         "level": N("run", -10.0, "Level at the device", -60.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "rate": E("run", 4.0, "Flutter added, at", (0.5, 1.0, 2.0, 4.0, 10.0, 20.0), "wf_source", "Hz", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "depth": N("run", 0.0, "Flutter added, peak", 0.0, 5.0, "%", "wf_source", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "standard": E("analysis", "IEC/DIN", "Quote it as", ("IEC/DIN", "NAB", "JIS", "Unweighted"), "wf_standard"),
+        "peak": E("analysis", "2σ (95th percentile)", "Peak read as", ("2σ (95th percentile)", "2 × standard deviation", "Highest peak"), "wf_standard"),
+        "split": E("analysis", "Flutter to 200 Hz (IEC, AMH)", "Wow and flutter split", ("Flutter to 200 Hz (IEC, AMH)", "Flutter to 100 Hz (AES6)"), "wf_standard"),
         "view": E("view", "Deviation", "Graph", ("Deviation", "Spectrum"), "wf_view"),
     },
     "pop": {
@@ -578,7 +582,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "on": B("view", False, "Show limits", "limits"),     # off until asked for: the figures below are analyzer-class, and most devices fail them
         "thd": N("view", -100.0, "THD+N at most", -200.0, 0.0, "dB", "limits"),
         "fr": N("view", 0.1, "Within ±", 0.001, 20.0, "dB", "limits"),
-        "noise": N("view", -110.0, "Noise at most", -200.0, 0.0, "dBV", "limits"),
+        "noise": N("view", -110.0, "Noise at most", -200.0, 200.0, "dBV", "limits"),      # or, with noise.grade S/N, the S/N at least (dB)
         "tvf": N("view", -100.0, "Worst THD+N at most", -200.0, 0.0, "dB", "limits"),
         "tvl": N("view", -85.0, "THD+N at most, -20 to 0 dBV", -200.0, 0.0, "dB", "limits"),
         "wave": N("view", 10.0, "Square overshoot at most", 0.0, 100.0, "%", "limits"),
