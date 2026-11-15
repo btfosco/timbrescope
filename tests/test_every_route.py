@@ -175,6 +175,9 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         got = c.import_recipe(out["path"], if_exists="rename")
         assert got["kind"] == "user" and got["from"] == "Quick check"
         c.delete_recipe(got["id"])
+        kept = c.set_recipe_levels("line-solid", {"level": "0.5v"})                # the level its card keeps in the project
+        assert kept["levels"] == {"level": "0.5v"} and c.recipe_levels("line-solid")["levelText"] == {"level": "0.5 V"}
+        assert c.state()["recipeLevels"] == {"line-solid": {"level": "0.5v"}} and c.set_recipe_levels("line-solid", {})["levels"] == {}
         c.confirm_hookup(by=BY)
         done = c.run_recipe(own["id"], wait=True)
         assert done["state"] == "done" and c.recipe_runs()

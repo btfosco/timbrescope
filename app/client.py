@@ -235,9 +235,9 @@ class Client:
 
     def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600, show: Optional[bool] = None,
                    levels: Optional[dict] = None):
-        """Run a recipe, at its default levels or at levels ({level: choice id or a number}). It waits wherever a step
-        asks something (state waiting): continue_job, once the person at the bench has done it. wait: until it ends or
-        waits."""
+        """Run a recipe, at levels ({level: choice id or a number}); a level not given runs at the one the project keeps
+        for it (set_recipe_levels), else at its default. It waits wherever a step asks something (state waiting):
+        continue_job, once the person at the bench has done it. wait: until it ends or waits."""
         body = self._shown({}, show)
         if levels:
             body["levels"] = dict(levels)
@@ -247,6 +247,17 @@ class Client:
     def recipe_runs(self):
         """The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome."""
         return self.get("/api/v1/recipe-runs")["recipeRuns"]
+
+    def recipe_levels(self, recipe_id: str):
+        """The levels a recipe runs at in the open project: {id, levels (those kept for it, away from the default),
+        picks (every level's), levelText}."""
+        return self.get(f"/api/v1/recipes/{recipe_id}/levels")
+
+    def set_recipe_levels(self, recipe_id: str, levels: dict):
+        """Keep in the open project the levels a recipe is to run at, as its card on the Recipes page does
+        ({level: choice id or a number}; a level not given is back at its default, {} forgets them). A run that names
+        no level runs at these."""
+        return self.request("PUT", f"/api/v1/recipes/{recipe_id}/levels", {"levels": dict(levels or {})})
 
     def speaker(self):
         """The project's own loudspeaker impedance: {speaker: {name, points: [[Hz, ohms, degrees]]} or None}."""

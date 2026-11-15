@@ -1791,16 +1791,84 @@ class Controller:
         with self.lock:
             return copy.deepcopy(self.session.data.get("recipeRuns") or []) if self.session else []
 
+    # -- the level each recipe runs at in this project (chosen on its card), kept in the project file ---------------------
+    def _kept_levels(self, rid: str, decl: dict) -> Dict[str, Any]:
+        """The levels the open project keeps for a recipe, those its levels still offer: {level: choice id or a number}.
+        One it no longer offers (the recipe was changed since) is left out, so its default stands."""
+        kept = ((self.session.data.get("recipeLevels") or {}).get(rid) or {}) if self.session is not None else {}
+        out: Dict[str, Any] = {}
+        for n, v in kept.items() if isinstance(kept, dict) else ():
+            try:
+                LV.picks(decl, {n: v})
+            except LV.LevelError:
+                continue
+            out[n] = v
+        return out
+
+    def _level_answer(self, rid: str, decl: dict, kept: dict) -> dict:
+        picks = LV.picks(decl, kept)
+        return {"id": rid, "levels": dict(kept), "picks": picks, "levelText": {n: LV.short(decl, n, v) for n, v in picks.items()}}
+
+    def recipe_levels(self, rid: str) -> dict:
+        """The levels a recipe runs at in the open project: those kept for it (chosen on its card; only the ones away
+        from its default), every level's pick, and their words. Without a project, or nothing kept: its defaults."""
+        src = self._stored_recipe(rid)
+        try:
+            decl = LV.check(src.get("levels") or {})
+        except LV.LevelError as e:
+            raise ApiError(400, "bad_level", str(e)) from None
+        with self.lock:
+            return self._level_answer(str(rid), decl, self._kept_levels(str(rid), decl))
+
+    def set_recipe_levels(self, rid: str, levels: Any) -> dict:
+        """Keep in the open project the levels a recipe is to run at, as chosen on its card ({level: choice id, or a
+        number in the level's own unit}); a level not given is back at its default, so {} forgets them all. Only what
+        differs from the default is kept, per recipe id, in the project file; a run that doesn't name a level runs at
+        the one kept here."""
+        if not isinstance(levels, dict):
+            raise ApiError(400, "bad_request", "levels is an object: {level: choice id, or a number in the level's own unit}")
+        rid = str(rid)
+        src = self._stored_recipe(rid)
+        try:
+            decl = LV.check(src.get("levels") or {})
+            picks = LV.picks(decl, levels)
+        except LV.LevelError as e:
+            raise ApiError(400, "bad_level", str(e)) from None
+        keep = {n: v for n, v in picks.items() if v != decl[n]["default"]}
+        with self.lock:
+            s = self._need_project("keep a recipe's level")
+            every = s.data.get("recipeLevels")
+            every = dict(every) if isinstance(every, dict) else {}
+            if every.get(rid, {}) != keep:
+                if keep:
+                    every[rid] = keep
+                else:
+                    every.pop(rid, None)
+                if every:
+                    s.data["recipeLevels"] = every
+                else:
+                    s.data.pop("recipeLevels", None)
+                words = ", ".join(f"{decl[n]['label'][:1].lower() + decl[n]['label'][1:]} {LV.short(decl, n, v)}" for n, v in picks.items())
+                self._log("project", f"The recipe “{src.get('name') or rid}” runs at {words} in this project"
+                                     + ("" if keep else " (its default)"), recipe=rid)
+                self._bump()
+            return self._level_answer(rid, decl, keep)
+
     def run_recipe(self, rid: str, show: Optional[bool] = None, levels: Optional[dict] = None) -> dict:
-        """Run a recipe as one job, at its default levels or those chosen (`levels`: {level: choice id, or a number in
-        its own unit}). It stops for each thing it has to ask (state waiting, see continue_job); every step's run is kept
-        in the project, and the whole run under an id of its own (recipe_runs). A level the project can't give (it needs
-        the load or the rated output, and the Project page gives none) is refused before anything plays."""
+        """Run a recipe as one job, at the levels chosen (`levels`: {level: choice id, or a number in its own unit});
+        a level not named runs at the one the project keeps for this recipe (set_recipe_levels: chosen on its card),
+        else at its default. It stops for each thing it has to ask (state waiting, see continue_job); every step's run
+        is kept in the project, and the whole run under an id of its own (recipe_runs). A level the project can't give
+        (it needs the load or the rated output, and the Project page gives none) is refused before anything plays."""
         raw = self.recipe(rid, raw=True)
         try:
             clean = dict(RC.check(raw), id=raw["id"], kind=raw.get("kind", "user"))
         except RC.RecipeError as e:
             raise ApiError(400, "bad_recipe", str(e)) from None
+        if levels is None or isinstance(levels, dict):  # what the project keeps for it, under what was asked
+            with self.lock:
+                kept = self._kept_levels(clean["id"], clean.get("levels") or {})
+            levels = dict(kept, **(levels or {})) if kept else levels
         try:
             recipe = LV.apply(clean, levels)
         except LV.LevelError as e:
@@ -4009,6 +4077,7 @@ class Controller:
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": recipes, "recipeFolder": self.recipe_folder(), "recipeUnreadable": unreadable,
                     "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
+                    "recipeLevels": copy.deepcopy(self.session.data.get("recipeLevels") or {}) if self.session else {},
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "prefs": self.store.prefs(), "stamps": dict(self._stamps), "windowAsk": self.window_ask,
                     "references": list(self.session.references) if self.session else [],

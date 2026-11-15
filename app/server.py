@@ -430,7 +430,15 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_copy(self, rid):
         self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}}: the window goes to each step's page unless show is false; the levels chosen, the defaults unless given.")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words}. Without a project, its defaults.")
+    def get_recipe_levels(self, rid):
+        self._json(200, self.ctl.recipe_levels(rid))
+
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}}; a level not given is back at its default ({} forgets them). Kept in the project file per recipe id; a run that names no level runs at these. Answers as GET.")
+    def put_recipe_levels(self, rid):
+        self._json(200, self.ctl.set_recipe_levels(rid, self._body().get("levels")))
+
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}}: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default.")
     def post_recipe_run(self, rid):
         b = self._body()
         self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels")))

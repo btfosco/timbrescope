@@ -794,11 +794,29 @@
   }
 
   // -- recipes: the list, the one running or last run, and each one's level ---------------------------------------------------
-  // The level a recipe is to run at, level by level: what was chosen on its card (the window's own: back to the default
-  // when the app starts again), else its default. A choice's id, or {own: what was typed} for a value of one's own.
+  // The level a recipe is to run at, level by level: what is being chosen on its card now (the window's own, until the
+  // project has it), else what the project keeps for it (chosen on its card before, PUT /recipes/{id}/levels), else its
+  // default. A choice's id, or {own: what was typed} for a value of one's own. A kept choice the recipe no longer offers
+  // gives way to its default, as the app's own reading of it does.
+  QA.keptPick = (r, n) => {
+    const lv = ((r && r.levels) || {})[n], k = ((((QA.S.server || {}).recipeLevels || {})[r.id]) || {})[n];
+    if (!lv) return undefined;
+    if (typeof k === 'string') return (lv.choices || []).some((c) => c.id === k) ? k : undefined;
+    return typeof k === 'number' && lv.custom ? { own: String(k) } : undefined;
+  };
   QA.levelPicks = (r) => {
     const L = (r && r.levels) || {}, mine = ((QA.S.ui.recipeLevel || {})[r.id]) || {}, out = {};
-    Object.keys(L).forEach((n) => { out[n] = mine[n] !== undefined ? mine[n] : L[n].default; });
+    Object.keys(L).forEach((n) => { const k = QA.keptPick(r, n); out[n] = mine[n] !== undefined ? mine[n] : k !== undefined ? k : L[n].default; });
+    return out;
+  };
+  // Every level's pick as a run takes it and the project keeps it: a choice's id, or a number for a value of one's own;
+  // null while a value of one's own isn't a number yet.
+  QA.levelRun = (r) => {
+    const pk = QA.levelPicks(r), out = {};
+    for (const n of Object.keys(pk)) {
+      const v = pk[n];
+      if (v !== null && typeof v === 'object') { const x = QA.num(v.own); if (String(v.own).trim() === '' || !isFinite(x)) return null; out[n] = x; } else out[n] = v;
+    }
     return out;
   };
   // What a run sends and the card's words are fetched for: the levels whose pick isn't the default ({} for none); null

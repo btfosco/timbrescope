@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 133 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 135 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -55,7 +55,9 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes; its id and file stay what they are (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
 | POST | `/api/v1/recipes/{id}/copy` | A copy of any recipe as one of your own, to change: {name?}. |
-| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}}: the window goes to each step's page unless show is false; the levels chosen, the defaults unless given. |
+| GET | `/api/v1/recipes/{id}/levels` | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words}. Without a project, its defaults. |
+| PUT | `/api/v1/recipes/{id}/levels` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}}; a level not given is back at its default ({} forgets them). Kept in the project file per recipe id; a run that names no level runs at these. Answers as GET. |
+| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}}: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
 | POST | `/api/v1/recipes/{id}/export` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
 | POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
 | POST | `/api/v1/live/start` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |

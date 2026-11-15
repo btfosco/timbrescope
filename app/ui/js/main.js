@@ -115,6 +115,7 @@
     const switched = prev && pid(prev) !== pid(st);
     if (prev && (prev.view.page !== page || switched)) { QA.S.ui.cur = null; QA.S.ui.mk = null; QA.S.ui.del = null; }
     if (switched) { QA.S.log = []; QA.S.results = {}; QA.S.resultsKey = {}; QA.S.overlayData = {}; QA.S.ui.delArm = null; QA.S.ui.sName = undefined; }
+    levelsKept(st, switched);
     if (!prev || switched || !QA.S.projects || JSON.stringify(prev.recent) !== JSON.stringify(st.recent)) fetchProjects();
     if (!st.project) { QA.render(); return; }                     // the welcome screen: nothing else to fetch
     syncResults(page);
@@ -438,10 +439,10 @@
   });
   // -- recipes ---------------------------------------------------------------------------------------------------------------
   QA.on('recipe-run', async (t) => {
-    const r = QA.recipeOf(t.dataset.id), ask = r ? QA.levelAsk(r) : {};
+    const r = QA.recipeOf(t.dataset.id), ask = r ? QA.levelRun(r) : {};
     if (ask === null) { QA.toast('Type the level first: a number in its unit.'); return; }
     QA.S.ui.pendingRecipe = t.dataset.id;
-    QA.S.ui.pendingLevels = ask;                                    // only the levels whose pick isn't the default
+    QA.S.ui.pendingLevels = ask;                                    // every level's pick, as the card shows it
     const hk = await call(() => QA.get('/api/v1/hookup'));        // the checks follow the latest settings
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); return; }
@@ -986,11 +987,40 @@
     }
     if (t.dataset && t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });     // a level of one's own, as it is typed
   });
-  // A level chosen on a recipe's card (the window's own: back to the default when the app starts again)
+  // A level chosen on a recipe's card: shown at once, and kept in the project (PUT /recipes/{id}/levels), so the card
+  // shows it again when the project is opened again; a value of one's own once the typing stops (250 ms), and only once
+  // it is a number. What the card shows until the project has it is the window's own (QA.S.ui.recipeLevel).
+  const keepT = {};
   const recipeLevel = (t, v) => {
     const id = t.dataset.recipeLevel, n = t.dataset.level, L = QA.S.ui.recipeLevel || (QA.S.ui.recipeLevel = {});
     (L[id] = L[id] || {})[n] = v;
     QA.render();
+    clearTimeout(keepT[id]);
+    keepT[id] = setTimeout(() => {
+      const r = QA.recipeOf(id), all = r ? QA.levelRun(r) : null;
+      if (!all || !QA.S.server || !QA.S.server.project) return;
+      const keep = {};
+      Object.keys(all).forEach((k) => { if (all[k] !== r.levels[k].default) keep[k] = all[k]; });
+      QA.put('/api/v1/recipes/' + id + '/levels', { levels: keep }).catch(() => null);      // a level it can't take: the card says why
+    }, v !== null && typeof v === 'object' ? 250 : 0);
+  };
+  // What the card was showing of its own is dropped once the project keeps the same (the window then follows the
+  // project, whoever changes it next), and all of it when another project opens.
+  const levelsKept = (st, switched) => {
+    const L = QA.S.ui.recipeLevel;
+    if (!L) return;
+    if (switched) { QA.S.ui.recipeLevel = {}; return; }
+    Object.keys(L).forEach((id) => {
+      const r = (st.recipes || []).find((x) => x.id === id), mine = L[id];
+      Object.keys(mine).forEach((n) => {
+        const v = mine[n], lv = r && r.levels && r.levels[n];
+        if (!lv) { delete mine[n]; return; }
+        const k = QA.keptPick(r, n), have = k !== undefined ? k : lv.default;
+        const same = v !== null && typeof v === 'object' ? have !== null && typeof have === 'object' && String(v.own).trim() === have.own : v === have;
+        if (same) delete mine[n];
+      });
+      if (!Object.keys(mine).length) delete L[id];
+    });
   };
   document.addEventListener('change', (e) => {
     const t = e.target;

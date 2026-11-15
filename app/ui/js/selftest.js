@@ -232,17 +232,27 @@
       const got = await until('imported under its new name', () => !QA.S.ui.creator && mineNamed('Self-test imported'));
       return out.bytes + ' bytes out; in again as ' + got.id;
     });
-    await step('a level chosen on the Recipes page: the steps’ names follow it', async () => {
+    await step('a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it', async () => {
       await openRecent(first.path);
       await nav('recipes');
       const r = QA.recipeOf('line-solid'), lv = r.levels && r.levels.level;
       if (!lv || !lv.choices.some((x) => x.id === '0.5v')) throw new Error('Line stage, solid-state offers no 0.5 V: ' + JSON.stringify(r.levels));
       const sel = 'select[data-recipe-level="line-solid"][data-level="level"]', card = () => $('.recipe-card[data-recipe="line-solid"]');
+      const kept = () => ((QA.S.server.recipeLevels || {})['line-solid'] || {}).level;
       await choose(sel, '0.5v');
       await until('its steps at 0.5 V', () => card() && /Gain and distortion at 0\.5 V/.test(card().textContent));
+      await until('0.5 V kept in the project', () => kept() === '0.5v' && !(QA.S.ui.recipeLevel || {})['line-solid']);
+      // the project closed and opened again: the card is still at 0.5 V
+      await nav('session');
+      await click('[data-act="project-close"]');
+      await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
+      await openRecent(first.path);
+      await nav('recipes');
+      await until('still at 0.5 V, the project opened again', () => kept() === '0.5v' && $(sel) && $(sel).value === '0.5v' && card() && /Gain and distortion at 0\.5 V/.test(card().textContent));
       await choose(sel, lv.default);
       await until('its steps at the default again', () => card() && !/at 0\.5 V/.test(card().textContent) && /Gain and distortion at 1 V/.test(card().textContent));
-      return 'at 0.5 V, then at ' + lv.default + ' again';
+      await until('nothing kept for it', () => kept() === undefined && !(QA.S.ui.recipeLevel || {})['line-solid']);
+      return 'at 0.5 V, kept through closing and opening the project, then at ' + lv.default + ' again';
     });
     await step('the self-test’s recipes deleted: the lists no longer have them', async () => {
       const mine = (QA.S.server.recipes || []).filter((r) => r.kind === 'user' && /^Self-test (line stage|line stage 2|imported)$/.test(r.name));

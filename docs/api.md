@@ -261,6 +261,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 | `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
 | `recipeFolder`, `recipeUnreadable` | The recipe folder (`null` when the app keeps nothing on disk), and the files in it that can't be read as recipes, `[{file, error}]` |
+| `recipeLevels` | The levels the open project keeps for its recipes, as chosen on their cards, `{id: {level: pick}}` (only those away from the default; `{}` with no project): see [Recipes](#recipes) |
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth}` |
@@ -550,13 +551,23 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
 
 - `POST /api/v1/recipes/{id}/run` `{show?, levels?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
   note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
-  `{"level": "2v"}`, a choice's id or a number in the level's own unit; the defaults unless given (400 `bad_level`
-  for a level or choice it doesn't have). Its `results` have one row per step run: `{step, name, measurement, runId,
+  `{"level": "2v"}`, a choice's id or a number in the level's own unit (400 `bad_level` for a level or choice it
+  doesn't have); a level not given runs at the one the project keeps for the recipe (below), else at its default. Its `results` have one row per step run: `{step, name, measurement, runId,
   summary, verdict, load, answers}`. It needs the hookup confirmed if any step plays, a recipe for cables only refuses
   when the Project page names a device (and the other way round) with 409 `wrong_bench`, a level that needs what the
   Project page doesn't give (the load, the rated output) is refused before anything plays with 409 `level_unmet`, and
   a step that can't run (a setting that doesn't fit, a target out of reach, a level above the ceiling) ends the job
   `failed`, its error saying which step and why. A recipe that stopped to ask anything ends with the hookup withdrawn.
+- `PUT /api/v1/recipes/{id}/levels` `{levels}` keeps in the open project the levels a recipe is to run at, as its card
+  on the Recipes page does when a level is chosen there: `{"level": "0.5v"}`, a choice's id or a number in the level's
+  own unit. A level not given is back at its default, so `{}` forgets them all. Only what differs from the default is
+  kept, in the project file under the recipe's id, so each project remembers its own and the card shows it again
+  when the project is opened again. It answers `{id, levels, picks, levelText}`: `levels` what is kept, `picks` every
+  level's pick, `levelText` their words; 409 `no_project` without a project, 400 `bad_level` for a level or choice
+  the recipe doesn't have. `GET /api/v1/recipes/{id}/levels` answers the same (the defaults with no project open, or
+  nothing kept); a kept choice the recipe no longer offers is left out, so its default stands. The state carries the
+  open project's as `recipeLevels`, `{id: {level: pick}}`. A run that names no level runs at these; the run records
+  say the levels either way.
 - `POST /api/v1/jobs/{id}/continue` `{by, answer?}` carries a waiting recipe on, as any waiting job.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, `{id, recipe, name, started, finished, state, note, answers,
   passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state}]}` (and, for a recipe with levels,
@@ -1959,7 +1970,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Settings | `schema`, `settings`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
-| Recipes and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
+| Recipes and the baseline | `recipes`, `recipe`, `recipe_folder`, `save_recipe`, `check_recipe`, `import_recipe`, `export_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `recipe_levels`, `set_recipe_levels`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
 | Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |
