@@ -186,18 +186,44 @@ class Client:
         return self.request("POST", f"/api/v1/jobs/{jid}/cancel", {})
 
     def recipes(self):
-        """Every recipe: built in, your own, and planned."""
+        """Every recipe: built in, your own, and planned, each at its default levels."""
         return self.get("/api/v1/recipes")["recipes"]
 
-    def recipe(self, recipe_id: str):
-        """One recipe, with its steps."""
-        return self.get(f"/api/v1/recipes/{recipe_id}")
+    def recipe_folder(self):
+        """The recipe folder and the files in it that can't be read as recipes: {folder, unreadable: [{file, error}]}."""
+        r = self.get("/api/v1/recipes")
+        return {"folder": r.get("folder"), "unreadable": r.get("unreadable") or []}
 
-    def save_recipe(self, recipe: dict, recipe_id: Optional[str] = None):
-        """Keep a recipe of your own (recipe_id: replace that one)."""
+    def recipe(self, recipe_id: str, raw: bool = False, levels: Optional[dict] = None):
+        """One recipe, with its steps: at its default levels, or at levels ({level: choice id or a number}); raw: as
+        its file has it (levels, tokens and placeholders as written)."""
+        query: Dict[str, Any] = {"raw": 1} if raw else {f"pick.{k}": v for k, v in (levels or {}).items()}
+        return self.request("GET", f"/api/v1/recipes/{recipe_id}", query=query or None)
+
+    def save_recipe(self, recipe: dict, recipe_id: Optional[str] = None, if_exists: Optional[str] = None):
+        """Keep a recipe of your own (recipe_id: replace that one). A new one whose name is taken: if_exists rename (the
+        default: the first free id), refuse (409 recipe_exists) or replace."""
         if recipe_id:
             return self.request("PUT", f"/api/v1/recipes/{recipe_id}", recipe)
-        return self.request("POST", "/api/v1/recipes", recipe)
+        return self.request("POST", "/api/v1/recipes", dict(recipe, ifExists=if_exists) if if_exists else recipe)
+
+    def check_recipe(self, recipe: dict, original=None, editing: Optional[str] = None, levels: Optional[dict] = None):
+        """Check a recipe without keeping it: {ok, problem, problems, id, file, clash, changes, steps, picks, levelText,
+        text}. original: an id or a recipe to set it against; editing: the id of the recipe being edited."""
+        body: Dict[str, Any] = {"recipe": recipe}
+        for k, v in (("original", original), ("editing", editing), ("levels", levels)):
+            if v is not None:
+                body[k] = v
+        return self.request("POST", "/api/v1/recipes/check", body)
+
+    def import_recipe(self, path: str, if_exists: str = "refuse", save: bool = True):
+        """Read a recipe file in as one of your own (if_exists refuse, replace or rename); save False: only read it,
+        {recipe, id, file, clash}."""
+        return self.request("POST", "/api/v1/recipes/import", {"path": str(path), "ifExists": if_exists, "save": bool(save)})
+
+    def export_recipe(self, recipe_id: str, path: str):
+        """Write a recipe out as a file of its own: {path, bytes}."""
+        return self.request("POST", f"/api/v1/recipes/{recipe_id}/export", {"path": str(path)})
 
     def copy_recipe(self, recipe_id: str, name: Optional[str] = None):
         """A copy of any recipe as one of your own, to change: {name?}."""
@@ -207,10 +233,15 @@ class Client:
         """Delete one of your own recipes."""
         return self.request("DELETE", f"/api/v1/recipes/{recipe_id}")
 
-    def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600, show: Optional[bool] = None):
-        """Run a recipe. It waits wherever a step asks something (state waiting): continue_job, once the person at the
-        bench has done it. wait: until it ends or waits."""
-        job = self.request("POST", f"/api/v1/recipes/{recipe_id}/run", self._shown({}, show))
+    def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600, show: Optional[bool] = None,
+                   levels: Optional[dict] = None):
+        """Run a recipe, at its default levels or at levels ({level: choice id or a number}). It waits wherever a step
+        asks something (state waiting): continue_job, once the person at the bench has done it. wait: until it ends or
+        waits."""
+        body = self._shown({}, show)
+        if levels:
+            body["levels"] = dict(levels)
+        job = self.request("POST", f"/api/v1/recipes/{recipe_id}/run", body)
         return self.wait(job["id"], timeout) if wait else job
 
     def recipe_runs(self):
@@ -707,6 +738,7 @@ CLI_EPILOG = """examples:
   python -m app.client readings thd                   its readings as a table
   python -m app.client plot thd --out thd.png         its graph as a picture
   python -m app.client recipe analyzer --wait         a recipe, start to finish (it stops where a step asks something)
+  python -m app.client recipe line-solid --level level=0.5v   a recipe at another of its levels
 
 Everything prints JSON (readings prints a table). It ends 1 with {"error": {status, code, message}} when the app
 refuses, when it was never started (code no_app) or isn't running now (code unreachable). The app is started with
@@ -751,8 +783,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("recipes", help="the recipes: built in, your own, and what is planned")
     p = sub.add_parser("recipe", help="run a recipe as one job")
     p.add_argument("id", help="the recipe's id, from recipes (analyzer, quick, line-valve, ...)")
+    p.add_argument("--level", action="append", default=[], metavar="NAME=CHOICE",
+                   help="a level to run it at, by its name and a choice's id or a number in its own unit (level=2v); as often as it has levels")
     p.add_argument("--wait", action="store_true", help="wait for it (it returns when a step asks something: see continue)")
     p.add_argument("--no-show", action="store_true", help="leave the window on the page it shows")
+    p = sub.add_parser("recipe-import", help="read a recipe file in as one of your own")
+    p.add_argument("path", help="the recipe file (.json)")
+    p.add_argument("--replace", action="store_true", help="write over a recipe of yours of that name (without it, a taken name is refused)")
+    p = sub.add_parser("recipe-export", help="write a recipe out as a file of its own, to post or keep")
+    p.add_argument("id", help="the recipe's id, from recipes")
+    p.add_argument("path", help="the file to write (.json)")
     p = sub.add_parser("job", help="a job: state, progress, runs kept, what it asks while it waits")
     p.add_argument("id", help="the job's id, as run printed it (j0001)")
     p = sub.add_parser("points", help="the points of the sweep a job is running, as far as it has got")
@@ -833,7 +873,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "sequence":
             out = c.sequence(a.measurements, wait=a.wait, show=False if a.no_show else None)
         elif a.cmd == "recipe":
-            out = c.run_recipe(a.id, wait=a.wait, show=False if a.no_show else None)
+            levels = {}
+            for pair in a.level:
+                k, eq, v = pair.partition("=")
+                if not eq or not k:
+                    ap.error(f"--level {pair!r}: NAME=CHOICE")
+                levels[k] = v
+            out = c.run_recipe(a.id, wait=a.wait, show=False if a.no_show else None, levels=levels or None)
+        elif a.cmd == "recipe-import":
+            out = c.import_recipe(a.path, if_exists="replace" if a.replace else "refuse")
+        elif a.cmd == "recipe-export":
+            out = c.export_recipe(a.id, a.path)
         elif a.cmd == "continue":
             out = c.continue_job(a.id, a.by, a.answer)
         elif a.cmd == "points":
