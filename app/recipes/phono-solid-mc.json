@@ -5,14 +5,30 @@
  "order": 110,
  "name": "Phono stage, solid-state, moving coil",
  "device": "phono",
- "about": "A solid-state phono stage at a moving-coil cartridge's level, 0.5 mV at 1 kHz: its noise and hum with the inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, the input it takes before it overloads, and crosstalk. Where the generator sweeps it is shaped by the inverse RIAA curve, as a cartridge's signal is. The limits are what a sound solid-state stage meets: within 0.5 dB of the curve.",
+ "about": "A solid-state phono stage at a moving-coil cartridge's level, {level} at 1 kHz: its noise and hum with the inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, the input it takes before it overloads, and crosstalk. Where the generator sweeps it is shaped by the inverse RIAA curve, as a cartridge's signal is. The limits are what a sound solid-state stage meets: within 0.5 dB of the curve.",
  "needs": "Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: the analyzer's input is what it is built to drive. An attenuator of 20 to 40 dB between the analyzer and the stage: the analyzer's 100 Ω outputs lose 10 dB into a 47 Ω input and their own noise shows at this level. With an attenuator at the stage's inputs, type what it takes away under Attenuator after the outputs (Signal path): the levels here stay the stage's.",
  "session": {
   "dut": "device"
  },
+ "levels": {
+  "level": {
+   "label": "Cartridge level",
+   "default": "0.5mv",
+   "custom": "mV",
+   "choices": [
+    {
+     "id": "0.5mv",
+     "label": "0.5 mV at 1 kHz (moving coil)",
+     "short": "0.5 mV",
+     "mv": 0.5,
+     "dbv": -66.0
+    }
+   ]
+  }
+ },
  "steps": [
   {
-   "name": "Gain and distortion at 0.5 mV",
+   "name": "Gain and distortion at {level}",
    "meas": "thd",
    "settings": {
     "thd": {
@@ -21,7 +37,9 @@
      "drive": "Generator",
      "fft": 65536,
      "freq": 1000.0,
-     "level": -66.0,
+     "level": {
+      "level": "dBV"
+     },
      "range": "Auto",
      "wave": "Sine",
      "weight": "None",
@@ -36,7 +54,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Noise and hum, inputs shorted, as S/N against the output for 0.5 mV",
+   "name": "Noise and hum, inputs shorted, as S/N against the output for {level}",
    "meas": "noise",
    "settings": {
     "noise": {
@@ -48,8 +66,13 @@
      "range": "Auto",
      "snrRef": {
       "fromGain": {
-       "else": -26.0,
-       "mv": 0.5
+       "else": {
+        "level": "dBV",
+        "dB": 40.0
+       },
+       "mv": {
+        "level": "mV"
+       }
       }
      },
      "weight": "A"
@@ -70,7 +93,9 @@
      "drive": "Generator",
      "emph": "RIAA inv",
      "len": 262144,
-     "level": -66.0,
+     "level": {
+      "level": "dBV"
+     },
      "method": "Chirp",
      "range": "Auto",
      "smooth": "24",
@@ -95,7 +120,9 @@
      "drive": "Generator",
      "emph": "RIAA inv",
      "fft": 32768,
-     "level": -66.0,
+     "level": {
+      "level": "dBV"
+     },
      "pts": "3",
      "range": "Auto",
      "settle": 0.05,
@@ -120,7 +147,10 @@
      "metric": "THD",
      "mode": "One frequency",
      "range": "Auto",
-     "startLevel": -72.0,
+     "startLevel": {
+      "level": "dBV",
+      "dB": -6.0
+     },
      "target": 1,
      "top": -26.0
     }
@@ -139,7 +169,9 @@
     "xtalk": {
      "drive": "Generator",
      "fft": 32768,
-     "level": -66.0,
+     "level": {
+      "level": "dBV"
+     },
      "method": "Stepped",
      "pts": "1",
      "range": "Auto",

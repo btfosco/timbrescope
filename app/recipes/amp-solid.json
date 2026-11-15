@@ -5,10 +5,43 @@
  "order": 50,
  "name": "Solid-state power amplifier",
  "device": "amp",
- "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at 1 W, response and distortion at 1 W, then distortion against power up to where it reaches 3 %, the power at 1 %, the power bandwidth at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a second load half the first.",
+ "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, response and distortion at {level}, then distortion against power up to where it reaches 3 %, the power at 1 %, the power bandwidth at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a second load half the first.",
  "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one half that for the last step.",
  "session": {
   "dut": "device"
+ },
+ "levels": {
+  "level": {
+   "label": "Measurement level",
+   "default": "1w",
+   "custom": "W",
+   "choices": [
+    {
+     "id": "1w",
+     "label": "1 W",
+     "short": "1 W",
+     "watts": 1.0
+    },
+    {
+     "id": "third",
+     "label": "A third of the rated power (Project page)",
+     "short": "a third of rated power",
+     "rated": -4.7712
+    },
+    {
+     "id": "rated",
+     "label": "The rated power (Project page)",
+     "short": "rated power",
+     "rated": 0.0
+    },
+    {
+     "id": "2.83v",
+     "label": "2.83 V (1 W into 8 Ω)",
+     "short": "2.83 V",
+     "volts": 2.83
+    }
+   ]
+  }
  },
  "steps": [
   {
@@ -37,7 +70,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Gain and distortion at 1 W",
+   "name": "Gain and distortion at {level}",
    "meas": "thd",
    "settings": {
     "thd": {
@@ -46,7 +79,9 @@
      "drive": "Output watts",
      "fft": 32768,
      "freq": 1000.0,
-     "outW": 1.0,
+     "outW": {
+      "level": "W"
+     },
      "range": "Auto",
      "wave": "Sine",
      "weight": "None",
@@ -61,14 +96,16 @@
    "onFail": "continue"
   },
   {
-   "name": "Response at 1 W",
+   "name": "Response at {level}",
    "meas": "fr",
    "settings": {
     "fr": {
      "drive": "Output watts",
      "len": 262144,
      "method": "Chirp",
-     "outW": 1.0,
+     "outW": {
+      "level": "W"
+     },
      "range": "Auto",
      "smooth": "24",
      "start": 10.0,
@@ -182,14 +219,16 @@
    "onFail": "continue"
   },
   {
-   "name": "Intermodulation at 1 W",
+   "name": "Intermodulation at {level}",
    "meas": "imd",
    "settings": {
     "imd": {
      "drive": "Output watts",
      "fft": 65536,
      "mode": "Single",
-     "outW": 1.0,
+     "outW": {
+      "level": "W"
+     },
      "range": "Auto",
      "std": "SMPTE"
     }
@@ -202,14 +241,16 @@
    "onFail": "continue"
   },
   {
-   "name": "High-frequency intermodulation at 1 W",
+   "name": "High-frequency intermodulation at {level}",
    "meas": "imd",
    "settings": {
     "imd": {
      "drive": "Output watts",
      "fft": 65536,
      "mode": "Single",
-     "outW": 1.0,
+     "outW": {
+      "level": "W"
+     },
      "range": "Auto",
      "std": "CCIF"
     }
@@ -222,14 +263,16 @@
    "onFail": "continue"
   },
   {
-   "name": "Crosstalk at 1 W",
+   "name": "Crosstalk at {level}",
    "meas": "xtalk",
    "settings": {
     "xtalk": {
      "drive": "Output watts",
      "fft": 32768,
      "method": "Stepped",
-     "outW": 1.0,
+     "outW": {
+      "level": "W"
+     },
      "pts": "1",
      "range": "Auto",
      "start": 20.0,
