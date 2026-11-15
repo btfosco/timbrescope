@@ -40,7 +40,9 @@ def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win
 
     def fin(v):
         return float(v) if v is not None and math.isfinite(v) else float("nan")
-    return {"level": fin(r.level_dbv), "fund": fin(r.fundamental_dbv), "thdn": fin(r.thdn_db), "thd": fin(r.thd_db),
+    # the level: the band through the weighting (as the Noise page reads it), so Listen + A reads A-weighted noise;
+    # it was the unweighted band whatever the weighting said, and the run recorded the weighting anyway
+    return {"level": fin(E._band_rms(sp, lo, hi, wt)), "fund": fin(r.fundamental_dbv), "thdn": fin(r.thdn_db), "thd": fin(r.thd_db),
             "hz": float(hz), "dc": dc}
 
 

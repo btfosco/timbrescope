@@ -249,6 +249,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "sgFrame": E("analysis", 2048, "Spectrogram frame", (256, 512, 1024, 2048, 4096, 8192), "plot_spectrogram", "points"),
         "fscale": E("view", "Log", "Spectrum's frequency axis", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
+        "rtaBase": E("analysis", "Base 10", "Band grid", ("Base 10", "Base 2"), "rta"),
         "scopeMs": E("analysis", "Auto", "Scope shows", ("Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500), "scope", "ms"),
         "trig": E("analysis", "Tone", "Trigger", ("Tone", "Rising", "Falling", "Free"), "scope"),
         "trigV": N("analysis", 0.0, "Trigger level", -200.0, 200.0, "V", "scope", relevant=cond('trig in ("Rising", "Falling")', lambda g: g.get("trig") in ("Rising", "Falling"))),
@@ -321,6 +322,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "W"), "units"),
         "extGain": N("analysis", 0.0, "External gain", -100.0, 100.0, "dB", "extgain"),
         "density": E("view", "Off", "Spectrum per root hertz", ("Off", "On"), "noise_density"),
+        "rtaBase": E("analysis", "Base 10", "Band grid", ("Base 10", "Base 2"), "rta"),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Bands", "Waveform", "Hum", "Spectrogram", "Envelope"), "graph"),
         "fscale": E("view", "Log", "Spectrum's frequency axis", ("Log", "Linear"), "fscale"),
         "rta": E("analysis", "3", "Bands per octave", ("1", "3", "6", "12"), "rta"),
@@ -566,7 +568,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "show": E("view", "Level", "Graph shows", ("Level", "THD+N", "THD", "Frequency", "DC", "Balance"), "trend_show"),
     },
     "limits": {
-        "on": B("view", True, "Show limits", "limits"),
+        "on": B("view", False, "Show limits", "limits"),     # off until asked for: the figures below are analyzer-class, and most devices fail them
         "thd": N("view", -100.0, "THD+N at most", -200.0, 0.0, "dB", "limits"),
         "fr": N("view", 0.1, "Within ±", 0.001, 20.0, "dB", "limits"),
         "noise": N("view", -110.0, "Noise at most", -200.0, 0.0, "dBV", "limits"),
@@ -583,7 +585,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
 # The signal generator page: its own signal settings, and Level & distortion's analysis and display settings under the
 # same names (the analysis is that page's, listening).
 _GEN_SHARED = ("range", "fft", "avg", "avgType", "band", "lo", "hi", "weight", "weightUser", "win", "fund", "fundHz", "harm", "hFrom",
-               "hTo", "thdUnit", "units", "dbrRef", "dbrVal", "extGain", "markers", "peak", "view", "fscale", "rta", "scopeMs", "trig", "trigV", "trigCh", "panes",
+               "hTo", "thdUnit", "units", "dbrRef", "dbrVal", "extGain", "markers", "peak", "view", "fscale", "rta", "rtaBase", "scopeMs", "trig", "trigV", "trigCh", "panes",
                "sgFrame")
 GEN_SIGNALS = ("Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File")
 _gs = lambda *kinds: cond("signal in " + repr(kinds), lambda g: g["signal"] in kinds)       # noqa: E731

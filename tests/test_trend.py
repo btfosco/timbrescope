@@ -76,3 +76,14 @@ def test_stopping_early_keeps_the_readings(tmp_path):
         assert j["state"] == "done"
     finally:
         c.shutdown()
+
+
+def test_the_trends_level_is_through_the_weighting():
+    """A55: the weighting reached only THD+N and SNR; Listen + A read 60 Hz hum as if unweighted."""
+    from app import trend as T
+    fs, n = 48000, 16384
+    t = np.arange(n) / fs
+    hum = 3e-4 * np.sin(2 * np.pi * 60.0 * t) + 1e-6 * np.random.default_rng(1).standard_normal(n)
+    flat = T._read(hum, fs, None, 20.0, 20000.0, "hann", "none")["level"]
+    a = T._read(hum, fs, None, 20.0, 20000.0, "hann", "A")["level"]
+    assert flat == pytest.approx(20 * np.log10(3e-4 / np.sqrt(2)), abs=0.3) and a < flat - 24       # A-weighting takes 26 dB off 60 Hz

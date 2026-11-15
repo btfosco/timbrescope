@@ -208,7 +208,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
              else sp["fmin"] * (sp["fmax"] / sp["fmin"]) ** ((np.arange(n) + 0.5) / n))
         for c in "RL":
             ax.plot(f, np.array(sp[c + "mx"]) / 10, color=t[c], linewidth=0.7, label="IN " + c)
-        top = 10 if m == "thd" else max(-90, math.ceil(max(max(sp["Lmx"]), max(sp["Rmx"])) / 100) * 10 + 10)
+        # to the data: a 50 W fundamental at +26 dBV was off the top of a fixed +10 dBV axis
+        top = max(10 if m == "thd" else -90, math.ceil(max(max(sp["Lmx"]), max(sp["Rmx"])) / 100) * 10 + 10)
         ax.set_ylim(top - (190 if m == "thd" else 90), top)
         if lin:
             from matplotlib.ticker import FuncFormatter
@@ -273,7 +274,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 ax.plot(d["f"], d["gain"], color=t[c], linewidth=1.4, label=((results["loop"].get(c) or {}).get("label", c) if lp else "IN " + c))
                 ax2.plot(d["f"], d["phase"], color=t[c], linewidth=1.0, linestyle="dashed")
         f = next((d["f"] for d in src.values() if d and d["f"]), [10, 20000])
-        _freq_axis(ax, max(f[0], 10 if not lp else f[0]), f[-1] if lp else min(24000, results.get("fs", 48000) / 2))
+        _freq_axis(ax, max(f[0], 10 if not lp else f[0]), f[-1])            # to the sweep's last point
         ax.set_ylabel("dB (solid)")
         ax2.set_ylabel("degrees (dashed)", color=t["muted"])
         ax2.tick_params(colors=t["muted"], labelsize=8)
@@ -295,13 +296,18 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 ax.plot(s["f"], s[key], color=col, linewidth=1.4 if results.get("method") != "Stepped" else 1.0,
                         marker="o" if results.get("method") == "Stepped" else None, markersize=3, label=lab)
         fs = results.get("fs", 48000)
-        _freq_axis(ax, 10, min(24000, fs / 2))
+        last = max((s["f"][-1] for k, _, _ in series for s in [g.get(k)] if s and s["f"]), default=min(24000, fs / 2))
+        _freq_axis(ax, 10, last)                                            # to the sweep's last point (the headline may point above 20 kHz)
         ax.set_ylabel({"gain": "dB", "phase": "degrees", "gd": "µs", "pd": "µs"}[view])
         if view == "gain" and show_lim and not rel and settings["fr"]["norm"] == "1 kHz":
             for sgn in (1, -1):
                 ax.hlines(sgn * lim["fr"], 20, 20000, colors=t["limit"], linestyles="dashed", linewidth=1)
-            span = max(0.25, lim["fr"] * 2.5)
-            ax.set_ylim(-span, span)
+            # the axis follows the data, the limit lines kept in view: +/-2.5 x the limit cut a -4 dB response off
+            vals = [v for k, _, _ in series for s in [g.get(k)] if s and s["f"] for v, fq in zip(s[key], s["f"]) if v is not None and fq >= 10]
+            lo_v = min(min(vals, default=0.0), -lim["fr"])
+            hi_v = max(max(vals, default=0.0), lim["fr"])
+            pad = max(0.05, 0.1 * (hi_v - lo_v))
+            ax.set_ylim(lo_v - pad, hi_v + pad)
         title += " · " + {"gain": "gain", "phase": "phase", "gd": "group delay", "pd": "phase delay"}[view]
     elif m == "tvf":
         steps = results["steps"]

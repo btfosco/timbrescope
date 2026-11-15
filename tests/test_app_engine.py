@@ -343,8 +343,11 @@ def test_the_spectrogram_shows_a_burst_in_its_own_row():
     grid = np.frombuffer(base64.b64decode(g["L"]), dtype=np.uint8).reshape(g["rows"], g["cols"]).astype(int) - g["offset"]
     col = int(np.log(3000 / g["fmin"]) / np.log(g["fmax"] / g["fmin"]) * g["cols"])
     assert g["rows"] == nb and g["dt"] == pytest.approx(nfft / fs)
-    assert grid[5, col] == pytest.approx(20 * np.log10(0.01 / np.sqrt(2)), abs=1.5)          # the burst, in dBV
-    assert np.delete(grid[:, col], 5).max() < grid[5, col] - 60                               # nowhere else
+    # each cell is its column's power mean: the burst reads its level less the bins it shares the column with (a floor
+    # reads flat across the band, where the loudest bin tilted the colours 11 dB)
+    bins_in_col = max(1, int(round(3000 * (np.exp(np.log(g["fmax"] / g["fmin"]) / g["cols"]) - 1) / (fs / nfft))))
+    assert grid[5, col] == pytest.approx(20 * np.log10(0.01 / np.sqrt(2)) - 10 * np.log10(bins_in_col), abs=3.0)
+    assert np.delete(grid[:, col], 5).max() < grid[5, col] - 50                               # nowhere else
     many = E.spectrogram_graph({"L": np.zeros((400, 1024)), "R": np.zeros((400, 1024))}, fs, "hann")
     assert many["merge"] == 3 and many["rows"] == 133                                         # merged to fit 160 rows
     assert E.spectrogram_graph({"L": blocks[:3], "R": blocks[:3]}, fs, "hann") is None        # too few blocks
@@ -729,8 +732,8 @@ def test_bands_add_the_spectrum_up(qa):
     s = cfg(thd={"freq": 1000.0, "level": -10.0, "fft": 32768})
     raw, r = run(qa, "thd", s)
     b = r["graph"]["bands"]
-    assert b["perOctave"] == 3 and b["f"][0] == pytest.approx(19.69, abs=0.05) and b["f"][-1] == pytest.approx(20158.7, rel=1e-3)
-    assert len(b["f"]) == 31 and 1000.0 in b["f"]
+    assert b["perOctave"] == 3 and b["f"][0] == pytest.approx(19.95, abs=0.05) and b["f"][-1] == pytest.approx(19952.6, rel=1e-3)   # IEC base 10
+    assert len(b["f"]) == 31 and 1000.0 in b["f"] and b["nominal"][0] == 20.0 and b["nominal"][-1] == 20000.0
     i = b["f"].index(1000.0)
     assert b["L"][i] == pytest.approx(-10.0, abs=0.05)                      # the tone, whole, in its band
     assert max(v for k, v in enumerate(b["L"]) if abs(k - i) > 1) < -80     # and nothing like it elsewhere
@@ -1079,3 +1082,31 @@ def test_the_sweeps_thd_bound_covers_every_harmonic_the_sweep_could_not_see(qa):
 def readings_rows_for(r):
     from app.readings import readings_rows
     return "\n".join(" | ".join(str(x) for x in row) for row in readings_rows("fr", r))
+
+
+def test_columns_carry_the_power_mean_for_floors_and_density():
+    """A52: the loudest bin of each column rose with frequency and FFT size: +7 dB at 19 kHz on a white floor."""
+    fs, n = 48000, 32768
+    rng = np.random.default_rng(6)
+    sp = M.spectrum(1e-3 * rng.standard_normal(n), fs, "hann")
+    db = 20 * np.log10(np.maximum(sp.amp, 1e-12))
+    mx, mn, av = E.columns(sp.f, db, fs / 2)
+    hi = [i for i in range(len(av)) if E.FMIN * (fs / 2 / E.FMIN) ** ((i + 0.5) / len(av)) > 15000]
+    lo = [i for i in range(len(av)) if 1000 < E.FMIN * (fs / 2 / E.FMIN) ** ((i + 0.5) / len(av)) < 2000]
+    assert np.mean([mx[i] for i in hi]) / 10 - np.mean([mx[i] for i in lo]) / 10 > 3.0        # the max line tilts up
+    assert abs(np.mean([av[i] for i in hi]) / 10 - np.mean([av[i] for i in lo]) / 10) < 0.5     # the mean is flat
+    g = E.spectrum_graph({"L": sp, "R": sp}, fs)
+    assert "Lav" in g and len(g["Lav"]) == len(g["Lmx"])
+
+
+def test_live_readings_come_from_the_newest_block(qa):
+    """A54: the scope, peaks and phase took block 0, the oldest of the average: a step showed up to 85 s late."""
+    s = cfg(thd={"fft": 16384, "avg": 2, "level": -10.0})
+    raw, r = run(qa, "thd", s)
+    quiet = raw.arrays["L"][0] * 0.5                                        # an older block at half the level
+    arrays = {"L": np.stack([quiet, raw.arrays["L"][0]]), "R": np.stack([quiet, raw.arrays["R"][0]])}
+    meta = dict(raw.meta, live=True, block_starts=[0, 16384], avg=2)
+    live = E.analyse_thd(E.Raw("thd", raw.fs, arrays, meta), s)
+    still = E.analyse_thd(E.Raw("thd", raw.fs, arrays, dict(raw.meta, block_starts=[0, 16384], avg=2)), s)
+    assert live["channels"]["L"]["peakV"] == pytest.approx(r["channels"]["L"]["peakV"], rel=0.02)      # the newest block's
+    assert still["channels"]["L"]["peakV"] == pytest.approx(0.5 * r["channels"]["L"]["peakV"], rel=0.02)   # a run: the first block's

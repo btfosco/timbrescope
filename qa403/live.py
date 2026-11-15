@@ -437,7 +437,7 @@ class LiveSession:
         blk_start = skip
         tail = 0
         queued = 0
-        underruns0 = 0
+        underruns0 = self.stats.underruns              # before this segment: the stream's own count is added live below
         try:
             while True:
                 while queued < depth and tail < TAIL_CHUNKS:
@@ -453,6 +453,7 @@ class LiveSession:
                     break
                 raw_l, raw_r = P.deinterleave_in(st.get())
                 queued -= 1
+                self.stats.underruns = underruns0 + st.stats.underruns      # live: an underrun shows at once, not at the segment's end
                 if tail >= TAIL_CHUNKS:
                     continue                             # ending: the last inputs aren't needed
                 # Assemble consecutive blocks from the input frames after `skip`.
@@ -477,9 +478,8 @@ class LiveSession:
                         blk_start += hop
                 k_in += len(raw_l)
         finally:
-            underruns0 = st.stats.underruns
             st.close()
-            self.stats.underruns += underruns0
+            self.stats.underruns = underruns0 + st.stats.underruns
 
     def _emit(self, raw_l, raw_r, cal_l, cal_r, seg, start, settle) -> None:
         qa, g, n_blk = self.qa, self._gen, self.block

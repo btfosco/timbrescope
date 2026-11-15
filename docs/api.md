@@ -658,10 +658,13 @@ How these are worked out:
   the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 
 plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL}` dB (when both channels play and
-`thd.xtalk` is On), `graph.bands {perOctave, f, lo, hi, L, R}` (the spectrum added up into bands 1 / `rta` of an octave
-wide, `rta` 1, 3, 6 or 12, centred 1000 × 2^(k/rta) Hz from 20 Hz to 20 kHz: each band's level in dBV; the `Bands` view;
-Noise & hum has the same), and `graph.spectrum {fmin, fmax, cols, Lmx, Lmn, Rmx, Rmn}` (per log-spaced column the largest and
-smallest bin, in tenths of a dB) and `graph.waveform {ms, dt, L, R}` (volts). With a tone the waveform is triggered:
+`thd.xtalk` is On), `graph.bands {perOctave, base, f, lo, hi, nominal, L, R, unresolved}` (the spectrum added up into bands 1 / `rta` of an octave
+wide, `rta` 1, 3, 6 or 12, on the IEC 61260-1 grid: `rtaBase` `Base 10` (centres 1000 × 10^(3k/10 rta) Hz, an even `rta` half a band off the 1 kHz line) or `Base 2`,
+from 20 Hz to 20 kHz; each FFT bin counted by how much of it lies in the band, so a band's level depends little on the FFT size; `nominal` the ISO 266
+nominal centres for the labels; bands narrower than two bins left out and counted in `unresolved`; each band's level in dBV; the `Bands` view;
+Noise & hum has the same), and `graph.spectrum {fmin, fmax, cols, Lmx, Lmn, Lav, Rmx, Rmn, Rav}` (per log-spaced column the largest and
+smallest bin and the power mean of its bins, in tenths of a dB: the max keeps a tone, the mean is what a floor reads, which density mode, its
+cursor and the spectrogram's cells use, since a column's loudest bin rises with the bins it holds) and `graph.waveform {ms, dt, L, R}` (volts). With a tone the waveform is triggered:
 it starts at the fundamental's first rising zero crossing (both channels from the same frame), runs at least two
 periods (`ms` ≥ 10), and adds `trigger: true`, `rL`, `rR` (each channel less its own least-squares fitted fundamental
 and DC: the residual THD+N sums, in volts) and `residualRms {L, R}` (over the block). `thd.view` `"Residual"` shows it;
@@ -701,7 +704,7 @@ limit grades it; `detector` names the meter in force, which is `RMS` when the re
 choice as `qpRead`), `rated`, `ratedDbv`, `snrRated {L, R}` (the device's rated output from `session.rated` and
 `session.ratedUnit`, in words and dBV, and the signal-to-noise ratio against it; null when none is given), `inputCondition` (what the device's input saw, from `noise.input`: `Shorted`, `Terminated` with
 `noise.inputOhms`, or `Generator, silent`; in words, and in the summary; null when `Not stated`), `band`, `weighting` (None, A, C, 468: ITU-R BS.468 0 dB at 1 kHz, or ARM: the same 0 dB at
-2 kHz; read as RMS), `window`, `averages`, `inputRange`, `overloaded`, `mains`, `densityOffsetDb` (add it to the
+2 kHz; read as RMS), `window`, `averages`, `inputRange`, `overloaded`, `overloadedBlocks` (live: how many blocks of the average clipped; the flag is set while any did), `mains`, `densityOffsetDb` (add it to the
 spectrum's dBV for dBV/√Hz), `floors {"6": {L, R}, "42": {L, R}}` (or `null`; all eight ranges with `noise.floors` `Every range`), and per channel `rms` (band and
 weighting chosen), `unweighted`, `a`, `c`, `itu468` (dBV), `density {at, input}` (nV/√Hz at "100", "1000", "10000" Hz:
 the median over a third of an octave with every mains line's and harmonic's skirt left out, as far as it reaches; null with fewer than 6 clean bins in the third octave; `input` is `at` divided by `extGain` at 1 kHz only, where the typed gain holds, the device's input noise there), `dc_mv`, `lines [{hz, dbv, above}]` (the mains and its 2nd and 3rd harmonics; `above` = dB over the noise

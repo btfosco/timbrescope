@@ -240,6 +240,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `sgFrame` | Spectrogram frame | 256, 512, 1024, 2048, 4096, 8192 | `2048` | points | analysis | always |
 | `fscale` | Spectrum's frequency axis | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
+| `rtaBase` | Band grid | "Base 10", "Base 2" | `"Base 10"` |  | analysis | always |
 | `scopeMs` | Scope shows | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
 | `trig` | Trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
 | `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |
@@ -312,6 +313,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `units` | Units | "dBV", "dBu", "V", "W" | `"dBV"` |  | analysis | always |
 | `extGain` | External gain | -100 … 100 | `0.0` | dB | analysis | always |
 | `density` | Spectrum per root hertz | "Off", "On" | `"Off"` |  | view | always |
+| `rtaBase` | Band grid | "Base 10", "Base 2" | `"Base 10"` |  | analysis | always |
 | `view` | Graph | "Spectrum", "Bands", "Waveform", "Hum", "Spectrogram", "Envelope" | `"Spectrum"` |  | view | always |
 | `fscale` | Spectrum's frequency axis | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
@@ -582,7 +584,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
-| `on` | Show limits | true, false | `true` |  | view | always |
+| `on` | Show limits | true, false | `false` |  | view | always |
 | `thd` | THD+N at most | -200 … 0 | `-100.0` | dB | view | always |
 | `fr` | Within ± | 0.001 … 20 | `0.1` | dB | view | always |
 | `noise` | Noise at most | -200 … 0 | `-110.0` | dBV | view | always |
@@ -639,6 +641,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `view` | Graph | "Spectrum", "Bands", "Waveform", "Residual", "X\u2013Y", "Transfer", "Envelope", "Spectrogram", "Recovery" | `"Spectrum"` |  | view | always |
 | `fscale` | Spectrum's frequency axis | "Log", "Linear" | `"Log"` |  | view | always |
 | `rta` | Bands per octave | "1", "3", "6", "12" | `"3"` |  | analysis | always |
+| `rtaBase` | Band grid | "Base 10", "Base 2" | `"Base 10"` |  | analysis | always |
 | `scopeMs` | Scope shows | "Auto", 1, 2, 5, 10, 20, 50, 100, 200, 500 | `"Auto"` | ms | analysis | always |
 | `trig` | Trigger | "Tone", "Rising", "Falling", "Free" | `"Tone"` |  | analysis | always |
 | `trigV` | Trigger level | -200 … 200 | `0.0` | V | analysis | trig in ("Rising", "Falling") |

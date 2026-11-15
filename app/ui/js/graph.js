@@ -129,13 +129,13 @@
       const fx = M.x.inv(t);
       let i = 0;
       B.f.forEach((f, q) => { if (Math.abs(Math.log(f / fx)) < Math.abs(Math.log(B.f[i] / fx))) i = q; });
-      const parts = [{ t: QA.hzShort(B.f[i]) + ' band · ' + QA.hzShort(B.lo[i]) + ' to ' + QA.hzShort(B.hi[i]), head: true }];
+      const parts = [{ t: QA.hzShort(B.nominal ? B.nominal[i] : B.f[i]) + ' band · ' + QA.hzShort(B.lo[i]) + ' to ' + QA.hzShort(B.hi[i]), head: true }];
       chans.forEach((c) => parts.push({ t: c + ' ' + m(B[c][i] + off, 1) + ' ' + unit, color: chColor(c) }));
       return { x: B.f[i], parts };
     };
-    M.title = (B.perOctave === 1 ? 'Octave' : '1/' + B.perOctave + '-octave') + ' bands';
-    M.hint = unit + ', everything in each band added up · log frequency';
-    M.chip = B.f.length + ' bands, ' + QA.hzShort(B.f[0]) + ' to ' + QA.hzShort(B.f[B.f.length - 1]) + ' · a band’s level doesn’t depend on the FFT size, as a spectrum’s floor does';
+    M.title = (B.perOctave === 1 ? 'Octave' : '1/' + B.perOctave + '-octave') + ' bands' + (B.base === 'Base 2' ? ', base 2' : ', IEC base 10');
+    M.hint = unit + ', everything in each band added up, the edge bins by their overlap · log frequency';
+    M.chip = B.f.length + ' bands, ' + QA.hzShort(B.nominal ? B.nominal[0] : B.f[0]) + ' to ' + QA.hzShort(B.nominal ? B.nominal[B.f.length - 1] : B.f[B.f.length - 1]) + ' · a band’s level depends little on the FFT size (within 0.2 dB from 128k)' + (B.unresolved ? ' · ' + B.unresolved + ' low band' + (B.unresolved > 1 ? 's' : '') + ' left out: the FFT can’t resolve them' : '');
     return M;
   }
 
@@ -167,7 +167,8 @@
     if (top - bot > maxSpan) bot = top - maxSpan;
     const M = { kind: 'spectrum', x: sp.lin ? linAxis(sp.fmin, sp.fmax, niceStep(sp.fmax - sp.fmin, 10), hzFmt) : logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
     ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off, alpha: c === 'L' ? 1 : 0.5 }); }); });
-    ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
+    // density mode draws each column's power mean (a floor's density; the loudest bin rises with the bins a column holds)
+    ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push(dens && sp[c + 'av'] ? { type: 'line', pts: sp[c + 'av'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 1 } : { type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
     if (S.peak === 'On' && (QA.isThd(page) || page === 'noise')) {
       // peak hold: the loudest each column reached in any one block, a thin line over the average
       ['R', 'L'].forEach((c) => { if (chOn(c) && sp[c + 'pk']) M.series.push({ type: 'line', pts: sp[c + 'pk'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 0.8, alpha: 0.55 }); });
@@ -230,7 +231,7 @@
       }
       const f = fAt(i, sp);
       const parts = [{ t: QA.hz(f), head: true }], vals = {};
-      ['L', 'R'].forEach((c) => { if (chOn(c)) { vals[c] = sp[c + 'mx'][i] / 10 + off; parts.push({ t: c + ' ' + m(vals[c], 1) + ' ' + unit, color: chColor(c) }); } });
+      ['L', 'R'].forEach((c) => { if (chOn(c)) { vals[c] = (dens && sp[c + 'av'] ? sp[c + 'av'][i] : sp[c + 'mx'][i]) / 10 + off; parts.push({ t: c + ' ' + m(vals[c], 1) + ' ' + unit + (dens ? ' (the column’s mean)' : ''), color: chColor(c) }); } });
       ovs.forEach((o, k) => {
         const g = o.res.graph && o.res.graph.spectrum;
         if (!g) return;
@@ -285,7 +286,7 @@
     const one = g.frameMs !== undefined;                                      // of one block: short frames through it
     M.hint = (one ? 'short FFTs through the first block, oldest at the bottom · ' : 'each block’s spectrum in turn, oldest at the bottom · ') + (c === 'L' ? 'left' : 'right') + ' channel · log frequency';
     const overlapping = !one && g.block && g.hop && g.hop < g.block * 0.999;       // live blocks at the Faster hop share frames
-    M.chip = 'Colour: ' + lo + ' dBV per bin (dark) to ' + hi + ' dBV (yellow) · ' + (one ? m(T * 1000, 0) + ' ms in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms' : m(T, 1) + ' s in ' + H.rows + ' rows every ' + m(H.dt * 1000, 0) + ' ms' + (overlapping ? ' (blocks of ' + m(g.block * 1000, 0) + ' ms, overlapping)' : g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '') + (g.records > 1 ? ' · ' + g.records + ' records, a gap between each' : '')) + ' · a streak across is a burst; a line that wanders is drift';
+    M.chip = 'Colour: ' + lo + ' dBV (dark) to ' + hi + ' dBV (yellow), each cell the power mean of its column’s bins (a floor reads its density × bin; a tone reads under its level by the bins it shares the column with) · ' + (one ? m(T * 1000, 0) + ' ms in ' + H.rows + ' frames of ' + m(g.frameMs, 1) + ' ms, every ' + m(g.hopMs, 1) + ' ms' : m(T, 1) + ' s in ' + H.rows + ' rows every ' + m(H.dt * 1000, 0) + ' ms' + (overlapping ? ' (blocks of ' + m(g.block * 1000, 0) + ' ms, overlapping)' : g.merge > 1 ? ' (' + g.merge + ' blocks each)' : '') + (g.records > 1 ? ' · ' + g.records + ' records, a gap between each' : '')) + ' · a streak across is a burst; a line that wanders is drift';
     return M;
   }
 

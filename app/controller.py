@@ -150,6 +150,7 @@ class LiveBench:
         self.meta: dict = {}
         self.seq = 0
         self.lost = 0                                  # drops and underruns already counted in the alerts
+        self.underruns = 0                             # underruns seen: a new one restarts the average
         self.glitch_log: List[dict] = []               # the last 20 glitches caught (see engine.glitches)
         self._glitch_seen: Deque = collections.deque(maxlen=400)   # where glitches were: overlapping blocks see each again
         self.rec: Optional[dict] = None                # the stream recorder: {path, file, frames, until, done}
@@ -311,7 +312,7 @@ class LiveBench:
                     self.reset_peak()
                 if self._auto_range(blk, session):
                     continue                          # the range is changing: this block was read on the wrong one
-                self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase))
+                self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase, bool(blk.overloaded)))
                 if blk.overloaded:
                     self.ctl._alert("clipped", f"live {ST.TITLES[self.meas]}")
                 self._record(blk)
@@ -336,8 +337,21 @@ class LiveBench:
                 if lost > self.lost:
                     self.ctl._alert("dropped", f"live {ST.TITLES[self.meas]}", lost - self.lost)
                     self.lost = lost
+                under = int(st.underruns) if st is not None else 0
+                if under > self.underruns:
+                    # the output gapped: the blocks spanning it aren't the tone as played, so the average and the peak
+                    # hold start again (the help promised as much; nothing cleared them). Drops (the reader lagging)
+                    # lose blocks but don't spoil the ones kept.
+                    self.underruns = under
+                    self.blocks.clear()
+                    self.reset_peak()
+                    self.blocks.append((blk.left.astype(np.float32), blk.right.astype(np.float32), blk.frame_start, blk.tone_phase, bool(blk.overloaded)))
+                clipped = sum(1 for b in self.blocks if len(b) > 4 and b[4])
                 self.meta = {"live": True, "tone": blk.tone_hz is not None, "f": blk.tone_hz, "dbv": blk.tone_dbv, "channels": blk.channels,
-                             "input_range": blk.input_range, "output_range": blk.output_range, "overloaded": blk.overloaded,
+                             "input_range": blk.input_range, "output_range": blk.output_range,
+                             # any block in the average clipped: the flag was the newest block's, so a clipped block stayed
+                             # in the average for N updates unflagged, and Keep stored it so
+                             "overloaded": clipped > 0, "overloaded_blocks": clipped,
                              "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
                              "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring,
                              "drive": self.drive, "load_ohms": E.load_ohms(self.settings)}
@@ -2446,7 +2460,7 @@ class Controller:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
             own = self._own(m, rid, res)
             return {"measurement": m, "runId": rid, "results": res, "verdict": LM.grade(m, res, self.settings["limits"], self.settings.get("moreLimits")),
-                    "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own)}
+                    "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=float((self.settings.get(m) or {}).get("extGain") or 0.0))}
 
     def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None) -> dict:
         """The spectrum of the run on show (or run `rid`) from fmin to fmax Hz at the graph's full number of columns:

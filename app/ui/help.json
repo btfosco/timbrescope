@@ -69,6 +69,7 @@
   "limits": {
    "title": "Limits",
    "paras": [
+    "Limits start off. The figures given are the analyzer’s own class (noise −110 dBV, THD+N −100 dB): turn them on and set them to what the device under test should meet, or use a recipe, whose limits suit its kind of device.",
     "A limit is the line a result must stay on the right side of, on both channels. With Limits on, type it in the Limits card under the graph, or drag its handle on the graph: PASS turns to FAIL the moment either channel crosses it.",
     "Switching transients pass when the largest peak, either way, is no more than the limit in volts."
    ]
@@ -1318,7 +1319,7 @@
    "paras": [
     "How much noise there is in each hertz of bandwidth, in nanovolts per root hertz: the figure op-amp and valve datasheets give. A whole band’s noise grows with its width; its density doesn’t. At 1 kHz the analyzer’s own input reads about 10 nV/√Hz on its 0 dBV range.",
     "Read at 100 Hz, 1 kHz and 10 kHz as the median over a third of an octave, with every mains line’s and harmonic’s skirt left out as far as it reaches (a strong line’s skirt lifted the 100 Hz figure before); with too few clean bins left the figure reads as a dash. A stray tone doesn’t lift a median. Type the device’s gain as External gain under Display and the 1 kHz figure is referred to the device’s input as well, where the typed gain holds (a stage’s gain at 100 Hz or 10 kHz may differ): a phono or line stage’s equivalent input noise. A 12AX7 stage runs about 10 to 20 nV/√Hz there, a quiet resistor of 1 kΩ 4 nV/√Hz. One spectrum scatters by about ±10 %: average 8 or more for a steady figure.",
-    "Spectrum per root hertz draws the spectrum in dBV/√Hz: the noise floor then reads the same whatever the FFT size, though tones move."
+    "Spectrum per root hertz draws the spectrum in dBV/√Hz, each column of the graph as the power mean of its bins (the loudest bin of a column rises with how many bins it holds, 7 dB at the top of the band on a 32k FFT): the noise floor then reads the same whatever the FFT size, though tones move."
    ]
   },
   "spurs": {
@@ -1420,7 +1421,7 @@
    "paras": [
     "These two warnings stay up until you clear them, so a problem that came and went while you were at the bench isn’t missed.",
     "The input clipped: a run’s block (or a step it kept), or a live block, went past the input range’s limit. Everything read from it is wrong: harmonics and noise that the clipping made, a level too low. The run’s own checks say so too. Choose a higher input range, or Auto, and measure again. A device that oscillates or a level set too high are the usual causes.",
-    "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). The average starts again from there, so the readings stay right; single runs move their data in one transfer and aren’t affected.",
+    "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). After an underrun (the output gapped) the average and the peak hold start again, so the readings stay right; a dropped block (the Mac lagging) is simply missing from the average, which carries on; single runs move their data in one transfer and aren’t affected.",
     "Live mode caught a glitch: a sharp step that didn’t repeat (see the glitch catcher). The warning says where and how big."
    ]
   },
@@ -1682,7 +1683,8 @@
    "paras": [
     "The same recording as the spectrum, added up into bands a third of an octave wide (or a whole octave, a sixth, a twelfth), centred on the standard frequencies either side of 1 kHz: what a real-time analyzer shows. Each bar is the level of everything in its band, in the units chosen.",
     "A spectrum’s noise floor depends on the FFT size (finer bins hold less noise each); a band’s level does not, so bands are the way to compare noise between runs, or against a specification given per third octave. White noise climbs 3 dB an octave in bands of constant fraction; pink noise reads flat. A tone stands in one band at its full level.",
-    "Left and right stand side by side in each band. A band too narrow to hold a single FFT bin (the lowest ones, with a short FFT) is left out."
+    "Left and right stand side by side in each band. A band too narrow to hold a single FFT bin (the lowest ones, with a short FFT) is left out.",
+    "The bands sit on the IEC 61260 grid, base 10 (centres 1000 × 10^(3k/10b) Hz, bands of an even number per octave half a band off the 1 kHz line) unless Band grid says base 2, and are labelled with ISO 266 nominal frequencies (31.5 Hz, 63 Hz …). Each FFT bin counts by how much of it lies in the band, so a band’s level depends little on the FFT size (within 0.2 dB from 128k; counted whole by their centres the low bands moved ±1 dB at 32k); a band narrower than two bins is left out, and the graph says how many."
    ]
   },
   "maxout_mode": {
@@ -1712,7 +1714,8 @@
    "paras": [
     "A data logger. The analyzer streams without a break, playing its tone all the while (or nothing, with Listen), and every so often reads one block: the level, THD+N, THD, the exact frequency of the largest tone, and the DC at the input. The graph draws each against time.",
     "Use it for what changes slowly or only now and then: an amplifier warming up, a bias point drifting, a level sagging as a supply heats, an oscillator settling, a joint that crackles once a minute. The tiles give where each reading started and ended, how far it wandered, and its biggest jump from one reading to the next, with the time it happened.",
-    "Only the readings are kept, not the audio (an hour is a few thousand numbers), so the band, weighting and window are part of the run: they can’t be changed afterwards as on the other pages. Stop it early and the readings so far are kept."
+    "Only the readings are kept, not the audio (an hour is a few thousand numbers), so the band, weighting and window are part of the run: they can’t be changed afterwards as on the other pages. Stop it early and the readings so far are kept.",
+    "The level is the band’s through the weighting, as the Noise page reads it: with Listen only and A chosen it is A-weighted noise. THD+N and SNR take the weighting too."
    ]
   },
   "trend_time": {

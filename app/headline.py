@@ -76,14 +76,20 @@ def _thd(r: dict, own: Optional[dict]) -> str:
     return text
 
 
-def _noise(r: dict, own: Optional[dict]) -> str:
+def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     ch = [c for c in (r.get("channels") or {}).values() if c and c.get("rms") is not None]
     if not ch:
         return r.get("summary") or ""
-    worst = max(ch, key=lambda c: c["rms"])
-    uv = 1e6 * 10 ** (worst["rms"] / 20)
+    # the figure the tiles and the verdict use: the chosen meter's reading where there is one (quasi-peak for 468,
+    # average for ARM), else the RMS; less the external gain the tiles take off, as a level at the device's output
+    read = lambda c: (c["detected"] if c.get("detected") is not None else c["rms"]) - ext_db        # noqa: E731
+    worst = max(ch, key=read)
+    uv = 1e6 * 10 ** (read(worst) / 20)
     wt = {"None": "unweighted", "A": "A-weighted", "C": "C-weighted"}.get(r.get("weighting"), f"{r.get('weighting')}-weighted")
-    text = f"Noise is {_both([c['rms'] for c in ch], lambda v: f'{v:.1f} dBV')} ({uv:.3g} µV), {wt}"
+    det = r.get("detector") if any(c.get("detected") is not None for c in ch) else None
+    text = (f"Noise is {_both([read(c) for c in ch], lambda v: f'{v:.1f} dBV')} ({uv:.3g} µV), {wt}"
+            + (f", {det.lower()}" + (", highest" if r.get("qpRead") == "Highest" else "") if det and det != "RMS" else "")
+            + (" at the device's output" if ext_db else ""))
     share = worst.get("humShare")
     if share is not None:
         if share > 0.5:
@@ -100,11 +106,11 @@ def _noise(r: dict, own: Optional[dict]) -> str:
     return text
 
 
-def headline(m: str, results: Optional[dict], own: Optional[dict] = None) -> Optional[dict]:
+def headline(m: str, results: Optional[dict], own: Optional[dict] = None, ext_db: float = 0.0) -> Optional[dict]:
     if not results:
         return None
     try:
-        text = _thd(results, own) if m == "thd" else _noise(results, own) if m == "noise" else (results.get("summary") or "")
+        text = _thd(results, own) if m == "thd" else _noise(results, own, ext_db) if m == "noise" else (results.get("summary") or "")
     except (KeyError, TypeError, ValueError):
         text = results.get("summary") or ""
     if text and not text.endswith((".", "?", "!")):

@@ -27,3 +27,16 @@ def test_a_noise_reading_in_words_and_the_rest_by_their_summary():
     assert HL.headline("fr", {"summary": "Flat within ±0.02 dB, 20 Hz – 20 kHz"})["text"] == "Flat within ±0.02 dB, 20 Hz – 20 kHz."
     assert HL.headline("zout", None) is None and HL.headline("gen", {"summary": "Played"})["good"] == ""
     assert set(ST.MEASUREMENTS) <= set(HL.GOOD)                          # every measurement has its yardstick (or says it has none)
+
+
+def test_the_noise_headline_quotes_the_detected_figure_and_takes_the_external_gain_off():
+    """A53: it quoted the RMS whatever the detector, and ignored the external gain the tiles subtract."""
+    from app import headline as HL
+    r = {"channels": {"L": {"rms": -73.5, "detected": -69.4, "humShare": 0.01}, "R": {"rms": -73.7, "detected": -69.6, "humShare": 0.01}},
+         "weighting": "468", "detector": "Quasi-peak", "qpRead": "Mean", "summary": "x"}
+    t = HL.headline("noise", r)["text"]
+    assert "−69.4" in t and "quasi-peak" in t and "468-weighted" in t and "−73.5" not in t
+    t2 = HL.headline("noise", r, ext_db=20.0)["text"]
+    assert "−89.4" in t2 and "at the device" in t2
+    r3 = {"channels": {"L": {"rms": -73.5, "detected": None, "humShare": 0.01}, "R": {"rms": -73.7, "detected": None, "humShare": 0.01}}, "weighting": "A", "detector": "RMS"}
+    assert "−73.5" in HL.headline("noise", r3)["text"] and "rms" not in HL.headline("noise", r3)["text"].lower()

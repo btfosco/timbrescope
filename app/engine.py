@@ -121,48 +121,85 @@ def weighting_of(g: dict, s: Optional[dict] = None) -> str:
     return name
 
 
-def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: float = FMIN, linear: bool = False) -> Tuple[list, list]:
-    """dB per bin -> the max and min in each column, in tenths of a dB: the columns evenly spaced on a logarithmic
-    frequency scale, or (linear) on a linear one."""
+def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: float = FMIN, linear: bool = False) -> Tuple[list, list, list]:
+    """dB per bin -> the max, the min and the power mean in each column, in tenths of a dB: the columns evenly spaced on
+    a logarithmic frequency scale, or (linear) on a linear one. The max keeps a tone; the mean is what a noise floor
+    reads (the loudest of a column's bins rises with how many it holds: +7 dB at 19 kHz on a white floor at 32k)."""
     edges = fmin + (fmax - fmin) * np.arange(cols + 1) / cols if linear else fmin * (fmax / fmin) ** (np.arange(cols + 1) / cols)
     idx = np.searchsorted(f, edges)
     lo, hi = idx[:-1], idx[1:]
-    mx, mn = np.empty(cols), np.empty(cols)
+    mx, mn, av = np.empty(cols), np.empty(cols), np.empty(cols)
     full = hi > lo
     if full.any():
         end = int(hi[full][-1])
         mx[full] = np.maximum.reduceat(db[:end], lo[full])
         mn[full] = np.minimum.reduceat(db[:end], lo[full])
+        pw = 10 ** (db[:end] / 10)
+        av[full] = 10 * np.log10(np.maximum(np.add.reduceat(pw, lo[full]) / (hi[full] - lo[full]), 1e-30))
     if (~full).any():
         centre = ((edges[:-1] + edges[1:]) / 2 if linear else np.sqrt(edges[:-1] * edges[1:]))[~full]
         near = np.clip(np.round(centre / (f[1] - f[0])).astype(int), 0, len(f) - 1)
-        mx[~full] = mn[~full] = db[near]
-    return np.round(mx * 10).astype(int).tolist(), np.round(mn * 10).astype(int).tolist()
+        mx[~full] = mn[~full] = av[~full] = db[near]
+    return np.round(mx * 10).astype(int).tolist(), np.round(mn * 10).astype(int).tolist(), np.round(av * 10).astype(int).tolist()
 
 
-def band_graph(sps: Dict[str, M.Spectrum], fs: int, per_octave: int = 3) -> dict:
-    """The spectra added up into bands 1/per_octave of an octave wide, centred 1000 x 2^(k/per_octave) Hz, from 20 Hz to
-    20 kHz or 0.45 x the rate: {perOctave, f, lo, hi, L, R} with each band's level in dBV. A band that holds no FFT
-    bin is left out."""
+BAND_BASE = {"Base 10": 10 ** 0.3, "Base 2": 2.0}       # the octave ratio of the band grid: IEC 61260-1:2014's default, or base 2
+ISO_THIRDS = (20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500,
+              3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000)                     # ISO 266 nominal centres
+ISO_OCTAVES = (31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+BAND_MIN_BINS = 2                  # a band narrower than this many bins is left out: the FFT can't resolve it
+
+
+def band_power(f: np.ndarray, bin_hz: float, pwr: np.ndarray, a: float, b: float) -> Tuple[float, float]:
+    """(power, bins' worth) of the band [a, b) from a spectrum's bins, each bin's cell (its centre +/- half a bin) weighted
+    by its overlap with the band: counted whole by their centres, the low bands moved +/-1 dB at the default FFT."""
+    lo, hi = f - bin_hz / 2, f + bin_hz / 2
+    w = np.clip(np.minimum(hi, b) - np.maximum(lo, a), 0.0, bin_hz) / bin_hz
+    return float(np.sum(w * pwr)), float(np.sum(w))
+
+
+def nominal_hz(fc: float, per_octave: int) -> float:
+    """The ISO 266 nominal frequency for a band centre (thirds and octaves), else the centre to three figures."""
+    table = ISO_THIRDS if per_octave == 3 else ISO_OCTAVES if per_octave == 1 else ()
+    for nom in table:
+        if abs(math.log(fc / nom)) < math.log(1.04):
+            return float(nom)
+    return float(f"{fc:.3g}")
+
+
+def band_graph(sps: Dict[str, M.Spectrum], fs: int, per_octave: int = 3, base: str = "Base 10") -> dict:
+    """The spectra added up into bands 1/per_octave of an octave wide on the IEC 61260 grid (base 10: G = 10^0.3, or base
+    2), from 20 Hz to 20 kHz or 0.45 x the rate: {perOctave, base, f, lo, hi, nominal, L, R, unresolved} with each band's
+    level in dBV, its edge bins weighted by their overlap. Bands narrower than BAND_MIN_BINS bins are left out and
+    counted in `unresolved`: the FFT can't resolve them (two 1/3-octave bands at 4k)."""
     n = int(per_octave)
+    G = BAND_BASE.get(base, BAND_BASE["Base 10"])
     top = min(20000.0, 0.45 * fs)
-    half = 2 ** (1 / (2 * n))
-    # centres from a sixth of an octave under 20 Hz to a sixth over the top: 20 Hz to 20 kHz in thirds, 31.5 Hz to 16 kHz in octaves
-    ks = range(int(math.ceil(n * (math.log2(20.0 / 1000.0) - 1 / 6) - 1e-9)), int(math.floor(n * (math.log2(top / 1000.0) + 1 / 6) + 1e-9)) + 1)
-    out = {"perOctave": n, "f": [], "lo": [], "hi": [], "L": [], "R": []}
-    for k in ks:
-        fc = 1000.0 * 2 ** (k / n)
+    half = G ** (1 / (2 * n))
+    # even b: the IEC grid's centres sit half a band off the 1 kHz line (G^((2k+1)/(2b))); odd b: on it (G^(k/b))
+    off = 0.5 if n % 2 == 0 else 0.0
+
+    def fc_of(k):
+        return 1000.0 * G ** ((k + off) / n)
+    lo_k = int(math.floor(n * (math.log(20.0 / 1000.0) / math.log(G)) - off - 0.5))
+    hi_k = int(math.ceil(n * (math.log(top / 1000.0) / math.log(G)) - off + 0.5))
+    out = {"perOctave": n, "base": base, "f": [], "lo": [], "hi": [], "nominal": [], "L": [], "R": [], "unresolved": 0}
+    bin_hz = next(iter(sps.values())).bin_hz if sps else 1.0
+    for k in range(lo_k, hi_k + 1):
+        fc = fc_of(k)
         a, b = fc / half, fc * half
+        if fc < 20.0 * 0.99 or fc > top * 1.01:          # centres from 20 Hz to the top (20 kHz, or 0.45 x the rate)
+            continue
+        if b - a < BAND_MIN_BINS * bin_hz:
+            out["unresolved"] += 1
+            continue
         row = {}
         for c, sp in sps.items():
-            m = (sp.f >= a) & (sp.f < b)
-            if not m.any():
-                break
-            row[c] = num(M.db_power(float(sp.pwr[m].sum())), 2)
-        else:
-            out["f"].append(num(fc, 3)); out["lo"].append(num(a, 3)); out["hi"].append(num(b, 3))
-            for c in row:
-                out[c].append(row[c])
+            p, _ = band_power(sp.f, sp.bin_hz, sp.pwr, a, b)
+            row[c] = num(M.db_power(p), 2) if p > 0 else None
+        out["f"].append(num(fc, 4)); out["lo"].append(num(a, 4)); out["hi"].append(num(b, 4)); out["nominal"].append(nominal_hz(fc, n))
+        for c in row:
+            out[c].append(row[c])
     return out
 
 
@@ -177,7 +214,7 @@ def spectrum_graph(sps: Dict[str, M.Spectrum], fs: int, zoom: Optional[Tuple[flo
     out = {"fmin": fmin, "fmax": fmax, "cols": COLS, "lin": bool(linear), "binHz": num(next(iter(sps.values())).bin_hz, 6) if sps else None}
     for c, sp in sps.items():
         db = 20 * np.log10(np.maximum(sp.amp, 1e-12))
-        out[c + "mx"], out[c + "mn"] = columns(sp.f, db, fmax, COLS, fmin, linear)
+        out[c + "mx"], out[c + "mn"], out[c + "av"] = columns(sp.f, db, fmax, COLS, fmin, linear)      # av: each column's power mean, for a floor
         if sp.peak_amp is not None:                    # peak hold: the loudest any one block reached, per column
             out[c + "pk"] = columns(sp.f, 20 * np.log10(np.maximum(sp.peak_amp, 1e-12)), fmax, COLS, fmin, linear)[0]
     return out
@@ -262,8 +299,8 @@ def spectrogram_graph(arrays: Dict[str, np.ndarray], fs: int, win: str, starts: 
         for r in range(rows):
             seg = arrays[c][r * merge:(r + 1) * merge].astype(float)
             sp = M.average_spectra(list(seg), fs, win, "power") if merge > 1 else M.spectrum(seg[0], fs, win)
-            mx, _ = columns(sp.f, 20 * np.log10(np.maximum(sp.amp, 1e-12)), fs / 2, cols=SPEC_COLS)
-            grid[r] = np.clip(np.round(np.asarray(mx) / 10.0) + SPEC_OFFSET, 0, 255).astype(np.uint8)
+            _, _, av = columns(sp.f, 20 * np.log10(np.maximum(sp.amp, 1e-12)), fs / 2, cols=SPEC_COLS)     # the column's mean: the loudest bin tilted the colours 11 dB
+            grid[r] = np.clip(np.round(np.asarray(av) / 10.0) + SPEC_OFFSET, 0, 255).astype(np.uint8)
         out[c] = base64.b64encode(grid.tobytes()).decode("ascii")
     return out
 
@@ -290,8 +327,8 @@ def block_spectrogram(xs: Dict[str, np.ndarray], fs: int, win: str, frame: int) 
         for r, s0 in enumerate(starts):
             seg = x[s0:s0 + frame]
             sp = M.spectrum(seg - seg.mean(), fs, win)
-            mx, _ = columns(sp.f, 20 * np.log10(np.maximum(sp.amp, 1e-12)), fs / 2, cols=SPEC_COLS)
-            grid[r] = np.clip(np.round(np.asarray(mx) / 10.0) + SPEC_OFFSET, 0, 255).astype(np.uint8)
+            _, _, av = columns(sp.f, 20 * np.log10(np.maximum(sp.amp, 1e-12)), fs / 2, cols=SPEC_COLS)
+            grid[r] = np.clip(np.round(np.asarray(av) / 10.0) + SPEC_OFFSET, 0, 255).astype(np.uint8)
         out[c] = base64.b64encode(grid.tobytes()).decode("ascii")
     return out
 
@@ -1727,6 +1764,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     sync_asked = g["avgType"] == "Synchronous" and tone and raw.arrays["L"].shape[0] > 1
     sync = sync_asked and not meta.get("exact")
     starts = meta.get("block_starts")
+    # the block the scope, peaks, crest, asymmetry, match and phase are read from: the newest in live mode (the oldest
+    # lagged the display by up to 85 s with averages), the first in a run
+    newest = int(raw.arrays["L"].shape[0]) - 1 if meta.get("live") else 0
     sps, chans = {}, {}
     f0, strongest = None, 0.0
     for c in "LR":
@@ -1784,7 +1824,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi) if (sync or leaky) else r
         fund = r.fundamental_dbv
         floors = dict(rh.harmonic_floors_dbc)
-        x0 = M.aligned_mean(blocks, starts) if sync else blocks[0]
+        x0 = M.aligned_mean(blocks, starts) if sync else blocks[newest]
         harm = [{"n": h, "hz": num(h * f0, 3), "dbc": num(v, 2), "dbv": num(rh.fundamental_dbv + v, 2),
                  "floorDbc": num(floors.get(h), 1),
                  "phase": harmonic_phase(x0, f0, h, fs) if v is not None and math.isfinite(v) else None}
@@ -1792,7 +1832,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         hg = harmonic_groups(rh.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)))
         ph = None
         if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
-            ph = phase_against_generator(blocks[0], meta["f"], fs, meta["block_starts"][0], loop_delay(raw),
+            ph = phase_against_generator(blocks[newest], meta["f"], fs, meta["block_starts"][newest], loop_delay(raw),
                                          meta.get("phase0", 0.0))
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
         sp_list = spurs(spn, f0, float(s["noise"]["mains"]))
@@ -1813,10 +1853,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "density": noise_density(spn, float(g.get("extGain") or 0.0), float(s["noise"]["mains"]), f0),
                     "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
-                    **_wideband(blocks[0], f0 if (tone or meta.get("f")) else None, fs),
+                    **_wideband(blocks[newest], f0 if (tone or meta.get("f")) else None, fs),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
-    xl, xr = dft_at(raw.arrays["L"][0].astype(float), f0, fs), dft_at(raw.arrays["R"][0].astype(float), f0, fs)
+    xl, xr = dft_at(raw.arrays["L"][newest].astype(float), f0, fs), dft_at(raw.arrays["R"][newest].astype(float), f0, fs)
     match = {"db": num(20 * math.log10(abs(xr) / abs(xl)) if abs(xl) > 0 and abs(xr) > 0 else None, 4),
              "deg": num(math.degrees(np.angle(xr / xl)) if abs(xl) > 0 else None, 4)}
     xtalk = None
@@ -1859,7 +1899,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     if sync_asked and not sync:
         checks.append({"level": "warn", "text": "Synchronous averaging needs the tone on an FFT bin (Round to the FFT On): with it Off "
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
-    first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][0].astype(float)) for c in "LR"}
+    first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][newest].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
             "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],
@@ -1868,14 +1908,15 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "noiseAveraging": "Power",                # THD+N, SNR, noise, density, spurs and made-of: never time-averaged
             "extDb": list(meta.get("ext_db") or [0.0, 0.0]),       # the gain before IN L, IN R the readings were divided by
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
+            "overloadedBlocks": meta.get("overloaded_blocks"),          # live: how many blocks of the average clipped
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None, "fit": fit,
             "channels": chans, "match": match, "crosstalk": xtalk,
-            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
+            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3)), g.get("rtaBase", "Base 10")),
                       "waveform": scope_graph(first, fs, f0 if (tone or meta.get("f")) else None, (meta.get("channels") or "L")[0],
                                               None if g.get("scopeMs", "Auto") == "Auto" else float(g["scopeMs"]), g.get("trig", "Tone"),
                                               float(g.get("trigV", 0.0)), g.get("trigCh", "L")),
                       "transfer": transfer_graph(first, f0, fs) if (tone or meta.get("f")) and f0 else None,
-                      "envelope": envelope_graph({c: raw.arrays[c][0] for c in "LR"}, fs, f0),
+                      "envelope": envelope_graph({c: raw.arrays[c][newest] for c in "LR"}, fs, f0),
                       # short FFTs through the first block; not in live mode, where every block would carry it
                       "spectrogram": None if meta.get("live") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
             "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
@@ -2389,16 +2430,18 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             # the same floors as a baseline keeps them: 20 Hz to 20 kHz, unweighted and A-weighted, whatever this run's band
             own[str(r)] = {c: {"flat": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "none"), 2),
                                "a": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "A"), 2)} for c in "LR"}
-    first = {c: raw.arrays[c][0].astype(float) for c in "LR"}
+    newest = int(raw.arrays["L"].shape[0]) - 1 if raw.meta.get("live") else 0           # live: the newest block, not the oldest
+    first = {c: raw.arrays[c][newest].astype(float) for c in "LR"}
     cycle = mains_cycle({c: raw.arrays[c] for c in "LR"}, fs, float(g["mains"]), {c: hums[c]["lines"] for c in "LR"})
     for c in "LR":
         chans[c]["humPp"] = cycle["pp"].get(c) if cycle["locked"] else None
     return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "bandsWide": [10.0, wide_hi], "band": [lo, hi], "weighting": g["weight"], "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
+            "overloadedBlocks": raw.meta.get("overloaded_blocks"),
             "channels": chans, "floors": floors, "floorsOwn": own, "mains": g["mains"],
             "loadOhms": raw.meta.get("load_ohms") or None,       # the load the run was made with: the window's watts use it
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
-            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3))),
+            "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3)), g.get("rtaBase", "Base 10")),
                       "waveform": waveform_graph(first, fs, dc_removed=True),
                       "envelope": envelope_graph(first, fs),
                       "mains": cycle,
@@ -3686,7 +3729,7 @@ def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -
             levels.append(None)
             bins.append(0)
             continue
-        levels.append(num(10 * math.log10(max(float(p[sel].sum()), 1e-30)), 2))
+        levels.append(num(10 * math.log10(max(band_power(sp.f, sp.bin_hz, p, a, b)[0], 1e-30)), 2))     # edge bins by their overlap
         bins.append(int((sel & ~mask).sum()) * len(blocks))        # the bins the band's noise was read from (not the filled ones)
     return levels, bins
 

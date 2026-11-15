@@ -11,10 +11,10 @@ def test_columns_evenly_spaced_in_hertz():
     f = np.arange(0, 24001.0, 1.0)
     db = np.full(len(f), -120.0)
     db[1000], db[2000], db[3000] = 0.0, -60.0, -70.0
-    mx, mn = E.columns(f, db, 24000.0, cols=240, fmin=0.0, linear=True)
+    mx, mn, _ = E.columns(f, db, 24000.0, cols=240, fmin=0.0, linear=True)
     peaks = [i for i, v in enumerate(mx) if v > -1000]
     assert peaks == [10, 20, 30]                                       # 100 Hz a column: harmonics at even spacing
-    lmx, _ = E.columns(f, db, 24000.0, cols=240, fmin=10.0)
+    lmx, _, _ = E.columns(f, db, 24000.0, cols=240, fmin=10.0)
     lp = [i for i, v in enumerate(lmx) if v > -1000]
     assert lp[1] - lp[0] > lp[2] - lp[1]                               # on the log scale the spacing closes up
 
