@@ -645,7 +645,7 @@
       tile('At 3 % and 10 %', 'outat', lr((c) => { const t = (x) => (x === null || x === undefined ? '—' : parts(x).join(' ')); return [t(C[c].outAt['3']) + ' / ' + t(C[c].outAt['10']), '']; },
         null), res ? 'Where THD+N rises through 3 % / 10 % · —: not reached' : ''),
       tile('THD+N at ' + one, 'thdnone', lr((c) => [m(C[c].thdnAtOne, 1), C[c].thdnAtOne === null ? '' : 'dB'], (c) => (C[c].thdnAtOne === null ? 'outside the sweep' : QA.pct(C[c].thdnAtOne))), U === 'W' ? 'Into ' + (d.loadOhms || d.R) + ' Ω' : 'At the output'),
-      tile('Worst THD+N', 'worst', lr((c) => [m(C[c].worstTopThdn, 1), 'dB'], (c) => QA.pct(C[c].worstTopThdn), v), res && res.stopReason === 'thdn' ? 'Short of the step that stopped the sweep' : 'Every step', { verdict: v }),
+      tile('Worst THD+N', 'worst', lr((c) => [m(C[c].worstTopThdn, 1), 'dB'], (c) => QA.pct(C[c].worstTopThdn), v), res && res.stopReason === 'thdn' ? 'Short of the step that stopped the sweep' : (C && (C.L || C.R) && (C.L || C.R).worstTopWindow ? 'Over ' + (C.L || C.R).worstTopWindow : 'Every step'), { verdict: v }),
       tile('Largest output', 'maxout', lr((c) => parts(C[c].maxOut)), res && d.gainDb ? 'Gain at the probe ' + Object.keys(d.gainDb).map((c) => sg(d.gainDb[c], 2)).join(' / ') + ' dB' : ''),
       tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 3) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep: compression shows below 0' : ''),
       dynTile(res),

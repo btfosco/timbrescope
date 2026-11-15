@@ -205,11 +205,13 @@ class LiveSession:
 
     def __init__(self, qa, block: int, tone_hz: Optional[float], tone_dbv: Optional[float], channels: str,
                  queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,
-                 waveform: Optional[Tuple[np.ndarray, np.ndarray]] = None, waveform_hz: Optional[float] = None):
+                 waveform: Optional[Tuple[np.ndarray, np.ndarray]] = None, waveform_hz: Optional[float] = None,
+                 round_to_bin: bool = True):
         if block < 256:
             raise ValueError("a live block is at least 256 frames")
         self.qa = qa
         self.block = int(block)
+        self.round_to_bin = bool(round_to_bin)             # a tone moved to a bin of the block (the usual), or played exactly as asked
         # frames from one block's start to the next: the block (consecutive blocks), or less (overlapping blocks, a
         # new one sooner: a 1M-point block takes 22 s to fill at 48 kHz, but can come every 2.7 s)
         self.hop = int(hop) if hop else self.block
@@ -257,7 +259,9 @@ class LiveSession:
             raise ValueError("channels is 'L', 'R' or 'LR'")
         peak = np.sqrt(2) * 10 ** (tone_dbv / 20)
         self.qa._check_ceiling(np.array([peak, -peak]))   # NotArmed or AboveCeiling, before anything changes
-        return signals.bin_centred(tone_hz, self.fs, self.block), float(tone_dbv), channels
+        # Round to the FFT Off: the exact frequency (tuning a notch wants it; the analysis reads a tone between bins)
+        f = signals.bin_centred(tone_hz, self.fs, self.block) if self.round_to_bin else float(tone_hz)
+        return f, float(tone_dbv), channels
 
     def set_tone(self, tone_hz: float, tone_dbv: float, channels: Optional[str] = None) -> float:
         """Change what the outputs play; returns the frequency used (bin-centred for the block). A level change ramps;

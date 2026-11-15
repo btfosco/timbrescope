@@ -536,7 +536,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     "wf": {
         "source": E("run", "Outside source", "The tone comes from", ("Outside source", "The analyzer"), "wf_source"),
         "carrier": E("run", 3150, "Test tone", (3150, 3000), "wf", "Hz"),
-        "duration": N("run", 10.0, "Listen for", 4.0, 120.0, "s", "wf"),
+        "duration": N("run", 30.0, "Listen for", 4.0, 120.0, "s", "wf"),      # AMH's 30 s run: 10 s read slow wow a few % high
         "level": N("run", -10.0, "Level at the device", -60.0, CEILING_DBV, "dBV", "gen_level", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "rate": E("run", 4.0, "Flutter added, at", (0.5, 1.0, 2.0, 4.0, 10.0, 20.0), "wf_source", "Hz", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "depth": N("run", 0.0, "Flutter added, peak", 0.0, 5.0, "%", "wf_source", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),

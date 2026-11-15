@@ -294,7 +294,7 @@ def raw_transient(R: dict, want: Optional[List[str]] = None) -> List[dict]:
     return out
 
 
-def transient_thd(t, v, f0: Optional[float] = None, cycles: Optional[int] = None) -> dict:
+def transient_thd(t, v, f0: Optional[float] = None, cycles: Optional[int] = None, max_harmonic: Optional[int] = None) -> dict:
     """The distortion of a simulated waveform. The fundamental is `f0`, or found (the spectrum's largest line, made
     exact from the zero crossings); the last whole cycles (`cycles`, or those in the record's second half, the start-up
     left out) are resampled evenly and each harmonic read from its own FFT bin."""
@@ -309,6 +309,7 @@ def transient_thd(t, v, f0: Optional[float] = None, cycles: Optional[int] = None
     if len(t) < 16 or not t[-1] > t[0]:
         raise LtspiceError("the transient is too short to analyse")
     span = t[-1] - t[0]
+    found = f0 is None                                  # found here, so refined here; a typed one is taken as it is
     if f0 is None:
         half = t[0] + span / 2
         n = int(min(1 << 18, max(4096, 1 << int(np.ceil(np.log2(len(t) * 4))))))
@@ -327,8 +328,12 @@ def transient_thd(t, v, f0: Optional[float] = None, cycles: Optional[int] = None
             fz = (len(cross) - 1) / (cross[-1] - cross[0])
             if abs(fz / coarse - 1) < 0.5 / max(1, k) + 0.02:
                 f0 = fz
-        f0 = float(f"{f0:.5g}")
+        # kept as found: rounded to five figures, 'whole' cycles of a simulation at 1234.5678 Hz weren't whole, and the
+        # fundamental leaked into the harmonics (a pure sine read THD -86 dB)
+        f0 = float(f0)
     f0 = float(f0)
+    if found:
+        f0 = _refine_f0(t, v, f0, span)
     if not f0 > 0:
         raise LtspiceError("the fundamental must be above 0 Hz")
     fit = int(np.floor(span * f0 * (1 + 1e-9)))
@@ -345,7 +350,10 @@ def transient_thd(t, v, f0: Optional[float] = None, cycles: Optional[int] = None
         raise LtspiceError(f"there is nothing at {f0:g} Hz in the waveform")
     p1 = np.angle(spec[m])
     harm, power = [], 0.0
-    for h in range(2, MAX_HARMONIC + 1):
+    top_h = int(max_harmonic) if max_harmonic else MAX_HARMONIC       # as Harmonics counted has it (H2-H20 read 0.55 dB over L&D's default)
+    for h in range(2, top_h + 1):
+        if h * m >= len(spec):
+            break
         c = spec[h * m]
         amp = abs(c)
         power += amp * amp
@@ -356,12 +364,34 @@ def transient_thd(t, v, f0: Optional[float] = None, cycles: Optional[int] = None
     ratio = math.sqrt(power) / a1
     two = slice(n - 2 * PER_CYCLE, n) if m >= 2 else slice(0, n)
     wave = y[two][::4]
-    return {"f0": f0, "cycles": m, "vrms": round(a1 / math.sqrt(2), 9), "dbv": round(20 * math.log10(a1 / math.sqrt(2)), 3),
+    return {"f0": f0, "cycles": m, "harmonicsCounted": top_h, "vrms": round(a1 / math.sqrt(2), 9), "dbv": round(20 * math.log10(a1 / math.sqrt(2)), 3),
             "dc": round(float(spec[0].real / 2), 9), "thd": round(20 * math.log10(max(ratio, 1e-15)), 2), "thdPct": float(f"{100 * ratio:.4g}"),
             "harmonics": harm, "points": int(len(t)), "wave": {"dt": 4 / (f0 * PER_CYCLE), "v": [float(f"{x:.6g}") for x in wave]}}
 
 
-def load(data: bytes, want: Optional[List[str]] = None, f0: Optional[float] = None, cycles: Optional[int] = None) -> dict:
+def _refine_f0(t: np.ndarray, v: np.ndarray, f0: float, span: float) -> float:
+    """f0 refined to where the fundamental leaks least into the bins beside it, over a few whole cycles."""
+    best = (None, f0)
+    for _ in range(3):
+        grid = f0 * (1 + np.linspace(-2e-5, 2e-5, 21))
+        for cand in grid:
+            m = max(1, int(np.floor(span * cand)) // 2)
+            m = min(m, 64)
+            n = m * 256
+            g = t[-1] - (m / cand) + np.arange(n) / (cand * 256)
+            y = np.interp(g, t, v)
+            sp = np.abs(np.fft.rfft(y))
+            leak = (sp[m - 1] + sp[m + 1]) / max(sp[m], 1e-30)
+            if best[0] is None or leak < best[0]:
+                best = (leak, float(cand))
+        f0 = best[1]
+    # a frequency within a part in a million of a round figure is that figure (the refinement's own wobble is less than the
+    # leakage it minimises; a simulation at 1000 Hz reads 1000 Hz, not 999.99998)
+    rounded = float(f"{best[1]:.6g}")
+    return rounded if abs(rounded / best[1] - 1.0) < 1e-6 else best[1]
+
+
+def load(data: bytes, want: Optional[List[str]] = None, f0: Optional[float] = None, cycles: Optional[int] = None, max_harmonic: Optional[int] = None) -> dict:
     """Whatever LTspice wrote: {kind: "ac", traces: [{name, step, f, gain, phase}]} for an AC analysis (text export or
     .raw), {kind: "tran", traces: [{name, step, f0, thd, harmonics, ...}]} for a transient; available: the traces a
     .raw holds."""
@@ -388,6 +418,6 @@ def load(data: bytes, want: Optional[List[str]] = None, f0: Optional[float] = No
                 raise LtspiceError("none of the traces named are in the file")
     out = []
     for w in waves[:24]:
-        r = transient_thd(w["t"], w["v"], f0, cycles)
+        r = transient_thd(w["t"], w["v"], f0, cycles, max_harmonic)
         out.append(dict(r, name=w["name"], step=w["step"]))
     return {"kind": "tran", "traces": out, "available": avail}

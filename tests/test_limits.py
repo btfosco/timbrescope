@@ -122,3 +122,19 @@ def test_a_limit_curve_holds_the_response_between_two_lines(tmp_path):
     c.set_limit_curve("tvf", {"points": [[100, -160], [10000, -160]]})
     v = c.results("tvf")["verdict"]
     assert not v["pass"] and not v["curve"]["pass"] and v["curve"]["channels"]["L"]["by"] < -20
+
+
+def test_rules_grade_on_raw_values_and_bounds_a109():
+    """A109: -79.96 dB printed as -80.0 passed 'at most -80'; a '<' bound was 'not read'."""
+    from app import limits as LM
+    from app import readings as RD
+    res = {"meas": "thd", "channels": {"L": {"level": -10.0, "fundamental": -10.0, "gain": 0.0, "thd": None, "thdFloor": -95.0, "thdn": -79.96, "snr": 80.0},
+                                       "R": {"level": -10.0, "fundamental": -10.0, "gain": 0.0, "thd": -90.0, "thdFloor": None, "thdn": -80.04, "snr": 80.0}},
+           "tone": {"hz": 1000.0, "dbv": -10.0, "channels": "LR"}, "channelsPlayed": "LR"}
+    rows = RD.readings_rows("thd", res)
+    raw = RD.last_raw()
+    assert raw[("THD+N", "L")] == -79.96 and raw[("THD+N", "R")] == -80.04
+    graded = LM.grade_rules("thd", res, [{"meas": "thd", "reading": "THD+N", "channel": "LR", "min": None, "max": -80.0, "margin": 0.0}])
+    assert graded[0]["passes"] == {"L": False, "R": True}                        # the printed -80.0 would have passed L
+    bound = LM.grade_rules("thd", res, [{"meas": "thd", "reading": "THD", "channel": "L", "min": None, "max": -90.0, "margin": 0.0}])
+    assert bound[0]["passes"] == {"L": True} and bound[0]["bounds"] == {"L": True}   # '< -95 dB' settles 'at most -90'

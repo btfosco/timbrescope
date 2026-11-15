@@ -117,3 +117,14 @@ def test_the_tone_is_found_anywhere_in_the_record_and_a_short_tone_is_read_alone
     r2 = F.analyse(raw(short), ST.defaults())
     L = r2["channels"]["L"]
     assert L is not None and L["weightedPeak"] < 0.3 and 26.5 < L["tone"]["from"] < 27.5 and 31.5 < L["tone"]["to"] < 32.5
+
+
+def test_flutter_fine_points_a100_to_a102():
+    """A100: the thinning drooped at 200 Hz and missed crests; A101: slow wow read high on 10 s; A102: the speed error's uncertainty."""
+    fast = F.analyse(raw(fm(10, depth_pct=0.1, rate=150.0)), ST.defaults())["channels"]["L"]
+    assert fast["unweightedRms"] == pytest.approx(0.1 / math.sqrt(2), rel=0.04)                # -0.32 dB (7 %) low before
+    assert fast["unweightedPeak"] == pytest.approx(0.1 * math.sin(0.95 * math.pi / 2), rel=0.04)
+    slow = F.analyse(raw(fm(10, depth_pct=0.2, rate=0.556)), ST.defaults())["channels"]["L"]
+    assert slow["unweightedPeak"] <= 0.2 * 1.03                                                 # 3.5-4.7 % high before
+    assert slow["speedErrorTolPct"] is not None and 0 < slow["speedErrorTolPct"] < 0.02 and abs(slow["speedErrorPct"]) < 0.01
+    assert ST.defaults()["wf"]["duration"] == 30.0

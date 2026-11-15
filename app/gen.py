@@ -142,6 +142,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     meta = raw.meta
     r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, meta), as_thd(s))
     r["meas"] = "gen"
+    # a burst's cycle is a whole number of frames, so its frequency can be well off the one typed (7 kHz plays 6857 Hz
+    # at 48 kHz; 15 and 20 kHz both 12 kHz): more than 1 % off is said
+    if meta["signal"] == "Burst" and meta.get("f") and (s.get("gen") or {}).get("freq"):
+        asked = float(s["gen"]["freq"])
+        if abs(meta["f"] / asked - 1.0) > 0.01:
+            r.setdefault("checks", []).append({"level": "warn", "text": f"The burst's tone plays at {meta['f']:.4g} Hz, {100 * (meta['f'] / asked - 1):+.1f} % from the "
+                                                                       f"{asked:g} Hz asked: a burst's cycle is a whole number of frames ({round(raw.fs / meta['f'])} here). "
+                                                                       "A frequency the rate divides evenly plays as typed."})
     r["signal"] = {"kind": meta["signal"], "text": meta["text"], "hz": E.num(meta.get("f"), 4), "dbv": meta["dbv"],
                    "channels": meta["channels"], "playedS": meta.get("played_s"),
                    "phaseR": float(g_phase) if (g_phase := float((s.get("gen") or {}).get("phaseR") or 0.0)) and meta.get("f") else None}

@@ -161,3 +161,13 @@ def test_the_input_peak_guard_budgets_overshoot_for_both_drives():
     s = ST.validate_patch(s, {"wave": {"drive": "Output volts", "outVpp": 60.0}})  # 30 V peak flat top: x 1.6 = 48 V, refused
     with pytest.raises(E.MeasureError, match="overshoot"):
         W.acquire(E.Ctx(qa, s))
+
+
+def test_a_square_on_the_mains_multiples_is_warned(amp):
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0},
+                                          "wave": {"shape": "Square", "freq": 60.0, "vpp": 1.0, "drive": "Generator", "fft": 65536}})
+    r = W.analyse(W.acquire(E.Ctx(amp, s)), s)
+    assert any("multiple of the mains" in c["text"] for c in r["checks"])
+    s2 = ST.validate_patch(s, {"wave": {"freq": 47.0}})
+    r2 = W.analyse(W.acquire(E.Ctx(amp, s2)), s2)
+    assert not any("multiple of the mains" in c["text"] for c in r2["checks"])

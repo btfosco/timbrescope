@@ -33,6 +33,8 @@ NO_BURST = 1.02                 # ... and under this (0.17 dB) there is no burst
 # How the attack and the release are read (gen.timing): within so many dB of where the level settles, after the step up
 # and after the step down; or the time constant, the time to make 63 % of the change in dB
 RULES = {"Within 1 dB": (1.0, 1.0), "ANSI S3.22": (3.0, 4.0), "Time constant": None}
+ALIGN_TRIES = 8                 # offsets within a cycle tried to align the cycle grid to the burst's start
+EXPANDED_DB = 0.5               # the quiet tone this much further down than played: expansion or gating, not overload
 TAU = 1.0 - 1.0 / math.e
 POINTS = 600                    # points of the graph, across one burst period
 
@@ -63,7 +65,21 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
     burst is found in it. spc: frames to the tone's cycle; on, period: cycles; down_db: how far the quiet part was
     played under the burst."""
     x = np.asarray(x, dtype=float)
-    amp, mean = _per_cycle(x, spc)
+    # the cycle grid aligned to the burst: of ALIGN_TRIES offsets within a cycle, the one whose folded envelope rises most
+    # sharply at the burst's start (on a grid from the block's first sample the times were off by up to a cycle)
+    best = None
+    for o in range(0, spc, max(1, spc // ALIGN_TRIES)):
+        amp_o, mean_o = _per_cycle(x[o:], spc)
+        n_o = len(amp_o) // period
+        if n_o < 2:
+            continue
+        fold_o = amp_o[:n_o * period].reshape(n_o, period).mean(axis=0)
+        sharp = float(np.max(np.roll(fold_o, -1) - fold_o))
+        if best is None or sharp > best[0]:
+            best = (sharp, amp_o, mean_o)
+    if best is None:
+        return None
+    _, amp, mean = best
     n_per = len(amp) // period
     if n_per < 2:
         return None
@@ -96,8 +112,16 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
     ms = 1000.0 * spc / fs
 
     def back(within):
+        """How long after the burst's end the departure stays within `within` dB: the last cycle outside, and the crossing
+        into the first inside interpolated between the two (whole cycles jumped from 0 to 2 cycles: 10 ms for a 5 ms
+        attack at 100 Hz)."""
         out = np.flatnonzero(np.abs(dep[:-1]) > within)                 # (the last cycle is the next burst's edge)
-        return 0.0 if len(out) == 0 else float((out[-1] + 2) * ms)      # +1 for the cycle dropped, +1 to the first one inside
+        if len(out) == 0:
+            return 0.0
+        i = int(out[-1])
+        a, b = abs(float(dep[i])), abs(float(dep[i + 1])) if i + 1 < len(dep) else within
+        frac = (a - within) / (a - b) if a > b else 1.0
+        return float((i + 1 + min(1.0, max(0.0, frac))) * ms)          # +1 for the cycle dropped
     within = RULES.get(rule, RULES["Within 1 dB"])
     k = int(np.argmax(np.abs(dep[:-1]))) if len(dep) > 1 else 0
     base = b[on + 1:period - 1] - float(np.median(b[on + int(rest_n * 0.7):period - 1]))
@@ -160,6 +184,16 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
     ms = 1000.0 * spc / fs
     timed = {c: ch for c, ch in chans.items() if not ch.get("squashed")}
     comp = max(ch["compression"] for ch in chans.values())
+    if timed and comp < -EXPANDED_DB:
+        # the quiet tone came back further down than it was played: an expander or a gate (or a gain that rises with
+        # level), not an overload; it read 'not overloaded, as played' with a negative 'squashed by'
+        worst = min(timed.values(), key=lambda ch: ch["compression"])
+        text = (f"Expanded: the quiet tone comes back {-comp:.1f} dB further under the burst than it was played ({down_db:g} dB): an expander or a "
+                f"gate, or a gain that rises with level. It takes {worst['recoveryMs']:.0f} ms to settle within 1 dB after the burst ends"
+                + (f"; the burst settles within 1 dB {worst['attackMs']:.0f} ms after it starts." if worst.get("attackMs") is not None else "."))
+        return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule,
+                "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
+                "overloaded": False, "squashed": False, "expanded": True}
     if not timed:
         sq = max(chans.values(), key=lambda ch: ch["compression"])
         text = (f"The burst comes back no louder than the quiet tone ({sq['stands']:+.1f} dB over it, played {down_db:g} dB over): the device is "

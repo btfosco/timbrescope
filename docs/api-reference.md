@@ -543,7 +543,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `source` | The tone comes from | "Outside source", "The analyzer" | `"Outside source"` |  | run | always |
 | `carrier` | Test tone | 3150, 3000 | `3150` | Hz | run | always |
-| `duration` | Listen for | 4 … 120 | `10.0` | s | run | always |
+| `duration` | Listen for | 4 … 120 | `30.0` | s | run | always |
 | `level` | Level at the device | -60 … 0 | `-10.0` | dBV | run | source == "The analyzer" |
 | `rate` | Flutter added, at | 0.5, 1.0, 2.0, 4.0, 10.0, 20.0 | `4.0` | Hz | run | source == "The analyzer" |
 | `depth` | Flutter added, peak | 0 … 5 | `0.0` | % | run | source == "The analyzer" |

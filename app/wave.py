@@ -5,7 +5,9 @@ sample rate, so its edges don't ring and any overshoot or ringing on the way bac
 anti-alias filter's, which is why the stimulus's own rise time is reported beside the device's). The frequency is
 bin-centred, so the block holds a whole number of periods and repeats exactly: the device's periodic response is the
 set of harmonic bins of the recording, averaged over blocks and resynthesised as one period at fine resolution, which
-also removes everything that isn't locked to the generator (noise, hum).
+also reduces everything that isn't locked to the generator (noise, and hum: a mains component within a bin of an odd
+harmonic is reduced only by its phase drift between blocks, so the result warns of a square whose harmonics sit on the
+mains' multiples).
 
 Square: rise and fall times (10-90 %), overshoot and undershoot against the flat top's own line, ringing (frequency
 and settling to 1 %), tilt (the flat top's sag over a half period: a low-frequency corner near tilt x f / pi), and the
@@ -415,6 +417,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     checks = []
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    if shape == "Square":
+        # odd harmonics below 1 kHz within a bin of a mains multiple: hum there is reduced by the averaging, not removed
+        mains = float((s.get("noise") or {}).get("mains") or 0.0)
+        bin_hz = fs / raw.arrays["L"].shape[1]
+        hit = [h for h in range(1, int(1000.0 / f) + 1, 2) if mains and E.mains_hit(h * f, mains, bin_hz, 60)]
+        if hit:
+            checks.append({"level": "warn", "text": f"The square's harmonic{'s' if len(hit) > 1 else ''} {', '.join(f'{h} ({h * f:.4g} Hz)' for h in hit[:4])} "
+                                                    f"sit{'' if len(hit) > 1 else 's'} within a bin of a multiple of the mains ({mains:g} Hz): hum there is "
+                                                    "reduced by the averaging, not removed, and reads into the tilt. A 40 or 50 Hz square, off the multiples, reads it clean."})
     if shape == "Square" and ref.get("riseUs"):
         checks.append({"level": "ok", "text": f"The stimulus's own edges rise in {ref['riseUs']:.1f} µs at {fs // 1000} kHz: the "
                                               "device can't read faster than that." + (" 192 kHz gives edges four times faster."

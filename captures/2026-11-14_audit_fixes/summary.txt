@@ -203,3 +203,11 @@ the app unless the entry says driver level (the app quit).
   stepped crosstalk ISO (9 dB gate): counted 15 of 15 tones, 1 kHz among them: False · Crosstalk, worst: L→R -111.3 dB at 16 kHz · R→L -110.8 dB at 16 kHz
   crosstalk sweep low bands (long gate; floor, db): [(22, -115.7, None), (25, -116.2, None), (28, -116.7, None), (31, -118.1, None), (35, -118.9, None), (40, -119.9, None), (44, -119.8, None), (50, -119.7, None), (56, -120.3, None), (63, -120.9, None), (71, -121.6, None), (79, -123.9, None), (89, -128.0, None), (100, -129.6, None)] · Crosstalk, worst: L→R < -103.3 dB at 22.2 Hz (a bound: nothing counted stands ov
   NPR at -10 dBV: worst 93.54 dB · notches [(250.0, 104.35, 0), (1000.0, 99.21, 0), (4000.0, 93.54, 0)]
+
+== a100: A100-A125 on the loopback: W&F 0.2 % wow read 0.2023 % peak (ideal 0.1994), speed error 0.000 ± 0.009 %; burst at 7 kHz says it plays 6857 Hz (-2.0 %); 20 Hz on 2k says it moved to 23.44 Hz (+17.2 %); trend 4 readings every 2 s, 0 glitches; pop lost-blocks check clean; live L&D with Round Off plays 1000.0 Hz exactly, fundamental -9.9996 dBV ==
+  W&F, 0.2 % wow at 0.5 Hz added, 8 s: unweighted peak 0.2023 % (0.2 x sin(0.95 pi/2) = 0.1994), speed error -0.0 ± 0.009 %, line [{'hz': 0.4987, 'pct': 0.2052}]
+  burst at 7 kHz: plays 6857.1429 Hz · The burst's tone plays at 6857 Hz, -2.0 % from the 7000 Hz asked: a burst's cycle is a whole number 
+  L&D 20 Hz on 2k: tone played 23.4375 Hz · The tone's leakage through the window reaches -47 dB in the band, within 10 dB of the THD+N read: what was tak | The tone was moved onto an FFT bin: 23.44 Hz for the 20 Hz asked (+17.2 %). A larger FFT, or Round to the FFT 
+  trend listening 6 s, every 2 s: 4 readings at t [0.0, 2.048, 4.096, 6.144], glitches 0, level mean -115.4583 dBV
+  pop 3 s: lost blocks check: none lost · peak 0.000799 V
+  live L&D with Round Off: tone 1000.0 Hz (bin-centred would be 1000.49), fundamental read -9.9996 dBV, fit {'how': 'Window', 'window': 'Hann'}

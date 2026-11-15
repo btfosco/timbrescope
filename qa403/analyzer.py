@@ -510,7 +510,7 @@ class QA403:
 
     def live(self, block: int = 32768, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
              channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,
-             waveform=None, waveform_hz: Optional[float] = None):
+             waveform=None, waveform_hz: Optional[float] = None, round_to_bin: bool = True):
         """Start a live acquisition for Bench mode (qa403.live): the analyzer streams without a break, the generator
         plays continuously (or not at all, tone_hz None), and consecutive `block`-frame blocks come back from
         next_block(). `hop` (frames, up to `block`) starts a block that often: overlapping blocks, sooner. Use it as a
@@ -521,7 +521,7 @@ class QA403:
         if tone_hz is not None or waveform is not None:
             self._no_playing()
         from .live import LiveSession
-        session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full, hop, waveform, waveform_hz)
+        session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full, hop, waveform, waveform_hz, round_to_bin=round_to_bin)
         self._live = session
         session.start()
         return session

@@ -187,7 +187,7 @@ class LiveBench:
         kw = {}
         if tone:
             self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"])
-            kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2])
+            kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2], round_to_bin=g.get("round", "On") == "On")   # live honours Round Off
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
         E.set_bench(self.qa, s)
         self.blocks = collections.deque(maxlen=self._keep(g))
@@ -421,6 +421,15 @@ class LiveBench:
         """Peak hold across every block since live started (or the last reset, or a change of signal or range): each
         column's loudest, carried into the result."""
         sp = (res.get("graph") or {}).get("spectrum")
+        if not sp:
+            return
+        # the hold is keyed on the axis and the window as well as the column count: switching Log to Linear, zooming or
+        # changing the window maxed old columns into new ones (a 1 kHz tone reappeared at 14.2 kHz)
+        key = (sp.get("fmin"), sp.get("fmax"), bool(sp.get("lin")), (self.ctl.settings.get(self.meas) or {}).get("win"))
+        if self.peak is not None and self.peak.get("key") != key:
+            self.peak = None
+        if self.peak is None:
+            self.peak, self.peak_blocks = {"cols": sp["cols"], "key": key}, 0
         if not sp:
             return
         if self.peak is not None and self.peak.get("cols") != sp["cols"]:
@@ -2612,7 +2621,7 @@ class Controller:
         if (f0 is not None and not 0 < f0 < 1e9) or (cycles is not None and not 1 <= cycles <= 4096):
             raise ApiError(400, "bad_request", "f0 is above 0 Hz; cycles is 1 to 4096.")
         try:
-            got = ltspice.load(raw, traces, f0, cycles)
+            got = ltspice.load(raw, traces, f0, cycles, {"H5": 5, "H10": 10}.get(self.settings["thd"].get("harm"), 20))   # as L&D counts them
         except ltspice.LtspiceError as e:
             raise ApiError(400, "not_ltspice", f"Couldn't read it as an LTspice AC analysis or transient: {e}")
         found = got["traces"]

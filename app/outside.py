@@ -26,6 +26,7 @@ import numpy as np
 from . import engine as E
 from . import settings as ST
 from .settings import wiring
+from qa403 import measure as M
 from qa403 import sweep as SW
 
 DETECT_S = 0.5                      # each look at the inputs: the last half second
@@ -232,10 +233,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     E._set_range(ctx, rng)
     L = Listener(fs, n * avg, chans, float(g.get("silence", -50.0)), float(g.get("quiet", 5.0)), listen_s)
     steps: List[SW.Step] = []
-    feed = E.step_feed(ctx)
+    feed = E.step_feed(ctx, trace="provisional")
     raised: List[int] = []
     cancelled = False
     cut = 0                                              # steps cut where the tone ended inside a look (kept whole)
+    first_fund: Dict[str, Optional[float]] = {}          # the first tone's level per input: the live points' gain reference
     with qa.live(block=B, queue_blocks=256) as sess:
         while not L.ended:
             if ctx.should_stop():
@@ -260,8 +262,17 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             readings = {}
             for c in chans:
                 x = st["l"] if c == "L" else st["r"]
-                r = SW.tone_reading(x, fs, st["f"], n, avg, lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
-                readings[c] = SW.Reading(r.level_dbv, r.fundamental_dbv, r.fundamental_dbv, None, r.thd_db, r.thdn_db, r.snr_db, list(r.harmonics_dbc))
+                # the live point as the analysis reads it: the tone put on a bin (no window), its gain against the first
+                # tone heard (provisional: the analysis rebases on the tone nearest the reference). Read through Hann with
+                # the gain in absolute dBV, a tone 0.03 % off nominal showed THD+N -61 dB live against -107 final.
+                if g.get("fit", "Resample") == "Resample":
+                    sp_live, _ = E.resampled_reading([x - x.mean()], fs, st["f"], refine=False, window=win)
+                    r = M.analyse_tone_spectrum(sp_live, st["f"], lo, hi, wt, 10)
+                else:
+                    r = SW.tone_reading(x, fs, st["f"], n, avg, lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
+                if first_fund.get(c) is None:
+                    first_fund[c] = r.fundamental_dbv
+                readings[c] = SW.Reading(r.level_dbv, r.fundamental_dbv, r.fundamental_dbv - (first_fund[c] or 0.0), None, r.thd_db, r.thdn_db, r.snr_db, list(r.harmonics_dbc))
             step = SW.Step(set_value=round(st["f"], 2), freq_hz=st["f"], level_dbv=0.0, input_range=st["inputRange"], output_range=None,
                            readings=readings, overloaded=st["overloaded"], raw=(st["l"], st["r"], st["start"]), n=n, averages=avg)
             steps.append(step)

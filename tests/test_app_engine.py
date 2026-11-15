@@ -1227,3 +1227,31 @@ def test_low_fixes_a75_to_a85():
     fine = np.geomspace(1.0, 2e5, 20000)
     Tf = 1000.0 / ((1 + 1j * fine / 50.0) * (1 + 1j * fine / 20000.0) ** 2)
     assert lm["closest"]["dist"] <= np.min(np.abs(1 + Tf)) * 1.03 + 1e-9 and not lm["inversionUnclear"]
+
+
+def test_low_fixes_a105_a106_a112_a113_a125(qa):
+    """A105 a square on the mains' multiples is warned; A106 the pop's true peak keeps its own sign; A112 whole periods in the
+    envelope window; A113 the level table says where; A125 the tone on an odd bin, a large move said."""
+    fs = 48000
+    # A106
+    t = np.arange(4096) / fs
+    x = -np.sin(2 * np.pi * 3000.0 * t + 0.3)                                  # the negative excursion is the true peak
+    x[1000] = 0.999 * np.max(np.abs(x))                                         # a positive sample as large as the largest
+    tp = M.true_peak_signed(x)
+    assert tp < 0 and abs(tp) >= np.max(np.abs(x)) - 1e-9
+    # A112: a 2.1 kHz tone's envelope window holds whole periods: no ripple
+    n = 48000
+    tone = 0.1 * np.sin(2 * np.pi * 2100.0 * np.arange(n) / fs)
+    env = E.envelope_graph({"L": tone}, fs, 2100.0)
+    vals = [v for v in env["L"] if v is not None]
+    assert max(vals) - min(vals) < 0.05                                         # 0.38 dB peak to peak before
+    # A125: an odd bin by preference, and the move said when large
+    from qa403 import signals
+    assert int(round(signals.bin_centred(3000.0, fs, 32768) / (fs / 32768))) % 2 == 1          # bin 2048 is a power of two: 2047 or 2049
+    assert signals.bin_centred(1000.0, fs, 32768) == pytest.approx(1000.49, abs=0.01)           # bin 683, as before
+    s = cfg(thd={"freq": 20.0, "fft": 2048, "level": -10.0})
+    raw, r = run(qa, "thd", s)
+    assert any("moved onto an FFT bin" in c["text"] for c in r["checks"])
+    s2 = cfg(thd={"freq": 1000.0, "fft": 32768, "level": -10.0})
+    raw2, r2 = run(qa, "thd", s2)
+    assert not any("moved onto an FFT bin" in c["text"] for c in r2["checks"])

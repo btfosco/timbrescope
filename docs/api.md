@@ -679,7 +679,7 @@ down: [...], peak}}`, each input less its own fitted fundamental, averaged at ea
 ### Signal generator (`gen`)
 
 reads what came back as Level & distortion does, and with `gen.signal` `Burst` and a quieter
-tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, squashed (every channel's burst comes back under 1 dB over the quiet tone: squashed flat, no step to time from; such a channel has `squashed: true` and no timings; a burst within 0.17 dB of the quiet tone is no burst at all, and `recovery` is null), overloaded, text,
+tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, expanded (the quiet tone came back further under the burst than it was played, by more than half a dB: an expander or a gate, not an overload), squashed (every channel's burst comes back under 1 dB over the quiet tone: squashed flat, no step to time from; such a channel has `squashed: true` and no timings; a burst within 0.17 dB of the quiet tone is no burst at all, and `recovery` is null), overloaded, text,
 channels {L|R: {burst, rest (dBV), stands (the burst over the settled quiet tone, dB), compression (how much less than
 played: 0 when not overloaded), recoveryMs, settleMs (after the burst's end until the quiet tone stays within 1 dB and
 0.1 dB of where it settles: a compressor's release), attackMs, overshootDb (after the burst's start until the burst
@@ -858,7 +858,7 @@ and report plots draw a level sweep against, from the same steps (`dbv`, and per
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
 extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
-and `worstTopThdn` over every step but the one that tripped a THD+N stop. `tvf` has `level`; `tvl` has `freq`. `spread` (with settling: how far apart, in dB, the
+and `worstTopThdn` over the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` when none fall there), short of the one that tripped a THD+N stop; `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). `tvf` has `level`; `tvl` has `freq`. `spread` (with settling: how far apart, in dB, the
 step's readings were, the largest on any input; the last is kept)
 
 ### Output impedance (`zout`)
@@ -1125,7 +1125,7 @@ about 1 kHz, the first and last 0.3 s left out) and its departure from its mean,
 off, read as a fraction of it; the bands are filtered on the record mirrored end to end, and their first and last
 0.5 s aren't counted. Results: `carrier`, `nominal` (the same: the speed error is read against the test
 tone), `standard`, `how`, `plays`, `inputRange`, `overloaded`, and per channel (null where no tone stood 30 times above
-the spectrum around it) `carrierHz`, `level` (dBV), `speedErrorPct`, `weightedPeak`, `weightedRms`, `weightedAvg` (the
+the spectrum around it) `carrierHz`, `level` (dBV: the RMS of the band-passed analytic signal over the stretch read), `speedErrorPct` (over whole periods of the strongest slow line, to three decimals), `speedErrorTolPct` (what the wow's residue leaves uncertain; the analyzer's clock adds its own tens of ppm), `weightedPeak`, `weightedRms`, `weightedAvg` (the
 NAB meter: the rectified mean scaled so a sine reads its RMS), `tone {from, to, of}` (the stretch, seconds, where the
 tone was present and was read: within 6 dB of its usual level, the longest such run), `unweightedPeak`,
 `unweightedRms` (0.3 to 200 Hz), `wowRms` (0.5 to 6 Hz), `flutterRms` (6 to 200 Hz), `driftRms` (0.05 to 0.5 Hz),

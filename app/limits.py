@@ -25,6 +25,7 @@ import numpy as np
 from . import engine as E
 from . import settings as ST
 from .compare import _parse
+from . import readings as RD
 from .readings import readings_rows
 
 CURVED = ("fr", "tvf")
@@ -196,14 +197,24 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     if not mine:
         return []
     rows = {row[0]: row for row in readings_rows(m, results)}
+    raw = RD.last_raw()
     out = []
     for r in mine:
         row = rows.get(r["reading"])
-        item = dict(r, values={}, unit="", passes={}, marginal={}, by={})
+        item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={})
         for c, k in (("L", 1), ("R", 2)):
             if c not in r["channel"] or row is None or len(row) <= k:
                 continue
             v, unit, _ = _parse(row[k])
+            if (r["reading"], c) in raw:
+                v = raw[(r["reading"], c)]              # the value itself, not its printed rounding
+            if v is None and str(row[k]).strip().startswith("<"):
+                # a bound ('< -95 dB, below the noise'): on the passing side of an 'at most' it settles the rule
+                b, unit, _ = _parse(str(row[k]).strip()[1:])
+                if b is not None and r["max"] is not None and r["min"] is None and b <= r["max"]:
+                    item["values"][c], item["unit"], item["bounds"][c] = b, unit, True
+                    item["passes"][c], item["by"][c], item["marginal"][c] = True, round(r["max"] - b, 6), False
+                continue
             if v is None:
                 continue
             by = min(v - r["min"] if r["min"] is not None else math.inf, r["max"] - v if r["max"] is not None else math.inf)

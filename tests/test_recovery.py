@@ -141,3 +141,19 @@ def test_a_burst_squashed_flat_says_so_instead_of_nothing():
     y = np.clip(np.sin(2 * np.pi * k / SPC) * np.where(ph < ON * SPC, 1.0, 0.1), -0.126, 0.126) + nz
     r2 = RV.analyse({"L": y[None, :]}, FS, 1000.0, ON, PERIOD, 20.0, "L")
     assert not r2["squashed"] and r2["channels"]["L"]["recoveryMs"] is not None
+
+
+def test_recovery_times_are_interpolated_and_expansion_is_named():
+    """A107: times were whole cycles on an unaligned grid; A108: an expander read 'not overloaded, as played'."""
+    k, ph, nz = burst(seed=4)
+    after = np.maximum(ph - ON * SPC, 0) / FS
+    # the quiet tone comes back from -6 dB with a 30 ms time constant: 1 dB is reached at tau * ln((1 - 10^(-6/20)) / (1 - 10^(-1/20)))
+    y = np.where(ph < ON * SPC, np.sin(2 * np.pi * k / SPC), 0.1 * np.sin(2 * np.pi * k / SPC) * (1 - 0.5 * np.exp(-after / 0.030))) + nz
+    want = 30.0 * math.log(0.5 / 0.109)
+    for off in (0, 7, 23):                                                       # the block starting anywhere in the cycle
+        r = RV.analyse({"L": y[None, off:]}, FS, 1000.0, ON, PERIOD, 20.0, "L")
+        assert r["channels"]["L"]["recoveryMs"] == pytest.approx(want, abs=1.2), (off, r["channels"]["L"]["recoveryMs"])
+    # an expander: the quiet tone 27 dB under the burst for 20 played
+    z = np.where(ph < ON * SPC, np.sin(2 * np.pi * k / SPC), 0.045 * np.sin(2 * np.pi * k / SPC)) + nz
+    r2 = RV.analyse({"L": z[None, :]}, FS, 1000.0, ON, PERIOD, 20.0, "L")
+    assert r2["expanded"] and not r2["overloaded"] and r2["text"].startswith("Expanded") and r2["channels"]["L"]["compression"] < -6

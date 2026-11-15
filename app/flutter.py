@@ -33,6 +33,8 @@ from qa403 import measure as M
 BLOCK = 8192
 EDGE_S = 0.3                        # the demodulated record's ends (the filters settling) aren't read
 DEC_HZ = 1000.0                     # the speed's departure is kept at about this rate: it is read to 200 Hz
+INST_BAND_HZ = 250.0                # ... band-limited to this first, so the thinning neither aliases nor droops
+PEAK_UP = 4                         # the two-sigma peak is read on the band's output upsampled this many times: 1 kHz samples miss crests
 UNWEIGHTED = (0.3, 200.0)           # the unweighted reading's band
 WOW = (0.5, 6.0)                    # wow and flutter, unweighted RMS, as they are commonly split
 FLUTTER = (6.0, 200.0)
@@ -130,18 +132,30 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                   "channels": w["channels"] if plays else "LR", "in_wiring": w["in"]})
 
 
-def _band(x: np.ndarray, fs: float, lo: float, hi: float, weighted: bool = False) -> np.ndarray:
-    """x through a band (and the weighting), zero-phase, by FFT."""
+def _band(x: np.ndarray, fs: float, lo: float, hi: float, weighted: bool = False, soft_lo: bool = False) -> np.ndarray:
+    """x through a band (and the weighting), zero-phase, by FFT. soft_lo: the lower edge as a fourth-order high-pass
+    (the unweighted reading's: a brick wall at 0.3 Hz on the mirrored record read slow wow 3.5-4.7 % high on 10 s)."""
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(len(x), 1 / fs)
-    g = ((f >= lo) & (f <= hi)).astype(float)
+    if soft_lo and lo > 0:
+        r = (np.maximum(f, 1e-9) / lo) ** 4                         # fourth-order: 0.5 Hz wow passes within 0.1 dB, the brick wall's ring is gone
+        g = (r / np.sqrt(1 + r ** 2)) * (f <= hi)
+    else:
+        g = ((f >= lo) & (f <= hi)).astype(float)
     if weighted:
         g = g * 10 ** (weighting_db(f) / 20)
     return np.fft.irfft(X * g, len(x))
 
 
 def two_sigma(d: np.ndarray) -> float:
-    """The handbook's "two sigma" peak: the value the departure's size exceeds only 5 % of the time."""
+    """The handbook's "two sigma" peak: the value the departure's size exceeds only 5 % of the time, read on the band's
+    output upsampled PEAK_UP times (at 1 kHz samples the crests of 100-200 Hz flutter fell between samples: 5-7 % low)."""
+    d = np.asarray(d, dtype=float)
+    if len(d) >= 16:
+        D = np.fft.rfft(d)
+        up = np.zeros(len(d) * PEAK_UP // 2 + 1, dtype=complex)
+        up[:len(D)] = D
+        d = np.fft.irfft(up, len(d) * PEAK_UP) * PEAK_UP
     return float(np.percentile(np.abs(d), 95.0))
 
 
@@ -175,7 +189,12 @@ def demodulate(x: np.ndarray, fs: int, carrier: float) -> Optional[dict]:
     inst = np.diff(ph) * fs / (2 * np.pi)
     step = max(1, int(round(fs / DEC_HZ)))
     m = len(inst) // step
-    fi = inst[: m * step].reshape(m, step).mean(axis=1)
+    # band-limited before it is thinned (a brick wall at INST_BAND_HZ), then every step-th sample: averaged over blocks it
+    # drooped as a sinc, -0.57 dB at 199 Hz, where every standard keeps a 200 Hz post-discriminator bandwidth
+    Fi = np.fft.rfft(inst[: m * step])
+    fk = np.fft.rfftfreq(m * step, 1 / fs)
+    inst = np.fft.irfft(Fi * (fk <= INST_BAND_HZ), m * step)
+    fi = inst[::step][:m]
     fd = fs / step
     # only where the tone is: its envelope, smoothed over 50 ms, within 6 dB of its usual level (the 90th percentile);
     # the longest such stretch is read, so silence before or after it (the end of a record's band) doesn't count
@@ -223,7 +242,7 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float) -> Optional
     e = int(STAT_EDGE_S * fd) if n > int((2 * STAT_EDGE_S + 1.0) * fd) else 0
     band = lambda lo, hi, weighted=False: _band(ext, fd, lo, hi, weighted)[e: n - e]      # noqa: E731
     w = band(0.0, 200.0, weighted=True)
-    u = band(*UNWEIGHTED)
+    u = _band(ext, fd, UNWEIGHTED[0], UNWEIGHTED[1], False, True)[e: n - e]
     wow, fl, dr = (band(*b) for b in (WOW, FLUTTER, DRIFT))
     pct = lambda v: sig(100.0 * v)                     # noqa: E731
     # the speed's departure, as a spectrum: each line's peak size, %, against its frequency
@@ -251,8 +270,19 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float) -> Optional
                 mag = np.abs(np.exp(-2j * np.pi * np.outer(grid, tt)) @ (dd * np.hanning(len(dd))))
                 lines.append({"hz": sig(float(grid[int(np.argmax(mag))])), "pct": pct(float(S[i]))})
     every = max(1, len(w) // GRAPH_POINTS)
-    return {"carrierHz": E.num(dm["hz"], 6), "level": E.num(dm["level"], 2),
-            "speedErrorPct": E.num(100.0 * (dm["hz"] - nominal) / nominal, 4),
+    # the speed error over a whole number of the strongest slow line's periods (the platter's): over a partial cycle of
+    # 0.2 % wow it scattered +/-0.008 % with the start phase; and no finer than the wow's residue allows
+    hz_mean, tol = dm["hz"], None
+    slow = [L for L in lines if L["hz"] <= 10.0]
+    if slow:
+        per = fd / slow[0]["hz"]
+        whole = int(len(d) // per) * int(per) if per >= 1 else len(d)
+        if whole >= per:
+            hz_mean = float(dm["hz"] * (1.0 + np.mean(d[:whole])))
+            tol = slow[0]["pct"] / (2 * math.pi * max(1.0, len(d) / per))      # the residue of a sine averaged over whole periods, at most
+    return {"carrierHz": E.num(hz_mean, 6), "level": E.num(dm["level"], 2),
+            "speedErrorPct": E.num(100.0 * (hz_mean - nominal) / nominal, 3),
+            "speedErrorTolPct": E.num(tol, 3) if tol is not None else None,
             "weightedPeak": pct(two_sigma(w)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
             # the NAB meter: average-responding, scaled so a sine reads its RMS (pi / 2 sqrt 2 times the rectified mean)
             "weightedAvg": pct(float(np.mean(np.abs(w))) * math.pi / (2 * math.sqrt(2))), "tone": dm["tone"],

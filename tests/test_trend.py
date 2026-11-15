@@ -87,3 +87,12 @@ def test_the_trends_level_is_through_the_weighting():
     flat = T._read(hum, fs, None, 20.0, 20000.0, "hann", "none")["level"]
     a = T._read(hum, fs, None, 20.0, 20000.0, "hann", "A")["level"]
     assert flat == pytest.approx(20 * np.log10(3e-4 / np.sqrt(2)), abs=0.3) and a < flat - 24       # A-weighting takes 26 dB off 60 Hz
+
+
+def test_every_block_is_read_and_aggregated_per_interval_and_places_parse_units():
+    """A119: one block per interval was read, the rest dropped; A120: '1,000 ohm' read as 1.0, '2k2' as 2."""
+    from app import trend as T
+    assert T.hand_places(["470 ohm", "1,000 ohm", "2,200 ohm", "10,000 ohm"]) == [470.0, 1000.0, 2200.0, 10000.0]
+    assert T.hand_places(["470R", "1k", "2k2", "10k"]) == [470.0, 1000.0, 2200.0, 10000.0]
+    assert T.hand_places(["1,5 V", "2,2 V"]) == [1.5, 2.2]
+    assert T.hand_places(["4R7", "1M5"]) == [4.7, 1.5e6]

@@ -71,7 +71,8 @@
    "paras": [
     "Limits start off. The figures given are the analyzer’s own class (noise −110 dBV, THD+N −100 dB): turn them on and set them to what the device under test should meet, or use a recipe, whose limits suit its kind of device.",
     "A limit is the line a result must stay on the right side of, on both channels. With Limits on, type it in the Limits card under the graph, or drag its handle on the graph: PASS turns to FAIL the moment either channel crosses it.",
-    "Switching transients pass when the largest peak, either way, is no more than the limit in volts."
+    "Switching transients pass when the largest peak, either way, is no more than the limit in volts.",
+    "Rules on readings are graded on the readings’ own values, not on the rounded text shown (−79.96 dB printed as −80.0 used to pass ‘at most −80’), and a reading shown as a bound (‘< −95 dB, below the noise’) passes an ‘at most’ rule when the bound itself is under the limit."
    ]
   },
   "hookup": {
@@ -186,7 +187,7 @@
    "title": "Round to the FFT",
    "paras": [
     "The analysis cuts the recording into blocks and sorts each into narrow slots of frequency, called bins. A tone that does not fit a whole number of cycles in the block smears into the bins beside it: leakage.",
-    "On: the tone moves to the nearest FFT bin, so the block holds a whole number of cycles. Its energy lands in one bin and nothing leaks: 1000 Hz plays as 1000.12 Hz with the 128k FFT. QuantAsylum calls this Round frequencies.",
+    "On: the tone moves to the nearest FFT bin, so the block holds a whole number of cycles. Its energy lands in one bin and nothing leaks: 1000 Hz plays as 1000.12 Hz with the 128k FFT. A bin whose tone would repeat within a few hundred samples (3 kHz at 48 kHz on the 32k FFT, 16 samples a cycle, so the converters rest on a handful of codes) is passed over for the bin beside it, as AES17 picks 997 Hz rather than 1 kHz. A move of more than half a percent is said in the result. QuantAsylum calls this Round frequencies.",
     "Off: exactly the frequency typed. The tone then falls between bins, so the app resamples each block onto a bin at that frequency before reading it, as it reads a tone from outside (Read the tone by, under Analysis, set to Window instead reads it through the window, which leaks: Hann at 1 kHz reads THD+N 20 to 30 dB worse than the device, flat top 50). Use Off when the frequency must be exact, for example to tune a notch."
    ]
   },
@@ -817,7 +818,8 @@
    "title": "Live",
    "paras": [
     "Run on Level & distortion and on Noise & hum starts live mode: the analyzer streams without a break, the generator plays continuously, and every block is analysed as it arrives, several times a second. Changes act at once: a new level ramps, a new frequency fades out and back in, a range change pauses for a moment.",
-    "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the film strip and the project."
+    "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the film strip and the project.",
+    "With Round to the FFT Off, live mode plays the exact frequency typed rather than moving it to a bin: tuning a notch wants that; the analysis reads a tone between bins. Exponential averaging in live mode holds up to four time constants of blocks within the frame cap; the result gives the time constant in seconds and how many blocks the average holds, since at the largest FFT sizes the cap holds fewer and the newest block then weighs more than one part in N."
    ]
   },
   "job": {
@@ -1511,7 +1513,8 @@
     "Draw a circuit’s simulated response beside the measured one. In LTspice, run an AC analysis (.ac dec 100 10 100k, say), open its plot with the traces you want (V(out), V(fb)…), then File, Export data as text, in either format. Import it here: each trace, and each run of a .step, becomes a dashed curve on the gain and phase.",
     "With Gain against 1 kHz, each curve is shown against its own 1 kHz gain, so the shapes compare whatever the simulated drive level; Absolute shows it as simulated. The imports belong to the project: tick one to show or hide it, ✕ to delete it.",
     "Phase in LTspice includes any inversion (an inverting stage reads near ±180°), and the analyzer’s delay is already taken out of the measurement, so the two line up directly.",
-    "The simulator’s own .raw file can be imported instead of the text export: nothing to export first, and a stepped analysis comes with every step. A .raw holds every node and current, so V(out) is taken if there is one (label the output net ‘out’), otherwise the first few voltages."
+    "The simulator’s own .raw file can be imported instead of the text export: nothing to export first, and a stepped analysis comes with every step. A .raw holds every node and current, so V(out) is taken if there is one (label the output net ‘out’), otherwise the first few voltages.",
+    "The fundamental found from the zero crossings is kept unrounded and refined to where it leaks least into the bins beside it (rounded to five figures, a simulation at 1234.5678 Hz read THD −86 dB for a pure sine), and THD counts the harmonics Level & distortion’s Harmonics counted names, so the overlay is comparable with the measured figure."
    ]
   },
   "sinad": {
@@ -1723,7 +1726,8 @@
     "A data logger. The analyzer streams without a break, playing its tone all the while (or nothing, with Listen), and every so often reads one block: the level, THD+N, THD, the exact frequency of the largest tone, and the DC at the input. The graph draws each against time.",
     "Use it for what changes slowly or only now and then: an amplifier warming up, a bias point drifting, a level sagging as a supply heats, an oscillator settling, a joint that crackles once a minute. The tiles give where each reading started and ended, how far it wandered, and its biggest jump from one reading to the next, with the time it happened.",
     "Only the readings are kept, not the audio (an hour is a few thousand numbers), so the band, weighting and window are part of the run: they can’t be changed afterwards as on the other pages. Stop it early and the readings so far are kept.",
-    "The level is the band’s through the weighting, as the Noise page reads it: with Listen only and A chosen it is A-weighted noise. THD+N and SNR take the weighting too."
+    "The level is the band’s through the weighting, as the Noise page reads it: with Listen only and A chosen it is A-weighted noise. THD+N and SNR take the weighting too.",
+    "Every block is read: a reading every so many seconds is the interval’s aggregate (level and fundamental as the energy mean, THD+N and THD at their worst, frequency and DC as means), and glitches are counted in every interval, so a joint that crackles once a minute is caught. The frequency, listening, is refined to a small fraction of a bin (the interpolated peak alone was biased by up to 200 ppm through a flat-top window); the analyzer’s own clock sets its absolute accuracy. The input range is chosen by the peak-as-sine rule with 3 dB of headroom."
    ]
   },
   "trend_time": {
@@ -1757,7 +1761,8 @@
     "The analyzer’s inputs are AC-coupled, so a steady DC offset from the device doesn’t show; its arrival does, as a step that decays over a fraction of a second. What does show steadily is the analyzer’s own resting level, a few millivolts on its inputs that no device puts there: it is taken off before the peak is looked for (the level of the quietest quarter second, given in the readings). Without that, an idle input read a pop as large as the offset, at whatever moment it listened.",
     "After a change of input range the inputs drift for a few seconds: millivolts, falling to the noise over several seconds, which would read as a pop. So when the range has just changed, the app waits before it listens, and says so: 8 s on +18 dBV and the more sensitive ranges, where a pop of tens of microvolts counts, 3 s on +24 dBV and up. Don’t switch the device until it says Listening.",
     "The input range is fixed for the run, since a pop can’t be tried twice: start on +42 dBV, whose full scale is far above anything the inputs may see, and come down if the pop turns out small. If the input clips, the app says so. The inputs themselves take 40 V RMS at most, and never more than ±56 V of peak and DC together, whatever the range: a valve stage’s switch-on surge through a coupling capacitor can pass that, so use a divider rated for it where it might (Something before an input, on the Signal path page, tells the app it is there).",
-    "The largest peak is the largest sample. The readings give the true peak, between the samples, beside it: a switch’s edge can be sharper than the inputs’ band, and the band-limited waveform between the samples then rings over the voltage there was, so the sample is the safer figure for a limit."
+    "The largest peak is the largest sample. The readings give the true peak, between the samples, beside it: a switch’s edge can be sharper than the inputs’ band, and the band-limited waveform between the samples then rings over the voltage there was, so the sample is the safer figure for a limit.",
+    "Blocks the Mac fails to collect while listening are counted, and the result warns when any were lost: a pop in one of them was missed."
    ]
   },
   "pop_view": {
@@ -1789,7 +1794,8 @@
     "Plays any signal for as long as you ask, without a break, and shows what comes back while it does: for driving a device you want to listen to or probe, and for looking at how it treats signals other than a sine. Press Run to play; Stop ends it early and keeps the last blocks. When the time is up the graph and tiles show the spectrum, waveform and levels of what returned, as Level & distortion shows a signal it listens to.",
     "The signals: a sine, square, triangle or sawtooth (built from their harmonics below 0.45 of the sample rate, so they don’t alias); two tones at any ratio; white or pink noise (every frequency from 20 Hz up with random phases, the same each time round, so its spectrum is steady); a tone burst (so many cycles on in every so many, silent or a fixed amount down between); a tone amplitude- or frequency-modulated by another; or a WAVE file, looped, which must be at the analyzer’s sample rate.",
     "The level is the RMS of the sine with the same peak, whatever the signal: the ceiling at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, and a square about 3 dB higher (its band-limited edges overshoot, which costs a little more).",
-    "Right against left sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature, 180 with Inverted for a pair in anti-phase); it is rounded to whole samples, exact when a cycle is a whole number of them. It applies to signals that have a fundamental."
+    "Right against left sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature, 180 with Inverted for a pair in anti-phase); it is rounded to whole samples, exact when a cycle is a whole number of them. It applies to signals that have a fundamental.",
+    "A burst’s cycle is a whole number of frames, so its frequency can be well off the one typed (7 kHz plays 6857 Hz at 48 kHz; 15 and 20 kHz both 12 kHz): the result says when it is more than 1 % off. A frequency the sample rate divides evenly plays as typed."
    ]
   },
   "repeat": {
@@ -2038,7 +2044,8 @@
     "A sweep of something the analyzer can’t set: you set it, type what it now is, and Continue takes one reading. Then the next. Continue with nothing typed ends the run (after at least two readings); Stop ends it too and keeps what there is.",
     "What it is for: a volume control’s tracking (type the position, 7 to 5 o’clock or the dial’s numbers, and read the Balance graph: the right channel’s level less the left’s at each position); the bias or the heater voltage against distortion (type the milliamps or volts, read THD+N); a batch of valves in one socket (type each one’s name, read the table for level and distortion, valve by valve).",
     "Where every entry begins with a number the graph puts each reading at that number (a unit after it is let be: 9 o’clock, 35 mA). Where they are names, or two are the same, the graph goes by reading, 1, 2, 3, and the table under it carries the names.",
-    "The outputs are off while the app waits, and come back for the reading. On Auto, the input range is chosen afresh at every reading, since the level can be anything after a turn of a volume control. Because the bench was changed during the run, the hookup has to be confirmed again before the next one."
+    "The outputs are off while the app waits, and come back for the reading. On Auto, the input range is chosen afresh at every reading, since the level can be anything after a turn of a volume control. Because the bench was changed during the run, the hookup has to be confirmed again before the next one.",
+    "Places typed with units are read with SI prefixes and RKM codes (10k, 2k2, 4R7, 470 ohm) and a comma groups thousands (1,000) unless some entry uses it as a decimal point (1,5)."
    ]
   },
   "load_rating": {
@@ -2096,7 +2103,8 @@
     "The same reading serves a compressor or a limiter: Burst within 1 dB after is its attack (how long the burst takes to settle after it starts, and how far it overshot first), and Back within 1 dB after is its release. See Compressors, limiters and gates. Attack and release read chooses the rule they are read by (see Compressors, limiters and gates).",
     "A valve stage driven into grid current charges its coupling capacitor, and afterwards sits with its bias shifted until the capacitor discharges: the quiet tone comes back small or not at all for tens or hundreds of milliseconds, and the mean wanders. That is blocking, and it is what makes an amplifier sound far worse when clipped than its steady-state figures suggest. A supply that sags and a protection circuit that mutes show the same way.",
     "The Recovery graph lays the burst periods in the block over each other: the tone’s level against where it settles, across one period. The block must hold at least two periods (FFT size against cycles in the period).",
-    "Mind the device and its load: this drives it past its limit on purpose, in short bursts. Start low."
+    "Mind the device and its load: this drives it past its limit on purpose, in short bursts. Start low.",
+    "The cycle grid is aligned to the burst’s start and the crossing into the 1 dB (or 0.1 dB) band is interpolated between cycles, so the times are read finer than a whole cycle (the resolution, one cycle, is given beside them). A quiet tone that comes back further down than it was played is expansion or gating, and the result says so instead of ‘not overloaded’."
    ]
   },
   "zout_spk": {
@@ -2643,7 +2651,8 @@
     "Wow is the slow part, about 0.5 to 6 Hz: a record off centre, a warp, a belt that stretches. Flutter is the fast part, 6 to 200 Hz: a motor, a bearing, a capstan, a pinch roller. Drift, under 0.5 Hz, is the speed creeping; it is read apart and left out of the weighted figure.",
     "Listen for 10 seconds or more: a platter at 33⅓ rpm turns once in 1.8 s, and a line that comes once a turn needs several turns to be read. The first and last 0.8 s aren’t counted: the filters settle there. Only the stretch where the tone is present is read: silence or a gap before or after it (the end of a record’s band) is left out, and the result says so.",
     "The readings give every figure: weighted and unweighted, each as a two-sigma peak and as an RMS; wow and flutter apart; drift; the speed error; and the two strongest lines in the speed’s spectrum. Quote it as picks the headline and the figure the limit is held to.",
-    "The test tone is looked for over the whole record (its power spectra averaged), so a run that starts with the arm lowering or a tape’s leader still finds it; and where the tone is read follows the tone’s own level, so a tone filling a small part of a long listen is read alone, not the hiss around it."
+    "The test tone is looked for over the whole record (its power spectra averaged), so a run that starts with the arm lowering or a tape’s leader still finds it; and where the tone is read follows the tone’s own level, so a tone filling a small part of a long listen is read alone, not the hiss around it.",
+    "The speed's departure is band-limited to 250 Hz before it is thinned to 1 kHz (thinned by averaging it drooped half a dB at 200 Hz), the two-sigma peaks are read on the bands upsampled (1 kHz samples missed the crests of fast flutter by 5–7 %), the unweighted band’s lower edge is a gentle second-order roll-off at 0.3 Hz rather than a brick wall (which read slow wow a few percent high on a short run), the default listen is 30 s as the handbook’s runs are, and the speed error is averaged over whole periods of the strongest slow line and shown with the uncertainty the wow leaves it (plus the analyzer’s own clock error, a few tens of ppm)."
    ]
   },
   "wf_source": {
@@ -2684,7 +2693,8 @@
     "Press Run and start the source. The app looks at the last half second over and over; when one tone holds most of what it hears and three looks in a row agree on its frequency (within 0.2 %) and level (within 0.5 dB), it records the tone for one step (the FFT size per step, times the averages) and reads it as the analyzer’s own sweep would: level, THD, THD+N, harmonics. The next tone is a new step when its frequency moves by 1 % or its level by 3 dB, or after a silence. A step is finished only once a whole look after it is still the same tone; a tone that ends sooner (the next tone, or silence) is cut where it ended and kept if it holds a whole step, so the next tone’s start is never read into it. So each tone must last a little longer than the step, shown under Sweep; a glide, music or speech is never recorded.",
     "It ends after Stop after a silence of, once a tone has been recorded, or at Listen for at most. Quieter than this is silence must sit above the hum and hiss between the tones and below the tones themselves: a record’s silent grooves have rumble and hum.",
     "With no generator to measure against there is no gain or phase: Gain becomes the response, each tone’s level against the tone nearest Levels against the tone nearest (1 kHz unless set), so a flat source draws a line at 0 dB. A test record’s own level steps show up here too: read its sleeve.",
-    "The tones fall between the FFT’s bins, since the analyzer’s clock doesn’t set them. Read the tone by: Resampling (the default) puts each step’s tone on a bin and reads it through the window as the analyzer’s own tones are read (see Reading a tone from outside). With Its window, the record is read as it is: choosing Outside source (or Its window) then switches a window that leaks (Hann, Hamming, Bartlett, Rectangle, Flat top) to Kaiser 14, and the run’s checks say so if one of those is chosen again. Input range Auto measures once at Run and moves up if a tone clips; the tone playing then is dropped unless it lasts long enough after."
+    "The tones fall between the FFT’s bins, since the analyzer’s clock doesn’t set them. Read the tone by: Resampling (the default) puts each step’s tone on a bin and reads it through the window as the analyzer’s own tones are read (see Reading a tone from outside). With Its window, the record is read as it is: choosing Outside source (or Its window) then switches a window that leaks (Hann, Hamming, Bartlett, Rectangle, Flat top) to Kaiser 14, and the run’s checks say so if one of those is chosen again. Input range Auto measures once at Run and moves up if a tone clips; the tone playing then is dropped unless it lasts long enough after.",
+    "While the source plays, each point is read as the analysis will read it (the tone put on a bin), its gain against the first tone heard, and the curve is marked provisional: the analysis then rebases every tone against the one nearest the reference frequency. THD normalised to frequency isn’t read for an outside source, since the level curve is the source’s own."
    ]
   },
   "st_testfile": {

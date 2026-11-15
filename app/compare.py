@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
+from . import readings as RD
 from .readings import readings_rows
 
 _NUM = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(.*?)\s*$")
@@ -27,20 +28,24 @@ def _parse(text: str):
     return float(num), m.group(2), dp
 
 
-def _delta(cells: List[str]) -> Optional[str]:
+def _delta(cells: List[str], raw=None) -> Optional[str]:
     """The last less the first (two runs), or the spread (more), as text; None where the runs can't be compared."""
     parsed = [_parse(c) for c in cells]
     if len(cells) < 2 or any(p[0] is None for p in parsed) or len({p[1] for p in parsed}) != 1:
         return None
     vals, unit, dp = [p[0] for p in parsed], parsed[0][1], max(p[2] for p in parsed)
+    if raw is not None and all(v is not None for v in raw):
+        vals = list(raw)                                           # the values themselves, not their printed rounding
     d = vals[-1] - vals[0] if len(vals) == 2 else max(vals) - min(vals)
+    if unit in ("°", "deg"):
+        d = (d + 180.0) % 360.0 - 180.0                            # angles: 179.9 against -179.9 is +0.2, not -359.8
     t = f"{d:+.{dp}f}" if len(vals) == 2 else f"{d:.{dp}f}"
     if float(t) == 0:
         t = t.replace("-", "+") if len(vals) == 2 else t
     out = t + (" " + DIFF_UNIT.get(unit, unit) if unit else "")       # two levels in dBV differ by so many dB
     base = vals[0] if len(vals) == 2 else min(vals, key=abs)
     if unit not in RELATIVE and base and len(vals) == 2:
-        out += f" ({100 * d / abs(base):+.1f} %)"
+        out += f" ({100 * d / abs(base):+.1f} % relative)"
     return out
 
 
@@ -63,7 +68,10 @@ def labels(recs: List[dict]) -> List[str]:
 def table(m: str, recs: List[dict]) -> dict:
     """recs: run records of measurement m, in the order of their columns. {"runs": [{id, label, created, name, load}],
     "rows": [{"reading", "L": [...], "R": [...], "deltaL", "deltaR"}], "delta": "difference" | "spread" | None}."""
-    per = [readings_rows(m, r["results"]) for r in recs]
+    per, raws = [], []
+    for r in recs:
+        per.append(readings_rows(m, r["results"]))
+        raws.append(RD.last_raw())
     order: List[str] = []
     for rows in per:
         for i, row in enumerate(rows):
@@ -76,7 +84,7 @@ def table(m: str, recs: List[dict]) -> dict:
     for name in order:
         cells = {c: [(mp[name][k] if name in mp and len(mp[name]) > k else "") for mp in maps] for c, k in (("L", 1), ("R", 2))}
         rows.append({"reading": name, "L": cells["L"], "R": cells["R"],
-                     "deltaL": _delta(cells["L"]), "deltaR": _delta(cells["R"])})
+                     "deltaL": _delta(cells["L"], raw=[rw.get((name, "L")) for rw in raws]), "deltaR": _delta(cells["R"], raw=[rw.get((name, "R")) for rw in raws])})
     lab = labels(recs)
     return {"measurement": m,
             "runs": [{"id": r["id"], "label": lab[i], "created": r.get("created"), "name": r.get("name"),

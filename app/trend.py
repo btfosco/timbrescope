@@ -36,6 +36,8 @@ def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win
         k0 = int(round(f0 / sp.bin_hz))
         k = max(1, k0 - 2) + int(np.argmax(sp.amp[max(1, k0 - 2):k0 + 3]))
     hz = (k + M._peak_offset(sp.amp, k)) * sp.bin_hz
+    if f0 is None and hz > 0:
+        hz = M.tone_frequency(x - dc, fs, hz)           # refined (the interpolated peak is biased by up to 204 ppm through a flat top)
     r = M.analyse_tone_spectrum(sp, f0 if f0 is not None else float(sp.f[k]), lo, hi, wt, 10)
 
     def fin(v):
@@ -117,11 +119,24 @@ def hand_places(labels: List[str]) -> Optional[List[float]]:
     every entry starts with one and no two are the same; None otherwise (they are names: the graph goes by reading)."""
     import re
     xs = []
+    # a comma is a decimal point only where some entry uses it as one (1,5); else it groups thousands (1,000)
+    decimal_comma = any(re.search(r"\d,\d{1,2}(?!\d)", t) for t in labels)
     for t in labels:
-        m = re.match(r"^\s*([-+−]?(?:\d+[.,]?\d*|[.,]\d+))", t)
+        s_ = t.replace("−", "-").strip()
+        if not decimal_comma:
+            s_ = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", s_)
+        else:
+            s_ = s_.replace(",", ".")
+        # RKM codes (2k2, 4R7, 1M5) and SI prefixes (10k, 2.2M, 470m)
+        m = re.match(r"^([-+]?\d+)([RkKMGmunp])(\d+)\b", s_)
+        if m:
+            whole, pre, frac = m.groups()
+            s_ = f"{whole}.{frac}{pre if pre != 'R' else ''}"
+        m = re.match(r"^([-+]?(?:\d+\.?\d*|\.\d+))(?!\d)\s*([kKMGmunp](?![A-Za-z]))?", s_)
         if not m:
             return None
-        xs.append(float(m.group(1).replace("−", "-").replace(",", ".")))
+        scale = {"k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12}.get(m.group(2) or "", 1.0)
+        xs.append(float(m.group(1)) * scale)
     return xs if len(set(xs)) == len(xs) else None
 
 
@@ -148,11 +163,18 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         st = res.steps[0]
         f = st.freq_hz
         if g["range"] == "Auto":
-            E._set_range(ctx, E.auto_range(qa, max(r.level_dbv for r in st.readings.values()) + 3.0))
+            # the range by the peak-as-sine rule with 3 dB of headroom ("the only safe autoranging scheme uses a
+            # peak-responding detector", AMH p.13): from the band RMS, hum or a crest riding on the tone could clip it
+            rec = E._record_tone(ctx, n, f, float(g["level"]), chans, False)
+            E._set_range(ctx, E.auto_range(qa, E._peak_as_sine_dbv(rec) + 3.0))
     else:
         E._quiet_range(ctx, g["range"], n)
+        if g["range"] == "Auto":                        # ... and 3 dB of headroom over what one block's peak needs
+            rec = qa.record(n)
+            E._set_range(ctx, E.auto_range(qa, E._peak_as_sine_dbv(rec) + 3.0))
     kw = dict(tone_hz=f, tone_dbv=float(g["level"]), channels=chans) if tone else {}
-    t, cols = [], {c + k: [] for c in "LR" for k in KEYS}
+    t, cols = [], {c + k: [] for c in "LR" for k in list(KEYS) + ["glitches"]}
+    pend = {c + k: [] for c in "LR" for k in list(KEYS) + ["glitches"]}         # the interval's blocks so far
     over, cancelled, due, t0 = 0, False, 0.0, None
     total = max(1, int(dur / max(every, n / fs)))
     with qa.live(block=n, queue_blocks=4, **kw) as sess:
@@ -169,15 +191,34 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             if t0 is None:
                 t0 = at
             el = at - t0
-            if el + 1e-9 < due:
-                continue
-            due = el + every if every > 0 else el
-            t.append(el)
+            # every block is read; a reading every `every` seconds is the interval's aggregate (level and fundamental as
+            # the energy mean, THD+N and THD at their worst, frequency and DC as means), and glitches are counted
+            # throughout (one block per interval was read and the rest thrown away: 1 % coverage at a minute)
             over += bool(blk.overloaded)
             for c, x in (("L", blk.left), ("R", blk.right)):
                 r = _read(x, fs, blk.tone_hz if tone else None, lo, hi, win, wt)
                 for k in KEYS:
-                    cols[c + k].append(r[k])
+                    pend[c + k].append(r[k])
+                pend[c + "glitches"].append(1 if E.glitches(np.asarray(x, dtype=float), fs, blk.tone_hz if tone else None) is not None else 0)
+            if el + 1e-9 < due:
+                continue
+            due = (math.floor(el / every) + 1) * every if every > 0 else el     # a fixed grid, not from the last reading
+            t.append(el)
+            for c in "LR":
+                for k in KEYS:
+                    vals = np.asarray(pend[c + k], dtype=float)
+                    fin = vals[np.isfinite(vals)]
+                    if not len(fin):
+                        cols[c + k].append(float("nan"))
+                    elif k in ("level", "fund"):
+                        cols[c + k].append(float(10 * np.log10(np.mean(10 ** (fin / 10)))))
+                    elif k in ("thdn", "thd"):
+                        cols[c + k].append(float(fin.max()))
+                    else:
+                        cols[c + k].append(float(fin.mean()))
+                    pend[c + k] = []
+                cols[c + "glitches"].append(float(sum(pend[c + "glitches"])))
+                pend[c + "glitches"] = []
             c0 = chans[0]
             ctx.point(dict({"trace": "", "x": E.num(el, 2), "unit": "s"},
                            **{c: dict({"level": E.num(cols[c + "level"][-1], 3)}, **({"thdn": E.num(cols[c + "thdn"][-1], 2)} if tone else {})) for c in chans}))
@@ -232,6 +273,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             cols["thdn"] = cols["thd"] = np.full(len(t), np.nan)
         series[c] = {k: [None if not math.isfinite(v) else round(float(v), DP[k] + 1) for v in cols[k]] for k in KEYS}
         chans[c] = {k: _stats(t, cols[k], DP[k]) for k in KEYS}
+        if (c + "glitches") in raw.arrays:
+            gl = raw.arrays[c + "glitches"].astype(float)
+            series[c]["glitches"] = [int(v) for v in gl]
+            chans[c]["glitches"] = int(np.nansum(gl))
         chans[c]["listening"] = not tone or c not in played
     c0 = played[0]
     lv = chans[c0]["level"]

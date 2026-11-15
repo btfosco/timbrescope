@@ -9,9 +9,9 @@ from app.store import Store
 def test_differences_are_worked_out_only_where_they_mean_something():
     assert CP._delta(["-62.3 dB", "-60.1 dB"]) == "+2.2 dB"                       # dB: the change itself
     assert CP._delta(["-20.009 dBV", "-10.010 dBV"]) == "+9.999 dB"               # two levels differ by dB, not dBV
-    assert CP._delta(["2.000 V", "2.500 V"]) == "+0.500 V (+25.0 %)"              # volts: the change and its share
-    assert CP._delta(["0.2000 Ω", "0.1000 Ω"]) == "-0.1000 Ω (-50.0 %)"
-    assert CP._delta(["1.00", "1.00"]) == "+0.00 (+0.0 %)" and CP._delta(["-0.010 dB", "-0.010 dB"]) == "+0.000 dB"
+    assert CP._delta(["2.000 V", "2.500 V"]) == "+0.500 V (+25.0 % relative)"              # volts: the change and its share
+    assert CP._delta(["0.2000 Ω", "0.1000 Ω"]) == "-0.1000 Ω (-50.0 % relative)"
+    assert CP._delta(["1.00", "1.00"]) == "+0.00 (+0.0 % relative)" and CP._delta(["-0.010 dB", "-0.010 dB"]) == "+0.000 dB"
     assert CP._delta(["-62.3 dB", "—"]) is None and CP._delta(["1 V", "1 W"]) is None and CP._delta(["ripple", "ripple"]) is None
     assert CP._delta(["-62.3 dB"]) is None
     assert CP._delta(["-60.0 dB", "-70.0 dB", "-65.5 dB"]) == "10.0 dB"           # more than two: the spread

@@ -357,7 +357,15 @@ def envelope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float] = Non
     below 2 kHz; 5 ms with no tone, so noise reads steadily), DC taken off, at most ENV_POINTS windows spread over the
     block. Bursts, fades, gating, a compressor pumping, dropouts: what the scope's few milliseconds don't show."""
     n = min(len(x) for x in xs.values())
-    win = max(int(0.001 * fs), int(round(2 * fs / f0)) if f0 and f0 > 0 else int(0.005 * fs))
+    # with a tone: the fewest whole periods that make a millisecond (two periods rippled 0.4 dB at 2.1 kHz: not whole)
+    if f0 and f0 > 0:
+        k0 = max(1, math.ceil(f0 * 0.001))
+        # of the whole-period counts from a millisecond's worth up, the one nearest a whole number of samples (7 periods
+        # of 2.1 kHz are exactly 160 samples at 48 kHz; 3 are 68.57, and the fraction left a 0.05 dB ripple)
+        k = min(range(k0, k0 + 8), key=lambda kk: (abs(kk * fs / f0 - round(kk * fs / f0)), kk))
+        win = int(round(k * fs / f0))
+    else:
+        win = int(0.005 * fs)
     win = max(8, min(win, n))
     hop = max(win // 2, int(math.ceil((n - win) / ENV_POINTS)) or 1)
     starts = np.arange(0, n - win + 1, hop)
@@ -739,7 +747,7 @@ def distinct_bins(pts: List[float], fs: int, n: int) -> List[float]:
     (20 and 21.19 Hz are both bin 14 of a 32k FFT at 48 kHz): keep the first of each."""
     seen, out = set(), []
     for f in pts:
-        k = int(round(f * n / fs))
+        k = int(round(signals.bin_centred(f, fs, n) * n / fs))        # the bin the tone will be played on (an odd one by preference)
         if k >= 1 and k not in seen:
             seen.add(k)
             out.append(f)
@@ -755,7 +763,7 @@ def sweep_sizes(pts: List[float], fs: int, n: int, adaptive: bool) -> Tuple[List
     seen, keep, ns = set(), [], []
     for f in pts:
         nk = SW.adaptive_n(f, fs, n)
-        k = int(round(f * nk / fs))
+        k = int(round(signals.bin_centred(f, fs, nk) * nk / fs))
         if k >= 1 and (nk, k) not in seen:
             seen.add((nk, k))
             keep.append(f)
@@ -1577,6 +1585,7 @@ def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: s
 
 
 TYPED_WITHIN = 0.01                # a typed fundamental: the strongest peak within this fraction of it (or 10 bins) is the tone
+BIN_MOVE_WARN = 0.005              # a tone moved onto a bin by more than this fraction of itself is said (20 Hz to 23.4 Hz on 2k at 48 kHz)
 
 
 def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> float:
@@ -1940,6 +1949,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     if typed_missing:
         checks.append({"level": "warn", "text": f"No tone stands clear within 1 % of the typed fundamental ({float(g['fundHz']):g} Hz): the "
                                                 "readings there are of noise. Check the frequency, or let the app take the strongest peak."})
+    if tone and meta.get("f") and g.get("wave") == "Sine" and g.get("freq") and abs(float(meta["f"]) / float(g["freq"]) - 1.0) > BIN_MOVE_WARN:
+        checks.append({"level": "ok", "text": f"The tone was moved onto an FFT bin: {float(meta['f']):.4g} Hz for the {float(g['freq']):g} Hz asked "
+                                               f"({100 * (float(meta['f']) / float(g['freq']) - 1):+.1f} %). A larger FFT, or Round to the FFT Off, keeps it nearer."})
     if sync_asked and not sync:
         checks.append({"level": "warn", "text": "Synchronous averaging needs the tone on an FFT bin (Round to the FFT On): with it Off "
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
@@ -1949,6 +1961,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],
             "averages": int(raw.arrays["L"].shape[0]),
             "averaging": "Synchronous" if sync else "Exponential" if g.get("avgType") == "Exponential" and raw.arrays["L"].shape[0] > 1 else "Power",
+            # exponential averaging in live mode: the time constant in seconds, and how many blocks the average holds (the
+            # frame cap may hold fewer than the four time constants it wants, and the newest block then weighs more than 1/N)
+            "expTimeConstantS": num(int(g.get("avg") or 1) * (block_hop(meta.get("block_starts"), meta.get("block_segments"), raw.arrays["L"].shape[1]) if meta.get("block_starts") else raw.arrays["L"].shape[1]) / fs, 3)
+            if meta.get("live") and g.get("avgType") == "Exponential" else None,
+            "expBlocksHeld": int(raw.arrays["L"].shape[0]) if meta.get("live") and g.get("avgType") == "Exponential" else None,
             "noiseAveraging": "Power",                # THD+N, SNR, noise, density, spurs and made-of: never time-averaged
             "extDb": list(meta.get("ext_db") or [0.0, 0.0]),       # the gain before IN L, IN R the readings were divided by
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
@@ -2627,6 +2644,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
         ctx.check()
     arrays = {"stim": (period if periodic else block).astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)}
+    stim_rms = float(np.sqrt(np.mean(np.asarray(block, dtype=float) ** 2)))        # the stimulus's own RMS: its peaks reach a sine's at the level
+    extra["stim_rms_dbv"] = round(20 * math.log10(stim_rms), 3) if stim_rms > 0 else None
     sweeps = int(g.get("sweeps") or 1) if g["method"] == "Chirp" else 1
     over = rec.overloaded
     if sweeps > 1:
@@ -3444,6 +3463,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
+            "stimulusRmsDbv": meta.get("stim_rms_dbv"),      # the level sets the stimulus's peak (as a sine's); this is its RMS
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "irEdgeHz": num(ir_edge_hz(fs, meta.get("f2")), 1) if not stepped else None,     # the impulse and step views' Gaussian, -3 dB
@@ -3780,6 +3800,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
     outside = raw.meta.get("outside")
     ref = _outside.rebase(steps, played, float(g.get("ref") or 1000.0)) if outside else None
     for c in played:
+        if outside:
+            continue                                   # an outside source's 'gain' is its own recorded level curve, not the device's
         normalise_thd(steps, c)
     chans = {}
     for c in "LR":
@@ -3810,6 +3832,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
             + _sweep_checks(steps, played, float(s["noise"]["mains"]), min(band_of(g, raw.fs)[1], 0.45 * raw.fs))
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta)
+            + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
+                                       "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])}
 
 
@@ -4029,9 +4053,10 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             continue
         def near(level):
             return min(rows, key=lambda st: abs(st["dbv"] - level))
-        top = [st for st in rows if st["dbv"] >= -20] or rows
-        chans[c] = {"thdnAt": {str(lv): {"dbv": near(lv)["dbv"], "thdn": near(lv)[c]["thdn"]} for lv in (0, -10, -20, -40)},
-                    "worstTopThdn": max(st[c]["thdn"] for st in top), "gainDeparture": departure, "gainFirst": g0,
+        top = [st for st in rows if -20 <= st["dbv"] <= 0]            # the window the limit names; empty: the whole sweep, and said
+        chans[c] = {"thdnAt": {str(lv): {"dbv": near(lv)["dbv"], "thdn": near(lv)[c]["thdn"], "at": abs(near(lv)["dbv"] - lv) <= 0.5} for lv in (0, -10, -20, -40)},
+                    "worstTopThdn": max(st[c]["thdn"] for st in (top or rows)), "worstTopWindow": "-20 to 0 dBV" if top else "the whole sweep",
+                    "gainDeparture": departure, "gainFirst": g0,
                     "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
     worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c)]
     if drive:

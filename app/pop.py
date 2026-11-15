@@ -96,11 +96,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             rl, rr = (float(np.median([m[i] for m in meds])) for i in (0, 1))
             peak = max(peak, float(np.max(np.abs(blk.left - rl))), float(np.max(np.abs(blk.right - rr))))
             ctx.progress(min(got, need), need, f"Listening, {got / fs:.0f} of {dur:.0f} s · the largest so far {_volts(peak)}")
+    lost = int(getattr(sess.stats, "dropped", 0) + getattr(sess.stats, "underruns", 0))      # blocks the reader missed: a pop in one is missed
     if got < fs // 2:
         if cancelled:
             raise E.Cancelled("cancelled")
         raise E.MeasureError("less than half a second recorded")
-    return E.Raw("pop", fs, {"L": np.concatenate(ls), "R": np.concatenate(rs)},
+    return E.Raw("pop", fs, {"lost": lost, "L": np.concatenate(ls), "R": np.concatenate(rs)},
                  {"input_range": qa.input_range, "overloaded": over, "cancelled": cancelled, "asked": dur,
                   "in_wiring": w["in"], "load_ohms": E.load_ohms(s)})
 
@@ -118,7 +119,7 @@ def _channel(x: np.ndarray, fs: int, load: float) -> dict:
     # the true peak, between the samples round the largest, beside it: a switch's edge can be sharper than the inputs'
     # band, and then the band-limited waveform between the samples rings over the voltage there was; the largest sample
     # stays the peak (and what the limit grades)
-    tp = math.copysign(M.true_peak(x[max(0, i - 256):i + 257])[0], pk)
+    tp = M.true_peak_signed(x[max(0, i - 256):i + 257])           # with its own sign, not the largest sample's
     q = max(8, int(QUIET_S * fs))
     # the baseline: the quietest stretch of the recording (its RMS), which the pop has to stand clear of
     m = n // q
@@ -171,6 +172,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     summary = ("Pop " + " / ".join(_volts(chans[c]["peakV"]) if chans[c]["found"] else "none" for c in "LR")
                + (f" peak, {chans[big]['atS']:.2f} s in" if found else " in " + f"{n / fs:.0f} s"))
     checks = []
+    if meta.get("lost"):
+        checks.append({"level": "warn", "text": f"{meta['lost']} block{'s' if meta['lost'] > 1 else ''} of the listening were lost (the Mac fell behind the stream): a pop "
+                                                "in one of them was missed. Listen again with less running on the Mac."})
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: the peak is larger than this range reads. Choose a higher input "
                                                "range and switch again."})

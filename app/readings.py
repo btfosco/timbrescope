@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+import math
 from typing import List
 
 from . import settings as ST
@@ -52,11 +53,25 @@ def _oob_rows(rows: list, ch: dict) -> None:
     rows.append(["  largest peak there"] + ["none" if not (o[c] or {}).get("peak") else f"{o[c]['peak']['dbv']:.1f} dBV at {o[c]['peak']['hz'] / 1000:.4g} kHz" for c in "LR"])
 
 
+_RAW: dict = {}                        # the last readings_rows call's raw values, by (row label, channel): rules grade on these
+
+
+def last_raw() -> dict:
+    """The raw values behind the rows readings_rows last returned, {(label, "L"|"R"): value}: rules and compare grade and
+    difference on these rather than on the printed text (-79.96 dB printed as -80.0 passed 'at most -80')."""
+    return dict(_RAW)
+
+
 def readings_rows(m: str, r: dict) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]."""
     ch = r.get("channels") or {}
     rows = []
+    _RAW.clear()
     def both(label, key, dp=3, unit=""):
+        for c in "LR":
+            v = (ch.get(c) or {}).get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                _RAW[(label, c)] = float(v)
         rows.append([label] + [_fmt((ch.get(c) or {}).get(key), dp, unit) for c in "LR"])
     d = r.get("drive")
     if d:
@@ -84,7 +99,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             def rvc(key, dp, unit, scale=1.0):
                 return [_fmt(None if (rv["channels"].get(c) or {}).get(key) is None else rv["channels"][c][key] * scale, dp, unit) for c in "LR"]
             rows.append(["Burst over the quiet tone (played " + f"{rv['downDb']:g} dB)"] + rvc("stands", 2, "dB"))
-            rows.append(["Burst squashed by"] + rvc("compression", 2, "dB"))
+            rows.append(["Burst squashed by (negative: expanded)" if rv.get("expanded") else "Burst squashed by"] + rvc("compression", 2, "dB"))
             rows.append(["Back within 1 dB after"] + rvc("recoveryMs", 1, "ms")); rows.append(["Back within 0.1 dB after"] + rvc("settleMs", 1, "ms"))
             rule = rv.get("rule") or "Within 1 dB"
             rows.append([f"Attack, read as {rule}"] + rvc("attackMs", 1, "ms")); rows.append(["  the burst's overshoot first"] + rvc("overshootDb", 2, "dB"))
@@ -492,7 +507,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     if m == "tvl" and not d:
         both("Worst THD+N, −20 to 0 dBV", "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 4, "dB"); both("  the gain it is measured against", "gainRef", 4, "dB")
         for lv in ("0", "-10", "-20", "-40"):
-            rows.append([f"THD+N at {lv} dBV"] + [_fmt(((ch.get(c) or {}).get("thdnAt") or {}).get(lv, {}).get("thdn"), 1, "dB") for c in "LR"])
+            # the nearest step's: said where it isn't the nominal level (a -60 to -30 dBV sweep printed 'THD+N at 0 dBV' from its -30 dBV step)
+            rows.append([f"THD+N at {lv} dBV"] + [(_fmt(x.get("thdn"), 1, "dB") + ("" if x.get("at", True) or x.get("dbv") is None else f" (at {x['dbv']:+g} dBV)"))
+                                                  for x in ((((ch.get(c) or {}).get("thdnAt") or {}).get(lv) or {}) for c in "LR")])
     return rows
 
 

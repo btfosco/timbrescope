@@ -236,6 +236,19 @@ def true_peak(x: np.ndarray, candidates: int = 32) -> Tuple[float, int]:
     return best, int(round(p[j])) if v[j] >= top else int(np.argmax(a))
 
 
+def true_peak_signed(x: np.ndarray) -> float:
+    """true_peak with its sign: the value of the waveform's largest excursion between samples, positive or negative (the
+    largest sample's sign could differ from the inter-sample peak's: a +0.998 V sample beside a -1.018 V peak read +1.018)."""
+    x = np.asarray(x, dtype=float)
+    pk, k = true_peak(x)
+    if len(x) < 4:
+        return float(x[k]) if len(x) else 0.0
+    off = np.arange(-TRUE_PEAK_UP, TRUE_PEAK_UP + 1) / TRUE_PEAK_UP
+    v = sinc_at(x, k + off)
+    j = int(np.argmax(np.abs(v)))
+    return float(math.copysign(pk, v[j])) if abs(v[j]) >= abs(x[k]) * 0.999 else float(math.copysign(pk, x[k]))
+
+
 def tone_frequency(x: np.ndarray, fs: float, f0: float, rounds: int = 4) -> float:
     """A steady tone's frequency to a small fraction of a bin, from f0 within half a bin of it: a least-squares fit at
     f0 in each half of the record, and the phase the tone gains from one half to the next (repeated: each round's

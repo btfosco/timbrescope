@@ -11,9 +11,23 @@ import numpy as np
 FADE_S = 0.010
 
 
+MIN_PERIOD_FRAMES = 256               # a bin-centred tone must take at least this many frames to repeat (AES17 picks 997 Hz for the same reason)
+
+
 def bin_centred(freq_hz: float, fs: int, n: int) -> float:
+    """The frequency moved onto a bin of an n-frame block, and off a bin whose tone would repeat within
+    MIN_PERIOD_FRAMES frames (bin k repeats every n / gcd(n, k) frames: 3 kHz at 48 kHz on a 32k block is bin 2048,
+    16 frames a cycle, so a converter's readings rest on a handful of codes and its distortion reads as a few spurs).
+    Such a tone goes to the neighbouring bin whose period is longer (an odd bin of a power-of-two block never repeats
+    short of the block). A frequency already on a long-period bin is kept: the same frequency centred again for a
+    record of several blocks (bin k of the block is bin m k of the record) still has the block's period."""
     step = fs / n
-    return max(1, int(round(freq_hz / step))) * step
+    k = max(1, int(round(freq_hz / step)))
+    period = lambda kk: n // math.gcd(n, kk)                                       # noqa: E731
+    if period(k) < min(MIN_PERIOD_FRAMES, n):
+        near = [kk for kk in (k - 1, k + 1) if kk >= 1]
+        k = min(near, key=lambda kk: (-period(kk), abs(kk * step - freq_hz)))
+    return k * step
 
 
 def lead_frames(fs: int) -> int:
@@ -115,6 +129,10 @@ def noise(kind: str, dbv: float, fs: int, n: int, f_lo: float, f_hi: float, seed
     return x, x[lead:lead + n].copy()
 
 
+PERIODIC_CREST = 3.2                  # periodic noise's crest is brought down to this (10 dB) over its fixed spectrum ...
+PERIODIC_CREST_ROUNDS = 6             # ... in this many rounds of clip-and-restore
+
+
 def periodic_noise(kind: str, dbv: float, fs: int, period: int, f_lo: float, f_hi: float, count: int, n: int,
                    seed: Optional[int] = None, tries: int = 4) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Periodic random noise, as a two-channel FFT analyzer plays it: `count` noises, each `period` frames long and
@@ -139,7 +157,15 @@ def periodic_noise(kind: str, dbv: float, fs: int, period: int, f_lo: float, f_h
         best = None
         for _ in range(max(1, tries)):
             x = np.fft.irfft(mag * np.exp(2j * np.pi * rng.random(len(f))), period)
-            crest = float(np.max(np.abs(x)) / np.sqrt(np.mean(x ** 2)))
+            # the crest brought down to PERIODIC_CREST over the fixed spectrum: clipped in time, the magnitudes restored
+            # (the phases are what change), a few times over: the noises of one run then share one RMS within a few
+            # tenths of a dB (they differed by 1.1-1.6 dB, so a level-dependent device saw a varying drive)
+            for _ in range(PERIODIC_CREST_ROUNDS):
+                rms = float(np.sqrt(np.mean(x ** 2)))
+                x = np.clip(x, -PERIODIC_CREST * rms, PERIODIC_CREST * rms)
+                X = np.fft.rfft(x)
+                x = np.fft.irfft(mag * np.exp(1j * np.angle(X)), period)
+            crest = float(true_peak_of(x) / np.sqrt(np.mean(x ** 2)))
             if best is None or crest < best[0]:
                 best = (crest, x)
         noises[k] = best[1] / true_peak_of(best[1]) * peak        # the loop's true peak reaches the sine's, not its samples
