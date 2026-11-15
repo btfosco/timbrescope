@@ -306,3 +306,10 @@ the app unless the entry says driver level (the app quit).
   maximum output with the confirmation pass: [{"f": 1000.0, "level": -6.0, "holdS": 5.0, "dropDb": {"L": 0.0, "R": 0.0}, "metricAgain": {"L": -105.98, "R": -105.2}}]; checks: Confirmed: held 5 s at -6.0 dBV (1000 Hz) the output read within 0.00 dB of the search's reading.
   the path measured on the bare loopback as a 'pad': gains {'L': 0.0, 'R': -0.008} dB, applied {'pad': 0.004} (a 0 dB pad)
   analyzer.relock was 45, now Measured; the unit's relock 38.6 s makes the wait 38.57 x 1.5 = about 58 s on a rate change
+
+== leftovers: the leftovers ==
+  Recipe-file leftovers, checked on the unbalanced loopback through the restarted app:
+  - the mirrored ~/.timbrescope/recipes/ copies of headphone-valve, headphone-solid and headphone-sbaf equal the package's files after the restart
+  - GET /recipes/headphone-sbaf: imd.ccifRef "Both, RMS" pinned on steps 4 and 12 (the 600 Hz + 1.7 kHz difference-tone steps)
+  - GET /recipes/headphone-valve: the value of one's own is typed in mW; the about says the limits were set at 1 V and apply at the level chosen
+  - IMD, Custom 600 + 1700 Hz 1:1, difference tones against both tones RMS, -10 dBV at the generator, 65536 FFT: level -9.998 dBV, products below the noise (< 2e-05 % / < 1.8e-05 %)

@@ -624,17 +624,14 @@ class Store:
     # -- recipes: one file each in the recipe folder, kept with the app, for every project --------------------------------
     @staticmethod
     def _marked(p: Path) -> bool:
-        """Whether a file in the recipe folder carries the built-in marker ("builtin": true): read as JSON, or, where it
-        isn't JSON any more, by the line itself."""
+        """Whether a file in the recipe folder carries the built-in marker ("builtin": true), read as JSON. A file that
+        isn't JSON any more (a copy edited by hand and broken) counts as unmarked, so the app never writes over or
+        removes it: it is moved aside if it stands in a built-in recipe's way, and listed as unreadable."""
         try:
-            raw = p.read_bytes()
-        except OSError:
+            d = json.loads(p.read_bytes().decode("utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
             return False
-        try:
-            d = json.loads(raw.decode("utf-8"))
-            return isinstance(d, dict) and d.get("builtin") is True
-        except (UnicodeDecodeError, ValueError):
-            return re.search(rb'"builtin"\s*:\s*true', raw) is not None
+        return isinstance(d, dict) and d.get("builtin") is True
 
     @staticmethod
     def _write_file(p: Path, data: bytes, mode: int) -> None:
@@ -653,8 +650,9 @@ class Store:
         way of a built-in recipe moved aside, the built-in recipes written into it read-only (with the marker), and those
         this version no longer ships removed (only files the app itself put there, by its own list). Reports what it
         did: {migrated: [[old id, new id]], migratedTo, moved: [[old, new]], rewritten: [id], removed: [id], errors}.
-        Nothing without the marker is ever deleted or overwritten; the built-in recipes are served from the package
-        whatever happens here."""
+        Nothing without the marker is ever deleted or overwritten; a marked copy whose bytes already match is only made
+        read-only again if its mode was changed (deliberate: the app owns those files); the built-in recipes are served
+        from the package whatever happens here."""
         rep: dict = {"migrated": [], "migratedTo": None, "moved": [], "rewritten": [], "removed": [], "errors": []}
         d = self.recipe_dir
         if d is None:

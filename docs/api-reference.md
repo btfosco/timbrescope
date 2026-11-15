@@ -696,7 +696,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_calibration` | 400 | Run … holds too little to calibrate from. |
 | `bad_command` | 400 | command is one of: |
 | `bad_curve` | 400 | points is a list of [Hz, dB]. |
-| `bad_file` | 400 | Couldn't read a recipe from …: … |
+| `bad_file` | 400 | No file was named: path says which recipe file to read. |
 | `bad_format` | 400 | format is pdf, csv or both |
 | `bad_host` | 403 | This server answers only http://127.0.0.1 and http://localhost. |
 | `bad_json` | 400 | The request body isn't valid JSON. |

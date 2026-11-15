@@ -186,6 +186,15 @@ def unbind(recipe: dict) -> dict:
     return tpl
 
 
+def _bad_level_token(v: Any) -> bool:
+    """A {"level": ...} that isn't a level token, at the value's top or nested inside another resolver form."""
+    if not isinstance(v, dict):
+        return False
+    if "level" in v:
+        return not LV.is_token(v)
+    return any(_bad_level_token(x) for x in v.values())
+
+
 def check(recipe: Any) -> dict:
     """A recipe as it will be kept: every step a known measurement, its settings ones that exist (their values are
     checked when the step runs, against the project as it then stands), its levels sound and every level token naming
@@ -233,7 +242,7 @@ def check(recipe: Any) -> dict:
                     raise RecipeError(f"{where}: no setting {g}.{k}", i, "settings")
                 if _holds_bound(v):
                     raise RecipeError(f"{where}: {g}.{k}: {BOUND_REFUSED}", i, "settings")
-                if isinstance(v, dict) and "level" in v and not LV.is_token(v):
+                if _bad_level_token(v):           # at the top, or nested ({"fromGain": {"mv": {"level": ...}}}, {"rated": {"else": ...}})
                     raise RecipeError(f"{where}: {g}.{k}: a level token's level is its unit: " + ", ".join(LV.UNITS), i, "settings")
         load = st.get("load")
         if load is not None:

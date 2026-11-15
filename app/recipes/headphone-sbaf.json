@@ -143,7 +143,8 @@
      },
      "range": "Auto",
      "ratio": 1.0,
-     "std": "Custom"
+     "std": "Custom",
+     "ccifRef": "Both, RMS"
     }
    },
    "preset": "",
@@ -353,7 +354,8 @@
      },
      "range": "Auto",
      "ratio": 1.0,
-     "std": "Custom"
+     "std": "Custom",
+     "ccifRef": "Both, RMS"
     }
    },
    "preset": "",

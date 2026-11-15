@@ -1471,6 +1471,7 @@ class Controller:
         hit = self._own_cache
         if stamp is not None and hit is not None and hit[0] == stamp:
             return hit[1:]
+        changed = hit is not None                 # the folder changed under a window (a file dropped in by hand): it is told below
         own, bad = self.store.user_recipes()
         out: Dict[str, dict] = {}
         for rid, r in own.items():
@@ -1488,6 +1489,9 @@ class Controller:
                 bad.append({"file": f"{rid}.json", "error": str(e)})
                 del out[rid]
         self._own_cache = (stamp, out, sorted(bad, key=lambda b: b["file"]), listed)
+        if changed:
+            with self.lock:                        # a long poll on the state wakes to the new listing, not at its timeout
+                self._bump()
         return self._own_cache[1:]
 
     def _own_recipes(self) -> Tuple[Dict[str, dict], List[dict]]:
@@ -1597,7 +1601,7 @@ class Controller:
                         raise ApiError(409, "recipe_exists", f"A recipe of yours is already called “{cl['name']}” ({cl['file']}). Change the name, or overwrite it.", **extra)
                     if cl["by"] == "id":
                         raise ApiError(409, "recipe_exists", f"This name makes the file {cl['file']}, which holds your recipe “{cl['name']}”. Change the name, or overwrite it.", **extra)
-                    raise ApiError(409, "recipe_exists", f"A file of that name, {cl['file']}, is in the recipe folder but couldn't be read ({cl.get('error')}). Change the name, or overwrite it.", **extra)
+                    raise ApiError(409, "recipe_exists", f"A file of that name, {cl['file']}, is in the recipe folder but couldn't be read: {cl.get('error')}. Change the name, or overwrite it.", **extra)
                 rid = cl["id"] if cl is not None else RC.slug(clean["name"], set())
             prev = own.get(rid) or {}
             frm = recipe["from"][:80] if isinstance(recipe.get("from"), str) and recipe["from"] else prev.get("from")
@@ -1725,10 +1729,12 @@ class Controller:
         mode = if_exists or "refuse"
         if mode not in ("rename", "refuse", "replace"):
             raise ApiError(400, "bad_request", "ifExists is refuse, replace or rename")
-        p = Path(str(path or "")).expanduser()
+        if not str(path or "").strip():
+            raise ApiError(400, "bad_file", "No file was named: path says which recipe file to read.")
+        p = Path(str(path)).expanduser()
         try:
-            if not str(path or "").strip() or not p.is_file():
-                raise ValueError(f"there is no file at {p}" if str(path or "").strip() else "no path was given")
+            if not p.is_file():
+                raise ValueError(f"there is no file at {p}")
             if p.stat().st_size > IMPORT_MAX:
                 raise ValueError("it is over 1 MB: not a recipe file")
             data = json.loads(p.read_text(encoding="utf-8"))

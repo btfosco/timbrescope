@@ -25,8 +25,8 @@ EXPECTED = {
     "line-solid": {"level": ("1v", ["1v", "0.5v", "2v", "rated-3"], "V")},
     "amp-valve": {"level": ("1w", ["1w", "third", "rated", "2.83v"], "W")},
     "amp-solid": {"level": ("1w", ["1w", "third", "rated", "2.83v"], "W")},
-    "headphone-valve": {"level": ("1mw", ["1mw", "1v", "10mw"], "V")},
-    "headphone-solid": {"level": ("1mw", ["1mw", "1v", "10mw"], "V")},
+    "headphone-valve": {"level": ("1mw", ["1mw", "1v", "10mw"], "mW")},
+    "headphone-solid": {"level": ("1mw", ["1mw", "1v", "10mw"], "mW")},
     "headphone-sbaf": {"level": ("1mw", ["1mw"], "mW"), "level33": ("same-power", ["same-power", "same-voltage"], None)},
     "phono-valve": {"level": ("5mv", ["5mv"], "mV")},
     "phono-solid": {"level": ("5mv", ["5mv"], "mV")},
@@ -256,7 +256,7 @@ def test_the_sbaf_set_is_the_one_asked_for():
     one, two = st[3]["settings"]["imd"], st[4]["settings"]["imd"]
     assert (one["std"], one["f1"], one["f2"], one["ratio"], one["kind"]) == ("Custom", 600.0, 1700.0, 1.0, "Difference")
     assert (two["std"], two["f1"], two["f2"], two["ratio"], two["kind"]) == ("Custom", 50.0, 7000.0, 2.0, "Sidebands")
-    assert "ccifRef" not in one and ST.defaults()["imd"]["ccifRef"] == "Both, RMS"    # difference tones against both, RMS
+    assert one["ccifRef"] == "Both, RMS" and "ccifRef" not in two                      # difference tones against both, RMS, whatever the page stands at
     w = st[5]["settings"]["wave"]
     assert (w["shape"], w["freq"]) == ("Square", 10.0)
     assert st[6]["settings"]["fr"]["stop"] == {"timesRate": 0.48} and 0.48 < 0.49

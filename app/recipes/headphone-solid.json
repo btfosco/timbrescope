@@ -5,7 +5,7 @@
  "order": 70,
  "name": "Headphone amplifier, solid-state",
  "device": "headphone",
- "about": "A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, a reading at {level}, response, distortion against level, the most it gives at 1 %, crosstalk, and its output impedance from a second resistor a tenth of the first. The limits are what a good solid-state amplifier meets: 0.01 % THD+N at 1 V, ±0.1 dB.",
+ "about": "A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, a reading at {level}, response, distortion against level, the most it gives at 1 %, crosstalk, and its output impedance from a second resistor a tenth of the first. The limits were set at 1 V and apply at the level chosen: 0.01 % THD+N, ±0.1 dB.",
  "needs": "A resistor in place of the headphone on each channel, and a second pair a tenth of that.",
  "session": {
   "dut": "device"
@@ -14,7 +14,7 @@
   "level": {
    "label": "Measurement level",
    "default": "1mw",
-   "custom": "V",
+   "custom": "mW",
    "choices": [
     {
      "id": "1mw",

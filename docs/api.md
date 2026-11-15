@@ -575,7 +575,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `recipe {id, name, run, step, stepName}` (with `levels` for a recipe that has them).
 - `GET /api/v1/recipes/{id}`: one recipe, bound at its default levels, or at `?pick.<level>=<choice id or number>`
   (`?pick.level=2v&pick.level33=same-voltage`): its words and values as they would run. `?raw=1`: as its file has it,
-  levels, tokens and placeholders as written, with `id`, `kind` and `file` (any `pick.` is then ignored). A recipe
+  levels, tokens and placeholders as written, with `id`, `kind` and `file` (any `pick.` is then ignored). To change the
+  levels themselves (a choice's words or value), start from `?raw=1`: a bound form sent back with its `levels` edited
+  no longer matches its own templates, so its texts are kept as sent and stop following the level. A recipe
   read without `raw` and sent back with `PUT` keeps its levels: beside every text with a placeholder and every
   setting that follows a level it carries the template as written (`aboutTpl`, `needsTpl`, and on a step `nameTpl`,
   `askTpl`, `settingsTpl`), and whatever you changed is kept as you sent it.
@@ -1739,7 +1741,7 @@ What differs from page to page:
 | Impedance | `imp` | needs `session.dut` `"jig"`; repeat |
 | Several measurements as one job (no button: a script's shorthand) | | `POST /api/v1/sequence` `{measurements}` |
 | A sweep drawing itself while it runs | | `GET /api/v1/jobs/{id}/points` |
-| Recipes | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`; `POST /api/v1/recipes/check`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
+| Recipes | | `GET`/`POST /api/v1/recipes`, `/recipes/{id}` (`GET`, `PUT`, `DELETE`), `/copy`, `/run`, `/export`, `/levels`; `POST /api/v1/recipes/check`, `/recipes/import`; `GET /api/v1/recipe-runs`; the analyzer's baseline: `/api/v1/baseline` |
 | Analyzer, Signal path, Project | | `/api/v1/connect`, `/status`, `/calibration`, `/hookup`, `/generator-reference`, `/weighting`, `/project`, `/projects`, `/setup`, `/templates`, `/presets`, `/runs/export`, `/runs/import`, `/log`, `/diagnostics/bundle`, `/parts`, `/prefs`; what to do when the analyzer is unplugged: `analyzer.reconnect` |
 
 How the window looks is the window's own, not the app's: the appearance and layout, the date form, folded panels,
@@ -1862,6 +1864,7 @@ shown to a person.
 | 400 | `bad_level` | a level or choice the recipe doesn't have, or a value of one's own out of range or not offered (and a generator reference's level that isn't a number) |
 | 409 | `level_unmet` | the chosen level needs what the Project page doesn't give (the load, the rated output) |
 | 400 | `bad_file` | an imported file that can't be read, isn't a recipe file, is over 1 MB, or is from a newer version |
+| 400 | `bad_path` | a file the app was asked to write (a recipe or runs export, a report) couldn't be written there, or no path was given |
 | 409 | `no_window` | a dialog was asked for with no window (headless) |
 | 400 | `confirm_name`, `bad_location` | deleting needs the project's name; a location that can't be written |
 | 413 | `too_large` | a body over 2 MB |

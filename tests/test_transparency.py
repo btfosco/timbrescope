@@ -119,7 +119,9 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         lv = now[rid]["levels"]["level"]
         assert lv["default"] == "1mw" and [c["id"] for c in lv["choices"]] == ["1mw", "1v", "10mw"]
         new = {k: v for k, v in LV.apply(now[rid], {"level": "1v"}).items() if k not in NEW_KEYS}
-        assert same({k: v for k, v in old.items() if k != "kind"}, new) == []
+        diffs = same({k: v for k, v in old.items() if k != "kind"}, new)
+        assert [d[0] for d in diffs] == ["about"]                      # only the about's limits sentence reads differently ...
+        assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 
 
 def test_the_headphone_default_is_1_mw_into_the_load_named_on_the_project_page():
@@ -131,7 +133,7 @@ def test_the_headphone_default_is_1_mw_into_the_load_named_on_the_project_page()
         st = bound["steps"]
         assert (st[0]["name"], st[1]["name"]) == ("Noise and hum, as S/N against 1 mW", "Gain and distortion at 1 mW")
         assert "a reading at 1 mW, response" in bound["about"]
-        assert any(f"{x} % THD+N at 1 V" in bound["about"] for x in ("0.01", "0.5"))     # where the limits come from, as it was
+        assert "were set at 1 V and apply at the level chosen" in bound["about"]        # where the limits come from, said plainly
         for load, volts in ((300.0, 0.5477), (32.0, 0.1789)):
             s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": load}})
             for g, k, i in (("thd", "outV", 1), ("fr", "outV", 2), ("xtalk", "outV", xt)):
