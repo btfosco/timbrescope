@@ -3,6 +3,7 @@
 (() => {
   const QA = window.QA, esc = QA.esc, m = QA.m, sg = QA.sg;
   const DASH = '—';
+  const ok = (v) => v !== null && v !== undefined && isFinite(v);   // a figure that can be printed (graph.js has its own)
 
   // -- units: the engine returns dBV at the inputs; the window shows dBV, dBu, V or dBr, less any external gain --------------
   QA.unitOff = (S, res, meas) => {

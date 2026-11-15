@@ -23,6 +23,7 @@ ask anything, since the bench is no longer as it was confirmed.
 from __future__ import annotations
 
 import copy
+import math
 import re
 from typing import Any, Dict, List, Optional
 
@@ -212,7 +213,7 @@ def _phono(valve: bool, mc: bool) -> dict:
     mv = "0.5 mV" if mc else "5 mV"
     kind = "valve" if v else "solid-state"
     lim = {  # (moving magnet, moving coil)
-        "noise": (-60.0, -50.0) if v else (-70.0, -60.0), "thd": (-45.0, -35.0) if v else (-55.0, -40.0), "riaa": 1.0 if v else 0.5,
+        "noise": (60.0, 50.0) if v else (70.0, 60.0), "thd": (-45.0, -35.0) if v else (-55.0, -40.0), "riaa": 1.0 if v else 0.5,     # noise: S/N (A, re the output for the nominal input), dB
         "tvf": (-40.0, -30.0) if v else (-50.0, -35.0), "xtalk": (-40.0, -35.0) if v else (-50.0, -40.0)}
     pick = lambda key: lim[key][1 if mc else 0]                # noqa: E731
     return {
@@ -230,14 +231,19 @@ def _phono(valve: bool, mc: bool) -> dict:
                     "path): the levels here stay the stage's."),
         "session": {"dut": "device"},
         "steps": [
-            _step("Noise and hum, inputs shorted", "noise", {"noise": {"range": "Auto", "fft": 65536, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted"}},
-                  limit=pick("noise"), ask="Put shorting plugs in the stage's inputs, with its gain and loading as they will be used."
-                  + (" Let it warm up for a quarter of an hour first." if v else "")),
+            # the gain first: the noise step after it is graded as S/N against the output the stage gives for the cartridge's
+            # nominal level (the measured gain x 5 mV, or 0.5 mV), so stages of different gain are graded alike (C10)
             _step(f"Gain and distortion at {mv}", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Generator", "level": lv, "range": "Auto",
                                                                    "fft": 65536, "avg": 4, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
-                  limit=pick("thd"), ask="Take the shorting plugs out and connect the analyzer's outputs to the stage's inputs again."),
+                  limit=pick("thd"), ask="Connect the analyzer's outputs to the stage's inputs, with its gain and loading as they will be used."
+                  + (" Let it warm up for a quarter of an hour first." if v else "")),
+            _step(f"Noise and hum, inputs shorted, as S/N against the output for {mv}", "noise",
+                  {"noise": {"range": "Auto", "fft": 65536, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted",
+                             "grade": "S/N against the reference", "snrRef": {"fromGain": {"mv": 0.5 if mc else 5.0, "else": lv + 40.0}}}},
+                  limit=pick("noise"), ask="Take the analyzer's outputs off the stage's inputs and put shorting plugs in them."),
             _step("RIAA accuracy", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Generator", "level": lv, "emph": "RIAA inv",
-                                                 "target": "RIAA", "range": "Auto", "len": 262144, "sweeps": 4, "smooth": "24"}}, limit=lim["riaa"]),
+                                                 "target": "RIAA", "range": "Auto", "len": 262144, "sweeps": 4, "smooth": "24"}}, limit=lim["riaa"],
+                  ask="Take the shorting plugs out and connect the analyzer's outputs to the stage's inputs again."),
             _step("Distortion across the band", "tvf", {"tvf": {"emph": "RIAA inv", "start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Generator",
                                                                "level": lv, "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=pick("tvf")),
             _step("Overload: the input for 1 % THD", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD", "target": 1,
@@ -375,9 +381,19 @@ def check(recipe: Any) -> dict:
             "steps": out_steps}
 
 
-def resolve(value: Any, settings: dict) -> Any:
-    """A step's setting as a plain value: {"timesLoad": x} is x times the project's load, {"ceiling": True} its ceiling."""
+def resolve(value: Any, settings: dict, prior: Optional[dict] = None) -> Any:
+    """A step's setting as a plain value: {"timesLoad": x} is x times the project's load, {"ceiling": True} its ceiling,
+    {"fromGain": {"mv": x, "else": y}} the output (dBV) the device gives for x mV in, from the gain a step before measured
+    (`prior`: {"gainDb": ...} from the job's last Level & distortion run), `else` when none has."""
     if isinstance(value, dict):
+        if "fromGain" in value:
+            fg = value["fromGain"]
+            gain = (prior or {}).get("gainDb")
+            if gain is None:
+                if "else" not in fg:
+                    raise RecipeError("this step needs the device's gain from a Level & distortion step before it")
+                return fg["else"]
+            return round(20 * math.log10(float(fg["mv"]) / 1000.0) + float(gain), 3)
         if "timesLoad" in value:
             load = float((settings.get("session") or {}).get("load") or 0.0)
             if load <= 0:
@@ -415,9 +431,10 @@ def resolve(value: Any, settings: dict) -> Any:
     return value
 
 
-def step_patch(step: dict, settings: dict) -> Dict[str, dict]:
-    """The settings patch a step applies before it runs, its relative values worked out against the project."""
-    return {g: {k: resolve(v, settings) for k, v in kv.items()} for g, kv in (step.get("settings") or {}).items()}
+def step_patch(step: dict, settings: dict, prior: Optional[dict] = None) -> Dict[str, dict]:
+    """The settings patch a step applies before it runs, its relative values worked out against the project (and the
+    job's earlier results, `prior`)."""
+    return {g: {k: resolve(v, settings, prior) for k, v in kv.items()} for g, kv in (step.get("settings") or {}).items()}
 
 
 def public(recipe: dict) -> dict:

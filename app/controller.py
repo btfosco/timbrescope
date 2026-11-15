@@ -398,6 +398,9 @@ class LiveBench:
         if blk.overloaded:
             if cur >= ranges[-1]:
                 return False                         # nothing higher: the alert says it clipped
+            if self.meas == "noise":
+                # said, so a plug-in pop that raised the floor for the session isn't taken for the device's noise (C23)
+                self.ctl._alert("ranged", f"Noise & hum live: {cur:+d} to {ranges[ranges.index(cur) + 1]:+d} dBV after a block clipped")
             return ask(ranges[ranges.index(cur) + 1] if self.meas == "noise" else ranges[-1])
         # Noise & hum used only to go up, so one plug-in pop raised the floor for the session (2-5 dB a range, 20 at
         # the attenuator): it now comes down as Level & distortion does, after the signal has sat a range lower for
@@ -1047,7 +1050,8 @@ class Controller:
             self.session.data["settings"] = self.settings
             self.session.save()
 
-    ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch"}
+    ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch",
+                  "ranged": "A transient raised the input range"}
 
     def _alert(self, kind: str, where: str, n: int = 1) -> None:
         """Count a clip or a drop (the lock held): the first of a kind goes in the log, every one in the count."""
@@ -1588,7 +1592,7 @@ class Controller:
             try:
                 if st["preset"]:
                     self.apply_preset(m, st["preset"])
-                patch = RC.step_patch(st, self.settings)
+                patch = RC.step_patch(st, self.settings, self._recipe_prior(job))
                 if st["limit"] not in (None, False):
                     patch = dict(patch, limits={m: st["limit"], "on": True})
                 if patch:
@@ -1598,6 +1602,22 @@ class Controller:
             except (ApiError, RC.RecipeError) as e:
                 raise E.MeasureError(f"{where}: {e}") from None
             self._bump()
+
+    def _recipe_prior(self, job: Job) -> dict:
+        """What the job's earlier steps measured, for a later step's settings (recipes.resolve): the device's gain at the
+        last Level & distortion step (dB, the mean of the channels played)."""
+        out: dict = {}
+        for r in reversed(job.results):
+            if r.get("measurement") == "thd" and r.get("runId"):
+                try:
+                    res = self.run_record(r["runId"])["results"]
+                    gains = [ch["gain"] for ch in (res.get("channels") or {}).values() if ch and ch.get("gain") is not None]
+                    if gains:
+                        out["gainDb"] = sum(gains) / len(gains)
+                except Exception:
+                    pass
+                break
+        return out
 
     def _keep_recipe_run(self, job: Job) -> None:
         """A recipe's run, kept in the project (the lock held): which recipe, when, how it ended, and each step's outcome."""
@@ -1723,6 +1743,52 @@ class Controller:
                                       f"is now {qa.relock_s:.0f} s on Measured.")
             self._bump()
             return {"rate": rate0, "relockS": steady_from, "steady": steady_from is not None, "readings": reads, "waitS": qa.relock_s, "by": by}
+
+    PATH_PROBE_HZ = 1000.0
+    PATH_PROBE_DBV = -20.0
+
+    def measure_path(self, what: str, by: Optional[str] = None) -> dict:
+        """Measure the attenuator after the outputs ("pad") or the gain before the inputs ("divider") instead of typing
+        it (E4): with that part alone in the loop (the device out), a 1 kHz tone at PATH_PROBE_DBV plays on both outputs
+        and each input's level against the generator is its gain. The figure goes into the path settings (pad: the mean
+        of the channels, as attenuation; divider: Gain before IN L and IN R, one each) and is kept with the project
+        (session pathMeasured) with the time and the readings. The hookup must be confirmed with the part in the loop."""
+        if what not in ("pad", "divider"):
+            raise ApiError(400, "bad_part", "what is 'pad' (the attenuator after the outputs) or 'divider' (the gain before the inputs).")
+        with self.lock:
+            self._need_idle_analyzer("measure the path")
+            if not self.hookup_info()["confirmed"]:
+                raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
+            qa = self.qa
+            w = ST.wiring(self.settings["path"])
+            qa.arm(self.PATH_PROBE_DBV, output=w["out"])
+            qa.set_input_range(6)
+            rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels="LR")
+            gains = {}
+            for c, x in (("L", rec.left), ("R", rec.right)):
+                r = M.analyse_tone(x.astype(float), qa.sample_rate, rec.tone_hz or self.PATH_PROBE_HZ, 20.0, 20000.0)
+                if r.fundamental_dbv is None or not math.isfinite(r.fundamental_dbv):
+                    raise ApiError(409, "no_tone", f"No tone came back on IN {c}: is the loop closed through the {what}?")
+                gains[c] = r.fundamental_dbv - self.PATH_PROBE_DBV
+            if w["out"] == "balanced" and w["in"] == "unbalanced":
+                gains = {c: g + 6.0206 for c, g in gains.items()}          # one leg of a balanced output: the wiring's own 6 dB isn't the part's
+            patch: dict
+            if what == "pad":
+                pad = -sum(gains.values()) / len(gains)
+                if pad < -0.5:
+                    raise ApiError(409, "not_a_pad", f"The loop reads {-pad:+.2f} dB of gain, not attenuation: is the attenuator in it?")
+                patch = {"path": {"pad": round(max(0.0, pad), 3)}}
+            else:
+                patch = {"path": {"extL": round(gains["L"], 3), "extR": round(gains["R"], 3)}}
+            self.patch_settings(patch)
+            rec_out = {"what": what, "at": _now(), "gainsDb": {c: round(g, 3) for c, g in gains.items()}, "probeDbv": self.PATH_PROBE_DBV,
+                       "hz": self.PATH_PROBE_HZ, "applied": patch["path"], "by": by}
+            if self.session is not None:
+                self.session.data.setdefault("pathMeasured", {})[what] = rec_out
+                self.session.save()
+            self._log("hookup", f"The {what} measured: " + ", ".join(f"IN {c} {g:+.3f} dB" for c, g in gains.items()) + f"; set {patch['path']}.")
+            self._bump()
+            return rec_out
 
     def _apply_unit(self, qa=None) -> None:
         """The unit's own figures (from every baseline kept for its serial) onto the driver: its waits after a range

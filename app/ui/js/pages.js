@@ -323,6 +323,7 @@
     const rec = st.live && st.live.recording;
     if (rec) out.push(`<div class="banner ${rec.done ? 'ok' : 'warn'}"><span class="grow">${rec.done ? '<b>Recorded</b> ' + esc(QA.secs(rec.seconds)) + ' of the inputs to ' + esc(rec.path.split('/').slice(-2).join('/')) : '<span class="dot live pulse"></span> <b>Recording</b> the inputs: ' + esc(m(rec.seconds, 1)) + ' of ' + esc(m(rec.of, 0)) + ' s'}</span>${rec.done ? `<button type="button" data-act="reveal" data-path="${esc(rec.path)}">Show in Finder</button>` : '<button type="button" data-act="record-stop">Stop</button>'}${QA.infoBtn('recorder', 'About the recorder')}</div>`);
     if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Live mode lost data</b> ${times(al.dropped.count)}, last in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer for a moment. The averages started again; single runs aren’t affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
+    if (al.ranged) out.push(`<div class="banner warn"><span class="grow"><b>A transient raised the input range</b> ${times(al.ranged.count)}, last in ${esc(al.ranged.where)} at ${esc(when(al.ranged))}: the Mac fell behind the analyzer for a moment. The averages started again; single runs aren’t affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (QA.isMeas(page)) {
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
       const r = live || QA.S.results[page];
@@ -421,7 +422,7 @@
     const levels = [];
     shownBars.forEach((x) => ['L', 'R'].forEach((c) => { if (okv(x[c].dbc)) levels.push(x[c].dbc); if (okv(x[c].floorDbc)) levels.push(x[c].floorDbc); }));
     let bars = '';
-    if (seen && levels.length) {
+    if (levels.length) {                 // the floors' ticks are worth showing even when no harmonic stands clear (a clean device reads all '<')
       const top = Math.min(0, Math.ceil((Math.max.apply(null, levels) + 2) / 10) * 10), bottom = Math.min(top - 40, Math.floor(Math.min.apply(null, levels) / 10) * 10);
       const hOf = (v) => Math.max(0, Math.min(100, 100 * (v - bottom) / (top - bottom)));
       const grid2 = [];

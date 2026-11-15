@@ -42,7 +42,8 @@ def simulated(f, nominal: float = 8.0) -> np.ndarray:
 
 
 def check_points(points) -> List[List[float]]:
-    """An impedance curve, checked and sorted: [[Hz, ohms, degrees], ...] (degrees 0 where a point has none)."""
+    """An impedance curve, checked and sorted: [[Hz, ohms, degrees], ...], or [Hz, ohms] where a point gives no phase (a
+    curve with no phases at all takes the minimum phase its magnitude implies, curve_z; explicit zeros stay resistive)."""
     out = []
     if not isinstance(points, list):
         raise ValueError("points: a list of [Hz, ohms, degrees].")
@@ -55,7 +56,7 @@ def check_points(points) -> List[List[float]]:
             raise ValueError("Each point is [Hz, ohms, degrees]: numbers.") from None
         if not (math.isfinite(f) and math.isfinite(z) and math.isfinite(deg)) or f <= 0 or z <= 0:
             raise ValueError("Frequencies and ohms are above zero.")
-        out.append([f, z, deg])
+        out.append([f, z, deg] if (len(p) > 2 and p[2] is not None) else [f, z])
     out.sort(key=lambda p: p[0])
     out = [p for i, p in enumerate(out) if i == 0 or p[0] > out[i - 1][0]]
     if len(out) < 3 or len(out) > MAX_POINTS:
@@ -65,22 +66,53 @@ def check_points(points) -> List[List[float]]:
 
 def parse_text(text: str) -> List[List[float]]:
     """Points from a ZMA-style text file: frequency, ohms, degrees on each line (degrees may be missing); lines that
-    don't start with a number are skipped."""
+    don't start with a number are skipped. A file written with decimal commas ("20;8,1;-12") is read as such: a comma
+    between digits with no decimal point anywhere in the file is a decimal mark, not a separator ("8,1" was 8 and 1)."""
     pts = []
+    body = "\n".join(ln for ln in text.splitlines() if re.match(r"^\s*[-+.\d]", ln))
+    decimal_comma = "." not in body and re.search(r"\d,\d", body) is not None
     for ln in text.splitlines():
+        if not re.match(r"^\s*[-+.\d]", ln):
+            continue
+        if decimal_comma:
+            ln = re.sub(r"(?<=\d),(?=\d)", ".", ln)
         nums = re.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", ln)
-        if len(nums) >= 2 and re.match(r"^\s*[-+.\d]", ln):
+        if len(nums) >= 2:
             pts.append([float(nums[0]), float(nums[1])] + ([float(nums[2])] if len(nums) > 2 else []))
     return pts
 
 
+def minimum_phase_deg(f: np.ndarray, mag: np.ndarray) -> np.ndarray:
+    """The minimum-phase angle (degrees) that goes with a magnitude curve, for an import that gives ohms alone: a
+    loudspeaker's impedance is near minimum phase, and taking it as resistive moved the prediction by up to 0.25 dB.
+    Bode's gain-phase relation: phi(w0) = (1/pi) integral dA/du ln coth(|u|/2) du, A = ln|Z|, u = ln(w/w0), on a dense
+    log-frequency grid, the curve held flat two decades beyond its ends."""
+    f = np.asarray(f, dtype=float)
+    mag = np.asarray(mag, dtype=float)
+    du = 0.01
+    u = np.arange(math.log(f[0]) - 4.6, math.log(f[-1]) + 4.6, du)          # two decades of flat run-out either side
+    A = np.interp(u, np.log(f), np.log(mag))
+    dA = np.gradient(A, du)
+    out = np.zeros(len(f))
+    for k, lf0 in enumerate(np.log(f)):
+        v = np.abs(u - lf0)
+        kern = np.where(v > 1e-9, np.log(1.0 / np.tanh(np.maximum(v, 1e-9) / 2.0)), 0.0)
+        out[k] = (dA * kern).sum() * du / math.pi
+    return np.degrees(out)
+
+
 def curve_z(points: List[List[float]], f) -> np.ndarray:
     """The curve's impedance at each frequency, complex: ohms and degrees interpolated on a log frequency scale, the end
-    values held beyond the ends."""
+    values held beyond the ends. Points without a phase (every angle 0) take the minimum phase their magnitude implies."""
     f = np.asarray(f, dtype=float)
-    x = np.log([p[0] for p in points])
-    mag = np.exp(np.interp(np.log(f), x, np.log([p[1] for p in points])))
-    deg = np.interp(np.log(f), x, np.unwrap(np.radians([p[2] for p in points])))
+    fx = np.array([p[0] for p in points], dtype=float)
+    mg = np.array([p[1] for p in points], dtype=float)
+    angles = np.array([p[2] if len(p) > 2 else 0.0 for p in points], dtype=float)
+    if not any(len(p) > 2 for p in points) and len(points) >= 3:      # no phase given anywhere: the minimum phase the magnitude implies
+        angles = minimum_phase_deg(fx, mg)
+    x = np.log(fx)
+    mag = np.exp(np.interp(np.log(f), x, np.log(mg)))
+    deg = np.interp(np.log(f), x, np.unwrap(np.radians(angles)))
     return mag * np.exp(1j * deg)
 
 
@@ -96,14 +128,20 @@ def speaker_z(which: str, own: Optional[dict]):
     return None, ""
 
 
-def response(f, zout: np.ndarray, zs_of) -> np.ndarray:
+def response(f, zout: np.ndarray, zs_of, emf_db=None) -> np.ndarray:
     """The response into the loudspeaker in dB against its value at 1 kHz (the nearest end, if 1 kHz is outside). The
     reference is worked out at 1 kHz itself: the output impedance (smooth) read there between the sweep's points, the
-    loudspeaker's (which may not be smooth at all) taken exactly there. zs_of: frequencies -> the loudspeaker's impedance."""
+    loudspeaker's (which may not be smooth at all) taken exactly there. zs_of: frequencies -> the loudspeaker's impedance.
+    emf_db: the amplifier's own open-circuit response (dB against 1 kHz) at each f, added: the divider alone said how the
+    loudspeaker bends a flat amplifier; with the amplifier's own response in, it is what arrives at the loudspeaker."""
     f = np.asarray(f, dtype=float)
     zout = np.asarray(zout, dtype=complex)
     db = 20 * np.log10(np.abs(zs_of(f) / (zs_of(f) + zout)))
     fr = min(max(REF_HZ, float(f[0])), float(f[-1]))
     zo_ref = complex(np.interp(math.log(fr), np.log(f), zout.real), np.interp(math.log(fr), np.log(f), zout.imag))
     zs_ref = complex(zs_of(np.array([fr]))[0])
-    return db - 20 * math.log10(abs(zs_ref / (zs_ref + zo_ref)))
+    out = db - 20 * math.log10(abs(zs_ref / (zs_ref + zo_ref)))
+    if emf_db is not None:
+        e = np.asarray(emf_db, dtype=float)
+        out = out + (e - float(np.interp(math.log(fr), np.log(f), e)))
+    return out

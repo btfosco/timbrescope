@@ -571,6 +571,13 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   waits after a range or rate change (`analyzer.settle`, `analyzer.relock` on `Measured`), the pop listener's wait per
   range, each run's `analyzer.loopbackDelayFrames` (`loopbackDelayOwn` true when it is the unit's own).
 - `DELETE /api/v1/baseline` forgets it (404 `no_baseline` when there is none).
+- `POST /api/v1/path/measure` `{what: "pad" | "divider", by?}` measures the attenuator after the outputs or the divider
+  before the inputs instead of typing it: with that part alone in the loop (the device out, the hookup confirmed so), a
+  1 kHz tone at −20 dBV plays on both outputs and each input's level against the generator is its gain (the wiring's own
+  6 dB for balanced outputs into unbalanced inputs taken out). `pad` becomes `path.pad` (the channels' mean, as
+  attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and `extR`. Returns `{what, at,
+  gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. `session.loadTol` (%) is the typed load's
+  tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
 - `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away and
   back (the driver's wait skipped), then a 1 kHz tone at -10 dBV is read about once a second until THD+N has held
   within 1 dB for five readings; the time to the first of those is the relock. `{rate, relockS, steady, readings
@@ -1822,7 +1829,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Settings | `schema`, `settings`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
-| Recipes and the baseline | `recipes`, `recipe`, `save_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline`, `measure_relock` |
+| Recipes and the baseline | `recipes`, `recipe`, `save_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline`, `measure_relock`, `measure_path` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
 | Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |

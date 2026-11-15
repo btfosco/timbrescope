@@ -23,6 +23,7 @@ analyzer listens to the record or tape; the input range is found from what arriv
 """
 from __future__ import annotations
 
+import functools
 import math
 from typing import Dict, List, Optional
 
@@ -149,7 +150,19 @@ def _band(x: np.ndarray, fs: float, lo: float, hi: float, weighted: bool = False
     return np.fft.irfft(X * g, len(x))
 
 
-PEAKS = {"2σ (95th percentile)": "p95", "2 × standard deviation": "2sd", "Highest peak": "max"}     # wf.peak
+PEAKS = {"2σ (95th percentile)": "p95", "2 × standard deviation": "2sd", "Highest peak": "max",
+         "Quasi-peak meter (IEC 60386 Method 2)": "qp"}                                              # wf.peak
+# the quasi-peak indicator of IEC 60386 / DIN 45507, AES6-2008's "Method 2" (deprecated there in favour of the 2-sigma
+# statistic, which is "p95"): a peak-to-peak rectifier with a short charging and a long discharging time constant, read
+# at its maximum. Fitted to AES6 6.2.3.1's calibration through this app's weighting: a 4 Hz sine's reading as the
+# reference, then unidirectional pulses once a second with the sine's peak-to-peak deviation read 21 / 62 / 90 / 100 %
+# (+/-3, 6, 6, 4) of it at 10 / 30 / 60 / 100 ms, and between 100 ms pulses the indicator falls to 36-44 %. With a 10 ms
+# low-pass ahead of a 30 ms charge and a 0.8 s discharge this reads 21.7 / 59.3 / 92.8 / 107.8 % and falls to 42 %: the
+# 100 ms pulse reads 8 % high because the weighting here undershoots after a pulse where the standard's network is
+# gentler; the rest is inside the tolerances.
+QP_PRE_S = 0.010
+QP_CHARGE_S = 0.030
+QP_DECAY_S = 0.8
 FLUTTER_BANDS = {"Flutter to 200 Hz (IEC, AMH)": (6.0, 200.0), "Flutter to 100 Hz (AES6)": (6.0, 100.0)}   # wf.split
 
 
@@ -165,12 +178,55 @@ def _upsampled(d: np.ndarray) -> np.ndarray:
     return np.fft.irfft(up, len(d) * PEAK_UP) * PEAK_UP
 
 
-def peak_stat(d: np.ndarray, how: str = "p95") -> float:
-    """The departure's peak, three ways, on the upsampled band: "p95", the value its size exceeds 5 % of the time (the
-    AES6 / Virtins "2-sigma" statistic: 2 sigma for a Gaussian, 0.997 of a sine's peak); "2sd", twice its standard
-    deviation (the QA401's); "max", the highest peak in the record, which a once-a-turn dip reads in full where the
-    percentile hides it (0.2 % for 20 ms every 1.8 s reads 0.004 % at the percentile). IEC 60386's and DIN 45507's
-    quasi-peak meter maximum isn't offered: its detector's time constants weren't to hand (see the parked questions)."""
+def _qp_raw(d: np.ndarray, fd: float) -> float:
+    """The quasi-peak detector's maximum indication before calibration (quasi_peak scales it so a 4 Hz sine reads its
+    peak, AES6 6.1.3)."""
+    d = np.asarray(d, dtype=float)
+    if len(d) < 4 or fd <= 0:
+        return 0.0
+    a1 = math.exp(-1.0 / (fd * QP_PRE_S))
+    ac = math.exp(-1.0 / (fd * QP_CHARGE_S))
+    ad = math.exp(-1.0 / (fd * QP_DECAY_S))
+    acc = pos = neg = 0.0
+    best = 0.0
+    for v in d:
+        acc = a1 * acc + (1 - a1) * v
+        pd, nd = pos * ad, neg * ad
+        pos = pd + (acc - pd) * (1 - ac) if acc > pd else pd
+        neg = nd + (acc - nd) * (1 - ac) if acc < nd else nd
+        ind = 0.5 * (pos - neg)
+        if ind > best:
+            best = ind
+    return float(best)
+
+
+@functools.lru_cache(maxsize=8)
+def _qp_sine_cal(fd_key: int) -> float:
+    """What the raw detector reads for a 4 Hz sine of unit peak at this sample rate (the charge lags the sine): the
+    calibration AES6 6.1.3 asks for divides it out, so a sine reads its peak."""
+    fd = float(fd_key)
+    t = np.arange(int(6 * fd)) / fd
+    return _qp_raw(np.sin(2 * np.pi * 4.0 * t), fd) or 1.0
+
+
+def quasi_peak(d: np.ndarray, fd: float) -> float:
+    """The quasi-peak meter's maximum reading (QP_PRE_S, QP_CHARGE_S, QP_DECAY_S above): a peak-to-peak rectifier, its
+    indication half the peak-to-peak, calibrated so a 4 Hz sine reads its peak (AES6 6.1.2, 6.1.3), read at its maximum
+    (6.2.3.2)."""
+    if fd <= 0:
+        return 0.0
+    return _qp_raw(d, fd) / _qp_sine_cal(int(round(fd)))
+
+
+def peak_stat(d: np.ndarray, how: str = "p95", fd: float = 1000.0) -> float:
+    """The departure's peak, four ways: "p95", the value its size exceeds 5 % of the time (AES6-2008 Method 1, the
+    preferred one: the threshold exceeded for 5 % of the interval, 2 sigma for a Gaussian, 0.997 of a sine's peak; what
+    Virtins reads); "2sd", twice its standard deviation (the QA401's); "max", the highest peak in the record, which a
+    once-a-turn dip reads in full where the percentile hides it (0.2 % for 20 ms every 1.8 s reads 0.004 % at the
+    percentile); "qp", the quasi-peak meter of IEC 60386 / DIN 45507 (AES6 Method 2) at its maximum. The first three on
+    the band upsampled PEAK_UP times; the meter on the band as it is (fd samples a second)."""
+    if how == "qp":
+        return quasi_peak(d, fd)
     d = _upsampled(d)
     if how == "2sd":
         return 2.0 * float(np.std(d))
@@ -308,14 +364,16 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
     return {"carrierHz": E.num(hz_mean, 6), "level": E.num(dm["level"], 2),
             "speedErrorPct": E.num(100.0 * (hz_mean - nominal) / nominal, 3),
             "speedErrorTolPct": E.num(tol, 3) if tol is not None else None,
-            "weightedPeak": pct(peak_stat(w, peak)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
-            # every peak statistic, whatever the headline's: the percentile, twice the SD, the highest
+            "weightedPeak": pct(peak_stat(w, peak, fd)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
+            # every peak statistic, whatever the headline's: the percentile, twice the SD, the highest, the quasi-peak meter
             "weightedPeakP95": pct(peak_stat(w, "p95")), "weightedPeak2sd": pct(peak_stat(w, "2sd")), "weightedPeakMax": pct(peak_stat(w, "max")),
+            "weightedPeakQp": pct(peak_stat(w, "qp", fd)),
             "unweightedPeakP95": pct(peak_stat(u, "p95")), "unweightedPeak2sd": pct(peak_stat(u, "2sd")), "unweightedPeakMax": pct(peak_stat(u, "max")),
+            "unweightedPeakQp": pct(peak_stat(u, "qp", fd)),
             "flutterBand": [float(flutter_band[0]), float(flutter_band[1])],
             # the NAB meter: average-responding, scaled so a sine reads its RMS (pi / 2 sqrt 2 times the rectified mean)
             "weightedAvg": pct(float(np.mean(np.abs(w))) * math.pi / (2 * math.sqrt(2))), "tone": dm["tone"],
-            "unweightedPeak": pct(peak_stat(u, peak)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
+            "unweightedPeak": pct(peak_stat(u, peak, fd)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
             "wowRms": pct(float(np.sqrt(np.mean(wow ** 2)))), "flutterRms": pct(float(np.sqrt(np.mean(fl ** 2)))),
             "driftRms": pct(float(np.sqrt(np.mean(dr ** 2)))), "driftPct": pct(float(trend[-1] - trend[0])),
             "lines": lines, "seconds": E.num(len(w) / fd, 2),
@@ -344,7 +402,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     key, how = HEADLINE.get(std, HEADLINE["IEC/DIN"])
     peak = PEAKS.get(g.get("peak"), "p95")
     if key.endswith("Peak"):
-        how = how.replace("peak (2σ)", {"p95": "peak (2σ, 95th percentile)", "2sd": "peak (2 × SD)", "max": "highest peak"}[peak])
+        how = how.replace("peak (2σ)", {"p95": "peak (2σ, 95th percentile: AES6 Method 1)", "2sd": "peak (2 × SD)", "max": "highest peak",
+                                        "qp": "quasi-peak meter maximum (IEC 60386 Method 2)"}[peak])
     fband = FLUTTER_BANDS.get(g.get("split"), FLUTTER)
     chans: Dict[str, Optional[dict]] = {}
     graph: Dict[str, dict] = {}
@@ -375,11 +434,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         wdep = meta['depth'] * 10 ** (float(weighting_db([meta['rate']])[0]) / 20)
         # what the headline's own statistic reads for a sine of that depth: a peak statistic by its sine factor, the
         # average-responding (NAB, JIS) and RMS meters a sine's RMS
-        factor = {"p95": 0.997, "2sd": math.sqrt(2), "max": 1.0}[peak] if key.endswith("Peak") else 1 / math.sqrt(2)
+        factor = {"p95": 0.997, "2sd": math.sqrt(2), "max": 1.0, "qp": 1.0}[peak] if key.endswith("Peak") else 1 / math.sqrt(2)
         checks.append({"level": "ok", "text": f"The analyzer played {carrier:g} Hz swinging ±{meta['depth']:g} % at {meta['rate']:g} Hz: "
                                               f"a check reads about {wdep * factor:.3g} % weighted as the {how.split(', ', 1)[-1]} "
                                               f"({'a sine’s ' + format(factor, '.3g') + ' of its peak' if key.endswith('Peak') else 'a sine’s RMS'}), {wdep / math.sqrt(2):.3g} % as RMS."})
-    summary = ("W&F " + " / ".join("—" if not chans[c] else pct_text(chans[c]["reading"]) for c in "LR") + f" % ({std}, {how})"
+    # reported with the sign, as AES6-2008 clause 5 has it: a peak, not a peak-to-peak, value
+    summary = ("W&F ±" + " / ±".join("—" if not chans[c] else pct_text(chans[c]["reading"]) for c in "LR") + f" % ({std}, {how})"
                if heard else "No test tone found")
     return {"meas": "wf", "fs": fs, "carrier": carrier, "nominal": nominal, "standard": std, "how": how, "plays": bool(meta.get("plays")),
             "peak": g.get("peak", "2σ (95th percentile)"), "split": g.get("split", "Flutter to 200 Hz (IEC, AMH)"), "flutterBand": list(fband),

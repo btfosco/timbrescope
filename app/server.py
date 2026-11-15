@@ -388,6 +388,11 @@ class Handler(BaseHTTPRequestHandler):
     def get_baseline(self):
         self._json(200, self.ctl.baseline())
 
+    @route("POST", r"/api/v1/path/measure", "Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' | 'divider', by?}. The figure goes into the path settings and the project keeps the reading.")
+    def post_path_measure(self):
+        b = self._body()
+        self._json(200, self.ctl.measure_path(str(b.get("what") or "pad"), b.get("by")))
+
     @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured.")
     def post_relock(self):
         self._json(200, self.ctl.measure_relock(self._body().get("by")))

@@ -1201,6 +1201,12 @@ def load_ohms(s: dict) -> float:
     return float(sess.get("load") or 0.0) if sess.get("dut") == "device" else 0.0
 
 
+def load_tol_pct(s: dict) -> float:
+    """The typed load's tolerance (Project page), %: watts are V^2 over the typed value, so a 5 % resistor is 0.2 dB of
+    power either way (E4)."""
+    return float((s.get("session") or {}).get("loadTol") or 0.0)
+
+
 def level_list(g: dict, unit: str) -> List[float]:
     """A level sweep's own list, lowest first, in the unit its levels are set by: "dBV" at the device, "V" or "W" at
     its output."""
@@ -2835,6 +2841,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "mainsUsed": {c: num(v, 3) for c, v in mains_used.items()},        # the frequency the multiples were sought at, per channel
             "grade": g.get("grade", "Level"), "snrRef": float(g.get("snrRef") or 0.0),
             "loadOhms": raw.meta.get("load_ohms") or None,       # the load the run was made with: the window's watts use it
+            "loadTolPct": load_tol_pct(s) or None,
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3)), g.get("rtaBase", "Base 10")),
                       "waveform": waveform_graph(first, fs, dc_removed=True),
@@ -3901,7 +3908,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
                              regulate={"target": drive["targetDbv"], "tol": REGULATE_TOL_DB, "tries": REGULATE_TRIES} if hold else None,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                             settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
+                             settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
@@ -3945,7 +3952,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     rng = g["range"]
     res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                         settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
+                         settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
                          should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
@@ -3958,7 +3965,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         def run_one(lv):
             r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
                                 input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop)
+                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop)
             return r1.steps[0] if r1.steps else None
         for c in chans:
             for pct in THDN_MARKS:

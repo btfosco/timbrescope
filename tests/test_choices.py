@@ -243,3 +243,90 @@ def test_the_recovery_s_references_are_tested_for_a_trend():
     slow = np.where(cyc < on, 1.0, 0.1 * (1 + 0.5 * np.exp(-(cyc - on) / 150.0)))   # a release that outlasts the quiet part
     r2 = RV.analyse_channel(slow * np.sin(2 * np.pi * hz * t), fs, spc, on, period, 20.0)
     assert r2 is not None and r2["unsettled"] and r2["quietTrendDb"] < -0.1
+
+
+def test_the_quasi_peak_meter_meets_aes6_s_calibration_and_the_imd_gate_follows_the_product_count():
+    """AES6-2008 6.2.3.1: a 4 Hz sine as the reference; pulses once a second with the sine's peak-to-peak deviation read
+    21 / 62 / 90 / 100 % (+/-3, 6, 6, 4) at 10 / 30 / 60 / 100 ms; between 100 ms pulses the meter falls to 36-44 %."""
+    from app import flutter as F
+    fd = 1000.0
+    t = np.arange(int(10 * fd)) / fd
+    A = 0.002
+
+    def weighted(x):
+        ext = np.concatenate([x, x[::-1]])
+        return F._band(ext, fd, 0.0, 200.0, True)[:len(x)]
+
+    def pulses(a_ms):
+        p = np.zeros(len(t))
+        for k in range(0, len(t), int(fd)):
+            p[k:k + int(a_ms * fd / 1000)] = 2 * A
+        return p
+    ref = F.quasi_peak(weighted(A * np.sin(2 * np.pi * 4.0 * t)), fd)
+    assert ref == pytest.approx(A * 10 ** (F.weighting_db(np.array([4.0]))[0] / 20), rel=0.03)          # a sine reads its peak
+    B = {a: 100 * F.quasi_peak(weighted(pulses(a))[int(2 * fd):], fd) / ref for a in (10, 30, 60, 100)}
+    assert abs(B[10] - 21) <= 3 and abs(B[30] - 62) <= 6 and abs(B[60] - 90) <= 6 and 96 <= B[100] <= 110     # the 100 ms pulse: 8 % high through this weighting
+    assert F.peak_stat(weighted(pulses(100)), "qp", fd) == pytest.approx(F.quasi_peak(weighted(pulses(100)), fd))
+    assert F.PEAKS["Quasi-peak meter (IEC 60386 Method 2)"] == "qp"
+    # the IMD gate: 6 dB for a few products, about 8 dB for SMPTE's 12 pairs, and about 1 clean run in 100 lets noise through
+    assert 6.5 < 10 * math.log10(1 + I.seen_gate(8)) < 7.8 and 10 * math.log10(1 + I.seen_gate(24)) == pytest.approx(8.0, abs=0.7)   # 1 % of clean runs, whatever the count
+    assert I.seen_gate(24) > I.seen_gate(8)
+
+
+def test_the_recipes_resolve_the_gain_a_step_before_measured_and_the_phono_recipe_grades_s_n():
+    from app import recipes as RC
+    s = ST.defaults()
+    assert RC.resolve({"fromGain": {"mv": 5.0, "else": -6.0}}, s, {"gainDb": 40.0}) == pytest.approx(20 * math.log10(0.005) + 40.0, abs=1e-3)
+    assert RC.resolve({"fromGain": {"mv": 5.0, "else": -6.0}}, s, None) == -6.0
+    with pytest.raises(RC.RecipeError):
+        RC.resolve({"fromGain": {"mv": 5.0}}, s, {})
+    for r in RC.builtin():
+        if r["device"] == "phono":
+            meas = [st["meas"] for st in r["steps"]]
+            assert meas[:2] == ["thd", "noise"] and r["steps"][1]["settings"]["noise"]["grade"] == "S/N against the reference"
+            assert r["steps"][1]["limit"] > 0 and "fromGain" in r["steps"][1]["settings"]["noise"]["snrRef"]
+
+
+def test_the_loudspeaker_import_reads_decimal_commas_and_takes_minimum_phase():
+    from app import speaker as SPK
+    pts = SPK.parse_text("20;8,1;-12\n100;6,5;3\n1000;7,2;10\n10000;12,4;40")
+    assert pts == [[20.0, 8.1, -12.0], [100.0, 6.5, 3.0], [1000.0, 7.2, 10.0], [10000.0, 12.4, 40.0]]
+    assert SPK.parse_text("20 8.1 -12\n100 6.5 3\n1000 7.2 10") == [[20.0, 8.1, -12.0], [100.0, 6.5, 3.0], [1000.0, 7.2, 10.0]]
+    # a magnitude-only import of an inductive rise reads a positive, growing phase, as the real part would
+    f = np.array([20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0])
+    zi = 8.0 + 2j * np.pi * f * 0.5e-3
+    pts = SPK.check_points([[float(a), float(abs(b))] for a, b in zip(f, zi)])
+    z = SPK.curve_z(pts, f)
+    true_deg = np.degrees(np.angle(zi))
+    assert np.allclose(np.degrees(np.angle(z))[2:-2], true_deg[2:-2], atol=12.0) and np.degrees(np.angle(z))[-3] > 30    # the curve's ends are held flat, so the top reads a little low
+    # with the amplifier's own response in, the prediction moves by it
+    zout = np.full(len(f), 1.0 + 0j)
+    base = SPK.response(f, zout, lambda ff: SPK.simulated(ff, 8.0))
+    emf = np.where(f >= 5000, -1.0, 0.0)
+    tilt = SPK.response(f, zout, lambda ff: SPK.simulated(ff, 8.0), emf_db=emf)
+    assert np.allclose(tilt[f < 5000], base[f < 5000]) and np.allclose(tilt[f >= 5000], base[f >= 5000] - 1.0)
+    assert ST.defaults()["session"]["loadTol"] == 5.0 and E.load_tol_pct(ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "loadTol": 2.0}})) == 2.0
+
+
+def test_aes6_s_weighting_table_and_tolerated_conditions():
+    """AES6-2008 Table 1 (the weighting, with its tolerances) and 7.1.2 (a +/-6 dB level change, 30 % square amplitude
+    modulation at 4 Hz, and hum to 180 Hz at 20 % of the RMS must each move a 0.15 % reading by no more than 15 %)."""
+    from app import flutter as F
+    table = [(0.1, -48.0), (0.2, -30.6), (0.315, -19.7), (0.4, -15.0), (0.63, -8.4), (0.8, -6.0), (1, -4.2), (1.6, -1.8), (2, -0.9), (4, 0),
+             (6.3, -0.9), (10, -2.1), (20, -5.9), (40, -10.4), (63, -14.2), (100, -17.3), (200, -23.0)]
+    for f, db in table:
+        hi, lo = (10, -4) if f <= 0.2 else (4, -4) if f < 0.5 else (2, -2) if f < 50 else (4, -4)
+        d = float(F.weighting_db(np.array([float(f)]))[0]) - db
+        assert lo <= d <= hi and abs(d) < 0.05
+    fs = 48000
+    base = F.test_tone(fs, 3150.0, -10.0, 4.0, 0.15)
+    t = np.arange(len(base)) / fs
+    ref = F._channel(base, fs, 3150.0, 3150.0)["weightedPeak"]
+    assert ref == pytest.approx(0.15 * 0.997, rel=0.02)
+    rms = float(np.sqrt(np.mean(base ** 2)))
+    cases = {"level": base * 10 ** (np.where(t < t[-1] / 2, 0.0, -6.0) / 20),
+             "am": base * (1 + 0.3 * np.sign(np.sin(2 * np.pi * 4.0 * t))),
+             "hum": base + 0.2 * rms * (np.sin(2 * np.pi * 60 * t) + np.sin(2 * np.pi * 180 * t))}
+    for name, x in cases.items():
+        v = F._channel(x, fs, 3150.0, 3150.0)["weightedPeak"]
+        assert abs(v / ref - 1) < 0.15, (name, v, ref)

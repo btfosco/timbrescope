@@ -187,7 +187,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
            settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
            stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
            ns: Optional[Sequence[int]] = None, on_step=None, regulate: Optional[dict] = None,
-           settle_floor_dbv: Optional[float] = None) -> SweepResult:
+           settle_floor_dbv: Optional[float] = None, settle_pick: str = "last") -> SweepResult:
     """regulate: {"target": dBV at the inputs, "tol": dB, "tries": n}: at each step the generator is moved by what the
     first measured input reads short of the target, until it is within tol or the tries run out, never past the
     ceiling (the analyzer "adjusts its generator output level so as to maintain constant the measured input level on
@@ -272,9 +272,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             settled = False
             before = _fundamentals(rec, channels)
             seen = [before]
+            recs = [rec]
             while tries < settle_tries:
                 rec = record()
                 tries += 1
+                recs.append(rec)
                 if rec.overloaded:
                     break
                 now = _fundamentals(rec, channels)
@@ -286,6 +288,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     break
                 before = now
             spread = max((max(v[i] for v in seen) - min(v[i] for v in seen)) for i in range(len(seen[0]))) if len(seen) > 1 else 0.0
+            if not settled and settle_pick == "median" and len(recs) > 2 and not rec.overloaded:
+                # AMH p.56's safety valve, by the try nearest the middle: the tries' mean fundamentals, the one nearest
+                # their median kept (the last try is no better than any other once it never settled)
+                means = [sum(v) / len(v) for v in seen]
+                med = sorted(means)[len(means) // 2]
+                rec = recs[min(range(len(means)), key=lambda i: abs(means[i] - med))]
         readings = {}
         for c in channels:
             x = rec.left if c == "L" else rec.right
@@ -340,7 +348,7 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
                     stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
                     ns: Optional[Sequence[int]] = None, on_step=None, levels: Optional[Sequence[float]] = None,
-                    regulate: Optional[dict] = None, settle_floor_dbv: Optional[float] = None) -> SweepResult:
+                    regulate: Optional[dict] = None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last") -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device; or at `levels`, one for each frequency, for a
     generator shaped across the band) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
@@ -355,7 +363,7 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
     return _sweep(qa, "frequency", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
-                  settle_db=settle_db, settle_tries=settle_tries, settle_floor_dbv=settle_floor_dbv, keep_raw=keep_raw,
+                  settle_db=settle_db, settle_tries=settle_tries, settle_floor_dbv=settle_floor_dbv, settle_pick=settle_pick, keep_raw=keep_raw,
                   stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages, ns=ns,
                   on_step=on_step, regulate=regulate)
 
@@ -366,7 +374,7 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                 delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
                 settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
                 stop_level_dbv: Optional[float] = None, should_stop=None, progress=None,
-                averages: int = 1, on_step=None, settle_floor_dbv: Optional[float] = None) -> SweepResult:
+                averages: int = 1, on_step=None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last") -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
     step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping.
     stop_level_dbv ends it before a step expected to put more than that on the inputs (from the step before, or
@@ -376,6 +384,6 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
     return _sweep(qa, "level", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
-                  settle_db=settle_db, settle_tries=settle_tries, settle_floor_dbv=settle_floor_dbv, keep_raw=keep_raw,
+                  settle_db=settle_db, settle_tries=settle_tries, settle_floor_dbv=settle_floor_dbv, settle_pick=settle_pick, keep_raw=keep_raw,
                   stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages,
                   on_step=on_step)

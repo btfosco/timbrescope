@@ -21,7 +21,7 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
             s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": 8.0}})
             ST.validate_patch(s, RC.step_patch(st, s))
         if r["id"] != "quick":
-            assert clean["steps"][0]["meas"] == "noise"                  # built up slowly: noise first
+            assert clean["steps"][0]["meas"] in ("noise", "thd")         # built up slowly: noise first (the phono ones read the gain first, for the S/N)
     valve = next(r for r in built if r["id"] == "amp-valve")
     assert [st["settings"]["maxout"]["target"] for st in valve["steps"] if st["meas"] == "maxout"] == [1, 3, 10, 3]    # three times, then the power bandwidth
     for amp in (valve, next(r for r in built if r["id"] == "amp-solid")):          # the power bandwidth, asked for first
@@ -39,14 +39,14 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     assert RC.PLANNED == []                                         # the phono stage, long listed as to come, is built: twice
     by = {r["id"]: r for r in built}
     mm, mc, vmm, vmc = by["phono-solid"], by["phono-solid-mc"], by["phono-valve"], by["phono-valve-mc"]
-    assert [st["limit"] for st in vmm["steps"]] == [-60.0, -45.0, 1.0, -40.0, None, -40.0]            # a valve stage's own limits
-    assert [st["limit"] for st in mm["steps"]] == [-70.0, -55.0, 0.5, -50.0, None, -50.0]
-    assert [st["limit"] for st in vmc["steps"]][:4] == [-50.0, -35.0, 1.0, -30.0] and "warm up" in vmm["steps"][0]["ask"] and "warm up" not in mm["steps"][0]["ask"]
+    assert [st["limit"] for st in vmm["steps"]] == [-45.0, 60.0, 1.0, -40.0, None, -40.0]             # a valve stage's own limits (the gain step first, then noise as S/N ≥ 60 dB)
+    assert [st["limit"] for st in mm["steps"]] == [-55.0, 70.0, 0.5, -50.0, None, -50.0]
+    assert [st["limit"] for st in vmc["steps"]][:4] == [-35.0, 50.0, 1.0, -30.0] and "warm up" in vmm["steps"][0]["ask"] and "warm up" not in mm["steps"][0]["ask"]
     assert {"phono-valve", "phono-solid"} <= set(ST.SCHEMA["session"]["kind"].choices)                 # each kind's recipe is put forward by its name
-    assert [st["meas"] for st in mm["steps"]] == ["noise", "thd", "fr", "tvf", "maxout", "xtalk"] == [st["meas"] for st in mc["steps"]]
-    assert mm["steps"][1]["settings"]["thd"]["level"] == -46.0 and mc["steps"][1]["settings"]["thd"]["level"] == -66.0      # 5 mV and 0.5 mV
+    assert [st["meas"] for st in mm["steps"]] == ["thd", "noise", "fr", "tvf", "maxout", "xtalk"] == [st["meas"] for st in mc["steps"]]     # the gain first: the noise step is S/N against it
+    assert mm["steps"][0]["settings"]["thd"]["level"] == -46.0 and mc["steps"][0]["settings"]["thd"]["level"] == -66.0      # 5 mV and 0.5 mV
     assert mm["steps"][2]["settings"]["fr"]["emph"] == "RIAA inv" and mm["steps"][2]["settings"]["fr"]["target"] == "RIAA" and mm["steps"][2]["limit"] == 0.5
-    assert mm["steps"][3]["settings"]["tvf"]["emph"] == "RIAA inv" and "shorting plugs" in mm["steps"][0]["ask"] and "attenuator" in mc["needs"]
+    assert mm["steps"][3]["settings"]["tvf"]["emph"] == "RIAA inv" and "shorting plugs" in mm["steps"][1]["ask"] and "attenuator" in mc["needs"]
 
 
 def test_a_recipe_of_one_s_own_is_checked():

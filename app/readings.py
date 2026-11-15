@@ -10,6 +10,17 @@ from typing import List
 from . import settings as ST
 
 
+def _sig(v, unit: str, sig: int = 4) -> str:
+    """A figure to `sig` significant figures (|Z|: 0.02345 Ω, 8.123 Ω, 1000 Ω), with its unit."""
+    if v is None:
+        return "—"
+    v = float(v)
+    if v == 0:
+        return f"0 {unit}"
+    dp = max(0, sig - 1 - int(math.floor(math.log10(abs(v)))))
+    return f"{v:.{dp}f} {unit}"
+
+
 def _fmt(v, dp=2, unit=""):
     if v is None:
         return "—"
@@ -82,7 +93,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     if m in ("thd", "gen"):
         both("Level", "level", 2, "dBV")
         if r.get("loadOhms"):
-            both(f"Output power into {r['loadOhms']:g} Ω (the nominal load, as typed)", "watts", 4, "W")
+            both(f"Output power into {r['loadOhms']:g} Ω (the nominal load, as typed" + (f", ±{r['loadTolPct']:g} %: ±{abs(10 * math.log10(1 + r['loadTolPct'] / 100)):.2f} dB" if r.get("loadTolPct") else "") + ")", "watts", 4, "W")
         if d or r.get("loadOhms"):
             both("Output, volts RMS", "volts", 4, "V")
         both("Fundamental", "fundamental", 2, "dBV"); both("Gain", "gain", 3, "dB")
@@ -269,12 +280,12 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "imp":
         Z = (ch.get("Z") or {})
         one = lambda label, v: rows.append([label, v, ""])            # noqa: E731
-        one("|Z| at 1 kHz", _fmt(Z.get("z1k"), 4, "Ω")); one("  phase", _fmt(Z.get("phase1k"), 2, "°"))
+        one("|Z| at 1 kHz", _sig(Z.get("z1k"), "Ω")); one("  phase", _fmt(Z.get("phase1k"), 2, "°"))
         a = Z.get("at1k") or {}
         one("  as R", _fmt(a.get("r"), 4, "Ω"))
         one("  and L" if a.get("lH") else "  and C", (f"{a['lH'] * 1e3:.4g} mH" if a.get("lH") else f"{a['cF'] * 1e6:.4g} µF" if a.get("cF") else "—"))
-        one("Lowest |Z|", _fmt((Z.get("min") or {}).get("ohm"), 4, "Ω") + " at " + _fmt((Z.get("min") or {}).get("hz"), 0, "Hz"))
-        one("Highest |Z|", _fmt((Z.get("max") or {}).get("ohm"), 4, "Ω") + " at " + _fmt((Z.get("max") or {}).get("hz"), 0, "Hz"))
+        one("Lowest |Z|", _sig((Z.get("min") or {}).get("ohm"), "Ω") + " at " + _fmt((Z.get("min") or {}).get("hz"), 0, "Hz"))
+        one("Highest |Z|", _sig((Z.get("max") or {}).get("ohm"), "Ω") + " at " + _fmt((Z.get("max") or {}).get("hz"), 0, "Hz"))
         one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))
         one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
     elif m == "pop":

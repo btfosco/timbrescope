@@ -67,7 +67,7 @@ def test_output_impedance_predicts_the_response_into_a_loudspeaker():
     z1 = stage.z_seen(1000.0, 48000)
     assert r["speaker"]["name"] == "My two-way"
     zs5 = abs(SPK.curve_z(s["speaker"]["points"], np.array([f[i5k]]))[0])          # the curve at the sweep's own frequency there
-    assert r["graph"]["L"]["spk"][i5k] == pytest.approx(20 * np.log10(abs(zs5 / (zs5 + z5))) - 20 * np.log10(abs(8 / (8 + z1))), abs=0.05)
+    assert r["graph"]["L"]["spkDivider"][i5k] == pytest.approx(20 * np.log10(abs(zs5 / (zs5 + z5))) - 20 * np.log10(abs(8 / (8 + z1))), abs=0.05)
 
 
 def test_the_project_s_loudspeaker_through_the_controller(ctl, tmp_path):

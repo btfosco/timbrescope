@@ -36,6 +36,8 @@ BURST_SKIP = 2                 # cycles left out at each end of the burst when i
 # The search also stops when a channel's gain has fallen this far under its largest value at that frequency: compression,
 # which catches clipping the metric can't see (a harmonic beyond its reach) and is Audio Precision's alternative
 # criterion for maximum output.
+CONFIRM_DROP_DB = 0.5           # ... and says so when the output had fallen this much
+CONFIRM_HOLD_S = 5.0            # the confirmation pass holds the level found at least this long before reading it again (C6)
 COMPRESS_DB = 1.0
 
 
@@ -216,6 +218,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     all_steps, groups, gain = [], [], 0.0
     judged_by_thdn: List[float] = []                  # frequencies where THD couldn't be resolved and THD+N judged
     start = float(g["startLevel"])
+    confirms: List[dict] = []
     for k, f in enumerate(freqs):
         ctx.check()
         state = {"gain": gain, "gmax": {}, "by_thdn": False}
@@ -260,6 +263,23 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             ctx.progress(k, len(freqs), f"{f:g} Hz at {lv:+.1f} dBV: {metric} {100 * 10 ** (worst / 20):.3g} %")
         steps, why = _search(measure, start, top, target_db, progress)
         steps += _others(measure, steps, chans, metric, target_db, top, progress, why)
+        if g.get("confirm") == "On" and steps:
+            # the level found measured once more, held for `hold` (or CONFIRM_HOLD_S) first: a supply that sags or a
+            # stage that heats shows less the second time, and the result says by how much (C6)
+            under = [st for st in steps if max(_metric(r, metric) for r in st.readings.values()) <= target_db]
+            if under:
+                found = max(under, key=lambda st: st.level_dbv)
+                ctx.progress(k, len(freqs), f"{f:g} Hz: confirming {found.level_dbv:+.1f} dBV")
+                hold0 = g.get("hold", 0)
+                g_conf = dict(g, hold=max(float(hold0 or 0), CONFIRM_HOLD_S))
+                res2 = SW.level_sweep(qa, [found.level_dbv], f, n=nf, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
+                                      gain_guess_db=state["gain"], lo=lo, hi=hi, window_name=win, weighting=wt, keep_raw=False,
+                                      stop_level_dbv=limit, dwell_s=float(g_conf["hold"]))
+                if res2.steps:
+                    st2 = res2.steps[0]
+                    confirms.append({"f": f, "level": found.level_dbv, "holdS": float(g_conf["hold"]),
+                                     "first": {c: {"fundamental": r.fundamental_dbv, "metric": _metric(r, metric)} for c, r in found.readings.items()},
+                                     "again": {c: {"fundamental": r.fundamental_dbv, "metric": _metric(r, metric)} for c, r in st2.readings.items()}})
         gain = state["gain"]
         if state["by_thdn"]:
             judged_by_thdn.append(f)
@@ -275,7 +295,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("nothing measured")
     raw = E._stepped_raw("maxout", fs, SW.SweepResult("level", all_steps), {
         "mode": g["mode"], "metric": metric, "target": float(g["target"]), "freqs": freqs, "channels": chans, "top": top,
-        "hold_s": float(g.get("hold", 0) or 0),
+        "hold_s": float(g.get("hold", 0) or 0), "confirms": confirms,
         "out_wiring": w["out"], "in_wiring": w["in"], "load_ohms": E.load_ohms(s), "reach_hz": reach,
         "skipped": skipped, "blind_odd": [f for f in freqs if blinds[f] == "odd"], "judged_by_thdn": judged_by_thdn})
     for st, grp, src in zip(raw.meta["steps"], groups, all_steps):
@@ -538,6 +558,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     hold_s = float(meta.get("hold_s") or 0.0)
+    confirms = []
+    for cf in meta.get("confirms") or []:
+        drops = {c: E.num(cf["first"][c]["fundamental"] - cf["again"][c]["fundamental"], 2) for c in cf["again"] if c in cf["first"]}
+        confirms.append({"f": E.num(cf["f"], 4), "level": E.num(cf["level"], 2), "holdS": cf["holdS"],
+                         "dropDb": drops, "metricAgain": {c: E.num(v["metric"], 2) for c, v in cf["again"].items()}})
+        worst_drop = max(drops.values(), default=0.0)
+        if worst_drop is not None and worst_drop >= CONFIRM_DROP_DB:
+            checks.append({"level": "warn", "text": f"Held {cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz) the output had fallen {worst_drop:.2f} dB: "
+                                                    "a supply sagging or a stage heating. The maximum found is a short-term figure; hold longer to rate it."})
+        elif confirms:
+            checks.append({"level": "ok", "text": f"Confirmed: held {cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz) the output read within "
+                                                  f"{max(abs(v) for v in drops.values()) if drops else 0:.2f} dB of the search's reading."})
     if hold_s <= 0:
         checks.append({"level": "ok", "text": f"Short-term: each level played about {16384 / fs:.2f} s before it was read (one block). A supply that "
                                               "sags or an output stage that heats shows less held longer: Hold each level for, under Run, holds the "
@@ -545,7 +577,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     else:
         checks.append({"level": "ok", "text": f"Each level was held {hold_s:g} s before it was read."})
     return {"meas": "maxout", "fs": fs, "mode": meta["mode"], "metric": metric, "target": target, "targetDb": E.num(target_db, 3),
-            "holdS": hold_s, "shortTerm": hold_s <= 0,
+            "holdS": hold_s, "shortTerm": hold_s <= 0, "confirms": confirms,
             "judgedByThdn": meta.get("judged_by_thdn") or [],
             "channelsPlayed": played, "loadOhms": load or None, "freq": points[main]["f"], "points": points, "steps": steps,
             "channels": chans, "burst": burst, "window": g["win"], "band": list(E.band_of(g, fs)), "weighting": g["weight"],

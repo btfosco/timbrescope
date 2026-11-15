@@ -311,12 +311,17 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         graph[c] = {"mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in ph], "r": [E.num(x, 6) for x in z.real],
                     "x": [E.num(x, 6) for x in z.imag], "df": [E.num(x, 4) for x in df], "change": [E.num(x, 5) for x in change]}
         if zs is not None:
-            # into the loudspeaker: the divider its impedance makes with this output's, against 1 kHz
-            rel = SPK.response(f, z, zs)
+            # into the loudspeaker: the divider its impedance makes with this output's, against 1 kHz; with the
+            # amplifier's own open-circuit response (its e.m.f., from the first pass's level and the loads' divider) in
+            emf = 20 * np.log10(np.abs(v1 * (1 + z / p1)))
+            rel_div = SPK.response(f, z, zs)
+            rel = SPK.response(f, z, zs, emf_db=emf)
             lo_i, hi_i = int(np.argmin(rel)), int(np.argmax(rel))
             chans[c]["spk"] = {"min": E.num(float(rel[lo_i]), 3), "minAt": E.num(f[lo_i], 4), "max": E.num(float(rel[hi_i]), 3),
-                               "maxAt": E.num(f[hi_i], 4), "span": E.num(float(rel[hi_i] - rel[lo_i]), 3)}
+                               "maxAt": E.num(f[hi_i], 4), "span": E.num(float(rel[hi_i] - rel[lo_i]), 3),
+                               "dividerSpan": E.num(float(rel_div.max() - rel_div.min()), 3)}
             graph[c]["spk"] = [E.num(x, 4) for x in rel]
+            graph[c]["spkDivider"] = [E.num(x, 4) for x in rel_div]
         side = "left" if c == "L" else "right"
         still[c] = bool(float(np.max(np.abs(change))) < SMALL_CHANGE_DB)
         if still[c]:

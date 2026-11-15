@@ -72,7 +72,8 @@ NPR_HUM_OVER_DB = 10.0               # ... and the notch marked humIn where thos
 WINDOW = "blackmanharris"
 SIDEBANDS = 4                  # SMPTE and DIN: 7 kHz +/- n x 60 Hz up to n = 4 (2nd to 5th order)
 MAX_TONE_BIN_HZ = 1.5          # multitone: bins coarser than this put the lowest tones in equal steps (192 kHz on 32k: 13 tones 23.4 Hz apart)
-SEEN = 3.0                     # a product counts when its power, the floor taken off, is 3 x the floor's (6 dB above):
+IMD_FALSE = 0.01               # a run of a clean device shows a noise-made product this often (C5: the gate is set from it per product count)
+SEEN = 3.0                     # a product counts when its power, the floor taken off, is at least 3 x the floor's (6 dB above), or more
                                # with eight products to read, 3 dB lets the noise pass for one too often
 HARMONICS_AVOIDED = 10         # a product within a lobe of m x f1 or m x f2, m up to this, is a tone's own harmonic, not IMD
 NOISE_SPAN = 16                # the noise beside a product: the median of this many clean bins each side of its lobe, at least
@@ -408,6 +409,17 @@ def _on_harmonic(f: float, f1: float, f2: float, lobe: float) -> bool:
     return False
 
 
+def seen_gate(n_products: int, averages: int = 1, window_name: str = WINDOW) -> float:
+    """How many times its floor a product's net power must stand to count: SEEN at least, or the quantile that lets
+    noise alone pass in IMD_FALSE of runs across every product read (measure.ratio_gate, the lobe and the floor estimate's
+    scatter in), less one (the test is on the power with the floor taken off). With 4 pairs 6 dB stands; with SMPTE's
+    12 pairs the gate rises to about 8 dB, where 6 dB let a noise-made product through in about 15 % of clean runs."""
+    lobe = M._LOBE[window_name]
+    g = M.ratio_gate(round(IMD_FALSE / max(1, n_products), 12), round(M.lobe_dof(window_name, 2 * lobe + 1, max(1, averages)), 6),
+                     round(M.noise_rel_sd(window_name, 2 * NOISE_SPAN, max(1, averages)), 6))
+    return max(SEEN, g - 1.0)
+
+
 def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[float, float]:
     """(power less the noise beside it, the noise in the lobe) at f: volts squared. `mask` marks the bins that hold a
     known component (the tones, every product, their harmonics): the noise is the median of the clean bins beside the
@@ -464,13 +476,15 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     ref = (p2 if kind != "Difference" else p1 + p2 if ref == "rms" else (math.sqrt(p1) + math.sqrt(p2)) ** 2 if ref == "both" else p1)
     rows, total, by_order, floor, amps = [], 0.0, {}, 0.0, {}
     net, bound_amps, bound_pow = {}, {}, 0.0          # per order: each product's net power (seen or not); the detection threshold
-    for name, f, order in products(std, f1, f2, fs, kind, max_order):
+    prods = products(std, f1, f2, fs, kind, max_order)
+    seen_x = seen_gate(len(prods), sp.averages, sp.window)
+    for name, f, order in prods:
         p, noise = _read(sp, f, mask)
-        seen = p > SEEN * noise                       # clearly above the floor: only those count
+        seen = p > seen_x * noise                     # clearly above the floor: only those count
         floor += noise
         net.setdefault(order, []).append((p, seen))
-        bound_amps[order] = bound_amps.get(order, 0.0) + math.sqrt(SEEN * noise)
-        bound_pow += SEEN * noise
+        bound_amps[order] = bound_amps.get(order, 0.0) + math.sqrt(seen_x * noise)
+        bound_pow += seen_x * noise
         if seen:
             total += p
             by_order[order] = by_order.get(order, 0.0) + p
@@ -511,7 +525,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         total = sum(am_pow.values())
         by_order = am_pow
     return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
-            "summing": summing,
+            "summing": summing, "seenDb": E.num(10 * math.log10(1 + seen_x), 1), "productsRead": len(prods),
             "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
             "level": E.num(level, 3), "products": rows}
@@ -864,7 +878,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
-                    "summing": last.get("summing"),
+                    "summing": last.get("summing"), "seenDb": last.get("seenDb"), "productsRead": last.get("productsRead"),
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}

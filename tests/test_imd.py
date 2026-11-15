@@ -377,8 +377,9 @@ def test_the_imd_bound_is_the_detection_threshold_summed_as_the_reading_is():
     v = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")
     p = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "powers")
     assert v["imd"] is None and p["imd"] is None
-    assert v["bound"] == pytest.approx(v["floor"] + 10 * math.log10(2 * I.SEEN), abs=0.3)     # pairs as voltages: 3 x, and 2 x for the pair
-    assert p["bound"] == pytest.approx(p["floor"] + 10 * math.log10(I.SEEN), abs=0.3)
+    seen_x = 10 ** (v["seenDb"] / 10) - 1                                                      # the gate used for this product count (C5)
+    assert seen_x >= I.SEEN and v["bound"] == pytest.approx(v["floor"] + 10 * math.log10(2 * seen_x), abs=0.3)     # pairs as voltages: gate x, and 2 x for the pair
+    assert p["bound"] == pytest.approx(p["floor"] + 10 * math.log10(10 ** (p["seenDb"] / 10) - 1), abs=0.3)      # powers: the gate used, once
     # one sideband of a pair seen, the other just under the gate: the pair's voltage sum keeps the partner's net power
     y = x + 0.2 * 2 * 10 ** (-60 / 20) * 0.5 * (np.cos(2 * np.pi * (f2 - f1) * t) * 1.0 + np.cos(2 * np.pi * (f2 + f1) * t) * 0.0)
     one = I.analyse_block(y, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")

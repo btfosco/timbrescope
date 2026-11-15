@@ -298,3 +298,11 @@ the app unless the entry says driver level (the app quit).
 == s6b: Step 6b on the loopback: W&F with 0.2 % at 4 Hz quoted as JIS reads 0.1417 % (the average detector; a sine's RMS 0.141 expected), the IEC/DIN percentile 0.199 %; the multitone at 32k / 48 kHz raises no bin-spacing warning (1.46 Hz bins) ==
   W&F quoted as JIS: reading 0.1417 % (weighted, average (JIS)); weighted average 0.1417 %, RMS 0.1416 %, p95 0.1991 %; check: The analyzer played 3150 Hz swinging ±0.2 % at 4 Hz: a check reads about 0.141 % weighted as the average (JIS) (a sine’s RMS), 0.141 % as RMS.
   multitone 32k at 48 kHz: tone-spacing warning: [] (none expected at 48 kHz / 32k)
+
+== s7: Step 7 on the loopback: the analyzer's tone swung 0.2 % at 4 Hz reads 0.1998 % on the quasi-peak meter (0.1991 at the 95th percentile, 0.229 as the highest peak); SMPTE with twelve pairs gives a bound of -97.6 dB, with four -102.1 dB; the maximum-output confirmation pass held -6 dBV for 5 s and read within 0.00 dB; the bare loopback measured as a pad reads 0.004 dB; the project's relock wait is now Measured (the unit's 38.6 s, so about 58 s). The window self-test passes its 97 steps in demo mode ==
+  W&F 0.2 % at 4 Hz, quoted on the quasi-peak meter: reading 0.1998 % (weighted, quasi-peak meter maximum (IEC 60386 Method 2)); p95 0.1991, qp 0.1998, max 0.2291 %; summary 'W&F ±0.200 / ±0.200 % (IEC/DIN, weighted, quasi-peak meter m'; check: The analyzer played 3150 Hz swinging ±0.2 % at 4 Hz: a check reads about 0.2 % weighted as the quasi-peak meter maximum (IEC 60386 Method 2) (a sine’s
+  SMPTE, 12 pairs: gate None dB over the floor (None products), IMD None (bound -97.64)
+    4 pairs: gate None dB, IMD None (bound -102.094)
+  maximum output with the confirmation pass: [{"f": 1000.0, "level": -6.0, "holdS": 5.0, "dropDb": {"L": 0.0, "R": 0.0}, "metricAgain": {"L": -105.98, "R": -105.2}}]; checks: Confirmed: held 5 s at -6.0 dBV (1000 Hz) the output read within 0.00 dB of the search's reading.
+  the path measured on the bare loopback as a 'pad': gains {'L': 0.0, 'R': -0.008} dB, applied {'pad': 0.004} (a 0 dB pad)
+  analyzer.relock was 45, now Measured; the unit's relock 38.6 s makes the wait 38.57 x 1.5 = about 58 s on a rate change

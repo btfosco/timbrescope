@@ -179,6 +179,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "tubes": T("", "Valves or op-amps fitted", "session_tubes"),
         "load": N("label", 0.0, "Load on its output", 0.0, 1e6, "Ω", "load_ohms", relevant=lambda g: g["dut"] == "device"),
         "loadWatts": N("label", 0.0, "The load is rated for", 0.0, 10000.0, "W", "load_rating", relevant=lambda g: g["dut"] == "device"),
+        "loadTol": N("label", 5.0, "The load's tolerance", 0.0, 50.0, "%", "load_ohms", relevant=lambda g: g["dut"] == "device"),
         # the device's rated output, as its maker states it: the level results are stated against (Metzler, AMH pp.86, 98)
         "rated": N("label", 0.0, "Rated output", 0.0, 10000.0, "", "rated", relevant=lambda g: g["dut"] == "device"),
         "ratedUnit": E("label", "W", "Rated output in", ("W", "V"), "rated", relevant=lambda g: g["dut"] == "device"),
@@ -376,6 +377,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
                       relevant=cond('drive != "Generator" and emph != "RIAA inv"', lambda g: g.get("drive", "Generator") != "Generator" and g.get("emph") != "RIAA inv")),
         "settle": E("run", 0.05, "Settling", (None, 0.1, 0.05, 0.01), "settling", "dB"),
         "settleFloor": N("run", -100.0, "Settling floor", -200.0, 60.0, "dBV", "settling", relevant=lambda g: g.get("settle") is not None),
+        "settleOn": E("run", "Keep the last", "If it never settles", ("Keep the last", "Keep the median try"), "settling", relevant=lambda g: g.get("settle") is not None),
         "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "band": E("analysis", "20-20k", "Band", BANDS, "band"),
@@ -408,6 +410,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "settle": E("run", None, "Settling", (None, 0.1, 0.05, 0.01), "settling", "dB"),
         "settleFloor": N("run", -100.0, "Settling floor", -200.0, 60.0, "dBV", "settling", relevant=lambda g: g.get("settle") is not None),
+        "settleOn": E("run", "Keep the last", "If it never settles", ("Keep the last", "Keep the median try"), "settling", relevant=lambda g: g.get("settle") is not None),
         "fft": E("run", 32768, "FFT size per step", FFT_STEP, "fft"),
         "win": E("analysis", "Hann", "Window", WINDOWS, "win"),
         "band": E("analysis", "20-20k", "Band", BANDS, "band"),
@@ -539,6 +542,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "weight": E("analysis", "None", "Weighting", WEIGHTS, "weight"),
         "weightUser": E("analysis", "Off", "With the user curve", ("Off", "On"), "weight"),
         "hold": E("run", 0, "Hold each level for", (0, 1, 2, 5, 10, 30, 60), "maxout", "s"),
+        "confirm": E("run", "Off", "Confirm the level found", ("Off", "On"), "maxout"),
         "view": E("view", "Search", "Graph", ("Search", "Burst waveform"), "maxout_view"),
     },
     "cmrr": {
@@ -561,7 +565,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "depth": N("run", 0.0, "Flutter added, peak", 0.0, 5.0, "%", "wf_source", relevant=cond('source == "The analyzer"', lambda g: g["source"] == "The analyzer")),
         "range": E("run", "Auto", "Input range", ("Auto",) + RANGES, "range", "dBV"),
         "standard": E("analysis", "IEC/DIN", "Quote it as", ("IEC/DIN", "NAB", "JIS", "Unweighted"), "wf_standard"),
-        "peak": E("analysis", "2σ (95th percentile)", "Peak read as", ("2σ (95th percentile)", "2 × standard deviation", "Highest peak"), "wf_standard"),
+        "peak": E("analysis", "2σ (95th percentile)", "Peak read as", ("2σ (95th percentile)", "2 × standard deviation", "Highest peak", "Quasi-peak meter (IEC 60386 Method 2)"), "wf_standard"),
         "split": E("analysis", "Flutter to 200 Hz (IEC, AMH)", "Wow and flutter split", ("Flutter to 200 Hz (IEC, AMH)", "Flutter to 100 Hz (AES6)"), "wf_standard"),
         "view": E("view", "Deviation", "Graph", ("Deviation", "Spectrum"), "wf_view"),
     },
@@ -618,7 +622,7 @@ SCHEMA["gen"] = {
     "f2": N("run", 7000.0, "Second tone", 1.0, 96000.0, "Hz", "sig_gen", relevant=_gs("Two tones")),
     "ratio": N("run", 1.0, "First tone to second", 0.01, 100.0, ":1", "sig_gen", relevant=_gs("Two tones")),
     "on": N("run", 10.0, "Cycles on", 1.0, 100000.0, "", "sig_gen", relevant=_gs("Burst")),
-    "period": N("run", 100.0, "In every", 2.0, 1000000.0, "cycles", "sig_gen", relevant=_gs("Burst")),
+    "period": N("run", 1000.0, "In every", 2.0, 1000000.0, "cycles", "sig_gen", relevant=_gs("Burst")),     # 10 in 1000 at 1 kHz: 990 ms of quiet tone, long enough for most releases (E1)
     "down": E("run", "Silent", "Between bursts", ("Silent", 10, 20, 35, 40), "sig_gen", "dB", relevant=_gs("Burst")),
     # how the burst's attack and release are read (recovery.py RULES)
     "timing": E("analysis", "Within 1 dB", "Attack and release read", ("Within 1 dB", "ANSI S3.22", "Time constant"), "dynamics",
@@ -633,7 +637,7 @@ SCHEMA["gen"] = {
     "duration": N("run", 5.0, "Play for", 1.0, 3600.0, "s", "sig_gen"),
     **{k: SCHEMA["thd"][k] for k in _GEN_SHARED},
 }
-SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=32768)
+SCHEMA["gen"]["fft"] = dataclasses.replace(SCHEMA["thd"]["fft"], default=131072)      # two 1000-cycle burst periods at 1 kHz, 48 kHz
 SCHEMA["gen"]["range"] = dataclasses.replace(SCHEMA["thd"]["range"], default="Auto")
 SCHEMA["gen"]["fund"] = dataclasses.replace(SCHEMA["thd"]["fund"], default="Strongest peak")
 SCHEMA["gen"]["view"] = dataclasses.replace(SCHEMA["thd"]["view"], choices=SCHEMA["thd"]["view"].choices + ("Recovery",))   # a burst's aftermath

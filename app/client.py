@@ -266,6 +266,11 @@ class Client:
         """Forget that baseline."""
         return self.request("DELETE", "/api/v1/baseline")
 
+    def measure_path(self, what: str = "pad", by: Optional[str] = None):
+        """Measure the attenuator after the outputs ('pad') or the divider before the inputs ('divider'), alone in the
+        loop with the device out: {what, at, gainsDb, probeDbv, hz, applied}. The path settings take the figure."""
+        return self.request("POST", "/api/v1/path/measure", {"what": what, **({"by": by} if by else {})})
+
     def measure_relock(self, by: Optional[str] = None, timeout: float = 400.0):
         """Time the analyzer's clock relock at the rate in use (the rate changed away and back, THD+N read until steady):
         {rate, relockS, steady, readings, waitS}. A minute or two; the analyzer is busy throughout."""

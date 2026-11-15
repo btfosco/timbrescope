@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 129 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 130 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -46,6 +46,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | PUT | `/api/v1/limits/curve/{measurement}` | Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines. |
 | DELETE | `/api/v1/limits/curve/{measurement}` | Remove a measurement's limit curve (fr or tvf). |
 | GET | `/api/v1/baseline` | The connected analyzer's own readings as "Check the analyzer" last kept them, for the sample rate and wiring in use. |
+| POST | `/api/v1/path/measure` | Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' / 'divider', by?}. The figure goes into the path settings and the project keeps the reading. |
 | POST | `/api/v1/analyzer/relock` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
 | DELETE | `/api/v1/baseline` | Forget the connected analyzer's baseline for the rate and wiring in use. |
 | GET | `/api/v1/recipes/{id}` | One recipe, with its steps. |
@@ -164,6 +165,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `tubes` | Valves or op-amps fitted | text, up to 500 characters | `""` |  | label | always |
 | `load` | Load on its output | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" |
 | `loadWatts` | The load is rated for | 0 … 10000 | `0.0` | W | label | dut == "device" |
+| `loadTol` | The load's tolerance | 0 … 50 | `5.0` | % | label | dut == "device" |
 | `rated` | Rated output | 0 … 10000 | `0.0` |  | label | dut == "device" |
 | `ratedUnit` | Rated output in | "W", "V" | `"W"` |  | label | dut == "device" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
@@ -365,6 +367,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `regulate` | Hold the output at every step | "Off", "On" | `"Off"` |  | run | source == "The analyzer" and drive != "Generator" and emph != "RIAA inv" |
 | `settle` | Settling | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | source == "The analyzer" |
 | `settleFloor` | Settling floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
+| `settleOn` | If it never settles | "Keep the last", "Keep the median try" | `"Keep the last"` |  | run | g.get("settle") is not None |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
@@ -399,6 +402,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `settle` | Settling | null, 0.1, 0.05, 0.01 | `null` | dB | run | always |
 | `settleFloor` | Settling floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
+| `settleOn` | If it never settles | "Keep the last", "Keep the median try" | `"Keep the last"` |  | run | g.get("settle") is not None |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
@@ -540,6 +544,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
 | `hold` | Hold each level for | 0, 1, 2, 5, 10, 30, 60 | `0` | s | run | always |
+| `confirm` | Confirm the level found | "Off", "On" | `"Off"` |  | run | always |
 | `view` | Graph | "Search", "Burst waveform" | `"Search"` |  | view | always |
 
 ### `cmrr`
@@ -567,7 +572,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `depth` | Flutter added, peak | 0 … 5 | `0.0` | % | run | source == "The analyzer" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `standard` | Quote it as | "IEC/DIN", "NAB", "JIS", "Unweighted" | `"IEC/DIN"` |  | analysis | always |
-| `peak` | Peak read as | "2\u03c3 (95th percentile)", "2 \u00d7 standard deviation", "Highest peak" | `"2\u03c3 (95th percentile)"` |  | analysis | always |
+| `peak` | Peak read as | "2\u03c3 (95th percentile)", "2 \u00d7 standard deviation", "Highest peak", "Quasi-peak meter (IEC 60386 Method 2)" | `"2\u03c3 (95th percentile)"` |  | analysis | always |
 | `split` | Wow and flutter split | "Flutter to 200 Hz (IEC, AMH)", "Flutter to 100 Hz (AES6)" | `"Flutter to 200 Hz (IEC, AMH)"` |  | analysis | always |
 | `view` | Graph | "Deviation", "Spectrum" | `"Deviation"` |  | view | always |
 
@@ -626,7 +631,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `f2` | Second tone | 1 … 96000 | `7000.0` | Hz | run | signal in ('Two tones',) |
 | `ratio` | First tone to second | 0.01 … 100 | `1.0` | :1 | run | signal in ('Two tones',) |
 | `on` | Cycles on | 1 … 100000 | `10.0` |  | run | signal in ('Burst',) |
-| `period` | In every | 2 … 1e+06 | `100.0` | cycles | run | signal in ('Burst',) |
+| `period` | In every | 2 … 1e+06 | `1000.0` | cycles | run | signal in ('Burst',) |
 | `down` | Between bursts | "Silent", 10, 20, 35, 40 | `"Silent"` | dB | run | signal in ('Burst',) |
 | `timing` | Attack and release read | "Within 1 dB", "ANSI S3.22", "Time constant" | `"Within 1 dB"` |  | analysis | signal == "Burst" and down != "Silent" |
 | `modHz` | Modulated at | 0.1 … 20000 | `100.0` | Hz | run | signal in ('AM', 'FM') |
@@ -638,7 +643,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `noiseTop` | Noise up to | "20 kHz", "The band's top", "0.45 \u00d7 the rate" | `"20 kHz"` |  | run | signal in ('White noise', 'Pink noise') |
 | `duration` | Play for | 1 … 3600 | `5.0` | s | run | always |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
-| `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `32768` |  | run | always |
+| `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
 | `avgType` | Averaging | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
@@ -697,7 +702,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_measurement` | 400, 404 | No measurement …: |
 | `bad_origin` | 403 | Cross-origin API calls are refused. |
 | `bad_page` | 400 | page is |
-| `bad_part` | 400 | … has no recording …: it has |
+| `bad_part` | 400 | what is 'pad' (the attenuator after the outputs) or 'divider' (the gain before the inputs). |
 | `bad_parts` | 400 | …. |
 | `bad_path` | 400 | Couldn't write …: … |
 | `bad_query` | 400 | … must be a whole number. |
@@ -737,8 +742,10 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `no_such_project` | 404 | No project at …. |
 | `no_such_run` | 404 | No run … in this project. |
 | `no_template` | 404 | No template …. |
+| `no_tone` | 409 | No tone came back on IN …: is the loop closed through the …? |
 | `no_tones` | 400 | No frequency of the sweep is below … kHz, the most a … kHz file holds. |
 | `no_window` | 409 | There is no window to show a dialog in (the app is headless): give the path. |
+| `not_a_pad` | 409 | The loop reads … dB of gain, not attenuation: is the attenuator in it? |
 | `not_a_setup` | 400 | That isn't a QA403 setup (format qa403-setup). |
 | `not_available` | 409 | 384 kHz capture is greyed out for now: it isn't confirmed for the QA403 |
 | `not_connected` | 409 | Not connected to an analyzer: connect first (POST /api/v1/connect). |

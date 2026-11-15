@@ -179,6 +179,8 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         with pytest.raises(ClientError) as e:                                        # the relock: a real clock only
             c.measure_relock(by="the test")
         assert e.value.status == 409 and e.value.code == "demo"
+        pm = c.measure_path("pad", by="the test")                                    # the path measured: a bare loopback is a 0 dB pad
+        assert pm["what"] == "pad" and abs(pm["applied"]["pad"]) < 0.1 and c.settings()["path"]["pad"] == pm["applied"]["pad"]
         # -- live mode ------------------------------------------------------------------------------------------------------------
         c.confirm_hookup(by=BY)
         c.live_start("thd")
