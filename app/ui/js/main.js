@@ -288,6 +288,9 @@
     const page = QA.page(), isMeas = QA.isMeas(page);
     QA.setHTML($('bar'), QA.pages.bar());
     $('main').classList.toggle('meas', isMeas && !!st.project);
+    // the recipe creator: a sheet over the welcome screen or the project
+    const cr = QA.S.ui.creator;
+    if (show('creator', !!cr) && cr) QA.setHTML($('creator'), QA.creator.view());
     const welcome = !st.project;
     show('welcome', welcome);
     ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
@@ -297,7 +300,7 @@
       QA.setHTML($('foot'), QA.pages.foot());
       const tw = QA.S.ui.toast;
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
-      document.title = 'QA403 · Projects';
+      document.title = 'QA403 · ' + (cr ? 'Recipe creator' : 'Projects');
       return;
     }
     QA.setHTML($('nav'), QA.pages.nav());
@@ -338,7 +341,6 @@
     if (r && QA.S.server) { QA.S.server.view = r; QA.S.ui.cur = null; QA.S.ui.mk = null; syncResults(r.page); syncOverlays(r.page); if (r.page === 'session') fetchLog(); if (r.page === 'analyzer' && QA.S.server.analyzer.connected && !QA.S.cal) fetchCal(); QA.render(); }
   }
   QA.on('nav', (t) => setView({ page: t.dataset.page }));
-  QA.on('wkind', (t) => { QA.S.ui.wKind = t.dataset.v; QA.render(); });
   QA.on('mono', () => { QA.command('mono-toggle'); });
   const stepSettings = async (which) => {
     const r = await call(() => QA.post('/api/v1/settings/' + which, {}));
@@ -357,7 +359,7 @@
     QA.S.ui.fieldErr = {};
     QA.toast(r.changed ? t.dataset.title + ': ' + r.changed + ' setting' + (r.changed === 1 ? '' : 's') + ' back to the defaults. Undo brings ' + (r.changed === 1 ? 'it' : 'them') + ' back.' : t.dataset.title + ' is at its defaults.', 5000);
   });
-  QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; QA.S.ui.recipeEdit = null; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
+  QA.on('recipe-open', (t) => { QA.S.ui.recipeFocus = t.dataset.id; setView({ page: 'recipes' }); setTimeout(() => { const c = document.querySelector('.recipe-card.focus'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center' }); }, 150); });
   document.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'navFind') { QA.S.ui.navFind = e.target.value; QA.render(); }
     if (e.target && e.target.id === 'guideFind') { QA.S.ui.guideFind = e.target.value; QA.render(); }
@@ -381,7 +383,7 @@
   async function go(action, page) {
     try {
       // started here, a recipe leaves the window on the page it shows (show: false); started from outside, the window goes with it
-      if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', { show: false });
+      if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', Object.assign({ show: false }, QA.S.ui.pendingLevels && Object.keys(QA.S.ui.pendingLevels).length ? { levels: QA.S.ui.pendingLevels } : {}));
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
@@ -435,18 +437,50 @@
     await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
   });
   // -- recipes ---------------------------------------------------------------------------------------------------------------
-  const blankStep = () => ({ name: '', meas: 'thd', settings: {}, preset: '', load: null, ask: '', note: '', limit: null, onFail: 'continue' });
   QA.on('recipe-run', async (t) => {
+    const r = QA.recipeOf(t.dataset.id), ask = r ? QA.levelAsk(r) : {};
+    if (ask === null) { QA.toast('Type the level first: a number in its unit.'); return; }
     QA.S.ui.pendingRecipe = t.dataset.id;
+    QA.S.ui.pendingLevels = ask;                                    // only the levels whose pick isn't the default
     const hk = await call(() => QA.get('/api/v1/hookup'));        // the checks follow the latest settings
     if (hk && QA.S.server) QA.S.server.hookup = hk;
     if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); return; }
     go('recipe', QA.page());
   });
-  QA.on('recipe-copy', async (t) => { const r = await call(() => QA.post('/api/v1/recipes/' + t.dataset.id + '/copy', {})); if (r) { QA.S.ui.recipeEdit = JSON.parse(JSON.stringify(r)); QA.toast('Copied as “' + r.name + '”: yours to change.'); QA.render(); } });
-  QA.on('recipe-new', () => { QA.S.ui.recipeEdit = { id: null, name: '', about: '', needs: '', steps: [blankStep()] }; QA.render(); });
-  QA.on('recipe-edit', (t) => { const r = (QA.S.server.recipes || []).find((x) => x.id === t.dataset.id); if (r) { QA.S.ui.recipeEdit = JSON.parse(JSON.stringify(r)); QA.render(); } });
-  QA.on('recipe-cancel', () => { QA.S.ui.recipeEdit = null; QA.render(); });
+  // The recipe creator (creator.js): open it new, on a copy of any recipe (nothing saved until Save), or on one of yours
+  QA.on('creator-open', (t) => QA.creator.open(t.dataset.edit ? { edit: t.dataset.edit } : t.dataset.from ? { from: t.dataset.from } : {}));
+  QA.on('creator-close', () => QA.creator.close());
+  QA.on('creator-save', (t) => QA.creator.save(t.dataset.as === 'new'));
+  QA.on('creator-overwrite', () => QA.creator.overwrite());
+  QA.on('creator-rename', () => QA.creator.rename());
+  QA.on('creator-from-file', () => QA.creator.fromFile());
+  QA.on('creator-step-add', () => QA.creator.stepAdd());
+  QA.on('creator-step-del', (t) => QA.creator.stepDel(t.dataset.i));
+  QA.on('creator-step-dup', (t) => QA.creator.stepDup(t.dataset.i));
+  QA.on('creator-step-move', (t) => QA.creator.stepMove(t.dataset.i, t.dataset.d));
+  QA.on('creator-step-open', (t) => QA.creator.stepOpen(t.dataset.i));
+  QA.on('creator-step-defaults', (t) => QA.creator.stepDefaults(t.dataset.i));
+  QA.on('creator-take-page', (t) => QA.creator.takePage(t.dataset.i));
+  QA.on('creator-unset', (t) => QA.creator.unset(t.dataset.i, t.dataset.g, t.dataset.k));
+  QA.on('creator-follow', (t) => QA.creator.follow(t.dataset.i, t.dataset.g, t.dataset.k, t.dataset.unit));
+  QA.on('creator-plain', (t) => QA.creator.plain(t.dataset.i, t.dataset.g, t.dataset.k));
+  QA.on('creator-level-add', () => QA.creator.levelAdd());
+  QA.on('creator-level-del', (t) => QA.creator.levelDel(t.dataset.l));
+  QA.on('creator-choice-add', (t) => QA.creator.choiceAdd(t.dataset.l));
+  QA.on('creator-choice-del', (t) => QA.creator.choiceDel(t.dataset.l, t.dataset.j));
+  QA.on('creator-summary', (t) => QA.creator.summary(t.dataset.v));
+  // Recipe files: export one (a native save dialog), import one (an open dialog), show the folder they are kept in
+  QA.on('recipe-export', async (t) => {
+    const id = t.dataset.id;
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'save', types: ['Recipes (*.json)'], name: id + '.json', start: QA.S.server.app.dataDir }));
+    if (d && d.path) await call(() => QA.exportRecipe(id, d.path));
+  });
+  QA.on('recipe-import', async () => {
+    const st = QA.S.server;
+    const d = await call(() => QA.post('/api/v1/dialog', { kind: 'open', types: ['Recipes (*.json)'], start: st.recipeFolder || st.app.dataDir }));
+    if (d && d.path) await QA.importRecipe(d.path);
+  });
+  QA.on('recipe-folder', () => call(() => QA.post('/api/v1/reveal', { path: QA.S.server.recipeFolder })));
   QA.on('recipe-delete', async (t) => {
     if (QA.S.ui.recipeAsk !== t.dataset.id) { QA.S.ui.recipeAsk = t.dataset.id; QA.render(); setTimeout(() => { QA.S.ui.recipeAsk = null; QA.render(); }, 5000); return; }
     QA.S.ui.recipeAsk = null;
@@ -538,29 +572,6 @@
   QA.on('baseline-forget', async () => {
     const r = await call(() => QA.del('/api/v1/baseline'));
     if (r) QA.toast('Baseline forgotten. Check the analyzer keeps a new one.');
-  });
-  QA.on('recipe-save', async () => {
-    const ed = QA.S.ui.recipeEdit;
-    if (!ed) return;
-    const body = { name: ed.name, about: ed.about, needs: ed.needs, device: ed.device, session: ed.session, steps: ed.steps };
-    try {
-      const r = ed.id ? await QA.put('/api/v1/recipes/' + ed.id, body) : await QA.post('/api/v1/recipes', body);
-      QA.S.ui.recipeEdit = null; QA.S.ui.recipeErr = null;
-      QA.toast('Saved “' + r.name + '”.');
-    } catch (e) { QA.S.ui.recipeErr = e.message; }                 // stays on the editor, beside what is wrong
-    QA.render();
-  });
-  QA.on('recipe-step-add', () => { QA.S.ui.recipeEdit.steps.push(blankStep()); QA.render(); });
-  QA.on('recipe-step-del', (t) => { const s = QA.S.ui.recipeEdit.steps; if (s.length > 1) s.splice(+t.dataset.i, 1); QA.render(); });
-  QA.on('recipe-step-dup', (t) => { const s = QA.S.ui.recipeEdit.steps; s.splice(+t.dataset.i + 1, 0, JSON.parse(JSON.stringify(s[+t.dataset.i]))); QA.render(); });
-  QA.on('recipe-step-move', (t) => { const s = QA.S.ui.recipeEdit.steps, i = +t.dataset.i, j = i + (+t.dataset.d); if (j >= 0 && j < s.length) { const x = s[i]; s[i] = s[j]; s[j] = x; } QA.render(); });
-  QA.on('recipe-step-take', (t) => {                              // the page's settings as they stand now, kept in the step
-    const st = QA.S.ui.recipeEdit.steps[+t.dataset.i], sch = (QA.S.schema && QA.S.schema.groups[st.meas]) || {}, cur = QA.settings()[st.meas] || {};
-    const keep = {};
-    Object.keys(cur).forEach((k) => { if (!sch[k] || sch[k].kind === 'run' || sch[k].kind === 'analysis') keep[k] = cur[k]; });
-    st.settings = {}; st.settings[st.meas] = keep; st.preset = '';
-    QA.toast('Step ' + (+t.dataset.i + 1) + ' now keeps ' + Object.keys(keep).length + ' settings of ' + QA.titles[st.meas] + ' as that page stands.');
-    QA.render();
   });
   QA.on('report', async (t) => {
     QA.toast('Making the report…', 20000);
@@ -888,8 +899,8 @@
     const name = (QA.S.ui.wName || '').trim();
     if (!name) { QA.toast('Give the project a name first.'); if ($('wName')) $('wName').focus(); return; }
     const body = { name };
-    const kind = QA.S.ui.wKind || '';
-    if (kind) body.fields = { kind, dut: kind === 'analyzer' ? 'none' : 'device' };
+    const rcp = QA.recipeOf(QA.S.ui.wKind), kind = rcp ? rcp.id : '', dut = rcp && rcp.session ? rcp.session.dut : '';
+    if (kind) body.fields = dut ? { kind, dut } : { kind };
     if (QA.S.ui.wFolder) body.folder = QA.S.ui.wFolder;
     if (QA.S.ui.wTemplate) body.template = QA.S.ui.wTemplate;
     const r = await call(() => QA.post('/api/v1/projects', body));
@@ -897,8 +908,7 @@
       QA.S.ui.wName = ''; QA.S.ui.wFolder = null; QA.S.ui.wKind = '';
       if (kind) {                                                   // its recipe, opened and marked: the next thing to do
         QA.S.ui.recipeFocus = kind;
-        const k = QA.KINDS.find((x) => x[0] === kind);
-        QA.toast('Made ' + r.project.name + '. The recipe for ' + k[1].charAt(0).toLowerCase() + k[1].slice(1) + ' is marked below' + (kind === 'analyzer' ? '.' : ': name the device and its load on the Project page first.'), 9000);
+        QA.toast('Made ' + r.project.name + '. The recipe “' + rcp.name + '” is marked below' + (dut === 'device' ? ': name the device and its load on the Project page first.' : '.'), 9000);
         setView({ page: 'recipes' });
       } else QA.toast('Made ' + r.project.name + '.');
     }
@@ -915,7 +925,9 @@
     const d = await call(() => QA.post('/api/v1/dialog', { start: QA.S.ui[key] || QA.S.server.app.dataDir }));
     if (d && d.path) { QA.S.ui[key] = d.path; QA.render(); }
   });
-  QA.on('recent-forget', async (t) => { await call(() => QA.del('/api/v1/projects/recent', { path: t.dataset.path })); fetchProjects(); });
+  // the project chosen in the welcome screen's Recent pulldown
+  QA.on('recent-open', async () => { const x = QA.recentPick(); if (!x) return; const r = await call(() => QA.post('/api/v1/projects/open', { path: x.path })); if (r) { QA.S.ui.wRecent = null; QA.toast('Opened ' + r.project.name + '.'); } });
+  QA.on('recent-forget', async (t) => { const x = t.dataset.path ? { path: t.dataset.path } : QA.recentPick(); if (!x) return; await call(() => QA.del('/api/v1/projects/recent', { path: x.path })); QA.S.ui.wRecent = null; fetchProjects(); });
   QA.on('project-saveas', async () => {
     const st = QA.S.server, ui = QA.S.ui;
     const name = (ui.sName !== undefined ? ui.sName : st.project.name + ' copy').trim();
@@ -956,7 +968,8 @@
     if (t.dataset.topic) { QA.openTopic(t.dataset.topic); return; }
     if (t.dataset.set && t.dataset.v !== undefined) {
       const [g, k] = t.dataset.set.split('.');
-      QA.set(g, k, t.dataset.v);
+      const cs = t.closest('[data-creator-step]');
+      if (cs) QA.creator.write(+cs.dataset.creatorStep, g, k, t.dataset.v, t); else QA.set(g, k, t.dataset.v);
     }
   });
   document.addEventListener('input', (e) => {             // fields that belong to the window, not to the settings
@@ -966,10 +979,39 @@
     if (t.id === 'noteInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.text = t.value;
     if (t.id === 'nameInput' && QA.S.ui.noteEdit) QA.S.ui.noteEdit.name = t.value;
     if (t.id === 'jobAnswer') QA.S.ui.jobAnswer = t.value;         // what is being typed for a recipe's step: kept across redraws
+    // the creator's words, as they are typed: its name (Save follows it), about, needs, a step's name, what it asks and notes down
+    if (t.dataset && t.dataset.live !== undefined && QA.S.ui.creator) {
+      if (t.dataset.creator) QA.creator.field(t.dataset.creator, t.value, t);
+      else if (t.dataset.cs) QA.creator.stepField(+t.dataset.i, t.dataset.cs, t.value);
+    }
+    if (t.dataset && t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });     // a level of one's own, as it is typed
   });
+  // A level chosen on a recipe's card (the window's own: back to the default when the app starts again)
+  const recipeLevel = (t, v) => {
+    const id = t.dataset.recipeLevel, n = t.dataset.level, L = QA.S.ui.recipeLevel || (QA.S.ui.recipeLevel = {});
+    (L[id] = L[id] || {})[n] = v;
+    QA.render();
+  };
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'layoutPick') { QA.arrange(t.value); return; }
+    if (t.dataset && t.dataset.recipeLevel !== undefined) {
+      if (t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });
+      else { const was = ((QA.S.ui.recipeLevel || {})[t.dataset.recipeLevel] || {})[t.dataset.level]; recipeLevel(t, t.value === '*own' ? { own: was && typeof was === 'object' ? was.own : '' } : t.value); t.blur(); }
+      return;
+    }
+    // the recipe creator: a setting of the open step (its panels), a field of a step, of the recipe, of a level or a choice
+    if (QA.S.ui.creator && t.dataset) {
+      const cs = t.closest && t.closest('[data-creator-step]');
+      const value = t.type === 'checkbox' ? t.checked : t.value;
+      let done = true;
+      if (cs && t.dataset.set) { const [g, k] = t.dataset.set.split('.'); QA.creator.write(+cs.dataset.creatorStep, g, k, value, t); } else if (t.dataset.cs) QA.creator.stepField(+t.dataset.i, t.dataset.cs, value);
+      else if (t.dataset.creator) QA.creator.field(t.dataset.creator, value, t);
+      else if (t.dataset.cl) QA.creator.levelField(t.dataset.l, t.dataset.cl, value);
+      else if (t.dataset.cc) QA.creator.choiceField(t.dataset.l, t.dataset.j, t.dataset.cc, value);
+      else done = false;
+      if (done) { if (t.tagName === 'SELECT' || t.type === 'radio') t.blur(); return; }
+    }
     if (t.dataset && t.dataset.part) {                                // one of the bench's parts chosen: its values go onto the page
       const p = ((QA.S.server.parts || {})[t.dataset.part] || [])[+t.value];
       if (!p || t.value === '') return;
@@ -991,21 +1033,6 @@
       else r[f] = t.value.trim() === '' ? (f === 'margin' ? 0 : null) : QA.num(t.value);
       if (f !== 'reading' && f !== 'channel' && r[f] !== null && !isFinite(r[f])) { QA.toast('“' + t.value + '” isn’t a number.'); QA.render(); return; }
       putRules(rules).then((ok) => { if (!ok) QA.render(); });
-      return;
-    }
-    if (t.dataset && t.dataset.re && QA.S.ui.recipeEdit) {          // a field of the recipe being edited
-      const ed = QA.S.ui.recipeEdit, k = t.dataset.re;
-      if (t.dataset.i === undefined) ed[k] = t.value;
-      else {
-        const st = ed.steps[+t.dataset.i];
-        if (k === 'load') st.load = t.value.trim() === '' ? null : QA.num(t.value);
-        else if (k === 'limit') st.limit = t.value.trim() === '' ? null : QA.num(t.value);
-        else if (k === 'graded') { st.limit = t.value === 'no' ? false : null; }
-        else if (k === 'meas') { st.meas = t.value; st.settings = {}; st.preset = ''; if (st.limit !== false) st.limit = null; }
-        else if (k === 'setup') { if (t.value === '') { st.preset = ''; st.settings = {}; } else if (t.value !== '*') { st.preset = t.value; st.settings = {}; } }
-        else st[k] = t.value;
-      }
-      QA.render();
       return;
     }
     if (t.dataset && t.dataset.uiCheck) { QA.S.ui[t.dataset.uiCheck] = t.checked; QA.render(); return; }
@@ -1034,12 +1061,17 @@
     if (QA.notesKey && QA.notesKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.target.blur(); return; }
     if (e.key === 'Enter' && !e.metaKey && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
+      const ask = document.querySelector('#creator:not(.hidden) .cr-ask button');          // the creator's question: Return is its first button
+      if (ask) { e.preventDefault(); ask.click(); return; }
       const main = document.querySelector('#sheet:not(.hidden) .dialog-buttons .primary');           // a sheet: Return is its main button
       if (main) { e.preventDefault(); if (!main.disabled) main.click(); return; }
     }
     if (e.metaKey && !e.ctrlKey && QA.command && QA.command(QA.keyCommand(e))) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
+      else if (QA.S.ui.creator && QA.S.ui.topic) QA.S.ui.topic = null;
+      else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;
+      else if (QA.S.ui.creator) { QA.creator.close(); return; }
       else if (QA.S.ui.sheet) QA.S.ui.sheet = null;
       else if (QA.S.ui.navFind) { QA.S.ui.navFind = ''; const nf = document.getElementById('navFind'); if (nf) { nf.value = ''; nf.blur(); } }
       else if (QA.S.ui.mk) QA.S.ui.mk = null;

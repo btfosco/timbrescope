@@ -689,12 +689,16 @@
       const copyName = ui.sName !== undefined ? ui.sName : info.name + ' copy';
       const copyFolder = ui.sFolder || QA.S.server.app.dataDir;
       const armed = ui.delArm === info.path;
+      // what it is: the same recipes as the welcome screen's pulldown; a kind whose recipe isn't in the folder here is kept, and said
+      const RG = QA.recipeGroups(), kindGone = !!s.kind && !QA.recipeOf(s.kind);
+      const kindOpts = [{ v: '', label: 'Something else: no recipe' }].concat(kindGone ? [{ v: s.kind, label: s.kind + ' (not in the recipe folder)', disabled: true }] : [],
+        RG.canned.map((r) => ({ v: r.id, label: r.name, group: 'Built in' })), RG.own.map((r) => ({ v: r.id, label: r.name, group: 'Yours' })));
       return [
         panel('Project', 'project', [R.inp('session', 'name', 'Name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
           R.txt('Made', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)'),
           R.txt('Kept in', info.path, 'var(--text-3)', 'session_saved'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Show in Finder', 'reveal', `data-path="${esc(info.path)}"`)}${R.button('Close', 'project-close', 'title="Back to the welcome screen"')}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete…', 'project-delete', 'title="Delete the project folder, runs and all (asks again)"')}</div></div>`]),
-        panel('What’s connected', 'session_dut', [R.sel('session', 'kind', 'What it is', QA.KINDS.map((k) => ({ v: k[0], label: k[1] })), 'session_kind', s.kind ? 'Its recipe is put forward on the Recipes page and in the list.' : 'No recipe is put forward.'), R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'A device' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
+        panel('What’s connected', 'session_dut', [R.sel('session', 'kind', 'What it is', kindOpts, 'session_kind', kindGone ? 'Its recipe isn’t in the recipe folder on this Mac: it comes back when the file does.' : s.kind ? 'Its recipe is put forward on the Recipes page and in the list.' : 'No recipe is put forward.', kindGone ? 'warn' : ''), R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'A device' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
           none ? 'Cables only: ' + cables + '. The readings are the analyzer’s own.' : s.dut === 'jig' ? 'A series resistor and a part to measure: only Impedance plays into it. Wired unbalanced, OUT L only.' : 'Its details go on every run and into the report.')]
           .concat(none ? [R.txt('Wired as', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring'), ceilRow()]
             : s.dut === 'jig' ? [R.inp('session', 'device', 'Part under test', '', 'session_device'), R.inp('session', 'rs', 'The jig’s series resistor', 'Ω', 'imp_rs', 'OUT L+ through it to the part; IN L+ before it, IN R+ after it. Choose it near the impedances you want to read.')]

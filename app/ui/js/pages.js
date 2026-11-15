@@ -721,30 +721,51 @@
   }
 
   // -- the welcome screen: no project open ------------------------------------------------------------------------------------------
+  // The projects the Recent pulldown offers: those opened lately (one not found is listed, greyed out), then the others in
+  // the projects folder. The one chosen, or else the first recent project that exists.
+  QA.recentList = () => {
+    const st = QA.S.server, P = QA.S.projects || {}, recent = (st && st.recent) || [];
+    const when = (s) => (s ? QA.fmtDay(s, true) + ' ' + String(s).slice(11, 16) : '');
+    const others = (P.projects || []).filter((p) => !recent.some((r) => r.path === p.path)).slice(0, 60);
+    return recent.map((x) => ({ path: x.path, name: x.name, recent: true, off: !x.exists, text: x.name + (x.exists ? ' · opened ' + when(x.opened) : ' · not found') }))
+      .concat(others.map((x) => ({ path: x.path, name: x.name, recent: false, off: false, error: x.error, text: x.name + ' · ' + (x.created ? when(x.created) + ' · ' : '') + x.runs + ' run' + (x.runs === 1 ? '' : 's') + (x.error ? ' · ' + x.error : '') })));
+  };
+  QA.recentPick = () => {
+    const list = QA.recentList(), ui = QA.S.ui;
+    return list.find((x) => x.path === ui.wRecent && !x.off) || list.find((x) => x.recent && !x.off) || list.find((x) => !x.off) || null;
+  };
   function welcome() {
     const st = QA.S.server, ui = QA.S.ui, P = QA.S.projects || {};
-    const recent = st.recent || [];
     const folder = st.app.dataDir;
-    const others = (P.projects || []).filter((p) => !recent.some((r) => r.path === p.path)).slice(0, 12);
-    const when = (s) => (s ? QA.fmtDay(s, true) + ' ' + String(s).slice(11, 16) : '');
-    const row = (x, missing) => `<div class="wrow${missing ? ' missing' : ''}">${missing
-      ? `<span class="grow"><b>${esc(x.name)}</b><small class="num">${esc(x.path)} · not found</small></span>`
-      : `<button type="button" class="nav-item grow" data-act="project-open" data-path="${esc(x.path)}" title="${esc(x.path)}"><span class="grow"><b>${esc(x.name)}</b><small class="num">${x.opened ? 'opened ' + esc(when(x.opened)) : esc(when(x.created)) + ' · ' + x.runs + ' run' + (x.runs === 1 ? '' : 's')}${x.error ? ' · ' + esc(x.error) : ''}</small></span></button>`}`
-      + (x.opened ? `<button type="button" class="tool" data-act="recent-forget" data-path="${esc(x.path)}" title="Take it off this list (nothing on disk is touched)" aria-label="Take ${esc(x.name)} off the list">✕</button>` : '') + '</div>';
     const where = ui.wFolder || folder;
+    // what are you testing: every recipe, built in and yours; the chosen one's about and needs under it
+    const G = QA.recipeGroups(), chosen = QA.recipeOf(ui.wKind), kind = chosen ? chosen.id : '';
+    const opt = (r) => `<option value="${esc(r.id)}"${r.id === kind ? ' selected' : ''}>${esc(r.name)}</option>`;
+    const kinds = `<select id="wKind" data-ui-select="wKind" aria-label="What are you testing?"><option value=""${kind ? '' : ' selected'}>Something else: no recipe</option>`
+      + (G.canned.length ? `<optgroup label="Built in">${G.canned.map(opt).join('')}</optgroup>` : '') + (G.own.length ? `<optgroup label="Yours">${G.own.map(opt).join('')}</optgroup>` : '') + '</select>';
+    const about = chosen ? (chosen.about ? `<p class="muted wabout">${esc(chosen.about)}</p>` : '') + (chosen.needs ? `<p class="muted wabout"><b>Needs:</b> ${esc(chosen.needs)}</p>` : '') : '';
+    // recent: a pulldown, with Open
+    const list = QA.recentList(), pick = QA.recentPick();
+    const ro = (x) => `<option value="${esc(x.path)}"${pick && x.path === pick.path ? ' selected' : ''}${x.off ? ' disabled' : ''}>${esc(x.text)}</option>`;
+    const rec = list.filter((x) => x.recent), oth = list.filter((x) => !x.recent);
+    const recentSel = list.length ? `<label class="wfield"><select id="wRecent" data-ui-select="wRecent" aria-label="Recent projects">${rec.length ? `<optgroup label="Recent">${rec.map(ro).join('')}</optgroup>` : ''}${oth.length ? `<optgroup label="In ${esc(folder)}">${oth.map(ro).join('')}</optgroup>` : ''}</select></label>`
+      + (pick ? `<p class="muted wpath num">${esc(pick.path)}</p>` : '') : '<p class="muted">None yet.</p>';
     return `<section class="card welcome">`
       + `<div class="welcome-brand"><svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div><div class="wb-name">${QA.tname}</div><div class="muted">Audio analyzer for the QuantAsylum QA403, on the Mac</div></div></div>`
       + `<div class="card-head"><b>Projects</b>${QA.infoBtn('project', 'About projects')}<span class="muted" style="font-size: 12px">A project keeps everything about one device: its settings, runs, reports and log</span></div>`
       + `<div class="welcome-grid"><div class="wcol"><h3>New project</h3>`
       + `<label class="wfield"><span>Name</span><div class="field"><input type="text" id="wName" data-ui="wName" value="${esc(ui.wName || '')}" placeholder="for example, Line stage, unit 1" autocomplete="off" spellcheck="false"></div></label>`
       + `<div class="wfield"><span>Goes in</span><span class="num wpath">${esc(where)}/${esc((ui.wName || 'Name').trim() || 'Name')}.qa403</span></div>`
-      + `<div class="wfield wkinds-row"><span>What are you testing?${QA.infoBtn('session_kind', 'About what you are testing')}</span><div class="wkinds" role="radiogroup" aria-label="What are you testing?">${QA.KINDS.map((k) => `<button type="button" class="wkind${(ui.wKind || '') === k[0] ? ' on' : ''}" role="radio" aria-checked="${(ui.wKind || '') === k[0]}" data-act="wkind" data-v="${k[0]}"><b>${esc(k[1])}</b><small>${esc(k[2])}</small></button>`).join('')}</div></div>`
-      + ((st.templates || []).length ? `<label class="wfield"><span>Start from</span><select data-ui-select="wTemplate" aria-label="Start from"><option value="">The settings in use now</option>${st.templates.map((x) => `<option value="${esc(x.name)}"${ui.wTemplate === x.name ? ' selected' : ''}>The template ${esc(x.name)}</option>`).join('')}</select></label>` : '')
+      + `<div class="wfield"><span class="wlabel">What are you testing?${QA.infoBtn('session_kind', 'About what you are testing')}</span>${kinds}</div>`
+      + about
+      + `<div class="wbuttons"><button type="button" class="linkish" data-act="creator-open" title="Every setting a recipe’s steps can hold, starting at the app’s defaults or from a copy of any recipe">Create a custom recipe…</button></div>`
+      + ((st.templates || []).length ? `<label class="wfield" style="margin-top: 10px"><span>Start from</span><select data-ui-select="wTemplate" aria-label="Start from"><option value="">The settings in use now</option>${st.templates.map((x) => `<option value="${esc(x.name)}"${ui.wTemplate === x.name ? ' selected' : ''}>The template ${esc(x.name)}</option>`).join('')}</select></label>` : '')
       + `<div class="wbuttons"><button type="button" class="tool" data-act="project-browse" data-key="wFolder" title="Choose another folder for it">Another folder…</button><button type="button" class="run" data-act="project-new">Make the project</button></div>`
-      + `<p class="muted wnote">${ui.wKind ? 'Its recipe opens when the project is made: a set of measurements for that kind of device, with limits that fit. ' : ''}The device’s details go on its Project page afterwards; the settings in use now carry over.</p></div>`
-      + `<div class="wcol"><h3>Recent</h3>${recent.length ? recent.map((x) => row(x, !x.exists)).join('') : '<p class="muted">None yet.</p>'}`
-      + (others.length ? `<h3>In ${esc(folder)}</h3>${others.map((x) => row(x, false)).join('')}` : '')
-      + `<div class="wbuttons"><button type="button" class="tool" data-act="project-open-other" title="Choose a project folder (Name.qa403) anywhere">Open another…</button><button type="button" class="tool" data-act="project-import" title="A project exported as a .zip: it is unpacked into the projects folder and opened">Import a project (.zip)…</button></div></div></div>`
+      + `<p class="muted wnote">${kind ? 'Its recipe opens when the project is made: a set of measurements for that kind of device, with limits that fit. ' : ''}The device’s details go on its Project page afterwards; the settings in use now carry over.</p></div>`
+      + `<div class="wcol"><h3>Recent</h3>${recentSel}`
+      + `<div class="wbuttons">${list.length ? `<button type="button" class="run" data-act="recent-open" ${pick ? '' : 'disabled'} title="${esc(pick ? 'Open ' + pick.path : 'Choose a project first')}">Open</button>` : ''}`
+      + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Take it off the list</button>` : '')
+      + `<button type="button" class="tool" data-act="project-open-other" title="Choose a project folder (Name.qa403) anywhere">Open another…</button><button type="button" class="tool" data-act="project-import" title="A project exported as a .zip: it is unpacked into the projects folder and opened">Import a project (.zip)…</button></div></div></div>`
       + `<div class="wfoot"><span class="muted">At start</span><div class="seg" role="group" aria-label="At start">${[[false, 'This screen'], [true, 'The last project']].map(([v, l]) => `<button type="button" data-act="pref-open-last" data-v="${v}" class="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v ? 'on' : ''}" aria-pressed="${!!((QA.S.server.prefs || P.prefs || {}).openLastAtStart) === v}">${l}</button>`).join('')}</div></div>`
       + `</section>`;
   }
@@ -769,7 +790,58 @@
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency'], ['Lgain', 'L relative', cl], ['Labs', 'L gain', cl], ['Lphase', 'L phase', cl], ['Rgain', 'R relative', cr], ['Rabs', 'R gain', cr], ['Rphase', 'R phase', cr]], 'i', 1)}</div>${body}</div>`;
   }
 
-  // -- recipes: the list, the one running or last run, and the editor ---------------------------------------------------------
+  // -- recipes: the list, the one running or last run, and each one's level ---------------------------------------------------
+  // The level a recipe is to run at, level by level: what was chosen on its card (the window's own: back to the default
+  // when the app starts again), else its default. A choice's id, or {own: what was typed} for a value of one's own.
+  QA.levelPicks = (r) => {
+    const L = (r && r.levels) || {}, mine = ((QA.S.ui.recipeLevel || {})[r.id]) || {}, out = {};
+    Object.keys(L).forEach((n) => { out[n] = mine[n] !== undefined ? mine[n] : L[n].default; });
+    return out;
+  };
+  // What a run sends and the card's words are fetched for: the levels whose pick isn't the default ({} for none); null
+  // while a value of one's own isn't a number yet.
+  QA.levelAsk = (r) => {
+    const L = (r && r.levels) || {}, pk = QA.levelPicks(r), ask = {};
+    for (const n of Object.keys(L)) {
+      const v = pk[n];
+      if (v !== null && typeof v === 'object') { const x = QA.num(v.own); if (String(v.own).trim() === '' || !isFinite(x)) return null; ask[n] = x; } else if (v !== L[n].default) ask[n] = v;
+    }
+    return ask;
+  };
+  // The recipe as the app binds it at the picks on its card: the state's own at the defaults; at any other pick its words
+  // come from GET /recipes/{id}?pick.… (the window never fills a placeholder itself). A value of one's own waits 250 ms for
+  // the typing to stop; an answer for picks no longer chosen is dropped.
+  const boundT = {};
+  QA.boundFor = (r) => {
+    const ask = QA.levelAsk(r);
+    if (!ask || !Object.keys(ask).length) return { ask, recipe: null, err: null, loading: false };
+    const key = JSON.stringify(ask) + '|' + (r.changed || ''), B = QA.S.ui.recipeBound || (QA.S.ui.recipeBound = {}), b = B[r.id];
+    if (b && b.key === key) return { ask, recipe: b.recipe, err: b.err, loading: b.loading };
+    B[r.id] = { key, recipe: null, err: null, loading: true };
+    const own = Object.keys(ask).some((n) => typeof ask[n] === 'number');
+    clearTimeout(boundT[r.id]);
+    boundT[r.id] = setTimeout(() => {
+      const q = {};
+      Object.keys(ask).forEach((n) => { q['pick.' + n] = ask[n]; });
+      QA.get('/api/v1/recipes/' + r.id, q).then((x) => { const cur = B[r.id]; if (cur && cur.key === key) { cur.recipe = x; cur.loading = false; QA.render(); } })
+        .catch((e) => { const cur = B[r.id]; if (cur && cur.key === key) { cur.err = (e && e.message) || String(e); cur.loading = false; QA.render(); } });
+    }, own ? 250 : 0);
+    return { ask, recipe: null, err: null, loading: true };
+  };
+  function levelChoices(r, bound) {
+    const L = r.levels || {}, names = Object.keys(L);
+    if (!names.length) return '';
+    const pk = QA.levelPicks(r);
+    const rows = names.map((n) => {
+      const lv = L[n], v = pk[n], own = v !== null && typeof v === 'object';
+      const opts = (lv.choices || []).map((c) => `<option value="${esc(c.id)}"${!own && v === c.id ? ' selected' : ''}>${esc(c.label)}</option>`).join('')
+        + (lv.custom ? `<option value="*own"${own ? ' selected' : ''}>Your own…</option>` : '');
+      return `<div class="rc-level"><span class="muted">${esc(lv.label)}</span><select data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" aria-label="${esc(lv.label + ': ' + r.name)}">${opts}</select>`
+        + (own ? `<span class="field rc-own"><input class="num" id="rlOwn-${esc(r.id)}-${esc(n)}" data-live data-recipe-level-own data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" value="${esc(v.own)}" placeholder="${esc(lv.custom)}" aria-label="${esc(lv.label + ', your own, in ' + lv.custom)}" spellcheck="false"><span>${esc(lv.custom)}</span></span>` : '') + '</div>';
+    }).join('');
+    const err = bound.err ? `<div class="hint bad">${esc(bound.err)}</div>` : QA.levelAsk(r) === null ? '<div class="hint warn">Type the level, a number in its unit.</div>' : '';
+    return `<div class="rc-levels">${rows}${err}<p class="muted rc-ceil">A level the project’s ceiling doesn’t allow stops the recipe at the first step that would play it. ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
+  }
   function recipes() {
     const st = QA.S.server, all = st.recipes || [], ui = QA.S.ui;
     const job = st.job && st.job.kind === 'recipe' ? st.job : null;
@@ -795,7 +867,6 @@
         + `<div class="table-head" style="grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) 80px minmax(0, 2.2fr) 110px"><span></span><span>Step</span><span>Measurement</span><span>Load</span><span>Result</span><span>Outcome</span></div>${rows}`
         + (last.note ? `<div class="hint warn" style="padding: 8px 12px">${esc(last.note)}</div>` : '') + `</section>`;
     }
-    if (ui.recipeEdit) return runCard + recipeEditor(ui.recipeEdit);
     const dut = st.settings.session.dut;
     const baselineLine = (st) => {
       const b = st.baseline, lr = (o) => ['L', 'R'].map((c) => (o && o[c] !== null && o[c] !== undefined ? m(o[c], 1) : '—')).join(' / ');
@@ -805,44 +876,30 @@
     const card = (r) => {
       const planned = r.kind === 'planned', own = r.kind === 'user';
       const want = (r.session || {}).dut, wrong = want && want !== dut;
-      const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: the Project page says a device is connected' : 'For a device: the Project page says none is connected') : '';
-      return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}"><div class="rc-head"><b>${esc(r.name)}</b>${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
-        + `<p>${esc(r.about || '')}</p>${r.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(r.needs)}</p>` : ''}`
+      // at a level other than its default, the words are the app's for that level
+      const bound = planned ? { ask: {}, recipe: null, err: null } : QA.boundFor(r), B = bound.recipe || r;
+      const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: the Project page says a device is connected' : 'For a device: the Project page says none is connected')
+        : bound.ask === null ? 'Type the level first' : bound.err ? 'Choose a level the recipe can take' : '';
+      return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}" data-recipe="${esc(r.id)}"><div class="rc-head"><b>${esc(r.name)}</b>${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
+        + `<p>${esc(B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
         + (r.id === 'analyzer' ? baselineLine(st) : '')
-        + (planned ? '' : `<ol class="rc-steps">${r.steps.map((s) => `<li>${esc(s.name)}${s.load ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`).join('')}</ol>`)
+        + (planned ? '' : levelChoices(r, bound))
+        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => `<li>${esc(s.name)}${s.load ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`).join('')}</ol>`)
         + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || 'Run its steps in order; it stops to ask whatever it needs')}">Run</button>`}`
-        + (planned ? '' : `<button type="button" class="tool" data-act="recipe-copy" data-id="${esc(r.id)}" title="A copy of your own, to change">Copy…</button>`)
-        + (own ? `<button type="button" class="tool" data-act="recipe-edit" data-id="${esc(r.id)}">Edit…</button><button type="button" class="tool${ui.recipeAsk === r.id ? ' danger' : ''}" data-act="recipe-delete" data-id="${esc(r.id)}">${ui.recipeAsk === r.id ? 'Click again to delete' : 'Delete'}</button>` : '')
+        + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the recipe creator, to change and save as yours: nothing is saved until you do">Copy…</button>`)
+        + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the recipe creator">Edit…</button>` : '')
+        + (planned ? '' : `<button type="button" class="tool" data-act="recipe-export" data-id="${esc(r.id)}" title="Write it to a .json file, to keep, share or import elsewhere">Export…</button>`)
+        + (own ? `<button type="button" class="tool${ui.recipeAsk === r.id ? ' danger' : ''}" data-act="recipe-delete" data-id="${esc(r.id)}">${ui.recipeAsk === r.id ? 'Click again to delete' : 'Delete'}</button>` : '')
         + (why && !planned ? `<span class="muted" style="font-size: 12px">${esc(why)}</span>` : '') + `</div></div>`;
     };
     const group = (title, list) => (list.length ? `<h3 class="rc-group">${esc(title)}</h3><div class="recipe-grid">${list.map(card).join('')}</div>` : '');
-    return runCard + `<section class="card"><div class="card-head"><b>Recipes</b>${QA.infoBtn('recipes', 'About recipes')}<span class="muted" style="font-size: 12px">A kind of device, measured whole: steps run in order as one job</span><span class="grow"></span><button type="button" class="tool" data-act="recipe-new" title="A recipe of your own, from nothing">New recipe…</button></div>`
-      + `<div style="padding: 4px 14px 14px">${group('Yours', all.filter((r) => r.kind === 'user'))}${group('Built in', all.filter((r) => r.kind === 'builtin'))}${group('To come', all.filter((r) => r.kind === 'planned'))}</div></section>`;
+    const bad = st.recipeUnreadable || [];
+    const unread = bad.length ? `<p class="hint warn rc-unread">Not read from the recipe folder: ${bad.map((x) => esc(x.file) + ' (' + esc(x.error) + ')').join('; ')}. ${QA.infoBtn('recipe_folder', 'About the recipe folder')}</p>` : '';
+    return runCard + `<section class="card"><div class="card-head"><b>Recipes</b>${QA.infoBtn('recipes', 'About recipes')}<span class="muted" style="font-size: 12px">A kind of device, measured whole: steps run in order as one job</span><span class="grow"></span>`
+      + `<button type="button" class="tool" data-act="creator-open" title="A recipe of your own, in the recipe creator: every setting starts at the app’s defaults">New recipe…</button>`
+      + `<button type="button" class="tool" data-act="recipe-import" title="A recipe file (.json): checked, then saved as yours">Import a recipe…</button>`
+      + (st.recipeFolder ? `<button type="button" class="tool" data-act="recipe-folder" title="${esc(st.recipeFolder)}">Show the folder</button>` : '') + `</div>`
+      + `<div style="padding: 4px 14px 14px">${unread}${group('Yours', all.filter((r) => r.kind === 'user'))}${group('Built in', all.filter((r) => r.kind === 'builtin'))}${group('To come', all.filter((r) => r.kind === 'planned'))}</div></section>`;
   }
-  function recipeEditor(ed) {
-    const presets = QA.S.server.presets || {};
-    const unit = { thd: 'dB', fr: 'dB', noise: 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V' };
-    const row = (s, i) => {
-      const own = s.settings && Object.keys(s.settings).length, names = (presets[s.meas] || []).map((p) => p.name);
-      const setup = `<select data-re="setup" data-i="${i}" aria-label="Settings of step ${i + 1}"><option value="" ${!own && !s.preset ? 'selected' : ''}>As the page stands</option>${own ? '<option value="*" selected>Its own (kept in the step)</option>' : ''}${names.map((n) => `<option value="${esc(n)}" ${s.preset === n ? 'selected' : ''}>Saved setup: ${esc(n)}</option>`).join('')}</select>`;
-      const canLimit = unit[s.meas] !== undefined;
-      return `<div class="re-step"><div class="re-n num">${i + 1}</div><div class="re-fields">`
-        + `<div class="re-line"><span class="field" style="flex: 1.4"><input data-re="name" data-i="${i}" value="${esc(s.name || '')}" placeholder="${esc(QA.titles[s.meas] || 'Name')}" aria-label="Name of step ${i + 1}"></span>`
-        + `<select data-re="meas" data-i="${i}" aria-label="Measurement of step ${i + 1}" style="flex: 1.2">${QA.MEAS.filter((x) => x !== 'imp').map((x) => `<option value="${x}" ${s.meas === x ? 'selected' : ''}>${esc(QA.titles[x])}</option>`).join('')}</select>`
-        + `<span style="flex: 1.6; display: flex; gap: 6px">${setup}<button type="button" class="tool" data-act="recipe-step-take" data-i="${i}" title="Keep ${esc(QA.titles[s.meas])}’s settings in this step, as its page stands now">Take the page’s settings</button></span></div>`
-        + `<div class="re-line"><span class="field" style="width: 120px; flex: none"><input data-re="load" data-i="${i}" class="num" value="${s.load === null || s.load === undefined ? '' : esc(String(s.load))}" placeholder="Load: as it is" aria-label="Load for step ${i + 1}"><span>Ω</span></span>`
-        + `<span class="field" style="flex: 2"><input data-re="ask" data-i="${i}" value="${esc(s.ask || '')}" placeholder="Ask first: nothing" aria-label="What step ${i + 1} asks first"></span>`
-        + `<span class="field" style="flex: 1.2"><input data-re="note" data-i="${i}" value="${esc(s.note || '')}" placeholder="Note down: nothing" aria-label="What step ${i + 1} has typed"></span></div>`
-        + `<div class="re-line">${canLimit ? `<select data-re="graded" data-i="${i}" aria-label="Whether step ${i + 1} is graded" style="width: 150px; flex: none"><option value="yes" ${s.limit !== false ? 'selected' : ''}>Graded</option><option value="no" ${s.limit === false ? 'selected' : ''}>Not graded</option></select>`
-          + (s.limit !== false ? `<span class="field" style="width: 190px; flex: none"><input data-re="limit" data-i="${i}" class="num" value="${s.limit === null || s.limit === undefined ? '' : esc(String(s.limit))}" placeholder="Limit: the project’s" aria-label="Limit of step ${i + 1}"><span>${unit[s.meas]}</span></span><select data-re="onFail" data-i="${i}" aria-label="What a fail of step ${i + 1} does" style="width: 190px; flex: none"><option value="continue" ${s.onFail !== 'stop' ? 'selected' : ''}>On a fail: carry on</option><option value="stop" ${s.onFail === 'stop' ? 'selected' : ''}>On a fail: stop the recipe</option></select>` : '') : `<span class="muted" style="font-size: 12px">${esc(QA.titles[s.meas])} has no limit to grade against.</span>`}`
-        + `<span class="grow"></span><button type="button" class="tool" data-act="recipe-step-move" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Earlier" aria-label="Move step ${i + 1} earlier">↑</button><button type="button" class="tool" data-act="recipe-step-move" data-i="${i}" data-d="1" ${i < ed.steps.length - 1 ? '' : 'disabled'} title="Later" aria-label="Move step ${i + 1} later">↓</button><button type="button" class="tool" data-act="recipe-step-dup" data-i="${i}" title="The same step again, to change">Duplicate</button><button type="button" class="tool" data-act="recipe-step-del" data-i="${i}" ${ed.steps.length > 1 ? '' : 'disabled'}>Remove</button></div>`
-        + `</div></div>`;
-    };
-    return `<section class="card recipe-editor"><div class="card-head"><b>${ed.id ? 'Recipe: ' + esc(ed.name || '') : 'A new recipe'}</b>${QA.infoBtn('recipe_step', 'About a recipe’s steps')}<span class="grow"></span><button type="button" class="plain" data-act="recipe-cancel">Cancel</button><button type="button" class="primary" data-act="recipe-save">Save the recipe</button></div>`
-      + (QA.S.ui.recipeErr ? `<div class="hint bad" style="padding: 8px 14px">${esc(QA.S.ui.recipeErr)}</div>` : '')
-      + `<div style="padding: 10px 14px; display: flex; flex-direction: column; gap: 10px"><div class="re-line"><span class="field" style="flex: 1"><input data-re="name" value="${esc(ed.name || '')}" placeholder="Its name, for example EL84 amplifier, my bench" aria-label="The recipe’s name"></span><span class="field" style="flex: 2"><input data-re="about" value="${esc(ed.about || '')}" placeholder="What it is for (optional)" aria-label="What the recipe is for"></span></div>`
-      + ed.steps.map(row).join('') + `<div><button type="button" class="tool" data-act="recipe-step-add">Add a step</button></div></div></section>`;
-  }
-
   QA.pages = { bar, nav, titlebar, banners, steps, spurs, harmonics, stretch, marks, film, extra, foot, sheet, runLine, welcome, recipes, compare, moreLimits, hand };
 })();
