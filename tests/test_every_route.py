@@ -166,6 +166,15 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         own = c.save_recipe({"name": "Mine too", "steps": [{"meas": "noise"}, {"meas": "thd"}]}, own["id"])
         copy = c.copy_recipe("quick", name="Quick, mine")
         c.delete_recipe(copy["id"])
+        assert c.recipe_folder() == {"folder": None, "unreadable": []} and c.recipe("quick", raw=True)["format"] == "timbrescope-recipe"
+        chk = c.check_recipe({"name": "Mine, checked", "steps": [{"meas": "noise"}]}, original="quick")
+        assert chk["ok"] and chk["id"] == "mine-checked" and chk["changes"]["fromOriginal"] is not None
+        out = c.export_recipe("quick", str(tmp_path / "quick-out"))                 # a recipe file of its own, to post
+        assert out["path"].endswith("quick-out.json") and out["bytes"] > 0
+        assert c.import_recipe(out["path"], save=False)["clash"]["builtin"] is True  # its name is a built-in one's
+        got = c.import_recipe(out["path"], if_exists="rename")
+        assert got["kind"] == "user" and got["from"] == "Quick check"
+        c.delete_recipe(got["id"])
         c.confirm_hookup(by=BY)
         done = c.run_recipe(own["id"], wait=True)
         assert done["state"] == "done" and c.recipe_runs()
