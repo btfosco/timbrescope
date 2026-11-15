@@ -206,9 +206,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "demo": E("label", False, "Demo mode", (False, True), "demo"),
         "demoDevice": E("label", "Loopback", "Demo device", DEMO_DEVICES, "demo_device"),
         "idle": E("view", "Off", "Generator between runs", ("Off", "Keep playing"), "idle"),
-        "settle": E("run", 0.3, "Wait after a range change", (0.1, 0.3, 1.0, 2.0), "settle", "s"),
+        "settle": E("run", "Measured", "Wait after a range change", ("Measured", 0.1, 0.3, 1.0, 2.0), "settle", "s"),
         "outRange": E("run", "Auto", "Output range", ("Auto", -12, -2, 8, 18), "out_range", "dBV"),
-        "relock": E("run", 45, "Wait after a rate change", (0, 20, 45, 60), "relock", "s"),
+        "relock": E("run", "Measured", "Wait after a rate change", ("Measured", 0, 20, 45, 60), "relock", "s"),
         "reconnect": E("view", "On", "If the analyzer is unplugged", ("On", "Off"), "reconnect"),
     },
     "thd": {
@@ -223,6 +223,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "liveHop": E("view", "Faster", "Live updates", ("Faster", "Every block"), "live_hop"),
         "avgType": E("analysis", "Power", "Averaging", ("Power", "Synchronous", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
         "xtalk": E("run", "On", "Crosstalk", ("On", "Off"), "xtalk"),
+        "release": E("run", "Off", "Time the attenuator’s release", ("Off", "Measure"), "range", relevant=lambda g: g["wave"] == "Sine"),
         "snr": E("run", "Spectrum", "Signal to noise", ("Spectrum", "Measured"), "snr_measured", relevant=lambda g: g["wave"] == "Sine"),
         "band": E("analysis", "20-20k", "Band", BANDS, "band"),
         "lo": N("analysis", 20.0, "Band from", 5.0, 96000.0, "Hz", "band", relevant=custom),
@@ -304,6 +305,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "liveHop": E("view", "Faster", "Live updates", ("Faster", "Every block"), "live_hop"),
         "avgType": E("analysis", "Power", "Averaging", ("Power", "Exponential"), "avg", relevant=lambda g: g["avg"] > 1),
         "floors": E("run", "Off", "Floors on other ranges", ("On", "Off", "Every range"), "floors"),      # On: +6 and +42 dBV
+        "settleTime": E("run", "Off", "Time the inputs’ settling", ("Off", "Measure"), "floors", relevant=lambda g: g["floors"] == "Every range"),
+        "outputs": E("run", "Off", "The outputs’ own noise", ("Off", "Every range"), "floors"),
         # what the device's input sees while its noise is read: a noise figure means little without it (Metzler, AMH pp.17, 87)
         "input": E("run", "Not stated", "The device's input", NOISE_INPUTS, "noise_input"),
         "inputOhms": N("run", 600.0, "Terminated by", 0.1, 1e7, "Ω", "noise_input", relevant=lambda g: g["input"] == "Terminated"),

@@ -106,13 +106,14 @@ def test_the_analyzer_s_own_recipe_runs_through_on_a_loopback(tmp_path):
     confirm(c)
     j, asked = through(c, c.run_recipe("analyzer"))
     assert j["state"] == "done" and not asked and j["kind"] == "recipe" and j["recipe"]["id"] == "analyzer"
-    assert [r["measurement"] for r in j["results"]] == ["noise", "thd", "fr", "xtalk"] and len(j["runIds"]) == 4
-    assert all(r["verdict"] and r["verdict"]["pass"] for r in j["results"]), [(r["name"], r["verdict"]) for r in j["results"]]
-    assert [r["verdict"]["limit"] for r in j["results"]] == [-108.0, -100.0, 0.1, -100.0]
+    assert [r["measurement"] for r in j["results"]] == ["noise", "thd", "fr", "wave", "xtalk"] and len(j["runIds"]) == 5
+    graded = [r for r in j["results"] if r["measurement"] != "wave"]                       # the square is read, not graded
+    assert all(r["verdict"] and r["verdict"]["pass"] for r in graded), [(r["name"], r["verdict"]) for r in j["results"]]
+    assert [r["verdict"]["limit"] for r in graded] == [-112.0, -102.0, 0.1, -100.0]        # the sheet's figures, 3 dB to spare
     s = c.get_settings()
-    assert s["thd"]["fft"] == 131072 and s["limits"]["thd"] == -100.0 and s["limits"]["noise"] == -108.0     # the steps set the pages
+    assert s["thd"]["fft"] == 131072 and s["limits"]["thd"] == -102.0 and s["limits"]["noise"] == -112.0     # the steps set the pages
     rec = c.run_record(j["runIds"][1])
-    assert rec["recipe"] == {"id": "analyzer", "name": "Check the analyzer", "run": "q0001", "step": 1, "stepName": "Level and distortion at 0 dBV"}
+    assert rec["recipe"] == {"id": "analyzer", "name": "Check the analyzer", "run": "q0001", "step": 1, "stepName": "Level and distortion at 0 dBV, the attenuator's release"}
     kept = c.recipe_runs()
     assert len(kept) == 1 and kept[0]["id"] == "q0001" and kept[0]["state"] == "done" and kept[0]["passed"] == 4 and kept[0]["failed"] == 0
     assert [s["runId"] for s in kept[0]["steps"]] == j["runIds"] and c.state()["recipeRuns"][-1]["id"] == "q0001"

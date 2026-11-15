@@ -266,6 +266,11 @@ class Client:
         """Forget that baseline."""
         return self.request("DELETE", "/api/v1/baseline")
 
+    def measure_relock(self, by: Optional[str] = None, timeout: float = 400.0):
+        """Time the analyzer's clock relock at the rate in use (the rate changed away and back, THD+N read until steady):
+        {rate, relockS, steady, readings, waitS}. A minute or two; the analyzer is busy throughout."""
+        return self.request("POST", "/api/v1/analyzer/relock", {"by": by} if by else {}, timeout=timeout)
+
     def continue_job(self, jid: str, by: str, answer: Optional[str] = None):
         """A waiting job: carry on, only once the person at the bench has done what its prompt asks. answer: what they
         typed, where the prompt asks for something to note down."""

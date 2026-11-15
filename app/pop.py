@@ -34,8 +34,10 @@ QUIET_S = 0.25                     # the baseline: the quietest stretch this lon
 # started at once found a "pop". What counts is the found-threshold: from +24 dBV up it is near 1 mV and 3 s clears it
 # (15 idle runs on +24, +30, +42: nothing found); on +18 dBV and below it is 20 to 90 microvolts and the drift stays near
 # it for seconds (0 dBV: 5 s, 3 of 5 idle runs found something; 6.5 s, 2; 8 s, none; +6, +12, +18 at 8 s: none of 15).
-SETTLE_S = 8.0                     # +18 dBV and the more sensitive ranges
+SETTLE_S = 8.0                     # +18 dBV and the more sensitive ranges (one unit's drift: the fallback where the unit's own isn't known)
 SETTLE_COARSE_S = 3.0              # +24 dBV and up
+SETTLE_FACTOR = 1.5                # the unit's own settling as Check the analyzer timed it, with this margin ...
+SETTLE_MIN_S = 1.0                 # ... and never under this
 COARSE_FROM_DBV = 24
 
 
@@ -43,7 +45,13 @@ def _settle(ctx: E.Ctx) -> None:
     """Wait until the settle for the input range has passed since it last changed, saying so (the person mustn't switch
     yet)."""
     qa = ctx.qa
-    need = SETTLE_COARSE_S if int(getattr(qa, "input_range", 0) or 0) >= COARSE_FROM_DBV else SETTLE_S
+    rng = int(getattr(qa, "input_range", 0) or 0)
+    need = SETTLE_COARSE_S if rng >= COARSE_FROM_DBV else SETTLE_S
+    # this unit's own settling on this range, as Check the analyzer timed it (with a margin), where it is known: the
+    # fixed figures were one unit's drift
+    own = ((getattr(qa, "unit", None) or {}).get("settle") or {}).get(str(rng))
+    if own is not None:
+        need = max(SETTLE_MIN_S, SETTLE_FACTOR * float(own))
     end = float(getattr(qa, "input_changed_at", 0.0) or 0.0) + need
     while True:
         left = end - time.monotonic()

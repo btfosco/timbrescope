@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from qa403 import measure as M
+from qa403 import protocol as P
 from qa403 import signals
 from qa403 import sweep as SW
 from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
@@ -1497,6 +1498,26 @@ def acquire_thd(ctx: Ctx) -> Raw:
         rng = int(g["range"])
     _set_range(ctx, rng)
     ctx.check()
+    release = None
+    if tone and not exact and g.get("release") == "Measure" and rng < 24:
+        # the attenuator's release timed (D3): the tone read on the +42 dBV range, then from the moment the driver's own
+        # wait after the change back to the run's range has passed, RELEASE_RECORD_S of it (one unit read 24 dB low
+        # for about a second after leaving the attenuated ranges)
+        ctx.progress(0, steps, "Timing the attenuator's release")
+        _set_range(ctx, 42)
+        qa.record(4096, tone_hz=f, tone_dbv=dbv, channels=chans)
+        wait0 = getattr(qa, "settle_s", None)
+        if wait0 is not None:
+            qa.settle_s = TIMING_WAIT_S                # the record starts almost at the change, or the release is over before it
+        try:
+            _set_range(ctx, rng)
+            n_rel = min(1 << 19, 1 << int(math.ceil(math.log2(RELEASE_RECORD_S * fs))))
+            rr = qa.record(n_rel, tone_hz=f, tone_dbv=dbv, channels=chans)
+        finally:
+            if wait0 is not None:
+                qa.settle_s = wait0
+        release = {"L": rr.left.astype(np.float32), "R": rr.right.astype(np.float32), "settle_s": TIMING_WAIT_S}
+        ctx.check()
     per = max(1, min(n_avg, MAX_FRAMES // fft, max(1, (1 << 22) // fft)))
     while True:
         blocks_l, blocks_r, starts, over = [], [], [], False
@@ -1543,6 +1564,9 @@ def acquire_thd(ctx: Ctx) -> Raw:
         rec = _quiet_range(ctx, "Auto", fft) if auto else qa.record(fft)
         arrays["nL"], arrays["nR"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
         meta.update(snr_range=qa.input_range, snr_overloaded=bool(rec.overloaded))
+    if release:
+        arrays["rlL"], arrays["rlR"] = release["L"], release["R"]
+        meta["release_settle_s"] = release["settle_s"]
     return Raw("thd", fs, arrays, meta)
 
 
@@ -1945,6 +1969,17 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
                                                 "the THD+N read: what was taken off it is modelled, and the reading is only as good as the model. "
                                                 "Round to the FFT On, or Read the tone by Resample, keeps the tone on a bin instead."})
+    release_s = None
+    if "rlL" in raw.arrays:
+        # the attenuator's release, timed: how long after leaving the +42 dBV range the tone read right on this range
+        release_s = {c: num(release_time(raw.arrays["rl" + c], fs, float(meta.get("release_settle_s") or 0.0)), 2) for c in "LR"}
+        worst = max((v for v in release_s.values() if v is not None), default=None)
+        if worst is None:
+            checks.append({"level": "warn", "text": f"After leaving the +42 dBV range the tone hadn't settled to {RELEASE_WITHIN_DB:g} dB within "
+                                                    f"{RELEASE_RECORD_S:g} s: this unit's attenuator releases slowly. A longer wait after a range change is safer."})
+        else:
+            checks.append({"level": "ok", "text": f"The attenuator's release: the tone read within {RELEASE_WITHIN_DB:g} dB {worst:.2f} s after leaving the "
+                                                  "+42 dBV range (the driver's wait included)."})
     if typed_missing:
         checks.append({"level": "warn", "text": f"No tone stands clear within 1 % of the typed fundamental ({float(g['fundHz']):g} Hz): the "
                                                 "readings there are of noise. Check the frequency, or let the app take the strongest peak."})
@@ -1967,7 +2002,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "expBlocksHeld": int(raw.arrays["L"].shape[0]) if meta.get("live") and g.get("avgType") == "Exponential" else None,
             "noiseAveraging": "Power",                # THD+N, SNR, noise, density, spurs and made-of: never time-averaged
             "extDb": list(meta.get("ext_db") or [0.0, 0.0]),       # the gain before IN L, IN R the readings were divided by
-            "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"],
+            "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"], "releaseS": release_s,
             "overloadedBlocks": meta.get("overloaded_blocks"),          # live: how many blocks of the average clipped
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None, "fit": fit,
             "channels": chans, "match": match, "crosstalk": xtalk,
@@ -2005,7 +2040,9 @@ def acquire_noise(ctx: Ctx) -> Raw:
     if fft * n_avg > MAX_FRAMES:
         raise MeasureError(f"averages x FFT size is {fft * n_avg} frames; at most {MAX_FRAMES}")
     floors = {"On": (6, 42), "Every range": tuple(ST.RANGES)}.get(g["floors"], ())
-    total = 1 + len(floors)
+    time_settle = g.get("settleTime") == "Measure" and g["floors"] == "Every range"
+    outputs = tuple(P.OUTPUT_RANGES_DBV) if g.get("outputs") == "Every range" else ()
+    total = 1 + len(floors) + len(outputs)
     ctx.progress(0, total, "Listening")
     per = max(1, min(n_avg, max(1, (1 << 22) // fft)))
     first = _quiet_range(ctx, g["range"], per * fft)
@@ -2028,17 +2065,102 @@ def acquire_noise(ctx: Ctx) -> Raw:
         segment += 1
     rng = qa.input_range
     arrays = {"L": np.stack(blocks_l), "R": np.stack(blocks_r)}
+    meta = {"input_range": rng, "fft": fft, "avg": n_avg, "overloaded": over, "block_starts": starts, "block_segments": segments,
+            "in_wiring": wiring(s["path"])["in"], "load_ohms": load_ohms(s)}
     if floors:
-        for k, r in enumerate(floors, 1):
-            ctx.check()
-            ctx.progress(k, total, f"Floor on {r:+d} dBV" if r else "Floor on 0 dBV")
-            _set_range(ctx, r)
-            f = qa.record(32768)
-            arrays[f"F{r}L"], arrays[f"F{r}R"] = f.left.astype(np.float32), f.right.astype(np.float32)
+        # timing the settling: the whole first SETTLE_RECORD_S after the range change (from the driver's own wait on) is
+        # kept, the floor read from its settled end; the inputs drift by millivolts for seconds after a change (D7)
+        n_settle = min(1 << 20, 1 << int(math.ceil(math.log2(SETTLE_RECORD_S * fs)))) if time_settle else 32768
+        wait0 = getattr(qa, "settle_s", None)
+        if time_settle and wait0 is not None:
+            qa.settle_s = TIMING_WAIT_S                # the record starts almost at the change, or the settling is over before it
+        try:
+            for k, r in enumerate(floors, 1):
+                ctx.check()
+                ctx.progress(k, total, (f"Floor on {r:+d} dBV" if r else "Floor on 0 dBV") + (", timing the settling" if time_settle else ""))
+                _set_range(ctx, r)
+                f = qa.record(n_settle)
+                if time_settle:
+                    arrays[f"S{r}L"], arrays[f"S{r}R"] = f.left.astype(np.float32), f.right.astype(np.float32)
+                arrays[f"F{r}L"], arrays[f"F{r}R"] = f.left[-32768:].astype(np.float32), f.right[-32768:].astype(np.float32)
+        finally:
+            if time_settle and wait0 is not None:
+                qa.settle_s = wait0
         _set_range(ctx, rng)
-    return Raw("noise", fs, arrays, {"input_range": rng, "fft": fft, "avg": n_avg, "overloaded": over,
-                                     "block_starts": starts, "block_segments": segments,
-                                     "in_wiring": wiring(s["path"])["in"], "load_ohms": load_ohms(s)})
+        meta["settle_s"] = TIMING_WAIT_S if time_settle else float(getattr(qa, "settle_s", 0.0) or 0.0)
+    if outputs:
+        # the outputs' own noise: silence played on each output range in turn (the generator's noise follows the range),
+        # read on the run's input range; against the inputs' floor it says what the generator adds (D2)
+        pin = qa.output_pin
+        try:
+            for k, r in enumerate(outputs, 1 + len(floors)):
+                ctx.check()
+                ctx.progress(k, total, f"The outputs silent on their {r:+d} dBV range")
+                qa.output_pin = r
+                o = qa.record(32768)
+                arrays[f"O{r}L"], arrays[f"O{r}R"] = o.left.astype(np.float32), o.right.astype(np.float32)
+        finally:
+            qa.output_pin = pin
+        meta["output_ranges"] = list(outputs)
+    return Raw("noise", fs, arrays, meta)
+
+
+SETTLE_RECORD_S = 8.0              # the inputs' settling after a range change is timed over at least this long (the fine ranges took
+                                   # 5 to 8 s on the unit tested), the record a power of two from TIMING_WAIT_S after the change
+TIMING_WAIT_S = 0.1                # the driver's wait while the settling or the release is timed: the record must see them
+SETTLE_WINDOW_S = 0.25
+SETTLE_DC_V = 50e-6                # settled: the DC within this of its final value (a pop's found-threshold on the fine ranges) ...
+SETTLE_RMS_DB = 1.0                # ... and the level within this of its final
+
+
+def settling_time(x: np.ndarray, fs: int, offset_s: float = 0.0) -> Optional[float]:
+    """How long after a change (offset_s before the record began) the input took to settle: the first SETTLE_WINDOW_S
+    window from which every later window's DC is within SETTLE_DC_V of the final second's and its RMS within
+    SETTLE_RMS_DB; None where the record never settles (the time is at least its length)."""
+    x = np.asarray(x, dtype=float)
+    w = max(1, int(SETTLE_WINDOW_S * fs))
+    k = len(x) // w
+    if k < 4:
+        return None
+    seg = x[:k * w].reshape(k, w)
+    dc = seg.mean(axis=1)
+    rms = np.sqrt(np.maximum(((seg - dc[:, None]) ** 2).mean(axis=1), 1e-30))
+    tail = max(1, int(round(1.0 / SETTLE_WINDOW_S)))
+    dc_f, rms_f = float(dc[-tail:].mean()), float(np.sqrt((rms[-tail:] ** 2).mean()))
+    ok = (np.abs(dc - dc_f) < SETTLE_DC_V) & (np.abs(20 * np.log10(rms / rms_f)) < SETTLE_RMS_DB)
+    if not ok[-1]:
+        return None
+    i = k - 1
+    while i > 0 and ok[i - 1]:
+        i -= 1
+    return float(offset_s + i * w / fs)
+
+
+RELEASE_RECORD_S = 2.5             # the attenuator's release is timed over this long after leaving the +42 dBV range
+RELEASE_WINDOW_S = 0.05
+RELEASE_WITHIN_DB = 0.1
+
+
+def release_time(x: np.ndarray, fs: int, offset_s: float = 0.0) -> Optional[float]:
+    """How long after leaving the attenuated ranges a tone took to read right: the first RELEASE_WINDOW_S window from
+    which every later window's RMS is within RELEASE_WITHIN_DB of the final half second's (offset_s: the driver's own
+    wait, already passed when the record began). None where it never settled."""
+    x = np.asarray(x, dtype=float)
+    w = max(1, int(RELEASE_WINDOW_S * fs))
+    k = len(x) // w
+    if k < 4:
+        return None
+    seg = x[:k * w].reshape(k, w)
+    rms = np.sqrt(np.maximum((seg ** 2).mean(axis=1), 1e-30))
+    tail = max(1, int(round(0.5 / RELEASE_WINDOW_S)))
+    rms_f = float(np.sqrt((rms[-tail:] ** 2).mean()))
+    ok = np.abs(20 * np.log10(rms / rms_f)) < RELEASE_WITHIN_DB
+    if not ok[-1]:
+        return None
+    i = k - 1
+    while i > 0 and ok[i - 1]:
+        i -= 1
+    return float(offset_s + i * w / fs)
 
 
 HUM_FALSE = 0.01                   # a line counts as hum where noise alone would give one this seldom, per spectrum (the ring's
@@ -2553,7 +2675,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     "detected": det, "detectedMean": dets.get("Mean"), "detectedHighest": dets.get("Highest"),
                     "blocks": block_stats(blocks, fs, win, lo, hi, wt, starts, segments),
                     "density": noise_density(sp, float(g.get("extGain") or 0.0), float(g["mains"]))}
-    floors = own = None
+    floors = own = settle = outs = None
     if "F6L" in raw.arrays:
         floors, own = {}, {}
         for r in ST.RANGES:
@@ -2564,6 +2686,26 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             # the same floors as a baseline keeps them: 20 Hz to 20 kHz, unweighted and A-weighted, whatever this run's band
             own[str(r)] = {c: {"flat": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "none"), 2),
                                "a": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "A"), 2)} for c in "LR"}
+            if f"S{r}L" in raw.arrays:
+                # how long the inputs took to settle after the change to this range, the driver's wait included
+                settle = settle or {}
+                settle[str(r)] = {c: num(settling_time(raw.arrays[f"S{r}{c}"], fs, float(raw.meta.get("settle_s") or 0.0)), 2) for c in "LR"}
+    if raw.meta.get("output_ranges"):
+        # the outputs' own noise per output range: what the inputs read with the outputs silent on that range (20 Hz to
+        # 20 kHz, unweighted), and the outputs alone with the inputs' floor on the run's range taken off as powers, where
+        # they stand a dB clear of it (None: under the inputs' floor)
+        outs = {}
+        base_floor = (own or {}).get(str(raw.meta["input_range"])) or {}
+        for r in raw.meta["output_ranges"]:
+            if f"O{r}L" not in raw.arrays:
+                continue
+            osp = {c: M.spectrum(raw.arrays[f"O{r}{c}"].astype(float), fs, "hann") for c in "LR"}
+            outs[str(r)] = {}
+            for c in "LR":
+                tot = _band_rms(osp[c], 20.0, min(20000.0, fs / 2), "none")
+                fl = (base_floor.get(c) or {}).get("flat")
+                alone = 10 * math.log10(10 ** (tot / 10) - 10 ** (fl / 10)) if fl is not None and tot - fl >= 1.0 else None
+                outs[str(r)][c] = {"total": num(tot, 2), "alone": num(alone, 2)}
     newest = int(raw.arrays["L"].shape[0]) - 1 if raw.meta.get("live") else 0           # live: the newest block, not the oldest
     first = {c: raw.arrays[c][newest].astype(float) for c in "LR"}
     cycle = mains_cycle({c: raw.arrays[c] for c in "LR"}, fs, float(g["mains"]), {c: hums[c]["lines"] for c in "LR"})
@@ -2572,7 +2714,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "bandsWide": [10.0, wide_hi], "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "overloadedBlocks": raw.meta.get("overloaded_blocks"),
-            "channels": chans, "floors": floors, "floorsOwn": own, "mains": g["mains"],
+            "channels": chans, "floors": floors, "floorsOwn": own, "settleS": settle, "outputsOwn": outs, "mains": g["mains"],
             "loadOhms": raw.meta.get("load_ohms") or None,       # the load the run was made with: the window's watts use it
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
             "graph": {"spectrum": spectrum_graph(sps, fs, s.get("_zoom"), g.get("fscale") == "Linear"), "bands": band_graph(sps, fs, int(g.get("rta", 3)), g.get("rtaBase", "Base 10")),
@@ -3725,12 +3867,29 @@ def loop_delay(raw: Raw) -> Optional[float]:
     return float(stored) if stored is not None else LOOPBACK_DELAY_FRAMES.get(raw.fs)
 
 
+def steps_calibration(cal: Optional[dict], raw: Raw) -> Optional[dict]:
+    """The stored loopback calibration (frCorrection.cal) where it fits this stepped sweep: the same sample rate and
+    wiring, both channels' curves there; else None (a mismatched one isn't applied: it would put the wrong path in)."""
+    if not cal or not cal.get("f") or int(cal.get("rate") or 0) != int(raw.fs):
+        return None
+    meta = raw.meta
+    if cal.get("outWiring") and cal.get("inWiring") and (cal["outWiring"] != meta.get("out_wiring") or cal["inWiring"] != meta.get("in_wiring")):
+        return None
+    if not any(cal.get(c) for c in "LR"):
+        return None
+    return cal
+
+
 def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
     fs = raw.fs
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
     wt = weighting_of(g)
     delay = loop_delay(raw)
+    # the analyzer's own response (the stored loopback calibration, as Frequency response takes it out) comes out of
+    # each step's gain and phase where it fits this run (D10): the stepped phase read +0.8 degrees at 20 Hz and -1.1 at
+    # 20 kHz on a loopback, inside every device's figures
+    cal = steps_calibration(g.get("_frCal"), raw) if not raw.meta.get("outside") else None
     played = raw.meta.get("channels") or "LR"
     load = float(raw.meta.get("load_ohms") or 0.0)
     floors = sweep_floors(raw, lo, hi, win, wt)
@@ -3761,8 +3920,15 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
             # the noise alone, against the tone: the band's residual less the harmonics that lie in it, which is what the
             # SNR is made of (THD+N less THD went wrong once THD counted harmonics above the band)
             noise = -r.snr_db if r.snr_db is not None and math.isfinite(r.snr_db) and r.snr_db < 250 else None
-            row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5),
-                      "phase": num(ph, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
+            gain_c, ph_c = r.fundamental_dbv - (st["dbv"] or 0.0), ph
+            if cal and cal.get(c):
+                cg, cp = M.subtract_curve([st["f"]], [gain_c], [ph if ph is not None else 0.0], cal["f"], cal[c]["gain"], cal[c]["phase"])
+                gain_c = float(cg[0])
+                ph_c = float(cp[0]) if ph is not None else None
+                row["calibrated"] = True
+            row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(gain_c, 5),
+                      "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
+                      "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
                       "thdFloor": num(r.thd_floor_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
@@ -3804,7 +3970,8 @@ def normalise_thd(steps: List[dict], c: str) -> None:
 
 def analyse_tvf(raw: Raw, s: dict) -> dict:
     g = s["tvf"]
-    steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvf")
+    cal = steps_calibration((s.get("frCorrection") or {}).get("cal"), raw)
+    steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting"), _frCal=cal), "tvf")
     played = raw.meta.get("channels") or "LR"
     outside = raw.meta.get("outside")
     ref = _outside.rebase(steps, played, float(g.get("ref") or 1000.0)) if outside else None
@@ -3828,7 +3995,9 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c)]
+    cal_used = cal if (cal and not outside) else None
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,
+            "calibration": None if not cal_used else {k: cal_used.get(k) for k in ("runId", "created", "rate", "wiring", "inputRange")},
             "outside": dict(outside, ref=ref, fit=g.get("fit", "Resample")) if outside else None,
             "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
@@ -3843,7 +4012,9 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta)
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
-            + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])}
+            + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])
+            + ([{"level": "ok", "text": "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "
+                                       f"(run {cal_used.get('runId')}) at this rate and wiring; gainRaw and phaseRaw are the readings as made."}] if cal_used else [])}
 
 
 THDN_MARKS = (1, 3, 10)           # percent: where a level sweep set at the output reports the output it reached

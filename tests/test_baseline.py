@@ -30,6 +30,23 @@ def test_what_the_analyzer_itself_reads():
     base = {"floors": {"0": {"L": {"flat": -111.0, "a": -113.5}}, "18": {"L": {"flat": -100.0, "a": -102.0}}},
             "thd": {"L": {"thd": -116.0}}}
     assert BL.own_thdn(base, 0.0, 0, "L") == pytest.approx(-109.8, abs=0.1)          # its noise and its distortion, as powers
+    # the generator's own noise at its level and output range, where the check read it (D2): measured on +8 and +18,
+    # estimated under the inputs' floor on -12 and -2 (the attenuator's step off the nearest measured, never under -124)
+    base2 = dict(base, outputs={"18": {"L": {"total": -98.0, "alone": -98.3}}, "8": {"L": {"total": -106.0, "alone": -106.7}},
+                                "-2": {"L": {"total": -111.0, "alone": None}}, "-12": {"L": {"total": -111.5, "alone": None}}})
+    assert BL.outputs_noise(base2, 18, "L") == (-98.3, False) and BL.outputs_noise(base2, -2, "L") == (pytest.approx(-116.7), True)
+    assert BL.outputs_noise(base2, -12, "L") == (pytest.approx(-124.0), True) and BL.outputs_noise(base, 8, "L") is None
+    # a 5 mV phono level from the generator on its -12 dBV range: the generator's -124 dBV against -46 dBV is -78 dB,
+    # which the inputs' floor against the device's output never showed
+    assert BL.own_thdn(base2, 0.0, 0, "L", gen_dbv=-46.0, out_range=-12) == pytest.approx(-78.0, abs=0.1)
+    assert BL.own_thdn(base2, 0.0, 0, "L", gen_dbv=0.0, out_range=8) == pytest.approx(-105.0, abs=0.3)
+    # the driver's waits from the unit's figures: cautious until measured, the measured time with a margin after
+    assert BL.settle_wait("Measured", None) == BL.SETTLE_UNMEASURED_S and BL.settle_wait(0.3, {"release": 2.0}) == 0.3
+    assert BL.settle_wait("Measured", {"release": 0.6}) == pytest.approx(0.9) and BL.settle_wait("Measured", {"release": 0.05}) == BL.SETTLE_MIN_S
+    assert BL.relock_wait("Measured", None) == 45.0 and BL.relock_wait("Measured", {"relock": 40.0}) == 60.0 and BL.relock_wait(20, {"relock": 40.0}) == 20.0
+    u = BL.unit_of({"48000|balanced": {"at": "2", "rate": 48000, "wiring": "balanced", "release": 0.4, "loopbackDelayFrames": 46.31, "relock": 30.0},
+                    "96000|balanced": {"at": "3", "rate": 96000, "wiring": "balanced", "release": 0.5, "loopbackDelayFrames": 46.49, "settle": {"0": 2.0}}}, 48000, "balanced")
+    assert u["loopbackDelayFrames"] == 46.31 and u["relock"] == 30.0 and u["release"] == 0.5 and u["settle"] == {"0": 2.0}       # the rate's own delay; the newest release
     assert BL.own_thdn(base, -40.0, 0, "L") == pytest.approx(-71.0, abs=0.05)        # a small signal: the noise is all of it
     assert BL.own_thdn(base, 10.0, 18, "L") == pytest.approx(-109.0, abs=0.1) and BL.own_thdn(base, 0.0, 6, "L") is None
     noise = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 18, "channels": {"L": {"unweighted": -97.0, "a": -99.5}}}
@@ -62,6 +79,18 @@ def test_check_the_analyzer_keeps_a_baseline_and_results_stand_against_it(tmp_pa
     assert sorted(base["floors"], key=int) == ["0", "6", "12", "18", "24", "30", "36", "42"]      # the floor of every range
     assert base["floors"]["42"]["L"]["flat"] > base["floors"]["0"]["L"]["flat"] and base["floors"]["0"]["L"]["a"] < base["floors"]["0"]["L"]["flat"]
     assert base["thd"]["L"]["thdn"] < -100 and base["crosstalk"] and base["response"]["L"][1] < 0.1
+    # the unit's own figures the check timed and fitted (D2-D7): the outputs' noise per output range, the inputs'
+    # settling per range, the attenuator's release, the loopback delay, the low corner, the crosstalk curve; no flags
+    assert sorted(base["outputs"], key=int) == ["-12", "-2", "8", "18"] and all(d["L"]["total"] is not None for d in base["outputs"].values())
+    assert sorted(base["settle"], key=int) == ["0", "6", "12", "18", "24", "30", "36", "42"] and all(v is None or v >= 0 for v in base["settle"].values())
+    assert "release" in base and base["loopbackDelayFrames"] is not None and "inputCornerHz" in base and set(base["crosstalkCurve"]) == {"LR", "RL"}
+    assert base["flags"] == [] and all(mk["pass"] for mk in base["marks"]) and {mk["what"] for mk in base["marks"]} >= {"noise L", "THD L", "THD+N L"}
+    unit = c.qa.unit
+    assert unit["loopbackDelayFrames"] == base["loopbackDelayFrames"] and unit["settle"] == base["settle"] and "release" in unit
+    assert c.qa.settle_s == 0.1 and c.analyzer_record()["loopbackDelayOwn"] is True       # the wait set by hand stands ...
+    c.patch_settings({"analyzer": {"settle": "Measured"}})                                 # ... "Measured" follows the unit's release
+    c.connect()
+    assert c.qa.settle_s == pytest.approx(BL.settle_wait("Measured", {"release": base["release"]})) and c.qa.settle_s >= BL.SETTLE_MIN_S
     st = c.state()["baseline"]
     assert st["noise"]["L"] == base["floors"]["0"]["L"]["flat"] and st["thdn"]["L"] == base["thd"]["L"]["thdn"] and len(b["kept"]) == 1
     assert any("Baseline kept" in e["text"] for e in c.log())
@@ -95,11 +124,15 @@ def test_check_the_analyzer_keeps_a_baseline_and_results_stand_against_it(tmp_pa
     assert c.forget_baseline() == {"forgotten": True} and c.baseline()["baseline"] is None and c.results("noise")["own"] is None
 
 
-def test_a_device_stands_above_the_baseline_and_a_failed_check_keeps_none(tmp_path):
+def test_a_device_stands_above_the_baseline_and_a_failed_check_keeps_one_flagged(tmp_path):
     c = controller(tmp_path, distortion=(1e-3, 0.0))              # a fault on the loopback: -60 dB of second harmonic
     j = run(c, "analyzer", recipe=True)
-    assert any(not r["verdict"]["pass"] for r in j["results"]) and c.baseline()["baseline"] is None
-    assert any("No baseline kept" in e["text"] for e in c.log())
+    # the mark fails, and the baseline is kept all the same, flagged (everything that compares with the analyzer's own
+    # needs one; a failed check used to keep none)
+    assert any(r["verdict"] and not r["verdict"]["pass"] for r in j["results"])
+    kept = c.baseline()["baseline"]
+    assert kept and kept["flags"] == ["thd"] and any(not mk["pass"] for mk in kept["marks"] if mk["what"].startswith("THD"))
+    assert any("Baseline kept, flagged" in e["text"] for e in c.log()) and c.state()["baseline"]["flags"] == ["thd"]
     # a baseline from a sound loopback, in the same store; then the faulty one is a device standing well above it
     good = controller(tmp_path, name="A sound loopback")
     run(good, "analyzer", recipe=True)
@@ -122,3 +155,27 @@ def test_the_comparison_allows_for_a_divider_or_preamp_before_the_inputs():
     o = BL.against("thd", thd, base)
     o2 = BL.against("thd", {**thd, "channels": {"L": {"thdn": -60.0, "level": -20.0}}}, base, ext_db=(-20.0, 0.0))   # the same signal at the analyzer
     assert o2["channels"]["L"]["own"] == o["channels"]["L"]["own"]
+
+
+def test_the_stored_loopback_calibration_comes_out_of_stepped_sweeps_and_the_relock_needs_a_real_clock(tmp_path):
+    c = controller(tmp_path)
+    j = run(c, "analyzer", recipe=True)
+    fr_run = [r for r in j["results"] if r["measurement"] == "fr"][0]["runId"]
+    # a stepped THD sweep before any calibration: the gain is the reading as made
+    c.patch_settings({"tvf": {"start": 100.0, "stop": 10000.0, "pts": "1", "level": -10.0, "fft": 16384, "range": 6}})
+    run(c, "tvf")
+    r0 = c.results("tvf")["results"]
+    assert r0["calibration"] is None and not any(st.get("calibrated") for st in r0["steps"])
+    assert all(st["L"]["gain"] == st["L"]["gainRaw"] for st in r0["steps"] if st["L"])
+    # the check's response stored as the loopback calibration: the analyzer's own path comes out of every step (D10)
+    c.set_fr_calibration(fr_run)
+    r1 = c.results("tvf")["results"]                                   # the run on show, worked out again
+    assert r1["calibration"] and r1["calibration"]["runId"] == fr_run and all(st.get("calibrated") for st in r1["steps"])
+    for st in r1["steps"]:
+        assert st["L"]["gainRaw"] == pytest.approx(st["L"]["gain"], abs=0.2) and st["L"]["gainRaw"] is not None   # a flat path: a small correction
+        assert abs(st["L"]["gain"]) < 0.05 and st["L"]["phase"] is not None                                        # the loopback reads flat and 0 degrees through its own calibration
+    assert any("taken out of each step" in ch["text"] for ch in r1["checks"])
+    # the relock can't be timed on the simulated analyzer
+    with pytest.raises(ApiError) as e:
+        c.measure_relock(by=BY)
+    assert e.value.code == "demo"

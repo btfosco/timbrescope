@@ -176,6 +176,9 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert c.baseline()["baseline"] and c.state()["baseline"]
         c.forget_baseline()
         assert c.baseline()["baseline"] is None
+        with pytest.raises(ClientError) as e:                                        # the relock: a real clock only
+            c.measure_relock(by="the test")
+        assert e.value.status == 409 and e.value.code == "demo"
         # -- live mode ------------------------------------------------------------------------------------------------------------
         c.confirm_hookup(by=BY)
         c.live_start("thd")

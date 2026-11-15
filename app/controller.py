@@ -28,6 +28,7 @@ import numpy as np
 from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
 from qa403 import protocol as P
 from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
+from qa403 import measure as M
 from qa403.fake import FakeAnalyzer
 from qa403.sweep import LOOPBACK_DELAY_FRAMES
 
@@ -730,10 +731,10 @@ class Controller:
                     else:
                         kw, self._demo_stage = demo_fake_kwargs(a.get("demoDevice", "Loopback"))
                         fake = FakeAnalyzer(realtime=self.fake_realtime, **kw)
-                    qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=0.0,
+                    qa = QA403(fake, sample_rate=int(a["rate"]), settle_s=BL.settle_wait(a["settle"], None), relock_s=0.0,
                                keepalive_s=P.KEEPALIVE_S, capture_384=self.capture_384 and a.get("capture384") == "On")
                 else:
-                    qa = QA403(sample_rate=int(a["rate"]), settle_s=float(a["settle"]), relock_s=float(a["relock"]),
+                    qa = QA403(sample_rate=int(a["rate"]), settle_s=BL.settle_wait(a["settle"], None), relock_s=BL.relock_wait(a["relock"], None),
                                keepalive_s=P.KEEPALIVE_S, capture_384=self.capture_384 and a.get("capture384") == "On")
                 qa.output_pin = None if a.get("outRange", "Auto") == "Auto" else int(a["outRange"])
                 qa.on_lost = self._keepalive_lost(qa)
@@ -752,6 +753,7 @@ class Controller:
                 raise ApiError(502, "analyzer_error", str(e))
             self.qa = qa
             self.error = None
+            self._apply_unit(qa)
             self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
             self._save_settings()
             self._bump()
@@ -787,7 +789,9 @@ class Controller:
         return {"serial": qa.info.serial if qa.info else "", "firmware": qa.firmware,
                 "demo": bool(self.settings["analyzer"]["demo"]), "rate": qa.sample_rate,
                 "calibrated": qa.calibration is not None, "telemetry": qa.telemetry,
-                "loopbackDelayFrames": LOOPBACK_DELAY_FRAMES.get(qa.sample_rate)}
+                # the unit's own loopback delay where Check the analyzer fitted one at this rate (D4), else the constant
+                "loopbackDelayFrames": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") or LOOPBACK_DELAY_FRAMES.get(qa.sample_rate),
+                "loopbackDelayOwn": (getattr(qa, "unit", None) or {}).get("loopbackDelayFrames") is not None}
 
     def _lost(self, qa) -> None:
         """The analyzer stopped answering (unplugged): mark it gone, so status says so and Connect starts afresh."""
@@ -1019,12 +1023,10 @@ class Controller:
                 self._redo.clear()
             if self.idle is not None and a1.get("idle") != "Keep playing":
                 self._stop_live_and_idle()            # "Between runs: outputs off" means now, not after the next run
-            if self.qa is not None and a0["settle"] != a1["settle"]:
-                self.qa.settle_s = float(a1["settle"])
+            if self.qa is not None and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"]):
+                self._apply_unit(self.qa)              # the waits: by hand, or "Measured" from the unit's own figures
             if self.qa is not None and a0.get("outRange") != a1.get("outRange"):
                 self.qa.output_pin = None if a1["outRange"] == "Auto" else int(a1["outRange"])
-            if self.qa is not None and a0["relock"] != a1["relock"] and not a1["demo"]:
-                self.qa.relock_s = float(a1["relock"])
             if reconnect:
                 self.connect()
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
@@ -1620,13 +1622,19 @@ class Controller:
         rows = {r["measurement"]: r for r in job.results}
         if "noise" not in rows or "thd" not in rows:
             return
-        if not all((rows[m].get("verdict") or {}).get("pass") for m in ("noise", "thd")):
-            self._log("job", "No baseline kept: the analyzer's noise or distortion failed its limit, so this isn't what a "
-                             "healthy analyzer on good cables reads.", job=job.id)
-            return
-        base = BL.collect({m: self.run_record(r["runId"])["results"] for m, r in rows.items()})
+        steps = {m: self.run_record(r["runId"])["results"] for m, r in rows.items()}
+        base = BL.collect(steps)
         if base is None:
             return
+        # a failed mark no longer loses the baseline (everything that compares with the analyzer's own needs one): it
+        # is kept, flagged with what failed, and the readings against the published figures go with it
+        failed = [m for m in ("noise", "thd") if not (rows[m].get("verdict") or {}).get("pass")]
+        base["flags"] = failed
+        base["marks"] = BL.marks(steps)
+        if failed:
+            self._log("job", "Baseline kept, flagged: the analyzer's {} failed its limit, so this may not be what a healthy analyzer on "
+                             "good cables reads. Readings set against it will say so.".format(" and ".join({"noise": "noise", "thd": "distortion"}[m] for m in failed)),
+                      job=job.id)
         rec = self.analyzer_record(qa)
         wiring = ST.wiring(self.settings["path"])["in"]
         base.update({"serial": rec.get("serial") or "", "firmware": rec.get("firmware"), "rate": rec.get("rate"), "wiring": wiring,
@@ -1636,10 +1644,100 @@ class Controller:
         allb.setdefault(base["serial"], {})[BL.key(base["rate"], wiring)] = base
         self.store.save_baselines(allb)
         self._baselines = allb
+        self._apply_unit(qa)
         f0 = base["floors"].get("0") or {}
         self._log("job", "Baseline kept for this analyzer at {:g} kHz, {}: noise {} dBV on the 0 dBV range, THD+N {} dB at 0 dBV.".format(
             base["rate"] / 1000, wiring, " / ".join(f"{(f0.get(c) or {}).get('flat')}" for c in "LR"),
             " / ".join(f"{(base['thd'].get(c) or {}).get('thdn')}" for c in "LR")), job=job.id)
+
+    RELOCK_READ_S = 1.0            # the relock is timed by a THD+N reading about this often ...
+    RELOCK_STEADY_N = 5            # ... steady once this many in a row lie within RELOCK_STEADY_DB of each other
+    RELOCK_STEADY_DB = 1.0
+    RELOCK_MAX_S = 120.0           # and given up after this long (the wait then stays at its minimum, flagged)
+
+    def measure_relock(self, by: Optional[str] = None) -> dict:
+        """Time this unit's clock relock at the sample rate in use (D1): the rate is changed away and back (the driver's
+        wait skipped), then a 1 kHz tone at -10 dBV is read every second or so until THD+N has held steady for
+        RELOCK_STEADY_N readings; the time to the first of those is the relock. Kept with the analyzer's baseline for
+        this rate (a stub where none is kept yet), and the driver's wait follows it on "Measured" (half again over,
+        never under 45 s). The loopback, hookup confirmed (a tone plays); not in demo mode. The lock is held throughout,
+        so nothing else runs: a minute or two."""
+        with self.lock:
+            self._need_idle_analyzer("measure the relock")
+            a = self.settings["analyzer"]
+            if a["demo"]:
+                raise ApiError(409, "demo", "The simulated analyzer has no clock to relock: nothing to measure.")
+            if not self.hookup_info()["confirmed"]:
+                raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first: measuring the relock plays a tone.")
+            rate0 = int(a["rate"])
+            other = 96000 if rate0 != 96000 else 48000
+            wiring = ST.wiring(self.settings["path"])["in"]
+            self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz and back, then THD+N read until steady.")
+            self.connect(rate=other)
+            self.connect(rate=rate0)
+            qa = self.qa
+            qa.relock_s = 0.0                              # the readings are what time it
+            if not self.hookup_info()["confirmed"]:
+                raise ApiError(409, "hookup_not_confirmed", "The hookup confirmation didn't survive the rate change: confirm it and try again.")
+            qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"])     # the tone: -10 dBV, as the hookup allows
+            t0 = time.monotonic()
+            reads: List[dict] = []
+            steady_from = None
+            try:
+                qa.set_input_range(0)
+                while time.monotonic() - t0 < self.RELOCK_MAX_S:
+                    rec = qa.record(32768, tone_hz=1000.0, tone_dbv=-10.0, channels="LR")
+                    r = M.analyse_tone(rec.left.astype(float), qa.sample_rate, rec.tone_hz or 1000.0, 20.0, 20000.0)
+                    v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
+                    reads.append({"t": round(time.monotonic() - t0, 2), "thdn": None if v is None else round(v, 2)})
+                    last = [x["thdn"] for x in reads[-self.RELOCK_STEADY_N:] if x["thdn"] is not None]
+                    if len(last) == self.RELOCK_STEADY_N and max(last) - min(last) < self.RELOCK_STEADY_DB:
+                        steady_from = reads[-self.RELOCK_STEADY_N]["t"]
+                        break
+                    left = self.RELOCK_READ_S - (time.monotonic() - t0 - reads[-1]["t"])
+                    if left > 0:
+                        time.sleep(left)
+            finally:
+                self._apply_unit(qa)                       # the wait as the settings say, until the figure below is in
+            serial = qa.info.serial if qa.info else ""
+            allb = self.store.baselines()
+            mine = allb.setdefault(serial or "", {})
+            k = BL.key(rate0, wiring)
+            entry = mine.get(k) or {"relockOnly": True, "serial": serial, "firmware": qa.firmware, "rate": rate0, "wiring": wiring,
+                                    "demo": False, "at": _now()}
+            entry["relock"] = steady_from
+            entry["relockReadings"] = reads
+            entry["relockAt"] = _now()
+            mine[k] = entry
+            self.store.save_baselines(allb)
+            self._baselines = allb
+            self._apply_unit(qa)
+            if steady_from is None:
+                self._log("analyzer", f"The relock at {rate0 // 1000} kHz didn't settle within {self.RELOCK_MAX_S:g} s: the wait stays at its minimum. "
+                                      "Try again, or set the wait by hand.")
+            else:
+                self._log("analyzer", f"Relock at {rate0 // 1000} kHz: THD+N steady {steady_from:.0f} s after the rate change; the wait after a rate change "
+                                      f"is now {qa.relock_s:.0f} s on Measured.")
+            self._bump()
+            return {"rate": rate0, "relockS": steady_from, "steady": steady_from is not None, "readings": reads, "waitS": qa.relock_s, "by": by}
+
+    def _apply_unit(self, qa=None) -> None:
+        """The unit's own figures (from every baseline kept for its serial) onto the driver: its waits after a range
+        change and a rate change where the settings say "Measured" (cautious until measured), and the figures the
+        measurements read (qa.unit)."""
+        qa = qa or self.qa
+        if qa is None:
+            return
+        if getattr(self, "_baselines", None) is None:
+            self._baselines = self.store.baselines()
+        serial = qa.info.serial if qa.info else ""
+        wiring = ST.wiring(self.settings["path"])["in"]
+        unit = BL.unit_of(self._baselines.get(serial or "") or {}, qa.sample_rate, wiring)
+        qa.unit = unit
+        a = self.settings["analyzer"]
+        qa.settle_s = BL.settle_wait(a.get("settle", "Measured"), unit)
+        if not a.get("demo"):
+            qa.relock_s = BL.relock_wait(a.get("relock", "Measured"), unit)
 
     def _baseline_of(self, serial: str, rate, wiring: str) -> Optional[dict]:
         if getattr(self, "_baselines", None) is None:
@@ -1669,13 +1767,14 @@ class Controller:
             (allb.get(now["serial"]) or {}).pop(BL.key(now["rate"], now["wiring"]), None)
             self.store.save_baselines(allb)
             self._baselines = allb
+            self._apply_unit(self.qa)
             self._log("job", f"Baseline forgotten ({now['rate'] / 1000:g} kHz, {now['wiring']})")
             self._bump()
             return {"forgotten": True}
 
     def _own(self, m: str, rid: Optional[str], res: dict) -> Optional[dict]:
         """How the result on show stands against the baseline of the analyzer that measured it (the lock held)."""
-        if m not in ("thd", "noise") or not rid:
+        if m not in ("thd", "noise", "xtalk") or not rid:
             return None
         who = self._own_who.get(rid) if hasattr(self, "_own_who") else None
         if who is None:
@@ -2857,8 +2956,9 @@ class Controller:
                                                   "to": cv["points"][-1][0], "phase": all(len(q) > 2 for q in cv["points"])}}
 
     def _fr_changed(self) -> dict:
-        if self.current["fr"]:
-            self._reanalyse("fr")
+        for m in ("fr", "tvf", "tvl"):                 # the stepped sweeps take the stored calibration out too (D10)
+            if self.current[m]:
+                self._reanalyse(m)
         self._save_settings()
         self._bump()
         return self.fr_correction()

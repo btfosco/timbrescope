@@ -5,7 +5,8 @@ supply make it rise with frequency, so one reading at 1 kHz (Level & distortion)
 The victim channel's input should be driven by nothing (its device input shorted or terminated), with both device
 outputs loaded as in use. The victim's reading is its tone's lobe power less the noise beside it (as a harmonic is
 read), and a reading within 6 dB of that floor is reported as under it, with the floor given: at the analyzer's own
--130 dB that is usually what a loopback reads."""
+-130 dB that a loopback was once said to read; the unit tested reads -123 dB flat to 3 kHz and -112 at 20 kHz, coherent leaks
+that stand above the noise, so Check the analyzer keeps the loopback curve and device points are given their margin over it."""
 from __future__ import annotations
 
 import dataclasses

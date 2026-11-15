@@ -208,7 +208,7 @@ def test_the_controller_asks_for_the_load_and_confirms_it(ctl):
 
 def test_a_change_while_live_probes_restarts_cleanly(ctl):
     import threading
-    ctl.patch_settings({"session": {"load": 8}})
+    ctl.patch_settings({"session": {"load": 8}, "analyzer": {"settle": 0.3}})      # the wait by hand: the probe's restart is what is timed
     confirm(ctl)
     ctl.live_start("thd")
     t0 = time.monotonic()

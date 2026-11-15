@@ -12,11 +12,25 @@ the same ratio at other levels (it is not quite: it is a guide, and said to be "
 from __future__ import annotations
 
 import math
-from typing import Dict, Optional
+from typing import Dict, List, Optional, Tuple
 
 CLOSE_DB = 6.0           # nearer than this to the analyzer's own: the reading is partly the analyzer's
 SAME_DB = 1.0            # nearer than this: it can't be told from the analyzer's own
 BAND = [20.0, 20000.0]   # the band the baseline's noise is kept in
+XTALK_OWN_DB = 10.0      # a crosstalk point within this of the analyzer's own loopback curve is partly the analyzer's
+
+# QuantAsylum's published figures for the QA403 (product sheet REVH, February 2022), which Check the analyzer grades
+# against with SPEC_TOL_DB of tolerance (they are typical figures, read under the sheet's own conditions: noise with the
+# inputs shorted, 32k FFT, 5 averages, rectangular window; THD and THD+N on a single-ended loopback at -2 dBV, 128k Hann)
+SPEC = {"noiseDbv": -115.0, "thdDb": -115.0, "thdnDb": -105.0, "outputsIdleDbv": -124.0, "outputsAt0DbvDbv": -110.0, "outputsAt15DbvDbv": -100.0,
+        "accuracyPct": 2.0}
+SPEC_TOL_DB = 3.0
+# the driver's waits from the unit's own figures (Check the analyzer times them), with a margin, and cautious until measured
+RELEASE_FACTOR = 1.5     # the attenuator's release: the measured time, this much over ...
+SETTLE_MIN_S = 0.3       # ... never under the driver's old fixed wait ...
+SETTLE_UNMEASURED_S = 1.5    # ... and this until it is measured (one unit read 24 dB low for about a second after the attenuator)
+RELOCK_FACTOR = 1.5
+RELOCK_MIN_S = 45.0      # the clock's relock after a rate change: never under this, measured or not
 
 
 def key(rate: int, wiring: str) -> str:
@@ -25,7 +39,10 @@ def key(rate: int, wiring: str) -> str:
 
 def collect(steps: Dict[str, dict]) -> Optional[dict]:
     """A baseline from the results of the analyzer recipe's steps ({measurement: results}); None when the noise step
-    didn't read every range (an older recipe) or the distortion step isn't there."""
+    didn't read every range (an older recipe) or the distortion step isn't there. Besides the floors and the distortion:
+    the outputs' own noise per output range, how long the inputs took to settle on each range, how long the attenuator
+    took to release, the loopback delay the response fitted, the inputs' low corner from a square, and the loopback
+    crosstalk curve, each where its step ran."""
     noise, thd = steps.get("noise"), steps.get("thd")
     if not noise or not thd or not noise.get("floorsOwn"):
         return None
@@ -33,11 +50,56 @@ def collect(steps: Dict[str, dict]) -> Optional[dict]:
            "thd": {"level": thd.get("level"), "inputRange": thd.get("inputRange"),
                    **{c: {"thd": ch.get("thd"), "thdn": ch.get("thdn"), "level": ch.get("level")}
                       for c, ch in (thd.get("channels") or {}).items()}}}
-    fr, xt = steps.get("fr"), steps.get("xtalk")
+    if noise.get("outputsOwn"):
+        out["outputs"] = noise["outputsOwn"]
+    if noise.get("settleS"):
+        out["settle"] = {r: max((v for v in d.values() if v is not None), default=None) for r, d in noise["settleS"].items()}
+    if thd.get("releaseS"):
+        vals = [v for v in thd["releaseS"].values() if v is not None]
+        out["release"] = max(vals) if vals and len(vals) == len(thd["releaseS"]) else None     # None: never settled within the record
+    else:
+        out["release"] = None                                                                  # not timed (an older recipe, or a copy without it)
+    fr, xt, wv = steps.get("fr"), steps.get("xtalk"), steps.get("wave")
     if fr:
         out["response"] = {c: [ch.get("flatMin"), ch.get("flatMax")] for c, ch in (fr.get("channels") or {}).items()}
+        fitted = [ch.get("fittedDelayFrames") for ch in (fr.get("channels") or {}).values() if ch and ch.get("fittedDelayFrames") is not None]
+        if fitted:
+            out["loopbackDelayFrames"] = round(sum(fitted) / len(fitted), 4)
     if xt:
         out["crosstalk"] = {c: ch.get("worst") if ch.get("worst") is not None else ch.get("under") for c, ch in (xt.get("channels") or {}).items()}
+        curves = {}
+        for d in ("LR", "RL"):
+            x = (xt.get("directions") or {}).get(d)
+            if x and x.get("f"):
+                curves[d] = {"f": list(x["f"]), "db": list(x.get("db") or []), "bound": list(x.get("bound") or [])}
+        if curves:
+            out["crosstalkCurve"] = curves
+    if wv:
+        corners = [ch.get("lfCornerHz") for ch in (wv.get("channels") or {}).values() if ch and ch.get("lfCornerHz") is not None]
+        tilts = [ch.get("tiltPct") for ch in (wv.get("channels") or {}).values() if ch and ch.get("tiltPct") is not None]
+        out["inputCornerHz"] = round(sum(corners) / len(corners), 3) if corners else None       # None: no tilt to read a corner from
+        out["tiltPct"] = round(sum(tilts) / len(tilts), 3) if tilts else None
+        out["tiltHz"] = wv.get("freq") or (wv.get("signal") or {}).get("hz")
+    return out
+
+
+def marks(steps: Dict[str, dict]) -> List[dict]:
+    """The check's readings against the published figures (SPEC, SPEC_TOL_DB): [{what, read, spec, pass}] for the noise
+    on the 0 dBV range, THD and THD+N at the check's level, for each channel read."""
+    out = []
+    noise, thd = steps.get("noise") or {}, steps.get("thd") or {}
+    f0 = (noise.get("floorsOwn") or {}).get("0") or {}
+    for c in "LR":
+        v = (f0.get(c) or {}).get("flat")
+        if v is not None:
+            out.append({"what": f"noise {c}", "read": v, "spec": SPEC["noiseDbv"], "unit": "dBV", "pass": v <= SPEC["noiseDbv"] + SPEC_TOL_DB})
+    for c, ch in (thd.get("channels") or {}).items():
+        for k, sk, what in (("thd", "thdDb", "THD"), ("thdn", "thdnDb", "THD+N")):
+            v, bound = ch.get(k), False
+            if v is None and k == "thd" and ch.get("thdFloor") is not None:
+                v, bound = ch["thdFloor"], True                   # no harmonic stood clear: THD is under this bound
+            if v is not None:
+                out.append({"what": f"{what} {c}", "read": v, "bound": bound, "spec": SPEC[sk], "unit": "dB", "pass": v <= SPEC[sk] + SPEC_TOL_DB})
     return out
 
 
@@ -51,13 +113,99 @@ def _floor(base: dict, rng, c: str, which: str = "flat") -> Optional[float]:
     return float(v) if v is not None else None
 
 
-def own_thdn(base: dict, level_dbv: float, rng, c: str) -> Optional[float]:
-    """About what the analyzer itself reads for THD+N (dB) with a tone of `level_dbv` on input range `rng`."""
+def outputs_noise(base: dict, out_range, c: str) -> Optional[Tuple[float, bool]]:
+    """(the outputs' own noise on that output range, dBV; whether estimated) from the baseline: measured where the check
+    read it clear of the inputs' floor; else estimated from the nearest range it did read, the attenuator's step taken
+    off (10 dB a range), never under the sheet's idle figure; None where nothing was read."""
+    outs = base.get("outputs") or {}
+    if not outs or out_range is None:
+        return None
+    r0 = int(out_range)
+    v = ((outs.get(str(r0)) or {}).get(c) or {}).get("alone")
+    if v is not None:
+        return float(v), False
+    known = [(int(r), ((d.get(c) or {}).get("alone"))) for r, d in outs.items() if ((d.get(c) or {}).get("alone")) is not None]
+    if not known:
+        return None
+    r1, v1 = min(known, key=lambda rv: abs(rv[0] - r0))
+    return max(float(v1) - (r1 - r0), SPEC["outputsIdleDbv"]), True
+
+
+def own_thdn(base: dict, level_dbv: float, rng, c: str, gen_dbv: Optional[float] = None, out_range=None) -> Optional[float]:
+    """About what the analyzer itself reads for THD+N (dB) with a tone of `level_dbv` on input range `rng`: its inputs'
+    noise on that range against the level, its outputs' own noise on `out_range` against the generator's level
+    (`gen_dbv`: it comes through the device with the signal, so no gain or pad changes it), and its distortion, summed as
+    powers. Without the generator's figures, the inputs and the distortion alone (as before)."""
     n = _floor(base, rng, c)
     if n is None or level_dbv is None:
         return None
+    terms = [n - level_dbv]
     d = ((base.get("thd") or {}).get(c) or {}).get("thd")
-    return _psum(n - level_dbv, d) if d is not None else n - level_dbv
+    if d is not None:
+        terms.append(d)
+    if gen_dbv is not None:
+        o = outputs_noise(base, out_range, c)
+        if o is not None:
+            terms.append(o[0] - gen_dbv)
+    return _psum(*terms)
+
+
+def unit_of(kept: Dict[str, dict], rate, wiring: str) -> dict:
+    """This unit's own figures for the driver and the measurements, from every baseline kept for it ({"rate|wiring":
+    baseline}): the loopback delay and the relock for the rate in use, the attenuator's release, the inputs' settling per
+    range and their low corner from any baseline (the newest first), the outputs' noise from the one at this rate and
+    wiring. Keys: release, settle, relock, loopbackDelayFrames, inputCornerHz, tiltPct, outputs."""
+    out: dict = {}
+    mine = sorted(kept.values(), key=lambda b: b.get("at") or "", reverse=True)
+    here = [b for b in mine if int(b.get("rate") or 0) == int(rate or 0)]
+    for b in here:
+        if b.get("wiring") == wiring:
+            for k in ("outputs", "crosstalkCurve"):
+                if b.get(k) is not None and k not in out:
+                    out[k] = b[k]
+        for k in ("loopbackDelayFrames", "relock"):
+            if b.get(k) is not None and k not in out:
+                out[k] = b[k]
+    for b in mine:
+        for k in ("release", "settle", "inputCornerHz", "tiltPct"):
+            if b.get(k) is not None and k not in out:
+                out[k] = b[k]
+    return out
+
+
+def settle_wait(setting, unit: Optional[dict]) -> float:
+    """The driver's wait after an input-range change: the setting's seconds, or "Measured": the unit's attenuator release
+    as Check the analyzer timed it, RELEASE_FACTOR over and never under SETTLE_MIN_S; SETTLE_UNMEASURED_S until it is."""
+    if setting != "Measured":
+        return float(setting)
+    rel = (unit or {}).get("release")
+    return SETTLE_UNMEASURED_S if rel is None else max(SETTLE_MIN_S, RELEASE_FACTOR * float(rel))
+
+
+def relock_wait(setting, unit: Optional[dict]) -> float:
+    """The driver's wait after a sample-rate change: the setting's seconds, or "Measured": the unit's own relock at
+    this rate (measure_relock), RELOCK_FACTOR over and never under RELOCK_MIN_S, which stands until it is measured."""
+    if setting != "Measured":
+        return float(setting)
+    rl = (unit or {}).get("relock")
+    return RELOCK_MIN_S if rl is None else max(RELOCK_MIN_S, RELOCK_FACTOR * float(rl))
+
+
+def _interp_db(f: float, fs: List[float], vals: List[Optional[float]]) -> Optional[float]:
+    """vals at f, interpolated in log frequency over the points that have a value."""
+    pts = [(math.log(x), v) for x, v in zip(fs, vals) if v is not None and x > 0]
+    if not pts or f <= 0:
+        return None
+    lf = math.log(f)
+    pts.sort()
+    if lf <= pts[0][0]:
+        return pts[0][1]
+    if lf >= pts[-1][0]:
+        return pts[-1][1]
+    for (a, va), (b, vb) in zip(pts, pts[1:]):
+        if a <= lf <= b:
+            return va + (vb - va) * (lf - a) / (b - a) if b > a else va
+    return None
 
 
 def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Optional[dict]:
@@ -67,6 +215,8 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
     a preamp positive): the analyzer's floor is referred to the device the same way before the two are compared."""
     if not base or not res:
         return None
+    if meas == "xtalk":
+        return _against_xtalk(res, base)
     chans, what, unit = {}, None, "dB"
     ext = {"L": float((ext_db or (0.0, 0.0))[0] or 0.0), "R": float((ext_db or (0.0, 0.0))[1] or 0.0)}
     if meas == "noise":
@@ -87,10 +237,12 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
         if [float(x) for x in (res.get("band") or [])] != BAND or res.get("weighting") not in (None, "None"):
             return None
         what = "THD+N"
+        gen = (res.get("tone") or {}).get("dbv")
         for c, ch in (res.get("channels") or {}).items():
             v, lvl = ch.get("thdn"), ch.get("level")
-            # the level the analyzer saw: the device's plus the gain before the input
-            own = own_thdn(base, lvl + ext.get(c, 0.0) if lvl is not None else None, res.get("inputRange"), c) if v is not None else None
+            # the level the analyzer saw: the device's plus the gain before the input; the generator's own noise at its
+            # level and output range comes through the device with the signal
+            own = own_thdn(base, lvl + ext.get(c, 0.0) if lvl is not None else None, res.get("inputRange"), c, gen, res.get("outputRange")) if v is not None else None
             if own is None:
                 continue
             chans[c] = {"own": round(own, 1), "above": round(v - own, 1), "alone": None}
@@ -113,6 +265,46 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             "text": text, "at": base.get("at")}
 
 
+def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
+    """A crosstalk result against the analyzer's own loopback curve (kept per direction by Check the analyzer): for
+    each direction the own figure at each of the device's frequencies (its counted reading, or its bound), the margin,
+    and how many points lie within XTALK_OWN_DB of it (partly the analyzer's, or its cabling). channels: per direction
+    at the device's worst point, as the window's tile reads them."""
+    curves = base.get("crosstalkCurve") or {}
+    chans, dirs = {}, {}
+    for d in ("LR", "RL"):
+        x, own = (res.get("directions") or {}).get(d) or {}, curves.get(d)
+        if not x or not own or not x.get("f") or not own.get("f"):
+            continue
+        own_vals = [a if a is not None else b for a, b in zip(own.get("db") or [], own.get("bound") or [])]
+        if not own_vals or len(own_vals) != len(own["f"]):
+            own_vals = own.get("db") or []
+        owns, above = [], []
+        for f, db, bd in zip(x["f"], x.get("db") or [], x.get("bound") or []):
+            o = _interp_db(float(f), own["f"], own_vals)
+            dev = db if db is not None else bd
+            owns.append(None if o is None else round(o, 1))
+            above.append(None if o is None or dev is None else round(dev - o, 1))
+        near = sum(1 for a, db in zip(above, x.get("db") or []) if a is not None and db is not None and a < XTALK_OWN_DB)
+        dirs[d] = {"own": owns, "above": above, "analyzers": near, "counted": sum(1 for v in (x.get("db") or []) if v is not None)}
+        w = x.get("worst")
+        if w and w.get("hz") is not None and w.get("db") is not None:
+            o = _interp_db(float(w["hz"]), own["f"], own_vals)
+            if o is not None:
+                chans[d] = {"own": round(o, 1), "above": round(float(w["db"]) - o, 1), "alone": None, "hz": w["hz"]}
+    if not dirs:
+        return None
+    parts = []
+    for d, v in dirs.items():
+        if v["counted"]:
+            parts.append(f"{d[0]}→{d[1]}: {v['analyzers']} of {v['counted']} counted points within {XTALK_OWN_DB:g} dB of the analyzer's own loopback")
+    least = min((ch["above"] for ch in chans.values()), default=None)
+    text = ("Crosstalk against the analyzer's own loopback curve. " + "; ".join(parts) + "."
+            + (" Points that close are partly the analyzer's (or its cabling), not the device's." if any(v["analyzers"] for v in dirs.values()) else ""))
+    return {"channels": chans, "directions": dirs, "what": "Crosstalk", "unit": "dB", "close": least is not None and least < XTALK_OWN_DB,
+            "same": least is not None and least < SAME_DB, "least": least, "text": text, "at": base.get("at")}
+
+
 def summary(base: Optional[dict]) -> Optional[dict]:
     """The short form the window lists: when, for what, and the headline readings."""
     if not base:
@@ -123,4 +315,8 @@ def summary(base: Optional[dict]) -> Optional[dict]:
             "project": base.get("project"), "recipeRun": base.get("recipeRun"), "demo": bool(base.get("demo")),
             "noise": {c: (f0.get(c) or {}).get("flat") for c in "LR"},
             "thdn": {c: (thd.get(c) or {}).get("thdn") for c in "LR"},
+            "flags": base.get("flags") or [], "marks": base.get("marks"),
+            "release": base.get("release"), "settle": base.get("settle"), "relock": base.get("relock"),
+            "loopbackDelayFrames": base.get("loopbackDelayFrames"), "inputCornerHz": base.get("inputCornerHz"), "tiltPct": base.get("tiltPct"),
+            "outputs": {r: {c: (d.get(c) or {}).get("alone") for c in "LR"} for r, d in (base.get("outputs") or {}).items()} or None,
             "floors": {r: {c: (v.get(c) or {}).get("flat") for c in "LR"} for r, v in (base.get("floors") or {}).items()}}

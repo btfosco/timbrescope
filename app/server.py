@@ -388,6 +388,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_baseline(self):
         self._json(200, self.ctl.baseline())
 
+    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured.")
+    def post_relock(self):
+        self._json(200, self.ctl.measure_relock(self._body().get("by")))
+
     @route("DELETE", r"/api/v1/baseline", "Forget the connected analyzer's baseline for the rate and wiring in use.")
     def delete_baseline(self):
         self._json(200, self.ctl.forget_baseline())

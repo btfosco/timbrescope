@@ -93,7 +93,7 @@
   const ownTile = () => {
     const o = ownNow;
     if (!o) return '';
-    const rows = ['L', 'R'].filter((c) => o.channels[c]).map((c) => {
+    const rows = Object.keys(o.channels).map((c) => {
       const x = o.channels[c];
       return row(c, x.above < 1 ? '<1' : m(x.above, 1), 'dB', 'its own ' + m(x.own, 1) + ' ' + o.unit + (x.alone !== null && x.alone !== undefined ? ' · the device alone ' + m(x.alone, 1) : ''), false, o.close);
     });

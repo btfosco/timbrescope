@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 128 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 129 in all.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -46,6 +46,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | PUT | `/api/v1/limits/curve/{measurement}` | Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines. |
 | DELETE | `/api/v1/limits/curve/{measurement}` | Remove a measurement's limit curve (fr or tvf). |
 | GET | `/api/v1/baseline` | The connected analyzer's own readings as "Check the analyzer" last kept them, for the sample rate and wiring in use. |
+| POST | `/api/v1/analyzer/relock` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
 | DELETE | `/api/v1/baseline` | Forget the connected analyzer's baseline for the rate and wiring in use. |
 | GET | `/api/v1/recipes/{id}` | One recipe, with its steps. |
 | PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes (a built-in one can't be changed: copy it). |
@@ -194,9 +195,9 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `demo` | Demo mode | false, true | `false` |  | label | always |
 | `demoDevice` | Demo device | "Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop" | `"Loopback"` |  | label | always |
 | `idle` | Generator between runs | "Off", "Keep playing" | `"Off"` |  | view | always |
-| `settle` | Wait after a range change | 0.1, 0.3, 1.0, 2.0 | `0.3` | s | run | always |
+| `settle` | Wait after a range change | "Measured", 0.1, 0.3, 1.0, 2.0 | `"Measured"` | s | run | always |
 | `outRange` | Output range | "Auto", -12, -2, 8, 18 | `"Auto"` | dBV | run | always |
-| `relock` | Wait after a rate change | 0, 20, 45, 60 | `45` | s | run | always |
+| `relock` | Wait after a rate change | "Measured", 0, 20, 45, 60 | `"Measured"` | s | run | always |
 | `reconnect` | If the analyzer is unplugged | "On", "Off" | `"On"` |  | view | always |
 
 ### `thd`
@@ -216,6 +217,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `liveHop` | Live updates | "Faster", "Every block" | `"Faster"` |  | view | always |
 | `avgType` | Averaging | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `xtalk` | Crosstalk | "On", "Off" | `"On"` |  | run | always |
+| `release` | Time the attenuator’s release | "Off", "Measure" | `"Off"` |  | run | wave == "Sine" |
 | `snr` | Signal to noise | "Spectrum", "Measured" | `"Spectrum"` |  | run | wave == "Sine" |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
 | `lo` | Band from | 5 … 96000 | `20.0` | Hz | analysis | band == "Custom" |
@@ -298,6 +300,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `liveHop` | Live updates | "Faster", "Every block" | `"Faster"` |  | view | always |
 | `avgType` | Averaging | "Power", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `floors` | Floors on other ranges | "On", "Off", "Every range" | `"Off"` |  | run | always |
+| `settleTime` | Time the inputs’ settling | "Off", "Measure" | `"Off"` |  | run | floors == "Every range" |
+| `outputs` | The outputs’ own noise | "Off", "Every range" | `"Off"` |  | run | always |
 | `input` | The device's input | "Not stated", "Shorted", "Terminated", "Generator, silent" | `"Not stated"` |  | run | always |
 | `inputOhms` | Terminated by | 0.1 … 1e+07 | `600.0` | Ω | run | input == "Terminated" |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
@@ -693,6 +697,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `cannot_undo` | 409 | That change can't be … as things stand: … |
 | `capture_only` | 409 | 384 kHz is capture only: … plays a signal, so it can't run at this |
 | `confirm_name` | 400 | To delete the project and everything in it, send its name as |
+| `demo` | 409 | The simulated analyzer has no clock to relock: nothing to measure. |
 | `empty_sequence` | 400 | measurements is the list to run, in order: …. |
 | `hookup_incomplete` | 400 | Confirm all … checks (a list of true values, in order). |
 | `hookup_not_confirmed` | 409 | Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm. |

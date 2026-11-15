@@ -286,7 +286,10 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
     board runs at 25-40 °C; above about 45 °C its noise floor starts to move;
   - `clockSettling`: seconds until the converters' clock has settled after a sample-rate change (0 when settled).
     Until then THD+N reads up to 15 dB high, so jobs wait it out (their progress message says so) and live mode
-    doesn't average. `analyzer.relock` sets the wait (45 s by default; 0 in demo mode);
+    doesn't average. `analyzer.relock` sets the wait (`Measured` by default: the unit's own relock at this rate as
+    `POST /api/v1/analyzer/relock` timed it, half again over and never under 45 s, or 45 s until it is timed; 0 in demo
+    mode). `analyzer.settle` likewise: `Measured` takes the unit's attenuator release as Check the analyzer timed it (half
+    again over, never under 0.3 s), 1.5 s until it has;
   - `linkError`: set if the link check (the scratch register written and read back four times a second, which also
     keeps the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
     within a second or two, even when nothing is measuring.
@@ -557,12 +560,31 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 - `GET /api/v1/baseline`: `{baseline, serial, rate, wiring, kept}`. `baseline` is the one for the connected analyzer
   at the rate and wiring in use, or null: `{at, serial, firmware, rate, wiring, project, recipeRun, runs, floors
   {range: {L|R: {flat, a}}} (dBV, 20 Hz to 20 kHz, unweighted and A-weighted), thd {level, inputRange, L|R: {thd, thdn,
-  level}}, response {L|R: [min, max]}, crosstalk {L|R}}`. `kept` summarises every one kept for this analyzer. The
-  state carries the summary as `baseline`.
+  level}}, response {L|R: [min, max]}, crosstalk {L|R}, outputs {outputRange: {L|R: {total, alone}}} (the outputs' own
+  noise per output range), settle {range: s} (the inputs' settling after a change to that range), release (s, the
+  attenuator's release after the +42 dBV range; null: not within 2.5 s), relock (s, from `POST /api/v1/analyzer/relock`),
+  loopbackDelayFrames (the unit's own, fitted from the response's chirp), inputCornerHz, tiltPct, tiltHz (the inputs'
+  low corner from the 50 Hz square), crosstalkCurve {LR|RL: {f, db, bound}}, flags (["noise", "thd"]: the marks that
+  failed; the baseline is kept all the same), marks ([{what, read, spec, unit, pass}] against the QA403 product sheet's
+  figures with 3 dB to spare: noise −115 dBV, THD −115 dB, THD+N −105 dB)}`. `kept` summarises every one kept for this
+  analyzer. The state carries the summary as `baseline`. The unit's figures reach the driver and the measurements: the
+  waits after a range or rate change (`analyzer.settle`, `analyzer.relock` on `Measured`), the pop listener's wait per
+  range, each run's `analyzer.loopbackDelayFrames` (`loopbackDelayOwn` true when it is the unit's own).
 - `DELETE /api/v1/baseline` forgets it (404 `no_baseline` when there is none).
-- `GET /api/v1/results/noise` and `/results/thd` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
+- `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away and
+  back (the driver's wait skipped), then a 1 kHz tone at -10 dBV is read about once a second until THD+N has held
+  within 1 dB for five readings; the time to the first of those is the relock. `{rate, relockS, steady, readings
+  [{t, thdn}], waitS}`; `relockS` null (and `steady` false) when it hadn't settled in 120 s. It is kept with the
+  analyzer's baseline for this rate and wiring (`relock`, `relockReadings`, `relockAt`; a stub with `relockOnly` where
+  none is kept yet), and the wait after a rate change follows it on `analyzer.relock` `Measured`: half again over, never
+  under 45 s. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call holds the analyzer
+  for a minute or two.
+- `GET /api/v1/results/noise`, `/results/thd` and `/results/xtalk` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
   least, close, same, text, at}`. `own` is what the analyzer itself reads there (noise: its floor on the run's input
-  range; THD+N: about, from that floor under the tone's level and its distortion at 0 dBV), `above` how many dB the
+  range; THD+N: about, from that floor under the tone's level, its outputs' own noise on the run's output range under
+  the generator's level, and its distortion at 0 dBV; crosstalk: its loopback curve at the device's worst point, per
+  direction `LR`/`RL`, with `directions {LR|RL: {own, above, analyzers, counted}}` per point and how many counted points
+  lie within 10 dB of it), `above` how many dB the
   reading stands over it, `alone` (noise, 1 to 10 dB above) the reading with the analyzer's own taken off as powers.
   `close` is under 6 dB above, `same` under 1 dB. Null when nothing is kept for the run's analyzer, rate and wiring,
   for other bands than 20 Hz to 20 kHz, and for a weighted THD+N.
@@ -633,6 +655,7 @@ that isn't one steady tone.
 | `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed (volts), and the positive over the negative in dB: 0 for a wave treated alike both ways |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
 | `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic not clear of the noise around it (`floorDbc` is that noise; clear: more than noise alone reaches in about 1 case in 100, the quantile of the lobe's power over the noise estimated beside it for the averages and the window, the estimate's own scatter in, about 5.7 dB on one Hann spectrum, 3 dB with four averaged, 1.5 dB with sixteen); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
+| `releaseS` | with `thd.release` `Measure` (the analyzer's own tone, a range under +24 dBV): `{L, R}`, how long after leaving the +42 dBV range the tone read within 0.1 dB of its final level (the driver's own wait included; null: not within 2.5 s). Check the analyzer times it; the driver's wait after a range change follows it on `Measured` |
 | `thdFloor` | the harmonics' floors summed, dB against the fundamental: THD is under this when no harmonic stands clear (`thd` null), and the window shows it as `<` |
 | `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 12.5 dB in a single spectrum so that noise alone shows one in about 20 spectra (the floor estimate's scatter counted in), neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
 | `oob` | what lies above the audio band (from 20 kHz, or the band's top, to 0.45 × the rate; null at 48 kHz): `{from, to, rms, peak {hz, dbv, above, aboveRef}, suspect, wideDb, wide}`: `rms` the power up there, `peak` its largest line that isn't a harmonic of the tone (`above` over a bin's noise, `aboveRef` over the noise in a kilohertz around it), `suspect` when that stands 10 dB over the kilohertz's noise (the same tone then clears the same margin whatever the FFT size), `wide` when the band's power stands 10 dB over what its own floor accounts for with the peak left out (broad energy: a wideband or bursting oscillation) |
@@ -720,7 +743,11 @@ powers so the weighting doesn't change it, and named only where hum is a tenth o
 15 dB clear: the mains frequency itself, twice the mains:
 ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak, unweighted, 10 Hz to 3 kHz; null where the hum doesn't stand 3 × over the noise left in the fold, whose RMS is `graph.mains.residual`). Top level `mainsHz` is the mains
 as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
-(what a baseline keeps), and per channel `bands {audio, noHum, wide}`: the noise unweighted over 20 Hz to 20 kHz, 400 Hz
+(what a baseline keeps); with `noise.settleTime` `Measure` (and `floors` `Every range`) `settleS {range: {L, R}}`, how long
+after the change to that range the inputs took to settle (DC within 50 µV, level within 1 dB of their final values; the
+driver's own wait included; null: not within 3 s); with `noise.outputs` `Every range` `outputsOwn {outputRange: {L|R:
+{total, alone}}}`, what the inputs read with the outputs silent on each output range (−12, −2, 8, 18 dBV; 20 Hz to 20 kHz,
+unweighted, dBV) and the outputs alone with the inputs' floor taken off as powers (null: under it); and per channel `bands {audio, noHum, wide}`: the noise unweighted over 20 Hz to 20 kHz, 400 Hz
 to 20 kHz (hum left out) and 10 Hz to `bandsWide[1]` (80 kHz, or as far as the rate allows), dBV. `graph.mains` `{ms, dt, L, R, hz, locked, pp}` is the hum by itself over two cycles of the
 mains: every sample laid at its place in the mains cycle and averaged (the view `Hum`). With 4 averages or more, `graph.spectrogram` `{rows, cols, fmin, fmax, dt, offset, blocks, merge, L, R}` holds
 each block's spectrum (oldest first; `merge` blocks power-averaged per row to fit 160 rows; `cols` log-spaced columns,
@@ -817,10 +844,12 @@ saved as its own run (its record carries `nest: {label, index, of}`), the job's 
 and the earlier ones become the overlays of the measurement's graph. `avg` (1 to 16) records that many blocks per step and averages their spectra's
 power; `tvf.fftMode` `Adaptive` doubles the FFT size for the low steps until the tone sits on bin 32 or higher (256k at
 most). `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
-averages, L, R}` with per channel `{level, fundamental, gain, phase, thd, thdn, snr, h: [H2..H5 dBc], h6p
+averages, L, R, calibrated}` with per channel `{level, fundamental, gain, phase, gainRaw, phaseRaw, thd, thdn, snr, h: [H2..H5 dBc], h6p
 (H6 and up, summed), noise (THD+N less THD, in dB against the tone), hAll: [[h, dBc], ...], even, odd (the even and
 the odd harmonics summed), floor, floorLevel (with `floor` On: the noise read with the generator off on this step's
-input range, in dB against the step's tone and in dBV), volts, watts}` and, for `tvf`, `hNorm` (H2..H5 each corrected as `thdNorm` is) and `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain
+input range, in dB against the step's tone and in dBV), volts, watts}` (`gain` and `phase` have the stored loopback
+calibration taken out where one is stored for this rate and wiring, `calibrated` true and the top-level `calibration`
+`{runId, created, rate, wiring, inputRange}` saying which; `gainRaw`, `phaseRaw` are the readings as made) and, for `tvf`, `hNorm` (H2..H5 each corrected as `thdNorm` is) and `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain
 curve; harmonics above the sweep's top aren't counted) (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
 early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `floors` (`[{range, L, R}]`, the generator-off noise in dBV on each input range used; null with `floor` Off); `band`, `weighting`,
 `window`; and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
@@ -1793,7 +1822,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 | Settings | `schema`, `settings`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |
-| Recipes and the baseline | `recipes`, `recipe`, `save_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline` |
+| Recipes and the baseline | `recipes`, `recipe`, `save_recipe`, `copy_recipe`, `delete_recipe`, `run_recipe`, `recipe_runs`, `baseline`, `forget_baseline`, `measure_relock` |
 | Live mode | `live_start`, `live_stop`, `live_latest`, `live_keep`, `live_peak_reset`, `live_record`, `live_record_stop` |
 | Results | `results`, `readings`, `spectrum`, `plot`, `compare`, `save_compare`, `step_preview`, `run_stretch`, `run_residual`, `export_run_residual` |
 | Runs on file | `runs`, `run_record`, `run_results`, `open_run`, `delete_run`, `restore_run`, `trash`, `empty_trash`, `set_run_name`, `set_note`, `set_annotations`, `overlays`, `run_csv`, `run_audio`, `export_run_audio`, `export_png`, `export_runs`, `runs_in`, `import_runs` |

@@ -540,7 +540,8 @@
   "settle": {
    "title": "Wait after a range change",
    "paras": [
-    "How long the app waits after switching an input range before it measures. The inputs are AC-coupled: a range change disturbs their DC, which settles with a time constant of about half a second. 0.3 s is enough for audio-band readings; noise readings below 20 Hz want 2 s or more."
+    "How long the app waits after switching an input range before it measures. The inputs are AC-coupled: a range change disturbs their DC, which settles with a time constant of about half a second; and leaving the attenuated ranges (+24 dBV and up) takes the attenuator time to release, which differs from unit to unit (one QA403 read 24 dB low for about a second).",
+    "Measured: the wait comes from this unit’s own release time as Check the analyzer timed it, with half again to spare and never under 0.3 s; until it has been timed the wait is a cautious 1.5 s. The fixed choices set it by hand: 0.3 s is enough for audio-band readings on a unit that releases promptly; noise readings below 20 Hz want 2 s or more."
    ]
   },
   "burst": {
@@ -768,7 +769,8 @@
    "title": "Floors on other ranges",
    "paras": [
     "With this On, a noise run also measures the floor on the +6 and +42 dBV input ranges (outputs off), then returns to the measurement’s range. Higher ranges take bigger signals but bring more noise, so pick the lowest that clears your signal by 3 dB or more.",
-    "Every range does the same on all eight input ranges, 0 to +42 dBV: this is what Check the analyzer runs to keep the analyzer’s baseline."
+    "Every range does the same on all eight input ranges, 0 to +42 dBV: this is what Check the analyzer runs to keep the analyzer’s baseline. With Time the inputs’ settling on Measure, each range is listened to for three seconds from the moment of the change and the time the inputs took to settle (DC within 50 µV and level within 1 dB of their final values) is kept with the floor: the pop listener waits that long on that range, instead of a fixed 8 s.",
+    "The outputs’ own noise, Every range: silence is played on each of the four output ranges in turn (−12, −2, +8, +18 dBV) and the inputs read what the generator adds on that range. Where it stands a dB clear of the inputs’ floor it is kept as the outputs’ own noise; where it doesn’t, it is estimated from the nearest range that did (10 dB a range, never under the sheet’s −124 dBV idle figure). The analyzer’s own THD+N, which readings are set against, then includes the generator’s noise at its level: a phono stage fed 5 mV is limited by it, where the inputs’ floor alone said otherwise by some 25 dB."
    ]
   },
   "snrnoise": {
@@ -839,7 +841,7 @@
    "title": "Wait after a rate change",
    "paras": [
     "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
-    "So measurements wait this long after a rate change, with the time left shown in the progress line, and live mode starts its average only once the wait is over. 45 s covers everything seen so far."
+    "So measurements wait this long after a rate change, with the time left shown in the progress line, and live mode starts its average only once the wait is over. Measured: this unit’s own relock at the rate in use, as Measure the relock timed it (half again to spare, never under 45 s); until it is timed, 45 s, which covers everything seen so far."
    ]
   },
   "telemetry": {
@@ -1033,7 +1035,7 @@
    "title": "Tilt",
    "paras": [
     "How much each flat top sags over its half period, against its height above the middle, as a scope user reads it. A first-order bass corner fL tilts a square of frequency f by about π fL ÷ f: 10 % at 50 Hz is a corner near 1.6 Hz. Coupling capacitors and the output transformer’s primary inductance cause it. The corner is read only from a top that droops; a top that rises towards the next edge (a bass boost, or a device still settling) is said so instead. Each drooping top is fitted as an exponential (a coupling capacitor discharging), the overshoot is read against that curve (against a straight line the curve’s own convexity read as overshoot: 5.6 % for a 5 Hz corner under a 20 Hz square), and the corner comes from its time constant; with several low corners at once it reads about their sum.",
-    "The analyzer itself has a corner near 0.3 Hz: on its own loopback a 50 Hz square tilts 1.9 %. A device’s tilt at 50 Hz reads on top of that; the stimulus’s own shape is already taken off."
+    "The analyzer itself has a low corner (its inputs are AC-coupled): on the unit tested, near 0.3 Hz, so its own loopback tilts a 50 Hz square by about 1.9 %; Check the analyzer reads yours and keeps it with the baseline. A device’s tilt at 50 Hz reads on top of that; the stimulus’s own shape is already taken off."
    ]
   },
   "wave_slew": {
@@ -1184,7 +1186,7 @@
      "Output impedance; the feedback resistor’s tap"
     ],
     [
-     "Tilt on a 50 Hz square well above 1.9 %",
+     "Tilt on a 50 Hz square well above the analyzer’s own (about 1.9 % on the unit tested)",
      "Small coupling capacitors, or a transformer’s low primary inductance",
      "The low −3 dB corner on Frequency response"
     ],
@@ -2951,7 +2953,7 @@
    ],
    "reading": [
     "The stimulus’s own rise time is the floor: 47 µs at 48 kHz, 12 µs at 192 kHz.",
-    "On its own loopback a QA403 tilts a 50 Hz square by about 1.9 % (a 0.3 Hz corner): a device’s tilt reads on top."
+    "On its own loopback a QA403 tilts a 50 Hz square (about 1.9 % on the unit tested, a 0.3 Hz corner; Check the analyzer reads yours): a device’s tilt reads on top. Events longer than about 50 ms (a slow thump, a DC step, blocking recovery) are shaped by that half-second time constant too."
    ]
   },
   "imd": {

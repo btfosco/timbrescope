@@ -68,7 +68,7 @@ def test_through_the_app_the_demo_thumps_by_itself(tmp_path):
     try:
         c.new_project("Test")
         c.connect()
-        c.patch_settings({"pop": {"duration": 3.0, "range": 0}})
+        c.patch_settings({"pop": {"duration": 3.0, "range": 0}, "analyzer": {"settle": 0.3}})   # the demo thumps at a fixed time after the change
         j = c.wait_job(c.run("pop")["id"], 60)                     # no hookup to confirm: nothing plays
         assert j["state"] == "done", j
         r = c.results("pop")

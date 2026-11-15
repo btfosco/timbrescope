@@ -1222,8 +1222,8 @@
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       const j = await jobDone(240000, before);
-      if (j.kind !== 'recipe' || j.results.length !== 4 || !j.results.every((r) => r.verdict && r.verdict.pass)) throw new Error('Check the analyzer: ' + JSON.stringify(j.results.map((r) => [r.name, r.verdict && r.verdict.pass])));
-      await until('its run on the page, four passes', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 4 && ($('.recipe-run').textContent.match(/✓ Pass/g) || []).length === 4);
+      if (j.kind !== 'recipe' || j.results.length !== 5 || !j.results.filter((r) => r.measurement !== 'wave').every((r) => r.verdict && r.verdict.pass)) throw new Error('Check the analyzer: ' + JSON.stringify(j.results.map((r) => [r.name, r.verdict && r.verdict.pass])));
+      await until('its run on the page, four passes of five steps', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 5 && ($('.recipe-run').textContent.match(/✓ Pass/g) || []).length === 4);
       // it passed: its readings are the analyzer's baseline, and a noise run on the same loopback can't be told from it
       const base = await until('the baseline kept and on its card', () => QA.S.server.baseline && /Baseline kept/.test(($('.rc-baseline') || {}).textContent || '') && QA.S.server.baseline);
       if (Object.keys(base.floors).length !== 8) throw new Error('the baseline has the floor of ' + Object.keys(base.floors).length + ' ranges, not 8');

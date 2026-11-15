@@ -92,6 +92,7 @@ class QA403:
         # has to have said the pad is there (the hookup): without it the device would get all of that.
         self.pad_db: float = 0.0
         self.output_pin: Optional[int] = None  # an output range (dBV) to stay on whatever plays; None: the smallest that fits
+        self.unit: dict = {}                   # this unit's own figures as the app measured and kept them (app.baseline.unit_of)
         self.connected = False
         self.info: Optional[DeviceInfo] = None
         self.calibration: Optional[P.Calibration] = None
