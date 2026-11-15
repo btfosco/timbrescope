@@ -5,14 +5,41 @@
  "order": 70,
  "name": "Headphone amplifier, solid-state",
  "device": "headphone",
- "about": "A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, a reading at 1 V, response, distortion against level, the most it gives at 1 %, crosstalk, and its output impedance from a second resistor a tenth of the first. The limits are what a good solid-state amplifier meets: 0.01 % THD+N at 1 V, ±0.1 dB.",
+ "about": "A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, a reading at {level}, response, distortion against level, the most it gives at 1 %, crosstalk, and its output impedance from a second resistor a tenth of the first. The limits are what a good solid-state amplifier meets: 0.01 % THD+N at 1 V, ±0.1 dB.",
  "needs": "A resistor in place of the headphone on each channel, and a second pair a tenth of that.",
  "session": {
   "dut": "device"
  },
+ "levels": {
+  "level": {
+   "label": "Measurement level",
+   "default": "1mw",
+   "custom": "V",
+   "choices": [
+    {
+     "id": "1mw",
+     "label": "1 mW into the load",
+     "short": "1 mW",
+     "mw": 1.0
+    },
+    {
+     "id": "1v",
+     "label": "1 V (0 dBV)",
+     "short": "1 V",
+     "volts": 1.0
+    },
+    {
+     "id": "10mw",
+     "label": "10 mW into the load",
+     "short": "10 mW",
+     "mw": 10.0
+    }
+   ]
+  }
+ },
  "steps": [
   {
-   "name": "Noise and hum, as S/N against 1 V",
+   "name": "Noise and hum, as S/N against {level}",
    "meas": "noise",
    "settings": {
     "noise": {
@@ -22,7 +49,9 @@
      "grade": "S/N against the reference",
      "input": "Shorted",
      "range": "Auto",
-     "snrRef": 0.0,
+     "snrRef": {
+      "level": "dBV"
+     },
      "weight": "A"
     }
    },
@@ -34,7 +63,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Gain and distortion at 1 V",
+   "name": "Gain and distortion at {level}",
    "meas": "thd",
    "settings": {
     "thd": {
@@ -42,7 +71,9 @@
      "drive": "Output volts",
      "fft": 32768,
      "freq": 1000.0,
-     "outV": 1.0,
+     "outV": {
+      "level": "V"
+     },
      "range": "Auto",
      "wave": "Sine",
      "xtalk": "Off"
@@ -63,7 +94,9 @@
      "drive": "Output volts",
      "len": 262144,
      "method": "Chirp",
-     "outV": 1.0,
+     "outV": {
+      "level": "V"
+     },
      "range": "Auto",
      "start": 10.0,
      "stop": 23000.0
@@ -155,7 +188,9 @@
      "drive": "Output volts",
      "fft": 32768,
      "method": "Stepped",
-     "outV": 1.0,
+     "outV": {
+      "level": "V"
+     },
      "pts": "1",
      "range": "Auto",
      "start": 20.0,
