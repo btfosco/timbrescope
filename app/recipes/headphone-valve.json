@@ -1,0 +1,223 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 60,
+ "name": "Headphone amplifier, valve",
+ "device": "headphone",
+ "about": "A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, a reading at 1 V, response, distortion against level, the most it gives at 1 % and at 3 %, crosstalk, and its output impedance from a second resistor twice the first, the load never off. The limits are what a healthy valve amplifier meets: 0.5 % THD+N at 1 V, ±0.5 dB. A valve amplifier without an output transformer has tens of ohms of output impedance, made for headphones of 300 Ω and more: measure it into the load it was made for.",
+ "needs": "A resistor in place of the headphone on each channel, and a second pair twice that.",
+ "session": {
+  "dut": "device"
+ },
+ "steps": [
+  {
+   "name": "Noise and hum, as S/N against 1 V",
+   "meas": "noise",
+   "settings": {
+    "noise": {
+     "avg": 8,
+     "band": "20-20k",
+     "fft": 32768,
+     "grade": "S/N against the reference",
+     "input": "Shorted",
+     "range": "Auto",
+     "snrRef": 0.0,
+     "weight": "A"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Set any tone controls flat (or switched out). Short the amplifier's inputs, with its volume where it will be used. Its load stays connected.",
+   "note": "",
+   "limit": 80.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Gain and distortion at 1 V",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 1,
+     "drive": "Output volts",
+     "fft": 32768,
+     "freq": 1000.0,
+     "outV": 1.0,
+     "range": "Auto",
+     "wave": "Sine",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Connect the analyzer's outputs to the amplifier's inputs again.",
+   "note": "",
+   "limit": -46.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Response",
+   "meas": "fr",
+   "settings": {
+    "fr": {
+     "drive": "Output volts",
+     "len": 262144,
+     "method": "Chirp",
+     "outV": 1.0,
+     "range": "Auto",
+     "start": 10.0,
+     "stop": 23000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": 0.5,
+   "onFail": "continue"
+  },
+  {
+   "name": "Distortion against level",
+   "meas": "tvl",
+   "settings": {
+    "tvl": {
+     "drive": "Output volts",
+     "fft": 16384,
+     "freq": 1000.0,
+     "fromV": 0.05,
+     "plan": "Steps",
+     "range": "Auto",
+     "step": 2.0,
+     "stopAt": 3,
+     "toV": 20.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Maximum output at 1 %",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -30.0,
+     "target": 1,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Maximum output at 3 %",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -30.0,
+     "target": 3,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Input overload, the volume turned down",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -20.0,
+     "target": 1,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Turn the volume down until the output is about a third of what it reached in the step before (10 dB under where it clipped), so that the input stage meets its limit first. The steps after this one set their own level at the output: the volume can stay there.",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Crosstalk",
+   "meas": "xtalk",
+   "settings": {
+    "xtalk": {
+     "drive": "Output volts",
+     "fft": 32768,
+     "method": "Stepped",
+     "outV": 1.0,
+     "pts": "1",
+     "range": "Auto",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -50.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Output impedance",
+   "meas": "zout",
+   "settings": {
+    "zout": {
+     "drive": "Output volts",
+     "fft": 16384,
+     "load2": {
+      "timesLoad": 2.0
+     },
+     "outV": 0.5,
+     "pts": "1",
+     "range": "Auto",
+     "show": "Impedance",
+     "side": "Output",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  }
+ ]
+}

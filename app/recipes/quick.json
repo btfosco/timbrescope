@@ -1,0 +1,46 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 120,
+ "name": "Quick check",
+ "device": null,
+ "about": "Level & distortion, Frequency response and Noise & hum, each as its page stands: the three that say most, in under a minute.",
+ "needs": "Whatever the pages are set for.",
+ "session": {},
+ "steps": [
+  {
+   "name": "Level and distortion",
+   "meas": "thd",
+   "settings": {},
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Response",
+   "meas": "fr",
+   "settings": {},
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Noise and hum",
+   "meas": "noise",
+   "settings": {},
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  }
+ ]
+}

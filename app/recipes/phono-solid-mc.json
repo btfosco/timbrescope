@@ -1,0 +1,158 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 110,
+ "name": "Phono stage, solid-state, moving coil",
+ "device": "phono",
+ "about": "A solid-state phono stage at a moving-coil cartridge's level, 0.5 mV at 1 kHz: its noise and hum with the inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, the input it takes before it overloads, and crosstalk. Where the generator sweeps it is shaped by the inverse RIAA curve, as a cartridge's signal is. The limits are what a sound solid-state stage meets: within 0.5 dB of the curve.",
+ "needs": "Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: the analyzer's input is what it is built to drive. An attenuator of 20 to 40 dB between the analyzer and the stage: the analyzer's 100 Ω outputs lose 10 dB into a 47 Ω input and their own noise shows at this level. With an attenuator at the stage's inputs, type what it takes away under Attenuator after the outputs (Signal path): the levels here stay the stage's.",
+ "session": {
+  "dut": "device"
+ },
+ "steps": [
+  {
+   "name": "Gain and distortion at 0.5 mV",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 4,
+     "band": "20-20k",
+     "drive": "Generator",
+     "fft": 65536,
+     "freq": 1000.0,
+     "level": -66.0,
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Connect the analyzer's outputs to the stage's inputs, with its gain and loading as they will be used.",
+   "note": "",
+   "limit": -40.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Noise and hum, inputs shorted, as S/N against the output for 0.5 mV",
+   "meas": "noise",
+   "settings": {
+    "noise": {
+     "avg": 8,
+     "band": "20-20k",
+     "fft": 65536,
+     "grade": "S/N against the reference",
+     "input": "Shorted",
+     "range": "Auto",
+     "snrRef": {
+      "fromGain": {
+       "else": -26.0,
+       "mv": 0.5
+      }
+     },
+     "weight": "A"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Take the analyzer's outputs off the stage's inputs and put shorting plugs in them.",
+   "note": "",
+   "limit": 60.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "RIAA accuracy",
+   "meas": "fr",
+   "settings": {
+    "fr": {
+     "drive": "Generator",
+     "emph": "RIAA inv",
+     "len": 262144,
+     "level": -66.0,
+     "method": "Chirp",
+     "range": "Auto",
+     "smooth": "24",
+     "start": 10.0,
+     "stop": 23000.0,
+     "sweeps": 4,
+     "target": "RIAA"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Take the shorting plugs out and connect the analyzer's outputs to the stage's inputs again.",
+   "note": "",
+   "limit": 0.5,
+   "onFail": "continue"
+  },
+  {
+   "name": "Distortion across the band",
+   "meas": "tvf",
+   "settings": {
+    "tvf": {
+     "drive": "Generator",
+     "emph": "RIAA inv",
+     "fft": 32768,
+     "level": -66.0,
+     "pts": "3",
+     "range": "Auto",
+     "settle": 0.05,
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -35.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Overload: the input for 1 % THD",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -72.0,
+     "target": 1,
+     "top": -26.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Crosstalk",
+   "meas": "xtalk",
+   "settings": {
+    "xtalk": {
+     "drive": "Generator",
+     "fft": 32768,
+     "level": -66.0,
+     "method": "Stepped",
+     "pts": "1",
+     "range": "Auto",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -40.0,
+   "onFail": "continue"
+  }
+ ]
+}

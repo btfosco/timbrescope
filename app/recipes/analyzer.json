@@ -1,0 +1,126 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 10,
+ "name": "Check the analyzer",
+ "device": "analyzer",
+ "about": "Cables only, each output to its input. Reads the analyzer's own noise (and the floor of every input range, the outputs' own noise on every output range, and how long the inputs take to settle after a range change), its distortion (and how long its attenuator takes to release), its response (and its own output-to-input delay), its low corner from a 50 Hz square, and its crosstalk, and grades noise and distortion against QuantAsylum's published figures with 3 dB to spare (-115 dBV, -105 dB THD+N; the sheet reads them with the inputs shorted and at -2 dBV, so a healthy unit sits a little inside them here). The readings are kept as the analyzer's baseline, flagged where a mark failed, and later readings say how far above its own they stand; the waits after a range or rate change come from what it timed.",
+ "needs": "Nothing but the loopback cables.",
+ "session": {
+  "dut": "none"
+ },
+ "steps": [
+  {
+   "name": "Its noise, the floor of every input range, the outputs' own noise, the inputs' settling",
+   "meas": "noise",
+   "settings": {
+    "noise": {
+     "avg": 8,
+     "band": "20-20k",
+     "fft": 32768,
+     "floors": "Every range",
+     "outputs": "Every range",
+     "range": 0,
+     "settleTime": "Measure",
+     "weight": "None"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -112.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Level and distortion at 0 dBV, the attenuator's release",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 1,
+     "band": "20-20k",
+     "drive": "Generator",
+     "fft": 131072,
+     "freq": 1000.0,
+     "level": 0.0,
+     "range": 6,
+     "release": "Measure",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "On"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -102.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Response, and its own delay",
+   "meas": "fr",
+   "settings": {
+    "fr": {
+     "drive": "Generator",
+     "len": 131072,
+     "level": 0.0,
+     "method": "Chirp",
+     "range": 6,
+     "smooth": "24",
+     "start": 10.0,
+     "stop": 23000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": 0.1,
+   "onFail": "continue"
+  },
+  {
+   "name": "Its low corner: a 50 Hz square",
+   "meas": "wave",
+   "settings": {
+    "wave": {
+     "drive": "Generator",
+     "fft": 65536,
+     "freq": 50.0,
+     "range": 6,
+     "shape": "Square",
+     "vpp": 2.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Crosstalk",
+   "meas": "xtalk",
+   "settings": {
+    "xtalk": {
+     "drive": "Generator",
+     "fft": 32768,
+     "level": 0.0,
+     "method": "Stepped",
+     "pts": "1",
+     "range": "Auto",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -100.0,
+   "onFail": "continue"
+  }
+ ]
+}
