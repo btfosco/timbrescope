@@ -659,7 +659,8 @@ def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: st
 
 SPUR_ABOVE_DB = 10.0               # a peak counts as a spur at least this far above the floor around it, and far enough
 SPUR_FALSE = 0.05                  # that noise alone would make one that high only once in 20 spectra (see spurs)
-SPUR_MARGIN_DB = 2.0               # on top: a Hann window's neighbouring bins and the choice of local maxima fatten the tail
+SPUR_MARGIN_SIGMAS = 2.0           # on top: this many standard deviations of the floor estimate itself (the median of a 64-bin
+                                   # block scatters by 1.25 x a bin's own spread / sqrt 64), in place of 2 dB read off one unit
 SPUR_COUNT = 10
 SPUR_MAINS_TOP = 50                # mains multiples named up to this one (3 kHz at 60 Hz)
 SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
@@ -694,7 +695,12 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0) -
         t = tail                                      # one spectrum: a bin's noise power is exponential
     else:                                             # averaged: chi-squared with 2M degrees of freedom (Wilson-Hilferty)
         t = (1 - 1 / (9 * m_avg) + math.sqrt(2 * tail) * math.sqrt(1 / (9 * m_avg))) ** 3
-    ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(t) + SPUR_MARGIN_DB)]
+    # the floor's own scatter: a bin's power in dB spreads 5.6 dB (one spectrum, exponential) or 4.34 / sqrt M dB
+    # averaged, and the block's median 1.2533 / sqrt(SPUR_BLOCK) of that. The old fixed 2 dB (read off 30 spectra of one
+    # unit) made the detector far stricter than its stated 1 in 20: lines 11 to 13 dB over the floor went unlisted
+    sigma_bin = 5.57 if m_avg == 1 else 4.34 / math.sqrt(m_avg)
+    margin = SPUR_MARGIN_SIGMAS * 1.2533 * sigma_bin / math.sqrt(SPUR_BLOCK)
+    ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(t) + margin)]
     if f0:
         hs = np.arange(1, int(top / f0) + 1) * f0
         near = np.min(np.abs(sp.f[ks][:, None] - hs[None, :]), axis=1) <= (lobe + 2) * bin_hz if len(ks) else np.array([], bool)
@@ -1531,7 +1537,7 @@ def tone_between_bins(x: np.ndarray, fs: int, f0: float) -> float:
     return M.tone_frequency(x, fs, f0)
 
 
-def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: str = "hann") -> Tuple[M.Spectrum, dict]:
+def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: str = "hann", weights=None) -> Tuple[M.Spectrum, dict]:
     """A tone from outside put on a bin, as the analyzer's own tones are: its frequency found from the first block
     (refine: f0 is a seed within a bin; else f0 is the frequency, found already), each block resampled onto a bin at that
     (qa403.measure.resample_onto_bin) and their spectra through `window` averaged. On a bin, a cosine-sum window (Hann,
@@ -1552,7 +1558,8 @@ def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: s
         ys.append(y)
     n = min(len(y) for y in ys)
     ys = [y[:n] - y[:n].mean() for y in ys]
-    sp = M.average_spectra(ys, fs_r, window) if len(ys) > 1 else M.spectrum(ys[0], fs_r, window)
+    # exponential weights reach this path too: it averaged every block alike and was labelled Exponential
+    sp = M.average_spectra(ys, fs_r, window, "power", weights) if len(ys) > 1 else M.spectrum(ys[0], fs_r, window)
     return sp, {"how": "Resampled", "toneHz": num(f, 7), "rateHz": num(fs_r, 4), "periods": int(k), "frames": int(n)}
 
 
@@ -1601,14 +1608,29 @@ def harmonic_phase(x: np.ndarray, f0: float, h: int, fs: int) -> Optional[float]
     return num((d + 180.0) % 360.0 - 180.0, 2)
 
 
-def harmonic_groups(pairs, lo: int = 2, hi: int = 5) -> dict:
+def harmonic_groups(pairs, lo: int = 2, hi: int = 5, top: Optional[int] = None) -> dict:
     """Harmonics summed by kind, in dB against the fundamental, from (order, dBc) pairs: the even ones (asymmetry, as a
-    single-ended stage makes), the odd ones (symmetric bending: push-pull, cores, clipping), and orders lo..hi. None
-    where nothing of the kind stands above the floor."""
+    single-ended stage makes), the odd ones (symmetric bending: push-pull, cores, clipping), and orders lo..hi. The even
+    and odd sums run over the harmonics THD counts (`top`), so even plus odd is THD; they ran to H20 whatever THD counted.
+    None where nothing of the kind stands above the floor."""
     def total(pick):
-        p = sum(10 ** (v / 10) for h, v in pairs if v is not None and math.isfinite(v) and pick(h))
+        p = sum(10 ** (v / 10) for h, v in pairs if v is not None and math.isfinite(v) and pick(h) and (top is None or h <= top))
         return num(10 * math.log10(p), 3) if p > 0 else None
     return {"even": total(lambda h: h % 2 == 0), "odd": total(lambda h: h % 2 == 1), "group": total(lambda h: lo <= h <= hi)}
+
+
+def effective_averages(sp: M.Spectrum, starts, segments=None) -> M.Spectrum:
+    """Live blocks at the Faster hop overlap (87.5 % at 128k), so N of them are not N independent averages: the noise
+    statistics (median-to-mean factors, gates, spur thresholds) took them as N and every median floor read about half a
+    dB low. The spectrum's averages become what the overlap leaves, Welch's count, about 1 + (N - 1) hop / fft."""
+    n = int(sp.averages)
+    if n < 2 or not starts or len(starts) != n:
+        return sp
+    nfft = int(round(sp.fs / sp.bin_hz))
+    hop = block_hop(starts, segments, nfft)
+    if hop < nfft:
+        sp.averages = max(1, int(round(1 + (n - 1) * hop / nfft)))
+    return sp
 
 
 EXP_KEEP = 4                       # exponential averaging keeps this many time constants of blocks (live mode)
@@ -1796,7 +1818,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                 top = max("LR", key=lambda c: float(sps[c].amp[max(k0 - 2, 0):k0 + 3].max()))    # the channel that carries it
                 f_t = tone_between_bins(raw.arrays[top][0].astype(float), fs, f0)
             for c in "LR":
-                sps[c], fit = resampled_reading(list(raw.arrays[c].astype(float)), fs, f_t, refine=False, window=win)
+                sps[c], fit = resampled_reading(list(raw.arrays[c].astype(float)), fs, f_t, refine=False, window=win,
+                                                weights=exp_weights(g, raw.arrays[c].shape[0]))
+                effective_averages(sps[c], starts, meta.get("block_segments"))
             fit["window"] = g["win"]
             f0 = float(f_t)
         except ValueError:
@@ -1829,7 +1853,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                  "floorDbc": num(floors.get(h), 1),
                  "phase": harmonic_phase(x0, f0, h, fs) if v is not None and math.isfinite(v) else None}
                 for h, v in rh.harmonics_dbc]
-        hg = harmonic_groups(rh.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)))
+        hg = harmonic_groups(rh.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)), maxh)
         ph = None
         if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
             ph = phase_against_generator(blocks[newest], meta["f"], fs, meta["block_starts"][newest], loop_delay(raw),
@@ -1861,11 +1885,18 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
              "deg": num(math.degrees(np.angle(xr / xl)) if abs(xl) > 0 else None, 4)}
     xtalk = None
     if "xLL" in raw.arrays:
+        # the listening input's tone as the Crosstalk page reads it: its lobe less the noise beside it, counted only
+        # XTALK_SEEN times that noise over it (a ratio of single bins printed the noise bin as crosstalk when nothing leaked)
         def ratio(drv, other):
-            a = abs(dft_at(raw.arrays["x" + drv + drv].astype(float), f0, fs))
-            b = abs(dft_at(raw.arrays["x" + drv + other].astype(float), f0, fs))
-            return num(20 * math.log10(b / a), 2) if a > 0 and b > 0 else None
-        xtalk = {"LR": ratio("L", "R"), "RL": ratio("R", "L")}
+            pd, _ = _tone_power(raw.arrays["x" + drv + drv].astype(float), f0, fs)
+            pv, nv = _tone_power(raw.arrays["x" + drv + other].astype(float), f0, fs)
+            if pd <= 0:
+                return None, None
+            floor = num(10 * math.log10(nv * (1.0 + XTALK_SEEN) / pd), 1) if nv > 0 else None
+            return (num(10 * math.log10(pv / pd), 2) if pv > XTALK_SEEN * nv and pv > 0 else None), floor
+        lr, lr_f = ratio("L", "R")
+        rl, rl_f = ratio("R", "L")
+        xtalk = {"LR": lr, "RL": rl, "floorLR": lr_f, "floorRL": rl_f}
     gains = [chans[c]["gain"] for c in meta.get("channels") or "" if chans[c]["gain"] is not None]
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, at_hz=round(float(f0), 1) if gains and f0 else None)
     if meta.get("overloaded"):
@@ -2192,10 +2223,17 @@ def mains_cycle(xs: Dict[str, np.ndarray], fs: int, mains: float, lines: Dict[st
                 best = (c, l)
     f = float(mains)
     locked = best is not None
+    # band-limited first (HUM_BAND_HZ): the fold averages raw samples, and the hiss left in it set the peak to peak high
+    # (1 uV of hum in 2.5 uV of hiss read +3.4 dB on one block); the mains frequency is fitted over every block (one
+    # block gave 60.0088 Hz for 60.0 against four figures shown)
+    raw_xs = xs
+    xs = {c: _band_limit(np.asarray(blocks, dtype=float), fs, HUM_BAND_HZ[0], HUM_BAND_HZ[1]) for c, blocks in xs.items()}
     if locked:
         c0, l0 = best
-        x = np.asarray(xs[c0][0], dtype=float)
-        x = x - x.mean()
+        # the frequency from the blocks as recorded, laid end to end (a run's blocks are consecutive; the band-limited
+        # ones have their ends cut): one block's 0.7 s can't tell 60.0 from 60.5 Hz on a weak line, and the magnitudes
+        # of several don't sharpen that; their coherent sum does
+        x = np.concatenate([np.asarray(b, dtype=float) - float(np.mean(b)) for b in raw_xs[c0]])
         t = np.arange(len(x)) / fs
         target = l0["n"] * mains
 
@@ -2213,6 +2251,7 @@ def mains_cycle(xs: Dict[str, np.ndarray], fs: int, mains: float, lines: Dict[st
     c0, n0 = (best[0], int(best[1]["n"])) if locked else (chs[0], 1)
     acc = {c: np.zeros(HUM_FOLD_POINTS) for c in chs}
     cnt = {c: np.zeros(HUM_FOLD_POINTS) for c in chs}
+    folds = {c: [] for c in chs}                                   # each block's own fold: their spread says what noise is left
     for j in range(len(xs[c0])):
         blk = {c: np.asarray(xs[c][j], dtype=float) - float(np.mean(xs[c][j])) for c in chs}
         # Each block starts at its own point of the mains cycle: found from the strongest line's phase in it. A line at
@@ -2232,7 +2271,11 @@ def mains_cycle(xs: Dict[str, np.ndarray], fs: int, mains: float, lines: Dict[st
             sm, n = _fold(blk[c], fs, f, phi)
             acc[c] += sm
             cnt[c] += n
+            folds[c].append(sm / np.maximum(n, 1))
     ys = {c: acc[c] / np.maximum(cnt[c], 1) for c in chs}
+    # what noise is left in the averaged fold: the blocks' folds scatter about it by that much, over sqrt(blocks)
+    resid = {c: (float(np.sqrt(np.mean(np.var(np.stack(folds[c]), axis=0)) / len(folds[c]))) if len(folds[c]) > 1 else None) for c in chs}
+    out["residual"] = {c: num(v, 10) for c, v in resid.items()}
     # time zero: where the mains-frequency part of the larger channel rises through zero (where there is such a part)
     th = 4 * np.pi * (np.arange(HUM_FOLD_POINTS) + 0.5) / HUM_FOLD_POINTS
     comp = {c: (float(np.dot(ys[c], np.sin(th))), float(np.dot(ys[c], np.cos(th)))) for c in chs}
@@ -2244,8 +2287,29 @@ def mains_cycle(xs: Dict[str, np.ndarray], fs: int, mains: float, lines: Dict[st
     for c in chs:
         y = np.roll(ys[c], shift)
         out[c] = [round(float(v), 9) for v in y]
-        out["pp"][c] = num(float(y.max() - y.min()), 9)
+        # the peak to peak only where the hum stands over the noise left in the fold (HUM_PP_CLEAR x its RMS): with 1 uV of
+        # hum in 2.5 uV of hiss the extremes of the residue read it 3.4 dB high
+        rms = float(np.sqrt(np.mean(y ** 2)))
+        clear = resid[c] is None or rms > HUM_PP_CLEAR * resid[c]
+        out["pp"][c] = num(float(y.max() - y.min()), 9) if clear else None
     return out
+
+
+HUM_BAND_HZ = (10.0, 3000.0)       # the hum graph's fold is band-limited to this: the mains and its multiples live here, hiss doesn't
+HUM_PP_CLEAR = 3.0                 # the fold's peak to peak is given where the hum's RMS stands this many times over the noise left in it
+
+
+def _band_limit(blocks: np.ndarray, fs: int, lo: float, hi: float) -> np.ndarray:
+    """Each row of `blocks` through a brick-wall band pass by FFT (the blocks' ends tapered a little first)."""
+    blocks = np.atleast_2d(np.asarray(blocks, dtype=float))
+    blocks = blocks - blocks.mean(axis=1, keepdims=True)         # the offset off first: filtered with it, the ends made steps in the band
+    n = blocks.shape[1]
+    f = np.fft.rfftfreq(n, 1 / fs)
+    keep = ((f >= lo) & (f <= hi)).astype(float)
+    y = np.fft.irfft(np.fft.rfft(blocks, axis=1) * keep, n, axis=1)
+    # the filter rings where the block's ends meet (the hum isn't periodic in it): those stretches are left out of the fold
+    e = max(2, n // 32)
+    return y[:, e:n - e]
 
 
 def _fold(x: np.ndarray, fs: int, f: float, phi: float) -> Tuple[np.ndarray, np.ndarray]:
@@ -2253,6 +2317,20 @@ def _fold(x: np.ndarray, fs: int, f: float, phi: float) -> Tuple[np.ndarray, np.
     ph = (2 * np.pi * f * np.arange(len(x)) / fs + phi) % (4 * np.pi)
     idx = np.minimum((ph / (4 * np.pi) * HUM_FOLD_POINTS).astype(int), HUM_FOLD_POINTS - 1)
     return np.bincount(idx, weights=x, minlength=HUM_FOLD_POINTS), np.bincount(idx, minlength=HUM_FOLD_POINTS)
+
+
+XTALK_SEEN = 3.0                   # Level & distortion's crosstalk: the listening input's tone counts 6 dB clear of its floor (as xtalk.py)
+
+
+def _tone_power(x: np.ndarray, f: float, fs: int) -> Tuple[float, float]:
+    """(the tone's lobe power less the noise beside it, that noise) at f in x, volts squared, through Hann."""
+    x = np.asarray(x, dtype=float)
+    sp = M.spectrum(x - x.mean(), fs, "hann")
+    lobe = M._LOBE["hann"]
+    k = int(round(f / sp.bin_hz))
+    raw = float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
+    noise = (2 * lobe + 1) * M._local_noise(sp.pwr, k, lobe) / M._median_factor(sp.averages)
+    return max(raw - noise, 0.0), noise
 
 
 def _band_rms(sp: M.Spectrum, lo: float, hi: float, wt: str) -> float:
@@ -4092,6 +4170,18 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
     passes = {c: v <= lim for c, v in vals.items()}
     out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes}
+    # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
+    # averaging, and switching any of them flipped PASS/FAIL with no note
+    under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}
+    if under:
+        out["under"] = under
+        if meas in ("thd", "noise", "tvf", "tvl"):
+            bits = [(f"{under['band'][0]:g}–{under['band'][1] / 1000:g}k" if under["band"][1] >= 1000 else f"{under['band'][0]:g}–{under['band'][1]:g} Hz") if isinstance(under.get("band"), (list, tuple)) and len(under["band"]) == 2 else None,
+                    {"None": None, "A": "A-weighted", "C": "C-weighted"}.get(under.get("weighting"), f"{under.get('weighting')}-weighted" if under.get("weighting") else None),
+                    under.get("detector") if under.get("detector") not in (None, "RMS") else None]
+            bits = [b for b in bits if b]
+            if bits:
+                out["qualifier"] = ", ".join(bits)              # beside the metric, in words: the metric itself stays as it was
     if meas == "fr":                              # where each channel stays inside the limit, outward from the reference
         gr = results.get("graph") or {}
         out["within"] = {c: limit_band(gr[c]["f"], gr[c]["gain"], ref_hz, float(lim)) for c in vals if gr.get(c)}

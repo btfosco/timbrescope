@@ -112,7 +112,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if r.get("match"):
             rows.append(["Channel match, R−L", _fmt(r["match"]["db"], 4, "dB"), _fmt(r["match"]["deg"], 3, "°")])
         if r.get("crosstalk"):
-            rows.append(["Crosstalk L→R / R→L", _fmt(r["crosstalk"]["LR"], 1, "dB"), _fmt(r["crosstalk"]["RL"], 1, "dB")])
+            xt = r["crosstalk"]
+            rows.append(["Crosstalk L→R / R→L"] + [(_fmt(xt[d], 1, "dB") if xt.get(d) is not None else ("< " + _fmt(xt.get("floor" + d), 0, "dB") + ", below the listening input's noise") if xt.get("floor" + d) is not None else "—") for d in ("LR", "RL")])
     elif m == "noise":
         if r.get("inputCondition"):
             rows.append(["Read with"] + [r["inputCondition"]] * 2)
@@ -140,7 +141,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if any("hiss" in (ch.get(c) or {}) for c in "LR"):
             both("Hum (the mains and its multiples)", "hum", 2, "dBV"); both("Hiss (the rest)", "hiss", 2, "dBV")
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
-            rows.append(["Hum, peak to peak"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
+            rows.append(["Hum, peak to peak (unweighted, 10 Hz – 3 kHz)"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
             rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name") or ("bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "")) for c in "LR"])
             if r.get("mainsHz"):
                 rows.append(["Mains frequency, as found", f"{r['mainsHz']:.3f} Hz", ""])

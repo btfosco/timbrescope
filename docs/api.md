@@ -624,7 +624,7 @@ that isn't one steady tone.
 | `thd`, `thdn`, `snr` | dB (THD and THD+N relative to the fundamental) |
 | `peakHz` | the strongest bin's frequency |
 | `snrMeasured`, `noiseOff`, `ein`, `dynamicRange`, `dynamicRangeRef`, `snrRange` | with `thd.snr` `Measured` (two extra acquisitions): the tone over the noise read with the generator off (dB), that noise (dBV, the band and weighting; on input range `snrRange`), the noise less the measured gain (equivalent input noise, dBV), and the tone over the THD+N residual read with it 60 dB lower (dynamic range after AES17, dB); `dynamicRangeRef` is the level the dynamic range is measured from (dBV, the tone's own, not the device's maximum) |
-| `thdEven`, `thdOdd`, `thdGroup` | the even harmonics, the odd ones, and orders `thd.hFrom`..`thd.hTo` (top level `harmonicGroup`), each summed, dB against the fundamental; null under the floor |
+| `thdEven`, `thdOdd` (over the harmonics THD counts, so they add up to it), `thdGroup` | the even harmonics, the odd ones, and orders `thd.hFrom`..`thd.hTo` (top level `harmonicGroup`), each summed, dB against the fundamental; null under the floor |
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N, THD and the noise alone as levels, dBV (the fundamental plus each ratio) |
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone, its harmonics and the mains lines' skirts don't count; `input` at 1 kHz only) |
 | `rmsWide`, `peakV`, `samplePeakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), the true peak between the samples (volts: the largest samples looked between to a sixteenth of a sample with a band-limited interpolation; a tone at a quarter of the rate can read 3 dB higher than its largest sample), the largest sample, crest factor from the true peak (dB; 3.01 for a sine) |
@@ -657,7 +657,7 @@ How these are worked out:
 - **Weighting** (A, C) applies to the noise only, THD+N and SNR, as on an analog analyzer where the filter follows
   the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 
-plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL}` dB (when both channels play and
+plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL, floorLR, floorRL}` dB (the listening input's tone as its lobe less the noise beside it, counted only 6 dB clear of that noise, else null with `floor…` what it is under, as the Crosstalk page reads it; when both channels play and
 `thd.xtalk` is On), `graph.bands {perOctave, base, f, lo, hi, nominal, L, R, unresolved}` (the spectrum added up into bands 1 / `rta` of an octave
 wide, `rta` 1, 3, 6 or 12, on the IEC 61260-1 grid: `rtaBase` `Base 10` (centres 1000 × 10^(3k/10 rta) Hz, an even `rta` half a band off the 1 kHz line) or `Base 2`,
 from 20 Hz to 20 kHz; each FFT bin counted by how much of it lies in the band, so a band's level depends little on the FFT size; `nominal` the ISO 266
@@ -717,7 +717,7 @@ then, rather than 'none'), `lines` (the first three multiples: `{hz, dbv, above,
 doesn't stand clear), `humKind {name, text}` (what its make-up usually points to, judged from the lines' unweighted
 powers so the weighting doesn't change it, and named only where hum is a tenth of the noise's power or a line stands
 15 dB clear: the mains frequency itself, twice the mains:
-ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak). Top level `mainsHz` is the mains
+ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak, unweighted, 10 Hz to 3 kHz; null where the hum doesn't stand 3 × over the noise left in the fold, whose RMS is `graph.mains.residual`). Top level `mainsHz` is the mains
 as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
 (what a baseline keeps), and per channel `bands {audio, noHum, wide}`: the noise unweighted over 20 Hz to 20 kHz, 400 Hz
 to 20 kHz (hum left out) and 10 Hz to `bandsWide[1]` (80 kHz, or as far as the rate allows), dBV. `graph.mains` `{ms, dt, L, R, hz, locked, pp}` is the hum by itself over two cycles of the
@@ -1055,7 +1055,7 @@ peak; `phaseR` leads the right channel by that many degrees of the fundamental (
 inverts it. The last `avg` blocks of `fft` frames that came back are kept and analysed as Level & distortion analyses a
 signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
 page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics against `fundamentalHz`), with
-`meas` `gen`, `signal {kind, text, hz, dbv, channels, playedS}` and `stopped` (`cancelled` when stopped early: the last
+`meas` `gen`, `signal {kind, text, hz, dbv, channels, playedS, phaseR}` (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
 blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
 
 ### A frequency sweep from an outside source (`tvf.source`)
@@ -1259,7 +1259,7 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 
 ### Verdicts
 
-`{metric, limit, values {L, R}, pass, perChannel}` against `settings.limits`: THD+N at most
+`{metric, limit, values {L, R}, pass, perChannel, under}` against `settings.limits` (`under`: the band, weighting, averaging and detector the figure was made under, and `qualifier`, those in words to show beside the metric: a limit is comparable only under the same): THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at

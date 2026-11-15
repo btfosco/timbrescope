@@ -174,3 +174,20 @@ def test_hiss_alone_gets_no_hum_and_the_kind_does_not_change_with_the_weighting(
     sp = M.spectrum(blocks([(60.0, 1e-3, 0)], n_blocks=1)[0][:512], FS, "hann")            # 94 Hz bins
     h = E.hum_split(sp, 60.0, 20.0, 20000.0, "none")
     assert h["coarse"] and h["lines"] == []
+
+
+def test_the_hum_fold_withholds_a_peak_to_peak_the_noise_would_set():
+    """A73: the fold's extremes read hiss as hum (1 uV in 2.5 uV of hiss: +3.4 dB), and the frequency came from one block."""
+    from app import engine as E
+    fs, n = 48000, 32768
+    rng = np.random.default_rng(11)
+    t = (np.arange(4 * n)) / fs
+    hum = 1e-6 * np.sin(2 * np.pi * 60.03 * t)
+    strong = (hum * 20 + 2.5e-6 * rng.standard_normal(4 * n)).reshape(4, n)
+    weak = (hum * 0.2 + 2.5e-6 * rng.standard_normal(4 * n)).reshape(4, n)
+    lines = {"L": [{"n": 1, "hz": 60.0, "dbv": -100.0, "above": 20.0, "p": 1e-10}], "R": []}
+    cs = E.mains_cycle({"L": strong, "R": strong}, fs, 60.0, lines)
+    assert cs["locked"] and abs(cs["hz"] - 60.03) < 0.02                      # the frequency over every block, to a hundredth
+    assert cs["pp"]["L"] == pytest.approx(40e-6, rel=0.1) and cs["residual"]["L"] < 1e-6
+    cw = E.mains_cycle({"L": weak, "R": weak}, fs, 60.0, lines)
+    assert cw["pp"]["L"] is None                                                # 0.2 uV of hum in 2.5 uV of hiss: no peak to peak claimed

@@ -1982,7 +1982,7 @@
     const v = r && r.verdict;
     // the page's own limit, then the limits on other readings and the limit curve where there are any
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
-    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + ' ≤ ' + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
+    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + ' ≤ ' + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
       + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass ? 'held' : 'broken') : '');
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? ' at most ' + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';

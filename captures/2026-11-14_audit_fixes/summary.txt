@@ -182,3 +182,13 @@ the app unless the entry says driver level (the app quit).
   base 2: 31 bands, 1 kHz on the grid: True, labels [125.0, 160.0, 200.0, 250.0]
   live after the level drops from 0 to -10 dBV (averaged, flagged, clipped blocks, peakV): [(3, False, None, 1.414), (1, False, None, 0.447), (4, False, None, 0.447), (7, False, None, 0.447), (8, False, None, 0.447), (8, False, None, 0.447), (8, False, None, 0.447), (8, False, None, 0.447), (8, False, None, 0.447), (8, False, None, 0.447), (8, False, None, 0.447), (8, False, None, 0.447), (8, False, None, 0.447)]
   trend listening 4 s, level mean: unweighted -115.0941 dBV, A-weighted -117.3583 dBV
+
+== a62: loopback: L&D crosstalk −122.5 / −126.1 dB over floors −130.6 / −130.8; generator R against L at 10 kHz plays 45.0° and 90.0° exactly (match 44.99°, 89.99°); white noise read with no tone figures; hum graph locks at 60.07 Hz and withholds the peak to peak (hum 0.33 µV RMS against a 0.26 µV residue) ==
+  L&D crosstalk: {'LR': -122.53, 'RL': -126.13, 'floorLR': -130.6, 'floorRL': -130.8} · THD -121.425 even -134.849 odd -121.627 (H2-H?) · spurs [(60.028, -129.52), (180.054, -131.61), (299.94, -135.65)] · verdict metric THD+N (20–20k)
+  gen 10 kHz, R 45° against L: played 45.0°, match R−L 44.9894° (whole frames gave 75° for 90°)
+  gen 10 kHz, R 90° against L: played 90.0°, match R−L 89.9894° (whole frames gave 75° for 90°)
+  gen white noise: toneless True, THD+N None, SNR None, level -20.916 dBV, wideband -20.609 · No tone in this signal: THD, THD+N and SNR don't apply, so t
+  noise hum graph: mains 59.1211 Hz locked True, pp {'L': 9.9024e-05, 'R': 0.000644024} · lines [{'hz': 60.0, 'dbv': -129.51, 'above': 18.92, 'clear': True}, {'hz': 120.0, 'dbv': None, 'above': 2.7, 'clear': False}]
+  noise hum graph (fixed): mains 60.5156 Hz locked True, pp {'L': 2.27e-06, 'R': 1.0295e-05} V · line [{'hz': 60.0, 'dbv': -129.43, 'above': 18.94, 'clear': True}] (0.96 uV pp from the line's level)
+  noise hum graph (coherent fit, gated pp): mains 60.24 Hz locked True, pp {'L': 2.074e-06, 'R': None} V, residual {'L': 1.564e-07, 'R': 1.0565e-06} · line [{'hz': 60.0, 'dbv': -129.27, 'above': 19.26, 'clear': True}]
+  noise hum graph (fit on the blocks as recorded): mains 60.0732 Hz locked True, pp {'L': None, 'R': None} V, residual {'L': 2.555e-07, 'R': 9.953e-07} · line [{'hz': 60.0, 'dbv': -129.75, 'above': 17.77, 'clear': True}]

@@ -1110,3 +1110,58 @@ def test_live_readings_come_from_the_newest_block(qa):
     still = E.analyse_thd(E.Raw("thd", raw.fs, arrays, dict(raw.meta, block_starts=[0, 16384], avg=2)), s)
     assert live["channels"]["L"]["peakV"] == pytest.approx(r["channels"]["L"]["peakV"], rel=0.02)      # the newest block's
     assert still["channels"]["L"]["peakV"] == pytest.approx(0.5 * r["channels"]["L"]["peakV"], rel=0.02)   # a run: the first block's
+
+
+def test_low_fixes_a62_to_a73():
+    """A62 true peak near the ends; A65 effective averages; A67 even/odd over THD's count; A68 spur margin; A70 the verdict's
+    'under'; A72 L&D crosstalk with a floor; A73 the hum graph band-limited."""
+    fs = 48000
+    # A62: a 15 kHz tone whose crest sits two samples from the end of a 4096 block read up to +1.1 dB before
+    t = np.arange(4096) / fs
+    worst = 0.0
+    for ph in np.linspace(0, 2 * np.pi, 25):
+        x = np.sin(2 * np.pi * 15000.0 * t + ph)
+        pk, _ = M.true_peak(x)
+        worst = max(worst, 20 * np.log10(pk))
+    assert worst < 0.1
+    # A67: even and odd run over the harmonics THD counts
+    pairs = [(2, -60.0), (3, -70.0), (11, -50.0), (12, -50.0)]
+    hg = E.harmonic_groups(pairs, 2, 5, top=10)
+    assert hg["even"] == pytest.approx(-60.0, abs=0.01) and hg["odd"] == pytest.approx(-70.0, abs=0.01)
+    assert E.harmonic_groups(pairs, 2, 5)["even"] > -51.0
+    # A65: eight blocks at a 1/8 hop are about two independent averages
+    sp = M.average_spectra([np.random.default_rng(i).standard_normal(4096) for i in range(8)], fs, "hann")
+    assert sp.averages == 8
+    E.effective_averages(sp, [i * 512 for i in range(8)])
+    assert sp.averages == 2
+    # A68: spurs on Gaussian noise: no false spur in 40 spectra, and a line 13 dB over the floor is listed
+    rng = np.random.default_rng(8)
+    false = 0
+    for _ in range(40):
+        spn = M.spectrum(1e-4 * rng.standard_normal(65536), fs, "hann")
+        false += len(E.spurs(spn, None, 60.0))
+    assert false <= 6                                                       # about 1 in 20 by design (noise's own luck allowed)
+    sigma = 1e-4
+    line_amp = sigma * np.sqrt(2 / 65536) * 2 ** 0.5 * 10 ** (13 / 20) * np.sqrt(1.5) * np.sqrt(65536 / 2) / np.sqrt(2)   # 13 dB over a bin's noise, as a tone
+    xs = sigma * rng.standard_normal(65536) + 20 * sigma * np.sqrt(1.5 / 65536) * np.sqrt(2) * np.sin(2 * np.pi * 5000.0 * np.arange(65536) / fs)
+    spn = M.spectrum(xs, fs, "hann")
+    assert any(abs(s_["hz"] - 5000.0) < 5 for s_ in E.spurs(spn, None, 60.0))
+    # A73: hum in hiss: the fold's peak to peak is the hum's, not the hiss's
+    blocks = np.stack([1e-6 * np.sin(2 * np.pi * 60.0 * (np.arange(32768) + j * 32768) / fs) + 2.5e-6 * rng.standard_normal(32768) for j in range(4)])
+    cyc = E.mains_cycle({"L": blocks, "R": blocks}, fs, 60.0, {"L": [{"n": 1, "hz": 60.0, "dbv": -117.0, "above": 20.0, "p": 1e-12}], "R": []})
+    assert cyc["locked"] and abs(cyc["hz"] - 60.0) < 0.01 and cyc["pp"]["L"] == pytest.approx(2e-6, rel=0.25)
+
+
+def test_level_and_distortion_crosstalk_has_a_floor_and_the_verdict_names_its_band(qa):
+    s = cfg(thd={"freq": 1000.0, "level": -10.0, "fft": 32768, "xtalk": "On"})
+    raw, r = run(qa, "thd", s)
+    xt = r["crosstalk"]
+    assert xt is not None and set(xt) == {"LR", "RL", "floorLR", "floorRL"}
+    for d in ("LR", "RL"):
+        assert xt[d] is None or xt[d] > xt["floor" + d] - 0.01                # a figure stands over its floor, or '<' the floor
+        assert xt["floor" + d] is not None and xt["floor" + d] < -100
+    v = E.verdict("thd", r, {"thd": -60.0})
+    assert v["under"]["band"] == [20.0, 20000.0] and v["metric"] == "THD+N" and v["qualifier"].startswith("20–20k")
+    from app import readings as RD
+    rows = RD.readings_rows("thd", r)
+    assert any(row[0].startswith("Crosstalk") and ("<" in row[1] or "dB" in row[1]) for row in rows)

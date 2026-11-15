@@ -110,3 +110,20 @@ def test_the_page_plays_a_signal_and_shows_what_came_back(tmp_path):
     pytest.importorskip("matplotlib")
     from app import plots
     assert plots.render_png("gen", r, s, view="bands", width=500, height=260)[:4] == b"\x89PNG"
+
+
+def test_the_right_channels_phase_is_exact_and_reported_and_noise_has_no_tone_readings():
+    """A66: whole frames of lead gave 75 degrees for 90 at 10 kHz; A71: white noise read THD+N +28 dB against a random bin."""
+    from app import gen as G
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect(); qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"gen": {"signal": "Sine", "freq": 10000.0, "level": -10.0, "phaseR": 90.0, "fft": 32768, "duration": 1.0}})
+    r = G.analyse(G.acquire(E.Ctx(qa, s)), s)
+    assert r["signal"]["phaseR"] == 90.0 and r["match"]["deg"] == pytest.approx(90.0, abs=1.0)
+    s2 = ST.validate_patch(s, {"gen": {"signal": "White noise", "phaseR": 0.0}})
+    r2 = G.analyse(G.acquire(E.Ctx(qa, s2)), s2)
+    assert r2["toneless"] and r2["channels"]["L"]["thdn"] is None and r2["channels"]["L"]["snr"] is None and r2["channels"]["L"]["harmonics"] == []
+    assert r2["channels"]["L"]["level"] is not None and any("No tone" in c["text"] for c in r2["checks"])

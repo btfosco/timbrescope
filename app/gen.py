@@ -54,11 +54,14 @@ def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray,
                                   period=int(g["period"]), down_db=None if g["down"] == "Silent" else float(g["down"]),
                                   mod_hz=float(g["modHz"]), depth=float(g["depth"]), deviation=float(g["deviation"]))
         left = x
-        # the right channel against the left: a whole number of frames of lead (exact for a tone when its period is)
-        shift = 0
+        # the right channel against the left: an exact fractional lead, in the frequency domain (the loop repeats exactly,
+        # so a shift by any fraction of a frame is exact); whole frames gave 7.5 degree steps at 1 kHz, 75 at 10 kHz
+        right = x
         if float(g["phaseR"]) and hz:
-            shift = int(round(float(g["phaseR"]) / 360.0 * fs / hz))
-        right = np.roll(x, -shift)
+            d = float(g["phaseR"]) / 360.0 * fs / hz                     # frames of lead
+            X = np.fft.rfft(x)
+            fk = np.fft.rfftfreq(len(x), 1.0)
+            right = np.fft.irfft(X * np.exp(2j * np.pi * fk * d), len(x))
         fz = hz or 0.0
         text = {"Sine": f"sine, {fz:g} Hz", "Two tones": f"{fz:g} Hz and {float(g['f2']):g} Hz, {float(g['ratio']):g}:1",
                 "Burst": f"{fz:g} Hz burst, {int(g['on'])} cycles in {int(g['period'])}", "AM": f"{fz:g} Hz, AM {float(g['depth']):g} % at {float(g['modHz']):g} Hz",
@@ -140,7 +143,22 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, meta), as_thd(s))
     r["meas"] = "gen"
     r["signal"] = {"kind": meta["signal"], "text": meta["text"], "hz": E.num(meta.get("f"), 4), "dbv": meta["dbv"],
-                   "channels": meta["channels"], "playedS": meta.get("played_s")}
+                   "channels": meta["channels"], "playedS": meta.get("played_s"),
+                   "phaseR": float(g_phase) if (g_phase := float((s.get("gen") or {}).get("phaseR") or 0.0)) and meta.get("f") else None}
+    # a signal with no tone in it (noise, a file): THD, THD+N, SNR, SINAD, ENOB and the harmonics read against its
+    # strongest random bin and mean nothing; the level, wideband, crest and spectrum stand
+    if meta["signal"] in ("White noise", "Pink noise", "File"):
+        r["toneless"] = True
+        for c in "LR":
+            ch = r["channels"].get(c)
+            if ch:
+                for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made"):
+                    ch[k] = None
+                ch["harmonics"] = []
+        r["summary"] = f"Played {meta['text']} at {meta['dbv']:+.1f} dBV for {meta.get('played_s', 0):g} s · back " + " / ".join(
+            f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
+        r.setdefault("checks", []).append({"level": "ok", "text": "No tone in this signal: THD, THD+N and SNR don't apply, so they are left blank; the level, "
+                                                                   "the wideband reading, the crest factor and the spectrum stand."})
     r["stopped"] = "cancelled" if meta.get("cancelled") else None
     # a burst with a quieter tone between: what the device does after being driven hard (recovery.py)
     r["recovery"] = None

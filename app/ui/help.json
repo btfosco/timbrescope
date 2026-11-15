@@ -1328,7 +1328,8 @@
     "The largest peaks in the spectrum that are neither the tone nor its harmonics, standing well clear of the floor around them: hum and its multiples (labelled with their multiple of the mains frequency), a switching supply’s whine, interference from a computer or a phone, an oscillation. THD and THD+N count them only if they fall in the band; here each has a name and a frequency.",
     "Each reading gives its level in dBV, against the tone (dBc), and how far above the local floor it stands. Odd multiples of the mains (×1, ×3, ×5) usually come from magnetic fields (transformers); even ones (×2, ×4) from rectification and ripple.",
     "“Well clear” means 10 dB, or about 13 dB in a single spectrum: across thousands of bins, noise alone throws up the odd peak 11 or 12 dB above its average, and those aren’t listed. Averaging calms the noise, so with a few averages a peak 10 dB up counts. To find a faint hum line, average more.",
-    "Click a heading to sort the table: by frequency, or by either channel’s level."
+    "Click a heading to sort the table: by frequency, or by either channel’s level.",
+    "A peak counts as a spur where noise alone would make one that high about once in twenty spectra, plus the floor estimate’s own uncertainty (the median of 64 bins scatters by about 0.7 dB on one spectrum, less with averages); on pure noise it lists one about that often."
    ]
   },
   "fr_loop": {
@@ -1535,8 +1536,9 @@
    "title": "Even, odd and a group of harmonics",
    "paras": [
     "The harmonics summed by kind, in dB against the tone. Even ones (H2, H4…) come from asymmetry, the two halves of the wave treated differently, as in a single-ended triode stage. Odd ones (H3, H5…) come from symmetric bending: push-pull stages, transformer cores, clipping on both sides. Which is larger says what kind of stage dominates; a push-pull amp whose even harmonics rise has lost its balance (a tired valve, a drifting bias).",
-    "The group is the sum from one order to another, H2 to H5 unless you change it under Analysis: the low orders the ear forgives, or with H6 and up, the high ones it doesn’t. ‘under’: nothing of that kind stands above the noise.",
-    "The stepped sweeps have the same as a view, Even and odd, against frequency or level."
+    "The group is the sum from one order to another, H2 to H5 unless you change it under Analysis: the the low orders, which are usually heard as less harsh than the high ones, or with H6 and up, the high ones it doesn’t. ‘under’: nothing of that kind stands above the noise.",
+    "The stepped sweeps have the same as a view, Even and odd, against frequency or level.",
+    "Even and odd sum the harmonics THD counts (Harmonics counted), so the two add up to THD; the group below is its own range."
    ]
   },
   "harm_table": {
@@ -1968,7 +1970,8 @@
     "The noise in the band, split in two. Hum is everything that repeats with the mains: the mains frequency and each of its multiples up to 3 kHz, wherever one stands at least 10 dB clear of the noise around it, added together (each line less the noise under it). Hiss is the rest: the random part.",
     "The split matters because the two have different cures. Hiss is set by the first stage: its valve or transistor, its resistors, its gain. Hum comes in from outside the signal path: the supply, the heaters, a field, a ground loop. A noise figure that is nearly all hum will not improve with a quieter valve.",
     "What the hum is made of usually points at its way in. Mostly the mains frequency itself (50 or 60 Hz): a magnetic field from a transformer or a mains lead, a ground loop between two earthed boxes, or AC heaters. Mostly twice the mains (100 or 120 Hz): ripple from a full-wave rectified supply, too little smoothing or decoupling, or a ground return shared with the reservoir capacitor’s charging current. Much of it in high multiples, a buzz: the rectifier’s charging pulses reaching the signal. These are the usual causes, not the only ones.",
-    "The Hum graph shows the hum by itself, and the tile gives it peak to peak. Both weightings apply as the band’s does: A-weighting takes about 30 dB off 60 Hz and 17 dB off 120 Hz, which is why an A-weighted figure can hide a hum that is plain to hear in a quiet room."
+    "The Hum graph shows the hum by itself, and the tile gives it peak to peak. Both weightings apply as the band’s does: A-weighting takes about 30 dB off 60 Hz and 17 dB off 120 Hz, which is why an A-weighted figure can hide a hum that is plain to hear in a quiet room.",
+    "The fold is band-limited to 10 Hz – 3 kHz and its peak to peak is unweighted (the hum and hiss figures follow the weighting chosen); it is given only where the hum stands three times over the noise left in the fold, since the extremes of that residue read as hum otherwise, and the mains frequency is fitted over every block of the run."
    ]
   },
   "hum_view": {
@@ -2058,7 +2061,8 @@
    "title": "Polarity",
    "paras": [
     "Whether the device’s output goes up when its input goes up (not inverted) or down (inverted). It is read from the tone’s phase against the generator, the analyzer’s own delay taken out: within 45° of 0° is not inverted, within 45° of 180° is inverted. Between the two a single tone can’t say, and it reads unclear: measure nearer the middle of the device’s band, where its own phase shift is small. An equaliser reads unclear at any one frequency for the same reason (a phono stage following the RIAA curve is 49° behind at 1 kHz by design): its impulse response, a view of Frequency response, shows which way it goes.",
-    "A stage with an odd number of inverting stages inverts; whether that matters is a matter of taste for one channel, but the two channels must agree, and so must everything in a system that sums or shares a ground. A balanced connection with its two legs swapped inverts as well: worth knowing before blaming the device."
+    "A stage with an odd number of inverting stages inverts; whether that matters is a matter of taste for one channel, but the two channels must agree, and so must everything in a system that sums or shares a ground. A balanced connection with its two legs swapped inverts as well: worth knowing before blaming the device.",
+    "It assumes the device adds no delay of its own: half a cycle at 1 kHz is 0.5 ms, so a DSP stage, a converter loop or a long linear-phase filter would read inverted or unclear whatever its polarity. For such a device judge from the step response, or read the phase at two frequencies."
    ]
   },
   "peaks": {
