@@ -2921,7 +2921,7 @@
     "A recipe file is plain JSON: the recipe’s name, about, needs, what it runs with, its levels, and its steps with the settings each sets. docs/api.md describes it in full."
    ]
   },
-  "recipe_sbaf": {
+  "recipe_headphone_sbaf": {
    "title": "Headphone amplifier, SBAF set",
    "paras": [
     "A set of measurements for a headphone amplifier after the one Marv uses on the Super Best Audio Friends forum (SBAF). It runs into two resistors in place of the headphone, 330 Ω and then 33 Ω, the same eight steps into each: 1 kHz with its spectrum, 20 Hz and 50 Hz, two pairs of tones, a 10 Hz square, the response as wide as the sample rate allows, and the level at which it clips.",

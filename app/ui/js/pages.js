@@ -901,7 +901,9 @@
       const bound = planned ? { ask: {}, recipe: null, err: null } : QA.boundFor(r), B = bound.recipe || r;
       const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: the Project page says a device is connected' : 'For a device: the Project page says none is connected')
         : bound.ask === null ? 'Type the level first' : bound.err ? 'Choose a level the recipe can take' : '';
-      return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}" data-recipe="${esc(r.id)}"><div class="rc-head"><b>${esc(r.name)}</b>${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
+      // a built-in recipe with a help topic of its own (recipe_<its id>) has its (i) beside its name
+      const topic = r.kind === 'builtin' ? 'recipe_' + r.id.replace(/-/g, '_') : '', info = topic && ((QA.S.help || {}).topics || {})[topic] ? QA.infoBtn(topic, 'About ' + r.name) : '';
+      return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}" data-recipe="${esc(r.id)}"><div class="rc-head"><b>${esc(r.name)}</b>${info}${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
         + `<p>${esc(B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
         + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : levelChoices(r, bound))
