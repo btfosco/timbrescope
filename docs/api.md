@@ -909,12 +909,11 @@ stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at th
 first on the left output alone, then on the right. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
-reads the floor, which rises 3 dB an octave. A band counts when it stands 6 dB clear of the floor, more where it holds
-few independent readings (the low bands); `method` in the results says which was used; the sweep's settling fit (an input's slow
+reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the chi-squared tail for its independent readings at one noise-made band in 10,000 (9 dB at least); the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow
 recovery taken out before the bands are read) runs at the full rate. Stepped tones within three bins of a mains multiple are moved a few
 bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't read as leak. `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
 at20k, worst, counted, boundMax, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
-less the local noise), `null` within 6 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
+less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
 threshold on it, floor × (1 + need): what an uncounted tone is under, and `boundMax` the highest of those); `at…` are read
 between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`); `worst {hz, db, bound}` is the worse of the worst
 counted reading and the highest uncounted bound (`bound` says which). Per channel `worst` (L: L→R, R:
@@ -938,7 +937,7 @@ see it), and the figures are then that level's, an upper bound. The metric sees 
 band top; 0.45 × the rate for THD): a frequency whose second harmonic lies beyond it is refused (One frequency, Burst) or
 left out (Across frequency, listed in a check, and in the results' `skipped`); one whose third harmonic does is run with a
 check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. For THD the FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC; where THD still can't be resolved the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
-beyond, over?, unknown?}}` (where maximum output is 3 dB under its value at 1 kHz, read outward from 1 kHz: `over` places the edge between a frequency over the target at every level and its neighbour, `unknown` ends the walk where a limit stopped the search; `{lo: null, hi: null, underAtRef, refDbv, atRefDbv}` when the output at 1 kHz is already 3 dB under the reference) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
+beyond, over?, unknown?}}` (where maximum output is 3 dB under its value at the reference frequency `refHz`, the point nearest 1 kHz, which the list always holds; read outward from it on the frequencies played: `over` places the edge between a frequency over the target at every level and its neighbour, `unknown` ends the walk where a limit stopped the search; `{lo: null, hi: null, underAtRef, refDbv, atRefDbv}` when the output at 1 kHz is already 3 dB under the reference) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
 cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
@@ -954,11 +953,11 @@ between them, as Output impedance has: after the first (the hookup as confirmed:
 with `prompt.text` asking for both legs of the device's input to be tied together and fed from one generator leg;
 `POST /api/v1/jobs/{id}/continue {by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
 common-mode pass's drive against the first's: −6.02 with balanced outputs, where one leg carries half), `graph {f, L, R:
-{cmrr, floor, gainDiff, gainCm}}` (per tone: the rejection in dB, null within 6 dB of the floor; `floor`, the most the
+{cmrr, floor, gainDiff, gainCm}}` (per tone: the rejection in dB, null within 9 dB of the floor; `floor`, the most the
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
 and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
 which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor}`, the nearest tone). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
+floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
 
 ### Repeat
 
@@ -1189,7 +1188,7 @@ Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the 
 (the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless 3 × the noise clear of it), `even` and `odd`
 the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,
 gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV),
-`segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
+`notches [{hz, npr, densBeside, mainsBinsOut}]` for NPR (per notch, the density played beside it and the bins on a mains multiple left out of its power), `segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
 tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
 the products less that noise summed over their bins, null unless 3 times its power clear of it, `even` and `odd` td split by order (bins that
 are multiples of 4, and twice an odd number; null when not clear or with no such bin; `tdn` and `noise` scaled to the stretch's width, the products not); dB against the tones' total, each

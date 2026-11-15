@@ -151,7 +151,13 @@ def demodulate(x: np.ndarray, fs: int, carrier: float) -> Optional[dict]:
     x = np.asarray(x, dtype=float)
     x = x - x.mean()
     n = len(x)
-    sp = M.spectrum(x[: min(n, 1 << 18)], fs, "hann")
+    # the whole record, its power spectra averaged over stretches of 2^18 frames: a run that starts with the arm
+    # lowering or a tape's leader found no tone when only the first 2^18 frames (5.5 s at 48 kHz) were looked at
+    seg = 1 << 18
+    if n > seg:
+        sp = M.average_spectra([x[i:i + seg] for i in range(0, n - seg + 1, seg)], fs, "hann", "power")
+    else:
+        sp = M.spectrum(x, fs, "hann")
     near = (sp.f > 0.8 * carrier) & (sp.f < 1.2 * carrier)
     if not near.any():
         return None
@@ -176,7 +182,9 @@ def demodulate(x: np.ndarray, fs: int, carrier: float) -> Optional[dict]:
     env = np.abs(z[: m * step]).reshape(m, step).mean(axis=1)
     w = max(1, int(TONE_SMOOTH_S * fd))
     env = np.convolve(env, np.ones(w) / w, mode="same")
-    on = env > TONE_WITHIN * np.percentile(env, 90)
+    # the threshold follows the tone, not the record's 90th percentile (which is the hiss when the tone fills under a
+    # tenth of the record: 5 s of tone in a minute's listen read 5 % of flutter from the hiss)
+    on = env > TONE_WITHIN * max(float(np.percentile(env, 90)), 0.5 * float(env.max()))
     edges = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(int), [0]])))
     runs = list(zip(edges[::2], edges[1::2]))
     a, b = max(runs, key=lambda r: r[1] - r[0]) if runs else (0, m)

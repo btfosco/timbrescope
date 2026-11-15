@@ -345,8 +345,8 @@ def test_a_tones_own_harmonics_are_not_read_as_intermodulation():
     assert pts
     for fc, a, b in pts:                                   # every point's products clear of both tones' harmonics
         assert all(not I._on_harmonic(f, a, b, lobe) for _, f, _ in I.products("DIN", a, b, fs, how["kind"], how["max_order"], avoid_harmonics=False))
-    near = [p for p in pts if abs(p[0] - 1250.0) < 1.0]                      # 1250 Hz = 5 x f1: every product on a harmonic before
-    assert near and abs(near[0][2] / near[0][1] - round(near[0][2] / near[0][1])) * near[0][1] > lobe   # nudged off 5 x f1
+    near = [p for p in pts if abs(p[0] - 1000.0) < 1.0]                      # 1 kHz = 4 x f1: every product on a harmonic before
+    assert near and abs(near[0][2] / near[0][1] - round(near[0][2] / near[0][1])) * near[0][1] > lobe   # nudged off 4 x f1
     assert len(pts) >= 2
 
 
@@ -389,3 +389,32 @@ def test_the_bound_reaches_the_channel_summary():
     r, _ = run(clean, std="SMPTE", level=-6.0)
     for c in "LR":
         assert r["channels"][c]["bound"] is not None and r["channels"][c]["bound"] > r["channels"][c]["floor"]
+
+
+def test_the_npr_floor_and_notches_a93_a94():
+    """A93: NPR's floor line against the density beside each notch; A94: mains multiples left out of a notch."""
+    fs, n = 48000, 65536
+    plan = I.periodic_plan("NPR", fs, n)
+    unit, rms = I.periodic_wave("NPR", plan, n)
+    rng = np.random.default_rng(9)
+    white = 1e-5 * rng.standard_normal(n)
+    clean = I.analyse_periodic(unit + white, fs, "NPR", plan, rms, 0.0, 50.0)
+    t = np.arange(n) / fs
+    fhum = round(1000.0 / (fs / n)) * fs / n                                     # the hum line on a bin (as the plan's tones are)
+    hum = 3e-4 * np.sin(2 * np.pi * fhum * t)                                   # 20 x 50 Hz: a hum line in the 1 kHz notch
+    hummed = I.analyse_periodic(unit + white + hum, fs, "NPR", plan, rms, 0.0, 50.0)
+    k1 = [r["hz"] for r in clean["notches"]].index(1000.0)
+    assert hummed["notches"][k1]["mainsBinsOut"] >= 1
+    assert abs(hummed["notches"][k1]["npr"] - clean["notches"][k1]["npr"]) < 1.5                  # the hum doesn't lower NPR
+    no_mains = I.analyse_periodic(unit + white + hum, fs, "NPR", plan, rms, 0.0, None)
+    assert no_mains["notches"][k1]["npr"] < clean["notches"][k1]["npr"] - 10                        # it did, unmasked
+    assert hummed["notches"][k1]["humIn"] and not clean["notches"][k1]["humIn"]
+    # the floor line per notch, against the density played beside it
+    fl = I.npr_floor_db(white, fs, plan, clean["notches"])
+    assert fl is not None and fl == pytest.approx(-min(r["npr"] for r in clean["notches"]), abs=3.0)      # the worst notch, as IMD = -NPR
+    # A93 'rms' reference: the floor line against both tones' RMS sum
+    s = ST.defaults()
+    qa = qa_with()
+    r, _ = run(qa, std="CCIF", level=-6.0, mode="Sweep", **{"from": -20.0, "to": -10.0, "step": 5.0, "floor": "On"})
+    st = r["steps"][-1]["L"]
+    assert st["floorOff"] is not None and st["floor"] is not None and abs(st["floorOff"] - st["floor"]) < 6.0

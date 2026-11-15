@@ -206,3 +206,18 @@ def test_normalised_thd_does_not_depend_on_the_order_of_the_steps():
     a = {st["f"]: st["L"]["thdNorm"] for st in up}
     b = {st["f"]: st["L"]["thdNorm"] for st in down}
     assert a == b and a[2000.0] > -60.0                                        # H2 of 2 kHz at 4 kHz is 6 dB down: raised back
+
+
+def test_the_thdn_stop_lets_small_steps_fall_through_the_noise_and_counts_ten_harmonics():
+    """A89: the falling exemption needed 0.5 dB; 0.25 dB steps in a device's noise ended the sweep at step 2. A92: H2-H10."""
+    from qa403 import sweep as SW
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_noise=3e-5)      # a noisy device: THD+N falls a dB a dB
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    levels = [round(-60.0 + 0.25 * i, 4) for i in range(41)]                 # -60 to -50 dBV in 0.25 dB steps
+    res = SW.level_sweep(qa, levels, 1000.0, n=8192, channels="L", input_range=0, stop_thdn_db=-60.0)
+    assert res.stop_reason != "thdn" or len(res.steps) > 20, (res.stop_reason, len(res.steps), res.stopped)
+    assert all(len(st.readings["L"].harmonics_dbc) <= SW.SWEEP_HARMONICS_COUNTED - 1 for st in res.steps)

@@ -400,7 +400,7 @@
   "points": {
    "title": "Points",
    "paras": [
-    "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies: every 1/3 octave (20, 25, 31.5, 40 Hz and on, 31 tones to 20 kHz: as it comes) or every 2/3 octave (20, 31.5, 50, 80 Hz and on). More points, more detail and more time.",
+    "How many tones a stepped sweep plays: per octave, a fixed count, or the ISO preferred frequencies: every 1/3 octave (20, 25, 31.5, 40 Hz and on, 31 tones to 20 kHz: as it comes) or every 2/3 octave (20, 31.5, 50, 80 Hz and on). More points, more detail and more time. ISO is every other third-octave centre anchored on 1 kHz (25, 40, 63, 100 … 1000 … 16 kHz), so 1 kHz is always among the points.",
     "Any number per octave and Any number of points take your own figure: 24 per octave for a fine curve, 200 points across a narrow span to follow a resonance.",
     "Your own list plays exactly the frequencies you type, in the order typed, From and To aside: 20, 50, 100, 1k, 10k, 20k. Separate them with commas or spaces; k means thousands. Use it for a specification’s test frequencies, or to put points where a device does something."
    ]
@@ -498,7 +498,8 @@
   "st_step": {
    "title": "Step",
    "paras": [
-    "How far apart the levels are, in dB. 2 dB gives a smooth curve; 0.5 dB near the top shows the knee into clipping precisely."
+    "How far apart the levels are, in dB. 2 dB gives a smooth curve; 0.5 dB near the top shows the knee into clipping precisely.",
+    "A level sweep’s THD+N stop lets a step pass that reads under the one before by half the level step (a tenth of a dB at least): a sweep that starts in a device’s noise falls about a dB a dB, and with 0.25 dB steps the old half-dB test ended it at step 2."
    ]
   },
   "st_freq": {
@@ -632,8 +633,9 @@
    "paras": [
     "How much of one channel leaks into the other. Each output plays alone, stepped through the band (or swept, with the log sweep method), while the other channel’s input listens; then the other way round. In dB: −60 dB is a thousandth of the voltage.",
     "Capacitance between the channels’ wiring makes crosstalk rise 6 dB an octave, so a valve amplifier that reads −70 dB at 1 kHz may read −50 dB at 10 kHz. A flat line is coupling through a shared ground or power supply: it often shows at low frequencies.",
-    "The listening channel’s input on the device should be shorted or terminated, as it would be with a quiet source, and both outputs loaded as in use. The floor is the listening channel’s own noise at each frequency, with nothing leaking into it (the dotted lines on the graph). A leak that doesn’t stand 6 dB above it can’t be told from that noise, so no figure is given for it: the tile shows < a bound, the floor there with the detection threshold added, as in < −81 dB. Read it as “no more than −81 dB”; the worst figure is the worse of what counted and the highest such bound, and says which. A tone that would sit on a multiple of the mains is moved a few bins off it, so the device’s own hum isn’t read as leak: a good result, limited by the noise and not by the device. To turn it into a figure, raise the level if the device allows it, or use a longer FFT. The analyzer itself separates its channels by about 130 dB.",
-    "Level & distortion also reads crosstalk at its one frequency, with both channels playing in turn."
+    "The listening channel’s input on the device should be shorted or terminated, as it would be with a quiet source, and both outputs loaded as in use. The floor is the listening channel’s own noise at each frequency, with nothing leaking into it (the dotted lines on the graph). A leak that doesn’t stand 9 dB above it can’t be told from that noise, so no figure is given for it: the tile shows < a bound, the floor there with the detection threshold added, as in < −81 dB. Read it as “no more than −81 dB”; the worst figure is the worse of what counted and the highest such bound, and says which. A tone that would sit on a multiple of the mains is moved a few bins off it, so the device’s own hum isn’t read as leak: a good result, limited by the noise and not by the device. To turn it into a figure, raise the level if the device allows it, or use a longer FFT. The analyzer itself separates its channels by about 130 dB.",
+    "Level & distortion also reads crosstalk at its one frequency, with both channels playing in turn.",
+    "A tone counts as leak only 9 dB clear of the listening input’s noise: noise alone passes that about once in ten thousand tones, where 6 dB let it through once in 150 (a run of 32 tones showed a noise-made point one time in five). The live points, as the sweep runs, keep the looser 6 dB."
    ]
   },
   "gain": {
@@ -1415,7 +1417,8 @@
    "title": "Noise power ratio (NPR)",
    "paras": [
     "Pink noise across the band with three notches cut out of it, a sixth of an octave wide at 250 Hz, 1 kHz and 4 kHz. A linear device leaves the notches empty; a nonlinear one fills them with products of everything else in the band, all orders at once. The NPR is the noise’s density beside a notch over what is inside it: higher is cleaner. The worst notch is the headline.",
-    "It comes from telephone and radio links, where many channels share one amplifier; for audio it is a demanding, music-like test. A clean loopback reads about 96 dB here. In a level sweep, the IMD curve is −NPR."
+    "It comes from telephone and radio links, where many channels share one amplifier; for audio it is a demanding, music-like test. A clean loopback reads about 96 dB here. In a level sweep, the IMD curve is −NPR.",
+    "Bins on a multiple of the mains (and one either side) are left out of a notch’s power, so a device’s hum lines inside a notch aren’t read as distortion: on 50 Hz mains the 250 Hz and 1 kHz notches sit on multiples; on 60 Hz, 960 and 1020 Hz lie in the 1 kHz notch. The result counts the bins left out. In a sweep, the grey floor line is each notch’s generator-off noise against the density played beside it, the worst notch’s."
    ]
   },
   "alerts": {
@@ -1678,7 +1681,8 @@
    "title": "Stepped tones, or one log sweep each way",
    "paras": [
     "Stepped: a steady tone at each frequency, the listening channel read at that tone alone. The most sensitive way, down to about −130 dB on a QA403’s own loopback, and it takes a second or so a point each way.",
-    "Log sweep: one sweep on the left output and one on the right, a few seconds in all, with every frequency read from the same two recordings, 6 points to the octave. The listening channel’s share of the sweep is found the way a frequency response is, and only the part of it that arrives with the sweep counts (a gate from 10 ms before it to 40 ms after), which keeps most of the noise out; the same gate moved away from the sweep reads the floor. A log sweep spends less energy on each hertz the higher it goes, so its floor rises 3 dB an octave: in loopback, about −130 dB at 1 kHz and −120 dB at 10 kHz at the default length, 3 dB lower for each doubling. Right for a quick look, and for most devices; the stepped tones read just as far down at the top of the band as at the bottom."
+    "Log sweep: one sweep on the left output and one on the right, a few seconds in all, with every frequency read from the same two recordings, 6 points to the octave. The listening channel’s share of the sweep is found the way a frequency response is, and only the part of it that arrives with the sweep counts (a gate from 10 ms before it to 40 ms after), which keeps most of the noise out; the same gate moved away from the sweep reads the floor. A log sweep spends less energy on each hertz the higher it goes, so its floor rises 3 dB an octave: in loopback, about −130 dB at 1 kHz and −120 dB at 10 kHz at the default length, 3 dB lower for each doubling. Right for a quick look, and for most devices; the stepped tones read just as far down at the top of the band as at the bottom.",
+    "The bands under 100 Hz are read through a gate four times as long (170 ms): the 50 ms gate resolves 20 Hz and no better, and a supply-coupled leak read ±2.7 dB across the bottom octave through it. How far over its floor a band must stand to count follows from its independent readings and a rate of one noise-made band in ten thousand."
    ]
   },
   "rta": {
@@ -1695,7 +1699,8 @@
    "paras": [
     "One frequency: the search at a single tone, 1 kHz unless you change it.",
     "Across frequency: the same search at each frequency of a list. The curve is the output the device can give at the target distortion against frequency: its power bandwidth. Output transformers saturate in the bass and amplifiers slew at the top, so maximum output falls at both ends long before the small-signal response does. The half-power points, where it is 3 dB under its 1 kHz value, are read off for you: a frequency over the target at every level lies below the edge, so the edge is placed between it and its neighbour; where a limit stopped the search the edge is unknown beyond there (marked ?); and when the output at 1 kHz is already 3 dB under the reference (a rating higher than the device gives) the tile says so instead of inventing an edge. Each frequency starts a little under where the last one ended, so the whole run is quicker than that many single searches.",
-    "Burst: dynamic power, after CEA-2006 and CEA-490-A. After the search with a steady tone, the app searches again with a tone that is at full level for 20 cycles in every 500 and 20 dB down in between, reading the distortion inside the burst alone. An amplifier whose supply sags under a steady load, as most valve amplifiers’ do, gives more for the 20 ms of a burst. Dynamic headroom is the difference in dB: here against this amplifier’s own steady maximum, where the standards set it against rated power, and with one burst read in each acquisition, its distortion taken over the whole spectrum."
+    "Burst: dynamic power, after CEA-2006 and CEA-490-A. After the search with a steady tone, the app searches again with a tone that is at full level for 20 cycles in every 500 and 20 dB down in between, reading the distortion inside the burst alone. An amplifier whose supply sags under a steady load, as most valve amplifiers’ do, gives more for the 20 ms of a burst. Dynamic headroom is the difference in dB: here against this amplifier’s own steady maximum, where the standards set it against rated power, and with one burst read in each acquisition, its distortion taken over the whole spectrum.",
+    "Across frequency the points always include 1 kHz (or the one nearest it, named in the result as the reference), and the half-power points are read on the frequencies as played, bin-centred. A search over the target at its first level tries one step up before coming down: a device’s hum or noise reads over the target at a low start and falls as the level rises, where distortion rises."
    ]
   },
   "maxout_target": {
@@ -1740,7 +1745,8 @@
     "A balanced input is meant to respond to the difference between its two legs and ignore what they have in common: hum picked up along a cable arrives on both alike, and a good input cancels it. Common-mode rejection (CMRR) says how well: 60 dB means a voltage on both legs together comes out a thousand times smaller than the same voltage across them.",
     "It takes two passes. The first is wired as usual: tones across the two legs, and the output’s level at each. Then the app stops and asks you to tie the two legs of the device’s input together and feed both from one generator leg, the device’s ground to the analyzer’s. The second pass plays the same tones into both legs at once, and reads what little comes out. CMRR is the first pass’s gain over the second’s. With the outputs wired balanced, one leg carries half the voltage, and that 6 dB is allowed for.",
     "Transformer inputs hold their rejection to high frequencies; electronically balanced ones usually fall 6 dB an octave above a few hundred hertz, as their resistors’ mismatch and stray capacitance take over. The figure that matters for hum is the one at the mains frequency and its first few harmonics.",
-    "A reading within 6 dB of the floor shows as ‘more than’ a bound, the floor there with that threshold on it: raise the level or the FFT size to read deeper. The lowest figure is the lower of what came through and the lowest such bound, and says which. A tone that would sit on a multiple of the mains is moved a few bins off it, so the device’s own hum isn’t read as the common-mode tone. A stricter test, usually credited to IEC 60268-3, puts 10 Ω in series with one leg for the second pass, as a real source’s imbalance would: add the resistor yourself to measure that. Afterwards the app withdraws the hookup, since the wiring has changed: put it back and confirm again."
+    "A reading within 9 dB of the floor shows as ‘more than’ a bound, the floor there with that threshold on it: raise the level or the FFT size to read deeper. The lowest figure is the lower of what came through and the lowest such bound, and says which. A tone that would sit on a multiple of the mains is moved a few bins off it, so the device’s own hum isn’t read as the common-mode tone. A stricter test, usually credited to IEC 60268-3, puts 10 Ω in series with one leg for the second pass, as a real source’s imbalance would: add the resistor yourself to measure that. Afterwards the app withdraws the hookup, since the wiring has changed: put it back and confirm again.",
+    "At the mains frequency, 1 kHz and 10 kHz the rejection is read between the two tones either side (log frequency), as the Crosstalk page reads its marks; before, the nearest tone stood in, labelled with the frequency asked (1.25 kHz for ‘At 1 kHz’ on the default list)."
    ]
   },
   "pop": {
@@ -2636,7 +2642,8 @@
     "How steadily a turntable, a tape deck or a cassette deck turns. Play the wow-and-flutter band of a test record or a test tape: a steady tone, 3150 Hz on most (IEC 386, DIN 45507), 3000 Hz on some (NAB, JIS). The app finds the tone within a fifth of the Test tone either side, follows its frequency for as long as it listens, and reads how far the speed wanders, in % of the speed. Nothing plays from the analyzer unless The tone comes from is The analyzer.",
     "Wow is the slow part, about 0.5 to 6 Hz: a record off centre, a warp, a belt that stretches. Flutter is the fast part, 6 to 200 Hz: a motor, a bearing, a capstan, a pinch roller. Drift, under 0.5 Hz, is the speed creeping; it is read apart and left out of the weighted figure.",
     "Listen for 10 seconds or more: a platter at 33⅓ rpm turns once in 1.8 s, and a line that comes once a turn needs several turns to be read. The first and last 0.8 s aren’t counted: the filters settle there. Only the stretch where the tone is present is read: silence or a gap before or after it (the end of a record’s band) is left out, and the result says so.",
-    "The readings give every figure: weighted and unweighted, each as a two-sigma peak and as an RMS; wow and flutter apart; drift; the speed error; and the two strongest lines in the speed’s spectrum. Quote it as picks the headline and the figure the limit is held to."
+    "The readings give every figure: weighted and unweighted, each as a two-sigma peak and as an RMS; wow and flutter apart; drift; the speed error; and the two strongest lines in the speed’s spectrum. Quote it as picks the headline and the figure the limit is held to.",
+    "The test tone is looked for over the whole record (its power spectra averaged), so a run that starts with the arm lowering or a tape’s leader still finds it; and where the tone is read follows the tone’s own level, so a tone filling a small part of a long listen is read alone, not the hiss around it."
    ]
   },
   "wf_source": {

@@ -149,7 +149,7 @@ def test_stepped_tones_are_moved_off_the_mains_and_bounds_carry_the_threshold():
     f = [50.0, 100.0, 1000.0, 10000.0]
     pd = [1.0] * 4
     floor = [1e-7, 1e-7, 1e-13, 1e-13]
-    victim = [0.0, 0.0, 1e-8, 1e-8]                                      # -80 dB at 1 and 10 kHz counted; the low tones' bounds -64 dB
+    victim = [0.0, 0.0, 1e-8, 1e-8]                                      # -80 dB at 1 and 10 kHz counted; the low tones' bounds -61 dB
     bands = (f, pd, victim, floor, [X.SEEN] * 4)
     import types
     raw = E.Raw("xtalk", fs, {"stim": np.zeros(8, dtype=np.float32)},
@@ -163,5 +163,15 @@ def test_stepped_tones_are_moved_off_the_mains_and_bounds_carry_the_threshold():
         X._sweep_directions = saved
     # two bands counted at -80 dB, but an uncounted low tone could hold -64 dB: that bound is the worst, and says so
     LR = r2["directions"]["LR"]
-    assert LR["counted"] == 2 and LR["worst"]["bound"] and LR["worst"]["db"] == pytest.approx(10 * math.log10(1e-7 * 4), abs=0.1)
+    assert LR["counted"] == 2 and LR["worst"]["bound"] and LR["worst"]["db"] == pytest.approx(10 * math.log10(1e-7 * (1 + X.SEEN)), abs=0.1)
     assert "a bound" in r2["summary"] and r2["channels"]["L"]["worstIsBound"]
+
+
+def test_the_sweeps_low_bands_use_the_long_gate_and_need_follows_the_gamma_tail():
+    """A97: the 50 ms gate limited the bottom octave; need's stated rate was off by orders of magnitude."""
+    assert X.SEEN == 7.0 and X.SWEEP_GATE_LOW[1] > X.SWEEP_GATE[1]
+    raw, r = run_sweep()
+    D = r["directions"]["LR"]
+    from qa403 import measure as M
+    need_lo, need_hi = max(X.SEEN, M.harmonic_gate(2, 0, 1, X.SWEEP_FALSE)), max(X.SEEN, M.harmonic_gate(200, 0, 1, X.SWEEP_FALSE))
+    assert need_lo > need_hi >= X.SEEN                                          # fewer independent readings: a higher gate

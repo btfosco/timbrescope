@@ -65,6 +65,8 @@ BAND = (20.0, 20000.0)
 MULTI_TONES = 31
 NPR_NOTCHES = (250.0, 1000.0, 4000.0)
 NPR_WIDTH = 1 / 6                    # octaves
+NPR_MAINS_BINS = 4                   # bins either side of a mains multiple left out of a notch's power
+NPR_HUM_OVER_DB = 10.0               # ... and the notch marked humIn where those bins hold this much more than the rest
 WINDOW = "blackmanharris"
 SIDEBANDS = 4                  # SMPTE and DIN: 7 kHz +/- n x 60 Hz up to n = 4 (2nd to 5th order)
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is 3 x the floor's (6 dB above):
@@ -158,7 +160,8 @@ def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
     return out
 
 
-def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float) -> dict:
+def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float,
+                     mains: Optional[float] = None) -> dict:
     """TD+N and the tones' levels (Multitone), or the NPR in each notch, from one block of a signal that repeats once
     per block: a rectangular window, so each bin holds only what is at its own frequency."""
     x = np.asarray(x, dtype=float)
@@ -203,7 +206,18 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         played = np.zeros(len(p), dtype=bool)
         played[ks] = True
         for fc, a, b in plan["notches"]:
-            inside = float(p[a:b + 1].mean())
+            # a device's hum lines inside a notch would read as distortion: bins on a mains multiple (and one either
+            # side) are left out of the notch's power (on 50 Hz mains 250 and 1000 Hz are notch centres; on 60 Hz, 960
+            # and 1020 Hz lie in the 1 kHz notch)
+            keep = np.ones(b - a + 1, dtype=bool)
+            if mains:
+                for k in range(a, b + 1):
+                    if abs(k * hz - round(k * hz / mains) * mains) <= NPR_MAINS_BINS * hz and round(k * hz / mains) >= 1:
+                        keep[k - a] = False
+            inside = float(p[a:b + 1][keep].mean()) if keep.any() else float(p[a:b + 1].mean())
+            # a hum line in the notch that isn't periodic in the block leaks past the bins left out (the rectangular
+            # window's skirts): where the bins left out hold NPR_HUM_OVER_DB more than the rest, the notch is marked
+            hum_in = bool((~keep).any() and keep.any() and float(p[a:b + 1][~keep].mean()) > 10 ** (NPR_HUM_OVER_DB / 10) * inside)
             # The noise's density beside the notch: what was played within a notch's width either side of it. The noise
             # is pink, so the whole band's mean density (which this used) is 10.8 dB under what is played at 250 Hz and
             # 1.3 dB over it at 4 kHz, and the ratio was off by as much.
@@ -213,7 +227,8 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
             near[b + 1:b + 1 + width] = True
             near &= played
             dens = float(p[near].mean()) if near.any() else 0.0
-            rows.append({"hz": E.num(fc, 4), "npr": E.num(10 * math.log10(dens / inside), 2) if inside > 0 and dens > 0 else None})
+            rows.append({"hz": E.num(fc, 4), "npr": E.num(10 * math.log10(dens / inside), 2) if inside > 0 and dens > 0 else None,
+                         "densBeside": dens, "mainsBinsOut": int((~keep).sum()), "humIn": hum_in})
         nprs = [r["npr"] for r in rows if r["npr"] is not None]
         out.update(imd=E.num(-min(nprs), 3) if nprs else None, npr=E.num(min(nprs), 2) if nprs else None, notches=rows)
     return out
@@ -516,9 +531,29 @@ def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: O
     return max(float(p[a:b + 1].mean()) for _, a, b in pplan["notches"]) * len(ks)
 
 
+def npr_floor_db(x_off: np.ndarray, fs: int, pplan: Optional[dict], notches: List[dict]) -> Optional[float]:
+    """The lowest IMD (-NPR) an NPR step could read from a block recorded with the generator off: in each notch the
+    noise's mean power per bin against the density played beside that notch (`densBeside`, from the step's own
+    reading), the worst notch's."""
+    if not pplan or not notches:
+        return None
+    p = _bins(np.asarray(x_off, dtype=float))
+    worst = None
+    for (fc, a, b), row in zip(pplan["notches"], notches):
+        dens = row.get("densBeside")
+        if dens is None or b >= len(p):
+            continue
+        inside = float(p[a:b + 1].mean())
+        if inside <= 0 or dens <= 0:
+            continue
+        v = -10 * math.log10(dens / inside)          # IMD = -NPR
+        worst = v if worst is None or v > worst else worst
+    return worst
+
+
 def read_block(x, fs, std, f1, f2, pplan, played_rms, crest, how: Optional[dict] = None) -> dict:
     if std in PERIODIC:
-        return analyse_periodic(x, fs, std, pplan, played_rms, crest)
+        return analyse_periodic(x, fs, std, pplan, played_rms, crest, (how or {}).get("mains"))
     how = how or {}
     return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"), how.get("peak_db"),
                          how.get("sum", "volts"))
@@ -719,6 +754,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     meta, fs = raw.meta, raw.fs
     std, f1, f2 = meta["std"], meta["f1"], meta["f2"]
     how = spec(std, s["imd"], meta.get("kind"))          # the kind as measured; the order and reference as set now
+    how["mains"] = float((s.get("noise") or {}).get("mains") or 0.0)      # NPR: the mains' multiples are left out of a notch
     if meta.get("dimPeakDb") is not None:
         how["peak_db"] = float(meta["dimPeakDb"])
     played = meta.get("channels") or "LR"
@@ -749,10 +785,20 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                            np.asarray(meta["unitRms"]) * math.sqrt(2) * 10 ** (st["dbv"] / 20) if pp else None, meta.get("crestDb"), how)
             r["volts"], r["watts"] = E.output_power(r["level"], load)
             ref = r["rms"] if pp else r["tone1"] if how["kind"] == "Difference" else r["tone2"]
-            if not pp and how["ref"] == "both" and r["tone1"] is not None and r["tone2"] is not None:
-                ref = 20 * math.log10(10 ** (r["tone1"] / 20) + 10 ** (r["tone2"] / 20))
+            if not pp and how["kind"] == "Difference" and r["tone1"] is not None and r["tone2"] is not None:
+                # the floor line against the same reference as the reading (it sat 3 dB high under 'Both, RMS': referred
+                # to one tone while the IMD was referred to both)
+                if how["ref"] == "both":
+                    ref = 20 * math.log10(10 ** (r["tone1"] / 20) + 10 ** (r["tone2"] / 20))
+                elif how["ref"] == "rms":
+                    ref = 10 * math.log10(10 ** (r["tone1"] / 10) + 10 ** (r["tone2"] / 10))
             po = floor_of(int(st["input_range"]), c, f1, f2)
-            if franges:
+            if franges and std == "NPR" and r.get("notches"):
+                # each notch's generator-off power against the density played beside it, the worst: the line used the
+                # band's mean density, 1.3 dB off for a white floor and 10.8 where the floor sat in the 250 Hz notch
+                offs = npr_floor_db(raw.arrays["f" + c][franges.index(int(st["input_range"]))].astype(float), fs, meta.get("plan"), r["notches"])
+                r["floorOff"] = E.num(offs, 2) if offs is not None else None
+            elif franges:
                 r["floorOff"] = E.num(M.db_power(po) - ref, 2) if po and ref is not None else None
             row[c] = r
         steps.append(row)

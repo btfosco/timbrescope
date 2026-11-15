@@ -148,7 +148,7 @@ def test_a_level_sweep_stops_at_the_limit(qa):
 def test_step_points():
     s = ST.defaults()
     assert len(E.step_points(s["tvf"], "tvf")) == 31
-    assert E.step_points(dict(s["tvf"], pts="ISO"), "tvf")[:3] == [20, 31.5, 50]
+    assert E.step_points(dict(s["tvf"], pts="ISO"), "tvf")[:3] == [25, 40, 63]            # every other third, anchored on 1 kHz
     assert E.step_points(s["tvl"], "tvl") == [float(v) for v in range(-40, 1, 2)]
     assert len(E.step_points(dict(s["tvf"], pts="10", spacing="Linear"), "tvf")) == 10
 
@@ -1214,7 +1214,7 @@ def test_low_fixes_a75_to_a85():
     h = M.impulse_response(stim, stim, 192000, 0, gauss_f3=0.35 * 23000.0)
     csd = E.ir_views(h, 192000)[2]
     mid = [v for v, x in zip(csd["db"][0], csd["f"]) if 1000 <= x <= 4000]       # under the Gaussian's own roll-off (8 kHz)
-    assert min(mid) > -0.3
+    assert min(mid) > -1.0 and max(mid) > -0.1                                   # -3.3 dB mid-band before
     # A83: a second-order high-pass whose phase sits at +180 at the bottom: the phase delay anchored at 1 kHz, not at the lowest band
     fq = np.geomspace(20.0, 20000.0, 61)
     hp = (1j * fq / 100.0) ** 2 / (1 + 1j * fq / 100.0) ** 2

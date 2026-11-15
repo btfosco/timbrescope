@@ -188,3 +188,34 @@ def test_both_channels_reach_their_own_maximum():
     # the burst too
     rawb, rb, _ = go(qa, mode="Burst")
     assert rb["channels"]["L"]["burst"]["reached"] and rb["channels"]["R"]["burst"]["reached"]
+
+
+def test_the_iso_list_holds_1_khz_and_a_search_over_at_the_start_climbs_through_noise():
+    """A87: the 'ISO' list skipped 1 kHz (800 Hz stood in); A88: over at the first level the search went down to -80 dBV."""
+    assert 1000.0 in E.step_points({"start": 20.0, "stop": 20000.0, "pts": "ISO", "spacing": "Log"}, "tvf")
+    pts = MO.frequencies({"mode": "Across frequency", "start": 20.0, "stop": 20000.0, "pts": "1", "fft": 16384}, 48000)
+    assert any(abs(math.log(f / 1000.0)) < math.log(1.02) for f in pts)
+    # a device whose hum dominates at low levels (-70 - level dB) and whose distortion crosses 1 % at +10 dBV
+    def metric(lv):
+        return max(-70.0 - lv, -40.0 + 2.0 * (lv - 10.0))
+    def measure(lv, judge=None):
+        return {"lv": lv}, metric(lv), None
+    steps, why = MO._search(measure, -35.0, 20.0, -40.0, lambda lv, w: None)
+    assert why is None
+    gens = [st["lv"] for st in steps]
+    under = max(lv for lv in gens if metric(lv) <= -40.0)
+    over = min(lv for lv in gens if metric(lv) > -40.0 and lv > under)
+    assert under <= 10.0 <= over and over - under <= MO.RESOLUTION_DB + 1e-6 and min(gens) >= -35.0      # found at +10, never searched down
+    # distortion over the target at the start and rising: the search still comes down to the maximum
+    def rising(lv, judge=None):
+        return {"lv": lv}, -40.0 + 2.0 * (lv - (-20.0)), None
+    steps, why = MO._search(rising, -10.0, 20.0, -40.0, lambda lv, w: None)
+    gens = [st["lv"] for st in steps]
+    assert why is None and min(gens) < -20.0 and max(gens) <= -10.0 + MO.COARSE_DB + 1e-6
+
+
+def test_the_half_power_reference_is_the_frequency_played_and_named():
+    raw, r, s = go(amp(), mode="Across frequency", start=100.0, stop=10000.0, pts="1")
+    L = r["channels"]["L"]
+    assert L["refHz"] == pytest.approx(1000.0, rel=0.02) and L["bandwidth"] is not None
+    assert all(p["played"] is not None for p in r["points"])

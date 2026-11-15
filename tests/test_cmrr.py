@@ -3,6 +3,8 @@ frequencies and 6 dB an octave less above 1 kHz."""
 import math
 import time
 
+import numpy as np
+
 import pytest
 
 from app import engine as E
@@ -114,3 +116,16 @@ def test_the_floor_is_a_bound_with_the_threshold_on_it_and_tones_leave_the_mains
     raw2, r2, _, s2 = run(cmrr_db=80.0, start=55.0, stop=70.0, pts="6")      # tones around 60 Hz: the mains multiple is left
     assert r2["moved"] if "moved" in r2 else raw2.meta["moved"]
     assert all(E.mains_hit(st["f"], 60.0, 3 * raw2.fs / int(s2["cmrr"]["fft"])) is None for st in raw2.meta["steps"])
+
+
+def test_at_marks_interpolate_between_tones_and_the_gate_is_nine_db():
+    """A96: 'At 1 kHz' was the 1.25 kHz tone; A95: a tone counts 9 dB clear of its floor."""
+    assert CM.SEEN == 7.0
+    raw, r, asked, s = run(cmrr_db=80.0)                                        # one tone an octave: no tone at 1 kHz itself
+    L = r["channels"]["L"]
+    at = L["at1k"]
+    assert at is not None and at["tones"] and at["tones"][0] < 1000.0 < at["tones"][1]
+    f = np.array(r["graph"]["f"])
+    db = np.array([v if v is not None else np.nan for v in r["graph"]["L"]["cmrr"]])
+    i, j = int(np.searchsorted(f, 1000.0)) - 1, int(np.searchsorted(f, 1000.0))
+    assert min(db[i], db[j]) - 0.01 <= at["db"] <= max(db[i], db[j]) + 0.01

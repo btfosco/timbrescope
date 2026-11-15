@@ -942,7 +942,10 @@ def step_points(g: dict, kind: str) -> List[float]:
     lo, hi = g["start"], g["stop"]
     pts = g["ppo"] if kind == "fr" else g["pts"]
     if pts in ("ISO3", "ISO"):
-        iso = ISO3 if pts == "ISO3" else ISO3[::2]
+        # "ISO": every other third-octave centre, anchored on 1 kHz (ISO 266's series are): the old list skipped it, so
+        # maximum output's '1 kHz' reference was 800 Hz and CMRR's 'At 1 kHz' a 1.25 kHz tone
+        i1k = ISO3.index(1000)
+        iso = ISO3 if pts == "ISO3" else ISO3[i1k % 2::2]
         return [f for f in iso if lo * 0.999 <= f <= hi * 1.001]
     if pts == "Custom":                          # your own list, as typed, From and To aside
         try:
@@ -3962,10 +3965,21 @@ LINEAR_SKIP_TOP_DB = 3.0           # the reference for linearity leaves out the 
 LINEAR_SPAN_DB = 20.0              # ... and takes the 20 dB below that (or the middle half of a shorter sweep)
 
 
+LINEAR_CLEAN_DB = 3.0              # ... among steps whose THD+N is within this of the sweep's lowest: away from clipping and noise
+
+
 def linear_reference(rows: List[dict], c: str) -> float:
-    """The gain a perfectly linear device would show: the median gain over the sweep's reference stretch, from
-    LINEAR_SKIP_TOP_DB under its loudest step down LINEAR_SPAN_DB, by the level played (or, set at the output, by
-    the output). A stretch with fewer than three steps falls back to the middle half of the sweep."""
+    """The gain a perfectly linear device would show: the median gain over the steps whose THD+N lies within
+    LINEAR_CLEAN_DB of the sweep's lowest (the device at its cleanest: away from clipping above and noise below, as AMH
+    fits it), overloaded steps left out; with fewer than three such, the stretch from LINEAR_SKIP_TOP_DB under the loudest
+    step down LINEAR_SPAN_DB (a sweep run 16 dB past clipping took its reference from the clipped steps, and every clean
+    step read +3 dB of 'expansion'); with fewer than three again, the middle half of the sweep."""
+    clean = [st for st in rows if not st.get("overloaded") and st[c].get("thdn") is not None]
+    if len(clean) >= 3:
+        best = min(st[c]["thdn"] for st in clean)
+        pick = [st for st in clean if st[c]["thdn"] <= best + LINEAR_CLEAN_DB]
+        if len(pick) >= 3:
+            return float(np.median([st[c]["gain"] for st in pick]))
     xs = [st["dbv"] for st in rows]
     top = max(xs)
     pick = [st for st in rows if top - LINEAR_SKIP_TOP_DB - LINEAR_SPAN_DB <= st["dbv"] <= top - LINEAR_SKIP_TOP_DB]
@@ -3993,7 +4007,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         # taken from the middle of the sweep, away from its quietest steps and its loudest few dB, where a device is
         # surest to be linear (Metzler, AMH pp.23-26, 129): compression reads below 0, expansion above
         ref = linear_reference(rows, c)
-        dep = max(rows, key=lambda st: abs(st[c]["gain"] - ref))
+        sound = [st for st in rows if not st.get("overloaded")] or rows       # overloaded steps stay in the table, not the summaries
+        dep = max(sound, key=lambda st: abs(st[c]["gain"] - ref))
         departure = num(dep[c]["gain"] - ref, 5)
         for st in rows:
             st[c]["linDev"] = num(st[c]["gain"] - ref, 5)
@@ -4007,7 +4022,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             for pct in THDN_MARKS:
                 x = _crossing(rows, c, 20 * math.log10(pct / 100))
                 marks[str(pct)] = None if x is None else output_power(x, load)[0 if unit == "V" else 1]
-            outs = [_out_of(st, c, unit) for st in rows if _out_of(st, c, unit) is not None]
+            outs = [_out_of(st, c, unit) for st in sound if _out_of(st, c, unit) is not None]
             chans[c] = {"outAt": marks, "outAtRefined": bool(raw.meta.get("refined")), "thdnAtOne": _at_output(rows, c, one), "maxOut": max(outs) if outs else None,
                         "worstTopThdn": max(st[c]["thdn"] for st in body), "gainDeparture": departure, "gainFirst": g0,
                         "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}

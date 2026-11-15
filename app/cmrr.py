@@ -28,7 +28,7 @@ from . import engine as E
 from .settings import wiring
 
 WINDOW = "hann"
-SEEN = 3.0                     # the common-mode tone counts 6 dB clear of its floor
+SEEN = 7.0                     # the common-mode tone counts 9 dB clear of its floor (noise alone passes once in 10,000 steps; at 6 dB once in 150)
 MAINS = (50.0, 60.0)
 
 
@@ -117,10 +117,20 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         graph[c] = {"cmrr": db, "floor": floor, "gainDiff": gain_d, "gainCm": gain_c}
 
         def at(hz, db=db, floor=floor):
+            """The rejection at hz, read between the tones either side (log frequency), as the Crosstalk page reads its
+            marks; a bound where either is under the floor. The nearest tone, labelled with the frequency asked, was
+            1.25 kHz for 'At 1 kHz' and 12.5 kHz for 'At 10 kHz' on the default list."""
             if not len(f) or hz < f[0] / 1.06 or hz > f[-1] * 1.06:
                 return None
-            j = int(np.argmin(np.abs(np.log(f / hz))))
-            return {"hz": hz, "db": db[j], "floor": floor[j] if db[j] is None else None}
+            j = int(np.searchsorted(f, hz))
+            pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
+            if not pair:
+                return None
+            if any(db[i] is None for i in pair):
+                fl = [floor[i] for i in pair if floor[i] is not None]
+                return {"hz": hz, "db": None, "floor": min(fl) if fl else None, "tones": [E.num(float(f[i]), 4) for i in pair]}
+            v = E._interp(f, [x if x is not None else 0.0 for x in db], hz)
+            return {"hz": hz, "db": E.num(v, 2), "floor": None, "tones": [E.num(float(f[i]), 4) for i in pair]}
         seen = [(v, graph["f"][i]) for i, v in enumerate(db) if v is not None]
         unc = [(fl, graph["f"][i]) for i, (v, fl) in enumerate(zip(db, floor)) if v is None and fl is not None]   # bounds where nothing came through
         # the lowest: the lower of the lowest counted rejection and the lowest uncounted bound (more than), and which

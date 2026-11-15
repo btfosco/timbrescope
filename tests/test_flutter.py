@@ -105,3 +105,15 @@ def test_the_tone_level_is_the_analytic_signals_rms_not_one_bin():
         assert r["channels"]["L"]["level"] == pytest.approx(want, abs=0.1), depth
     off = F.analyse(raw(fm(10, depth_pct=0.0, offset_pct=0.01)), ST.defaults())   # half a bin off: the same level
     assert off["channels"]["L"]["level"] == pytest.approx(want, abs=0.1)
+
+
+def test_the_tone_is_found_anywhere_in_the_record_and_a_short_tone_is_read_alone():
+    """A98: only the first 2^18 frames were searched; A99: a tone filling under a tenth of the record read hiss as flutter."""
+    rng = np.random.default_rng(5)
+    late = np.concatenate([1e-5 * rng.standard_normal(7 * FS), fm(10, depth_pct=0.1, rate=4.0)])    # 7 s of lead-in, then the tone
+    r = F.analyse(raw(late), ST.defaults())
+    assert r["channels"]["L"] is not None and r["channels"]["L"]["weightedPeak"] == pytest.approx(0.1 * math.sin(0.95 * math.pi / 2), rel=0.1)
+    short = np.concatenate([1e-5 * rng.standard_normal(27 * FS), fm(5, depth_pct=0.1, rate=4.0), 1e-5 * rng.standard_normal(28 * FS)])
+    r2 = F.analyse(raw(short), ST.defaults())
+    L = r2["channels"]["L"]
+    assert L is not None and L["weightedPeak"] < 0.3 and 26.5 < L["tone"]["from"] < 27.5 and 31.5 < L["tone"]["to"] < 32.5

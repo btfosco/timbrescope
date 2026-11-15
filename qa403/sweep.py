@@ -25,7 +25,9 @@ from .measure import analyse_tone, analyse_tone_spectrum, average_spectra, windo
 # 46.3035 / 46.3037 at 48 kHz. Another rate reads phase None unless the caller passes delay_frames.
 LOOPBACK_DELAY_FRAMES = {48000: 46.3036, 96000: 46.4913, 192000: 46.8366}
 RANGE_HEADROOM_DB = 3.0          # auto-ranging keeps the expected level this far below the input range
-STOP_FALLING_DB = 0.5            # a level sweep's THD+N stop lets a step pass that reads this much under the step before
+STOP_FALLING_DB = 0.5            # a level sweep's THD+N stop lets a step pass that reads this much under the step before ...
+STOP_FALLING_MIN_DB = 0.1        # ... or half the level step, whichever is less (noise falls about a dB a dB: 0.25 dB steps fell under 0.5)
+SWEEP_HARMONICS_COUNTED = 10     # a step's THD counts H2 to H10, as the stepped analysis does
 
 
 def points(start: float, stop: float, n: Optional[int] = None, per_octave: Optional[float] = None,
@@ -203,6 +205,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     steps: List[Step] = []
     stopped = reason = None
     expected = None
+    worst_hist = []                                  # (level, worst THD+N) of the steps so far, for the stop's trend
     worst_before = None
     for k, (set_value, freq, lvl) in enumerate(plan):
         if should_stop is not None and should_stop():
@@ -283,7 +286,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         readings = {}
         for c in channels:
             x = rec.left if c == "L" else rec.right
-            t = tone_reading(x, rec.fs, rec.tone_hz, nk, averages, lo=lo, hi=hi, window_name=window_name, weighting=weighting)
+            t = tone_reading(x, rec.fs, rec.tone_hz, nk, averages, lo=lo, hi=hi, window_name=window_name, weighting=weighting,
+                             max_harmonic=SWEEP_HARMONICS_COUNTED)          # H2-H10, as the analysis counts them (the search read every harmonic to 0.45 fs)
             readings[c] = Reading(t.level_dbv, t.fundamental_dbv, t.fundamental_dbv - lvl,
                                   phase_against_generator(x[:nk], rec.tone_hz, rec.fs, rec.block_start, delay),
                                   t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
@@ -303,7 +307,17 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # hiss reads high at first and falls as the level rises (10 mW into 8 ohms with 3 mV of hum is 1 %), and
             # used to end at its first step. The first step may be over, and so may any step at least STOP_FALLING_DB
             # under the one before; distortion that is level or rising over the limit is the device's, and stops it.
-            falling = len(steps) == 1 or (worst_before is not None and worst < worst_before - STOP_FALLING_DB)
+            # falling: against the step before by half the level step (a tenth of a dB at least), or, once three steps are
+            # in, by the trend of the last four (a noisy reading scatters about as much as a small step: 0.25 dB steps in
+            # a device's noise ended the sweep at step 9 on one step's scatter)
+            half_step = 0.5 * abs(float(lvl) - float(steps[-1].level_dbv)) if steps else STOP_FALLING_DB
+            worst_hist.append((float(lvl), float(worst)))
+            recent = worst_hist[-4:]
+            trend_falling = False
+            if len(recent) >= 3 and (recent[-1][0] - recent[0][0]) > 0:
+                slope = np.polyfit([a for a, _ in recent], [b for _, b in recent], 1)[0]      # dB of THD+N per dB of level
+                trend_falling = slope < -0.4                                                 # noise falls about a dB a dB; distortion rises
+            falling = len(steps) == 1 or trend_falling or (worst_before is not None and worst < worst_before - min(STOP_FALLING_DB, max(STOP_FALLING_MIN_DB, half_step)))
             if worst > stop_thdn_db and not (variable == "level" and falling):
                 stopped, reason = (f"THD+N reached {worst:.1f} dB ({100 * 10 ** (worst / 20):.2g} %), above the "
                                    f"{stop_thdn_db:.1f} dB stop limit, at step {len(steps)}"), "thdn"

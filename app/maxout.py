@@ -69,52 +69,79 @@ def frequencies(g: dict, fs: int) -> List[float]:
     if g["mode"] != "Across frequency":
         return [float(g["freq"])]
     pts = E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf")
-    return E.distinct_bins([f for f in pts if f <= 0.45 * fs], fs, int(g["fft"]))
+    pts = [f for f in pts if f <= 0.45 * fs]
+    if pts and pts[0] <= 1000.0 <= pts[-1] and not any(abs(math.log(f / 1000.0)) < math.log(1.02) for f in pts):
+        pts = sorted(pts + [1000.0])                   # the half-power reference: always among the points (800 Hz stood in for it)
+    return E.distinct_bins(pts, fs, int(g["fft"]))
 
 
 def _search(measure, start: float, top: float, target_db: float, progress) -> Tuple[List, Optional[str]]:
     """Raise the level from `start` by COARSE_DB until measure(level) passes target_db, then halve the gap. measure
-    returns (step, worst metric dB, why to stop or None). Returns (the steps taken, why it stopped short or None)."""
-    steps, lo, hi = [], None, None
-    lv = min(start, top)
-    while True:
+    returns (step, worst metric dB, why to stop or None). Returns (the steps taken, why it stopped short or None).
+    Over the target at the very first level, one step up tells noise from distortion: noise or hum falls as the level
+    rises (the level sweep's stop has the same exemption), distortion doesn't. Falling by half the step or more, the
+    search climbs on; else the maximum lies below the start and the search comes down to it. (It came down whatever
+    the cause before: a low 'Start at' in a device's hum reached -80 dBV and reported 'over the target at every level'.)"""
+    steps: List = []
+
+    def probe(lv):
         st, worst, stop = measure(lv)
-        if st is None:
-            return steps, stop
-        steps.append(st)
-        progress(lv, worst)
-        if stop:
-            return steps, stop
-        if worst > target_db:
-            hi = lv
-            break
-        lo = lv
-        if lv >= top - 1e-9:
-            return steps, "ceiling"
-        lv = min(lv + COARSE_DB, top)
-    if lo is None:                                 # over the target at the very first level: come down to find it
-        lv = hi
-        while lo is None and lv - COARSE_DB >= FLOOR_DBV:
-            lv -= COARSE_DB
-            st, worst, stop = measure(lv)
-            if st is None:
-                return steps, stop
+        if st is not None:
             steps.append(st)
             progress(lv, worst)
+        return st, worst, stop
+    lo = hi = None
+    lv = min(start, top)
+    st, worst, stop = probe(lv)
+    if st is None or stop:
+        return steps, stop
+    if worst <= target_db:
+        lo = lv
+    else:
+        hi, prev = lv, worst
+        while lv < top - 1e-9:
+            lv2 = min(lv + COARSE_DB, top)
+            st, w2, stop = probe(lv2)
+            if st is None or stop:
+                return steps, stop
+            if w2 <= target_db:                      # under one step up: the first level was noise; the maximum lies above
+                lo, hi, lv = lv2, None, lv2
+                break
+            if w2 < prev - 0.5 * COARSE_DB:          # still over, but falling with the level: noise, not distortion
+                hi, lv, prev = None, lv2, w2
+                continue
+            hi = lv2 if hi is None else hi           # rising or level while over: distortion, and the maximum is below the start
+            break
+        if lo is None and hi is None:
+            return steps, "ceiling"                  # at the top, still over and still falling: the metric's floor
+    if lo is None:                                   # over at the start and rising from there: come down to find it
+        lv = min(start, top)
+        while lo is None and lv - COARSE_DB >= FLOOR_DBV:
+            lv -= COARSE_DB
+            st, worst, stop = probe(lv)
+            if st is None or stop:
+                return steps, stop
             if worst > target_db:
                 hi = lv
             else:
                 lo = lv
         if lo is None:
             return steps, "floor"
+    while hi is None:                                # climb from under
+        if lo >= top - 1e-9:
+            return steps, "ceiling"
+        lv = min(lo + COARSE_DB, top)
+        st, worst, stop = probe(lv)
+        if st is None or stop:
+            return steps, stop
+        if worst > target_db:
+            hi = lv
+        else:
+            lo = lv
     while hi - lo > RESOLUTION_DB:
         mid = round((lo + hi) / 2, 3)
-        st, worst, stop = measure(mid)
-        if st is None:
-            return steps, stop
-        steps.append(st)
-        progress(mid, worst)
-        if stop:
+        st, worst, stop = probe(mid)
+        if st is None or stop:
             return steps, stop
         if worst > target_db:
             hi = mid
@@ -435,10 +462,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if rated is not None and ch.get("dbv") is not None:
             ch["againstRatedDb"] = E.num(ch["dbv"] - rated, 2)          # above the rated output (or under it): the margin
         if meta["mode"] == "Across frequency":
-            got = [(p["f"], p[c]["dbv"], _status(p[c])) for p in points if p[c] and _status(p[c])]
-            ch["bandwidth"] = _half_power(got, ch["dbv"] if ch["reached"] else None)
+            # on the frequencies played (bin-centred: 20 Hz plays 17.6 Hz at 96 kHz on a 16k FFT), the reference's named
+            got = [((p["played"] or p["f"]), p[c]["dbv"], _status(p[c])) for p in points if p[c] and _status(p[c])]
+            ch["refHz"] = points[main]["played"] or points[main]["f"]
+            ch["bandwidth"] = _half_power(got, ch["dbv"] if ch["reached"] else None, ch["refHz"])
             # power bandwidth as it is specified: where the maximum output falls to half the rated power (Metzler, AMH)
-            ch["ratedBandwidth"] = _half_power(got, rated) if rated is not None else None
+            ch["ratedBandwidth"] = _half_power(got, rated, ch["refHz"]) if rated is not None else None
             ch["reachedAt"] = sum(1 for _, _, st in got if st == "reached")
         chans[c] = ch
     burst = None
@@ -528,7 +557,7 @@ def _status(pt: dict) -> Optional[str]:
     return None
 
 
-def _half_power(got: List[Tuple], ref_dbv: Optional[float]) -> Optional[dict]:
+def _half_power(got: List[Tuple], ref_dbv: Optional[float], ref_hz: float = 1000.0) -> Optional[dict]:
     """The frequencies between which the maximum output stays within 3 dB (half the power) of its value at the
     reference (1 kHz's own, or the rated output), read outward from 1 kHz: {lo, hi}, each {hz, beyond} or None, and
     `underAtRef` when the output at 1 kHz is already 3 dB under the reference (nothing to read outward from: a flat
@@ -546,7 +575,7 @@ def _half_power(got: List[Tuple], ref_dbv: Optional[float]) -> Optional[dict]:
     reached = [i for i in range(len(f)) if st[i] == "reached" and np.isfinite(y[i])]
     if not reached:
         return None
-    i0 = min(reached, key=lambda i: abs(math.log(f[i] / 1000.0)))
+    i0 = min(reached, key=lambda i: abs(math.log(f[i] / ref_hz)))
     if y[i0] < ref_dbv - 3.0:
         return {"lo": None, "hi": None, "underAtRef": True, "refDbv": E.num(ref_dbv, 3), "atRefDbv": E.num(float(y[i0]), 3)}
 

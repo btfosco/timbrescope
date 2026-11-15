@@ -21,7 +21,9 @@ from . import engine as E
 from .settings import wiring
 
 WINDOW = "hann"
-SEEN = 3.0                     # the victim's tone counts 6 dB clear of its floor (its power, the floor off, 3 x the floor)
+SEEN = 7.0                     # the victim's tone counts 9 dB clear of its floor (its power, the floor off, 7 x the floor): noise alone
+                               # passes that about once in 10,000 steps (at 3 x, 6 dB, once in 150: a run of 32 steps showed a
+                               # noise-made point one time in five)
 
 
 def _tone(x: np.ndarray, f: float, fs: int):
@@ -36,6 +38,9 @@ def _tone(x: np.ndarray, f: float, fs: int):
 
 SWEEP_PER_OCTAVE = 6           # the log sweep method reads this many bands to the octave
 SWEEP_GATE = (0.010, 0.040)    # and only what arrives from 10 ms before the sweep to 40 ms after it: most noise stays out
+SWEEP_GATE_LOW = (0.010, 0.160)  # the bands under SWEEP_LOW_HZ through a gate four times as long: 50 ms resolves 20 Hz, no better
+SWEEP_LOW_HZ = 100.0
+SWEEP_FALSE = 1e-4             # a band counts where noise alone would pass about this often, for its independent readings
 SWEEP_REST_S = 1.0             # silence before each sweep, for an input just driven to settle (see acquire_sweep, settled)
 
 
@@ -99,7 +104,7 @@ def settled(y: np.ndarray, fs: int) -> np.ndarray:
     return y - basis @ coef
 
 
-def _gated_bands(stim: np.ndarray, y: np.ndarray, fs: int, f1: float, f2: float, floor_windows: int = 0):
+def _gated_bands(stim: np.ndarray, y: np.ndarray, fs: int, f1: float, f2: float, floor_windows: int = 0, gate=SWEEP_GATE):
     """(band centres, power per band, independent readings per band, floor per band) of y's response to stim (volts
     squared per volt squared played), from the part of its impulse response inside SWEEP_GATE. The floor is the same
     reading with the gate moved away from the response, to `floor_windows` places across the middle half of the
@@ -109,7 +114,7 @@ def _gated_bands(stim: np.ndarray, y: np.ndarray, fs: int, f1: float, f2: float,
     f = np.fft.rfftfreq(n, 1 / fs)
     strong = np.abs(X) > np.abs(X).max() * 1e-3
     h = np.fft.irfft(np.where(strong, Y / np.where(strong, X, 1), 0), n)
-    a, b = int(SWEEP_GATE[0] * fs), int(SWEEP_GATE[1] * fs)
+    a, b = int(gate[0] * fs), int(gate[1] * fs)
     w = np.zeros(n)
     w[:b] = 1.0
     w[n - a:] = 1.0
@@ -128,7 +133,7 @@ def _gated_bands(stim: np.ndarray, y: np.ndarray, fs: int, f1: float, f2: float,
     if floor_windows:
         floor = np.mean([bands(n // 4 + k * (n // 2) // floor_windows) for k in range(floor_windows)], axis=0).tolist()
     return ([float(np.sqrt(e0 * e1)) for e0, e1, _ in masks], bands(0).tolist(),
-            [max(1.0, (e1 - e0) * sum(SWEEP_GATE)) for e0, e1, _ in masks],       # one independent reading per 1/gate Hz
+            [max(1.0, (e1 - e0) * sum(gate)) for e0, e1, _ in masks],             # one independent reading per 1/gate Hz
             floor)
 
 
@@ -146,8 +151,19 @@ def _sweep_directions(raw: E.Raw) -> Dict[str, tuple]:
     for drv, vic in (("L", "R"), ("R", "L")):
         f, pd, dof, _ = _gated_bands(stim, raw.arrays[drv + drv].astype(float), fs, meta["f1"], meta["f2"])
         _, pv, _, nv = _gated_bands(stim, raw.arrays[drv + vic].astype(float), fs, meta["f1"], meta["f2"], FLOOR_WINDOWS)
+        # the bands under SWEEP_LOW_HZ through the longer gate: the 50 ms one resolves 20 Hz but no better, and a
+        # supply-coupled leak read +2.7/-1.7 dB across 22-63 Hz through it
+        fL, pdL, dofL, _ = _gated_bands(stim, raw.arrays[drv + drv].astype(float), fs, meta["f1"], meta["f2"], gate=SWEEP_GATE_LOW)
+        _, pvL, _, nvL = _gated_bands(stim, raw.arrays[drv + vic].astype(float), fs, meta["f1"], meta["f2"], FLOOR_WINDOWS, gate=SWEEP_GATE_LOW)
+        if len(fL) == len(f):
+            low = [i for i in range(len(f)) if f[i] < SWEEP_LOW_HZ]
+            for i in low:
+                pd[i], pv[i], nv[i], dof[i] = pdL[i], pvL[i], nvL[i], dofL[i]
         nv = [float(np.mean(nv[max(0, i - 2):i + 3])) for i in range(len(nv))]       # noise is smooth across frequency
-        need = [max(SEEN, 1.0 + 10.0 / d ** 0.75) for d in dof]
+        # how far over its floor a band must stand to count: the chi-squared tail for its independent readings at
+        # SWEEP_FALSE, SEEN at least (the old 1 + 10 / d^0.75 was said to give 1 in 10,000 whatever the band; its tail ran
+        # from 6e-6 at the bottom to 1e-14 above 3 kHz)
+        need = [max(SEEN, M.harmonic_gate(max(1, int(round(d))), 0, 1, SWEEP_FALSE)) for d in dof]
         out[drv + vic] = (f, pd, [max(p - q, 0.0) for p, q in zip(pv, nv)], nv, need)
     return out
 
