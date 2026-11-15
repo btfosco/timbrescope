@@ -42,7 +42,9 @@ def test_level_and_distortion_on_a_balanced_loopback(qa):
         assert ch["fundamental"] == pytest.approx(-6.0, abs=0.02)
         assert ch["gain"] == pytest.approx(0.0, abs=0.02)
         assert ch["thdn"] < -95 and [h["n"] for h in ch["harmonics"]][:3] == [2, 3, 4]
-    assert abs(r["match"]["db"]) < 0.05 and r["crosstalk"]["LR"] < -100 and r["crosstalk"]["RL"] < -100
+    assert abs(r["match"]["db"]) < 0.05
+    for d in ("LR", "RL"):                                                  # a figure under -100 dB, or '<' a floor under it
+        assert (r["crosstalk"][d] is not None and r["crosstalk"][d] < -100) or (r["crosstalk"][d] is None and r["crosstalk"]["floor" + d] < -100)
     assert len(r["graph"]["spectrum"]["Lmx"]) == E.COLS and len(r["graph"]["waveform"]["L"]) > 100
     assert r["checks"][0]["level"] == "ok"                      # nothing connected, and it reads like a loopback
     # analysis-only changes come from the same recording
@@ -52,7 +54,7 @@ def test_level_and_distortion_on_a_balanced_loopback(qa):
     assert r2["channels"]["L"]["thdn"] == pytest.approx(r["channels"]["L"]["thdn"], abs=0.5)
     assert r2["channels"]["L"]["noiseWindow"] == "Hann" and r2["window"] == "Bartlett" and any("leaks a tone" in c["text"] for c in r2["checks"])
     r3 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"weight": "A", "band": "22-22k", "harm": "H5"}}))
-    assert r3["weighting"] == "A" and r3["band"] == [22.0, 22000.0]
+    assert r3["weighting"] == "A" and r3["band"] == [22.0, 21600.0]                 # cut at 0.45 x the rate
     assert r3["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
     # a device named but the result is a loopback: the app asks
     s4 = ST.validate_patch(s, {"session": {"dut": "device", "device": "Line stage"}})
@@ -496,7 +498,8 @@ def test_weighting_names_riaa_and_the_user_curve_on_top():
     assert E.weighting_of({"weight": "RIAA"}) == "RIAA" and E.weighting_of({"weight": "RIAA inv"}) == "RIAA inv"
     both = E.weighting_of({"weight": "A", "weightUser": "On"}, {"userWeighting": uw})
     assert both.startswith("A+user:") and E.weighting_of({"weight": "None", "weightUser": "On"}, {"userWeighting": uw}).startswith("user:")
-    assert E.weighting_of({"weight": "A", "weightUser": "On"}, {}) == "A"          # no curve: the standard one alone
+    with pytest.raises(E.MeasureError, match="user curve"):                      # no curve: refused, not silently the standard one
+        E.weighting_of({"weight": "A", "weightUser": "On"}, {})
 
 
 def test_snr_measured_with_the_generator_off_ein_and_dynamic_range():
@@ -1165,3 +1168,62 @@ def test_level_and_distortion_crosstalk_has_a_floor_and_the_verdict_names_its_ba
     from app import readings as RD
     rows = RD.readings_rows("thd", r)
     assert any(row[0].startswith("Crosstalk") and ("<" in row[1] or "dB" in row[1]) for row in rows)
+
+
+def test_low_fixes_a75_to_a85():
+    """A75 notch-aware hum warnings; A76 bands capped at 0.45 fs; A77 the user curve; A78 out-of-band per kilohertz;
+    A79 phase interpolation across a wrap; A81 corners from the reference; A82 the waterfall's first slice; A83 the phase
+    delay's anchor; A85 the loop's closest approach between points."""
+    fs = 48000
+    # A75: a tone 15 Hz off the mains hides its hum inside a 17.6 Hz notch (8k at 48 kHz) and is now warned about
+    assert E.hum_checks(75.0, 60.0) == [] and any("sits on the mains" in c["text"] for c in E.hum_checks(75.0, 60.0, notch=E.notch_hz(fs, 8192, "hann")))
+    assert E.notch_hz(fs, 8192, "hann") == pytest.approx(3 * fs / 8192) and E.notch_hz(fs, 65536, "hann") == 10.0
+    # A76
+    assert E.band_of({"band": "10-24k"}, 48000) == (10.0, 21600.0) and E.band_of({"band": "20-20k"}, 48000) == (20.0, 20000.0)
+    # A77
+    with pytest.raises(E.MeasureError, match="user curve"):
+        E.weighting_of({"weight": "A", "weightUser": "On"}, {})
+    # A78: a tone 5 dB over the noise in a kilohertz around it is no oscillation whatever the FFT size (per bin it stood
+    # 24 dB over at 8k and 33 dB at 64k, 'suspect' at both)
+    rng = np.random.default_rng(2)
+    dens = 10 ** (-75 / 20) / np.sqrt(1000.0)                               # -75 dBV in 1 kHz
+    for n in (8192, 65536):
+        t = np.arange(n) / 96000
+        x = dens * np.sqrt(96000 / 2) * rng.standard_normal(n) + 10 ** (-70 / 20) * np.sqrt(2) * np.sin(2 * np.pi * 30550.0 * t)
+        o = E.out_of_band(M.spectrum(x, 96000, "hann"), 20000.0, 1000.0, 60.0)
+        assert o is not None and not o["suspect"] and not o["wide"], (n, o)
+        loud = x + 10 ** (-55 / 20) * np.sqrt(2) * np.sin(2 * np.pi * 30550.0 * t)      # 20 dB over the kilohertz's noise: suspect at both
+        assert E.out_of_band(M.spectrum(loud, 96000, "hann"), 20000.0, 1000.0, 60.0)["suspect"]
+    broad = dens * np.sqrt(96000 / 2) * rng.standard_normal(65536)
+    fb = np.fft.rfftfreq(65536, 1 / 96000)
+    bb = np.fft.irfft(np.fft.rfft(broad) * (1 + 9 * ((fb > 30000) & (fb < 34000))), 65536)         # 20 dB more over 30-34 kHz: broad, no line
+    ob = E.out_of_band(M.spectrum(bb, 96000, "hann"), 20000.0, None, 60.0)
+    assert ob["wide"] and not ob["suspect"]
+    # A79
+    assert abs(E._interp_phase([480.0, 500.0, 520.0], [179.0, -179.0, -177.0], 490.0)) > 179.5       # across the wrap: still about 180
+    assert abs(E._interp([480.0, 500.0, 520.0], [179.0, -179.0, -177.0], 490.0)) < 20              # as it was: nonsense between
+    # A81: corners from the reference frequency, the passband a decade about it
+    f = np.geomspace(10.0, 20000.0, 300)
+    g = 20 * np.log10(1 / np.sqrt(1 + (f / 80.0) ** 8))                     # a fourth-order low-pass at 80 Hz: a subwoofer filter
+    k = E.corners(f, g, "Passband median", ref_hz=50.0)
+    assert k["hi3"]["hz"] == pytest.approx(80.0, rel=0.03) and k["refHz"] == 50.0
+    assert E.corners(f, g, "1 kHz", ref_hz=50.0)["hi3"]["hz"] == pytest.approx(80.0 * (1 + 10 ** 0.3 * (50 / 80) ** 8) ** 0.125 / (1 + (50 / 80) ** 8) ** 0.125, rel=0.1)
+    # A82: a flat device's waterfall reads 0 dB mid-band in its first slice at 192 kHz (-3.3 dB before)
+    from qa403 import signals
+    _, stim = signals.log_sweep(10.0, 23000.0, 0.0, 192000, 262144)
+    h = M.impulse_response(stim, stim, 192000, 0, gauss_f3=0.35 * 23000.0)
+    csd = E.ir_views(h, 192000)[2]
+    mid = [v for v, x in zip(csd["db"][0], csd["f"]) if 1000 <= x <= 4000]       # under the Gaussian's own roll-off (8 kHz)
+    assert min(mid) > -0.3
+    # A83: a second-order high-pass whose phase sits at +180 at the bottom: the phase delay anchored at 1 kHz, not at the lowest band
+    fq = np.geomspace(20.0, 20000.0, 61)
+    hp = (1j * fq / 100.0) ** 2 / (1 + 1j * fq / 100.0) ** 2
+    pdl = E._phase_delay(fq, np.degrees(np.angle(hp)))
+    assert abs(pdl[np.argmin(np.abs(fq - 1000.0))]) < 500.0
+    # A85: the closest approach to -1 between grid points
+    fl = np.geomspace(1.0, 2e5, 40)
+    T = 1000.0 / ((1 + 1j * fl / 50.0) * (1 + 1j * fl / 20000.0) ** 2)
+    lm = E.loop_margins(fl, 20 * np.log10(np.abs(T)), np.degrees(np.angle(T)))
+    fine = np.geomspace(1.0, 2e5, 20000)
+    Tf = 1000.0 / ((1 + 1j * fine / 50.0) * (1 + 1j * fine / 20000.0) ** 2)
+    assert lm["closest"]["dist"] <= np.min(np.abs(1 + Tf)) * 1.03 + 1e-9 and not lm["inversionUnclear"]

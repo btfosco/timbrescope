@@ -806,11 +806,16 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
         m = (f >= a) & (f < b) & strong
         if m.sum() == 0:
             continue
-        h = H[m].mean()
+        # magnitude (power mean) and phase (the mean direction) averaged apart: a complex mean reads low where the phase
+        # turns across the band, and with the delay fitted from the phase slope a smooth minimum-phase response was
+        # de-rotated as if it were delay (a perfect RIAA stage read -0.23 dB at 20 kHz at 1/3 octave)
+        hm = H[m]
+        mag = float(np.sqrt(np.mean(np.abs(hm) ** 2)))
+        ang = float(np.angle(np.mean(hm / np.maximum(np.abs(hm), 1e-30))))
         fc = float(f[m].mean())                  # where the averaged bins are, not the band's nominal centre
         centres.append(fc)
-        gain.append(20 * np.log10(np.abs(h)))
-        phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * (fitted - removed) / fs))
+        gain.append(20 * np.log10(max(mag, 1e-30)))
+        phase.append(_wrap_deg(np.degrees(ang) - 360.0 * fc * (fitted - removed) / fs))
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), removed, fitted, gated is not None)
 
 
@@ -1056,13 +1061,15 @@ def gated_response(h: np.ndarray, fs: int, gate_s: float, f_lo: float = 20.0, f_
         m = (f >= a) & (f < b) & (f <= f_hi)
         if m.sum() == 0:
             continue
-        v = H[m].mean()
-        if abs(v) <= 0:
+        hm = H[m]
+        mag = float(np.sqrt(np.mean(np.abs(hm) ** 2)))        # magnitude and phase apart, as frequency_response
+        if mag <= 0:
             continue
+        ang = float(np.angle(np.mean(hm / np.maximum(np.abs(hm), 1e-30))))
         fc = float(f[m].mean())
         centres.append(fc)
-        gain.append(20 * np.log10(np.abs(v)))
-        phase.append(_wrap_deg(np.degrees(np.angle(v)) - 360.0 * fc * own / fs))
+        gain.append(20 * np.log10(mag))
+        phase.append(_wrap_deg(np.degrees(ang) - 360.0 * fc * own / fs))
     return np.array(centres), np.array(gain), np.array(phase), own
 
 

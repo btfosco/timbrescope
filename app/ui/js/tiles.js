@@ -301,7 +301,7 @@
         tiles.push(tile('Phase margin, low', 'fr_pm', ks.map((c) => pmRow(c, 'lf')), 'Below the band: small means motorboating'));
         tiles.push(tile('Gain margin, high', 'fr_pm', ks.map((c) => gmRow(c, 'hf')), 'Where the phase reaches −180° · 6 dB or more'));
         tiles.push(tile('Gain margin, low', 'fr_pm', ks.map((c) => gmRow(c, 'lf')), 'Where it reaches +180°; none is safest'));
-        tiles.push(tile('Loop gain at 1 kHz', 'fr_loop', ks.map((c) => row(lab(c), sg(LP[c].loop1k, 1), 'dB', 'feedback ' + m(LP[c].feedback1k, 1))), LP[ks[0]].inverted ? 'Read as −T, the inversion taken out' : 'Read as T: a broken loop'));
+        tiles.push(tile('Loop gain at 1 kHz', 'fr_loop', ks.map((c) => row(lab(c), sg(LP[c].loop1k, 1), 'dB', 'feedback ' + m(LP[c].feedback1k, 1))), (LP[ks[0]].inverted ? 'Read as −T, the inversion taken out' : 'Read as T: a broken loop') + (LP[ks[0]].inversionUnclear ? ' · unclear: the band’s phase sits near ±90°, so the inversion may be read wrong' : '')));
         tiles.push(tile('Closest to −1', 'fr_closest', ks.map((c) => row(lab(c), m(LP[c].closest.dist, 2), '', hz(LP[c].closest.hz) + ', ' + sg(LP[c].closest.peakingDb, 0) + ' dB')), 'Over 0.7 is comfortable; under 0.4 rings'));
       }
       if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt ? 'across the band ±' + m(mt.bandDevDb, 4) + ' dB' : '')], 'Right input as reference'));

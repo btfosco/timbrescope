@@ -635,6 +635,7 @@ that isn't one steady tone.
 | `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic not clear of the noise around it (`floorDbc` is that noise; clear: more than noise alone reaches in about 1 case in 100, a chi-squared quantile for the averages and the window's lobe, about 5 dB on one Hann spectrum, 3 dB with four averaged); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
 | `thdFloor` | the harmonics' floors summed, dB against the fundamental: THD is under this when no harmonic stands clear (`thd` null), and the window shows it as `<` |
 | `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 13 dB in a single spectrum so that noise alone shows none, neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
+| `oob` | what lies above the audio band (from 20 kHz, or the band's top, to 0.45 × the rate; null at 48 kHz): `{from, to, rms, peak {hz, dbv, above, aboveRef}, suspect, wideDb, wide}`: `rms` the power up there, `peak` its largest line that isn't a harmonic of the tone (`above` over a bin's noise, `aboveRef` over the noise in a kilohertz around it), `suspect` when that stands 10 dB over the kilohertz's noise (the same tone then clears the same margin whatever the FFT size), `wide` when the band's power stands 10 dB over what its own floor accounts for with the peak left out (broad energy: a wideband or bursting oscillation) |
 
 How these are worked out:
 
@@ -732,7 +733,7 @@ column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it ru
 
 `method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
 for `Noise` `noise` (`Pink`, `White`), `nfft` (the block) and `periodic` with per channel `cohMean`, `cohMin`, `cohMinAt` (the
-coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band. `fr.periodic` `Random`:
+coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (from repeated chirps, the repeatability R of M sweeps converted to the coherence it estimates, (M·R − 1)/(M − 1)). `fr.periodic` `Random`:
 noise that never repeats, Hann blocks overlapping by half (Welch), H1 = Gxy / Gxx against the noise played; its peaks
 are held to a sine's at `level`, its RMS about 10 dB lower. `Periodic` (the default): periodic random noise, `navg`
 noises of `nfft` frames, each with every FFT bin from `start` to `stop` at the same level (white) or falling 3 dB an
@@ -763,7 +764,7 @@ generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against t
 (`[{hz, gain, abs, phase}]`: the response at each frequency listed in `fr.marks`, text, twelve at most; `gain` against
 `gainRef`, `abs` against the generator, null outside the sweep). The verdict adds `within {L, R: {lo, hi: {hz, beyond}}}`:
 the frequencies between which each channel stays inside ± `limits.fr` of its gain at `refHz`, read outward from there
-(`beyond`: still inside at the sweep's end; null when it is outside at the reference itself). Also `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs) and `pd20kUs` (phase delay at 20 kHz, µs; both, and the graph's `gd` and `pd`, are read from the phase with every fitted delay taken out, the device's own share, and the analyzer's with `fr.delay` `Included`, added back as time, so they don't alias where a delay left in the phase would turn more than half a cycle between bands), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
+(`beyond`: still inside at the sweep's end; null when it is outside at the reference itself). Also `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs) and `pd20kUs` (phase delay at 20 kHz, µs, its 2π branch anchored at `refHz`; both, and the graph's `gd` and `pd`, are read from the phase with every fitted delay taken out, the device's own share, and the analyzer's with `fr.delay` `Included`, added back as time, so they don't alias where a delay left in the phase would turn more than half a cycle between bands), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
 what is removed from the phase, so a device's own lag shows), from a log sweep `stepRiseUs`, `stepOvershootPct`,
 `stepSagPct`, `ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; overshoot and ringing are
 read against the step's own top state level, its trend over 1-3 ms extrapolated back to the edge, so a response that
@@ -779,9 +780,9 @@ the impulse and step responses and the waterfall (`{times, f, db, windowMs}` per
 0 to `fr.csdSpan` ms after the impulse, each taking in `fr.csdWin` ms, drawn from two cycles of the window up) and
 `graph.burst` the burst decay (`{periods, f, db}`: each frequency through a third-octave Gaussian band, its envelope
 every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0)), `fittedDelayFrames` (the delay the data alone suggest: the
-window's Delay tile shows this, in ms) and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), `corners {ref, against, lo3,
-hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from 1 kHz against the
-passband's median gain from 100 Hz to 10 kHz, or the gain at 1 kHz with `fr.bwRef`; `beyond` true: not reached, `hz`
+window's Delay tile shows this, in ms) and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), `corners {ref, refHz, against, lo3,
+hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from the reference frequency `refHz` against the
+passband's median gain over a decade about it (100 Hz to 10 kHz for 1 kHz), or the gain at the reference frequency with `fr.bwRef` `1 kHz`; the interpolation held to the pair; `beyond` true: not reached, `hz`
 is the sweep's end), and `gated` (true when the
 chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz, 262144 at 96 kHz, 524288 at 192 kHz, the lengths being in frames and the gate's need a time; a check says so when it was not).
 `pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
@@ -789,7 +790,7 @@ delay, −phase ÷ 360f, µs, the phase unwrapped from the lowest frequency) wit
 (normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with
 `fr.ref` Right input: an injection) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
 (the measurement was −T, as an injection reads; taken out), peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),
-above (the loop gain reaches 0 dB), hf, lf, closest {dist, hz, peakingDb}}` with `hf` (above the band) and `lf` (below)
+above (the loop gain reaches 0 dB), hf, lf, closest {dist, hz, peakingDb}, inversionUnclear}` (`closest` read between the graph's points as well as on them; `inversionUnclear` when the band's phase sits within 20° of ±90°, so whether the inversion is in the measurement can't be told) with `hf` (above the band) and `lf` (below)
 each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and its phase margin in degrees, the
 ±180° crossing and its gain margin in dB, `null` when the sweep doesn't reach them; `endDb` the loop gain at the sweep's
 end); `graph.loop.{L,R} {f, gain, phase}` is T with its phase unwrapped from the band outward. Band frequencies are the mean of the FFT bins each band averages.

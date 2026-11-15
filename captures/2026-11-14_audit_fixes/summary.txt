@@ -192,3 +192,7 @@ the app unless the entry says driver level (the app quit).
   noise hum graph (fixed): mains 60.5156 Hz locked True, pp {'L': 2.27e-06, 'R': 1.0295e-05} V · line [{'hz': 60.0, 'dbv': -129.43, 'above': 18.94, 'clear': True}] (0.96 uV pp from the line's level)
   noise hum graph (coherent fit, gated pp): mains 60.24 Hz locked True, pp {'L': 2.074e-06, 'R': None} V, residual {'L': 1.564e-07, 'R': 1.0565e-06} · line [{'hz': 60.0, 'dbv': -129.27, 'above': 19.26, 'clear': True}]
   noise hum graph (fit on the blocks as recorded): mains 60.0732 Hz locked True, pp {'L': None, 'R': None} V, residual {'L': 2.555e-07, 'R': 9.953e-07} · line [{'hz': 60.0, 'dbv': -129.75, 'above': 17.77, 'clear': True}]
+
+== a75: loopback: a 76 Hz tone on an 8k FFT is warned off the mains (notch 17.6 Hz), the 10–24k band reads to 21.6 kHz; FR at 1/3 octave with two sweeps flat within 0.013 dB, phase at the marks within 1.2°, phase delay 0.16 µs at 20 kHz, coherence 1.000, waterfall slice 0 at −0.03 dB mid-band ==
+  L&D 75 Hz on 8k (notch 17.6 Hz): band read [10.0, 21600.0] · hum checks: The tone at 76.17 Hz sits on the mains (60 Hz): any hum there is taken out with the tone, 
+  FR 1/3 octave, 2 sweeps: flat -0.0033/0.0133 dB (magnitude averaged) · corners {'hz': 11.9019, 'beyond': True} {'hz': 22294.3726, 'beyond': True} (refHz 1000.0) · phase at marks [(20.0, 0.869), (1000.0, 0.028), (20000.0, -1.152)] · pd 20 kHz 0.158 us · coherence mean 1.0 (gamma^2 from 2 sweeps) · waterfall slice 0 mid-band -0.03 to -0.03 dB
