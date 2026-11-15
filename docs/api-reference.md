@@ -407,6 +407,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `len` | Length | 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `rin` | The analyzer's input across the part | 100000, 200000 | `100000` | Ω | analysis | always |
+| `cin` | Input and cable capacitance at the node | 0 … 100000 | `0.0` | pF | analysis | always |
 | `view` | Show | "Impedance", "Phase", "R and X" | `"Impedance"` |  | view | always |
 
 ### `xtalk`
@@ -445,6 +446,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `16384` |  | run | always |
 | `rin` | The analyzer's input across the load | 100000, 200000 | `100000` | Ω | analysis | always |
+| `cin` | Input and cable capacitance across the load | 0 … 100000 | `0.0` | pF | analysis | always |
 | `nominal` | Damping factor against | 0.1 … 1e+06 | `8.0` | Ω | analysis | always |
 | `spk` | Response into a loudspeaker | "Off", "Simulated 8 \u03a9", "Simulated 4 \u03a9", "Imported" | `"Off"` |  | analysis | always |
 | `show` | Graph shows | "Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker" | `"Impedance"` |  | view | always |

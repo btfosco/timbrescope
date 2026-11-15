@@ -185,6 +185,11 @@ def demodulate(x: np.ndarray, fs: int, carrier: float) -> Optional[dict]:
     if len(fi) < int(1.0 * fd):
         return None
     mean = float(fi.mean())
+    # the tone's level: the RMS of the band-passed analytic signal over the stretch read (one Hann bin read 1.4 dB low
+    # between bins and up to 12 dB low with wow, the carrier's power sitting in its FM sidebands); the bin only found it
+    seg = np.abs(z[(a + e) * step:(b - e) * step])
+    if len(seg):
+        level = 20 * math.log10(max(math.sqrt(float(np.mean(seg ** 2)) / 2.0), 1e-12))
     return {"hz": mean, "level": level, "dev": (fi - mean) / mean, "fd": fd,
             "tone": {"from": round(a / fd, 2), "to": round(b / fd, 2), "of": round(m / fd, 2)}}
 

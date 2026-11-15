@@ -180,3 +180,22 @@ def test_the_test_file_plays_what_the_listener_reads():
     y = np.interp(t48, np.arange(len(x)) / 44100, x[:, 0])
     y = np.concatenate([y, np.zeros(6 * FS)])
     assert [round(st["f"]) for st in listen(y).steps] == fr
+
+
+def test_back_to_back_tones_are_cut_where_the_next_begins():
+    """A42: each look covered the last half second, so a step took up to 230 ms of the next tone (THD+N -8.6 dB)."""
+    assert listen(program([1000, 1250], secs=1.15, gap=0.0), need=32768).steps == []      # too short for a step (1.64 s): passed over, not misread
+    x = program([1000, 1250, 1600], secs=1.7, gap=0.0)                     # tones of 1.7 s with no gap between
+    L = listen(x, need=32768)
+    assert [round(st["f"]) for st in L.steps] == [1000, 1250, 1600]
+    # each step is finished once a whole look after it is still the tone, or cut where the look changed: either way clean
+    for st in L.steps:
+        seg = st["l"]
+        f, share = O.look(seg, FS)
+        assert share > 0.99 and abs(f - st["f"]) < 1.0                     # one tone in the step: nothing of the next
+        from qa403 import measure as M
+        assert M.analyse_tone(seg, FS, st["f"]).thdn_db < -60
+    # a tone that goes on: finished once a whole look after the step is still the tone (so 0.5 s later than before)
+    held = listen(program([1000], secs=3.0), need=32768)
+    assert len(held.steps) == 1 and not held.steps[0]["cut"]
+    assert held.steps[0]["start"] + 32768 + int(O.DETECT_S * FS) <= int(3.5 * FS)

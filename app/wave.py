@@ -36,6 +36,8 @@ RING_FLOOR = 0.005              # ringing smaller than this fraction of the step
 SETTLE = 0.01                   # settled: within 1 % of the step
 TILT_MEANINGFUL = 0.002         # a tilt under 0.2 % is the stimulus's own ripple: no low-frequency corner from it
 FLAT_EXCESS = 2.0               # a triangle's peaks flat for this many % of the period more than the stimulus's
+OVERSHOOT_BUDGET = 0.6          # the input-peak guard allows a square's overshoot of this share of the step over the flat top
+PROBE_FRACTION = 0.25           # with the gain unknown, the level is probed at this fraction of itself on the top range first
 
 
 def max_freq(fs: int) -> float:
@@ -109,8 +111,32 @@ FIT_LEAST = 0.2                 # ... keeping at least this much of the half per
 def corner_from_tilt(tilt: float, f: float) -> float:
     """A first-order low corner from the tilt of a square at f: the sag is an exponential, not the straight line the
     tilt is read from, so pi fL / f understates it a little; this inversion matches the line fit to under 0.4 % at
-    practical tilts (several corners at once read about their sum)."""
+    practical tilts (several corners at once read about their sum). The fallback where the exponential fit fails."""
     return f / math.pi * tilt / (1.0 - 0.1 * tilt)
+
+
+def exp_fit(tt: np.ndarray, yy: np.ndarray, half: int) -> Optional[Tuple[float, float, float]]:
+    """(A, c, tau in samples) of c + A exp(-(t - t0) / tau) through the flat top's points: tau from a grid, A and c by
+    least squares at each. A drooping top is an exponential (a coupling capacitor discharging), and read against a
+    straight line its convex curve showed as overshoot (5.6 % for a 5 Hz corner under a 20 Hz square)."""
+    tt = np.asarray(tt, dtype=float)
+    yy = np.asarray(yy, dtype=float)
+    if len(tt) < 8:
+        return None
+    def at(tau):
+        e = np.exp(-(tt - tt[0]) / tau)
+        B = np.stack([e, np.ones_like(e)], axis=1)
+        coef, *_ = np.linalg.lstsq(B, yy, rcond=None)
+        return float(coef[0]), float(coef[1]), float(tau), float(np.sum((yy - B @ coef) ** 2))
+    grid = np.geomspace(0.5 * half, 400 * half, 64)         # a droop: slower than the half period (faster is ringing or settling)
+    best = min((at(tau) for tau in grid), key=lambda b: b[3])
+    for _ in range(3):                                      # then finer, about the best
+        step = (grid[1] / grid[0]) ** (1 / 8)
+        grid = best[2] * step ** np.arange(-8, 9)
+        best = min((at(tau) for tau in grid), key=lambda b: b[3])
+    if best[0] <= 0:
+        return None                                         # not a droop
+    return best[:3]
 
 
 def analyse_square(y: np.ndarray, T: float) -> dict:
@@ -187,6 +213,25 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
     # Tilt, as on a scope: each flat top's sag over its half period against its height above the middle (half the
     # step), positive when it droops; only from a settled top. A first-order low corner fL tilts it by about pi fL / f.
     tilt = (-(p_hi[0] * half) + p_lo[0] * half) / amp if settled else None
+    corner = None
+    if tilt is not None and tilt >= TILT_MEANINGFUL:
+        # a drooping top is an exponential: fitted as one on each top, the overshoot is read against that curve (a
+        # straight line left its convex sag as 'overshoot') and the corner comes from its time constant (several low
+        # corners at once read about their sum)
+        start = at if at > FIT_FROM else FIT_FROM
+        hi_seg = np.arange(e1 + int(start * half), e1 + int(FIT_END * half))
+        lo_seg = np.arange(e2 + int(start * half), e2 + int(FIT_END * half))
+        fh = exp_fit(hi_seg, y[hi_seg], half)
+        fl_ = exp_fit(lo_seg, -y[lo_seg % M], half)             # the bottom droops upward: fitted upside down
+        if fh is not None and fl_ is not None and fh[2] > 0 and fl_[2] > 0:
+            tau = 0.5 * (fh[2] + fl_[2]) * dt                        # seconds
+            corner = 1.0 / (2 * math.pi * tau)
+            model_hi = fh[1] + fh[0] * np.exp(-(whole - hi_seg[0]) / fh[2])
+            model_lo = -(fl_[1] + fl_[0] * np.exp(-(lo_x - lo_seg[0]) / fl_[2]))
+            over = max(0.0, float(np.max(y[whole] - model_hi)) / amp)
+            under = max(0.0, float(np.max(model_lo - y[whole_lo])) / amp)
+        else:
+            corner = corner_from_tilt(tilt, 1.0 / T)
     slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / dt
     d = np.diff(np.concatenate([y, y[:1]])) / dt
     return {"slewRiseVus": float(np.max(d)) / 1e6, "slewFallVus": float(np.max(-d)) / 1e6, "vpp": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
@@ -194,7 +239,7 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
             "settleUs": None if settle is None else settle * 1e6, "settleBeyondUs": None if settled else half * dt * 1e6,
             "settled": bool(settled), "fitFrom": float(at if at > FIT_FROM else FIT_FROM),
             "tiltPct": None if tilt is None else 100 * tilt, "topRises": None if tilt is None else bool(tilt < -TILT_MEANINGFUL),
-            "lfCornerHz": corner_from_tilt(tilt, 1.0 / T) if tilt is not None and T > 0 and tilt >= TILT_MEANINGFUL else None,
+            "lfCornerHz": corner if tilt is not None and T > 0 and tilt >= TILT_MEANINGFUL else None,
             "slewVus": slew / 1e6}
 
 
@@ -293,17 +338,25 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     lead = signals.lead_frames(fs)
     total = 2 * lead + avg * n
     full = block[(np.arange(total) - lead) % n]
+    # the flat top's peak at the inputs: from the probe's gain, or from a short playing at a quarter of the level on the
+    # top range when the gain isn't known (Generator drive, which had no check at all)
+    if gain is not None:
+        flat_peak = vpp / 2 * 10 ** (gain / 20) * 10 ** (max(E.ext_db(s)) / 20)
+    else:
+        E._set_range(ctx, 42)
+        ctx.progress(0, 2, "Setting the input range")
+        short = block[(np.arange(2 * lead + n) - lead) % n] * PROBE_FRACTION
+        rec = qa.record_waveform(n, left=short if "L" in chans else None, right=short if "R" in chans else None)
+        flat_peak = max(float(np.abs(rec.left - rec.left.mean()).max()), float(np.abs(rec.right - rec.right.mean()).max())) / PROBE_FRACTION
+    # overshoot is a share of the whole step, so the budget is for the peak the test provokes, not the flat top (a 15 kHz
+    # resonance at 80 Vpp peaked at 78 V, past the inputs' rating)
+    if flat_peak * (1 + OVERSHOOT_BUDGET) > E.INPUT_PEAK_LIMIT_V + 1e-9:
+        raise E.MeasureError(f"{vpp:.3g} V peak to peak at the device puts about {flat_peak:.1f} V peak on the inputs, and a square's overshoot "
+                             f"(budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that past the {E.INPUT_PEAK_LIMIT_V:g} V they may "
+                             f"take. Keep the flat top under {E.INPUT_PEAK_LIMIT_V / (1 + OVERSHOOT_BUDGET):.0f} V peak at the inputs, or put a divider "
+                             "before them (Display: External gain) for a high-level ringing test.")
     if g["range"] == "Auto":
-        if gain is not None:
-            expect = 20 * math.log10(vpp / 2 * 10 ** (gain / 20) / math.sqrt(2))
-        else:
-            E._set_range(ctx, 42)
-            ctx.progress(0, 2, "Setting the input range")
-            short = block[(np.arange(2 * lead + n) - lead) % n]
-            rec = qa.record_waveform(n, left=short if "L" in chans else None, right=short if "R" in chans else None)
-            peak = max(float(np.abs(rec.left - rec.left.mean()).max()), float(np.abs(rec.right - rec.right.mean()).max()))
-            expect = 20 * math.log10(max(peak, 1e-6) / math.sqrt(2))
-        rng = E.auto_range(qa, expect)
+        rng = E.auto_range(qa, 20 * math.log10(max(flat_peak, 1e-6) * (1 + OVERSHOOT_BUDGET) / math.sqrt(2)))
     else:
         rng = int(g["range"])
     while True:

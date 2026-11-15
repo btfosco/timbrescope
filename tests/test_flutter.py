@@ -95,3 +95,13 @@ def test_calibration_recordings_read_as_their_meters_read_them():
     x = 0.3 * np.sin(2 * np.pi * 3000 * t + 2 * np.pi * 3000 * 0.001 * (wob - wob.mean()) / max(np.ptp(wob), 1e-9) * 2)
     L = F.analyse(raw(x, carrier=3000.0), ST.validate_patch(ST.defaults(), {"wf": {"carrier": 3000}}))["channels"]["L"]
     assert -1.5 < 20 * math.log10(L["weightedAvg"] / L["weightedRms"]) < -0.3
+
+
+def test_the_tone_level_is_the_analytic_signals_rms_not_one_bin():
+    """A41: a -10.46 dBV tone read -11.4 half a bin off and -19.3 with 1 % of wow at 4 Hz."""
+    want = 20 * math.log10(0.3 / math.sqrt(2))
+    for depth in (0.0, 0.1, 1.0):
+        r = F.analyse(raw(fm(10, depth_pct=depth, rate=4.0)), ST.defaults())
+        assert r["channels"]["L"]["level"] == pytest.approx(want, abs=0.1), depth
+    off = F.analyse(raw(fm(10, depth_pct=0.0, offset_pct=0.01)), ST.defaults())   # half a bin off: the same level
+    assert off["channels"]["L"]["level"] == pytest.approx(want, abs=0.1)

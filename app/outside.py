@@ -31,6 +31,7 @@ from qa403 import sweep as SW
 DETECT_S = 0.5                      # each look at the inputs: the last half second
 DOMINANT = 0.5                      # a tone holds at least this share of the look's power in one peak
 STEADY_LOOKS = 3                    # looks in a row that agree before the tone is recorded
+CHANGE_LAG_S = 0.45                 # a change inside a look is noticed within this (half a look's peak switch, plus a block)
 F_STEADY = 0.002                    # agreeing: within 0.2 % in frequency (or a fifth of a look's bin) ...
 L_STEADY_DB = 0.5                   # ... and 0.5 dB in level
 F_NEW = 0.01                        # a new tone: 1 % (or one bin) from the last one recorded ...
@@ -141,27 +142,34 @@ class Listener:
         xs = {"L": self._window(0), "R": self._window(1)}
         lv = {c: _dbv(xs[c]) for c in self.chans}
         c = max(lv, key=lambda k: lv[k])
-        if lv[c] < self.silence_dbv:                     # silence: whatever was being recorded is dropped
+        if lv[c] < self.silence_dbv:                     # silence: the tone being recorded ended here
             self.silent += len(left)
+            done = self._ended(int(input_range), DETECT_S)   # the whole look is quiet: it ended before the look began
             self.est, self.cap, self.gap = [], None, True
             if self.steps and self.silent >= self.quiet_s * self.fs:
                 self.ended = self.ended or "quiet"
-            return None
+            return done
         self.silent = 0
         f, share = look(xs[c], self.fs)
         if not math.isfinite(f) or share < DOMINANT:     # not one tone: music, noise, two tones at a change
+            done = self._ended(int(input_range))
             self.est, self.cap, self.gap = [], None, True
             self.looks_lost += 1
-            return None
+            return done
         t = (f, lv[c])
         if self.est and not self._steady(self.est[-1], t):
+            done = self._ended(int(input_range))
             self.est, self.cap = [], None
             self.looks_lost += 1
+            if done is not None:
+                self.est.append(t)
+                return done
         self.est.append(t)
         if self.cap is not None:
             if not self._steady(self.cap["tone"], t, 2.0):   # a slow glide passes each look's test, not this one
+                done = self._ended(int(input_range))
                 self.est, self.cap = [t], None
-                return None
+                return done
             self.cap["l"].append(left)
             self.cap["r"].append(right)
             self.cap["over"] = self.cap["over"] or bool(overloaded)
@@ -170,8 +178,25 @@ class Listener:
             # recorded from this block on: the look that ends here has held steady STEADY_LOOKS times
             self.cap = {"tone": t, "l": [left], "r": [right], "n": len(left), "over": bool(overloaded),
                         "start": self.frames - len(left), "channel": c}
-        if self.cap is not None and self.cap["n"] >= self.need:
+        # a step is finished only once a whole look after its frames is still the same tone: each look covers the last
+        # half second, so the blocks after a tone had ended still passed, and back-to-back tones of about a second were
+        # recorded with the next tone's start in them (THD+N -8.6 dB for a clean -110.8)
+        if self.cap is not None and self.cap["n"] >= self.need + self.win:
             return self._finish(int(input_range))
+        return None
+
+    def _ended(self, input_range: int, lag_s: float = CHANGE_LAG_S) -> Optional[dict]:
+        """The tone being recorded has ended inside this look (another tone, a change; silence with lag_s a whole look):
+        a change is noticed within `lag_s` of happening (a look's level moves 0.5 dB about an eighth of the way in, its
+        peak switches over halfway, plus a block), so what came more than that before this look's end is still the
+        tone. If that holds a whole step, the step is cut there and kept; else it is dropped."""
+        cap = self.cap
+        if cap is None:
+            return None
+        before = (self.frames - int(lag_s * self.fs)) - cap["start"]       # frames of it surely before the change
+        if before >= self.need:
+            cap["cut"] = True
+            return self._finish(input_range)
         return None
 
     def _finish(self, input_range: int) -> dict:
@@ -181,7 +206,7 @@ class Listener:
         x = l if cap["channel"] == "L" else r
         f = fine(x, self.fs, look(x, self.fs)[0])
         st = {"f": float(f), "level": float(cap["tone"][1]), "l": l, "r": r, "start": cap["start"],
-              "overloaded": cap["over"], "inputRange": input_range, "channel": cap["channel"]}
+              "overloaded": cap["over"], "inputRange": input_range, "channel": cap["channel"], "cut": bool(cap.get("cut"))}
         self.steps.append(st)
         self.last, self.gap = (st["f"], st["level"]), False
         if len(self.steps) >= MAX_TONES:
@@ -210,6 +235,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     feed = E.step_feed(ctx)
     raised: List[int] = []
     cancelled = False
+    cut = 0                                              # steps cut where the tone ended inside a look (kept whole)
     with qa.live(block=B, queue_blocks=256) as sess:
         while not L.ended:
             if ctx.should_stop():
@@ -239,6 +265,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             step = SW.Step(set_value=round(st["f"], 2), freq_hz=st["f"], level_dbv=0.0, input_range=st["inputRange"], output_range=None,
                            readings=readings, overloaded=st["overloaded"], raw=(st["l"], st["r"], st["start"]), n=n, averages=avg)
             steps.append(step)
+            if st.get("cut"):
+                cut += 1
             feed(step)
         dropped = int(sess.stats.dropped)
     if cancelled and len(steps) < E.KEEP_STEPS:
@@ -252,7 +280,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     return E._stepped_raw("tvf", fs, res, {
         "dbv": None, "channels": chans, "out_wiring": None, "in_wiring": w["in"], "drive": None, "load_ohms": E.load_ohms(s),
         "cancelled": cancelled, "emph": "None", "outside": {"heardS": round(L.frames / fs, 1), "ended": "cancelled" if cancelled else (L.ended or "stream"),
-                                                            "raised": raised, "dropped": dropped, "lost": L.looks_lost}})
+                                                            "raised": raised, "dropped": dropped, "lost": L.looks_lost, "cut": cut}})
 
 
 def rebase(steps: List[dict], chans: str, ref_hz: float) -> Optional[dict]:
@@ -336,5 +364,7 @@ def wav_bytes(x: np.ndarray, fs: int, bits: int, seed: int = 0) -> bytes:
 
 
 def least_tone_s(fft: int, avg: int, fs_analyzer: int) -> float:
-    """How long a tone must last for this mode to record it: the looks that find it steady, then the step itself."""
+    """How long a tone must last for this mode to record it: the looks that find it steady, then the step itself (a
+    tone that goes on is finished once a whole look after the step is still the same tone; one that ends is cut where
+    it ended, so it needs no more than this)."""
     return DETECT_S + STEADY_LOOKS * block_size(fs_analyzer) / fs_analyzer + fft * avg / fs_analyzer + 0.2

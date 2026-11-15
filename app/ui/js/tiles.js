@@ -132,7 +132,7 @@
   const recoveryTile = (res) => {
     const rv = res && res.recovery;
     if (!rv) return '';
-    const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; return row(c, rv.overloaded ? m(x.recoveryMs, x.recoveryMs < 10 ? 1 : 0) : m(x.compression, 2), rv.overloaded ? 'ms' : 'dB', rv.overloaded ? 'squashed ' + m(x.compression, 1) + ' dB · dip ' + sg(x.dip, 1) + ' dB' + (x.baselineMs ? ' · mean ' + m(1000 * Math.abs(x.baselineV), 1) + ' mV, ' + m(x.baselineMs, 0) + ' ms' : '') : 'the burst as played: not overloaded'); });
+    const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; if (x.squashed) return row(c, DASH, '', 'squashed flat: the burst comes back ' + sg(x.stands, 1) + ' dB over the quiet tone, nothing to time'); return row(c, rv.overloaded ? m(x.recoveryMs, x.recoveryMs < 10 ? 1 : 0) : m(x.compression, 2), rv.overloaded ? 'ms' : 'dB', rv.overloaded ? 'squashed ' + m(x.compression, 1) + ' dB · dip ' + sg(x.dip, 1) + ' dB' + (x.baselineMs ? ' · mean ' + m(1000 * Math.abs(x.baselineV), 1) + ' mV, ' + m(x.baselineMs, 0) + ' ms' : '') : 'the burst as played: not overloaded'); });
     return tile(rv.overloaded ? 'Back within 1 dB after' : 'Burst squashed by', 'recovery', rows, rv.overloaded ? 'After the burst ends · the Recovery graph shows it' : 'Raise the level until the burst is squashed to read its recovery');
   };
   // A compressor's attack, from the same burst: the burst settling to where it holds

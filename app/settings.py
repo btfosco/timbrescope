@@ -412,6 +412,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "len": E("run", 131072, "Length", FR_LEN, "fr_len"),
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
         "rin": E("analysis", 100000, "The analyzer's input across the part", (100000, 200000), "zout_rin", "Ω"),
+        "cin": N("analysis", 0.0, "Input and cable capacitance at the node", 0.0, 100000.0, "pF", "zout_rin"),
         "view": E("view", "Impedance", "Show", ("Impedance", "Phase", "R and X"), "imp_view"),
     },
     "xtalk": {
@@ -440,6 +441,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dwell": E("run", 0.0, "Dwell at each tone", (0.0, 0.1, 0.5, 1.0, 2.0), "dwell", "s"),
         "fft": E("run", 16384, "FFT size per step", FFT_STEP, "fft"),
         "rin": E("analysis", 100000, "The analyzer's input across the load", (100000, 200000), "zout_rin", "Ω"),
+        "cin": N("analysis", 0.0, "Input and cable capacitance across the load", 0.0, 100000.0, "pF", "zout_rin"),
         "nominal": N("analysis", 8.0, "Damping factor against", 0.1, 1e6, "Ω", "zout_df"),
         "spk": E("analysis", "Off", "Response into a loudspeaker", ("Off", "Simulated 8 Ω", "Simulated 4 Ω", "Imported"), "zout_spk"),
         "show": E("view", "Impedance", "Graph shows", ("Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker"), "zout_show"),

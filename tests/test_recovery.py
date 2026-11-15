@@ -126,3 +126,18 @@ def test_the_generator_page_reads_recovery_from_its_burst():
     assert r["graph"]["transfer"] and len(r["graph"]["transfer"]["L"]["up"]) == E.TRANSFER_BINS
     rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
     assert rows["Polarity"] == ["not inverted", "not inverted"] and "Peaks, positive over negative" in rows
+
+
+def test_a_burst_squashed_flat_says_so_instead_of_nothing():
+    """A46: a burst under 1.5 x the quiet tone gave no reading and a message about the block length."""
+    k, ph, nz = burst(seed=3)
+    x = np.clip(np.sin(2 * np.pi * k / SPC) * np.where(ph < ON * SPC, 1.0, 0.1), -0.05, 0.05) + nz    # clipped hard: the burst stands about 0.4 dB over the (also clipped) quiet tone
+    r = RV.analyse({"L": x[None, :]}, FS, 1000.0, ON, PERIOD, 20.0, "L")
+    assert r is not None and r["squashed"] and r["overloaded"]
+    ch = r["channels"]["L"]
+    assert ch["squashed"] and abs(ch["stands"]) < 1.0 and ch["compression"] > 19.0 and "recoveryMs" not in ch
+    assert "squashed flat" in r["text"] and "no step" in r["text"]
+    # a burst 2 dB over the quiet tone (squashed, but a step): timed as before
+    y = np.clip(np.sin(2 * np.pi * k / SPC) * np.where(ph < ON * SPC, 1.0, 0.1), -0.126, 0.126) + nz
+    r2 = RV.analyse({"L": y[None, :]}, FS, 1000.0, ON, PERIOD, 20.0, "L")
+    assert not r2["squashed"] and r2["channels"]["L"]["recoveryMs"] is not None

@@ -95,8 +95,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     H = {c: 10 ** (frs[c].gain_db / 20) * np.exp(1j * np.radians(frs[c].phase_deg)) for c in "LR"}
     ratio = H["R"] / H["L"]
     rs, rin = float(meta["rs"]), float(g["rin"])
+    cin = float(g.get("cin", 0.0)) * 1e-12
     zm = rs * ratio / (1 - ratio)
-    z = 1 / (1 / zm - 1 / rin)                         # the analyzer's input across the part, taken off
+    # the analyzer's input across the part, taken off: its resistance, and the node's capacitance (the input's and the
+    # cable's, imp.cin) where it is typed; a shared shunt reads as part of the part otherwise (28 % at 20 kHz for 38 kohm with 200 pF)
+    z = 1 / (1 / zm - (1 / rin + 2j * np.pi * f * cin))
+    high = (f >= 5000.0) & (np.abs(z) > 5000.0)
+    cap_note = (cin <= 0 and bool(high.any()))             # the node's capacitance matters here and isn't typed (a check below)
     mag = np.abs(z)
     imin, imax = int(np.argmin(mag)), int(np.argmax(mag))
     z1k = complex(np.interp(math.log(1000), np.log(f), z.real) + 1j * np.interp(math.log(1000), np.log(f), z.imag))
@@ -106,6 +111,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                    "z20k": E.num(E._interp(f, mag, 20000.0), 5), "min": {"hz": E.num(f[imin], 4), "ohm": E.num(mag[imin], 5)},
                    "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": equivalent(z1k, 1000.0)}}
     checks = []
+    if cap_note:
+        checks.append({"level": "warn", "text": "The part reads over 5 kΩ at the top of the band and no capacitance is typed for the node (the analyzer's "
+                                                "input and the cable, under Analysis): it reads as part of the part there (200 pF: 10 % at 10 kHz for 38 kΩ, "
+                                                "28 % at 20 kHz). Type what they amount to; a run with nothing on the node measures it."})
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     far = [x for x in (mag[imin], mag[imax]) if abs(math.log10(max(x, 1e-9) / rs)) > PRECISE_DECADES]

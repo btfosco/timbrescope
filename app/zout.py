@@ -2,7 +2,8 @@
 to swap them. The output's Thevenin impedance follows from how much the level drops:
 
     V = Vs * R' / (R' + Z),  R' = the load in parallel with the analyzer's input (100 kΩ unbalanced, 200 kΩ balanced)
-    Z = (V2 - V1) / (V1 / R1' - V2 / R2')                  (complex, per frequency)
+                                  and the input's and cable's capacitance (zout.cin, where it is typed)
+    Z = (V2 - V1) / (V1 Y1 - V2 Y2),  Y = 1 / R'           (complex, per frequency)
 
 Both passes play the same generator level on the same input range, so the analyzer's own gain and delay cancel:
 the difference between the passes is the whole measurement. A pass with no load (open) is allowed only on request:
@@ -22,6 +23,7 @@ from . import speaker as SPK
 from .settings import wiring
 
 SMALL_CHANGE_DB = 0.003          # a level change below this between the passes: the load was probably never swapped
+HIGH_Z_OHM = 5000.0              # an output impedance over this at the top of the band wants the input's capacitance counted (zout.cin)
 MAX_ROOM_DB = 30.0               # the most room left on the input range for the second pass's rise
 
 
@@ -236,17 +238,27 @@ def _par(r: float, rin: float) -> float:
     return rin if r <= 0 else r * rin / (r + rin)
 
 
+def _admittance(r: float, rin: float, c_f: float, f: np.ndarray) -> np.ndarray:
+    """The load as the output sees it, per frequency: the load (none when r <= 0) with the analyzer's input across it
+    and the input's and cable's capacitance (a shared shunt looks like one at the source, so any pair of loads reads
+    the same error without it: 38 kohm read 10 % low at 10 kHz and 28 % at 20 kHz with 200 pF)."""
+    g = (0.0 if r <= 0 else 1.0 / r) + 1.0 / rin
+    return g + 2j * np.pi * np.asarray(f, dtype=float) * c_f
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     if raw.meta.get("side") == "input":
         return _analyse_input(raw, s)
     g, meta, fs = s["zout"], raw.meta, raw.fs
     played = meta.get("channels") or "LR"
     rin = float(g.get("rin", 100e3))
+    cin = float(g.get("cin", 0.0)) * 1e-12
     r1, r2 = float(meta["load1"]), float(meta["load2"])
-    p1, p2 = _par(r1, rin), _par(r2, rin)
     nominal = float(g["nominal"])
     steps = meta["steps"]
     f = [st["f"] for st in steps]
+    y1, y2 = _admittance(r1, rin, cin, f), _admittance(r2, rin, cin, f)
+    p1, p2 = _par(r1, rin), _par(r2, rin)                  # the loads as resistances, for the words below
     chans, graph, checks, still = {}, {"f": [E.num(x, 4) for x in f]}, [], {}
     zs, spk_name = SPK.speaker_z(g.get("spk", "Off"), s.get("speaker"))
     if zs is None and spk_name:
@@ -259,7 +271,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             continue
         v1 = np.array([_phasor(raw.arrays[c + "1"][i].astype(float), st["f"], fs, st["start1"]) for i, st in enumerate(steps)])
         v2 = np.array([_phasor(raw.arrays[c + "2"][i].astype(float), st["f"], fs, st["start2"]) for i, st in enumerate(steps)])
-        z = (v2 - v1) / (v1 / p1 - v2 / p2)
+        z = (v2 - v1) / (v1 * y1 - v2 * y2)
         mag, ph = np.abs(z), np.degrees(np.angle(z))
         change = 20 * np.log10(np.abs(v2) / np.abs(v1))
         df = nominal / np.maximum(mag, 1e-12)
@@ -267,6 +279,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         low = np.asarray(f) <= 2000
         fit_r = float(np.median(z.real[low] if low.any() else z.real))
         fit_l = float(np.sum(z.imag * omega) / np.sum(omega ** 2))
+        if cin <= 0 and float(np.max(mag[np.asarray(f) >= 5000.0])) > HIGH_Z_OHM if (np.asarray(f) >= 5000.0).any() else False:
+            checks.append({"level": "warn", "text": f"IN {c}: the output impedance reads over {HIGH_Z_OHM / 1000:g} kΩ at the top of the band and no input or cable "
+                                                    "capacitance is typed under Analysis: a shunt both loads share reads as part of the output (200 pF: 10 % low at "
+                                                    "10 kHz for 38 kΩ, 28 % at 20 kHz). Type what the analyzer's input and the cable amount to."})
         z1k = E._interp(f, mag, 1000.0)
         worst = int(np.argmax(mag))
         chans[c] = {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": E.num(z1k, 5), "z20k": E.num(E._interp(f, mag, 20000.0), 5),

@@ -28,6 +28,8 @@ import numpy as np
 
 WITHIN_DB = 1.0
 FINE_DB = 0.1
+SQUASHED = 1.12                 # a burst under this many times (1 dB) the settled quiet tone is squashed flat: no timing to read
+NO_BURST = 1.02                 # ... and under this (0.17 dB) there is no burst in what came back at all
 # How the attack and the release are read (gen.timing): within so many dB of where the level settles, after the step up
 # and after the step down; or the time constant, the time to make 63 % of the change in dB
 RULES = {"Within 1 dB": (1.0, 1.0), "ANSI S3.22": (3.0, 4.0), "Time constant": None}
@@ -81,8 +83,13 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
         return None
     burst = float(np.median(a[1:on - 1])) if on >= 4 else float(a[:on].max())
     settled = float(np.median(a[on + int(rest_n * 0.7):period - 1]))
-    if burst <= 0 or settled <= 0 or burst < settled * 1.5:
-        return None                                   # no burst to speak of in what came back
+    if burst <= 0 or settled <= 0 or burst < settled * NO_BURST:
+        return None                                   # nothing came back, or no burst at all in it (a steady tone)
+    if burst < settled * SQUASHED:
+        # the burst comes back no louder than the quiet tone: squashed flat by the overload (or the quiet tone was
+        # played too close under it). A gate at 1.5 x (3.5 dB) read nothing here, and the message blamed the block
+        return {"squashed": True, "burst": 20 * math.log10(burst / math.sqrt(2)), "rest": 20 * math.log10(settled / math.sqrt(2)),
+                "stands": 20 * math.log10(burst / settled), "compression": float(down_db) - 20 * math.log10(burst / settled)}
     stands = 20 * math.log10(burst / settled)
     dep = 20 * np.log10(np.maximum(a[on:], 1e-12) / settled)            # the quiet tone against where it settles, from the burst's end
     dep = dep[1:]                                     # the first cycle after the edge holds part of the edge itself
@@ -139,6 +146,10 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
         r = analyse_channel(np.asarray(blocks[c][0], dtype=float), fs, spc, on, period, down_db, rule)
         if r is None:
             continue
+        if r.get("squashed"):
+            chans[c] = {k: round(float(v), 3) for k, v in r.items() if k != "squashed"}
+            chans[c]["squashed"] = True
+            continue
         env = 20 * np.log10(np.maximum(r.pop("_env"), 1e-12) / (10 ** (r["rest"] / 20) * math.sqrt(2)))
         base = r.pop("_base")
         r.pop("_dep")
@@ -147,8 +158,17 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
     if not chans:
         return None
     ms = 1000.0 * spc / fs
-    worst = max(chans.values(), key=lambda ch: ch["recoveryMs"])
+    timed = {c: ch for c, ch in chans.items() if not ch.get("squashed")}
     comp = max(ch["compression"] for ch in chans.values())
+    if not timed:
+        sq = max(chans.values(), key=lambda ch: ch["compression"])
+        text = (f"The burst comes back no louder than the quiet tone ({sq['stands']:+.1f} dB over it, played {down_db:g} dB over): the device is "
+                f"squashed flat at this level, {comp:.1f} dB of compression, and there is no step for the recovery to be timed from. "
+                "Lower the level, or set the quiet tone further down.")
+        return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule,
+                "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
+                "overloaded": True, "squashed": True}
+    worst = max(timed.values(), key=lambda ch: ch["recoveryMs"])
     if comp < 0.5:
         text = (f"Not overloaded: the burst stands {worst['stands']:.2f} dB over the quiet tone, as played ({down_db:g} dB), and the quiet "
                 "tone is there at once. For its recovery, raise the level until the burst is squashed.")
@@ -160,6 +180,8 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
                    "for a compressor, its attack (and the quiet tone's return, its release)." if rule == "Within 1 dB" and (worst.get("attackMs") or 0) > 2 * ms else
                    f" Read as {rule}: attack {worst['attackMs']:.0f} ms, release {worst['releaseMs']:.0f} ms (overshoot {worst['overshootDb']:+.1f} dB)."
                    if rule != "Within 1 dB" and worst.get("attackMs") is not None and worst.get("releaseMs") is not None else ""))
+    if len(timed) < len(chans):
+        text += " The other channel's burst is squashed flat to the quiet tone: nothing to time there."
     return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule,
             "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
-            "overloaded": comp >= 0.5}
+            "overloaded": comp >= 0.5, "squashed": False}

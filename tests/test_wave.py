@@ -131,3 +131,33 @@ def test_ringing_is_found_over_the_whole_half_period_and_a_slow_top_is_not_a_cor
     r4 = W.analyse_square(*period_through("Square", 5000, 192000, 65536, lambda f: 1 / (1 + 1j * f / 1500.0)))
     assert not r4["settled"] and r4["settleUs"] is None and r4["settleBeyondUs"] == pytest.approx(100.0, rel=0.05) and r4["tiltPct"] is None
     assert W.corner_from_tilt(100 * math.pi * 2.0 / 50 / 100, 50.0) == pytest.approx(2.0, rel=0.02)
+
+
+def test_a_drooping_top_is_an_exponential_so_no_false_overshoot_and_the_corner_is_right():
+    """A44: a 5 Hz corner under a 20 Hz square read 4.62 Hz and 5.6 % 'overshoot' from a straight-line tilt."""
+    for fl, f in ((5.0, 20.0), (5.0, 50.0), (10.0, 50.0)):
+        y, T = period_through("Square", f, 48000, 65536, lambda h, fl=fl: (1j * h / fl) / (1 + 1j * h / fl))
+        r = W.analyse_square(y, T)
+        assert r["lfCornerHz"] == pytest.approx(fl, rel=0.04), (fl, f, r["lfCornerHz"])
+        assert r["overshootPct"] < 0.6 and r["undershootPct"] < 0.6, (fl, f, r["overshootPct"])
+    two = lambda h: ((1j * h / 1.0) / (1 + 1j * h / 1.0)) ** 2                  # two 1 Hz poles: about their sum
+    r = W.analyse_square(*period_through("Square", 20.0, 48000, 65536, two))
+    assert 1.5 < r["lfCornerHz"] < 2.3
+
+
+def test_the_input_peak_guard_budgets_overshoot_for_both_drives():
+    """A45: the guard budgeted the flat top; overshoot is a share of the whole step, and Generator drive had no guard."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=30.0)      # 2.83 Vpp in: 44.7 V peak out
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Hot amp", "load": 8.0},
+                                          "wave": {"shape": "Square", "freq": 1000.0, "vpp": 2.8, "drive": "Generator", "fft": 16384}})
+    with pytest.raises(E.MeasureError, match="overshoot"):
+        W.acquire(E.Ctx(qa, s))
+    s = ST.validate_patch(s, {"wave": {"vpp": 1.0}})                           # 15.8 V peak x 1.6 = 25 V: allowed
+    r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+    assert r["channels"]["L"]["vpp"] == pytest.approx(31.6, rel=0.05)
+    s = ST.validate_patch(s, {"wave": {"drive": "Output volts", "outVpp": 60.0}})  # 30 V peak flat top: x 1.6 = 48 V, refused
+    with pytest.raises(E.MeasureError, match="overshoot"):
+        W.acquire(E.Ctx(qa, s))

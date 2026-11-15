@@ -238,3 +238,25 @@ def test_a_device_s_input_impedance_from_a_series_resistor():
     assert any("was it put in" in k["text"] for k in r["checks"])
     # unbalanced: one resistor a channel, and the analyzer's 100 ohms
     assert "in the signal conductor" in Z.series_text(1000.0, False)
+
+
+def test_the_inputs_capacitance_is_part_of_each_load_when_typed():
+    """A40: the analyzer input was a pure 100 kohm; 200 pF of input and cable read a 38 kohm output 28 % low at 20 kHz."""
+    import numpy as np
+    from app import zout as Z
+    f = np.array([100.0, 1000.0, 10000.0, 20000.0])
+    y = Z._admittance(10000.0, 100e3, 200e-12, f)
+    assert y[0].real == pytest.approx(1 / 10000.0 + 1 / 100e3) and y[3].imag == pytest.approx(2 * np.pi * 20000.0 * 200e-12)
+    assert Z._admittance(0.0, 200e3, 0.0, f)[2] == pytest.approx(1 / 200e3)
+    # a 38 kohm source read no load then 10 kohm, with 200 pF across both: analysed without the capacitance it reads low
+    # at the top; with it typed, right
+    zs = 38000.0
+    for cin, tol in ((0.0, None), (200.0, 0.01)):
+        y1, y2 = Z._admittance(0.0, 100e3, cin * 1e-12, f), Z._admittance(10000.0, 100e3, cin * 1e-12, f)
+        true1, true2 = Z._admittance(0.0, 100e3, 200e-12, f), Z._admittance(10000.0, 100e3, 200e-12, f)
+        v1, v2 = 1 / (1 + zs * true1), 1 / (1 + zs * true2)                    # what the two passes read
+        z = (v2 - v1) / (v1 * y1 - v2 * y2)
+        if tol is None:
+            assert abs(z[3]) < 0.8 * zs                                        # 20 kHz read well low without the capacitance
+        else:
+            assert np.allclose(np.abs(z), zs, rtol=tol)

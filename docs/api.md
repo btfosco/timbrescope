@@ -675,7 +675,7 @@ down: [...], peak}}`, each input less its own fitted fundamental, averaged at ea
 ### Signal generator (`gen`)
 
 reads what came back as Level & distortion does, and with `gen.signal` `Burst` and a quieter
-tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, overloaded, text,
+tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, squashed (every channel's burst comes back under 1 dB over the quiet tone: squashed flat, no step to time from; such a channel has `squashed: true` and no timings; a burst within 0.17 dB of the quiet tone is no burst at all, and `recovery` is null), overloaded, text,
 channels {L|R: {burst, rest (dBV), stands (the burst over the settled quiet tone, dB), compression (how much less than
 played: 0 when not overloaded), recoveryMs, settleMs (after the burst's end until the quiet tone stays within 1 dB and
 0.1 dB of where it settles: a compressor's release), attackMs, overshootDb (after the burst's start until the burst
@@ -864,7 +864,7 @@ generator level (or `drive`, set into the first load) on the same input range: f
 Project page (`session.load`), then, after a pause for the person to swap it, into `zout.load2` (0 is no load, allowed
 only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) without a device, with the same load twice,
 or with no load unless allowed. From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
-load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced). Results:
+load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced) and, where `zout.cin` is typed (pF, 0 unless typed: the analyzer's sheet gives none and cables differ), the input's and cable's capacitance, as an admittance per frequency; a check asks for it where the output impedance reads over 5 kΩ at the top of the band (200 pF reads 38 kΩ 10 % low at 10 kHz, 28 % at 20 kHz). The impedance jig takes `imp.cin` at its node the same way. Results:
 `loads [R1, R2]`, `inputOhms`, `nominal` (`zout.nominal`, the damping factor's reference), `level`, `drive`,
 `inputRange`, per channel `z20`, `z1k`, `z20k`, `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor),
 `seriesR` (Ω) and `seriesLuH` (the best series R + L), `change1k` and `changeMin` (dB: the level change the
@@ -877,7 +877,7 @@ and a change the wrong way (the loads swapped the other way round). No verdict.
 `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
 peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
 gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
-is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %),
+is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %), `lfCornerHz` (from an exponential fitted to each drooping top, the overshoot read against that curve; several low corners read about their sum), `topRises`,
 `overshootPct`, `undershootPct` (against the flat top's own line, fitted from where the output has settled, `fitFrom`
 as a fraction of the half period, and read over the whole half period), `ringKhz` and `settleUs` (to 1 %; null with
 `settleBeyondUs`, the half period, and `settled` false when the output was still outside 1 % at the next edge: tilt
@@ -1075,7 +1075,7 @@ Each step is read as a tone from outside: with `tvf.fit` `"Resample"` (the defau
 
 The run is a `tvf` run: `steps` as usual, in the order heard, `f` the frequency measured; each step's `gain` is its
 fundamental against the step nearest `tvf.ref` Hz (an analysis setting), `phase` is null, `dbv` is 0, `level` (the
-run's) is null, and there is no floor trace. `outside {heardS, fit, ended ("quiet", "time", "full", "cancelled"), raised
+run's) is null, and there is no floor trace. `outside {heardS, fit, ended ("quiet", "time", "full", "cancelled"), cut (steps finished where the tone ended inside a look rather than after a whole look of it: the next tone, or silence, is never read into a step), raised
 (the ranges it moved up to), dropped, lost, ref {hz, dbv {L, R}}}`. Checks say how it ended, a range that went up, a
 tone that clipped, and a window (Hann, Hamming, Bartlett, Rectangle, Flat top) whose skirts read the tones between
 bins as noise: Kaiser 14 or Blackman-Harris read them right. The settings that set the analyzer's own tones

@@ -829,7 +829,7 @@
         R.inp('tvf', 'quiet', 'Stop after a silence of', 's', 'st_outside', 'Once a tone has been recorded, this much silence ends the sweep.'),
         R.inp('tvf', 'silence', 'Quieter than this is silence', 'dBV', 'st_outside', 'Above the hum and hiss between the tones, below the tones themselves.'),
         R.inp('tvf', 'ref', 'Levels against the tone nearest', 'Hz', 'st_outside', 'Gain is each tone’s level against that tone’s: the response.'),
-        R.txt('Each tone must last', m(need, 1) + ' s or more: shorter ones are passed over. A smaller FFT size or fewer averages need less.', 'var(--text-2)', 'st_outside')],
+        R.txt('Each tone must last', m(need, 1) + ' s or more: shorter ones are passed over, and one that ends is cut where it ended (the next tone, or silence, is never read into it). A smaller FFT size or fewer averages need less.', 'var(--text-2)', 'st_outside')],
         ['up to ' + QA.secs(+F.listen)]),
       panel('Each step', 'stepped', [c.rangeRow('tvf'),
         R.sel('tvf', 'fft', 'FFT size per step', c.fftOpts([8192, 16384, 32768, 65536, 131072]), 'fft', c.fftHint(F.fft)),
