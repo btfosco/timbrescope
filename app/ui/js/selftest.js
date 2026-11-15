@@ -3,7 +3,8 @@
 // the window as a person would, through the real server, and posts what it found to /api/v1/selftest.
 //   demo: every page, connect (demo), the hookup sheet, a run of each measurement, markers, Applied and Next run with
 //         Undo, the waveform, live with Keep, overlays, several measurements as one job and its report, Explain and the guide, a delete.
-//   hw:   every page, then Level & distortion listening only and Noise & hum on the real QA403: no tone plays.
+//   hw:   every page, then Level & distortion listening only and Noise & hum on the real QA403: no tone plays. Then the
+//         recipe files and the recipe creator, as in demo (they play nothing either).
 (() => {
   const QA = window.QA;
   const mode = new URLSearchParams(location.search).get('selftest');
@@ -96,14 +97,18 @@
 
   // The app starts on the welcome screen: make a project there, as a person would.
   async function makeProject(name) {
-    await step('what are you testing: the kinds on the welcome screen', async () => {
-      await until('the welcome screen', () => $('#welcome:not(.hidden) .wkinds'));
-      if ($$('.wkind').length !== 10 || !$('.wkind.on') || $('.wkind.on').dataset.v !== '') throw new Error('the kinds: ' + $$('.wkind').length + ', chosen ' + ($('.wkind.on') && $('.wkind.on').dataset.v));
-      await click('.wkind[data-v="amp-valve"]');
-      await until('a valve power amplifier chosen', () => QA.S.ui.wKind === 'amp-valve' && $('.wkind.on').dataset.v === 'amp-valve' && /Its recipe opens/.test($('#welcome').textContent));
-      await click('.wkind[data-v=""]');
-      await until('something else again', () => !QA.S.ui.wKind);
-      return '10 kinds offered; choosing one promises its recipe';
+    await step('what are you testing: every recipe in a pulldown on the welcome screen', async () => {
+      const sel = await until('the welcome screen', () => $('#welcome:not(.hidden) select#wKind'));
+      const canned = (QA.S.server.recipes || []).filter((r) => r.kind === 'builtin').map((r) => r.id);
+      const offered = $$('#wKind optgroup[label="Built in"] option').map((o) => o.value);
+      if (sel.value !== '' || !$('#wKind option[value=""]') || canned.length < 12 || offered.join() !== canned.join()) throw new Error('the pulldown: ' + offered.length + ' built in of ' + canned.length + ', chosen “' + sel.value + '”');
+      await choose('#wKind', 'amp-valve');
+      const amp = QA.recipeOf('amp-valve');
+      await until('a valve power amplifier chosen, what it is about and what it needs under it', () => QA.S.ui.wKind === 'amp-valve' && $('#wKind').value === 'amp-valve' && /Its recipe opens/.test($('#welcome').textContent)
+        && $$('#welcome .wabout').length === 2 && $('#welcome').textContent.indexOf(amp.needs) >= 0);
+      await choose('#wKind', '');
+      await until('something else again', () => !QA.S.ui.wKind && !/Its recipe opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
+      return canned.length + ' built-in recipes and Something else; choosing one shows what it is about and needs';
     });
     await step('a new project from the welcome screen', async () => {
       await until('the welcome screen', () => $('#welcome .welcome') && !QA.S.server.project);
@@ -122,6 +127,137 @@
     }
   }
 
+  // The welcome screen's Recent pulldown: choose a project, Open
+  async function openRecent(path) {
+    await until('the Recent pulldown', () => $(`#wRecent option[value="${CSS.escape(path)}"]`));
+    await choose('#wRecent', path);
+    await click('#welcome [data-act="recent-open"]');
+    await until('the project opened', () => QA.S.server.project && QA.S.server.project.path === path);
+  }
+
+  // Recipe files and the recipe creator (none of it plays a tone): the creator from the welcome screen with no project
+  // open, a copy changed and saved, the overwrite prompt, a built-in name refused, export and import, a level chosen on
+  // the Recipes page, and the self-test's recipes deleted again.
+  async function recipeFiles() {
+    const first = QA.S.server.project, DATA = QA.S.server.app.dataDir;
+    const mineNamed = (name) => (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === name) || null;
+    const openBlank = async () => {
+      await click('#welcome [data-act="creator-open"]');
+      await until('a new recipe in the creator', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.mode === 'new' && !QA.S.ui.creator.originalId && QA.S.ui.creator.draft.steps.length === 1);
+    };
+    const save = async () => {
+      await until('Save the recipe ready', () => QA.creator.checked() && $('#creator [data-act="creator-save"]:not([data-as]):not([disabled])'));
+      await click('#creator [data-act="creator-save"]:not([data-as])');
+    };
+    // what the change summary counts against the recipe copied, its steps only (the copy's own name always differs)
+    const stepChanges = (c) => { const fo = c.check && c.check.changes && c.check.changes.fromOriginal; return fo ? (fo.steps || []).reduce((n, e) => n + (e.change === 'changed' ? (e.fields || []).length : 1), 0) : null; };
+    await step('the recipe creator from the welcome screen, no project open: a copy of a built-in recipe changed and saved', async () => {
+      await nav('session');
+      await click('[data-act="project-close"]');
+      await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
+      await click('#welcome [data-act="creator-open"]');
+      await until('the creator', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator);
+      const src = QA.recipeOf('line-solid');
+      await choose('#creator select[data-creator="copyFrom"]', 'line-solid');
+      const c = await until('the copy in the creator', () => { const x = QA.S.ui.creator; return x && x.originalId === 'line-solid' && x.draft.steps.length === src.steps.length ? x : null; });
+      const lv = c.draft.levels && c.draft.levels.level;
+      if (src.levels && (!lv || lv.default !== src.levels.level.default || !$('#creator [data-cl="label"][data-l="level"]'))) throw new Error('the level panel: ' + JSON.stringify(lv));
+      if (lv && !/^1 V/.test((lv.choices.find((x) => x.id === lv.default) || {}).label || '')) throw new Error('the default level isn’t 1 V: ' + JSON.stringify(lv));
+      await until('its change summary: settings away from the defaults, no step changed from the original', () => { const k = QA.creator.checked() && c.check.changes && c.check.changes.counts; return k && k.fromDefaults > 0 && stepChanges(c) === 0 && $('#creator [data-act="creator-summary"][data-v="original"]'); });
+      // step 2's FFT size changed: one change from the original, and the field tagged
+      await click('#creator [data-act="creator-step-open"][data-i="1"]');
+      const sel = '#creator [data-creator-step="1"] select[data-set="thd.fft"]';
+      const fft = await until('step 2’s FFT size', () => $(sel));
+      await choose(sel, +fft.value === 65536 ? 32768 : 65536);
+      await until('one change from the original, the field tagged Changed', () => QA.creator.checked() && stepChanges(QA.S.ui.creator) === 1 && $(sel) && $(sel).closest('.row').querySelector('.tag.run'));
+      const cut = QA.unreadable();                                    // the creator open, with a step's panels: nothing cut off
+      if (cut.length) throw new Error('the creator, not readable: ' + cut.slice(0, 4).join(' · '));
+      // the steps' names at another level, as the app words them
+      if (lv && lv.choices.some((x) => x.id === '0.5v')) {
+        await choose('#creator select[data-creator="pick"][data-l="level"]', '0.5v');
+        await until('step 2 read at 0.5 V', () => QA.creator.checked() && /Gain and distortion at 0\.5 V/.test(($('#creator .cr-step[data-i="1"]') || {}).textContent || ''));
+        await choose('#creator select[data-creator="pick"][data-l="level"]', lv.default);
+      }
+      await type('#crName', 'Self-test line stage');
+      await save();
+      const mine = await until('saved as yours', () => !QA.S.ui.creator && mineNamed('Self-test line stage'));
+      await until('chosen in the welcome pulldown, under Yours', () => $('#wKind') && $('#wKind').value === mine.id && $(`#wKind optgroup[label="Yours"] option[value="${CSS.escape(mine.id)}"]`));
+      return mine.id + ', ' + mine.steps.length + ' steps' + (lv ? ', its level at ' + lv.default : '');
+    });
+    await step('the overwrite prompt: change the name, or overwrite it', async () => {
+      await openBlank();
+      await type('#crName', 'Self-test line stage');
+      await save();
+      await until('the question', () => $('#creator .cr-ask [data-act="creator-rename"]') && $('#creator .cr-ask [data-act="creator-overwrite"]'));
+      await click('#creator .cr-ask [data-act="creator-rename"]');
+      await until('the name field, ready to change', () => !$('#creator .cr-ask') && document.activeElement && document.activeElement.id === 'crName');
+      await type('#crName', 'Self-test line stage 2');
+      await save();
+      await until('saved under the other name', () => !QA.S.ui.creator && mineNamed('Self-test line stage 2'));
+      await openBlank();
+      await type('#crName', 'Self-test line stage');
+      await save();
+      await click('#creator .cr-ask [data-act="creator-overwrite"]');
+      const mine = await until('overwritten: still one of that name, now with the new recipe’s one step', () => {
+        const l = (QA.S.server.recipes || []).filter((r) => r.kind === 'user' && r.name === 'Self-test line stage');
+        return !QA.S.ui.creator && l.length === 1 && l[0].steps.length === 1 ? l[0] : null;
+      });
+      return 'asked twice; ' + mine.id + ' overwritten';
+    });
+    await step('a built-in recipe’s name refused: read-only, change the name', async () => {
+      const canned = QA.recipeOf('line-solid');
+      await openBlank();
+      await type('#crName', canned.name);
+      await save();
+      await until('the read-only question, with Change the name only', () => $('#creator .cr-ask [data-act="creator-rename"]') && !$('#creator .cr-ask [data-act="creator-overwrite"]') && /read-only/.test($('#creator .cr-ask').textContent));
+      await click('#creator .cr-ask [data-act="creator-rename"]');
+      await click('#creator [data-act="creator-close"]');
+      if (QA.S.ui.creator) await click('#creator [data-act="creator-close"]');            // with changes made it asks once more
+      await until('the creator closed, nothing saved', () => !QA.S.ui.creator && $('#creator.hidden') && !mineNamed(canned.name));
+      return '“' + canned.name + '” refused';
+    });
+    await step('export a recipe to a file and import it again: its name is taken, so the creator asks', async () => {
+      const mine = mineNamed('Self-test line stage'), path = DATA + '/selftest-recipe.json';
+      const out = await QA.exportRecipe(mine.id, path);              // the API's way, no native dialog (as the runs' export)
+      if (!out || !(out.bytes > 0)) throw new Error('the export: ' + JSON.stringify(out));
+      const r = await QA.importRecipe(path);
+      if (!r || r.asked !== 'recipe_exists') throw new Error('the import: ' + JSON.stringify(r));
+      await until('the creator on the file, asking', () => QA.S.ui.creator && QA.S.ui.creator.mode === 'import' && $('#creator .cr-ask [data-act="creator-overwrite"]'));
+      const cut = QA.unreadable();
+      if (cut.length) throw new Error('the creator, asking, not readable: ' + cut.slice(0, 4).join(' · '));
+      await click('#creator .cr-ask [data-act="creator-rename"]');
+      await type('#crName', 'Self-test imported');
+      await save();
+      const got = await until('imported under its new name', () => !QA.S.ui.creator && mineNamed('Self-test imported'));
+      return out.bytes + ' bytes out; in again as ' + got.id;
+    });
+    await step('a level chosen on the Recipes page: the steps’ names follow it', async () => {
+      await openRecent(first.path);
+      await nav('recipes');
+      const r = QA.recipeOf('line-solid'), lv = r.levels && r.levels.level;
+      if (!lv || !lv.choices.some((x) => x.id === '0.5v')) throw new Error('Line stage, solid-state offers no 0.5 V: ' + JSON.stringify(r.levels));
+      const sel = 'select[data-recipe-level="line-solid"][data-level="level"]', card = () => $('.recipe-card[data-recipe="line-solid"]');
+      await choose(sel, '0.5v');
+      await until('its steps at 0.5 V', () => card() && /Gain and distortion at 0\.5 V/.test(card().textContent));
+      await choose(sel, lv.default);
+      await until('its steps at the default again', () => card() && !/at 0\.5 V/.test(card().textContent) && /Gain and distortion at 1 V/.test(card().textContent));
+      return 'at 0.5 V, then at ' + lv.default + ' again';
+    });
+    await step('the self-test’s recipes deleted: the lists no longer have them', async () => {
+      const mine = (QA.S.server.recipes || []).filter((r) => r.kind === 'user' && /^Self-test (line stage|line stage 2|imported)$/.test(r.name));
+      if (mine.length !== 3) throw new Error('the self-test’s recipes: ' + mine.map((r) => r.name).join(', '));
+      for (const r of mine) {
+        await click(`[data-act="recipe-delete"][data-id="${CSS.escape(r.id)}"]`);
+        await click(`[data-act="recipe-delete"][data-id="${CSS.escape(r.id)}"]`);
+        await until(r.name + ' gone', () => !QA.recipeOf(r.id) && !$(`.recipe-card[data-recipe="${CSS.escape(r.id)}"]`));
+      }
+      await nav('session');
+      const left = $$('#panels select[data-set="session.kind"] option').filter((o) => mine.some((r) => r.id === o.value));
+      if (left.length) throw new Error('still offered on the Project page: ' + left.map((o) => o.value).join(', '));
+      return mine.length + ' deleted';
+    });
+  }
+
   async function projectRoundTrip() {
     await step('save a copy, close, open again from the recent list', async () => {
       const first = QA.S.server.project;
@@ -135,8 +271,7 @@
       if (QA.S.server.project.runs !== 0) throw new Error('the template kept runs');
       await click('[data-act="project-close"]');
       await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
-      await click(`#welcome [data-act="project-open"][data-path="${CSS.escape(first.path)}"]`);
-      await until('the first project again', () => QA.S.server.project && QA.S.server.project.path === first.path);
+      await openRecent(first.path);
       return first.runs + ' runs back';
     });
   }
@@ -1034,6 +1169,7 @@
       return done.length + ' views';
     });
     await projectRoundTrip();
+    await recipeFiles();
     await step('a template: save it, apply it, delete it', async () => {
       await nav('session');
       await type('#tName', 'Self-test design');
@@ -1234,17 +1370,21 @@
       if (!QA.S.results.noise.own || !QA.S.results.noise.own.close) throw new Error('the loopback against its own baseline: ' + ownT.textContent);
       await click('[data-act="nav"][data-page="recipes"]');
       await until('the recipes again', () => $('.recipe-card'));
-      // a copy, changed: one step fewer, the first asks and has something typed
-      await click('[data-act="recipe-copy"][data-id="quick"]');
-      await until('the editor on the copy', () => $('.recipe-editor') && QA.S.ui.recipeEdit && QA.S.ui.recipeEdit.steps.length === 3);
-      await type('.recipe-editor input[data-re="name"]:not([data-i])', 'Self-test recipe');
-      await click('[data-act="recipe-step-del"][data-i="2"]');
-      await type('input[data-re="ask"][data-i="0"]', 'Is the self-test ready?');
-      await type('input[data-re="note"][data-i="0"]', 'Bias, mA');
-      await type('input[data-re="limit"][data-i="0"]', '-60');
-      await click('[data-act="recipe-step-take"][data-i="1"]');
-      await click('[data-act="recipe-save"]');
-      const mine = await until('the copy saved as yours', () => !QA.S.ui.recipeEdit && (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === 'Self-test recipe'));
+      // a copy, changed in the recipe creator: one step fewer, the first asks and has something typed
+      await click('[data-act="creator-open"][data-from="quick"]');
+      await until('the creator on the copy', () => $('#creator:not(.hidden) .cr-sheet') && QA.S.ui.creator && QA.S.ui.creator.originalId === 'quick' && QA.S.ui.creator.draft.steps.length === 3);
+      await type('#crName', 'Self-test recipe');
+      await click('#creator [data-act="creator-step-open"][data-i="2"]');
+      await click('#creator [data-act="creator-step-del"][data-i="2"]');
+      await click('#creator [data-act="creator-step-open"][data-i="0"]');
+      await type('#creator input[data-cs="ask"][data-i="0"]', 'Is the self-test ready?');
+      await type('#creator input[data-cs="note"][data-i="0"]', 'Bias, mA');
+      await type('#creator input[data-cs="limit"][data-i="0"]', '-60');
+      await click('#creator [data-act="creator-step-open"][data-i="1"]');
+      await click('#creator [data-act="creator-take-page"][data-i="1"]');
+      await until('Save the recipe ready', () => QA.creator.checked() && QA.S.ui.creator.draft.steps.length === 2 && $('#creator [data-act="creator-save"]:not([data-as]):not([disabled])'));
+      await click('#creator [data-act="creator-save"]:not([data-as])');
+      const mine = await until('the copy saved as yours', () => !QA.S.ui.creator && (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === 'Self-test recipe'));
       if (mine.steps.length !== 2 || mine.steps[0].limit !== -60 || !mine.steps[1].settings.fr) throw new Error('the saved copy: ' + JSON.stringify(mine.steps));
       const b2 = QA.S.server.job.id;
       await click('[data-act="recipe-run"][data-id="' + mine.id + '"]');
@@ -1263,7 +1403,7 @@
       await until('the copy gone', () => !(QA.S.server.recipes || []).some((r) => r.id === mine.id));
       await QA.set('session', 'dut', was.dut);
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
-      return 'Check the analyzer: 4 of 4 pass · a changed copy asked, noted “42” and ran';
+      return 'Check the analyzer: 4 of 4 pass · a copy changed in the recipe creator asked, noted “42” and ran';
     });
     await step('the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused', async () => {
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load, watts: QA.settings().session.loadWatts };
@@ -1695,6 +1835,7 @@
       const r = await runOnce('noise');
       return r.results.summary;
     });
+    await recipeFiles();
   }
 
   async function main() {

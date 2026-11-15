@@ -64,14 +64,35 @@
   // A stepped sweep's time with averages and, for the frequency sweep, adaptive sizes.
   QA.sweepTime = (meas, G, pts) => pts.reduce((a, f) => a + QA.stepTime(1, (meas === 'tvf' && G.fftMode === 'Adaptive' ? QA.adaptN(f, G.fft) : G.fft) * (G.avg || 1), G.dwell, G.settle), 0) + (G.floor === 'On' ? G.fft / QA.rate() + 0.4 : 0);
 
-  let page = 'thd', S = null, results = null;
+  // cr: the creator's step while its panels are drawn (QA.panels(meas, {creator})), else null
+  let page = 'thd', S = null, results = null, cr = null;
   const markFor = (group, key) => {
+    if (cr) { const t = cr.tag(group, key); return t && (t.cls === 'run' || t.cls === 'applied') ? t.cls : null; }
     if (QA.isMeas(page)) return QA.changeOf(group, key, page);
     const ch = QA.S.server ? QA.S.server.changes : {};
     return QA.MEAS.some((mm) => ch[mm] && ch[mm].run.some((c) => c.group === group && c.key === key)) ? 'run' : null;
   };
-  const label = (lbl, topic, st) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, 'About ' + lbl.toLowerCase()) : ''}${st ? `<span class="tag ${st}" title="${st === 'run' ? 'Changed since the run on show: it applies to the next run' : 'Changed since the run on show: the readings already use it'}">${st === 'run' ? 'Next run' : 'Applied'}</span>` : ''}</div>`;
+  // In the creator a setting's label says where its value comes from (set by the step, changed from the recipe copied, the
+  // page's, or worked out when the step runs), with × to leave it to the page or the defaults again
+  const crLabel = (lbl, topic, g, k) => {
+    const t = cr.tag(g, k);
+    return `<div class="row-label${t ? ' cr-' + t.cls : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, 'About ' + lbl.toLowerCase()) : ''}${t ? `<span class="tag ${t.cls}" title="${esc(t.title)}">${esc(t.text)}</span>` : ''}`
+      + (t && t.unset ? `<button type="button" class="cr-unset" data-act="creator-unset" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="${esc(t.unset)}" aria-label="${esc(t.unset)}">×</button>` : '') + '</div>';
+  };
+  const label = (lbl, topic, st, g, k) => (cr && g ? crLabel(lbl, topic, g, k) : plainLabel(lbl, topic, st));
+  const plainLabel = (lbl, topic, st) => `<div class="row-label${st ? ' changed-' + st : ''}"><span>${esc(lbl)}</span>${topic ? QA.infoBtn(topic, 'About ' + lbl.toLowerCase()) : ''}${st ? `<span class="tag ${st}" title="${st === 'run' ? 'Changed since the run on show: it applies to the next run' : 'Changed since the run on show: the readings already use it'}">${st === 'run' ? 'Next run' : 'Applied'}</span>` : ''}</div>`;
   const hint = (text, cls) => (text ? `<div class="hint ${cls || ''}">${esc(text)}</div>` : '');
+  const cap = (t) => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
+  // A value the step works out when it runs (it follows the recipe's level, or the load, the ceiling, the rated output):
+  // shown as it works out now, not typed; Make it a plain value puts a number in its place
+  const crToken = (g, k, lbl, unit, topic, tk) => {
+    const shown = tk.preview === null || tk.preview === undefined || !isFinite(tk.preview) ? '—' : String(+(+tk.preview).toPrecision(4));
+    const words = cap(tk.words) + '.' + (shown === '—' && tk.why ? ' ' + cap(tk.why) + '.' : shown !== '—' ? ' As the project stands now.' : '');
+    return `<div class="row" data-cr-key="${g}.${k}">${crLabel(lbl, topic, g, k)}<div class="field tok"><input class="num" value="${esc(shown)}" readonly aria-readonly="true" aria-label="${esc(lbl)}" tabindex="-1">${unit ? `<span>${esc(unit)}</span>` : ''}</div>${hint(words)}`
+      + `<div><button type="button" class="linkish" data-act="creator-plain" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="Put a number in its place: the step then plays it whatever level is chosen">Make it a plain value</button></div></div>`;
+  };
+  // Beside a level in volts, watts or dBV, in a recipe that has levels: make it follow the level instead
+  const crFollow = (g, k) => { const u = cr.canFollow(g, k); return u ? `<div><button type="button" class="linkish" data-act="creator-follow" data-i="${cr.step}" data-g="${g}" data-k="${k}" data-unit="${u}" title="The step then plays whatever level the recipe is run at, in ${esc(u)}">Follow the level</button></div>` : ''; };
   const optV = (o) => (o !== null && typeof o === 'object' ? o.v : o);
   const optL = (o) => (o !== null && typeof o === 'object' ? o.label : String(o));
   // The settings that are generator levels at the device (shown in dBrG when the Signal path page says so)
@@ -79,24 +100,34 @@
     'trend.level', 'gen.level', 'maxout.startLevel', 'maxout.top', 'imp.level'];
   const R = {
     sel(g, k, lbl, options, topic, h, hc) {
+      if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
       const v = S[g][k], st = markFor(g, k);
-      const opts = options.map((o) => `<option value="${esc(String(optV(o)))}"${String(optV(o)) === String(v) ? ' selected' : ''}${o && o.disabled ? ' disabled' : ''}>${esc(optL(o))}</option>`).join('');
-      return `<div class="row">${label(lbl, topic, st)}<select data-set="${g}.${k}" class="${st || ''}" aria-label="${esc(lbl)}">${opts}</select>${hint(h, hc)}</div>`;
+      // an option with a group goes under that heading (the recipes: built in, yours)
+      let opts = '', grp = null;
+      options.forEach((o) => {
+        const og = o !== null && typeof o === 'object' ? o.group || null : null;
+        if (og !== grp) { opts += (grp ? '</optgroup>' : '') + (og ? `<optgroup label="${esc(og)}">` : ''); grp = og; }
+        opts += `<option value="${esc(String(optV(o)))}"${String(optV(o)) === String(v) ? ' selected' : ''}${o && o.disabled ? ' disabled' : ''}>${esc(optL(o))}</option>`;
+      });
+      if (grp) opts += '</optgroup>';
+      return `<div class="row">${label(lbl, topic, st, g, k)}<select data-set="${g}.${k}" class="${st || ''}" aria-label="${esc(lbl)}">${opts}</select>${hint(h, hc)}</div>`;
     },
     inp(g, k, lbl, unit, topic, h, hc, bad, fmt) {
+      if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, unit, topic, tk); }
       const v = S[g][k], st = markFor(g, k);
       // a generator level, with levels in dBrG: shown and typed against the reference, kept in dBV
       const rel = unit === 'dBV' && S.path.genUnit === 'dBrG' && GEN_LEVELS.indexOf(g + '.' + k) >= 0 ? +S.path.genRef : null;
-      const fe = QA.S.ui.fieldErr[g + '.' + k];                 // refused: what was typed stays, marked, with the reason
+      const fe = cr ? cr.err(g, k) : QA.S.ui.fieldErr[g + '.' + k];                 // refused: what was typed stays, marked, with the reason
       if (fe) { bad = true; h = fe.text; hc = 'bad'; }
-      const shown = fe ? fe.typed : rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
-      return `<div class="row">${label(lbl, topic, st)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}</div>`;
+      const shown = fe && fe.typed !== undefined ? fe.typed : rel !== null ? m(v - rel, 1) : fmt ? fmt(v) : v === null || v === undefined ? '' : String(v);
+      return `<div class="row">${label(lbl, topic, st, g, k)}<div class="field ${bad ? 'bad' : st || ''}"><input data-set="${g}.${k}"${rel !== null ? ` data-add="${rel}"` : ''}${unit ? ` data-unit="${esc(unit)}"` : ''} class="num" value="${esc(shown)}" aria-label="${esc(lbl)}" spellcheck="false"${fe ? ' aria-invalid="true"' : ''}>${unit ? `<span>${esc(rel !== null ? 'dBrG' : unit)}</span>` : ''}</div>${hint(rel !== null ? (h ? h + ' ' : '') + '(' + m(v, 1) + ' dBV)' : h, hc)}${cr ? crFollow(g, k) : ''}</div>`;
     },
     seg(g, k, lbl, opts, topic, h, hc, cols) {
+      if (cr) { const tk = cr.token(g, k); if (tk) return crToken(g, k, lbl, '', topic, tk); const fe = cr.err(g, k); if (fe) { h = fe.text; hc = 'bad'; } }
       const v = S[g][k], st = markFor(g, k);
       // an option with `off` (the reason) is shown greyed out: there, but not to be had
       const btns = opts.map((o) => { const on = String(optV(o)) === String(v); return o && o.off ? `<button type="button" class="off" disabled aria-disabled="true" data-off="${esc(String(optV(o)))}" title="${esc(o.off)}">${esc(optL(o))}</button>` : `<button type="button" data-set="${g}.${k}" data-v="${esc(String(optV(o)))}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${esc((o && o.tip) || optL(o))}">${esc(optL(o))}</button>`; }).join('');
-      return `<div class="row">${label(lbl, topic, st)}<div class="segs ${st || ''}" role="group" aria-label="${esc(lbl)}"${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${hint(h, hc)}</div>`;
+      return `<div class="row">${label(lbl, topic, st, g, k)}<div class="segs ${st || ''}" role="group" aria-label="${esc(lbl)}"${cols ? ` style="grid-auto-flow: row; grid-template-columns: ${cols}"` : ''}>${btns}</div>${hint(h, hc)}</div>`;
     },
     txt(lbl, text, color, topic, h) {
       return `<div class="row">${label(lbl, topic, null)}<div class="text" style="color: ${color || 'var(--text)'}">${esc(text)}</div>${hint(h)}</div>`;
@@ -109,7 +140,26 @@
     },
   };
   // A panel; its title folds it away (the window remembers, page by page).
-  const panel = (title, topic, rows, chip) => { const key = page + ':' + title, shut = !!QA.S.ui.folded[key]; return panelHtml(title, topic, shut ? [] : rows, chip, key, shut); };
+  const panel = (title, topic, rows, chip) => {
+    if (cr) {
+      const keep = rows.filter(crOwn);
+      if (!keep.length) return '';
+      const ck = 'creator:' + page + ':' + title, cshut = !!QA.S.ui.folded[ck];
+      return panelHtml(title, topic, cshut ? [] : keep, chip, ck, cshut);
+    }
+    const key = page + ':' + title, shut = !!QA.S.ui.folded[key]; return panelHtml(title, topic, shut ? [] : rows, chip, key, shut);
+  };
+  // In the creator a panel keeps a row only if it sets one of the measurement's own run or analysis settings (wiring,
+  // buttons, curves and readings are the page's, not a recipe's); the settings shown are noted for Other settings.
+  const crOwn = (row) => {
+    const sch = (QA.S.schema && QA.S.schema.groups[page]) || {};
+    let own = false;
+    String(row).replace(/data-(?:set|cr-key)="([a-z]+)\.([A-Za-z0-9]+)"/g, (all, g, k) => {
+      if (g === page && sch[k] && (sch[k].kind === 'run' || sch[k].kind === 'analysis')) { own = true; cr.shown[k] = true; }
+      return all;
+    });
+    return own;
+  };
   // The settings a panel shows that are its page's own, and whether any is away from its default: for its Defaults button
   const panelKeys = (rows) => {
     const page = QA.page(), sch = (QA.S.schema && QA.S.schema.groups[page]) || {}, cur = (QA.settings() || {})[page] || {};
@@ -120,7 +170,7 @@
     return { keys: keys.map((k) => page + '.' + k), away: keys.filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(sch[k].default)).length };
   };
   const defaultsBtn = (rows, title) => { const d = panelKeys(rows); return d ? `<button type="button" class="panel-defaults" data-act="panel-defaults" data-keys="${esc(d.keys.join(','))}" data-title="${esc(title)}" ${d.away ? '' : 'disabled'} title="${d.away ? 'Put this panel’s ' + d.away + ' changed setting' + (d.away === 1 ? '' : 's') + ' back to a new project’s (Undo brings ' + (d.away === 1 ? 'it' : 'them') + ' back)' : 'This panel is at its defaults'}">Defaults</button>` : ''; };
-  const panelHtml = (title, topic, rows, chip, key, shut) => `<div class="panel${shut ? ' folded' : ''}"><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
+  const panelHtml = (title, topic, rows, chip, key, shut) => `<div class="panel${shut ? ' folded' : ''}"><div class="panel-head"><button type="button" class="panel-fold" data-act="panel-fold" data-key="${esc(key)}" aria-expanded="${!shut}" title="${shut ? 'Show this panel' : 'Fold this panel away'}"><span class="fold-mark">${shut ? '▸' : '▾'}</span><b>${esc(title)}</b></button>${chip ? `<span class="panel-chip" style="background: ${chip[1] || 'transparent'}; color: ${chip[2] || 'var(--text-3)'}">${esc(chip[0])}</span>` : ''}<span class="grow"></span>${shut || cr ? '' : defaultsBtn(rows, title)}${QA.infoBtn(topic, 'About ' + title.toLowerCase())}</div>${rows.join('')}</div>`;
 
   // -- shared pieces ------------------------------------------------------------------------------------------------------
   const vt = (dbv) => QA.volts(dbv);
@@ -639,12 +689,16 @@
       const copyName = ui.sName !== undefined ? ui.sName : info.name + ' copy';
       const copyFolder = ui.sFolder || QA.S.server.app.dataDir;
       const armed = ui.delArm === info.path;
+      // what it is: the same recipes as the welcome screen's pulldown; a kind whose recipe isn't in the folder here is kept, and said
+      const RG = QA.recipeGroups(), kindGone = !!s.kind && !QA.recipeOf(s.kind);
+      const kindOpts = [{ v: '', label: 'Something else: no recipe' }].concat(kindGone ? [{ v: s.kind, label: s.kind + ' (not in the recipe folder)', disabled: true }] : [],
+        RG.canned.map((r) => ({ v: r.id, label: r.name, group: 'Built in' })), RG.own.map((r) => ({ v: r.id, label: r.name, group: 'Yours' })));
       return [
         panel('Project', 'project', [R.inp('session', 'name', 'Name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),
           R.txt('Made', (info.created || '').replace('T', ' ') + ' · ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'var(--text-2)'),
           R.txt('Kept in', info.path, 'var(--text-3)', 'session_saved'),
           `<div class="row"><div style="display: flex; gap: 8px; flex-wrap: wrap">${R.button('Show in Finder', 'reveal', `data-path="${esc(info.path)}"`)}${R.button('Close', 'project-close', 'title="Back to the welcome screen"')}${armed ? R.button('Click again: delete it and its ' + info.runs + ' run' + (info.runs === 1 ? '' : 's'), 'project-delete', '', 'danger') : R.button('Delete…', 'project-delete', 'title="Delete the project folder, runs and all (asks again)"')}</div></div>`]),
-        panel('What’s connected', 'session_dut', [R.sel('session', 'kind', 'What it is', QA.KINDS.map((k) => ({ v: k[0], label: k[1] })), 'session_kind', s.kind ? 'Its recipe is put forward on the Recipes page and in the list.' : 'No recipe is put forward.'), R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'A device' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
+        panel('What’s connected', 'session_dut', [R.sel('session', 'kind', 'What it is', kindOpts, 'session_kind', kindGone ? 'Its recipe isn’t in the recipe folder on this Mac: it comes back when the file does.' : s.kind ? 'Its recipe is put forward on the Recipes page and in the list.' : 'No recipe is put forward.', kindGone ? 'warn' : ''), R.seg('session', 'dut', 'Between the outputs and the inputs', [{ v: 'none', label: 'Loopback' }, { v: 'device', label: 'A device' }, { v: 'jig', label: 'Impedance jig' }], 'session_dut',
           none ? 'Cables only: ' + cables + '. The readings are the analyzer’s own.' : s.dut === 'jig' ? 'A series resistor and a part to measure: only Impedance plays into it. Wired unbalanced, OUT L only.' : 'Its details go on every run and into the report.')]
           .concat(none ? [R.txt('Wired as', (c.w.mixed ? 'mixed' : c.w.out) + ', ' + (c.w.outs.length === 2 ? 'both channels' : 'one channel') + ' (Signal path)', 'var(--text-2)', 'wiring'), ceilRow()]
             : s.dut === 'jig' ? [R.inp('session', 'device', 'Part under test', '', 'session_device'), R.inp('session', 'rs', 'The jig’s series resistor', 'Ω', 'imp_rs', 'OUT L+ through it to the part; IN L+ before it, IN R+ after it. Choose it near the impedances you want to read.')]
@@ -849,13 +903,44 @@
     ];
   }
 
-  QA.panels = (pg) => {
+  QA.panels = (pg, opts) => {
     page = pg;
+    if (opts && opts.creator) return creatorPanels(pg, opts.creator);
     S = QA.settings();
     if (!S || !pages[pg]) return '';
     results = QA.S.results[pg] ? QA.S.results[pg].results : null;
     return pages[pg](common()).concat((QA.S.server.presets || {})[pg] && S[pg] ? [presetPanel(pg)] : []).join('');
   };
+  // The creator's step (app/ui/js/creator.js): the measurement's own panels, drawn by the same renderers as its page,
+  // over the settings the step would run with (c.S: the page or the defaults, its saved setup, its own values). While
+  // they are drawn QA.settings() is those settings, so every hint and estimate reads the step. Then Other settings: any
+  // run or analysis setting no panel showed (a conditional one only when the step sets it).
+  function creatorPanels(pg, c) {
+    const real = QA.settings;
+    cr = c;
+    cr.shown = {};
+    S = c.S;
+    results = null;
+    QA.settings = () => c.S;
+    try {
+      if (!pages[pg] || !S[pg]) return '';
+      const out = pages[pg](common());
+      const sch = (QA.S.schema && QA.S.schema.groups[pg]) || {}, own = ((c.own || {})[pg]) || {};
+      const rest = Object.keys(sch).filter((k) => (sch[k].kind === 'run' || sch[k].kind === 'analysis') && !cr.shown[k] && (!sch[k].conditional || Object.prototype.hasOwnProperty.call(own, k)));
+      const row = (k) => {
+        const f = sch[k], lbl = f.label || k;
+        if (f.type === 'enum') return R.sel(pg, k, lbl + (f.unit ? ', ' + f.unit : ''), (f.choices || []).map((x) => ({ v: x, label: String(x) })), f.topic);
+        if (f.type === 'bool') return R.seg(pg, k, lbl, [{ v: true, label: 'On' }, { v: false, label: 'Off' }], f.topic);
+        return R.inp(pg, k, lbl, f.type === 'number' ? f.unit || '' : '', f.topic);
+      };
+      if (rest.length) out.push(panel('Other settings', 'recipe_creator', rest.map(row)));
+      return out.join('');
+    } finally {
+      QA.settings = real;
+      cr = null;
+      S = real();
+    }
+  }
   // A measurement's saved setups: its settings under names, kept with the app
   function presetPanel(pg) {
     const st = QA.S.server, list = st.presets[pg] || [], ui = QA.S.ui;

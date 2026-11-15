@@ -1,0 +1,772 @@
+'use strict';
+// The recipe creator: a sheet over the window, opened from the welcome screen (no project open) or the Recipes page.
+// It holds a draft recipe in the form a recipe file keeps (docs/api.md, Recipes) and shows, for the step that is open,
+// every run and analysis setting of its measurement with that page's own panels (panels.js, creator mode). Every field
+// starts at the app's defaults (the schema's), or, for a step that leaves the rest as the page stands, at the page's
+// values now. After every change the app checks the draft (POST /api/v1/recipes/check): its problems, a step's words at
+// a level, what a value worked out at run time comes to, and the change summary all come from that answer. The window
+// never fills a placeholder or works a level out itself. Clicks come through main.js (QA.on), which calls QA.creator.
+(() => {
+  const QA = window.QA, esc = QA.esc;
+  const C = QA.creator = {};
+  const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const has = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+  const LEVEL_UNITS = ['V', 'mV', 'dBV', 'W', 'mW'];
+  const STATED = { V: 'volts', mV: 'mv', dBV: 'dbv', W: 'watts', mW: 'mw' };       // the key a choice states its level under, by unit
+  const isTok = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);    // a value the step works out when it runs
+  const isLevelTok = (v) => isTok(v) && LEVEL_UNITS.indexOf(v.level) >= 0;
+  // Settings in volts or dBV that are not a level the step plays, so Follow the level isn't offered beside them:
+  // dbrVal, the reference dBr readings are shown against; trigV, the scope's trigger level; silence, what Switching
+  // transients takes for quiet; settleFloor, the floor a sweep's settling waits for.
+  const FOLLOW_NOT = ['dbrVal', 'trigV', 'silence', 'settleFloor'];
+  const lvFmt = (x, u) => String(+(+x).toPrecision(4)) + ' ' + u;                    // a level as the app words it: 1 V, 0.5 V, 1 mW
+  const sch = (g) => (QA.S.schema && QA.S.schema.groups[g]) || {};
+  const cur = () => QA.S.ui.creator || null;
+  const title = (m) => QA.titles[m] || m;
+  const sentence = (t) => { const s = String(t || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?…]$/.test(s) ? '' : '.') : ''; };
+  const show = (v) => (v === null || v === undefined ? 'nothing' : isTok(v) ? 'a value worked out when it runs' : typeof v === 'boolean' ? (v ? 'On' : 'Off') : String(v));
+  const MAX_STEPS = 40;
+
+  C.blankStep = (meas) => ({ name: '', meas: meas || 'thd', settings: {}, preset: '', load: null, ask: '', note: '', limit: null, onFail: 'continue', base: 'defaults' });
+  C.blank = () => ({ name: '', about: '', needs: '', session: { dut: 'device' }, steps: [C.blankStep()] });
+  const fresh = (mode) => ({ mode, id: null, original: null, originalId: null, originalName: '', fileName: '', draft: C.blank(), open: 0, check: null, checkRev: -1, checkErr: null, rev: 0,
+    ask: null, err: null, picks: {}, origin: QA.S.server && QA.S.server.project ? 'project' : 'welcome', fieldErr: {}, summary: 'defaults', addMeas: 'thd', follow: '', copyFrom: '',
+    nameTyped: false, cancelArm: false, initial: '' });
+
+  // A recipe as the creator holds it: the file's form. Whatever the app adds for reading (its id and file, the words at a
+  // level, the templates beside them) is taken off; a template, where one came, is put back in place of the words.
+  const DROP = ['id', 'kind', 'file', 'order', 'made', 'changed', 'builtin', 'format', 'version', 'picks', 'levelText', 'aboutTpl', 'needsTpl'];
+  const asDraft = (raw) => {
+    const d = clone(raw) || {};
+    if (typeof d.aboutTpl === 'string') d.about = d.aboutTpl;
+    if (typeof d.needsTpl === 'string') d.needs = d.needsTpl;
+    DROP.forEach((k) => { delete d[k]; });
+    d.name = String(d.name || '');
+    d.about = String(d.about || '');
+    d.needs = String(d.needs || '');
+    d.session = d.session && typeof d.session === 'object' ? d.session : {};
+    if (!d.levels || typeof d.levels !== 'object' || !Object.keys(d.levels).length) delete d.levels;
+    d.steps = (Array.isArray(d.steps) ? d.steps : []).map((st) => {
+      const x = Object.assign({}, st);
+      if (typeof x.nameTpl === 'string') x.name = x.nameTpl;
+      if (typeof x.askTpl === 'string') x.ask = x.askTpl;
+      x.settings = x.settings && typeof x.settings === 'object' ? x.settings : {};
+      Object.keys(x.settingsTpl || {}).forEach((g) => { Object.keys(x.settingsTpl[g] || {}).forEach((k) => { (x.settings[g] = x.settings[g] || {})[k] = x.settingsTpl[g][k]; }); });
+      ['title', 'nameTpl', 'askTpl', 'settingsTpl'].forEach((k) => { delete x[k]; });
+      return x;
+    });
+    if (!d.steps.length) d.steps = [C.blankStep()];
+    return d;
+  };
+  const defaultPicks = (d) => { const out = {}; Object.keys(d.levels || {}).forEach((n) => { out[n] = d.levels[n].default; }); return out; };
+  // The preview's picks, kept to the levels and choices the draft has now
+  const picksNow = (c) => {
+    const L = c.draft.levels || {}, out = {};
+    Object.keys(L).forEach((n) => { const p = c.picks[n]; out[n] = (L[n].choices || []).some((x) => x.id === p) ? p : L[n].default; });
+    c.picks = out;
+    return out;
+  };
+
+  // -- opening and closing ---------------------------------------------------------------------------------------------------
+  const load = async (c, id, copy) => {
+    let raw;
+    try { raw = await QA.get('/api/v1/recipes/' + id, { raw: 1 }); } catch (e) { QA.fail(e); return false; }
+    const d = asDraft(raw);
+    if (copy) { d.name = c.nameTyped && String(c.draft.name || '').trim() ? c.draft.name : raw.name + ', copy'; d.from = raw.name; }
+    Object.assign(c, { draft: d, original: asDraft(raw), originalId: raw.id, originalName: raw.name, copyFrom: copy ? raw.id : '', open: 0, picks: defaultPicks(d), fieldErr: {}, ask: null, err: null });
+    return true;
+  };
+  // {}: a new recipe from the defaults; {from: id}: a copy of any recipe, nothing saved until Save; {edit: id}: one of yours
+  C.open = async (opt) => {
+    const o = opt || {}, c = fresh(o.edit ? 'edit' : 'new');
+    c.id = o.edit || null;
+    const src = o.edit || o.from;
+    if (src && !(await load(c, src, !o.edit))) return null;
+    c.initial = JSON.stringify(c.draft);
+    QA.S.ui.creator = c;
+    schedule(c, 0);
+    QA.render();
+    return c;
+  };
+  // A recipe from a file, not saved yet (From a file…, or an import whose name is taken): ask is the question to put
+  C.openImport = (recipe, ask, fileName) => {
+    const c = fresh('import');
+    Object.assign(c, { draft: asDraft(recipe), original: asDraft(recipe), fileName: fileName || '', ask: ask || null });
+    c.picks = defaultPicks(c.draft);
+    c.initial = JSON.stringify(c.draft);
+    QA.S.ui.creator = c;
+    schedule(c, 0);
+    QA.render();
+    return c;
+  };
+  C.dirty = (c) => !!c && JSON.stringify(c.draft) !== c.initial;
+  // Cancel: with changes made, it asks once in place (click again), as Delete does
+  C.close = (force) => {
+    const c = cur();
+    if (!c) return;
+    if (!force && C.dirty(c) && !c.cancelArm) {
+      c.cancelArm = true;
+      QA.render();
+      setTimeout(() => { if (cur() === c && c.cancelArm) { c.cancelArm = false; QA.render(); } }, 5000);
+      return;
+    }
+    clearTimeout(checkT);
+    QA.S.ui.creator = null;
+    QA.render();
+  };
+  C.copyFrom = async (v) => {
+    const c = cur();
+    if (!c) return;
+    if (v === '*file') { QA.render(); await C.fromFile(); return; }
+    if (!v) {
+      const name = c.nameTyped ? c.draft.name : '';
+      Object.assign(c, { draft: C.blank(), original: null, originalId: null, originalName: '', copyFrom: '', mode: 'new', picks: {}, open: 0, fieldErr: {} });
+      c.draft.name = name;
+      C.changed();
+      return;
+    }
+    if (await load(c, v, true)) { if (c.mode === 'import') c.mode = 'new'; C.changed(); }
+  };
+  C.fromFile = async () => {
+    const st = QA.S.server;
+    let d, r;
+    try { d = await QA.post('/api/v1/dialog', { kind: 'open', types: ['Recipes (*.json)'], start: st.recipeFolder || st.app.dataDir }); } catch (e) { QA.fail(e); return null; }
+    if (!d || !d.path) return null;
+    try { r = await QA.post('/api/v1/recipes/import', { path: d.path, save: false }); } catch (e) { QA.fail(e); return null; }
+    return C.openImport(r.recipe, null, d.path.split('/').pop());
+  };
+
+  // -- checking: after every change, the app's answer (an answer for an older draft is dropped) --------------------------------
+  let checkT = 0;
+  const schedule = (c, ms) => { clearTimeout(checkT); checkT = setTimeout(() => { runCheck(c); }, ms); };
+  C.changed = () => {
+    const c = cur();
+    if (!c) return;
+    c.rev += 1;
+    c.cancelArm = false;
+    c.err = null;
+    schedule(c, 250);
+    QA.render();
+  };
+  // The draft as the API takes it
+  C.body = (c) => { const d = clone(c.draft); if (d.levels && !Object.keys(d.levels).length) delete d.levels; return d; };
+  const runCheck = async (c) => {
+    if (cur() !== c) return;
+    const rev = c.rev, body = { recipe: C.body(c), levels: picksNow(c) };
+    if (c.originalId) body.original = c.originalId; else if (c.original) body.original = c.original;
+    if (c.mode === 'edit') body.editing = c.id;
+    try {
+      const r = await QA.post('/api/v1/recipes/check', body);
+      if (cur() === c && c.rev === rev) { c.check = r; c.checkRev = rev; c.checkErr = null; QA.render(); }
+    } catch (e) {
+      if (cur() === c && c.rev === rev) { c.checkErr = (e && e.message) || String(e); c.checkRev = rev; QA.render(); }
+    }
+  };
+  // The app's answer is for the draft as it is now (not an older one, and the last check didn't fail)
+  C.checked = () => { const c = cur(); return !!c && !!c.check && c.checkRev === c.rev && !c.checkErr; };
+  // fn with the app's answer for the draft as it is now: at once when it is there, else after checking now
+  const withAnswer = (c, fn) => {
+    if (C.checked()) return fn();
+    clearTimeout(checkT);
+    return runCheck(c).then(() => (cur() === c ? fn() : null));
+  };
+
+  // -- what a step would run with, and where each value comes from --------------------------------------------------------
+  const presetOf = (step) => (step.preset ? (((QA.S.server.presets || {})[step.meas]) || []).find((p) => p.name === step.preset) || null : null);
+  const preview = (c, i, g, k) => { const cs = c.check && c.check.steps && c.check.steps[i]; return cs && cs.preview && cs.preview[g] ? cs.preview[g][k] : undefined; };
+  // the page as it stands (the app's settings with no project open), or the defaults; its saved setup; its own values
+  C.merged = (c, i) => {
+    const step = c.draft.steps[i], m = step.meas, f = sch(m), S = clone(QA.S.server.settings);
+    if (!S[m]) return S;
+    if ((step.base || 'page') === 'defaults') Object.keys(f).forEach((k) => { if (f[k].kind === 'run' || f[k].kind === 'analysis') S[m][k] = clone(f[k].default); });
+    const pre = presetOf(step);
+    if (pre) Object.keys(pre.settings || {}).forEach((k) => { if (has(S[m], k)) S[m][k] = clone(pre.settings[k]); });
+    const own = step.settings || {};
+    Object.keys(own).forEach((g) => {
+      if (!S[g] || !isTok(own[g])) return;
+      Object.keys(own[g]).forEach((k) => {
+        const v = own[g][k];
+        if (!isTok(v)) { S[g][k] = clone(v); return; }
+        const p = preview(c, i, g, k);
+        if (typeof p === 'number' && isFinite(p)) S[g][k] = p;
+      });
+    });
+    return S;
+  };
+  // Which step of the recipe copied each step of the draft stands for: by measurement and name, as the change summary
+  // pairs them (the longest run in common; between two such, steps in equal numbers are taken in order).
+  C.pairs = (c) => {
+    const out = {};
+    if (!c.original) return out;
+    const a = (c.original.steps || []).map((s) => s.meas + '|' + (s.name || '')), b = c.draft.steps.map((s) => s.meas + '|' + (s.name || ''));
+    const n = a.length, m = b.length, L = [];
+    for (let i = 0; i <= n; i++) L.push(new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const anchors = [];
+    for (let i = 0, j = 0; i < n && j < m;) {
+      if (a[i] === b[j]) { anchors.push([i, j]); i += 1; j += 1; } else if (L[i + 1][j] >= L[i][j + 1]) i += 1; else j += 1;
+    }
+    anchors.push([n, m]);
+    let pi = 0, pj = 0;
+    anchors.forEach(([ai, bj]) => {
+      if (ai - pi === bj - pj) for (let x = 0; x < ai - pi; x++) out[pj + x] = pi + x;
+      if (ai < n && bj < m) out[bj] = ai;
+      pi = ai + 1;
+      pj = bj + 1;
+    });
+    return out;
+  };
+  const unsetWords = (base) => (base === 'defaults' ? 'Leave it to the app’s default' : 'Leave it as the page stands');
+  // What panels.js asks of the creator while it draws a step's panels
+  C.ctx = (c, i) => {
+    const step = c.draft.steps[i], m = step.meas, base = step.base || 'page', own = step.settings || {};
+    const j = C.pairs(c)[i], orig = j === undefined ? null : c.original.steps[j];
+    const cs = c.check && c.check.steps && c.check.steps[i];
+    const names = Object.keys(c.draft.levels || {});
+    const stated = (g, k) => has(own[g], k);
+    return {
+      step: i, own, S: C.merged(c, i),
+      tag(g, k) {
+        const s = stated(g, k), v = s ? own[g][k] : undefined;
+        if (s && isTok(v)) return { cls: 'tok', text: isLevelTok(v) ? 'Follows the level' : 'Worked out', title: isLevelTok(v) ? 'Played at the level the recipe is run at' : 'Worked out when the step runs, from the project or a step before it' };
+        const ws = !!orig && has((orig.settings || {})[g], k), was = ws ? orig.settings[g][k] : undefined;
+        if (orig && (s || ws) && !same(v, was)) return { cls: 'run', text: 'Changed', title: 'Not as in “' + c.originalName + '”: ' + (ws ? 'there it was ' + show(was) : 'there the step didn’t set it'), unset: s ? unsetWords(base) : '' };
+        if (s) return { cls: 'applied', text: 'Set here', title: base === 'defaults' ? 'The step sets it: not the app’s default' : 'The step sets it', unset: unsetWords(base) };
+        if (g === m && base === 'page') return { cls: 'page', text: 'The page’s', title: 'Not set by the step: as the page stands when it runs (shown as it stands now)' };
+        return null;
+      },
+      token(g, k) {
+        if (!stated(g, k) || !isTok(own[g][k])) return null;
+        const v = own[g][k], w = cs && cs.tokens && cs.tokens[g] ? cs.tokens[g][k] : '';
+        const pv = cs && cs.preview && cs.preview[g] ? cs.preview[g][k] : null, why = cs && cs.why && cs.why[g] ? cs.why[g][k] : '';
+        return { words: w || (isLevelTok(v) ? 'the measurement level, in ' + v.level : 'worked out when the step runs'), preview: typeof pv === 'number' ? pv : null, why: why || '' };
+      },
+      err(g, k) {
+        const fe = c.fieldErr[i + ':' + g + '.' + k];
+        if (fe) return fe;
+        const p = c.check && (c.check.problems || []).find((x) => x.step === i && x.group === g && x.key === k);
+        return p ? { text: sentence(p.message) } : null;
+      },
+      canFollow(g, k) {
+        if (!names.length || g !== m || FOLLOW_NOT.indexOf(k) >= 0) return '';
+        const f = sch(g)[k];
+        return f && f.type === 'number' && ['V', 'W', 'dBV'].indexOf(f.unit) >= 0 ? f.unit : '';
+      },
+    };
+  };
+
+  // -- changing the draft ------------------------------------------------------------------------------------------------------
+  const stepOf = (i) => { const c = cur(); return c ? c.draft.steps[+i] || null : null; };
+  const tidy = (own, g) => { if (own[g] && !Object.keys(own[g]).length) delete own[g]; };
+  // A value of the open step's measurement, from its panels: coerced as the app's schema has it. A step at the app's
+  // defaults keeps only what differs from them; a step as the page stands states whatever is set (× leaves it again).
+  C.write = (i, g, k, raw, el) => {
+    const c = cur(), step = stepOf(i), f = sch(g)[k];
+    if (!c || !step || !f) return;
+    const key = i + ':' + g + '.' + k;
+    const refuse = (text) => { c.fieldErr[key] = { text, typed: String(raw) }; QA.render(); };
+    let v;
+    if (f.type === 'bool') v = raw === true || raw === 'true' || raw === 'on';
+    else if (f.type === 'enum') {
+      v = (f.choices || []).find((x) => String(x) === String(raw));
+      if (v === undefined) { refuse('“' + raw + '” isn’t one of its choices. Not changed.'); return; }
+    } else if (f.type === 'number') {
+      const add = el && el.dataset && el.dataset.add !== undefined ? parseFloat(el.dataset.add) : null;
+      const unit = (el && el.dataset && el.dataset.unit) || f.unit || '';
+      const x = add !== null ? QA.num(raw) + add : unit ? QA.parseTyped(raw, unit) : QA.num(raw);
+      if (String(raw).trim() === '' || !isFinite(x)) { refuse('“' + raw + '” isn’t a value' + (unit ? ' in ' + unit : '') + ' (a number, or the way it is written: 1k, 100 mV). Not changed.'); return; }
+      const lo = f.min, hi = f.max;
+      if ((lo !== undefined && x < lo) || (hi !== undefined && x > hi)) { refuse((lo !== undefined && hi !== undefined ? 'From ' + lo + ' to ' + hi : lo !== undefined ? 'At least ' + lo : 'At most ' + hi) + (f.unit ? ' ' + f.unit : '') + '. Not changed.'); return; }
+      v = x;
+    } else v = String(raw);
+    delete c.fieldErr[key];
+    const own = step.settings || (step.settings = {}), grp = own[g] || (own[g] = {}), pre = presetOf(step);
+    if ((step.base || 'page') === 'defaults' && g === step.meas && same(v, f.default) && !(pre && has(pre.settings, k))) delete grp[k]; else grp[k] = v;
+    tidy(own, g);
+    C.changed();
+  };
+  // A field of the step itself: its name, measurement, load, what it asks and notes down, its limit, its base
+  C.stepField = (i, k, raw) => {
+    const c = cur(), st = stepOf(i);
+    if (!c || !st) return;
+    const key = i + ':' + k, txt = String(raw);
+    if (k === 'load' || k === 'limit') {
+      const x = txt.trim() === '' ? null : k === 'load' ? QA.parseTyped(txt, 'Ω') : QA.num(txt);
+      if (x !== null && (!isFinite(x) || (k === 'load' && !(x > 0)))) {
+        c.fieldErr[key] = { text: k === 'load' ? '“' + txt + '” isn’t a resistance (100, 4k7, 1 MΩ). Not changed.' : '“' + txt + '” isn’t a number. Not changed.', typed: txt };
+        QA.render();
+        return;
+      }
+      delete c.fieldErr[key];
+      st[k] = x;
+    } else if (k === 'graded') st.limit = raw === 'no' ? false : null;
+    else if (k === 'meas') {
+      if (raw === st.meas || QA.MEAS.indexOf(raw) < 0) return;
+      if (st.settings) delete st.settings[st.meas];
+      st.meas = raw;
+      st.preset = '';
+      if (!sch('limits')[raw] || st.limit !== false) st.limit = null;
+      Object.keys(c.fieldErr).forEach((x) => { if (x.indexOf(i + ':') === 0) delete c.fieldErr[x]; });
+    } else if (k === 'base') { if (raw === 'defaults') st.base = 'defaults'; else delete st.base; } else if (k === 'onFail') st.onFail = raw === 'stop' ? 'stop' : 'continue';
+    else if (k === 'preset' || k === 'name' || k === 'ask' || k === 'note') { if (st[k] === txt) return; st[k] = txt; }
+    else return;
+    C.changed();
+  };
+  // A field of the recipe: its name, about, needs, what it runs with; and the creator's own choices
+  C.field = (k, raw, el) => {
+    const c = cur();
+    if (!c) return;
+    if (k === 'copyFrom') { C.copyFrom(raw); return; }
+    if (k === 'addMeas') { c.addMeas = raw; QA.render(); return; }
+    if (k === 'follow') { c.follow = raw; QA.render(); return; }
+    if (k === 'pick') { c.picks[el.dataset.l] = raw; c.rev += 1; schedule(c, 0); QA.render(); return; }       // the preview only: the draft is as it was
+    if (k === 'dut') c.draft.session = raw === 'device' || raw === 'none' ? { dut: raw } : {};
+    else if (k === 'name' || k === 'about' || k === 'needs') { if (c.draft[k] === String(raw)) return; c.draft[k] = String(raw); if (k === 'name') c.nameTyped = true; } else return;
+    C.changed();
+  };
+  C.levelField = (l, k, raw) => {
+    const c = cur(), L = c && c.draft.levels && c.draft.levels[l];
+    if (!L) return;
+    if (k === 'label') L.label = String(raw);
+    else if (k === 'custom') { if (LEVEL_UNITS.indexOf(raw) >= 0) L.custom = raw; else delete L.custom; } else return;
+    C.changed();
+  };
+  const unitOf = (ch) => LEVEL_UNITS.find((u) => has(ch, STATED[u])) || null;
+  C.choiceField = (l, j, k, raw) => {
+    const c = cur(), L = c && c.draft.levels && c.draft.levels[l], ch = L && L.choices[+j];
+    if (!ch) return;
+    if (k === 'default') L.default = ch.id;
+    else if (k === 'label' || k === 'short') ch[k] = String(raw);
+    else if (k === 'value' || k === 'unit') {
+      const u0 = unitOf(ch);
+      if (!u0) return;                                             // a level from the rated output, or the same as another: not typed here
+      const x0 = +ch[STATED[u0]], u = k === 'unit' ? raw : u0, x = k === 'value' ? QA.num(raw) : x0;
+      if (LEVEL_UNITS.indexOf(u) < 0) return;
+      if (!isFinite(x)) { c.fieldErr['lv:' + l + ':' + j] = { text: '“' + raw + '” isn’t a number. Not changed.', typed: String(raw) }; QA.render(); return; }
+      delete c.fieldErr['lv:' + l + ':' + j];
+      const autoLabel = ch.label === lvFmt(x0, u0), autoShort = !ch.short || ch.short === lvFmt(x0, u0);
+      LEVEL_UNITS.forEach((uu) => { delete ch[STATED[uu]]; });
+      ch[STATED[u]] = x;
+      if (autoLabel) ch.label = lvFmt(x, u);
+      if (autoShort) ch.short = lvFmt(x, u);
+    } else return;
+    C.changed();
+  };
+  C.levelAdd = () => {
+    const c = cur();
+    if (!c) return;
+    const L = c.draft.levels || (c.draft.levels = {});
+    if (Object.keys(L).length >= 4) { QA.toast('A recipe has four levels at most.'); return; }
+    let n = 'level', x = 2;
+    while (L[n]) { n = 'level' + x; x += 1; }
+    L[n] = { label: 'Measurement level', default: '1v', custom: 'V', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
+    c.picks[n] = '1v';
+    C.changed();
+  };
+  // What a value worked out at run time becomes as a plain value: what it works out to now (the app's preview, at the level
+  // shown), or, when that can't be worked out as the project stands, the value the step has without it. The second is
+  // returned in words, so the caller can say so instead of putting a default in silently.
+  const plainOf = (c, i, g, k) => {
+    const p = C.checked() ? preview(c, i, g, k) : undefined;
+    if (typeof p === 'number' && isFinite(p)) return { v: p, missed: '' };
+    const st = c.draft.steps[i], f = sch(g)[k], S = C.merged(c, i), pre = presetOf(st);
+    const v = S[g] && S[g][k] !== undefined && !isTok(S[g][k]) ? clone(S[g][k]) : f ? clone(f.default) : 0;
+    const from = pre && g === st.meas && has(pre.settings, k) ? 'as the saved setup “' + pre.name + '” has it'
+      : (st.base || 'page') === 'defaults' || g !== st.meas ? 'the app’s default' : 'as the page stands now';
+    return { v, missed: 'Step ' + (i + 1) + ', ' + ((f && f.label) || k) + ', couldn’t be worked out as the project stands: it is now ' + show(v) + (f && f.unit ? ' ' + f.unit : '') + ', ' + from };
+  };
+  // Where a value that follows level l sits inside another value worked out at run time (phono's S/N reference from the
+  // gain): such a value can't be made plain piece by piece, so the level isn't taken away under it.
+  const inside = (v, l) => isTok(v) && Object.keys(v).some((x) => { const w = v[x]; return isTok(w) && ((isLevelTok(w) && (w.param || 'level') === l) || inside(w, l)); });
+  // A level taken away: each value that followed it keeps what it gives at the level shown, as a plain value, and {name}
+  // in the about, the needs and the steps' names and asks becomes that choice's words as the app gives them (the check's
+  // levelText, else the choice's own words). A value that can't be worked out now is said in a toast.
+  C.levelDel = (l) => {
+    const c = cur(), L = c && c.draft.levels;
+    if (!L || !L[l]) return null;
+    const other = Object.keys(L).find((n) => n !== l && (L[n].choices || []).some((ch) => has(ch, 'same') && ch.same === l));
+    if (other) { QA.toast('“' + (L[other].label || other) + '” has a choice that is the same voltage or power as this level: take that level away first.', 8000); return null; }
+    let deep = null;
+    c.draft.steps.forEach((st, i) => { Object.keys(st.settings || {}).forEach((g) => { Object.keys(st.settings[g] || {}).forEach((k) => { if (!deep && inside(st.settings[g][k], l)) deep = { i, g, k }; }); }); });
+    if (deep) {
+      QA.toast('Step ' + (deep.i + 1) + ', ' + ((sch(deep.g)[deep.k] || {}).label || deep.k) + ', is worked out when it runs from a value that follows this level: make it a plain value first (Make it a plain value), then take the level away.', 9000);
+      return null;
+    }
+    return withAnswer(c, () => {
+      const LL = c.draft.levels;
+      if (!LL || !LL[l]) return;
+      const pick = picksNow(c)[l], ch = (LL[l].choices || []).find((x) => x.id === pick) || {};
+      const said = C.checked() && c.check.levelText && typeof c.check.levelText[l] === 'string' ? c.check.levelText[l] : '';
+      const words = said || ch.short || ch.label || '';
+      const missed = [];
+      c.draft.steps.forEach((st, i) => {
+        Object.keys(st.settings || {}).forEach((g) => {
+          Object.keys(st.settings[g] || {}).forEach((k) => {
+            const v = st.settings[g][k];
+            if (!isLevelTok(v) || (v.param || 'level') !== l) return;
+            const x = plainOf(c, i, g, k);
+            st.settings[g][k] = x.v;
+            if (x.missed) missed.push(x.missed);
+          });
+        });
+      });
+      const put = (o, k) => { if (typeof o[k] === 'string') o[k] = o[k].split('{' + l + '}').join(words); };
+      put(c.draft, 'about');
+      put(c.draft, 'needs');
+      c.draft.steps.forEach((st) => { put(st, 'name'); put(st, 'ask'); });
+      delete LL[l];
+      delete c.picks[l];
+      if (c.follow === l) c.follow = '';
+      if (!Object.keys(LL).length) delete c.draft.levels;
+      C.changed();
+      if (missed.length) QA.toast(missed.join('. ') + '.', 12000);
+    });
+  };
+  C.choiceAdd = (l) => {
+    const c = cur(), L = c && c.draft.levels && c.draft.levels[l];
+    if (!L) return;
+    if (L.choices.length >= 12) { QA.toast('A level has twelve choices at most.'); return; }
+    const ids = L.choices.map((x) => x.id);
+    let n = L.choices.length + 1;
+    while (ids.indexOf('c' + n) >= 0) n += 1;
+    const u = L.custom || L.choices.map(unitOf).find(Boolean) || 'V', ch = { id: 'c' + n, label: lvFmt(1, u), short: lvFmt(1, u) };
+    ch[STATED[u]] = 1;
+    L.choices.push(ch);
+    C.changed();
+  };
+  C.choiceDel = (l, j) => {
+    const c = cur(), L = c && c.draft.levels && c.draft.levels[l];
+    if (!L || !L.choices[+j]) return;
+    if (L.choices.length < 2) { QA.toast('A level keeps one choice at least: take the level away instead.'); return; }
+    const gone = L.choices.splice(+j, 1)[0];
+    if (L.default === gone.id) L.default = L.choices[0].id;
+    if (c.picks[l] === gone.id) delete c.picks[l];
+    C.changed();
+  };
+  C.stepAdd = () => {
+    const c = cur();
+    if (!c) return;
+    if (c.draft.steps.length >= MAX_STEPS) { QA.toast('A recipe holds ' + MAX_STEPS + ' steps at most.'); return; }
+    c.draft.steps.push(C.blankStep(c.addMeas));
+    c.open = c.draft.steps.length - 1;
+    C.changed();
+  };
+  C.stepDel = (i) => {
+    const c = cur(), s = c && c.draft.steps;
+    if (!s || s.length < 2 || !s[+i]) return;
+    s.splice(+i, 1);
+    c.open = Math.max(0, Math.min(c.open > +i ? c.open - 1 : c.open, s.length - 1));
+    c.fieldErr = {};
+    C.changed();
+  };
+  C.stepDup = (i) => {
+    const c = cur(), s = c && c.draft.steps;
+    if (!s || !s[+i]) return;
+    if (s.length >= MAX_STEPS) { QA.toast('A recipe holds ' + MAX_STEPS + ' steps at most.'); return; }
+    s.splice(+i + 1, 0, clone(s[+i]));
+    c.open = +i + 1;
+    c.fieldErr = {};
+    C.changed();
+  };
+  C.stepMove = (i, d) => {
+    const c = cur(), s = c && c.draft.steps, a = +i, b = a + (+d);
+    if (!s || b < 0 || b >= s.length) return;
+    const x = s[a];
+    s[a] = s[b];
+    s[b] = x;
+    c.open = b;
+    c.fieldErr = {};
+    C.changed();
+  };
+  C.stepOpen = (i) => { const c = cur(); if (c && c.draft.steps[+i]) { c.open = +i; QA.render(); } };
+  // Back to defaults: the step's own values of its measurement go, and what it doesn't set is the app's defaults (the
+  // values that follow the level, or are worked out at run time, stay)
+  C.stepDefaults = (i) => {
+    const st = stepOf(i);
+    if (!st) return;
+    const own = st.settings || (st.settings = {}), grp = own[st.meas] || {};
+    Object.keys(grp).forEach((k) => { if (!isTok(grp[k])) delete grp[k]; });
+    tidy(own, st.meas);
+    st.base = 'defaults';
+    st.preset = '';
+    C.changed();
+  };
+  // Take the page's settings: the step states the measurement's run and analysis settings as its page stands now
+  C.takePage = (i) => {
+    const st = stepOf(i);
+    if (!st || !QA.S.server.project) return;
+    const m = st.meas, f = sch(m), now = QA.S.server.settings[m] || {}, own = st.settings || (st.settings = {}), grp = own[m] || {}, keep = {};
+    let n = 0, held = 0;
+    Object.keys(now).forEach((k) => {
+      if (!f[k] || (f[k].kind !== 'run' && f[k].kind !== 'analysis')) return;
+      if (isTok(grp[k])) { keep[k] = grp[k]; held += 1; return; }
+      if ((st.base || 'page') === 'defaults' && same(now[k], f[k].default)) return;
+      keep[k] = clone(now[k]);
+      n += 1;
+    });
+    if (Object.keys(keep).length) own[m] = keep; else delete own[m];
+    st.preset = '';
+    QA.toast('Step ' + (+i + 1) + ' now sets ' + n + ' setting' + (n === 1 ? '' : 's') + ' of ' + title(m) + ' as that page stands'
+      + (held === 1 ? '; the one that follows the level or is worked out stays as it was' : held ? '; the ' + held + ' that follow the level or are worked out stay as they were' : '') + '.', 6000);
+    C.changed();
+  };
+  C.unset = (i, g, k) => {
+    const st = stepOf(i);
+    if (!st || !has((st.settings || {})[g], k)) return;
+    delete st.settings[g][k];
+    tidy(st.settings, g);
+    C.changed();
+  };
+  C.follow = (i, g, k, unit) => {
+    const c = cur(), st = stepOf(i), names = Object.keys((c && c.draft.levels) || {});
+    if (!st || !names.length || ['V', 'W', 'dBV'].indexOf(unit) < 0) return;
+    const p = c.follow && names.indexOf(c.follow) >= 0 ? c.follow : names.indexOf('level') >= 0 ? 'level' : names[0];
+    const t = { level: unit };
+    if (p !== 'level') t.param = p;
+    const own = st.settings || (st.settings = {});
+    (own[g] = own[g] || {})[k] = t;
+    C.changed();
+  };
+  // Make it a plain value: the number it works out to now in its place, or, when it can't be worked out as the project
+  // stands, the value the step has without it, said in a toast
+  C.plain = (i, g, k) => {
+    const c = cur(), st = stepOf(i);
+    if (!c || !st || !has((st.settings || {})[g], k)) return null;
+    return withAnswer(c, () => {
+      if (stepOf(i) !== st || !has((st.settings || {})[g], k)) return;
+      const x = plainOf(c, +i, g, k);
+      st.settings[g][k] = x.v;
+      C.changed();
+      if (x.missed) QA.toast(x.missed + '.', 9000);
+    });
+  };
+  C.summary = (v) => { const c = cur(); if (c) { c.summary = v === 'original' ? 'original' : 'defaults'; QA.render(); } };
+
+  // -- saving, and when the name is taken ----------------------------------------------------------------------------------------
+  const focus = (sel, select) => setTimeout(() => { const el = document.querySelector(sel); if (el) { el.focus(); if (select && el.select) el.select(); } }, 120);
+  const saved = (c, r, edit) => {
+    if (cur() === c) { clearTimeout(checkT); QA.S.ui.creator = null; }
+    const file = r.file || r.id + '.json';
+    QA.toast(edit ? 'Saved “' + r.name + '” (' + file + ').' : 'Saved “' + r.name + '” as ' + file + ' in the recipe folder.', 7000);
+    if (c.origin === 'welcome' && QA.S.server && !QA.S.server.project) QA.S.ui.wKind = r.id;          // chosen in the pulldown
+    QA.S.ui.recipeFocus = r.id;
+    C.last = r;
+    QA.render();
+    return r;
+  };
+  const post = async (c, how) => {
+    try { return saved(c, await QA.post('/api/v1/recipes', Object.assign(C.body(c), { ifExists: how })), false); } catch (e) {
+      const x = e.detail || {};
+      if (e.code === 'recipe_exists') c.ask = { kind: 'exists', id: x.id, name: x.name, file: x.file, by: x.by, error: x.error };
+      else if (e.code === 'builtin_recipe') c.ask = { kind: 'builtin' };
+      else c.err = (e && e.message) || String(e);
+      QA.render();
+      return null;
+    }
+  };
+  C.save = async (asNew) => {
+    const c = cur();
+    if (!c) return null;
+    if (!String(c.draft.name || '').trim()) { QA.toast('Give the recipe a name first.'); focus('#crName'); return null; }
+    c.err = null;
+    c.ask = null;
+    if (c.mode !== 'edit' || asNew) return post(c, 'refuse');
+    try { return saved(c, await QA.put('/api/v1/recipes/' + c.id, C.body(c)), true); } catch (e) {
+      if (e.code === 'builtin_recipe') c.ask = { kind: 'builtin' }; else c.err = (e && e.message) || String(e);
+      QA.render();
+      return null;
+    }
+  };
+  C.overwrite = () => { const c = cur(); return c ? post(c, 'replace') : null; };
+  C.rename = () => { const c = cur(); if (!c) return; c.ask = null; QA.render(); focus('#crName', true); };
+  // Import a recipe file: saved as yours, or, if its name is taken, opened in the creator with the same question
+  C.importFile = async (path) => {
+    try {
+      const r = await QA.post('/api/v1/recipes/import', { path, ifExists: 'refuse' });
+      QA.toast('Imported “' + r.name + '” (' + (r.file || r.id + '.json') + ').', 7000);
+      return { saved: r };
+    } catch (e) {
+      const x = e.detail || {};
+      if ((e.code === 'recipe_exists' || e.code === 'builtin_recipe') && x.recipe) {
+        C.openImport(x.recipe, e.code === 'builtin_recipe' ? { kind: 'builtin' } : { kind: 'exists', id: x.id, name: x.name, file: x.file, by: x.by, error: x.error }, String(path).split('/').pop());
+        return { asked: e.code };
+      }
+      QA.fail(e);
+      return { error: (e && e.message) || String(e) };
+    }
+  };
+  C.exportTo = async (id, path) => {
+    const r = await QA.post('/api/v1/recipes/' + id + '/export', { path });
+    QA.toast('Saved ' + String(r.path).split('/').pop() + '.', 8000);
+    return r;
+  };
+  QA.importRecipe = C.importFile;
+  QA.exportRecipe = C.exportTo;
+
+  // -- drawing ---------------------------------------------------------------------------------------------------------------------
+  const opt = (v, label, on, extra) => `<option value="${esc(v)}"${on ? ' selected' : ''}${extra || ''}>${esc(label)}</option>`;
+  const recipeOpts = (sel) => {
+    const G = QA.recipeGroups();
+    return (G.canned.length ? `<optgroup label="Built in">${G.canned.map((r) => opt(r.id, r.name, r.id === sel)).join('')}</optgroup>` : '')
+      + (G.own.length ? `<optgroup label="Yours">${G.own.map((r) => opt(r.id, r.name, r.id === sel)).join('')}</optgroup>` : '');
+  };
+  const choiceWords = (ch, levels) => {
+    if (has(ch, 'rated')) return (ch.rated ? (ch.rated > 0 ? '+' : '−') + Math.abs(ch.rated) + ' dB from' : 'At') + ' the rated output (Project page)' + (ch.else ? ', ' + LEVEL_UNITS.filter((u) => has(ch.else, STATED[u])).map((u) => lvFmt(ch.else[STATED[u]], u)).join(' or ') + ' when none is given' : '');
+    if (has(ch, 'same')) return 'The same ' + (ch.keep === 'W' ? 'power' : 'voltage') + ' as ' + ((levels[ch.same] || {}).label || ch.same) + ' gives into ' + QA.ohms(ch.at);
+    return '';
+  };
+  const levelsHtml = (c) => {
+    const L = c.draft.levels || {}, names = Object.keys(L), picks = picksNow(c);
+    const blocks = names.map((n) => {
+      const lv = L[n];
+      const rows = (lv.choices || []).map((ch, j) => {
+        const u = unitOf(ch), fe = c.fieldErr['lv:' + n + ':' + j];
+        const value = u ? `<span class="field cr-val${fe ? ' bad' : ''}"><input class="num" data-cc="value" data-l="${esc(n)}" data-j="${j}" value="${esc(fe ? fe.typed : String(ch[STATED[u]]))}" aria-label="The level of ${esc(ch.label || 'this choice')}" spellcheck="false"></span>`
+          + `<select data-cc="unit" data-l="${esc(n)}" data-j="${j}" aria-label="Its unit">${LEVEL_UNITS.map((x) => opt(x, x, x === u)).join('')}</select>`
+          : `<span class="cr-note">${esc(choiceWords(ch, L))}</span>`;
+        return `<div class="cr-choice"><input type="radio" name="crdef-${esc(n)}" data-cc="default" data-l="${esc(n)}" data-j="${j}" ${lv.default === ch.id ? 'checked' : ''} aria-label="The default: ${esc(ch.label)}" title="The default: what the recipe runs at unless another is chosen">`
+          + `<span class="field"><input data-cc="label" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.label)}" placeholder="What the choice is called" aria-label="What the choice is called" spellcheck="false"></span>`
+          + `<button type="button" class="cr-x" data-act="creator-choice-del" data-l="${esc(n)}" data-j="${j}" ${lv.choices.length > 1 ? '' : 'disabled'} title="Take this choice away" aria-label="Take the choice ${esc(ch.label)} away">×</button>`
+          + `<div class="cr-sub"><span class="field cr-short"><input data-cc="short" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.short || '')}" placeholder="In the steps’ names" aria-label="In the steps’ names, {${esc(n)}} reads" spellcheck="false"></span>${value}</div>`
+          + (fe ? `<div class="hint bad cr-sub">${esc(fe.text)}</div>` : '') + '</div>';
+      }).join('');
+      return `<div class="cr-level"><div class="cr-row"><span class="cr-pid num" title="In a step’s name or ask, {${esc(n)}} reads as the choice’s words">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="What the level is called" aria-label="What the level is called" spellcheck="false"></span>`
+        + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take this level away: each value that follows it keeps what it is at the level shown, as a plain value, and {${esc(n)}} reads as that choice’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
+        + `<div class="cr-choices">${rows}</div>`
+        + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}">Add a choice</button></div>`
+        + `<label class="cr-f"><span>A value of one’s own, typed in</span><select data-cl="custom" data-l="${esc(n)}">${opt('', 'Not offered', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, x, lv.custom === x)).join('')}</select></label>`
+        + `<label class="cr-f"><span>Show the steps at</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Show the steps at a choice of ${esc(lv.label)}">${(lv.choices || []).map((ch) => opt(ch.id, ch.label + (ch.id === lv.default ? ' (the default)' : ''), picks[n] === ch.id)).join('')}</select></label></div>`;
+    }).join('');
+    const follow = names.length > 1 ? `<label class="cr-f"><span>Follow the level makes a value follow</span><select data-creator="follow">${names.map((n) => opt(n, L[n].label + ' {' + n + '}', (c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0])) === n)).join('')}</select></label>` : '';
+    return `<section class="cr-sec"><div class="cr-h"><b>Levels</b>${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</div>`
+      + (names.length ? blocks + follow : '<p class="cr-note">None: every step plays what it sets. A level lets the recipe be run at a choice of levels, each step that follows it at the one chosen.</p>')
+      + `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''}>Add a level</button></div></section>`;
+  };
+  const stepWords = (c, i) => {
+    const s = c.draft.steps[i], t = C.checked() && c.check.text && c.check.text.steps ? c.check.text.steps[i] : null;
+    return (t && t.name) || s.name || title(s.meas);
+  };
+  const changesHtml = (c) => {
+    const ch = c.check && c.check.changes, n = ch && ch.counts ? ch.counts : {};
+    const btn = (v, text, k) => `<button type="button" class="cr-sumbtn${c.summary === v ? ' on' : ''}" data-act="creator-summary" data-v="${v}" aria-pressed="${c.summary === v}">${esc(text)} <span class="num">(${n[k] === undefined || n[k] === null ? '…' : n[k]})</span></button>`;
+    const head = (i) => `<div class="cr-chg-h">Step ${i + 1}${c.draft.steps[i] ? ', ' + esc(stepWords(c, i)) : ''}</div>`;
+    const line = (i, text, dim) => `<button type="button" class="cr-chg-line${dim ? ' dim' : ''}" data-act="creator-step-open" data-i="${i}">${esc(text)}</button>`;
+    let body = '';
+    if (!ch) body = `<p class="cr-note">${c.checkErr ? 'Not worked out: the app couldn’t check the recipe.' : 'Working it out…'}</p>`;
+    else if (c.summary === 'original' && c.original) {
+      const fo = ch.fromOriginal || { recipe: [], steps: [] };
+      const rec = (fo.recipe || []).map((e) => `<div class="cr-chg-line dim">${esc(e.text || (e.field + ': ' + show(e.was) + ' → ' + show(e.now)))}</div>`).join('');
+      const steps = (fo.steps || []).map((e) => {
+        if (e.change === 'added') return head(e.step) + line(e.step, 'Added');
+        if (e.change === 'removed') return `<div class="cr-chg-h">Step ${e.was + 1} of “${esc(c.originalName)}”</div><div class="cr-chg-line dim">Taken out: ${esc(e.name || '')}</div>`;
+        return head(e.step) + (e.fields || []).map((f) => line(e.step, f.text || ((f.label || f.field || (f.group ? f.group + '.' + f.key : '')) + ': ' + show(f.was) + ' → ' + show(f.now)))).join('');
+      }).join('');
+      body = rec || steps ? (rec ? '<div class="cr-chg-h">The recipe</div>' + rec : '') + steps : `<p class="cr-note">Nothing: it is as “${esc(c.originalName)}” is.</p>`;
+    } else {
+      const by = {};
+      (ch.fromDefaults || []).forEach((e) => { (by[e.step] = by[e.step] || []).push(e); });
+      const keys = Object.keys(by).map(Number).sort((a, b) => a - b);
+      body = keys.length ? keys.map((i) => `<div class="cr-chg">${head(i)}${by[i].map((e) => line(i, e.text || ((e.label || e.key) + ': ' + show(e.value)), e.inEffect === false)).join('')}</div>`).join('')
+        : '<p class="cr-note">Nothing: every setting is the app’s default.</p>';
+    }
+    return `<section class="cr-sec"><div class="cr-h"><b>Changes</b>${QA.infoBtn('recipe_changes', 'About the change summary')}</div>`
+      + `<div class="cr-sumbtns">${btn('defaults', 'Away from the app’s defaults', 'fromDefaults')}${c.original ? btn('original', 'Changed from “' + c.originalName + '”', 'fromOriginal') : ''}</div>${body}</section>`;
+  };
+  const sideHtml = (c) => {
+    const d = c.draft, st = QA.S.server, chk = c.check, text = C.checked() && chk.text ? chk.text : null, hasLv = !!Object.keys(d.levels || {}).length;
+    const topic = QA.S.ui.topic && QA.topicBox ? QA.topicBox(QA.S.ui.topic) : '';
+    const copy = c.mode === 'edit' ? '' : `<section class="cr-sec"><label class="cr-f"><span>Copy from</span><select data-creator="copyFrom" aria-label="Copy from a recipe">${opt('', 'Nothing: start from the defaults', !c.copyFrom)}${recipeOpts(c.copyFrom)}${opt('*file', 'From a file…', false)}</select></label>`
+      + `<div class="cr-row"><button type="button" class="tool" data-act="creator-from-file" title="A recipe file (.json): opened here, saved only when you save">From a file…</button></div>`
+      + (c.originalName ? `<p class="cr-note">${c.mode === 'import' ? 'From the file ' + esc(c.fileName) : 'A copy of “' + esc(c.originalName) + '”'}: nothing is saved until you save it.</p>` : '') + '</section>';
+    const clash = chk && chk.clash && c.mode !== 'edit' ? (chk.clash.builtin ? 'A built-in recipe has this name: choose another.' : 'A recipe of yours already has this name, or its file name: saving asks whether to overwrite it.') : '';
+    const nameNote = (chk && chk.id && c.mode !== 'edit' ? 'Its file: ' + chk.file + '.' : '') + (clash ? ' ' + clash : '');
+    const dut = (d.session || {}).dut || '';
+    const about = text && hasLv && text.about && text.about !== d.about ? `<p class="cr-note">At the level shown: ${esc(text.about)}</p>` : '';
+    const steps = d.steps.map((s, i) => `<li><button type="button" class="cr-step${i === c.open ? ' on' : ''}" data-act="creator-step-open" data-i="${i}" aria-current="${i === c.open}"><span class="num muted">${i + 1}</span><span class="grow"><b>${esc(stepWords(c, i))}</b><small>${esc(title(s.meas))}${s.load ? ' · ' + esc(QA.ohms(s.load)) : ''}${s.ask ? ' · asks first' : ''}</small></span></button></li>`).join('');
+    return `<div class="cr-side">${topic}${copy}`
+      + `<section class="cr-sec"><label class="cr-f"><span>Name</span><span class="field"><input id="crName" data-creator="name" data-live value="${esc(d.name)}" placeholder="for example, My valve amplifier" maxlength="80" aria-label="The recipe’s name" autocomplete="off" spellcheck="false"></span></label>`
+      + (nameNote ? `<p class="cr-note">${esc(nameNote)}</p>` : '')
+      + `<label class="cr-f"><span>About</span><textarea id="crAbout" data-creator="about" data-live maxlength="1000" placeholder="What it measures, and for what kind of device" aria-label="What the recipe is about">${esc(d.about)}</textarea></label>${about}`
+      + `<label class="cr-f"><span>Needs</span><textarea id="crNeeds" data-creator="needs" data-live maxlength="300" placeholder="The loads and leads it asks for" aria-label="What the recipe needs">${esc(d.needs)}</textarea></label>`
+      + `<label class="cr-f"><span>Runs with</span><select data-creator="dut" aria-label="What the recipe runs with">${opt('device', 'A device between the outputs and inputs', dut === 'device')}${opt('none', 'Cables only, no device', dut === 'none')}${opt('', 'Either', !dut)}</select></label></section>`
+      + levelsHtml(c)
+      + `<section class="cr-sec"><div class="cr-h"><b>Steps</b><span class="muted num">${d.steps.length} of ${MAX_STEPS} at most</span>${QA.infoBtn('recipe_step', 'About a recipe’s steps')}</div><ol class="cr-steps">${steps}</ol>`
+      + `<div class="cr-row"><select data-creator="addMeas" aria-label="The measurement of the step to add">${QA.MEAS.filter((x) => x !== 'imp').map((x) => opt(x, title(x), x === c.addMeas)).join('')}</select><button type="button" class="tool" data-act="creator-step-add" ${d.steps.length >= MAX_STEPS ? 'disabled' : ''}>Add a step</button></div></section>`
+      + changesHtml(c) + '</div>';
+  };
+  const stepHtml = (c) => {
+    const st = QA.S.server, d = c.draft, i = c.open, s = d.steps[i], m = s.meas, f = sch(m), base = s.base || 'page';
+    const ctx = C.ctx(c, i), S = ctx.S, lim = sch('limits')[m];
+    const limitUnit = lim ? (m === 'noise' && S.noise && S.noise.grade && S.noise.grade !== 'Level' ? 'dB' : lim.unit) : '';
+    const fe = (k) => c.fieldErr[i + ':' + k];
+    const fieldVal = (k, v) => (fe(k) ? fe(k).typed : v === null || v === undefined || v === false ? '' : String(v));
+    const words = C.checked() && c.check.text && c.check.text.steps && c.check.text.steps[i] ? c.check.text.steps[i] : null;
+    const presets = ((st.presets || {})[m] || []).map((p) => p.name);
+    if (s.preset && presets.indexOf(s.preset) < 0) presets.push(s.preset);
+    const others = Object.keys(s.settings || {}).filter((g) => g !== m).map((g) => (QA.titles[g] || g) + ': ' + Object.keys(s.settings[g] || {}).map((k) => ((sch(g)[k] || {}).label || k) + ' ' + show(s.settings[g][k])).join(', '));
+    const proj = !!st.project;
+    let panels = '';
+    try { panels = QA.panels(m, { creator: ctx }); } catch (e) { QA.report('creator', e); panels = `<p class="hint bad">${esc(title(m))}’s settings couldn’t be drawn: ${esc((e && e.message) || e)}</p>`; }
+    const box = `<section class="cr-box"><div class="cr-grid">`
+      + `<label class="cr-f"><span>Load</span><span class="field${fe('load') ? ' bad' : ''}"><input class="num" data-cs="load" data-i="${i}" value="${esc(fieldVal('load', s.load))}" placeholder="As it is" aria-label="The load this step needs, ohms" spellcheck="false"><span>Ω</span></span></label>`
+      + `<label class="cr-f cr-wide"><span>Ask first</span><span class="field"><input id="crAsk" data-cs="ask" data-i="${i}" data-live value="${esc(s.ask || '')}" placeholder="Nothing" maxlength="300" aria-label="What the step asks first" spellcheck="false"></span></label>`
+      + `<label class="cr-f"><span>Note down</span><span class="field"><input id="crNote" data-cs="note" data-i="${i}" data-live value="${esc(s.note || '')}" placeholder="Nothing" maxlength="80" aria-label="What the step has typed, kept with its run" spellcheck="false"></span></label>`
+      + (lim ? `<label class="cr-f"><span>Graded</span><select data-cs="graded" data-i="${i}" aria-label="Whether the step is graded">${opt('yes', 'Graded against a limit', s.limit !== false)}${opt('no', 'Not graded', s.limit === false)}</select></label>`
+        + (s.limit !== false ? `<label class="cr-f"><span>Limit</span><span class="field${fe('limit') ? ' bad' : ''}"><input class="num" data-cs="limit" data-i="${i}" value="${esc(fieldVal('limit', s.limit))}" placeholder="The project’s" aria-label="The step’s limit, ${esc(limitUnit)}" spellcheck="false"><span>${esc(limitUnit)}</span></span></label>`
+          + `<label class="cr-f"><span>On a fail</span><select data-cs="onFail" data-i="${i}" aria-label="What a fail does">${opt('continue', 'Carry on', s.onFail !== 'stop')}${opt('stop', 'Stop the recipe', s.onFail === 'stop')}</select></label>` : '')
+        : `<p class="cr-note cr-wide">${esc(title(m))} has no limit to grade against: it is run and kept.</p>`)
+      + `<label class="cr-f"><span>Settings not set here</span><select data-cs="base" data-i="${i}" aria-label="The settings the step doesn’t set">${opt('defaults', 'The app’s defaults', base === 'defaults')}${opt('page', 'As the page stands when it runs', base === 'page')}</select></label>`
+      + `<label class="cr-f"><span>A saved setup first</span><select data-cs="preset" data-i="${i}" aria-label="A saved setup the step puts on the page first">${opt('', 'None', !s.preset)}${presets.map((p) => opt(p, p, p === s.preset)).join('')}</select></label>`
+      + `</div>${(fe('load') || fe('limit')) ? `<div class="hint bad">${esc((fe('load') || fe('limit')).text)}</div>` : ''}`
+      + `<div class="cr-row">${proj ? `<button type="button" class="tool" data-act="creator-take-page" data-i="${i}" title="The step sets ${esc(title(m))}’s settings as its page stands now">Take the page’s settings</button>` : ''}<button type="button" class="tool" data-act="creator-step-defaults" data-i="${i}" title="The step’s own plain values go, and what it doesn’t set is the app’s defaults; the ones that follow the level, or are worked out when it runs, stay">Back to defaults</button>${QA.infoBtn('recipe_step', 'About a recipe’s steps')}</div>`
+      + `<p class="cr-note">${base === 'defaults' ? 'Whatever the step doesn’t set is put back to the app’s default before it runs, however its page was left.' : 'Whatever the step doesn’t set stays as its page stands when the step runs; shown here as it stands now.'}${others.length ? ' Also set by this step, kept as it came: ' + esc(others.join('; ')) + '.' : ''}</p></section>`;
+    return `<div class="cr-main"><div class="cr-stephead"><b class="num">Step ${i + 1} of ${d.steps.length}</b>`
+      + `<select data-cs="meas" data-i="${i}" aria-label="The step’s measurement">${QA.MEAS.filter((x) => x !== 'imp').map((x) => opt(x, title(x), x === m)).join('')}</select>`
+      + `<span class="field"><input id="crStepName" data-cs="name" data-i="${i}" data-live value="${esc(s.name || '')}" placeholder="${esc(title(m))}" maxlength="80" aria-label="The step’s name" spellcheck="false"></span>`
+      + `<button type="button" class="tool" data-act="creator-step-move" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Earlier" aria-label="Move the step earlier">↑</button>`
+      + `<button type="button" class="tool" data-act="creator-step-move" data-i="${i}" data-d="1" ${i < d.steps.length - 1 ? '' : 'disabled'} title="Later" aria-label="Move the step later">↓</button>`
+      + `<button type="button" class="tool" data-act="creator-step-dup" data-i="${i}" title="The same step again, to change" ${d.steps.length >= MAX_STEPS ? 'disabled' : ''}>Duplicate</button>`
+      + `<button type="button" class="tool" data-act="creator-step-del" data-i="${i}" ${d.steps.length > 1 ? '' : 'disabled'}>Remove</button></div>`
+      + (words && words.name && words.name !== s.name ? `<p class="cr-note">Reads “${esc(words.name)}”${Object.keys(d.levels || {}).length ? ' at the level shown' : ''}.</p>` : '')
+      + box
+      + (f && Object.keys(f).length ? `<div class="panels cr-panels" data-creator-step="${i}">${panels}</div>` : '') + '</div>';
+  };
+  C.view = () => {
+    const c = cur();
+    if (!c) return '';
+    const st = QA.S.server, d = c.draft, chk = c.check, name = String(d.name || '').trim();
+    if (c.open >= d.steps.length || c.open < 0) c.open = 0;
+    const heading = c.mode === 'edit' ? 'Edit “' + (c.originalName || name) + '”' : c.mode === 'import' ? 'Import “' + (c.fileName || name || 'a recipe file') + '”' : 'Create a recipe';
+    const file = c.mode === 'edit' ? c.id + '.json' : chk && chk.file ? chk.file : '';
+    const where = file ? (c.mode === 'edit' ? 'Saves over ' : 'Saves as ') + file + ' in ' + (st.recipeFolder || 'the app’s recipes') : 'Its file is named after it, in ' + (st.recipeFolder || 'the app’s recipes');
+    // Save waits for the app's answer on the draft as it is now; when the check itself failed, saving checks it again
+    const answered = c.checkRev === c.rev, now = answered && !c.checkErr && !!chk;
+    const problem = now && !chk.ok ? (chk.problem ? chk.problem.message : (chk.problems || [])[0] ? (chk.problems[0].message) : '') : '';
+    const block = !name ? 'Give the recipe a name first.' : !answered ? 'Checking the recipe…' : problem ? 'Not saved as it stands: ' + sentence(problem) : '';
+    const clash = c.mode === 'edit' && now && chk.clash ? (chk.clash.builtin ? '“' + name + '” is a built-in recipe’s name, and built-in recipes are read-only: choose another name.' : 'Another recipe of yours (' + chk.clash.file + ') is called that: choose another name.') : '';
+    const why = block || clash;
+    const head = `<div class="cr-top"><h2>${esc(heading)}</h2>${QA.infoBtn('recipe_creator', 'About the recipe creator')}<span class="cr-where">${esc(where)}</span>`
+      + `<button type="button" class="plain${c.cancelArm ? ' danger' : ''}" data-act="creator-close">${c.cancelArm ? 'Click again to throw the changes away' : 'Cancel'}</button>`
+      + (c.mode === 'edit' ? `<button type="button" class="plain" data-act="creator-save" data-as="new" ${block ? 'disabled' : ''} title="${esc(block || 'Save it as another recipe of yours, under its name; this one stays as it was')}">Save as a new recipe</button>` : '')
+      + `<button type="button" class="primary" data-act="creator-save" ${why ? 'disabled' : ''} title="${esc(why || (c.mode === 'edit' ? 'Save it over ' + c.id + '.json' : 'Save it in the recipe folder: it is in every list at once'))}">Save the recipe</button></div>`;
+    let ask = '';
+    if (c.ask) {
+      const a = c.ask;
+      const words = a.kind === 'builtin' ? '“' + name + '” is a built-in recipe’s name, and built-in recipes are read-only. Change the name.'
+        : a.by === 'id' ? 'This name makes the file ' + a.file + ', which holds your recipe “' + (a.name || '') + '”. Change the name, or overwrite it?'
+          : a.by === 'file' ? 'A file of that name, ' + a.file + ', is in the recipe folder but couldn’t be read (' + (a.error || 'it isn’t a recipe') + '). Change the name, or overwrite it?'
+            : 'A recipe of yours is already called “' + (a.name || name) + '” (' + a.file + '). Change the name, or overwrite it?';
+      ask = `<div class="cr-ask" role="alertdialog" aria-label="The name is taken"><p>${esc(words)}</p><button type="button" class="plain" data-act="creator-rename">Change the name</button>`
+        + (a.kind === 'builtin' ? '' : '<button type="button" class="primary" data-act="creator-overwrite">Overwrite it</button>') + '</div>';
+    }
+    const msgs = [];
+    if (c.err) msgs.push(`<div class="cr-msg bad">${esc(sentence(c.err))}</div>`);
+    if (chk && (chk.problem || (chk.problems || []).length)) {
+      const items = (chk.problem ? [`<li>${esc(sentence(chk.problem.message))}</li>`] : []).concat((chk.problems || []).map((p) => `<li><button type="button" class="cr-chg-line" data-act="creator-step-open" data-i="${p.step}">Step ${p.step + 1}, ${esc(((sch(p.group)[p.key] || {}).label || p.key))}: ${esc(p.message)}</button></li>`));
+      msgs.push(`<div class="cr-msg bad"><b>Not saved as it stands.</b><ul>${items.join('')}</ul></div>`);
+    }
+    if (c.checkErr) msgs.push(`<div class="cr-msg">The app couldn’t check the recipe as it stands (${esc(c.checkErr)}). Saving checks it again.</div>`);
+    return `<div class="cr-sheet" role="dialog" aria-modal="true" aria-label="${esc(heading)}">${head}${ask}${msgs.join('')}<div class="cr-body">${sideHtml(c)}${stepHtml(c)}</div></div>`;
+  };
+})();

@@ -19,6 +19,16 @@
     return `<div class="boxes">${boxes.map((b, i) => `<div class="box"><small>${esc(b[0])}</small><b>${esc(b[1])}</b></div>${i < 2 ? '<span style="align-self: center; color: var(--text-3)">→</span>' : ''}`).join('')}</div><p>${esc(note)}</p>`;
   }
 
+  // A topic of the guide, as the guide shows it (and the recipe creator, which covers the window, beside its fields)
+  QA.topicBox = (key) => {
+    const T = QA.S.help.topics[key];
+    if (!T) return '';
+    const body = (T.paras || []).map((p) => `<p>${esc(p)}</p>`).join('')
+      + (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
+      + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
+    return `<div class="topic"><div style="display: flex; align-items: flex-start; gap: 8px"><span class="tt grow">${esc(T.title)}</span><button type="button" class="info" data-act="topic-close" aria-label="Close" title="Close">✕</button></div>${body}</div>`;
+  };
+
   QA.guide = () => {
     const H = QA.S.help, page = QA.page(), parts = [], ui = QA.S.ui;
     // Search every topic, or browse them all by title
@@ -34,13 +44,7 @@
       hits = hits.filter((k) => { const t = H.topics[k].title; if (seen[t]) return false; seen[t] = 1; return true; });
       parts.push(`<div class="gsec"><div class="ghead">${q ? (n ? n + ' topic' + (n === 1 ? '' : 's') + ' with “' + esc(ui.guideFind.trim()) + '”' : 'Nothing with “' + esc(ui.guideFind.trim()) + '”') : 'Every topic'}</div><div class="hb-links guide-hits">${hits.map((k) => `<button type="button" data-topic="${esc(k)}"${ui.topic === k ? ' class="on"' : ''}>${esc(H.topics[k].title)}</button>`).join('')}</div></div>`);
     }
-    const T = QA.S.ui.topic ? H.topics[QA.S.ui.topic] : null;
-    if (T) {
-      const body = (T.paras || []).map((p) => `<p>${esc(p)}</p>`).join('')
-        + (T.items ? `<ol class="steps-list">${T.items.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>` : '')
-        + (T.table ? `<div class="hb-table">${T.table.map((r, i) => `<div class="hb-row${i ? '' : ' head'}">${r.map((c) => `<span>${esc(c)}</span>`).join('')}</div>`).join('')}</div>` : '');
-      parts.push(`<div class="topic"><div style="display: flex; align-items: flex-start; gap: 8px"><span class="tt grow">${esc(T.title)}</span><button type="button" class="info" data-act="topic-close" aria-label="Close" title="Close">✕</button></div>${body}</div>`);
-    }
+    if (QA.S.ui.topic && H.topics[QA.S.ui.topic]) parts.push(QA.topicBox(QA.S.ui.topic));
     if (QA.S.ui.explain) {
       parts.push(`<div class="explain"><div class="ghead">The parts of this window</div>${H.explain.map((e, i) => `<button type="button" data-topic="${esc(e[1])}"><span class="n">${i + 1}</span><span>${esc(e[0])}</span></button>`).join('')}</div>`);
     }

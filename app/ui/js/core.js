@@ -72,7 +72,14 @@ window.QA = (() => {
   QA.ohms = (r) => (r >= 1e6 ? +(r / 1e6).toPrecision(4) + ' MΩ' : r >= 1000 ? +(r / 1000).toPrecision(4) + ' kΩ' : +(+r).toPrecision(4) + ' Ω');       // 22000 as 22 kΩ
   QA.secs = (t) => (t < 1 ? Math.round(t * 1000) + ' ms' : t < 10 ? t.toFixed(2) + ' s' : t < 120 ? t.toFixed(1) + ' s' : (t / 60).toFixed(1) + ' min');
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
-  QA.KINDS = [['analyzer', 'The analyzer itself', 'Cables only: a check of the QA403 and its baseline'], ['line-valve', 'A valve line stage', 'Preamplifier or buffer'], ['line-solid', 'A solid-state line stage', 'Preamplifier, DAC output, buffer'], ['amp-valve', 'A valve power amplifier', 'Into a load, never without one'], ['amp-solid', 'A solid-state power amplifier', 'Into a load'], ['headphone-valve', 'A valve headphone amplifier', 'Into a resistor in place of the headphone'], ['headphone-solid', 'A solid-state headphone amplifier', 'Into a resistor in place of the headphone'], ['phono-valve', 'A valve phono stage', 'At a cartridge’s level, against the RIAA curve'], ['phono-solid', 'A solid-state phono stage', 'At a cartridge’s level, against the RIAA curve'], ['', 'Something else', 'No recipe put forward']];
+  // The recipes as the pulldowns list them (the welcome screen, the Project page, the creator): the built-in ones in the
+  // order the app gives them, then your own by name. Planned ones are never offered.
+  QA.recipeGroups = () => {
+    const all = ((QA.S.server && QA.S.server.recipes) || []).filter((r) => r.kind === 'builtin' || r.kind === 'user');
+    const own = all.filter((r) => r.kind === 'user').sort((a, b) => String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()));
+    return { canned: all.filter((r) => r.kind === 'builtin'), own };
+  };
+  QA.recipeOf = (id) => (id ? ((QA.S.server && QA.S.server.recipes) || []).find((r) => r.id === id && r.kind !== 'planned') || null : null);
   QA.tname = '<span class="tname"><b>Timbre</b><i>scope</i></span>';        // the app's name as the window writes it: one word, two weights
   // The limit curve to draw for a page: the one being edited by hand, if one is, else the project's
   QA.curveNow = (page) => {

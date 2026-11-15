@@ -866,7 +866,7 @@
    "paras": [
     "A project keeps everything about one device or one investigation: what’s connected and its details, the settings and limits, every run with its raw recordings, the reports and a log of what happened. It is a folder named “Name.qa403”, by default in Documents/Timbrescope, which you can copy, back up or keep beside the schematic.",
     "Everything is saved as it happens, so there is no Save: Save a copy makes another project from this one and carries on in it, with or without its runs. Without them it is a template for the next unit of the same design.",
-    "The app starts on the welcome screen: the projects opened lately, the ones in the projects folder, and a new one. It can open the last project instead (At start). The analyzer connects without a project, but measuring needs one."
+    "The app starts on the welcome screen: a new project on the left, with what you are testing chosen from a pulldown of the recipes, and on the right a pulldown of the projects opened lately and those in the projects folder, with Open. It can open the last project instead (At start). The analyzer connects without a project, but measuring needs one."
    ]
   },
   "project_copy": {
@@ -1984,7 +1984,9 @@
    "paras": [
     "A recipe measures a kind of device whole: a list of steps, run in order as one job. Each step is a measurement with the settings it should run with, and it can ask for a load to be connected, ask you something first, have you type something to keep with the run (the mains voltage, the bias, the tap), be graded against a limit, and end the recipe if it fails.",
     "The built-in ones each take a kind of device through what is usually measured of it, building up slowly: noise first, a reading at a modest level, then the sweeps and the power. Choose one and press its Run: if the hookup isn’t confirmed, its sheet comes up first. A recipe for a device is greyed out while the Project page says Loopback, and the one for the analyzer itself while it says A device: the reason is written beside the button.",
-    "The built-in ones can’t be changed, but any recipe can be copied (Copy…), and the copy is yours to change with Edit…: its steps, their order, the loads, the limits. New recipe… starts one from nothing. Your recipes are kept with the app, so every project has them.",
+    "Every recipe is a file in the recipe folder (Show the folder): the built-in ones, which can’t be changed, and yours. Copy… opens a copy of any recipe in the recipe creator, to change and save as yours; nothing is saved until you press Save the recipe. Edit… opens one of yours there, and New recipe… starts one at the app’s defaults. Your recipes are kept with the app, so every project has them.",
+    "Most built-in recipes measure at a level you can choose on their card, its usual figure the default (1 V for a line stage, 1 W for a power amplifier). The card’s steps and words follow the level chosen, and Run runs at it. The choice is the window’s: it goes back to the default when the app starts again.",
+    "Export… writes a recipe to a .json file to keep or pass on; Import a recipe… reads one, checks it and saves it as yours, asking first if its name is taken.",
     "A step puts its settings on the measurement’s own page before it runs, as if you had set them there, so afterwards each page shows what was measured, and the same measurement can appear twice with different settings. Its limit goes to the page too.",
     "Where a step needs a load, the recipe stops with the outputs off and says which; Continue is your word that it is connected, and the Project page’s load follows. A recipe that stopped to ask anything ends with the hookup check withdrawn, since the bench is no longer as you confirmed it."
    ]
@@ -1992,7 +1994,9 @@
   "recipe_step": {
    "title": "A recipe’s step",
    "paras": [
-    "Measurement: which page’s measurement runs. Settings: “As the page stands” uses whatever that page is set to when the step runs; “Its own” are settings kept in the step (press Take the page’s settings to copy them from the page as it is now); a saved setup by name uses that setup.",
+    "Measurement: which page’s measurement runs. Name: what the step is called; a level’s name in braces reads as the level chosen, so “Gain and distortion at {level}” reads “Gain and distortion at 1 V”.",
+    "Settings not set here: The app’s defaults puts every setting of the measurement that the step doesn’t set back to the app’s default before it runs, so the step runs the same whatever its page was left at, and the file keeps only what differs. As the page stands leaves them as the page is when the step runs: the built-in recipes are made that way. A saved setup first puts that setup on the page before the step’s own settings.",
+    "Below come the measurement’s own panels, as on its page, each setting starting where the step would run it: at the app’s default, or as the page stands now (tagged The page’s). A setting the step sets is tagged Set here, and × leaves it again; one that differs from the recipe copied is tagged Changed. Take the page’s settings sets them all as the page stands now; Back to defaults takes the step’s own plain values away; the ones that follow the level, or are worked out when it runs, stay.",
     "Load: a resistance in ohms if this step needs a different load from the step before; the recipe stops for you to connect it. Ask first: a line shown before the step, with the outputs off. Note down: something for you to type, kept with the step’s run.",
     "Limit: a number in the measurement’s own unit to grade the step against; empty uses the project’s limit for that measurement; “not graded” for a step that isn’t a pass or a fail, such as a sweep taken up to clipping. On a fail: carry on with the next step, or stop the recipe there.",
     "Every measurement but Impedance (it needs the jig in place of a device) can be a step, as often as wanted, up to forty steps. A limit grades the measurements that have one of their own: Level & distortion, Frequency response, Noise & hum, the two stepped sweeps, Crosstalk, Square & triangle, Intermodulation and Switching transients; the others are run and kept, not graded. To measure into several loads, give the steps their own loads: the recipe stops for each swap and keeps each run with its load."
@@ -2204,12 +2208,13 @@
   "session_kind": {
    "title": "What are you testing?",
    "paras": [
-    "The kind of thing on the bench. It decides which recipe the app puts forward: a set of measurements that takes that kind of device through what is usually measured of it, in an order that builds up slowly, graded against what a healthy one meets.",
-    "The analyzer itself: cables only, each output to its input. The place to start: it shows the analyzer and the cables are sound, and keeps the analyzer’s own readings as a baseline that later results are set against.",
-    "A line stage, a power amplifier or a headphone amplifier, each valve or solid-state: each has its recipe, with limits that fit (a valve stage isn’t held to a solid-state stage’s distortion). The limits come with the recipe’s steps and can be changed in a copy of it.",
+    "The kind of thing on the bench, as a recipe: the pulldown lists every recipe, the built-in ones and yours. The one chosen is put forward when the project is made: its card is marked on the Recipes page, ready to run, and what it is about and what it needs show under the pulldown.",
+    "Check the analyzer: cables only, each output to its input. The place to start: it shows the analyzer and the cables are sound, and keeps the analyzer’s own readings as a baseline that later results are set against.",
+    "A line stage, a power amplifier or a headphone amplifier, each valve or solid-state: each has its recipe, with limits that fit (a valve stage isn’t held to a solid-state stage’s distortion). Each runs at its usual level by default, 1 V for a line stage or a headphone amplifier and 1 W for a power amplifier, and the level can be chosen on its card. The limits come with the recipe’s steps and can be changed in a copy of it.",
     "A phono stage, valve or solid-state: its recipe runs at a moving-magnet cartridge’s level, 5 mV at 1 kHz, with the generator shaped by the inverse RIAA curve and the response read against the RIAA curve; each has a second recipe for a moving-coil input, at 0.5 mV. A valve stage is held to within 1 dB of the curve and to a valve stage’s noise and distortion, a solid-state one to within 0.5 dB.",
-    "Something else: no recipe is put forward. Every measurement is there to run by itself, and a recipe of your own can be made from any of them.",
-    "It can be changed on the Project page at any time; nothing measured depends on it."
+    "A recipe that says what it runs with (a device, or cables only) sets What’s connected on the Project page to match; one that doesn’t, such as Quick check, leaves it as Something else would.",
+    "Something else: no recipe is put forward. Every measurement is there to run by itself, and Create a custom recipe… makes a recipe of your own from any of them.",
+    "It can be changed on the Project page at any time; nothing measured depends on it. A project keeps its recipe even where the recipe isn’t in the recipe folder, as on another Mac: the Project page says it isn’t in the recipe folder, and it is found again when the file is back."
    ]
   },
   "tutorial": {
@@ -2221,7 +2226,7 @@
    "items": [
     "Plug the QA403 into the Mac. The chip in the top bar turns green and says QA403 with the sample rate when it is connected. No analyzer to hand: carry on, and once the project is made press Use demo mode in the banner that says no analyzer is connected (or start the app with --demo). The simulated one is wired as a loopback already.",
     "Connect each output to its own input with nothing between. Balanced: two leads a channel, OUT L+ to IN L+ and OUT L− to IN L−, the same for R. Unbalanced: one lead a channel, OUT L+ to IN L+ and OUT R+ to IN R+, with a terminator (a shorting cap will do) on each IN−.",
-    "On the welcome screen, name a project (Bench check will do), choose The analyzer itself under What are you testing?, and press Make the project.",
+    "On the welcome screen, name a project (Bench check will do), choose Check the analyzer under What are you testing?, and press Make the project.",
     "Open Signal path in the list and set Wiring to match the cables: Balanced for two leads a channel, Unbalanced for one.",
     "Open Recipes. Check the analyzer is marked: press its Run. The hookup sheet comes up first: compare the drawing with the bench, tick each line that is true, and press Confirm and run. Nothing plays until this is done.",
     "It reads the noise on every input range, then level and distortion at 0 dBV (1 V), the response, and the crosstalk: a minute or two. Four passes mean the analyzer and cables are sound. A fail names its step: a noisy or humming reading is nearly always a cable or a ground; a level far from 0 dBV is the wrong wiring setting.",
@@ -2864,6 +2869,68 @@
     "Solid with dots: the products, the noise taken off, where they stand clear of it (3 times the noise’s power, as Intermodulation reads its products); a gap in the line is a stretch under the noise. Dashed: the even orders (on bins that are multiples of 4: second, fourth …); dotted: the odd orders (on bins twice an odd number: third, fifth …). Faint dots, in the channel’s colour: the noise in the same stretch. All in dB against the tones’ total, each stretch scaled to its whole width as TD+N is, so the stretches add, as powers, to about the TD+N figure.",
     "Where the products sit tells what made them. Products piling up at the top of the band point at a stage running out of speed or feedback there (slewing, a falling loop gain); at the bottom, at a transformer’s core or a coupling capacitor; even orders over the whole band, at an asymmetry (a single-ended stage, a valve’s curvature); odd orders, at a symmetric bend (crossover, clipping). A stretch with no odd-order bin (tones 4 bins apart, at the bottom with a small FFT) has no odd figure."
    ]
+  },
+  "recipe_folder": {
+   "title": "The recipe folder",
+   "paras": [
+    "Every recipe is a file of its own in ~/.timbrescope/recipes, named after the recipe (line-solid.json): the built-in ones and yours, side by side. Show the folder, on the Recipes page, opens it in the Finder.",
+    "Yours can be changed there like any file, and a recipe file dropped into the folder is in the app’s lists without a restart. A file that can’t be read is named at the top of the Recipes page, with what is wrong.",
+    "The built-in ones are written again, read-only, each time the app starts, and what runs is always what the app ships, whatever the file in the folder says: a change made to one of them there is lost at the next start. To change a built-in recipe, copy it (Copy… on its card, or in the Finder) and change the copy.",
+    "A copy made in the Finder or the Terminal must not keep the line \"builtin\": true. With it, the app takes the file for one of its own and doesn’t read it: it is named at the top of the Recipes page until that line is taken out. The app removes a built-in file only when a later version stops shipping that recipe, and never a file it didn’t put there.",
+    "Recipes made with an earlier version were kept in one list; the first time this version started they were moved into the folder, one file each, and the old list was kept beside them as recipes.json.migrated."
+   ]
+  },
+  "recipe_creator": {
+   "title": "The recipe creator",
+   "paras": [
+    "Where a recipe of your own is made: Create a custom recipe… on the welcome screen, or New recipe…, Copy… and Edit… on the Recipes page. It needs no project open.",
+    "Copy from starts from any recipe, built in or yours, or from a file; nothing is saved until you press Save the recipe. Without a copy, every setting starts at the app’s defaults.",
+    "On the left: the recipe’s name, what it is about and what it needs, what it runs with, its levels, its steps (click one to open it) and the change summary. On the right: the step that is open, with every setting of its measurement in the panels its page has, and Other settings for any that the panels show only in some cases.",
+    "A value that follows the level, or is worked out when the step runs (twice the load, the project’s ceiling, the rated output), is shown as it works out now, not typed: Make it a plain value puts a number in its place. Beside a level in volts, watts or dBV, Follow the level does the opposite.",
+    "The app checks the recipe after every change: anything it can’t take is said at the top and under its field, and Save the recipe waits until it can. Saving writes the file to the recipe folder, and the recipe is in every list at once.",
+    "If a recipe of yours already has that name, or a file of that name is in the folder, you are asked to change the name or overwrite it; a built-in recipe’s name can’t be used. Edit… saves over the same file, its name kept even when the recipe is renamed, so the projects and runs that name it keep it; Save as a new recipe leaves the one edited as it was.",
+    "Cancel, with changes made, asks once more before they are thrown away."
+   ]
+  },
+  "recipe_level": {
+   "title": "The level a recipe runs at",
+   "paras": [
+    "Most built-in recipes measure at a level that can be chosen: on the recipe’s card before Run, and in the recipe creator. The steps that play at the measurement level follow the choice, and so do their names (Gain and distortion at 0.5 V), the run records and the reports.",
+    "Each kind’s default is its usual reference, the level its recipe measured at before the choice was offered: 1 V (0 dBV) for a line stage; 1 W for a power amplifier; 1 V for a headphone amplifier, with 1 mW into the load beside it as the sensitivity reference; 5 mV at 1 kHz for a moving-magnet phono stage and 0.5 mV for a moving-coil one, after IEC 60098. Check the analyzer runs at 0 dBV and Quick check at what each page is set to: they offer no choice.",
+    "Your own…, where a recipe offers it, takes a level of your own in the unit shown.",
+    "Not every step follows the level: the steps at the rated output, the sweeps over a range of levels, the searches for the most the device gives, the output impedance at its modest level, and every limit stay as they are. The limits were set at the default level: at another, a reading may stand nearer them or further away.",
+    "A level set from the rated output (3 dB under it, a third of it) needs the rated output on the Project page, and a level in watts needs the load: when the Project page doesn’t give it, the recipe is refused before it starts, saying which.",
+    "The project’s ceiling still applies. Most levels are set at the device’s output, and how much the generator must give depends on the device’s gain, which each step measures with a quiet probe first. So a level above the ceiling stops the recipe at the first step that would play it, after the steps before it have run; nothing above the ceiling is played.",
+    "In the creator, Levels lists a recipe’s levels: each has its choices, with their words (what {level} reads as in a step’s name) and their value, a default, and whether a value of one’s own is offered. Show the steps at shows the steps’ names at another choice. Taking a level away (×) leaves each value that followed it at what it is at the choice shown, as a plain number, and {level} in the about, the needs and the steps’ names and asks becomes that choice’s words; a value that can’t be worked out as the project stands (it needs the load or the rated output) is set as the step has it without the level, and a note says so."
+   ]
+  },
+  "recipe_changes": {
+   "title": "The change summary",
+   "paras": [
+    "Two lists in the recipe creator, worked out by the app after every change. Away from the app’s defaults: every setting a step sets that isn’t the app’s default, each value that follows the level or is worked out when the step runs, a step not graded or graded against a limit of its own, a saved setup it puts on first, and a step that leaves the rest as its page stands.",
+    "Changed from the recipe copied (or the one being edited, or the file being imported): the recipe’s name, about, needs, what it runs with and its levels, then step by step what was added, taken out or changed. Steps are matched by their measurement and name, so a step moved or renamed can show as one taken out and one added.",
+    "Click a line to open its step. “No effect as set” marks a setting that the step’s other settings leave unused, such as a custom band’s edges while the band is 20 Hz to 20 kHz: it is kept, but changes nothing."
+   ]
+  },
+  "recipe_files": {
+   "title": "Recipe files: export and import",
+   "paras": [
+    "Export…, on a recipe’s card, writes it to a .json file you choose: to keep, to post for others, or to take to another Mac. An exported built-in recipe leaves out the line that marks it as the app’s own (\"builtin\": true), so the file is yours, and it names the recipe it came from.",
+    "Import a recipe…, on the Recipes page, reads such a file, checks it and saves it as yours in the recipe folder. A file that isn’t a recipe, is over a megabyte, or was written by a newer version of the app is refused, saying why.",
+    "If a recipe of yours already has its name, or a file of that name is in the folder (even one that can’t be read), it opens in the recipe creator with the same question as saving there: change the name, or overwrite it. A built-in recipe’s name can’t be used. From a file…, in the creator, opens a file there without saving it.",
+    "A recipe file is plain JSON: the recipe’s name, about, needs, what it runs with, its levels, and its steps with the settings each sets. docs/api.md describes it in full."
+   ]
+  },
+  "recipe_sbaf": {
+   "title": "Headphone amplifier, SBAF set",
+   "paras": [
+    "A set of measurements for a headphone amplifier after the one Marv uses on the Super Best Audio Friends forum (SBAF). It runs into two resistors in place of the headphone, 330 Ω and then 33 Ω, the same eight steps into each: 1 kHz with its spectrum, 20 Hz and 50 Hz, two pairs of tones, a 10 Hz square, the response as wide as the sample rate allows, and the level at which it clips.",
+    "Into 330 Ω it plays 1 mW, about 0.574 V; the level can be chosen on its card. Into 33 Ω it plays the same power by default, 1 mW, about 0.18 V; the same voltage as into 330 Ω is the other choice.",
+    "The two tones play at the same total power as the single tone: 600 Hz and 1.7 kHz at 1:1, each 3 dB down; 50 Hz and 7 kHz at 2:1, the low tone about 1 dB down. The 600 Hz and 1.7 kHz pair is read as difference tones, against both tones together, RMS, √(V1² + V2²) (the Products and Difference products against settings of Intermodulation, at the app’s default); the 50 Hz and 7 kHz pair as sidebands around 7 kHz, against it.",
+    "The 20 Hz and 50 Hz tones are read in the 20 Hz to 20 kHz band, so the 20 Hz tone sits on its lower edge; its harmonics, from 40 Hz up, are inside it.",
+    "The analyzer’s own input passes down to about 0.3 Hz, which tilts a 10 Hz square by about 9 %: that much tilt is the analyzer’s, not the amplifier’s.",
+    "The response reaches 0.48 of the sample rate, 23 kHz at 48 kHz. The clip level is the output at 1 % THD+N at 1 kHz, searched up to the project’s ceiling; it reads not reached when the ceiling comes first. The readings are not graded: they are figures to compare, not passes and fails."
+   ]
   }
  },
  "guides": {
@@ -3038,13 +3105,13 @@
    "what": "A recipe measures a kind of device whole: its steps run in order as one job, each with its own settings, load and limit.",
    "steps": [
     "Say what is connected on the Project page",
-    "Choose a recipe and press its Run",
+    "Choose a recipe, and on its card the level if it offers one, then press its Run",
     "Confirm the hookup when the sheet comes up",
     "Connect each load and answer each question when the recipe stops to ask, then press Done: continue"
    ],
    "reading": [
     "Each step shows its result and a Pass or Fail; click a step’s name to put its run on show.",
-    "Copy… makes a recipe of your own to change; New recipe… starts one from nothing."
+    "Copy… opens a copy of any recipe in the recipe creator, to change and save as yours; New recipe… starts one at the app’s defaults."
    ]
   },
   "maxout": {
