@@ -82,7 +82,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     if m in ("thd", "gen"):
         both("Level", "level", 3, "dBV")
         if r.get("loadOhms"):
-            both(f"Output power into {r['loadOhms']:g} Ω", "watts", 4, "W")
+            both(f"Output power into {r['loadOhms']:g} Ω (the nominal load, as typed)", "watts", 4, "W")
         if d or r.get("loadOhms"):
             both("Output, volts RMS", "volts", 4, "V")
         both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")

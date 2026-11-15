@@ -56,9 +56,11 @@ def test_level_and_distortion_on_a_balanced_loopback(qa):
     r3 = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"weight": "A", "band": "22-22k", "harm": "H5"}}))
     assert r3["weighting"] == "A" and r3["band"] == [22.0, 21600.0]                 # cut at 0.45 x the rate
     assert r3["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
-    # a device named but the result is a loopback: the app asks
+    # a device named but the result reads unity gain: without the delay the gain alone can't tell a buffer at 0 dB from a
+    # bare loopback, so the app says so rather than asking (E6)
     s4 = ST.validate_patch(s, {"session": {"dut": "device", "device": "Line stage"}})
-    assert E.analyse_thd(raw, s4)["checks"][0]["level"] == "warn"
+    c4 = E.analyse_thd(raw, s4)["checks"][0]
+    assert c4["level"] == "ok" and "unity" in c4["text"] and "bare loopback" in c4["text"]
 
 
 def test_averaging_and_auto_range(qa):

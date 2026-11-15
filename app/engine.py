@@ -1147,16 +1147,25 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
     if gain_db is None or not math.isfinite(gain_db):
         return []
     dut = settings["session"]["dut"]
-    loopish = abs(gain_db) <= LOOPBACK_GAIN_DB
+    # the wiring's own loopback gain (E6): balanced outputs into unbalanced inputs read one leg, -6.02 dB; the rest 0
+    w = wiring(settings["path"])
+    expect = -6.0206 if (w["out"] == "balanced" and w["in"] == "unbalanced") else 0.0
+    loopish = abs(gain_db - expect) <= LOOPBACK_GAIN_DB
     ref = LOOPBACK_DELAY_FRAMES.get(fs)
-    if delay_frames is not None and ref is not None:
+    delay_known = delay_frames is not None and ref is not None
+    if delay_known:
         loopish = loopish and abs(delay_frames - ref) < 1.0
     if dut == "none":
         if loopish:
-            return [{"level": "ok", "text": f"Reads like a straight loopback: gain {gain_db:+.3f} dB" + (f", delay {delay_frames:.2f} frames" if delay_frames is not None else "") + "."}]
+            return [{"level": "ok", "text": f"Reads like a straight loopback: gain {gain_db:+.3f} dB" + (f" ({expect:+.2f} expected for {w['out']} out into {w['in']} in)" if expect else "")
+                                             + (f", delay {delay_frames:.2f} frames" if delay_frames is not None else "") + "."}]
         return [{"level": "warn", "text": f"The Project page says nothing is connected, but the gain reads {gain_db:+.2f} dB" + (f" and the delay {delay_frames:.1f} frames" if delay_frames is not None else "") + ": is a device in the loop, or a cable missing?"}]
+    if loopish and delay_known:
+        return [{"level": "warn", "text": f"A device is named, but this reads like a bare loopback (gain {gain_db:+.3f} dB, the analyzer's own delay): is the device in the loop?"}]
     if loopish:
-        return [{"level": "warn", "text": f"A device is named, but this reads like a bare loopback (gain {gain_db:+.3f} dB): is the device in the loop?"}]
+        # the gain alone can't tell a unity-gain device (a buffer, a line stage, a volume control at 0 dB) from a cable
+        return [{"level": "ok", "text": f"Gain {gain_db:+.3f} dB: unity, as a buffer or a volume control at 0 dB reads, or a bare loopback with the device "
+                                        "out of the loop. A delay or phase reading (Frequency response) tells the two apart."}]
     at_hz = float(f"{at_hz:.3g}") if at_hz else None           # a tone moved onto a bin (999.8 Hz) is said as it was asked for
     where = "" if not at_hz else f" at {at_hz / 1000:g} kHz" if at_hz >= 1000 else f" at {at_hz:g} Hz"     # a gain is a gain at a frequency
     return [{"level": "ok", "text": f"The device's gain{where}: {gain_db:+.2f} dB."}]
@@ -2119,6 +2128,55 @@ def acquire_noise(ctx: Ctx) -> Raw:
     return Raw("noise", fs, arrays, meta)
 
 
+def unit_settle_s(qa, rng=None) -> Optional[float]:
+    """This unit's measured settling after a change to input range `rng` (the one in use by default), as Check the
+    analyzer timed it (qa.unit["settle"]); None where it isn't known."""
+    unit = getattr(qa, "unit", None) or {}
+    r = qa.input_range if rng is None else rng
+    v = (unit.get("settle") or {}).get(str(int(r))) if r is not None else None
+    return float(v) if v is not None else None
+
+
+WATCH_WINDOW_S = 0.25              # watching the inputs settle: blocks this long ...
+WATCH_DC_V = 50e-6                 # ... settled once two in a row agree in DC within this ...
+WATCH_RMS_DB = 1.0                 # ... and in level within this
+
+
+def wait_settled(ctx: Ctx, min_s: float, cap_s: float, what: str = "The inputs settling") -> dict:
+    """Wait for the inputs to stop moving (E2): at least min_s after the last range change, then short blocks until two
+    in a row agree in DC (WATCH_DC_V) and level (WATCH_RMS_DB), or cap_s has passed. Returns {waitedS, settled, capped}.
+    Fixed waits were one bench's figures: a unit or device that settles slower read wrong, one that settles faster waited."""
+    qa = ctx.qa
+    t0 = float(getattr(qa, "input_changed_at", 0.0) or 0.0)
+    import time as _time
+    while True:
+        left = t0 + min_s - _time.monotonic()
+        if left <= 0:
+            break
+        ctx.check()
+        ctx.progress(0, 1, f"{what}, {math.ceil(left):.0f} s: don't switch yet")
+        _time.sleep(min(0.25, left))
+    n = 1 << int(math.ceil(math.log2(max(2048, WATCH_WINDOW_S * qa.sample_rate))))
+    last = None
+    start = _time.monotonic()
+    settled, capped = False, False
+    while True:
+        ctx.check()
+        rec = qa.record(n)
+        xs = [rec.left.astype(float), rec.right.astype(float)]
+        now = [(float(x.mean()), float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in xs]
+        if last is not None and all(abs(a[0] - b[0]) < WATCH_DC_V and abs(20 * math.log10(max(a[1], 1e-12) / max(b[1], 1e-12))) < WATCH_RMS_DB
+                                    for a, b in zip(last, now)):
+            settled = True
+            break
+        last = now
+        if _time.monotonic() - start >= cap_s:
+            capped = True
+            break
+        ctx.progress(0, 1, f"{what}: watching for the inputs to stop moving ({_time.monotonic() - start:.0f} s)")
+    return {"waitedS": round(max(0.0, _time.monotonic() - t0), 2), "settled": settled, "capped": capped}
+
+
 SETTLE_RECORD_S = 8.0              # the inputs' settling after a range change is timed over at least this long (the fine ranges took
                                    # 5 to 8 s on the unit tested), the record a power of two from TIMING_WAIT_S after the change
 TIMING_WAIT_S = 0.1                # the driver's wait while the settling or the release is timed: the record must see them
@@ -2223,6 +2281,27 @@ def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float)
     p = max(raw - noise, 0.0)
     return {"p": p, "noise": noise, "ratio": raw / noise if noise > 0 else float("inf"), "dbv": M.dbv(math.sqrt(p)) if p > 0 else None,
             "k": k, "lobe": (a, b), "ring": int(ring.sum())}
+
+
+MAINS_SEARCH_HZ = 1.5              # the mains line is looked for this far either side of the project's nominal
+MAINS_CLEAR_DB = 10.0              # ... and taken as found where it stands this far over the median round it
+
+
+def measured_mains(sp: M.Spectrum, nominal: float) -> Optional[float]:
+    """The mains frequency as the spectrum shows it (E5): the strongest bin within MAINS_SEARCH_HZ of the nominal, read
+    between the bins, where it stands MAINS_CLEAR_DB over the median of the bins within 30 Hz; else None (no line to
+    read). A mains 0.1 Hz off moves its n-th multiple by n x 0.1 Hz, past the search half-width from the 26th on at
+    262144 points, so hum there was counted as hiss when the multiples were sought at the nominal."""
+    if not nominal or sp.bin_hz <= 0:
+        return None
+    near = np.flatnonzero(np.abs(sp.f - nominal) <= max(MAINS_SEARCH_HZ, 1.5 * sp.bin_hz))
+    around = np.flatnonzero((np.abs(sp.f - nominal) <= 30.0) & (np.abs(sp.f - nominal) > max(MAINS_SEARCH_HZ, 1.5 * sp.bin_hz) + 2 * sp.bin_hz))
+    if len(near) < 3 or len(around) < 8:
+        return None
+    k = int(near[np.argmax(sp.amp[near])])
+    if 20 * math.log10(max(float(sp.amp[k]), 1e-30) / max(float(np.median(sp.amp[around])), 1e-30)) < MAINS_CLEAR_DB:
+        return None
+    return float((k + M._peak_offset(sp.amp, k)) * sp.bin_hz)
 
 
 def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
@@ -2362,7 +2441,14 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
     total = 10 ** (r.thdn_db / 10)
     rest = min(10 ** (-r.snr_db / 10), total) if r.snr_db is not None and math.isfinite(r.snr_db) else total    # all but the harmonics
     dist = max(total - rest, 0.0)
+    mains = measured_mains(sp, mains) or mains                   # the multiples at the mains as it is (E5)
     hs = hum_split(sp, mains, lo, hi, wt, f0)
+    # multiples inside THD+N's notch aren't in the reading, so they aren't in its make-up either
+    notch = getattr(r, "notch_hz", None)
+    if notch:
+        inside = [l for l in hs["lines"] if abs(float(l["hz"]) - f0) <= notch]
+        if inside:
+            hs = dict(hs, power=max(hs["power"] - sum(l.get("p") or 0.0 for l in inside), 0.0), lines=[l for l in hs["lines"] if l not in inside])
     hum = min(hs["power"] / 10 ** (r.fundamental_dbv / 10), rest)
     noise = max(rest - hum, 0.0)
     parts = {"thd": dist, "hum": hum, "noise": noise}
@@ -2655,14 +2741,19 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     short = []                                             # channels whose record was too short for the quasi-peak meter
     wide_hi = min(80000.0, math.floor(0.45 * fs / 1000.0) * 1000.0)
     starts, segments = raw.meta.get("block_starts"), raw.meta.get("block_segments")    # where each block sits in its record
+    mains_used: Dict[str, Optional[float]] = {}
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
         sp = M.average_spectra(list(blocks), fs, win, "power", exp_weights(g, len(blocks))) if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
         sps[c] = sp
         rms = _band_rms(sp, lo, hi, wt)
-        lines = hum_lines(sp, float(g["mains"]))
+        # the multiples sought at the mains as it is, not as the project says it (E5): measured from the spectrum where
+        # the line stands clear, else the nominal
+        mains_here = measured_mains(sp, float(g["mains"])) or float(g["mains"])
+        mains_used[c] = mains_here
+        lines = hum_lines(sp, mains_here)
         big = max(lines, key=lambda l: l["dbv"] if l["dbv"] is not None else -999) if lines else None
-        hs = hum_split(sp, float(g["mains"]), lo, hi, wt)
+        hs = hum_split(sp, mains_here, lo, hi, wt)
         hums[c] = hs
         total = 10 ** (rms / 10)
         hiss = max(total - hs["power"], total * 1e-6)
@@ -2723,12 +2814,25 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     newest = int(raw.arrays["L"].shape[0]) - 1 if raw.meta.get("live") else 0           # live: the newest block, not the oldest
     first = {c: raw.arrays[c][newest].astype(float) for c in "LR"}
     cycle = mains_cycle({c: raw.arrays[c] for c in "LR"}, fs, float(g["mains"]), {c: hums[c]["lines"] for c in "LR"})
+    # a project set to the other nominal: the line read near 50 Hz while the project says 60 (or the reverse) is said
+    mains_read = next((v for v in mains_used.values() if v is not None and abs(v - float(g["mains"])) > 0.05), None)
+    other = 50.0 if float(g["mains"]) == 60.0 else 60.0 if float(g["mains"]) == 50.0 else None
+    mains_checks = []
+    if other is not None:
+        for c in "LR":
+            mo = measured_mains(sps[c], other)
+            if mo is not None and all(mains_used[cc] is None or abs(mains_used[cc] - float(g["mains"])) > 0.3 for cc in "LR"):
+                mains_checks.append({"level": "warn", "text": f"A line stands at {mo:.2f} Hz and none near {float(g['mains']):g} Hz: the mains here reads "
+                                                             f"{other:g} Hz, where the project says {float(g['mains']):g}. Set Mains to {other:g} Hz (under Hum) "
+                                                             "so its multiples are read as hum."})
+                break
     for c in "LR":
         chans[c]["humPp"] = cycle["pp"].get(c) if cycle["locked"] else None
     return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "bandsWide": [10.0, wide_hi], "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "overloadedBlocks": raw.meta.get("overloaded_blocks"),
             "channels": chans, "floors": floors, "floorsOwn": own, "settleS": settle, "outputsOwn": outs, "mains": g["mains"],
+            "mainsUsed": {c: num(v, 3) for c, v in mains_used.items()},        # the frequency the multiples were sought at, per channel
             "grade": g.get("grade", "Level"), "snrRef": float(g.get("snrRef") or 0.0),
             "loadOhms": raw.meta.get("load_ohms") or None,       # the load the run was made with: the window's watts use it
             "densityOffsetDb": num(-10 * math.log10(M.enbw(win) * sps["L"].bin_hz), 3),
@@ -2747,7 +2851,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             "summary": "Noise " + ({"Quasi-peak": "(quasi-peak) ", "Average": "(average) "}.get(g.get("detector"), "") if all(chans[c].get("detected") is not None for c in "LR") else "")
             + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
             + (", " + noise_input_text(s) if noise_input_text(s) else ""),
-            "checks": ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
+            "checks": mains_checks + ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
             + ([{"level": "warn", "text": f"The quasi-peak meter needs 2 s of continuous record and this run's longest holds "
                                           f"{max(len(r) for r in contiguous_records(raw.arrays['L'], starts, segments)) / fs:.2f} s "
                                           "(FFT size x averages, each frame once): the noise figure, the SNRs and the limit read RMS instead."}] if short else [])
@@ -3681,40 +3785,65 @@ def step_preview(raw: Raw, i: int, win: str = "Hann") -> dict:
 def add_floor(ctx: Ctx, raw: Raw, n: int) -> Raw:
     """After a sweep: the generator off, one block on each input range the sweep used ("fL", "fR", in the order of
     meta floor_ranges), for the noise-floor trace."""
-    ranges = sorted({int(st["input_range"]) for st in raw.meta.get("steps", []) if st.get("input_range") is not None})
-    if not ranges:
+    # per (input range, output range) the steps used (E3): the outputs' own noise follows their range (on a loopback
+    # -112 dBV on -12, -98 on +18), so a floor read with the outputs resting on -12 dBV was 5 dB optimistic for a
+    # 0 dBV sweep on the +8 range and 14 dB on +18, and generator noise read as distortion where the trace lifted away
+    pairs = sorted({(int(st["input_range"]), st.get("output_range")) for st in raw.meta.get("steps", []) if st.get("input_range") is not None},
+                   key=lambda p: (p[0], -999 if p[1] is None else p[1]))
+    if not pairs:
         return raw
     fl, fr = [], []
-    for k, r in enumerate(ranges):
-        ctx.check()
-        ctx.progress(k, len(ranges), f"Noise floor: the generator off, input {r:+d} dBV")
-        _set_range(ctx, r)
-        rec = ctx.qa.record(n)
-        fl.append(rec.left.astype(np.float32))
-        fr.append(rec.right.astype(np.float32))
+    qa = ctx.qa
+    pin = qa.output_pin
+    try:
+        for k, (r, out) in enumerate(pairs):
+            ctx.check()
+            ctx.progress(k, len(pairs), f"Noise floor: the generator off, input {r:+d} dBV" + (f", output on {int(out):+d} dBV" if out is not None else ""))
+            _set_range(ctx, r)
+            qa.output_pin = int(out) if out is not None else pin
+            rec = qa.record(n)
+            fl.append(rec.left.astype(np.float32))
+            fr.append(rec.right.astype(np.float32))
+    finally:
+        qa.output_pin = pin
     raw.arrays["fL"], raw.arrays["fR"] = np.stack(fl), np.stack(fr)
-    raw.meta["floor_ranges"] = ranges
+    raw.meta["floor_ranges"] = [r for r, _ in pairs]
+    raw.meta["floor_pairs"] = [[r, out] for r, out in pairs]
     return raw
 
 
-def sweep_floors(raw: Raw, lo: float, hi: float, win: str, wt: str) -> Dict[int, Dict[str, float]]:
-    """{input range: {"L": dBV, "R": dBV}}: the noise read with the generator off, in the band and weighting."""
-    out: Dict[int, Dict[str, float]] = {}
+def floor_for(floors: dict, st: dict):
+    """The generator-off floor for a step: the one read on its (input range, output range), else any on its input range."""
+    r = int(st["input_range"]) if st.get("input_range") is not None else None
+    if r is None:
+        return None
+    out = st.get("output_range")
+    return floors.get((r, out)) or next((v for (ri, _), v in floors.items() if ri == r), None)
+
+
+def sweep_floors(raw: Raw, lo: float, hi: float, win: str, wt: str) -> Dict[tuple, Dict[str, float]]:
+    """{(input range, output range): {"L": dBV, "R": dBV}}: the noise read with the generator off, in the band and
+    weighting (older runs: the output range None, one floor per input range)."""
+    out: Dict[tuple, Dict[str, float]] = {}
     if "fL" not in raw.arrays:
         return out
-    for k, r in enumerate(raw.meta.get("floor_ranges") or []):
-        out[int(r)] = {}
+    pairs = raw.meta.get("floor_pairs") or [[r, None] for r in (raw.meta.get("floor_ranges") or [])]
+    for k, (r, o) in enumerate(pairs):
+        key = (int(r), None if o is None else int(o))
+        out[key] = {}
         for c in "LR":
             x = raw.arrays["f" + c][k].astype(float)
-            out[int(r)][c] = _band_rms(M.spectrum(x - x.mean(), raw.fs, win), lo, hi, wt)
+            out[key][c] = _band_rms(M.spectrum(x - x.mean(), raw.fs, win), lo, hi, wt)
     return out
 
 
 def floors_of(raw: Raw, g: dict) -> Optional[List[dict]]:
-    """[{range, L, R}]: the generator-off noise, dBV, on each input range the sweep used; None when it wasn't read."""
+    """[{range, outputRange, L, R}]: the generator-off noise, dBV, on each (input range, output range) the sweep used;
+    None when it wasn't read."""
     lo, hi = band_of(g, raw.fs)
     fl = sweep_floors(raw, lo, hi, WINDOW_KEYS[g["win"]], weighting_of(g))
-    return [{"range": r, "L": num(v["L"], 2), "R": num(v["R"], 2)} for r, v in sorted(fl.items())] or None
+    return [{"range": r, "outputRange": o, "L": num(v["L"], 2), "R": num(v["R"], 2)}
+            for (r, o), v in sorted(fl.items(), key=lambda kv: (kv[0][0], -999 if kv[0][1] is None else kv[0][1]))] or None
 
 
 def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
@@ -3950,7 +4079,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
                       "even": harmonic_groups(hs)["even"], "odd": harmonic_groups(hs)["odd"]}
-            fl = (floors.get(int(st["input_range"])) or {}).get(c)
+            fl = (floor_for(floors, st) or {}).get(c)
             if fl is not None and math.isfinite(fl) and math.isfinite(r.fundamental_dbv):
                 # the generator-off noise on this step's range, against its tone: the lowest THD+N it could read
                 row[c].update(floor=num(fl - r.fundamental_dbv, 2), floorLevel=num(fl, 2))

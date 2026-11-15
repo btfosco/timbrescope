@@ -561,6 +561,7 @@ class ToneResult:
     harmonic_floors_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, the noise in its lobe, dBc)
     leakage_dbc: Optional[float] = None    # the tone's modelled leakage left in the band outside the notch, dBc (None: none)
     thd_floor_db: Optional[float] = None   # the harmonics' floors summed, dBc: what THD is under when none stands clear
+    notch_hz: Optional[float] = None       # the half-width of the notch round the fundamental THD+N was read with
 
     @property
     def thd_pct(self) -> float:
@@ -827,7 +828,8 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       snr_db=db_power(pn / max(rest_w - ph_w, 1e-30)),
                       harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1),
                       harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
-                      thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None)
+                      thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None,
+                      notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))))
 
 
 @dataclass

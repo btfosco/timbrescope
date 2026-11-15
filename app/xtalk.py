@@ -42,7 +42,8 @@ SWEEP_GATE = (0.010, 0.040)    # and only what arrives from 10 ms before the swe
 SWEEP_GATE_LOW = (0.010, 0.160)  # the bands under SWEEP_LOW_HZ through a gate four times as long: 50 ms resolves 20 Hz, no better
 SWEEP_LOW_HZ = 100.0
 SWEEP_FALSE = 1e-4             # a band counts where noise alone would pass about this often, for its independent readings
-SWEEP_REST_S = 1.0             # silence before each sweep, for an input just driven to settle (see acquire_sweep, settled)
+SWEEP_REST_S = 1.0             # silence before each sweep, for an input just driven to settle (see acquire_sweep, settled) ...
+SWEEP_REST_CAP_S = 8.0         # ... at least; the unit's own settling on the range where known, up to this
 
 
 def acquire_sweep(ctx: E.Ctx) -> E.Raw:
@@ -67,7 +68,9 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             # decaying step that takes seconds to go: on the bench it read as crosstalk of -83 dB at 31 Hz, R to L, where
             # tone by tone reads -123 dB. So each sweep has SWEEP_REST_S of silence played ahead of it, and what is left
             # of the settling is fitted and taken out of the recording before it is read (settled).
-            pre = int(math.ceil(SWEEP_REST_S * fs / 2048)) * 2048
+            own = E.unit_settle_s(qa)                    # this unit's own settling on the range, where known (E2)
+            rest_s = max(SWEEP_REST_S, min(SWEEP_REST_CAP_S, own)) if own is not None else SWEEP_REST_S
+            pre = int(math.ceil(rest_s * fs / 2048)) * 2048
             x = np.concatenate([np.zeros(pre), full]) if pre else full
             rec = qa.record_waveform(n + pre, left=x if drv == "L" else None, right=x if drv == "R" else None)
             if pre:
@@ -79,7 +82,7 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
         if not (over and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):
             break
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
-    return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "dbv": gen, "drive": drive, "f1": f1, "f2": f2, "input_range": qa.input_range,
+    return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "restS": round(pre / fs, 2), "dbv": gen, "drive": drive, "f1": f1, "f2": f2, "input_range": qa.input_range,
                                        "overloaded": over, "load_ohms": E.load_ohms(s), "out_wiring": w["out"],
                                        "in_wiring": w["in"], "channels": "LR"})
 
@@ -288,7 +291,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     def under(d):
         return out[d]["boundMax"] if out[d]["counted"] == 0 else None
     summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL")
-    return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped",
+    return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped", "restS": meta.get("restS"),
             "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [],
             # worst: the worse of what counted and the highest uncounted bound (the verdict judges it); under: where nothing

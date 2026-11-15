@@ -38,6 +38,8 @@ RULE_NAMES = {"Within 1 dB": "within 1 dB", "ANSI S3.22": "3 dB / 4 dB (ANSI S3.
 ALIGN_TRIES = 8                 # offsets within a cycle tried to align the cycle grid to the burst's start
 EXPANDED_DB = 0.5               # the quiet tone this much further down than played: expansion or gating, not overload
 TAU = 1.0 - 1.0 / math.e
+TREND_DB = 0.1                  # a reference stretch (the quiet part's last 30 %, the burst's second half) still moving by more than
+                                # this from its first cycle to its last isn't settled: the times and the compression read short
 POINTS = 600                    # points of the graph, across one burst period
 
 
@@ -109,6 +111,15 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
         return {"squashed": True, "burst": 20 * math.log10(burst / math.sqrt(2)), "rest": 20 * math.log10(settled / math.sqrt(2)),
                 "stands": 20 * math.log10(burst / settled), "compression": float(down_db) - 20 * math.log10(burst / settled)}
     stands = 20 * math.log10(burst / settled)
+    # the references tested for a trend (E1): the quiet part's last 30 % is 'where it settles' and the burst's second
+    # half 'the burst' only if neither is still moving; a compressor whose release outlasts the quiet part read its
+    # recovery at half its time and its compression at half its depth, with no word (AMH p.101: the interval should let
+    # full gain recovery occur before the following burst)
+    late = a[on + int(rest_n * 0.7):period - 1]
+    quiet_trend = float(20 * math.log10(max(late[-1], 1e-12) / max(late[0], 1e-12))) if len(late) >= 3 else 0.0
+    bl = a[on // 2:on - 1]
+    burst_trend = float(20 * math.log10(max(bl[-1], 1e-12) / max(bl[0], 1e-12))) if len(bl) >= 3 else 0.0
+    unsettled = abs(quiet_trend) > TREND_DB or abs(burst_trend) > TREND_DB
     dep = 20 * np.log10(np.maximum(a[on:], 1e-12) / settled)            # the quiet tone against where it settles, from the burst's end
     dep = dep[1:]                                     # the first cycle after the edge holds part of the edge itself
     ms = 1000.0 * spc / fs
@@ -155,6 +166,7 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
             "releaseMs": _tau_ms(dep[:-1], ms) if within is None else back(within[1]),
             "attackMs": attack_ms, "overshootDb": over_db,
             "dip": float(dep[k]) if len(dep) else 0.0, "dipMs": float((k + 1) * ms),
+            "quietTrendDb": quiet_trend, "burstTrendDb": burst_trend, "unsettled": bool(unsettled),
             "baselineV": shift, "baselineMs": base_ms, "periods": int(usable),
             "_dep": np.concatenate([[np.nan], dep]), "_env": a, "_base": b - float(np.median(b[on + int(rest_n * 0.7):period - 1]))}
 

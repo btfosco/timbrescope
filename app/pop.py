@@ -36,30 +36,20 @@ QUIET_S = 0.25                     # the baseline: the quietest stretch this lon
 # it for seconds (0 dBV: 5 s, 3 of 5 idle runs found something; 6.5 s, 2; 8 s, none; +6, +12, +18 at 8 s: none of 15).
 SETTLE_S = 8.0                     # +18 dBV and the more sensitive ranges (one unit's drift: the fallback where the unit's own isn't known)
 SETTLE_COARSE_S = 3.0              # +24 dBV and up
-SETTLE_FACTOR = 1.5                # the unit's own settling as Check the analyzer timed it, with this margin ...
-SETTLE_MIN_S = 1.0                 # ... and never under this
+SETTLE_MIN_S = 1.0                 # the wait is never under this, and after the unit's own settling (or the fixed figures) the
+SETTLE_CAP_S = 20.0                # inputs are watched until they stop moving, at most this long
 COARSE_FROM_DBV = 24
 
 
-def _settle(ctx: E.Ctx) -> None:
-    """Wait until the settle for the input range has passed since it last changed, saying so (the person mustn't switch
-    yet)."""
+def _settle(ctx: E.Ctx) -> dict:
+    """Wait until the inputs have settled after the range change, saying so (the person mustn't switch yet): at least
+    this unit's own settling on this range as Check the analyzer timed it (else the fixed figures, one unit's drift),
+    then watching the inputs until they stop moving, up to SETTLE_CAP_S (E2). Returns what wait_settled does."""
     qa = ctx.qa
     rng = int(getattr(qa, "input_range", 0) or 0)
-    need = SETTLE_COARSE_S if rng >= COARSE_FROM_DBV else SETTLE_S
-    # this unit's own settling on this range, as Check the analyzer timed it (with a margin), where it is known: the
-    # fixed figures were one unit's drift
-    own = ((getattr(qa, "unit", None) or {}).get("settle") or {}).get(str(rng))
-    if own is not None:
-        need = max(SETTLE_MIN_S, SETTLE_FACTOR * float(own))
-    end = float(getattr(qa, "input_changed_at", 0.0) or 0.0) + need
-    while True:
-        left = end - time.monotonic()
-        if left <= 0:
-            return
-        ctx.check()
-        ctx.progress(0, 1, f"The inputs settling after the range change, {math.ceil(left):.0f} s: don't switch yet")
-        time.sleep(min(0.25, left))
+    own = E.unit_settle_s(qa, rng)
+    need = float(own) if own is not None else (SETTLE_COARSE_S if rng >= COARSE_FROM_DBV else SETTLE_S)
+    return E.wait_settled(ctx, max(SETTLE_MIN_S, need), SETTLE_CAP_S, "The inputs settling after the range change")
 
 
 def _resting(x: np.ndarray, fs: int) -> float:
@@ -83,7 +73,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     fs = qa.sample_rate
     dur = float(g["duration"])
     E._set_range(ctx, int(g["range"]))
-    _settle(ctx)
+    waited = _settle(ctx)
     need = int(math.ceil(dur * fs / BLOCK)) * BLOCK
     ls, rs, got, peak, over, cancelled = [], [], 0, 0.0, False, False
     meds = []                          # each block's median: the resting level so far, for the largest-so-far shown
@@ -111,7 +101,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("less than half a second recorded")
     return E.Raw("pop", fs, {"lost": lost, "L": np.concatenate(ls), "R": np.concatenate(rs)},
                  {"input_range": qa.input_range, "overloaded": over, "cancelled": cancelled, "asked": dur,
-                  "in_wiring": w["in"], "load_ohms": E.load_ohms(s)})
+                  "in_wiring": w["in"], "load_ohms": E.load_ohms(s), "waited": waited})
 
 
 def _volts(v: float) -> str:
@@ -199,6 +189,6 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                 "A small pop may need a more sensitive input range."})
     if meta.get("cancelled"):
         checks.append({"level": "warn", "text": "Stopped early: what was recorded is kept."})
-    return {"meas": "pop", "fs": fs, "duration": E.num(n / fs, 3), "asked": meta.get("asked"), "inputRange": meta["input_range"],
+    return {"waited": raw.meta.get("waited"), "meas": "pop", "fs": fs, "duration": E.num(n / fs, 3), "asked": meta.get("asked"), "inputRange": meta["input_range"],
             "overloaded": bool(meta.get("overloaded")), "loadOhms": load or None, "channels": chans, "graph": graph,
             "stopped": "cancelled" if meta.get("cancelled") else None, "summary": summary, "checks": checks}

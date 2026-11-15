@@ -215,6 +215,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `131072` |  | run | always |
 | `avg` | Averages | 1, 2, 4, 8, 16, 32, 64, 100 | `1` |  | run | always |
 | `liveHop` | Live updates | "Faster", "Every block" | `"Faster"` |  | view | always |
+| `liveSettle` | Live: settle after a change | 0, 0.1, 0.25, 0.5, 1, 2, 5 | `0` | s | view | always |
 | `avgType` | Averaging | "Power", "Synchronous", "Exponential" | `"Power"` |  | analysis | avg > 1 |
 | `xtalk` | Crosstalk | "On", "Off" | `"On"` |  | run | always |
 | `release` | Time the attenuator’s release | "Off", "Measure" | `"Off"` |  | run | wave == "Sine" |

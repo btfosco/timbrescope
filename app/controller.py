@@ -203,6 +203,7 @@ class LiveBench:
             return
         self.drive, self.probing = None, None
         self.session = self.qa.live(block=fft, queue_blocks=4, hop=self._hop(g), **kw)
+        self.session.settle_s = float(g.get("liveSettle", 0) or 0)     # blocks within this of a change count as settling (E7)
         self.reader = threading.Thread(target=self._read, args=(self.session,), name="qa403-app-live", daemon=True)
         self.reader.start()
 
@@ -256,6 +257,7 @@ class LiveBench:
             try:
                 self.qa.set_input_range(E.auto_range(self.qa, drive["targetDbv"]) if rng == "Auto" else int(rng))
                 session = self.qa.live(block=fft, queue_blocks=4, hop=self._hop(self.settings[self.meas]), **dict(kw, tone_dbv=gen))
+                session.settle_s = float(self.settings[self.meas].get("liveSettle", 0) or 0)
             except Exception as e:
                 self.error, self.probing = str(e), None
                 self.qa.disarm()

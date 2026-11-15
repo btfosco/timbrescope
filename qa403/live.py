@@ -434,7 +434,7 @@ class LiveSession:
         seg = self.stats.segments
         skip = signals.lead_frames(fs) + int(qa.settle_s * fs)   # latency, fade-in, and the inputs settling
         cal_l, cal_r = qa.calibration.adc_db[qa.input_range]
-        settle = int(TONE_SETTLE_S * fs)
+        settle = int(max(TONE_SETTLE_S, float(getattr(self, "settle_s", 0.0) or 0.0)) * fs)     # the analyzer's own, or longer for the device (E7)
         buf_l, buf_r = np.empty(n_blk, dtype=np.int64), np.empty(n_blk, dtype=np.int64)
         fill = 0
         k_in = 0

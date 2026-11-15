@@ -206,3 +206,40 @@ def test_outside_steadiness_presets_the_timing_rule_names_and_the_settling_floor
     s = ST.defaults()
     assert s["tvf"]["steadiness"] == "Digital (CD, file)" and s["tvf"]["settleFloor"] == -100.0 and s["maxout"]["hold"] == 0 and s["zout"]["dfForm"] == "Complex |Z|"
     assert 35 in ST.SCHEMA["gen"]["down"].choices if hasattr(ST.SCHEMA["gen"]["down"], "choices") else True
+
+
+def test_run_time_measures_the_mains_the_floor_pairs_and_the_loopback_expectation():
+    fs, n = 48000, 262144
+    t = np.arange(n) / fs
+    x = 2e-5 * np.sin(2 * np.pi * 50.1 * t) + 1e-6 * np.random.default_rng(4).standard_normal(n)
+    sp = M.spectrum(x, fs, "hann")
+    assert E.measured_mains(sp, 50.0) == pytest.approx(50.1, abs=0.01) and E.measured_mains(sp, 60.0) is None
+    hs = E.hum_split(sp, E.measured_mains(sp, 50.0), 20.0, 20000.0, "none")
+    assert hs["lines"] and abs(hs["lines"][0]["hz"] - 50.1) < 0.2
+    floors = {(0, -12): {"L": -116.0}, (0, 8): {"L": -111.0}, (6, None): {"L": -113.0}}
+    assert E.floor_for(floors, {"input_range": 0, "output_range": 8})["L"] == -111.0
+    assert E.floor_for(floors, {"input_range": 0, "output_range": 18})["L"] in (-116.0, -111.0)      # no pair read: any on the input range
+    assert E.floor_for(floors, {"input_range": 6, "output_range": -2})["L"] == -113.0 and E.floor_for(floors, {"input_range": 12}) is None
+    s = ST.validate_patch(ST.defaults(), {"path": {"mode": "Mixed", "out": "Balanced", "in": "Unbalanced"}, "session": {"dut": "none"}})
+    chk = E.loopback_check(s, -6.0, None, fs)
+    assert chk and chk[0]["level"] == "ok" and "-6.02 expected" in chk[0]["text"]                    # one leg of a balanced output: a loopback
+    s2 = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "A buffer"}})
+    chk = E.loopback_check(s2, 0.02, None, fs)
+    assert chk[0]["level"] == "ok" and "unity" in chk[0]["text"]                                       # unity gain alone doesn't make it a loopback
+    chk = E.loopback_check(s2, 0.02, 46.30, fs)
+    assert chk[0]["level"] == "warn" and "bare loopback" in chk[0]["text"]                             # with the analyzer's own delay it does
+
+
+def test_the_recovery_s_references_are_tested_for_a_trend():
+    from app import recovery as RV
+    fs, hz, on, period = 48000, 1000.0, 20, 200
+    spc = int(fs / hz)
+    t = np.arange(spc * period * 3) / fs
+    cyc = (np.arange(len(t)) // spc) % period
+    env = np.where(cyc < on, 1.0, 0.1)                                      # 20 dB down between bursts, settled at once
+    x = env * np.sin(2 * np.pi * hz * t)
+    r = RV.analyse_channel(x, fs, spc, on, period, 20.0)
+    assert r is not None and not r["unsettled"] and abs(r["quietTrendDb"]) < 0.05
+    slow = np.where(cyc < on, 1.0, 0.1 * (1 + 0.5 * np.exp(-(cyc - on) / 150.0)))   # a release that outlasts the quiet part
+    r2 = RV.analyse_channel(slow * np.sin(2 * np.pi * hz * t), fs, spc, on, period, 20.0)
+    assert r2 is not None and r2["unsettled"] and r2["quietTrendDb"] < -0.1

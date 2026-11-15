@@ -741,7 +741,7 @@ then, rather than 'none'), `lines` (the first three multiples: `{hz, dbv, above,
 doesn't stand clear), `humKind {name, text}` (what its make-up usually points to, judged from the lines' unweighted
 powers so the weighting doesn't change it, and named only where hum is a tenth of the noise's power or a line stands
 15 dB clear: the mains frequency itself, twice the mains:
-ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak, unweighted, 10 Hz to 3 kHz; null where the hum doesn't stand 3 × over the noise left in the fold, whose RMS is `graph.mains.residual`). Top level `mainsHz` is the mains
+ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak, unweighted, 10 Hz to 3 kHz; null where the hum doesn't stand 3 × over the noise left in the fold, whose RMS is `graph.mains.residual`). Top level `mainsUsed` `{L, R}` (the frequency the multiples were sought at: the mains as the spectrum shows it within 1.5 Hz of the project's, else the nominal) and `mainsHz` is the mains
 as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
 (what a baseline keeps); with `noise.settleTime` `Measure` (and `floors` `Every range`) `settleS {range: {L, R}}`, how long
 after the change to that range the inputs took to settle (DC within 50 µV, level within 1 dB of their final values; the
@@ -851,7 +851,7 @@ input range, in dB against the step's tone and in dBV), volts, watts}` (`gain` a
 calibration taken out where one is stored for this rate and wiring, `calibrated` true and the top-level `calibration`
 `{runId, created, rate, wiring, inputRange}` saying which; `gainRaw`, `phaseRaw` are the readings as made) and, for `tvf`, `hNorm` (H2..H5 each corrected as `thdNorm` is) and `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain
 curve; harmonics above the sweep's top aren't counted) (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
-early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `floors` (`[{range, L, R}]`, the generator-off noise in dBV on each input range used; null with `floor` Off); `band`, `weighting`,
+early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `floors` (`[{range, outputRange, L, R}]`, the generator-off noise in dBV on each (input range, output range) the steps used, the output range pinned while silent so the generator's own noise on that range is in the floor; null with `floor` Off); `band`, `weighting`,
 `window`; and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
 phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV),
 `regulated {steps, held, capped, missed, tolDb}` (a frequency sweep with `tvf.regulate` On and the level set at the
@@ -1126,7 +1126,7 @@ analyzer's rate, and `short` whether `fileTone` is less. `400 no_tones` when no 
 nothing plays; the analyzer listens for `pop.duration` seconds on the fixed input
 range `pop.range` (no Auto: the default is +42 dBV) while the person at the bench switches the device. Results:
 `duration`, `inputRange`, `overloaded`, and per channel `found` (something stood ten times clear of the quietest
-quarter second), `peakV` (the largest excursion, signed, volts: the largest sample, which the limit grades), `peakAV`, `peakADbv` (the A-weighted 20 Hz to 20 kHz peak, volts and dBV: how click-and-pop figures are quoted),
+quarter second; `waited` `{waitedS, settled, capped}`: the wait before listening, at least the unit's own settling on the range, then until the inputs stopped moving, 20 s at most), `peakV` (the largest excursion, signed, volts: the largest sample, which the limit grades), `peakAV`, `peakADbv` (the A-weighted 20 Hz to 20 kHz peak, volts and dBV: how click-and-pop figures are quoted),
 `truePeakV` (the same between the samples, band-limited: a switch's edge sharper than the inputs' band rings over it
 there), `peakPos`, `peakNeg`, `atS` (when), `startS`,
 `widthMs` (from the first sample to the last over a tenth of the peak, round the peak), `energyJ` (into the load named
@@ -1212,7 +1212,7 @@ and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Ve
 (swept) against `limits.imd`.
 `Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
 about 12 dB) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
-block and are read with a rectangular window; results add `crestDb` and, for Multitone, `tonesN`. Per channel,
+block and are read with a rectangular window; results add `preRollS` (how long the signal played before the block read: 2.5 s, or the unit's own settling up to 8 s), `crestDb` and, for Multitone, `tonesN`. Per channel,
 Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `td` the products alone
 (the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless 3 × the noise clear of it), `even` and `odd`
 the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,

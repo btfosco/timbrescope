@@ -60,7 +60,8 @@ DIM = {"DIM30": 30000.0, "DIM100": 100000.0}     # the square's single-pole roll
 DIM_PRODUCTS = 9                                 # the sine against the square's 1st to 9th harmonic: 0.75 to 13.35 kHz
 DIM_MIN_RATE = 96000
 PERIODIC = ("Multitone", "NPR")      # signals that repeat once per block, read with a rectangular window
-PERIODIC_SETTLE_S = 2.5              # and played this long before the block that is read (see acquire)
+PERIODIC_SETTLE_S = 2.5              # and played at least this long before the block that is read (see acquire) ...
+PERIODIC_SETTLE_CAP_S = 8.0          # ... or the unit's own settling on the range, up to this
 BAND = (20.0, 20000.0)
 MULTI_TONES = 31
 NPR_NOTCHES = (250.0, 1000.0, 4000.0)
@@ -666,6 +667,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     f1, f2, ratio = tones(std, fs, n, dict(g, _mains=float(s["noise"]["mains"])))
     how = spec(std, g, f1=f1)
     pplan, unit, unit_rms, crest = None, None, None, None
+    pre_rolls: List[float] = []
     if std in PERIODIC:
         pplan = periodic_plan(std, fs, n)
         unit, unit_rms = periodic_wave(std, pplan, n)
@@ -736,7 +738,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             # that takes seconds to go, and on the bench it stood 38 dB over the noise at 20 to 50 Hz and read as a
             # TD+N of -72 dB through cables alone. So whole blocks are played first, PERIODIC_SETTLE_S of them, and the
             # last one is the one read.
-            pre = int(math.ceil(PERIODIC_SETTLE_S * fs / n)) * n if pplan is not None else 0
+            # the pre-roll: PERIODIC_SETTLE_S at least, or this unit's own settling on the range in use as Check the
+            # analyzer timed it (E2), at most PERIODIC_SETTLE_CAP_S
+            own = E.unit_settle_s(qa)
+            pre_s = max(PERIODIC_SETTLE_S, min(PERIODIC_SETTLE_CAP_S, own)) if own is not None else PERIODIC_SETTLE_S
+            pre = int(math.ceil(pre_s * fs / n)) * n if pplan is not None else 0
+            pre_rolls.append(round(pre / fs, 2))
             x = np.resize(unit * math.sqrt(2) * 10 ** (lv / 20), len(t) + pre)
         else:
             a1, a2 = amplitudes(lv, ratio)
@@ -772,6 +779,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     raw = E.Raw("imd", fs, {"L": np.stack(blocks_l), "R": np.stack(blocks_r)},
                 {"std": std, "f1": f1, "f2": f2, "ratio": ratio, "kind": how["kind"], "mode": g["mode"], "steps": steps, "channels": chans,
                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest, "dimPeakDb": dim_db,
+                 "preRollS": max(pre_rolls) if pre_rolls else None,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
                  "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled})
     if std == "Multitone" and g["mode"] == "Single" and g.get("mtExtra", "On") == "On" and not cancelled and not stopped:
@@ -894,7 +902,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     for c in on:
         if "snr" in extras:
             chans[c].update(snr=extras["snr"][c], noiseOff=extras["noiseOff"][c], snrSine=(extras.get("snrSine") or {}).get(c))
-    return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"],
+    return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"], "preRollS": meta.get("preRollS"),
             "crosstalk": extras.get("crosstalk"),
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
             "reference": None if std in PERIODIC else (REF_TEXT[how["ref"]] if how["kind"] == "Difference"

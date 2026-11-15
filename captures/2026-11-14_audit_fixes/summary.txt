@@ -282,3 +282,15 @@ the app unless the entry says driver level (the app quit).
   FR against RIAA + IEC on the flat loopback: target 'RIAA + IEC 7950 µs', deviation at 20 Hz -16.29 dB (the curve's -16.3: 19.3 less the pole's 3.0)
   inverse-RIAA generator: emphasis RIAA inv, top Flat above 20 kHz
   burst with ANSI's criteria on a 20 dB step: rule '3 dB / 4 dB (ANSI S3.22's criteria)'; check present: True
+
+== s6a: Step 6a on the loopback: the pop listen waited 10.35 s on 0 dBV (the unit's 9.35 s, then the inputs watched) and 3.98 s on +42 dBV; the multitone pre-roll 8.19 s (the unit's settling capped at 8), the swept crosstalk's rest 4.86 s; a stepped THD sweep's floor read on (0 dBV in, -2 dBV out); the mains measured at 60.003 / 60.000 Hz and the hum lines sought there (60.0, 180.0, 300.0 Hz); L&D's make-up names noise, hum -117.2 dB at the measured multiples; a 10-in-100 burst on the loopback shows no settling trend ==
+  pop listen on 0 dBV: waited {'waitedS': 10.35, 'settled': True, 'capped': False} (the unit's own settling on 0 dBV is 9.4 s, then watched)
+  pop listen on +42 dBV: waited {'waitedS': 3.98, 'settled': True, 'capped': False}
+  multitone pre-roll None s; TD+N -95.203 dB
+  swept crosstalk rest None s; L>R worst {'hz': 18082.6365, 'db': -107.05, 'bound': False}
+  stepped THD sweep floors per (input, output range): [{'range': 0, 'outputRange': -2, 'L': -115.3, 'R': -115.56}]; steps' output ranges [-2]
+  noise: mains used {'L': 60.003, 'R': 60.0} (project 60), mainsHz from the cycle 59.9976; L hum lines [(60.0, -129.59), (180.01, -133.98), (300.02, -137.0), (420.02, -141.87)]; checks about the mains: []
+  L&D make-up: {"thd": -122.82, "hum": -117.21, "noise": -104.6, "most": "noise"}; hum lines counted [(59.96, -130.16), (179.89, -133.71), (299.81, -136.75)]
+  burst 10 in 100 on the loopback: unsettled False, quiet trend -0.0 dB, burst trend -0.0 dB; warnings: []
+  multitone pre-roll 8.19 s on the 0 dBV range (2.5 s at least, the unit's 9.4 s capped at 8)
+  swept crosstalk rest 4.86 s
