@@ -10,7 +10,9 @@ a percentage of the recorded signal frequency"). That departure is read four way
   6 dB an octave either side and faster below 0.5 Hz), and unweighted (0.3 to 200 Hz);
   as a peak, by the handbook's "two sigma" value: the level the departure exceeds only 5 % of the time; and as an RMS.
 
-IEC/DIN quote the weighted peak, NAB and JIS a weighted RMS. Beside them: wow (0.5 to 6 Hz) and flutter (6 to 200 Hz),
+IEC/DIN quote the weighted peak; NAB and JIS an average-responding, RMS-calibrated meter's reading (Audio Precision's
+System Two manual: NAB "specifies an average response (RMS calibrated)", JIS a similar, slower detector; the AMH's table
+calls both "rms"). Beside them: wow (0.5 to 6 Hz) and flutter (6 to 200 Hz),
 unweighted RMS; the slow drift (under 0.5 Hz); the speed error, the mean frequency against the test tone's; and the
 spectrum of the speed's departure, whose lines name the part that turns: a line at f Hz comes from something going
 round f times a second (a platter at 33 1/3 rpm: 0.556 Hz; a capstan, a pinch roller, an idler, by their size).
@@ -331,7 +333,7 @@ def pct_text(v: Optional[float]) -> str:
 
 
 HEADLINE = {"IEC/DIN": ("weightedPeak", "weighted, peak (2σ)"), "NAB": ("weightedAvg", "weighted, average"),
-            "JIS": ("weightedRms", "weighted, RMS"), "Unweighted": ("unweightedPeak", "unweighted, peak (2σ)")}
+            "JIS": ("weightedAvg", "weighted, average (JIS)"), "Unweighted": ("unweightedPeak", "unweighted, peak (2σ)")}
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -370,8 +372,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             checks.append({"level": "warn", "text": f"IN {c}'s tone is at {chans[c]['carrierHz']:.5g} Hz, {chans[c]['speedErrorPct']:+.2f} % from "
                                                     f"{nominal:g} Hz: the speed is far off, or the test tone isn't {nominal:g} Hz (set it under Test tone)."})
     if meta.get("plays") and meta.get("depth"):
+        wdep = meta['depth'] * 10 ** (float(weighting_db([meta['rate']])[0]) / 20)
+        # what the headline's own statistic reads for a sine of that depth: a peak statistic by its sine factor, the
+        # average-responding (NAB, JIS) and RMS meters a sine's RMS
+        factor = {"p95": 0.997, "2sd": math.sqrt(2), "max": 1.0}[peak] if key.endswith("Peak") else 1 / math.sqrt(2)
         checks.append({"level": "ok", "text": f"The analyzer played {carrier:g} Hz swinging ±{meta['depth']:g} % at {meta['rate']:g} Hz: "
-                                              f"a check reads about {meta['depth'] * 10 ** (float(weighting_db([meta['rate']])[0]) / 20):.3g} % weighted (two sigma)."})
+                                              f"a check reads about {wdep * factor:.3g} % weighted as the {how.split(', ', 1)[-1]} "
+                                              f"({'a sine’s ' + format(factor, '.3g') + ' of its peak' if key.endswith('Peak') else 'a sine’s RMS'}), {wdep / math.sqrt(2):.3g} % as RMS."})
     summary = ("W&F " + " / ".join("—" if not chans[c] else pct_text(chans[c]["reading"]) for c in "LR") + f" % ({std}, {how})"
                if heard else "No test tone found")
     return {"meas": "wf", "fs": fs, "carrier": carrier, "nominal": nominal, "standard": std, "how": how, "plays": bool(meta.get("plays")),

@@ -24,8 +24,9 @@ limit, as the level sweep does at THD+N.
 
 Two more signals fill the band, more like music than two tones:
 
-  Multitone      31 tones a third of an octave apart, 20 Hz to 20 kHz, equal in level, their phases by Newman's rule
-                 (crest factor 12 dB), each on a bin twice an odd number (2, 6, 10 ... ). A sum or difference of two such
+  Multitone      31 tones about a third of an octave apart, 20 Hz to 20 kHz, equal in level, their phases by Newman's rule
+                 (crest factor 11-14 dB with the FFT size and rate; each run reports its own), each on a bin twice an odd
+                 number (2, 6, 10 ... ). A sum or difference of two such
                  bins is a multiple of 4: the second-order products land there; three of them land on bins twice an
                  odd number again, between the tones: the third-order products. No product of any order reaches an
                  odd bin, so the odd bins hold the noise alone, read while the signal plays (Metzler, AMH p.75,
@@ -70,6 +71,7 @@ NPR_MAINS_BINS = 4                   # bins either side of a mains multiple left
 NPR_HUM_OVER_DB = 10.0               # ... and the notch marked humIn where those bins hold this much more than the rest
 WINDOW = "blackmanharris"
 SIDEBANDS = 4                  # SMPTE and DIN: 7 kHz +/- n x 60 Hz up to n = 4 (2nd to 5th order)
+MAX_TONE_BIN_HZ = 1.5          # multitone: bins coarser than this put the lowest tones in equal steps (192 kHz on 32k: 13 tones 23.4 Hz apart)
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is 3 x the floor's (6 dB above):
                                # with eight products to read, 3 dB lets the noise pass for one too often
 HARMONICS_AVOIDED = 10         # a product within a lobe of m x f1 or m x f2, m up to this, is a tone's own harmonic, not IMD
@@ -108,7 +110,7 @@ def periodic_plan(std: str, fs: int, n: int) -> dict:
 
 def periodic_wave(std: str, plan: dict, n: int, seed: int = 7) -> Tuple[np.ndarray, np.ndarray]:
     """One block of the signal, peaking at 1 V, and the RMS volts each of its bins carries at that scale. Multitone:
-    equal tones, phases from Newman's rule (pi k^2 / N): a crest factor near 12 dB, like music's; clip-and-restore
+    equal tones, phases from Newman's rule (pi k^2 / N): a crest factor of 11-14 dB with the size and rate, like music's; clip-and-restore
     rounds don't lower it for tones spread over three decades. NPR: pink noise (1/sqrt f), random phases."""
     ks = np.asarray(plan["bins"])
     mag = np.ones(len(ks)) if std == "Multitone" else 1 / np.sqrt(ks.astype(float))
@@ -891,6 +893,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["floor"]) for c in on)
                    + ("" if single else " at worst"))
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
+    if std == "Multitone" and meta.get("plan") and raw.arrays["L"].shape[-1] > 0:
+        bin_hz = fs / raw.arrays["L"].shape[-1]
+        if bin_hz > MAX_TONE_BIN_HZ:
+            checks.append({"level": "warn", "text": f"The bins are {bin_hz:.1f} Hz wide at this FFT size and rate, and the tones must sit on bins twice an odd number "
+                                                    f"({2 * bin_hz:.1f} Hz apart at the least): the lowest tones then fall in equal steps rather than a third of an "
+                                                    "octave apart, some targets share a bin, and the response and the products read coarsely there. A larger FFT "
+                                                    "(or a lower rate) spaces them: 1.5 Hz bins or finer, as 32k at 48 kHz gives."})
     mains = float((s.get("noise") or {}).get("mains") or 0.0)
     if std == "SMPTE" and mains and abs(float(f1) - mains) < 2.0:
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "

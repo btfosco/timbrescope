@@ -48,7 +48,7 @@ def test_a_thump_is_found_and_measured():
     assert v["metric"] == "Pop, peak" and not v["pass"] and v["values"]["R"] == pytest.approx(v0, rel=0.01)
     assert E.verdict("pop", r, {"pop": 5.0})["pass"]
     rows = readings_rows("pop", r)
-    assert rows[0][0] == "Pop, largest peak" and rows[0][1].endswith("V") and any("energy into 8 Ω" in row[0] for row in rows)
+    assert rows[0][0] == "Pop, largest peak" and rows[0][1].endswith("V") and any("energy into a resistor of 8 Ω" in row[0] for row in rows)
     pytest.importorskip("matplotlib")
     from app import plots
     for view in ("pop", "whole"):

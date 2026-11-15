@@ -294,3 +294,7 @@ the app unless the entry says driver level (the app quit).
   burst 10 in 100 on the loopback: unsettled False, quiet trend -0.0 dB, burst trend -0.0 dB; warnings: []
   multitone pre-roll 8.19 s on the 0 dBV range (2.5 s at least, the unit's 9.4 s capped at 8)
   swept crosstalk rest 4.86 s
+
+== s6b: Step 6b on the loopback: W&F with 0.2 % at 4 Hz quoted as JIS reads 0.1417 % (the average detector; a sine's RMS 0.141 expected), the IEC/DIN percentile 0.199 %; the multitone at 32k / 48 kHz raises no bin-spacing warning (1.46 Hz bins) ==
+  W&F quoted as JIS: reading 0.1417 % (weighted, average (JIS)); weighted average 0.1417 %, RMS 0.1416 %, p95 0.1991 %; check: The analyzer played 3150 Hz swinging ±0.2 % at 4 Hz: a check reads about 0.141 % weighted as the average (JIS) (a sine’s RMS), 0.141 % as RMS.
+  multitone 32k at 48 kHz: tone-spacing warning: [] (none expected at 48 kHz / 32k)

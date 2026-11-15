@@ -9,7 +9,7 @@ def test_a_distortion_reading_in_words():
           "harmonics": [{"n": 2, "dbc": -42.3}, {"n": 3, "dbc": -61.0}, {"n": 4, "dbc": None}]}
     h = HL.headline("thd", {"channels": {"L": ch, "R": dict(ch)}, "summary": "THD+N -42.0 / -42.0 dB"})
     assert h["text"] == "THD+N is −42.0 dB (0.794 %) at 2.83 V, 1 W: nearly all distortion, the second harmonic largest."
-    assert h["good"].startswith("For scale:") and "valve" in h["good"]
+    assert h["good"].startswith("For scale (rules of thumb):") and "valve" in h["good"]
     hum = dict(ch, made={"most": "hum", "share": {"thd": 0.1, "hum": 0.8, "noise": 0.1}, "humKind": {"name": "twice the mains: ripple", "text": ""}}, polarity="inverted")
     t = HL.headline("thd", {"channels": {"L": hum, "R": ch}})["text"]
     assert "mostly hum (twice the mains: ripple)" in t and t.endswith("One channel is inverted against the other.")

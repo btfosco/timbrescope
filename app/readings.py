@@ -80,12 +80,12 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         sg = r.get("signal") or {}
         rows.append(["Played", str(sg.get("text", "")), f"{sg.get('dbv', 0):+.1f} dBV, {sg.get('playedS', 0):g} s"])
     if m in ("thd", "gen"):
-        both("Level", "level", 3, "dBV")
+        both("Level", "level", 2, "dBV")
         if r.get("loadOhms"):
             both(f"Output power into {r['loadOhms']:g} Ω (the nominal load, as typed)", "watts", 4, "W")
         if d or r.get("loadOhms"):
             both("Output, volts RMS", "volts", 4, "V")
-        both("Fundamental", "fundamental", 3, "dBV"); both("Gain", "gain", 4, "dB")
+        both("Fundamental", "fundamental", 2, "dBV"); both("Gain", "gain", 3, "dB")
         rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdFloor"], 1, "dB") + ", no harmonic above the noise") if x.get("thdFloor") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
@@ -113,7 +113,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 rows.append([f"THD+N is made of: {label}"] + [
                     "" if not made[c] else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c][key] is not None else "")
                     for c in "LR"])
-        both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 3, "°")
+        both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 2, "°")
         if any((ch.get(c) or {}).get("snrMeasured") is not None for c in "LR"):
             both("SNR, generator off", "snrMeasured", 1, "dB"); both("  noise, generator off", "noiseOff", 2, "dBV")
             both("  equivalent input noise", "ein", 2, "dBV"); both("Dynamic range (tone 60 dB down)", "dynamicRange", 1, "dB"); both("  measured from the tone's level", "dynamicRangeRef", 2, "dBV")
@@ -178,14 +178,14 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if r.get("target") == "RIAA":
             both("Against the RIAA curve, lowest", "flatMin", 4, "dB"); both("Against the RIAA curve, highest", "flatMax", 4, "dB")
         else:
-            both(f"Flatness against {ref}, low", "flatMin", 4, "dB"); both("Flatness, high", "flatMax", 4, "dB")
+            both(f"Flatness against {ref}, low", "flatMin", 3, "dB"); both("Flatness, high", "flatMax", 3, "dB")
         for i, a in enumerate((ch.get("L") or {}).get("at") or (ch.get("R") or {}).get("at") or []):
             def at(c, k, dp, unit):
                 x = ((ch.get(c) or {}).get("at") or [])
                 return _fmt(x[i].get(k) if i < len(x) else None, dp, unit)
             rows.append([f"At {_hz(a['hz'])}: against {ref}", at("L", "gain", 3, "dB"), at("R", "gain", 3, "dB")])
             rows.append(["  phase", at("L", "phase", 2, "°"), at("R", "phase", 2, "°")])
-        both("Phase at 20 Hz", "phase20", 3, "°"); both("Phase at 20 kHz", "phase20k", 3, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
+        both("Phase at 20 Hz", "phase20", 2, "°"); both("Phase at 20 kHz", "phase20k", 2, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
         both("Phase delay at 20 kHz", "pd20kUs", 2, "µs")
         if any((ch.get(c) or {}).get("fittedDelayFrames") is not None for c in "LR"):
             # what the sweep found from the outputs to the inputs; the analyzer's own part of it, which is what the phase has taken out; the rest
@@ -290,7 +290,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         rows.append(["  at", pk("L", "atS", "s", 3), pk("R", "atS", "s", 3)])
         rows.append(["  lasts", pk("L", "widthMs", "ms", 2), pk("R", "widthMs", "ms", 2)])
         if r.get("loadOhms"):
-            rows.append([f"  energy into {r['loadOhms']:g} Ω", pk("L", "energyJ", "mJ", 4, 1000.0), pk("R", "energyJ", "mJ", 4, 1000.0)])
+            rows.append([f"  energy into a resistor of {r['loadOhms']:g} Ω (the nominal load)", pk("L", "energyJ", "mJ", 4, 1000.0), pk("R", "energyJ", "mJ", 4, 1000.0)])
         rows.append(["Quietest quarter second", pk("L", "quietDbv", "dBV", 1), pk("R", "quietDbv", "dBV", 1)])
         if any((ch.get(c) or {}).get("restV") is not None for c in "LR"):
             rows.append(["  the analyzer's resting level there, taken off"] + [_fmt(None if (ch.get(c) or {}).get("restV") is None else ch[c]["restV"] * 1000, 3, "mV") for c in "LR"])
@@ -305,7 +305,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         wp("Unweighted, peak (2σ)", "unweightedPeak"); wp("Unweighted, RMS", "unweightedRms")
         wp("Wow, 0.5 to 6 Hz, RMS", "wowRms"); wp("Flutter, 6 to 200 Hz, RMS", "flutterRms")
         wp("Drift, 0.05 to 0.5 Hz, RMS", "driftRms")
-        both("Speed error", "speedErrorPct", 4, "%"); both("Tone heard at", "carrierHz", 2, "Hz"); both("  its level", "level", 1, "dBV")
+        both("Speed error", "speedErrorPct", 3, "%"); both("Tone heard at", "carrierHz", 2, "Hz"); both("  its level", "level", 1, "dBV")
         for k in range(2):
             def line(c, k=k):
                 L = (ch.get(c) or {}).get("lines") or []

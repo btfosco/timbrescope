@@ -61,7 +61,9 @@ def swap_text(r1: float, r2: float, power_w: Optional[float]) -> str:
         return f"Take {name(r1)} off each measured output, leaving the analyzer's inputs across it, then Continue."
     if r1 <= 0:
         return f"Connect {name(r2)}{p} across each measured output, with the analyzer's inputs across it, then Continue."
-    return f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue."
+    return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the amplifier's own output "
+            "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance), and use the "
+            "loads' measured resistances, warm (their errors scale the result: 8.4 Ω typed as 8 reads a 2 Ω output as 2.4).")
 
 
 SOURCE_OHM_PER_LEG = 100.0       # the analyzer's own output impedance, each leg (the QA403's)

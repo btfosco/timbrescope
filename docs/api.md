@@ -270,7 +270,7 @@ The app enforces these; a script must also respect them in what it asks for.
 last five caught: `{at, peakV, times, clusters, snippet, snippetMs, channel, block, when}`). `alerts.glitch` counts
 them: a sharp step (sample to sample, twelve times the residual's usual step and over 10 µV, the tone and DC fitted out)
 in one to three places of a block, not repeating as distortion does. `POST /api/v1/live/record {seconds}` (0.5 to
-600) records what the inputs hear to a 2-channel 32-bit float WAV (1.0 = 1 V) in the project's `recordings/`;
+600) records what the inputs hear to a 2-channel 32-bit float WAV (1.0 = 1 V at the device: the calibration applied, any gain before the inputs taken out, so behind a −20 dB divider 1.0 is 0.1 V at the analyzer's input; only processed blocks are written, so a dropped block, an unsettled stretch or a range change leaves an unmarked splice) in the project's `recordings/`;
 `POST /api/v1/live/record/stop` ends it early. `POST /api/v1/diagnostics/bundle` → `{path, bytes, runs}`: one zip of the
 logs, settings, the last five runs' records, the analyzer's status and calibration, the recent requests and versions.
 
@@ -1110,7 +1110,7 @@ fundamental against the step nearest `tvf.ref` Hz (an analysis setting), `phase`
 run's) is null, and there is no floor trace. `outside {heardS, fit, ended ("quiet", "time", "full", "cancelled"), cut (steps finished where the tone ended inside a look rather than after a whole look of it: the next tone, or silence, is never read into a step), raised
 (the ranges it moved up to), dropped, lost, ref {hz, dbv {L, R}}}`. Checks say how it ended, a range that went up, a
 tone that clipped, and a window (Hann, Hamming, Bartlett, Rectangle, Flat top) whose skirts read the tones between
-bins as noise: Kaiser 14 or Blackman-Harris read them right. The settings that set the analyzer's own tones
+bins as noise: Resample (the default) reads them right, and Kaiser 14 when a window must be used; Blackman-Harris's −92 dB sidelobes outlast the notch (−113 against −151 dB for Hann through the leakage-widened notch at 128k). The settings that set the analyzer's own tones
 (`level`, `drive`, `emph`, `regulate`, `dwell`, `settle`, `settleFloor` (a reading under it isn't held to the settling tolerance), `floor`, `fftMode`, `nest`, and the points) don't apply to
 such a run.
 
@@ -1251,7 +1251,7 @@ Two conventions differ between analyzers, so both are analysis settings, stored 
   3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). DIM's nine products
   always add as powers.
 - `imd.ccifRef`: what difference products are read against. `Both, RMS` (the default): √(V1² + V2²), as QuantAsylum's
-  ITU test (two tones at −3.01 dBV count as 0 dBV). `Both tones`: V1 + V2, as Audio Precision's CCIF and REW (3.01 dB
+  ITU test (two tones at −3.01 dBV count as 0 dBV). `Both tones`: V1 + V2, as Audio Precision's DFD (IEC 60268) and REW have it (3.01 dB
   lower). `One tone`: V1 (3.01 dB higher; this app's default before November 2026).
 
 The results also say `kind` and `maxOrder`.

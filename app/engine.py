@@ -577,7 +577,7 @@ def edge_trigger(x: np.ndarray, level: float, rising: bool, pre: int, n: int) ->
 SCOPE_MAX_POINTS = 4000            # a short span is drawn between its samples, band-limited, up to this many points
 SCOPE_UP = 8                       # at most this many points to a sample
 SCOPE_TAPS = 64                    # the interpolator's reach either side, in samples (Kaiser-windowed sinc): flat to
-                                   # 10 uV in 0.5 V up to 0.44 of the rate (21 kHz at 48 kHz)
+                                   # about 25 uV in 0.5 V up to 0.44 of the rate (21 kHz at 48 kHz): display only
 
 
 def scope_interp(x: np.ndarray, i0: int, n: int, up: int, frac: float = 0.0) -> np.ndarray:

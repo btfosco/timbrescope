@@ -10,22 +10,22 @@ import re
 from typing import Optional
 
 GOOD = {
-    "thd": "For scale: under 0.01 % (−80 dB) is usual for solid-state line gear; 0.05 to 1 % (−66 to −40 dB) for valve stages at working level, mostly second harmonic; above 1 % can be heard on most music.",
-    "noise": "For scale: a quiet line stage is under −90 dBV (32 µV) unweighted, and −100 dBV A-weighted is very quiet. Hum that stands out of the hiss is heard long before the total says so.",
-    "fr": "For scale: ±0.1 dB from 20 Hz to 20 kHz is flat for solid-state gear; ±0.5 dB for valve gear with transformers. A droop of 1 dB at 20 Hz or 20 kHz is common and hard to hear; a peak above 20 kHz points at a transformer resonance or too little stability margin.",
-    "tvf": "For scale: distortion that rises toward 20 Hz is a transformer or a coupling capacitor running out; toward 20 kHz, feedback running out. Flat across the band is the ideal.",
-    "tvl": "For scale: at low levels THD+N falls 1 dB for each dB of level (it is noise); where it turns and rises, distortion has taken over; where it shoots up, the stage clips. The lowest point is its best working level.",
-    "xtalk": "For scale: −60 dB is inaudible in normal listening. Valve stereo gear is typically −50 to −70 dB at 1 kHz and 20 dB worse at 20 kHz (capacitance between the channels); solid-state line gear −80 dB or better.",
-    "zout": "For scale: solid-state power amplifiers are under 0.1 Ω (a damping factor over 80 against 8 Ω); valve amplifiers with feedback 0.5 to 2 Ω, without 2 to 8 Ω. A line stage under 1 kΩ drives any cable and any input.",
-    "imd": "For scale: SMPTE under 0.1 % (−60 dB) is clean; valve gear reads 0.3 to 2 %. The high-frequency pair (CCIF) shows what the SMPTE pair doesn’t: trouble near the top of the band.",
-    "maxout": "For scale: rated output is usually quoted at 1 % distortion for solid-state amplifiers and at 3 to 10 % for valve amplifiers, which clip softly.",
-    "cmrr": "For scale: 40 dB is a plain balanced input; 60 dB a good one; 80 dB or more needs a transformer or trimmed resistors, and matters most at mains frequency.",
-    "wave": "For scale: a square wave’s overshoot under 10 % with ringing that dies in a cycle or two is well behaved; tilt on a low square is the low-frequency rolloff; ringing that doesn’t die is too little stability margin.",
-    "trend": "For scale: a valve amplifier’s level and bias drift for 10 to 30 minutes from cold; a few hundredths of a dB afterwards is steady.",
-    "pop": "For scale: a switch-on thump under 100 mV at a power amplifier’s input is harmless; a volt or more wants a muting delay.",
-    "imp": "For scale: a line input is usually 10 kΩ to 1 MΩ, falling at high frequencies with its capacitance; a loudspeaker swings between about 0.8 and 5 times its nominal impedance.",
+    "thd": "For scale (rules of thumb): under 0.01 % (−80 dB) is usual for solid-state line gear; 0.05 to 1 % (−66 to −40 dB) for valve stages at working level, mostly second harmonic; above 1 % can be heard on most music.",
+    "noise": "For scale (rules of thumb): a quiet line stage is under −90 dBV (32 µV) unweighted, and −100 dBV A-weighted is very quiet. Hum that stands out of the hiss is heard long before the total says so.",
+    "fr": "For scale (rules of thumb): ±0.1 dB from 20 Hz to 20 kHz is flat for solid-state gear; ±0.5 dB for valve gear with transformers. A droop of 1 dB at 20 Hz or 20 kHz is common and hard to hear; a peak above 20 kHz points at a transformer resonance or too little stability margin.",
+    "tvf": "For scale (rules of thumb): distortion that rises toward 20 Hz is a transformer or a coupling capacitor running out; toward 20 kHz, feedback running out. Flat across the band is the ideal.",
+    "tvl": "For scale (rules of thumb): at low levels THD+N falls 1 dB for each dB of level (it is noise); where it turns and rises, distortion has taken over; where it shoots up, the stage clips. The lowest point is its best working level.",
+    "xtalk": "For scale (rules of thumb): −60 dB is inaudible in normal listening. Valve stereo gear is typically −50 to −70 dB at 1 kHz and up to 26 dB worse at 20 kHz where capacitance couples the channels (6 dB an octave from 1 kHz, AMH p.88); solid-state line gear −80 dB or better.",
+    "zout": "For scale (rules of thumb): solid-state power amplifiers are under 0.1 Ω (a damping factor over 80 against 8 Ω); valve amplifiers with feedback 0.5 to 2 Ω, without 2 to 8 Ω. A line stage under 1 kΩ drives any cable and any input.",
+    "imd": "For scale (rules of thumb): SMPTE under 0.1 % (−60 dB) is clean; valve gear reads 0.3 to 2 %. The high-frequency pair (CCIF) shows what the SMPTE pair doesn’t: trouble near the top of the band.",
+    "maxout": "For scale (rules of thumb): 1 % THD+N is the EIA/CTA-2006 clipping convention and the usual definition of an amplifier’s power; makers rate home amplifiers at their own figure, often 0.1 % or less; 3 to 10 % is guitar and single-ended valve practice, where clipping is soft.",
+    "cmrr": "For scale (rules of thumb): 40 dB is a plain balanced input; 60 dB a good one; 80 dB or more needs a transformer or trimmed resistors, and matters most at mains frequency.",
+    "wave": "For scale (rules of thumb): a square wave’s overshoot under 10 % with ringing that dies in a cycle or two is well behaved; tilt on a low square is the low-frequency rolloff; ringing that doesn’t die is too little stability margin.",
+    "trend": "For scale (rules of thumb): a valve amplifier’s level and bias drift for 10 to 30 minutes from cold; a few hundredths of a dB afterwards is steady.",
+    "pop": "For scale (rules of thumb): a switch-on thump under 100 mV at a power amplifier’s input is harmless; a volt or more wants a muting delay.",
+    "imp": "For scale (rules of thumb): a line input is usually 10 kΩ to 1 MΩ, falling at high frequencies with its capacitance; a loudspeaker swings between about 0.8 and 5 times its nominal impedance.",
     "gen": "",
-    "wf": "For scale: a good turntable reads under 0.05 % weighted (peak, two sigma); 0.1 % is fair; above 0.2 % is heard on held piano notes. "
+    "wf": "For scale (rules of thumb): a good turntable reads under 0.05 % weighted (peak, two sigma); 0.1 % is fair; above 0.2 % is heard on held piano notes. "
           "A cassette deck is good under 0.1 %, a reel-to-reel under 0.05 %. A test record's own centre hole and warps add a few hundredths.",
 }
 ORDINAL = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}
@@ -118,6 +118,6 @@ def headline(m: str, results: Optional[dict], own: Optional[dict] = None, ext_db
     text = re.sub(r"(?<![\w.])-(?=\d)", "−", text)       # a minus sign before a number, as the tiles print it
     good = GOOD.get(m, "")
     if m == "zout" and results.get("side") == "input":
-        good = ("For scale: a line input is usually 10 kΩ to 1 MΩ, with 50 to 300 pF across it (its cable included). The source "
+        good = ("For scale (rules of thumb): a line input is usually 10 kΩ to 1 MΩ, with 50 to 300 pF across it (its cable included). The source "
                 "driving it should be a tenth of that or less; a valve stage's 1 MΩ grid suits almost anything.")
     return {"text": text, "good": good}

@@ -1,7 +1,9 @@
 """Measurements on a recorded block: spectrum, level, THD, THD+N, SNR, noise.
 
-The arithmetic matches QuantAsylum's application: run on the application's own saved samples it gives the
-application's THD to 0.1 dB (tube-bench captures/2026-11-09_qa403_usb_trial/summary.txt). Conventions: levels in dBV
+The 9 Nov 2026 arithmetic (the raw lobe sum) matched QuantAsylum's application's THD to 0.1 dB on the application's own
+saved samples (tube-bench captures/2026-11-09_qa403_usb_trial/summary.txt); since 10 Nov the floor is taken off each
+harmonic and one not clear of the noise reads nothing, so the two part near the floor (0.9 dB at -129 dBc, 2.2 at -134)
+and agree within 0.14 dB elsewhere; THD counts "Every harmonic bin" reads as the application does. Conventions: levels in dBV
 (0 dBV = 1 V RMS), the band 20 Hz-20 kHz unless given, DC removed before analysis."""
 from __future__ import annotations
 
@@ -16,7 +18,8 @@ import numpy as np
 _LOBE = {"rect": 1, "bartlett": 2, "hamming": 2, "hann": 2, "blackmanharris": 4, "flattop": 5,
          "kaiser5": 2, "kaiser7": 3, "kaiser14": 5,      # Kaiser: the main lobe's null is at sqrt(1 + (beta/pi)^2) bins
          "equiripple": 7}                                # Dolph-Chebyshev at 170 dB: its null at arccosh(10^8.5) / pi = 6.47 bins
-EQUIRIPPLE_DB = 170.0                                    # Audio Precision's "Equiripple": every sidelobe this far down
+EQUIRIPPLE_DB = 170.0                                    # Audio Precision's "Equiripple": every sidelobe this far down by construction; in
+                                                         # use about 165 dB (the n+1-point construction loses an end sample to fit n; interpolated above 131072 points)
 _KAISER_BETA = {"kaiser5": 5.0, "kaiser7": 7.0, "kaiser14": 14.0}
 # The cosine-sum windows' coefficients (Bartlett, the triangle, is the one that isn't), for their leakage shape.
 _COSINE_SUMS = {"rect": (1.0,), "hann": (0.5, 0.5), "hamming": (0.54, 0.46),
