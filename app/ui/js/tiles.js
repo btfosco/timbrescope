@@ -251,6 +251,7 @@
           lr3((c) => {
             const d = C[c].detected; if (d === null || d === undefined) return QA.fmtLevel(C[c].rms, S, res, 'noise');
             const f = QA.fmtLevel(d, S, res, 'noise'), hi = res.qpRead === 'Highest';
+            if (res.detector === 'Quasi-peak' && f[1] === 'dBu') f[1] = 'dBqps';     // BS.468-4 states quasi-peak readings re 0.775 V as dBqps
             const other = res.detector === 'Quasi-peak' ? (hi ? C[c].detectedMean : C[c].detectedHighest) : null;     // the quasi-peak's other reading beside it
             return [f[0], f[1], 'RMS ' + m(C[c].rms, 1) + (other !== null && other !== undefined ? ' · ' + (hi ? 'mean ' : 'highest ') + m(other, 1) : '') + ' dBV'];
           }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
@@ -522,7 +523,7 @@
             (c) => (C[c].noiseDbv !== null && C[c].noiseDbv !== undefined ? m(C[c].noiseDbv, 1) + ' dBV' + (C[c].noiseOff !== null && C[c].noiseOff !== undefined ? ' · silent ' + m(C[c].noiseOff, 1) + ' dBV' : '') : '')),
             'In the odd bins, which no product reaches: against the tones' + (C.L.td !== undefined && C.L.td !== null ? ' · distortion alone ' + m(C.L.td, 1) + ' dB' : ''))] : []),
           ...(res && res.crosstalk ? [tile('Crosstalk, worst tone', 'imd_multi', [['L→R', 'LR'], ['R→L', 'RL']].map(([lbl, d]) => { const x = res.crosstalk[d]; return x.worst ? row(lbl, m(x.worst.db, 1), 'dB', 'at ' + QA.hzShort(x.worst.hz)) : (x.floorWorst !== null ? row(lbl, lt(x.floorWorst, 0), 'dB', BELOW) : row(lbl, DASH, '', BELOW)); }), 'The multitone on one output alone, each way')] : []),
-          ...(res && C && ((C.L && C.L.snr !== undefined) || (C.R && C.R.snr !== undefined)) ? [tile('SNR', 'imd_multi', lr((c) => (C[c].snr === null || C[c].snr === undefined ? [DASH, ''] : [m(C[c].snr, 1), 'dB']), (c) => (C[c].noiseOff !== null && C[c].noiseOff !== undefined ? 'noise ' + m(C[c].noiseOff, 1) + ' dBV' : '')), 'The tones’ total over the noise with nothing playing')] : []),
+          ...(res && C && ((C.L && C.L.snr !== undefined) || (C.R && C.R.snr !== undefined)) ? [tile('SNR', 'imd_multi', lr((c) => (C[c].snr === null || C[c].snr === undefined ? [DASH, ''] : [m(C[c].snr, 1), 'dB']), (c) => (C[c].noiseOff !== null && C[c].noiseOff !== undefined ? 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].snrSine !== null && C[c].snrSine !== undefined ? ' · as a sine with the same peak ' + m(C[c].snrSine, 1) + ' dB' : '') : '')), 'The tones’ RMS over the noise with nothing playing; beside it, the SNR a sine with the same peak would have')] : []),
           tile('Response across the tones', 'imd_multi', lr((c) => [m(C[c].flatMin, 1) + ' / ' + sg(C[c].flatMax, 1), 'dB']), 'Lowest / highest against the tone nearest 1 kHz; there the gain is ' + (C && (C.L || C.R) ? sg((C.L || C.R).gain1k, 2) + ' dB' : '—')),
           lvTile(),
         ];

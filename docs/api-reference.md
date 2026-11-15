@@ -232,6 +232,9 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hFrom` | Harmonic group, from | 2 … 20 | `2` |  | analysis | always |
 | `hTo` | Harmonic group, to | 2 … 20 | `5` |  | analysis | always |
 | `thdUnit` | THD and THD+N in | "dB", "%" | `"dB"` |  | analysis | always |
+| `thdRef` | THD and THD+N against | "Fundamental (IEEE)", "Whole signal (IEC, AP)" | `"Fundamental (IEEE)"` |  | analysis | always |
+| `notch` | THD+N notch | "\u00b110 Hz (QA40x)", "One octave (AES17-2015)" | `"\u00b110 Hz (QA40x)"` |  | analysis | always |
+| `thdCount` | THD counts | "Clear harmonics", "Every harmonic bin" | `"Clear harmonics"` |  | analysis | always |
 | `units` | Units | "dBV", "dBu", "V", "dBr", "W" | `"dBV"` |  | analysis | always |
 | `dbrRef` | 0 dBr is | "Left level", "Typed" | `"Left level"` |  | analysis | units == "dBr" |
 | `dbrVal` | Reference | -200 … 60 | `0.0` | dBV | analysis | units == "dBr" and dbrRef == "Typed" |
@@ -480,6 +483,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `f2` | Upper tone | 20 … 96000 | `7000.0` | Hz | run | std == "Custom" |
 | `ratio` | Lower tone to upper | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
 | `kind` | Products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
+| `lowTone` | SMPTE low tone | "As the standard", "Off the mains" | `"As the standard"` |  | run | std == "SMPTE" |
 | `maxOrder` | Read up to order | "Standard", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `sum` | An order's products add as | "Voltages", "Powers" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | Difference products against | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
@@ -619,6 +623,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `file` | File | text, up to 500 characters | `""` |  | run | signal in ('File',) |
 | `phaseR` | Right against left | 0 … 360 | `0.0` | ° | run | always |
 | `polR` | Right channel | "Normal", "Inverted" | `"Normal"` |  | run | always |
+| `noiseTop` | Noise up to | "20 kHz", "The band's top", "0.45 \u00d7 the rate" | `"20 kHz"` |  | run | signal in ('White noise', 'Pink noise') |
 | `duration` | Play for | 1 … 3600 | `5.0` | s | run | always |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | FFT size | 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576 | `32768` |  | run | always |

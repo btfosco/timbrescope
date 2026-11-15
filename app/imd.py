@@ -252,7 +252,7 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
     hz = fs / n
     k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
     if "qL" in raw.arrays:
-        out["snr"], out["noiseOff"] = {}, {}
+        out["snr"], out["noiseOff"], out["snrSine"] = {}, {}, {}
         for c in "LR":
             # the silent block isn't periodic: read through a Hann window, as any noise reading is. Rectangular, the input's
             # slow drift as it settles after the tones stop leaked into the band and read 4 to 8 dB over the analyzer's floor
@@ -262,6 +262,10 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
             sig = float(_bins(raw.arrays[c][0])[ks].sum())
             out["noiseOff"][c] = E.num(M.db_power(noise), 2) if noise > 0 else None
             out["snr"][c] = E.num(M.db_power(sig / noise), 2) if c in played and sig > 0 and noise > 0 else None
+            # the SNR a sine with the multitone's peak would have (the level tile is that sine's): the tones' RMS sits
+            # crest - 3.01 dB under it, 9 to 11 dB (AMH p.97: multitone results have no obvious reference)
+            crest = raw.meta.get("crestDb")
+            out["snrSine"][c] = E.num(M.db_power(sig / noise) + float(crest) - 10 * math.log10(2), 2) if out["snr"][c] is not None and crest is not None else None
     if "xLL" in raw.arrays:
         out["crosstalk"] = {}
         for drv, vic in (("L", "R"), ("R", "L")):
@@ -286,6 +290,10 @@ def tones(std: str, fs: int, n: int, g: Optional[dict] = None) -> Tuple[float, f
     if std in PERIODIC:
         return BAND[0], _top(fs), 1.0
     f1, f2, ratio = (float(g["f1"]), float(g["f2"]), float(g["ratio"])) if std == "Custom" and g else STANDARDS[std]
+    if std == "SMPTE" and g and g.get("lowTone") == "Off the mains" and g.get("_mains"):
+        # SMPTE's 60 Hz sits on 60 Hz mains: the device's own supply ripple on the high tone lands exactly on the
+        # sidebands and reads as IMD, and hum adds to the low tone. Off the mains: 50 Hz there (60 Hz on 50 Hz mains)
+        f1 = 50.0 if abs(float(g["_mains"]) - 60.0) < 1.0 else 60.0
     return signals.bin_centred(f1, fs, n), signals.bin_centred(f2, fs, n), ratio
 
 
@@ -621,7 +629,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     fs, n = qa.sample_rate, int(g["fft"])
     chans = w["channels"]
     std = g["std"]
-    f1, f2, ratio = tones(std, fs, n, g)
+    f1, f2, ratio = tones(std, fs, n, dict(g, _mains=float(s["noise"]["mains"])))
     how = spec(std, g)
     pplan, unit, unit_rms, crest = None, None, None, None
     if std in PERIODIC:
@@ -746,7 +754,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         rec = qa.record(n)
         raw.arrays["qL"], raw.arrays["qR"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
     if across:
-        raw.meta["f1"], raw.meta["f2"] = tones(std, fs, n, g)[:2]            # the pair as set; each step carries its own
+        raw.meta["f1"], raw.meta["f2"] = tones(std, fs, n, dict(g, _mains=float(s["noise"]["mains"])))[:2]     # the pair as set; each step carries its own
     return E.add_floor(ctx, raw, n) if g["mode"] != "Single" and g.get("floor", "On") == "On" and not cancelled else raw
 
 
@@ -840,12 +848,17 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["floor"]) for c in on)
                    + ("" if single else " at worst"))
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
+    mains = float((s.get("noise") or {}).get("mains") or 0.0)
+    if std == "SMPTE" and mains and abs(float(f1) - mains) < 2.0:
+        checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
+                                                "lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains "
+                                                "plays 50 Hz instead; a pass with the high tone alone shows the ripple sidebands by themselves."})
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     extras = multitone_extras(raw, meta["plan"], played) if std == "Multitone" and single and meta.get("plan") else {}
     for c in on:
         if "snr" in extras:
-            chans[c].update(snr=extras["snr"][c], noiseOff=extras["noiseOff"][c])
+            chans[c].update(snr=extras["snr"][c], noiseOff=extras["noiseOff"][c], snrSine=(extras.get("snrSine") or {}).get(c))
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"],
             "crosstalk": extras.get("crosstalk"),
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],

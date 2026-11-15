@@ -240,6 +240,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "hFrom": N("analysis", 2, "Harmonic group, from", 2, 20, "", "harm_groups"),     # harmonics are read to H20 (engine.HARMONICS_LISTED):
         "hTo": N("analysis", 5, "Harmonic group, to", 2, 20, "", "harm_groups"),         # a group typed beyond that used to stop there silently
         "thdUnit": E("analysis", "dB", "THD and THD+N in", ("dB", "%"), "thdunit"),
+        "thdRef": E("analysis", "Fundamental (IEEE)", "THD and THD+N against", ("Fundamental (IEEE)", "Whole signal (IEC, AP)"), "thdunit"),
+        "notch": E("analysis", "±10 Hz (QA40x)", "THD+N notch", ("±10 Hz (QA40x)", "One octave (AES17-2015)"), "thdn"),
+        "thdCount": E("analysis", "Clear harmonics", "THD counts", ("Clear harmonics", "Every harmonic bin"), "thd"),
         "units": E("analysis", "dBV", "Units", ("dBV", "dBu", "V", "dBr", "W"), "units"),
         "dbrRef": E("analysis", "Left level", "0 dBr is", ("Left level", "Typed"), "dbr", relevant=lambda g: g["units"] == "dBr"),
         "dbrVal": N("analysis", 0.0, "Reference", -200.0, 60.0, "dBV", "dbr", relevant=lambda g: g["units"] == "dBr" and g["dbrRef"] == "Typed"),
@@ -469,6 +472,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "f2": N("run", 7000.0, "Upper tone", 20.0, 96000.0, "Hz", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "ratio": N("run", 4.0, "Lower tone to upper", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "kind": E("run", "Sidebands", "Products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
+        "lowTone": E("run", "As the standard", "SMPTE low tone", ("As the standard", "Off the mains"), "imd_std", relevant=cond('std == "SMPTE"', lambda g: g["std"] == "SMPTE")),
         "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", 2, 3, 5, 7, 9), "imd_orders",
                       relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
         "sum": E("analysis", "Voltages", "An order's products add as", ("Voltages", "Powers"), "imd_sum",
@@ -611,6 +615,7 @@ SCHEMA["gen"] = {
     "file": T("", "File", "sig_gen", "run", _gs("File")),
     "phaseR": N("run", 0.0, "Right against left", 0.0, 360.0, "°", "sig_gen"),
     "polR": E("run", "Normal", "Right channel", ("Normal", "Inverted"), "sig_gen"),
+    "noiseTop": E("run", "20 kHz", "Noise up to", ("20 kHz", "The band's top", "0.45 × the rate"), "sig_gen", relevant=_gs("White noise", "Pink noise")),
     "duration": N("run", 5.0, "Play for", 1.0, 3600.0, "s", "sig_gen"),
     **{k: SCHEMA["thd"][k] for k in _GEN_SHARED},
 }

@@ -326,7 +326,8 @@
   "thdunit": {
    "title": "dB or percent",
    "paras": [
-    "THD and THD+N as dB below the tone, or as a percentage: −40 dB is 1 %, −60 dB 0.1 %, −80 dB 0.01 %, −100 dB 0.001 %. Valve gear and loudspeakers are usually quoted in percent, solid-state electronics and converters in dB."
+    "THD and THD+N as dB below the tone, or as a percentage: −40 dB is 1 %, −60 dB 0.1 %, −80 dB 0.01 %, −100 dB 0.001 %. Valve gear and loudspeakers are usually quoted in percent, solid-state electronics and converters in dB.",
+    "THD and THD+N against: the fundamental alone (IEEE, IEV’s total harmonic ratio, QuantAsylum, Cabot), or the whole signal, the fundamental with everything else (IEC’s total harmonic factor, Audio Precision’s THD+N ratio). They differ only near clipping: 0.04 dB at 10 %, 0.37 dB at 30 %, about 0.9 dB for a square. SNR stays against the fundamental either way (IEEE 1241)."
    ]
   },
   "display": {
@@ -339,7 +340,8 @@
    "title": "Units",
    "paras": [
     "dBV: dB against 1 V RMS. dBu: against 0.775 V (1 mW into 600 Ω), the pro-audio habit; 0 dBV is +2.2 dBu. V: volts RMS. dBr: against a reference you choose, so readings say how far above or below it you are. The graph follows dBV, dBu and dBr; with V it stays in dBV.",
-    "W: the power the level would put into the load named on the Project page, V² over R (an 8 Ω load: 0 dBV is 125 mW). The spectrum reads in dBW, dB against 1 W into that load: an amplifier’s hum at −90 dBW is a nanowatt. It needs a load; with none named it shows dashes."
+    "W: the power the level would put into the load named on the Project page, V² over R (an 8 Ω load: 0 dBV is 125 mW). The spectrum reads in dBW, dB against 1 W into that load: an amplifier’s hum at −90 dBW is a nanowatt. It needs a load; with none named it shows dashes.",
+    "With the Quasi-peak detector, the dBu reading is labelled dBqps: ITU-R BS.468-4 states quasi-peak noise against 0.775 V as dBqps, and the figure is the same."
    ]
   },
   "dbr": {
@@ -606,7 +608,8 @@
     "The harmonics added at 2, 3, 4 … times the tone frequency, as far as the Harmonics setting allows, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB 0.01 %.",
     "Typical at 1 V: good solid-state line gear −90 to −110 dB; a valve line stage −50 to −70 dB (0.03 to 0.3 %); a power amplifier is usually rated where it reaches 1 %. A QA403 measuring itself through cables reads about −114 to −117 dB balanced and −122 dB unbalanced: its own limit.",
     "If it reads high, lower the level and look at which harmonics lead: click a harmonic’s marker on the spectrum for its share of THD and what it usually points to.",
-    "How it is read: each harmonic is summed over the window’s main lobe at its multiple of the fundamental (exactly on the bin for the analyzer’s own tone; within two bins of it for a tone from outside), less the noise expected there (the median of the bins either side). One that doesn’t stand clear of that noise counts as nothing: clear means more than noise alone reaches in about 1 case in 100, worked out for the averages, the window and the scatter of the noise estimate itself (about 5.7 dB over the floor on one Hann spectrum, 3 dB with four averaged, 1.5 dB with sixteen; checked on synthetic noise). With no harmonic clear, THD reads ‘<’ the sum of their floors. The sum is set against the fundamental alone (THD-F) and is never weighted."
+    "How it is read: each harmonic is summed over the window’s main lobe at its multiple of the fundamental (exactly on the bin for the analyzer’s own tone; within two bins of it for a tone from outside), less the noise expected there (the median of the bins either side). One that doesn’t stand clear of that noise counts as nothing: clear means more than noise alone reaches in about 1 case in 100, worked out for the averages, the window and the scatter of the noise estimate itself (about 5.7 dB over the floor on one Hann spectrum, 3 dB with four averaged, 1.5 dB with sixteen; checked on synthetic noise). With no harmonic clear, THD reads ‘<’ the sum of their floors. The sum is set against the fundamental alone (THD-F) and is never weighted.",
+    "THD counts: Clear harmonics counts a harmonic only where it stands clear of the noise beside it, and reads ‘<’ a bound when none does. Every harmonic bin counts each harmonic’s bins as they are, noise and all, as QuantAsylum’s software does: it never reads ‘<’, and on a clean device it reads the noise in those bins as distortion (about the floor’s level summed over the harmonics)."
    ]
   },
   "thdn": {
@@ -614,7 +617,8 @@
    "paras": [
     "Everything at the input that isn’t the tone (harmonics, hum and hiss) in the band, compared with the tone. The menus under the reading pick the band and the weighting.",
     "When THD+N is well above THD, noise dominates, not distortion: on a QA403’s own loopback THD+N is about −107 dB while THD is about −115 dB. If it reads worse than you expect, the tile What THD+N is made of says which of the three it is (distortion, hum or noise), and each has its own cure.",
-    "How it is read: all the power in the band outside a notch round the fundamental (±10 Hz or the window’s main lobe, whichever is wider), weighted if a weighting is chosen, against the fundamental. The band’s edges are sharp cuts, not a standard’s filters, so figures can differ slightly from a meter built to AES17."
+    "How it is read: all the power in the band outside a notch round the fundamental (±10 Hz or the window’s main lobe, whichever is wider), weighted if a weighting is chosen, against the fundamental. The band’s edges are sharp cuts, not a standard’s filters, so figures can differ slightly from a meter built to AES17.",
+    "THD+N notch: ±10 Hz (QA40x) notches the fundamental over ±10 Hz or the window’s main lobe, whichever is wider, as QuantAsylum’s software does. One octave (AES17-2015) takes everything within an octave round the fundamental as the signal, as QuantAsylum and REW describe the AES17-2015 method: on white noise it reads 0.16 dB lower at 1 kHz, 0.85 at 5 kHz and 1.9 dB at 10 kHz, and close sidebands (hum at ±100 or 120 Hz, jitter) are counted as the signal, not the residual, so the two can part by many dB on a device with them. The result and the readings say which was used."
    ]
   },
   "snr": {
@@ -1214,7 +1218,8 @@
     "CCIF (ITU-R): 19 and 20 kHz, equal. The second-order product falls at 1 kHz (d2), the third-order ones at 18 and 21 kHz (d3), against one tone. It shows what a device does near the top of the band, where its feedback is weakest.",
     "Multitone and NPR fill the band at once, closer to music than two tones: every product of every pair lands somewhere, as it does with a real signal. Both repeat exactly once per FFT block, read with a rectangular window, so each bin holds only its own frequency.",
     "Your own pair: any two frequencies and any ratio between them, read either as sidebands round the upper tone (the SMPTE way: a low tone modulating a high one) or as difference tones (the CCIF way: two close tones, products at multiples of their difference and beside the pair).",
-    "DIM 30 and DIM 100: a square wave and a sine, for transient intermodulation. They have their own note."
+    "DIM 30 and DIM 100: a square wave and a sine, for transient intermodulation. They have their own note.",
+    "SMPTE low tone: As the standard plays 60 Hz. On 60 Hz mains that sits on the mains frequency, so the device’s own supply ripple on the high tone lands exactly on the sidebands and reads as IMD, and hum adds to the low tone (the result warns). Off the mains plays 50 Hz on 60 Hz mains (and 60 Hz on 50 Hz mains); a pass with the high tone alone shows the ripple sidebands by themselves."
    ]
   },
   "imd_mode": {
@@ -1414,7 +1419,8 @@
     "TD+N (total distortion plus noise) is the gaps’ average power spread over the whole band, against the tones’ total: comparable to THD+N with a sine, but with a signal that exercises the whole band at once. The odd bins give the noise alone; taken off the gaps and summed over the bins the products can land on, what is left is TD, the distortion alone, split into even and odd orders by the kind of gap (so TD + noise is TD+N, and even + odd is TD). Each shows a dash unless the products stand well clear of the noise.",
     "Each tone’s own level, against what was played, gives the device’s response at 31 points in one reading: the response tile. The level is set by the peak, as a sine with the same peak; the RMS is about 9 dB lower (a crest factor near 12 dB).",
     "With Crosstalk and SNR on, three more blocks follow the measurement at one level: the multitone on the left output alone, on the right alone, and nothing at all. The first two give crosstalk at every tone from one block each (the listening channel’s level at each tone’s frequency against the driven one’s); the silent one gives the signal-to-noise ratio, the tones’ total against the noise in the band with the generator off. A tone’s crosstalk counts when it stands 9 dB clear of the noise around it.",
-    "Graph: Distortion against frequency (above the graph, with Multitone at one level) shows the products in each stretch between two tones, even and odd orders apart, beside the noise (see Multitone distortion against frequency)."
+    "Graph: Distortion against frequency (above the graph, with Multitone at one level) shows the products in each stretch between two tones, even and odd orders apart, beside the noise (see Multitone distortion against frequency).",
+    "The SNR is the tones’ total RMS over the noise with nothing playing. Beside it the tile gives the SNR a sine with the same peak would have (the level tile is that sine’s), which is the crest factor less 3 dB higher, 9 to 11 dB: the Audio Measurement Handbook (p.97) notes multitone results have no obvious reference, so both are given."
    ]
   },
   "imd_npr": {
@@ -1729,7 +1735,8 @@
     "Use it for what changes slowly or only now and then: an amplifier warming up, a bias point drifting, a level sagging as a supply heats, an oscillator settling, a joint that crackles once a minute. The tiles give where each reading started and ended, how far it wandered, and its biggest jump from one reading to the next, with the time it happened.",
     "Only the readings are kept, not the audio (an hour is a few thousand numbers), so the band, weighting and window are part of the run: they can’t be changed afterwards as on the other pages. Stop it early and the readings so far are kept.",
     "The level is the band’s through the weighting, as the Noise page reads it: with Listen only and A chosen it is A-weighted noise. THD+N and SNR take the weighting too.",
-    "Every block is read: a reading every so many seconds is the interval’s aggregate (level and fundamental as the energy mean, THD+N and THD at their worst, frequency and DC as means), and glitches are counted in every interval, so a joint that crackles once a minute is caught. The frequency, listening, is refined to a small fraction of a bin (the interpolated peak alone was biased by up to 200 ppm through a flat-top window); the analyzer’s own clock sets its absolute accuracy. The input range is chosen by the peak-as-sine rule with 3 dB of headroom."
+    "Every block is read: a reading every so many seconds is the interval’s aggregate (level and fundamental as the energy mean, THD+N and THD at their worst, frequency and DC as means), and glitches are counted in every interval, so a joint that crackles once a minute is caught. The frequency, listening, is refined to a small fraction of a bin (the interpolated peak alone was biased by up to 200 ppm through a flat-top window); the analyzer’s own clock sets its absolute accuracy. The input range is chosen by the peak-as-sine rule with 3 dB of headroom.",
+    "Balance is the right channel against the left, reading by reading: from the tone’s own level where one plays, so noise at the bottom of a volume control’s travel doesn’t enter it (the band level read +0.5 dB at −90 dBV over −100/−96 dBV noise); from the band level with Listen; and nothing is shown when one channel plays. Each series gives its mean as the plain mean of the dB readings and as an energy mean (as IEC 61672’s time average), and THD readings with nothing above the floor are counted (‘below the floor’) rather than silently left out of the rest."
    ]
   },
   "trend_time": {
@@ -1797,7 +1804,8 @@
     "The signals: a sine, square, triangle or sawtooth (built from their harmonics below 0.45 of the sample rate, so they don’t alias); two tones at any ratio; white or pink noise (every frequency from 20 Hz up with random phases, the same each time round, so its spectrum is steady); a tone burst (so many cycles on in every so many, silent or a fixed amount down between); a tone amplitude- or frequency-modulated by another; or a WAVE file, looped, which must be at the analyzer’s sample rate.",
     "The level is the RMS of the sine with the same peak, whatever the signal: the ceiling at the device is a peak, and this holds every signal to it alike. So noise at 0 dBV reads about 10 dB lower on an RMS meter, and a square about 3 dB higher (its band-limited edges overshoot, which costs a little more).",
     "Right against left sets how far the right channel leads the left, in degrees of the signal’s fundamental (90 for quadrature, 180 with Inverted for a pair in anti-phase); it is rounded to whole samples, exact when a cycle is a whole number of them. It applies to signals that have a fundamental.",
-    "A burst’s cycle is a whole number of frames, so its frequency can be well off the one typed (7 kHz plays 6857 Hz at 48 kHz; 15 and 20 kHz both 12 kHz): the result says when it is more than 1 % off. A frequency the sample rate divides evenly plays as typed."
+    "A burst’s cycle is a whole number of frames, so its frequency can be well off the one typed (7 kHz plays 6857 Hz at 48 kHz; 15 and 20 kHz both 12 kHz): the result says when it is more than 1 % off. A frequency the sample rate divides evenly plays as typed.",
+    "Noise up to: white and pink noise stop at 20 kHz by default, or at the band’s top, or run to 0.45 × the sample rate: filled to 0.45 × the rate, white noise at 192 kHz put 77 % of its power above 20 kHz, to the device and its tweeters, and its audio-band level fell 6 to 8 dB against the same setting at 48 kHz."
    ]
   },
   "repeat": {

@@ -212,7 +212,7 @@ LOOP_KINDS = ("Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White nois
 
 def loop_wave(kind: str, fs: int, n: int, f: float = 1000.0, f2: float = 7000.0, ratio: float = 1.0, on: int = 10,
               period: int = 100, down_db: Optional[float] = None, mod_hz: float = 100.0, depth: float = 50.0,
-              deviation: float = 100.0, seed: int = 11) -> Tuple[np.ndarray, Optional[float]]:
+              deviation: float = 100.0, seed: int = 11, noise_top_hz: Optional[float] = None) -> Tuple[np.ndarray, Optional[float]]:
     """(one loop of the signal with its peak at 1, its fundamental in Hz or None). Tones are bin-centred for an
     n-frame block and the loop is n frames, so it repeats exactly once a block; a burst's loop is one burst period
     (`on` cycles at full level in every `period`, `down_db` lower between, None: silent between), a whole number of
@@ -240,6 +240,8 @@ def loop_wave(kind: str, fs: int, n: int, f: float = 1000.0, f2: float = 7000.0,
     elif kind == "Two tones":
         x = ratio * np.sin(2 * np.pi * fc * t) + np.sin(2 * np.pi * bin_centred(f2, fs, n) * t)
     elif kind in ("White noise", "Pink noise"):
+        if noise_top_hz:
+            top = min(top, float(noise_top_hz))     # the band's top: at 192 kHz white noise to 0.45 fs put 77 % of its power above 20 kHz
         rng = np.random.default_rng(seed)
         ks = np.arange(max(1, int(math.ceil(20.0 * n / fs))), int(top * n / fs) + 1)
         spec = np.zeros(n // 2 + 1, dtype=complex)

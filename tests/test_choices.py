@@ -1,0 +1,91 @@
+"""Conventions offered as settings (the audit's group C): each computed and chosen, never silently picked."""
+import math
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import imd as I
+from app import settings as ST
+from qa403 import measure as M, signals
+
+FS = 48000
+
+
+def tone_plus(f0, n=32768, h3=None, noise=1e-5, sidebands=None):
+    t = np.arange(n) / FS
+    x = 0.5 * np.sin(2 * np.pi * f0 * t)
+    if h3 is not None:
+        x += 0.5 * 10 ** (h3 / 20) * np.sin(2 * np.pi * 3 * f0 * t + 1)
+    for off, db in (sidebands or []):
+        x += 0.5 * 10 ** (db / 20) * (np.sin(2 * np.pi * (f0 + off) * t) + np.sin(2 * np.pi * (f0 - off) * t))
+    return x + noise * np.random.default_rng(2).standard_normal(n)
+
+
+def test_the_thdn_notch_is_a_choice_and_the_octave_counts_close_sidebands_as_signal():
+    f0 = signals.bin_centred(1000.0, FS, 32768)
+    x = tone_plus(f0, sidebands=[(120.0, -70.0)])                        # hum sidebands at +/-120 Hz, -70 dB each
+    lobe = M.analyse_tone(x, FS, f0, 20.0, 20000.0)
+    octave = M.analyse_tone(x, FS, f0, 20.0, 20000.0, notch_width="octave")
+    assert lobe.thdn_db == pytest.approx(-67.0, abs=0.3)                  # the pair reads as residual through the +/-10 Hz notch
+    assert octave.thdn_db < lobe.thdn_db - 20                            # inside the octave they are the signal (AES17-2015 as described)
+    # on noise alone the octave reads a little lower, more so for a higher tone (0.16 dB at 1 kHz, 1.9 dB at 10 kHz)
+    f1 = signals.bin_centred(10000.0, FS, 32768)
+    y = tone_plus(f1, noise=1e-4)
+    d = M.analyse_tone(y, FS, f1, 20.0, 20000.0).thdn_db - M.analyse_tone(y, FS, f1, 20.0, 20000.0, notch_width="octave").thdn_db
+    assert 1.4 < d < 2.4
+
+
+def test_thd_against_the_whole_signal_parts_from_the_fundamental_only_near_clipping():
+    f0 = signals.bin_centred(1000.0, FS, 32768)
+    clean = M.analyse_tone(tone_plus(f0, h3=-60.0), FS, f0)
+    total = M.analyse_tone(tone_plus(f0, h3=-60.0), FS, f0, ref="total")
+    assert clean.thd_db == pytest.approx(-60.0, abs=0.05) and abs(total.thd_db - clean.thd_db) < 0.01   # 0.1 %: the same figure
+    hard = M.analyse_tone(tone_plus(f0, h3=-10.46), FS, f0)              # 30 %
+    hard_t = M.analyse_tone(tone_plus(f0, h3=-10.46), FS, f0, ref="total")
+    assert hard.thd_db == pytest.approx(-10.46, abs=0.05) and hard.thd_db - hard_t.thd_db == pytest.approx(0.37, abs=0.03)
+    assert hard.snr_db == pytest.approx(hard_t.snr_db, abs=1e-6)         # SNR stays fundamental-referred (IEEE 1241)
+
+
+def test_thd_counting_every_harmonic_bin_never_reads_a_bound():
+    f0 = signals.bin_centred(1000.0, FS, 32768)
+    x = tone_plus(f0, noise=1e-4)                                        # a clean tone in noise
+    gated = M.analyse_tone(x, FS, f0, max_harmonic=5)
+    every = M.analyse_tone(x, FS, f0, max_harmonic=5, gated=False)
+    assert not math.isfinite(gated.thd_db) and gated.thd_floor_db is not None       # '<' the bound
+    assert math.isfinite(every.thd_db) and every.thd_db > gated.thd_floor_db - 3    # the noise in the harmonics' bins, as measured
+    assert all(math.isfinite(v) for _, v in every.harmonics_dbc)
+
+
+def test_the_settings_carry_the_three_choices_into_the_result():
+    s = ST.defaults()
+    assert s["thd"]["notch"] == "±10 Hz (QA40x)" and s["thd"]["thdRef"] == "Fundamental (IEEE)" and s["thd"]["thdCount"] == "Clear harmonics"
+    s2 = ST.validate_patch(s, {"thd": {"notch": "One octave (AES17-2015)", "thdRef": "Whole signal (IEC, AP)", "thdCount": "Every harmonic bin"}})
+    assert E.NOTCH_WIDTHS[s2["thd"]["notch"]] == "octave" and E.THD_REFS[s2["thd"]["thdRef"]] == "total"
+    assert s["gen"]["noiseTop"] == "20 kHz" and s["imd"]["lowTone"] == "As the standard"
+
+
+def test_smpte_s_low_tone_can_sit_off_the_mains():
+    n = 32768
+    f1, f2, _ = I.tones("SMPTE", FS, n, {"lowTone": "As the standard", "_mains": 60.0})
+    assert abs(f1 - 60.0) < 1.0
+    f1b, f2b, _ = I.tones("SMPTE", FS, n, {"lowTone": "Off the mains", "_mains": 60.0})
+    assert abs(f1b - 50.0) < 1.0 and f2b == f2
+    f1c, _, _ = I.tones("SMPTE", FS, n, {"lowTone": "Off the mains", "_mains": 50.0})
+    assert abs(f1c - 60.0) < 1.0
+    assert abs(I.tones("DIN", FS, n, {"lowTone": "Off the mains", "_mains": 60.0})[0] - 250.0) < 1.0       # SMPTE only
+
+
+def test_the_generator_s_noise_stops_at_the_band_s_top_by_default():
+    n = 16384
+    full, _ = signals.loop_wave("White noise", FS, n)
+    band, _ = signals.loop_wave("White noise", FS, n, noise_top_hz=20000.0)
+    for x, top in ((full, 0.45 * FS), (band, 20000.0)):
+        p = np.abs(np.fft.rfft(x)) ** 2
+        f = np.fft.rfftfreq(n, 1 / FS)
+        assert p[(f > top + 50) & (f < FS / 2)].sum() < 1e-6 * p[(f > 20) & (f <= top)].sum()      # nothing above the top
+        assert p[(f > 20) & (f < top - 50)].min() > 0                                              # every bin up to it
+    # both are held to the same peak: with the ultrasonic part gone, more of that peak is audio-band power
+    f = np.fft.rfftfreq(n, 1 / FS)
+    inband = lambda x: np.abs(np.fft.rfft(x))[(f >= 20) & (f <= 20000)] ** 2     # noqa: E731
+    assert 10 * math.log10(inband(band).sum() / inband(full).sum()) > 0.1

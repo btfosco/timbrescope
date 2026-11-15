@@ -241,3 +241,21 @@ the app unless the entry says driver level (the app quit).
     text: Crosstalk against the analyzer's own loopback curve. L→R: 6 of 6 counted points within 10 dB of the analyzer's own loopback; R→L: 6 of 6 counted points within 10 dB of the analyzer's own loopback. Points that close are partly the analyzer's (or its cabling), not the device's.
     directions: {"LR": {"analyzers": 6, "counted": 6, "above": [-0.7, -2.7, -1.3, -3.5, -0.2, -2.2]}, "RL": {"analyzers": 6, "counted": 6, "above": [-1.7, 1.2, -0.1, -2.7, -1.7, -1.6]}}
   after: status keys ['armed', 'clockSettling', 'connected', 'demo', 'error', 'firmware', 'inputRange', 'linkError', 'outputOn', 'outputRange', 'outputWiring', 'rate', 'reconnecting', 'serial', 'telemetry']
+
+== s5a: Step 5a on the loopback: L&D at -10 dBV THD+N -104.3 dB through the ±10 Hz notch, -104.7 through the octave; the whole-signal reference reads the same at this level; every harmonic bin reads THD -122.2 dB where the gated count reads -122.9 with a -129.3 bound; multitone SNR 96.8 dB, 105.5 dB as a sine with the same peak (crest 11.75 dB); SMPTE at 60 Hz reads -114.9 dB and is flagged as on the mains, at 50 Hz nothing clears (a bound of -104.6 dB); trend balance from the tone -0.008 dB; white noise to 20 kHz reads 0.6 dB more in the band than to 0.45 x the rate at 48 kHz ==
+  L&D default: THD -122.932 THD+N -104.233 dB; notch ±10 Hz (QA40x), ref Fundamental (IEEE), count Clear harmonics
+    one-octave notch: THD+N -104.693 dB (notch One octave (AES17-2015))
+    whole-signal reference: THD -122.932 THD+N -104.233 dB
+    every harmonic bin: THD -122.191 dB (bound was -129.33), harmonics [(2, -139.59), (3, -124.01), (4, -138.2), (5, -130.07), (6, -141.55)]
+  imd extras keys: {}
+  multitone: SNR None vs as a sine None; noise off None
+  SMPTE as the standard: f1 60.0586 Hz, IMD -114.922; flagged: The low tone (60.1 Hz) sits on the mains frequency: the device's own supply ripple on the high tone lands exactly on the
+  SMPTE off the mains: f1 49.8047 Hz, IMD None; flagged: []
+  trend tone 6 s: balance {'worst': -0.0081, 'at': 6.144, 'first': -0.0081, 'last': -0.0081, 'of': 'tone'}, of tone; L level mean -10.0007 energy -10.0007, thd belowFloor 0 of 4
+  gen white noise to 20 kHz: level -20.2941 dBV; checks ["No tone in this signal: THD, THD+N and SNR don't apply, so they are left blank; "]
+  gen white noise to 0.45 x rate: level -20.9147 dBV
+  multitone L: SNR 96.84 dB, as a sine None dB, noise off -115.57 dBV, crest 11.75
+  SMPTE off the mains: f1 49.8047 Hz, IMD L None dB (d2 None), flagged []
+  multitone L: SNR 96.92 dB, as a sine with the same peak None dB, noise off -115.66 dBV, crest 11.75 dB
+  SMPTE off the mains: f1 49.8047 Hz, IMD L None (bound -104.606), d2 None; no mains flag: True
+  multitone L: SNR 96.8 dB, as a sine with the same peak 105.54 dB, noise off -115.54 dBV, crest 11.75 dB

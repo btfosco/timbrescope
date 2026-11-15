@@ -1608,6 +1608,8 @@ def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: s
 
 
 TYPED_WITHIN = 0.01                # a typed fundamental: the strongest peak within this fraction of it (or 10 bins) is the tone
+NOTCH_WIDTHS = {"±10 Hz (QA40x)": "lobe", "One octave (AES17-2015)": "octave"}          # thd.notch -> measure.analyse_tone_spectrum
+THD_REFS = {"Fundamental (IEEE)": "fundamental", "Whole signal (IEC, AP)": "total"}      # thd.thdRef
 BIN_MOVE_WARN = 0.005              # a tone moved onto a bin by more than this fraction of itself is said (20 Hz to 23.4 Hz on 2k at 48 kHz)
 
 
@@ -1879,8 +1881,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         sp = sps[c]
         blocks = raw.arrays[c].astype(float)      # this channel's own (they were the right input's for both: the phases, the
         #                                           peaks and the wideband level of the left were read from the right)
-        r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh, harm_hi)
-        rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED)
+        tone_kw = {"notch_width": NOTCH_WIDTHS.get(g.get("notch"), "lobe"), "ref": THD_REFS.get(g.get("thdRef"), "fundamental"),
+                   "gated": g.get("thdCount", "Clear harmonics") == "Clear harmonics"}
+        r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh, harm_hi, **tone_kw)
+        rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"])
         # synchronous averaging takes real noise out: everything read from the noise comes from a power average of the
         # same blocks instead (THD+N, SNR, noise level and density, spurs, made-of, out-of-band); the tone, its
         # harmonics and their phases keep the time-averaged spectrum
@@ -1890,7 +1894,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             spn = M.average_spectra(list(blocks), fs, "hann" if leaky else win, "power")
         else:
             spn = sp
-        rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi) if (sync or leaky) else r
+        rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, **tone_kw) if (sync or leaky) else r
         fund = r.fundamental_dbv
         floors = dict(rh.harmonic_floors_dbc)
         x0 = M.aligned_mean(blocks, starts) if sync else blocks[newest]
@@ -2003,6 +2007,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "noiseAveraging": "Power",                # THD+N, SNR, noise, density, spurs and made-of: never time-averaged
             "extDb": list(meta.get("ext_db") or [0.0, 0.0]),       # the gain before IN L, IN R the readings were divided by
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"], "releaseS": release_s,
+            "notch": g.get("notch", "±10 Hz (QA40x)"), "thdRef": g.get("thdRef", "Fundamental (IEEE)"), "thdCount": g.get("thdCount", "Clear harmonics"),
             "overloadedBlocks": meta.get("overloaded_blocks"),          # live: how many blocks of the average clipped
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None, "fit": fit,
             "channels": chans, "match": match, "crosstalk": xtalk,

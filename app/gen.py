@@ -50,9 +50,12 @@ def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray,
         left, right, hz = fl / top, fr / top, None
         text = f"{p.name}, {len(fl) / fs:.1f} s, looped"
     else:
+        # noise stops at the band's top by default: filled to 0.45 x the rate it carried 6-8 dB of ultrasonic power at
+        # 192 kHz, to the device and its tweeters, and the audio-band level moved with the rate
+        noise_top = {"20 kHz": 20000.0, "The band's top": E.band_of(g, fs)[1], "0.45 × the rate": None}.get(g.get("noiseTop", "20 kHz"), 20000.0)
         x, hz = signals.loop_wave(kind, fs, n, f=float(g["freq"]), f2=float(g["f2"]), ratio=float(g["ratio"]), on=int(g["on"]),
                                   period=int(g["period"]), down_db=None if g["down"] == "Silent" else float(g["down"]),
-                                  mod_hz=float(g["modHz"]), depth=float(g["depth"]), deviation=float(g["deviation"]))
+                                  mod_hz=float(g["modHz"]), depth=float(g["depth"]), deviation=float(g["deviation"]), noise_top_hz=noise_top)
         left = x
         # the right channel against the left: an exact fractional lead, in the frequency domain (the loop repeats exactly,
         # so a shift by any fraction of a frame is exact); whole frames gave 7.5 degree steps at 1 kHz, 75 at 10 kHz

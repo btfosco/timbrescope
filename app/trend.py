@@ -256,8 +256,12 @@ def _stats(t: np.ndarray, v: np.ndarray, dp: int) -> Optional[dict]:
     x, tt = v[ok], t[ok]
     step = np.abs(np.diff(x)) if len(x) > 1 else np.array([0.0])
     j = int(np.argmax(step)) if len(step) else 0
+    # the mean of dB readings is a log average; an energy mean (as IEC 61672's time average, Leq) weighs the loud
+    # readings as they are: 59 at -100 dBV and one at -70 average -99.5 in dB, -87.5 as energy
+    energy = E.num(10 * math.log10(float(np.mean(10 ** (x / 10)))), dp) if dp <= 4 and np.all(x < 200) else None
     return {"first": E.num(x[0], dp), "last": E.num(x[-1], dp), "min": E.num(x.min(), dp), "max": E.num(x.max(), dp),
-            "mean": E.num(x.mean(), dp), "span": E.num(x.max() - x.min(), dp), "drift": E.num(x[-1] - x[0], dp),
+            "mean": E.num(x.mean(), dp), "energyMean": energy, "span": E.num(x.max() - x.min(), dp), "drift": E.num(x[-1] - x[0], dp),
+            "belowFloor": int(np.sum(np.isneginf(v))),               # readings with nothing above the floor (THD), left out of the rest
             "sd": E.num(float(x.std(ddof=1)) if len(x) > 1 else 0.0, dp),
             "minAt": E.num(tt[int(np.argmin(x))], 2), "maxAt": E.num(tt[int(np.argmax(x))], 2),
             "step": E.num(float(step[j]) if len(step) else 0.0, dp), "stepAt": E.num(tt[min(j + 1, len(tt) - 1)], 2)}
@@ -285,8 +289,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         chans[c]["listening"] = not tone or c not in played
     c0 = played[0]
     lv = chans[c0]["level"]
-    # the balance: the right input's level less the left's, reading by reading (a volume control's tracking, a pair's match)
-    bal = raw.arrays["Rlevel"].astype(float) - raw.arrays["Llevel"].astype(float)
+    # the balance: the right input against the left, reading by reading (a volume control's tracking, a pair's match):
+    # from the tone's own level where one plays (the band level took noise in at the bottom of a control's travel:
+    # +0.5 dB at -90 dBV over -100/-96 dBV noise), from the band level with Listen; nothing with one channel played
+    if len(played) < 2:
+        bal, bal_of = np.full(len(t), np.nan), None
+    elif tone:
+        bal, bal_of = raw.arrays["Rfund"].astype(float) - raw.arrays["Lfund"].astype(float), "tone"
+    else:
+        bal, bal_of = raw.arrays["Rlevel"].astype(float) - raw.arrays["Llevel"].astype(float), "level"
     balance = [None if not math.isfinite(v) else round(float(v), 4) for v in bal]
     fin = np.isfinite(bal)
     worst = int(np.argmax(np.where(fin, np.abs(bal), -1))) if fin.any() else None
@@ -308,7 +319,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "weighting": meta["weighting"], "window": meta["window"], "loadOhms": meta.get("load_ohms") or None,
             "channels": chans, "graph": {"t": [round(float(v), 3) for v in t], "L": series["L"], "R": series["R"], "balance": balance},
             "balance": None if worst is None else {"worst": balance[worst], "at": round(float(t[worst]), 3),
-                                                   "first": balance[0], "last": balance[-1]},
+                                                   "first": balance[0], "last": balance[-1], "of": bal_of},
+            "balanceOf": bal_of,
             "stopped": "cancelled" if meta.get("cancelled") else None, "summary": summary, "checks": checks,
             "levelSpan": lv["span"] if lv else None}
 

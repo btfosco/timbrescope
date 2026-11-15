@@ -561,7 +561,7 @@ class ToneResult:
 
 def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float = 20000.0,
                  window_name: str = "hann", weighting: str = "none", max_harmonic: Optional[int] = None,
-                 harm_hi: Optional[float] = None) -> ToneResult:
+                 harm_hi: Optional[float] = None, **kw) -> ToneResult:
     """THD: harmonics 2, 3 ... up to `max_harmonic` and `harm_hi` (default 0.45 fs: everything the analyzer captures,
     whatever the band), each found within 2 bins of h times the measured fundamental and summed over its main lobe,
     less the noise expected there (the median of the bins either side): the floor doesn't count as distortion, and a
@@ -571,7 +571,7 @@ def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float 
     are the band filters (for example 22 Hz and 22 kHz). Weighting "A" or "C" applies to the noise only (THD+N and
     SNR), as on an analog analyzer, where the filter follows the notch: the fundamental, the harmonics and the level
     stay unweighted."""
-    return analyse_tone_spectrum(spectrum(x, fs, window_name), f0, lo, hi, weighting, max_harmonic, harm_hi)
+    return analyse_tone_spectrum(spectrum(x, fs, window_name), f0, lo, hi, weighting, max_harmonic, harm_hi, **kw)
 
 
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
@@ -706,7 +706,8 @@ def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[
 
 
 def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 20000.0, weighting: str = "none",
-                          max_harmonic: Optional[int] = None, harm_hi: Optional[float] = None) -> ToneResult:
+                          max_harmonic: Optional[int] = None, harm_hi: Optional[float] = None,
+                          notch_width: str = "lobe", ref: str = "fundamental", gated: bool = True) -> ToneResult:
     """analyse_tone on a spectrum already taken, for example an averaged one (average_spectra)."""
     window_name = s.window
     lobe = _LOBE[window_name]
@@ -754,7 +755,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             kh = lo_k + int(np.argmax(s.amp[lo_k:min(c + 3, nbins)]))
         raw = lobe_power(s, kh)
         noise = (2 * lobe + 1) * _local_noise(s.pwr, kh, lobe) / med
-        p = raw - noise if raw > gate * noise else 0.0    # the floor isn't distortion; one not clear of it reads nothing
+        if gated:
+            p = raw - noise if raw > gate * noise else 0.0    # the floor isn't distortion; one not clear of it reads nothing
+        else:
+            p = raw                                       # as measured: the harmonic's bins as they are, noise and all (QA40x)
         harmonics.append((h, p))
         floors.append((h, noise))
         ph += p
@@ -783,6 +787,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                 far = int(np.max(np.abs(over - k0)))
                 half = max(half, min((far + 1) * s.bin_hz, f_fund * (2 ** 0.25 - 1)))
     notch = (np.abs(s.f - f_fund) <= half) & (s.f > 0)
+    if notch_width == "octave":
+        # AES17-2015 (as QuantAsylum and REW describe it): the fundamental taken as everything within one octave round
+        # it, so close sidebands (hum at +/-120 Hz, jitter) count as the signal, not the residual
+        notch |= (s.f >= f_fund / math.sqrt(2)) & (s.f <= f_fund * math.sqrt(2)) & (s.f > 0)
     pn = float(s.pwr[notch].sum())                # the fundamental: unweighted, as is everything but the noise
     outside = band & ~notch
     if leak is None:
@@ -797,8 +805,13 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         leak_dbc = db_power(lk / p1) if lk > 0 and p1 > 0 else None
     # The band filters limit the noise, not the tone: the fundamental counts in full even when its lobe crosses a band
     # edge (a 20.5 Hz tone read with a 20 Hz edge lost two Hann bins, 0.8 dB, before this).
+    # the reference: the fundamental alone (IEEE, IEV's total harmonic ratio, QuantAsylum), or the whole signal, the
+    # fundamental with everything else (IEC's total harmonic factor, Audio Precision's THD+N ratio): they part only
+    # near clipping (0.04 dB at 10 %, 0.37 at 30 %, about 0.9 dB for a square)
+    den_thd = p1 if ref == "fundamental" else pn + rest
+    den_thdn = pn if ref == "fundamental" else pn + rest
     return ToneResult(level_dbv=db_power(pn + rest), peak_dbv=dbv(float(s.amp[ipk])), freq_hz=float(s.f[ipk]),
-                      thd_db=db_power(ph / p1), thdn_db=db_power(rest_w / pn),
+                      thd_db=db_power(ph / den_thd), thdn_db=db_power(rest_w / den_thdn),
                       snr_db=db_power(pn / max(rest_w - ph_w, 1e-30)),
                       harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1),
                       harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
