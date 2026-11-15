@@ -1,0 +1,5813 @@
+{
+ "analyzer": {
+  "capture384": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "run",
+   "label": "384 kHz capture",
+   "topic": "capture384",
+   "type": "enum",
+   "unit": ""
+  },
+  "demo": {
+   "choices": [
+    false,
+    true
+   ],
+   "conditional": false,
+   "default": false,
+   "kind": "label",
+   "label": "Demo mode",
+   "topic": "demo",
+   "type": "enum",
+   "unit": ""
+  },
+  "demoDevice": {
+   "choices": [
+    "Loopback",
+    "Line stage",
+    "Push-pull amp",
+    "Single-ended amp",
+    "Feedback loop"
+   ],
+   "conditional": false,
+   "default": "Loopback",
+   "kind": "label",
+   "label": "Demo device",
+   "topic": "demo_device",
+   "type": "enum",
+   "unit": ""
+  },
+  "idle": {
+   "choices": [
+    "Off",
+    "Keep playing"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "view",
+   "label": "Generator between runs",
+   "topic": "idle",
+   "type": "enum",
+   "unit": ""
+  },
+  "outRange": {
+   "choices": [
+    "Auto",
+    -12,
+    -2,
+    8,
+    18
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Output range",
+   "topic": "out_range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "rate": {
+   "choices": [
+    48000,
+    96000,
+    192000,
+    384000
+   ],
+   "conditional": false,
+   "default": 48000,
+   "kind": "run",
+   "label": "Sample rate",
+   "topic": "rate",
+   "type": "enum",
+   "unit": "Hz"
+  },
+  "reconnect": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": false,
+   "default": "On",
+   "kind": "view",
+   "label": "If the analyzer is unplugged",
+   "topic": "reconnect",
+   "type": "enum",
+   "unit": ""
+  },
+  "relock": {
+   "choices": [
+    "Measured",
+    0,
+    20,
+    45,
+    60
+   ],
+   "conditional": false,
+   "default": "Measured",
+   "kind": "run",
+   "label": "Wait after a rate change",
+   "topic": "relock",
+   "type": "enum",
+   "unit": "s"
+  },
+  "settle": {
+   "choices": [
+    "Measured",
+    0.1,
+    0.3,
+    1.0,
+    2.0
+   ],
+   "conditional": false,
+   "default": "Measured",
+   "kind": "run",
+   "label": "Wait after a range change",
+   "topic": "settle",
+   "type": "enum",
+   "unit": "s"
+  }
+ },
+ "cmrr": {
+  "dwell": {
+   "choices": [
+    0.0,
+    0.1,
+    0.5,
+    1.0,
+    2.0
+   ],
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Dwell at each tone",
+   "topic": "dwell",
+   "type": "enum",
+   "unit": "s"
+  },
+  "fft": {
+   "choices": [
+    8192,
+    16384,
+    32768,
+    65536,
+    131072
+   ],
+   "conditional": false,
+   "default": 32768,
+   "kind": "run",
+   "label": "FFT size per step",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "level": {
+   "conditional": false,
+   "default": -10.0,
+   "kind": "run",
+   "label": "Level at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "method": {
+   "choices": [
+    "Balanced source",
+    "IEC 60268-3, 10 Ω imbalance"
+   ],
+   "conditional": false,
+   "default": "Balanced source",
+   "kind": "run",
+   "label": "Method",
+   "topic": "cmrr",
+   "type": "enum",
+   "unit": ""
+  },
+  "pts": {
+   "choices": [
+    "ISO3",
+    "ISO",
+    "1",
+    "3",
+    "6"
+   ],
+   "conditional": false,
+   "default": "ISO",
+   "kind": "run",
+   "label": "Points",
+   "topic": "points",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "start": {
+   "conditional": false,
+   "default": 20.0,
+   "kind": "run",
+   "label": "From",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "stop": {
+   "conditional": false,
+   "default": 20000.0,
+   "kind": "run",
+   "label": "To",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  }
+ },
+ "fr": {
+  "burstPeriods": {
+   "choices": [
+    10,
+    20,
+    40
+   ],
+   "conditional": false,
+   "default": 20,
+   "kind": "analysis",
+   "label": "Burst decay shows",
+   "topic": "plot_burst",
+   "type": "enum",
+   "unit": "periods"
+  },
+  "bwRef": {
+   "choices": [
+    "Passband median",
+    "1 kHz"
+   ],
+   "conditional": false,
+   "default": "Passband median",
+   "kind": "analysis",
+   "label": "Corners against",
+   "topic": "fr_corners",
+   "type": "enum",
+   "unit": ""
+  },
+  "cal": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "Calibration",
+   "topic": "fr_cal",
+   "type": "enum",
+   "unit": ""
+  },
+  "corr": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "Correction curve",
+   "topic": "fr_curve",
+   "type": "enum",
+   "unit": ""
+  },
+  "csdSlices": {
+   "choices": [
+    12,
+    24,
+    48
+   ],
+   "conditional": false,
+   "default": 24,
+   "kind": "analysis",
+   "label": "Slices",
+   "topic": "plot_csd",
+   "type": "enum",
+   "unit": ""
+  },
+  "csdSpan": {
+   "choices": [
+    1,
+    2,
+    5,
+    10,
+    20,
+    50,
+    100
+   ],
+   "conditional": false,
+   "default": 2,
+   "kind": "analysis",
+   "label": "Waterfall span",
+   "topic": "plot_csd",
+   "type": "enum",
+   "unit": "ms"
+  },
+  "csdWin": {
+   "choices": [
+    4,
+    8,
+    16,
+    32,
+    64,
+    128,
+    256
+   ],
+   "conditional": false,
+   "default": 8,
+   "kind": "analysis",
+   "label": "Slice window",
+   "topic": "plot_csd",
+   "type": "enum",
+   "unit": "ms"
+  },
+  "delay": {
+   "choices": [
+    "Removed",
+    "Included"
+   ],
+   "conditional": true,
+   "default": "Removed",
+   "kind": "analysis",
+   "label": "Analyzer delay",
+   "topic": "fr_delay",
+   "type": "enum",
+   "unit": ""
+  },
+  "drive": {
+   "choices": [
+    "Generator",
+    "Output volts",
+    "Output watts"
+   ],
+   "conditional": false,
+   "default": "Generator",
+   "kind": "run",
+   "label": "Set the level by",
+   "topic": "drive",
+   "type": "enum",
+   "unit": ""
+  },
+  "dwell": {
+   "choices": [
+    0.0,
+    0.1,
+    0.5,
+    1.0,
+    2.0
+   ],
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Dwell at each tone",
+   "topic": "dwell",
+   "type": "enum",
+   "unit": "s"
+  },
+  "emph": {
+   "choices": [
+    "None",
+    "RIAA inv"
+   ],
+   "conditional": true,
+   "default": "None",
+   "kind": "run",
+   "label": "Generator shaped by",
+   "topic": "fr_emph",
+   "type": "enum",
+   "unit": ""
+  },
+  "emphTop": {
+   "choices": [
+    "Unlimited",
+    "3.18 µs pole",
+    "Flat above 20 kHz"
+   ],
+   "conditional": true,
+   "default": "Unlimited",
+   "kind": "run",
+   "label": "The inverse curve's top",
+   "topic": "fr_emph",
+   "type": "enum",
+   "unit": ""
+  },
+  "fade": {
+   "choices": [
+    0,
+    1,
+    5,
+    10
+   ],
+   "conditional": true,
+   "default": 5,
+   "kind": "run",
+   "label": "Fade at the ends",
+   "topic": "fr_fade",
+   "type": "enum",
+   "unit": "ms"
+  },
+  "gate": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": true,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "Impulse gate",
+   "topic": "fr_gate",
+   "type": "enum",
+   "unit": ""
+  },
+  "gateMs": {
+   "conditional": true,
+   "default": 10.0,
+   "kind": "analysis",
+   "label": "Gate length",
+   "max": 1000.0,
+   "min": 0.2,
+   "topic": "fr_gate",
+   "type": "number",
+   "unit": "ms"
+  },
+  "len": {
+   "choices": [
+    65536,
+    131072,
+    262144,
+    524288,
+    1048576
+   ],
+   "conditional": true,
+   "default": 131072,
+   "kind": "run",
+   "label": "Length",
+   "topic": "fr_len",
+   "type": "enum",
+   "unit": ""
+  },
+  "level": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Level at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "loop": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "Loop gain",
+   "topic": "fr_loop",
+   "type": "enum",
+   "unit": ""
+  },
+  "marks": {
+   "conditional": false,
+   "default": "20, 100, 1k, 10k, 20k",
+   "kind": "analysis",
+   "label": "Read at",
+   "topic": "fr_marks",
+   "type": "text",
+   "unit": ""
+  },
+  "method": {
+   "choices": [
+    "Chirp",
+    "Stepped",
+    "Noise"
+   ],
+   "conditional": false,
+   "default": "Chirp",
+   "kind": "run",
+   "label": "Method",
+   "topic": "fr_method",
+   "type": "enum",
+   "unit": ""
+  },
+  "navg": {
+   "choices": [
+    4,
+    8,
+    16,
+    32,
+    64,
+    128
+   ],
+   "conditional": true,
+   "default": 16,
+   "kind": "run",
+   "label": "Averages",
+   "topic": "fr_noise",
+   "type": "enum",
+   "unit": ""
+  },
+  "nfft": {
+   "choices": [
+    4096,
+    8192,
+    16384,
+    32768,
+    65536
+   ],
+   "conditional": true,
+   "default": 16384,
+   "kind": "run",
+   "label": "Block",
+   "topic": "fr_noise",
+   "type": "enum",
+   "unit": ""
+  },
+  "noise": {
+   "choices": [
+    "Pink",
+    "White"
+   ],
+   "conditional": true,
+   "default": "Pink",
+   "kind": "run",
+   "label": "Noise",
+   "topic": "fr_noise",
+   "type": "enum",
+   "unit": ""
+  },
+  "norm": {
+   "choices": [
+    "1 kHz",
+    "Absolute"
+   ],
+   "conditional": true,
+   "default": "1 kHz",
+   "kind": "analysis",
+   "label": "Gain",
+   "topic": "fr_norm",
+   "type": "enum",
+   "unit": ""
+  },
+  "normHz": {
+   "conditional": false,
+   "default": 1000.0,
+   "kind": "analysis",
+   "label": "Relative to",
+   "max": 96000.0,
+   "min": 5.0,
+   "topic": "fr_norm",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "outV": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output level",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "outW": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output power",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "periodic": {
+   "choices": [
+    "Periodic",
+    "Random"
+   ],
+   "conditional": true,
+   "default": "Periodic",
+   "kind": "run",
+   "label": "The noise",
+   "topic": "fr_noise",
+   "type": "enum",
+   "unit": ""
+  },
+  "ppo": {
+   "choices": [
+    "ISO3",
+    "ISO",
+    "1",
+    "3",
+    "6",
+    "12"
+   ],
+   "conditional": true,
+   "default": "ISO3",
+   "kind": "run",
+   "label": "Points",
+   "topic": "points",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": 6,
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "ref": {
+   "choices": [
+    "Generator",
+    "Right input"
+   ],
+   "conditional": false,
+   "default": "Generator",
+   "kind": "analysis",
+   "label": "Reference",
+   "topic": "fr_ref",
+   "type": "enum",
+   "unit": ""
+  },
+  "smooth": {
+   "choices": [
+    "None",
+    "48",
+    "24",
+    "12",
+    "6",
+    "3"
+   ],
+   "conditional": false,
+   "default": "24",
+   "kind": "analysis",
+   "label": "Smoothing",
+   "topic": "smooth",
+   "type": "enum",
+   "unit": ""
+  },
+  "start": {
+   "conditional": false,
+   "default": 10.0,
+   "kind": "run",
+   "label": "From",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "stop": {
+   "conditional": false,
+   "default": 23000.0,
+   "kind": "run",
+   "label": "To",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "sweeps": {
+   "choices": [
+    1,
+    2,
+    4,
+    8,
+    16
+   ],
+   "conditional": true,
+   "default": 1,
+   "kind": "run",
+   "label": "Sweeps to average",
+   "topic": "fr_sweeps",
+   "type": "enum",
+   "unit": ""
+  },
+  "target": {
+   "choices": [
+    "Flat",
+    "RIAA",
+    "RIAA + IEC 7950 µs"
+   ],
+   "conditional": false,
+   "default": "Flat",
+   "kind": "analysis",
+   "label": "Read against",
+   "topic": "fr_target",
+   "type": "enum",
+   "unit": ""
+  },
+  "view": {
+   "choices": [
+    "Gain",
+    "Phase",
+    "Bode",
+    "Group delay",
+    "Phase delay",
+    "Impulse",
+    "Step",
+    "Waterfall",
+    "Burst decay",
+    "Harmonics",
+    "Nyquist",
+    "Nichols",
+    "Coherence"
+   ],
+   "conditional": false,
+   "default": "Gain",
+   "kind": "view",
+   "label": "Show",
+   "topic": "fr_view",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "gen": {
+  "avg": {
+   "choices": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    32,
+    64,
+    100
+   ],
+   "conditional": false,
+   "default": 1,
+   "kind": "run",
+   "label": "Averages",
+   "topic": "avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "avgType": {
+   "choices": [
+    "Power",
+    "Synchronous",
+    "Exponential"
+   ],
+   "conditional": true,
+   "default": "Power",
+   "kind": "analysis",
+   "label": "Averaging",
+   "topic": "avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "band": {
+   "choices": [
+    "20-20k",
+    "22-22k",
+    "10-24k",
+    "20-30k",
+    "20-80k",
+    "Custom"
+   ],
+   "conditional": false,
+   "default": "20-20k",
+   "kind": "analysis",
+   "label": "Band",
+   "topic": "band",
+   "type": "enum",
+   "unit": ""
+  },
+  "dbrRef": {
+   "choices": [
+    "Left level",
+    "Typed"
+   ],
+   "conditional": true,
+   "default": "Left level",
+   "kind": "analysis",
+   "label": "0 dBr is",
+   "topic": "dbr",
+   "type": "enum",
+   "unit": ""
+  },
+  "dbrVal": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "Reference",
+   "max": 60.0,
+   "min": -200.0,
+   "topic": "dbr",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "depth": {
+   "conditional": true,
+   "default": 50.0,
+   "kind": "run",
+   "label": "Depth",
+   "max": 100.0,
+   "min": 0.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "%"
+  },
+  "deviation": {
+   "conditional": true,
+   "default": 100.0,
+   "kind": "run",
+   "label": "Deviation",
+   "max": 20000.0,
+   "min": 0.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "down": {
+   "choices": [
+    "Silent",
+    10,
+    20,
+    35,
+    40
+   ],
+   "conditional": true,
+   "default": "Silent",
+   "kind": "run",
+   "label": "Between bursts",
+   "topic": "sig_gen",
+   "type": "enum",
+   "unit": "dB"
+  },
+  "duration": {
+   "conditional": false,
+   "default": 5.0,
+   "kind": "run",
+   "label": "Play for",
+   "max": 3600.0,
+   "min": 1.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "s"
+  },
+  "extGain": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "External gain",
+   "max": 100.0,
+   "min": -100.0,
+   "topic": "extgain",
+   "type": "number",
+   "unit": "dB"
+  },
+  "f2": {
+   "conditional": true,
+   "default": 7000.0,
+   "kind": "run",
+   "label": "Second tone",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "fft": {
+   "choices": [
+    1024,
+    2048,
+    4096,
+    8192,
+    16384,
+    32768,
+    65536,
+    131072,
+    262144,
+    524288,
+    1048576
+   ],
+   "conditional": false,
+   "default": 131072,
+   "kind": "run",
+   "label": "FFT size",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "file": {
+   "conditional": true,
+   "default": "",
+   "kind": "run",
+   "label": "File",
+   "topic": "sig_gen",
+   "type": "text",
+   "unit": ""
+  },
+  "freq": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "run",
+   "label": "Frequency",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "fscale": {
+   "choices": [
+    "Log",
+    "Linear"
+   ],
+   "conditional": false,
+   "default": "Log",
+   "kind": "view",
+   "label": "Spectrum's frequency axis",
+   "topic": "fscale",
+   "type": "enum",
+   "unit": ""
+  },
+  "fund": {
+   "choices": [
+    "Generator",
+    "Strongest peak",
+    "Typed"
+   ],
+   "conditional": false,
+   "default": "Strongest peak",
+   "kind": "analysis",
+   "label": "Fundamental",
+   "topic": "fund",
+   "type": "enum",
+   "unit": ""
+  },
+  "fundHz": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "analysis",
+   "label": "Fundamental at",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fund",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "hFrom": {
+   "conditional": false,
+   "default": 2,
+   "kind": "analysis",
+   "label": "Harmonic group, from",
+   "max": 20,
+   "min": 2,
+   "topic": "harm_groups",
+   "type": "number",
+   "unit": ""
+  },
+  "hTo": {
+   "conditional": false,
+   "default": 5,
+   "kind": "analysis",
+   "label": "Harmonic group, to",
+   "max": 20,
+   "min": 2,
+   "topic": "harm_groups",
+   "type": "number",
+   "unit": ""
+  },
+  "harm": {
+   "choices": [
+    "H10",
+    "H5",
+    "Band"
+   ],
+   "conditional": false,
+   "default": "H10",
+   "kind": "analysis",
+   "label": "Harmonics counted",
+   "topic": "harm",
+   "type": "enum",
+   "unit": ""
+  },
+  "hi": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "analysis",
+   "label": "Band to",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "level": {
+   "conditional": false,
+   "default": -10.0,
+   "kind": "run",
+   "label": "Level at the device, peak as a sine",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "lo": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "analysis",
+   "label": "Band from",
+   "max": 96000.0,
+   "min": 5.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "markers": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": false,
+   "default": "On",
+   "kind": "view",
+   "label": "Harmonic markers",
+   "topic": "markers",
+   "type": "enum",
+   "unit": ""
+  },
+  "modHz": {
+   "conditional": true,
+   "default": 100.0,
+   "kind": "run",
+   "label": "Modulated at",
+   "max": 20000.0,
+   "min": 0.1,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "noiseTop": {
+   "choices": [
+    "20 kHz",
+    "The band's top",
+    "0.45 × the rate"
+   ],
+   "conditional": true,
+   "default": "20 kHz",
+   "kind": "run",
+   "label": "Noise up to",
+   "topic": "sig_gen",
+   "type": "enum",
+   "unit": ""
+  },
+  "on": {
+   "conditional": true,
+   "default": 10.0,
+   "kind": "run",
+   "label": "Cycles on",
+   "max": 100000.0,
+   "min": 1.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": ""
+  },
+  "panes": {
+   "choices": [
+    "None",
+    "Spectrum",
+    "Bands",
+    "Waveform",
+    "X–Y"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "view",
+   "label": "Second pane",
+   "topic": "panes",
+   "type": "enum",
+   "unit": ""
+  },
+  "peak": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "view",
+   "label": "Peak hold",
+   "topic": "peak_hold",
+   "type": "enum",
+   "unit": ""
+  },
+  "period": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "run",
+   "label": "In every",
+   "max": 1000000.0,
+   "min": 2.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "cycles"
+  },
+  "phaseR": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Right against left",
+   "max": 360.0,
+   "min": 0.0,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": "°"
+  },
+  "polR": {
+   "choices": [
+    "Normal",
+    "Inverted"
+   ],
+   "conditional": false,
+   "default": "Normal",
+   "kind": "run",
+   "label": "Right channel",
+   "topic": "sig_gen",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "ratio": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "First tone to second",
+   "max": 100.0,
+   "min": 0.01,
+   "topic": "sig_gen",
+   "type": "number",
+   "unit": ":1"
+  },
+  "rta": {
+   "choices": [
+    "1",
+    "3",
+    "6",
+    "12"
+   ],
+   "conditional": false,
+   "default": "3",
+   "kind": "analysis",
+   "label": "Bands per octave",
+   "topic": "rta",
+   "type": "enum",
+   "unit": ""
+  },
+  "rtaBase": {
+   "choices": [
+    "Base 10",
+    "Base 2"
+   ],
+   "conditional": false,
+   "default": "Base 10",
+   "kind": "analysis",
+   "label": "Band grid",
+   "topic": "rta",
+   "type": "enum",
+   "unit": ""
+  },
+  "scopeMs": {
+   "choices": [
+    "Auto",
+    1,
+    2,
+    5,
+    10,
+    20,
+    50,
+    100,
+    200,
+    500
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "analysis",
+   "label": "Scope shows",
+   "topic": "scope",
+   "type": "enum",
+   "unit": "ms"
+  },
+  "sgFrame": {
+   "choices": [
+    256,
+    512,
+    1024,
+    2048,
+    4096,
+    8192
+   ],
+   "conditional": false,
+   "default": 2048,
+   "kind": "analysis",
+   "label": "Spectrogram frame",
+   "topic": "plot_spectrogram",
+   "type": "enum",
+   "unit": "points"
+  },
+  "signal": {
+   "choices": [
+    "Sine",
+    "Square",
+    "Triangle",
+    "Sawtooth",
+    "Two tones",
+    "White noise",
+    "Pink noise",
+    "Burst",
+    "AM",
+    "FM",
+    "File"
+   ],
+   "conditional": false,
+   "default": "Sine",
+   "kind": "run",
+   "label": "Signal",
+   "topic": "sig_gen",
+   "type": "enum",
+   "unit": ""
+  },
+  "thdUnit": {
+   "choices": [
+    "dB",
+    "%"
+   ],
+   "conditional": false,
+   "default": "dB",
+   "kind": "analysis",
+   "label": "THD and THD+N in",
+   "topic": "thdunit",
+   "type": "enum",
+   "unit": ""
+  },
+  "timing": {
+   "choices": [
+    "Within 1 dB",
+    "ANSI S3.22",
+    "Time constant"
+   ],
+   "conditional": true,
+   "default": "Within 1 dB",
+   "kind": "analysis",
+   "label": "Attack and release read",
+   "topic": "dynamics",
+   "type": "enum",
+   "unit": ""
+  },
+  "trig": {
+   "choices": [
+    "Tone",
+    "Rising",
+    "Falling",
+    "Free"
+   ],
+   "conditional": false,
+   "default": "Tone",
+   "kind": "analysis",
+   "label": "Trigger",
+   "topic": "scope",
+   "type": "enum",
+   "unit": ""
+  },
+  "trigCh": {
+   "choices": [
+    "L",
+    "R"
+   ],
+   "conditional": true,
+   "default": "L",
+   "kind": "analysis",
+   "label": "Trigger on",
+   "topic": "scope",
+   "type": "enum",
+   "unit": ""
+  },
+  "trigV": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "Trigger level",
+   "max": 200.0,
+   "min": -200.0,
+   "topic": "scope",
+   "type": "number",
+   "unit": "V"
+  },
+  "units": {
+   "choices": [
+    "dBV",
+    "dBu",
+    "V",
+    "dBr",
+    "W"
+   ],
+   "conditional": false,
+   "default": "dBV",
+   "kind": "analysis",
+   "label": "Units",
+   "topic": "units",
+   "type": "enum",
+   "unit": ""
+  },
+  "view": {
+   "choices": [
+    "Spectrum",
+    "Bands",
+    "Waveform",
+    "Residual",
+    "X–Y",
+    "Transfer",
+    "Envelope",
+    "Spectrogram",
+    "Recovery"
+   ],
+   "conditional": false,
+   "default": "Spectrum",
+   "kind": "view",
+   "label": "Graph",
+   "topic": "graph",
+   "type": "enum",
+   "unit": ""
+  },
+  "weight": {
+   "choices": [
+    "None",
+    "A",
+    "C",
+    "468",
+    "ARM",
+    "RIAA",
+    "RIAA inv",
+    "User"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "analysis",
+   "label": "Weighting",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "weightUser": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "With the user curve",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "win": {
+   "choices": [
+    "Rectangle",
+    "Bartlett",
+    "Hamming",
+    "Hann",
+    "Blackman-Harris",
+    "Flat top",
+    "Kaiser 5",
+    "Kaiser 7",
+    "Kaiser 14",
+    "Equiripple"
+   ],
+   "conditional": false,
+   "default": "Hann",
+   "kind": "analysis",
+   "label": "Window",
+   "topic": "win",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "imd": {
+  "ccifRef": {
+   "choices": [
+    "Both, RMS",
+    "Both tones",
+    "One tone"
+   ],
+   "conditional": true,
+   "default": "Both, RMS",
+   "kind": "analysis",
+   "label": "Difference products against",
+   "topic": "imd_ref",
+   "type": "enum",
+   "unit": ""
+  },
+  "dist": {
+   "choices": [
+    "dB",
+    "%"
+   ],
+   "conditional": true,
+   "default": "dB",
+   "kind": "view",
+   "label": "Distortion in",
+   "topic": "st_dist",
+   "type": "enum",
+   "unit": ""
+  },
+  "drive": {
+   "choices": [
+    "Generator",
+    "Output volts",
+    "Output watts"
+   ],
+   "conditional": false,
+   "default": "Generator",
+   "kind": "run",
+   "label": "Set the level by",
+   "topic": "drive",
+   "type": "enum",
+   "unit": ""
+  },
+  "f1": {
+   "conditional": true,
+   "default": 60.0,
+   "kind": "run",
+   "label": "Lower tone",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "imd_std",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "f2": {
+   "conditional": true,
+   "default": 7000.0,
+   "kind": "run",
+   "label": "Upper tone",
+   "max": 96000.0,
+   "min": 20.0,
+   "topic": "imd_std",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "fPts": {
+   "choices": [
+    "ISO3",
+    "ISO",
+    "1",
+    "3",
+    "6"
+   ],
+   "conditional": true,
+   "default": "ISO3",
+   "kind": "run",
+   "label": "Points",
+   "topic": "points",
+   "type": "enum",
+   "unit": ""
+  },
+  "fStart": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "run",
+   "label": "From",
+   "max": 96000.0,
+   "min": 20.0,
+   "topic": "imd_mode",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "fStop": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "run",
+   "label": "To",
+   "max": 96000.0,
+   "min": 40.0,
+   "topic": "imd_mode",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "fft": {
+   "choices": [
+    32768,
+    65536,
+    131072,
+    262144
+   ],
+   "conditional": false,
+   "default": 65536,
+   "kind": "run",
+   "label": "FFT size",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "floor": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": true,
+   "default": "On",
+   "kind": "run",
+   "label": "Noise-floor trace",
+   "topic": "imd_mode",
+   "type": "enum",
+   "unit": ""
+  },
+  "from": {
+   "conditional": true,
+   "default": -40.0,
+   "kind": "run",
+   "label": "From, at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "imd_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "fromV": {
+   "conditional": true,
+   "default": 0.01,
+   "kind": "run",
+   "label": "From, at its output",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "fromW": {
+   "conditional": true,
+   "default": 0.01,
+   "kind": "run",
+   "label": "From, at its output",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "kind": {
+   "choices": [
+    "Sidebands",
+    "Difference"
+   ],
+   "conditional": true,
+   "default": "Sidebands",
+   "kind": "run",
+   "label": "Products",
+   "topic": "imd_std",
+   "type": "enum",
+   "unit": ""
+  },
+  "level": {
+   "conditional": true,
+   "default": -6.0,
+   "kind": "run",
+   "label": "Level at the device, peak as a sine",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "imd_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "lowTone": {
+   "choices": [
+    "As the standard",
+    "Off the mains"
+   ],
+   "conditional": true,
+   "default": "As the standard",
+   "kind": "run",
+   "label": "SMPTE low tone",
+   "topic": "imd_std",
+   "type": "enum",
+   "unit": ""
+  },
+  "maxOrder": {
+   "choices": [
+    "Standard",
+    "4 pairs (orders 2–5)",
+    2,
+    3,
+    5,
+    7,
+    9
+   ],
+   "conditional": true,
+   "default": "Standard",
+   "kind": "analysis",
+   "label": "Read up to order",
+   "topic": "imd_orders",
+   "type": "enum",
+   "unit": ""
+  },
+  "mode": {
+   "choices": [
+    "Single",
+    "Sweep",
+    "Frequency"
+   ],
+   "conditional": false,
+   "default": "Single",
+   "kind": "run",
+   "label": "Measure",
+   "topic": "imd_mode",
+   "type": "enum",
+   "unit": ""
+  },
+  "mtExtra": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": true,
+   "default": "On",
+   "kind": "run",
+   "label": "Crosstalk and SNR",
+   "topic": "imd_multi",
+   "type": "enum",
+   "unit": ""
+  },
+  "outV": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output level, peak as a sine",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "outW": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output power, peak as a sine",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "ratio": {
+   "conditional": true,
+   "default": 4.0,
+   "kind": "run",
+   "label": "Lower tone to upper",
+   "max": 20.0,
+   "min": 0.1,
+   "topic": "imd_std",
+   "type": "number",
+   "unit": ":1"
+  },
+  "std": {
+   "choices": [
+    "SMPTE",
+    "DIN",
+    "CCIF",
+    "DIM30",
+    "DIM100",
+    "Custom",
+    "Multitone",
+    "NPR"
+   ],
+   "conditional": false,
+   "default": "SMPTE",
+   "kind": "run",
+   "label": "Standard",
+   "topic": "imd_std",
+   "type": "enum",
+   "unit": ""
+  },
+  "step": {
+   "conditional": true,
+   "default": 2.0,
+   "kind": "run",
+   "label": "Step",
+   "max": 20.0,
+   "min": 0.1,
+   "topic": "st_step",
+   "type": "number",
+   "unit": "dB"
+  },
+  "stopAt": {
+   "choices": [
+    "Off",
+    1,
+    3,
+    10
+   ],
+   "conditional": true,
+   "default": "Off",
+   "kind": "run",
+   "label": "Stop when IMD exceeds",
+   "topic": "st_stop",
+   "type": "enum",
+   "unit": "%"
+  },
+  "sum": {
+   "choices": [
+    "Voltages",
+    "Powers",
+    "AM only (RP120)"
+   ],
+   "conditional": true,
+   "default": "Voltages",
+   "kind": "analysis",
+   "label": "An order's products add as",
+   "topic": "imd_sum",
+   "type": "enum",
+   "unit": ""
+  },
+  "to": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "To, at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "imd_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "toV": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "To, at its output",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "toW": {
+   "conditional": true,
+   "default": 10.0,
+   "kind": "run",
+   "label": "To, at its output",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "view": {
+   "choices": [
+    "Spectrum",
+    "Distortion against frequency"
+   ],
+   "conditional": true,
+   "default": "Spectrum",
+   "kind": "view",
+   "label": "Graph",
+   "topic": "plot_mtdist",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "imp": {
+  "cin": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "Input and cable capacitance at the node",
+   "max": 100000.0,
+   "min": 0.0,
+   "topic": "zout_rin",
+   "type": "number",
+   "unit": "pF"
+  },
+  "len": {
+   "choices": [
+    65536,
+    131072,
+    262144,
+    524288,
+    1048576
+   ],
+   "conditional": false,
+   "default": 131072,
+   "kind": "run",
+   "label": "Length",
+   "topic": "fr_len",
+   "type": "enum",
+   "unit": ""
+  },
+  "level": {
+   "conditional": false,
+   "default": -6.0,
+   "kind": "run",
+   "label": "Level at the jig",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "rin": {
+   "choices": [
+    100000,
+    200000
+   ],
+   "conditional": false,
+   "default": 100000,
+   "kind": "analysis",
+   "label": "The analyzer's input across the part",
+   "topic": "zout_rin",
+   "type": "enum",
+   "unit": "Ω"
+  },
+  "smooth": {
+   "choices": [
+    "None",
+    "48",
+    "24",
+    "12",
+    "6",
+    "3"
+   ],
+   "conditional": false,
+   "default": "24",
+   "kind": "analysis",
+   "label": "Smoothing",
+   "topic": "smooth",
+   "type": "enum",
+   "unit": ""
+  },
+  "start": {
+   "conditional": false,
+   "default": 10.0,
+   "kind": "run",
+   "label": "From",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "stop": {
+   "conditional": false,
+   "default": 23000.0,
+   "kind": "run",
+   "label": "To",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "view": {
+   "choices": [
+    "Impedance",
+    "Phase",
+    "R and X"
+   ],
+   "conditional": false,
+   "default": "Impedance",
+   "kind": "view",
+   "label": "Show",
+   "topic": "imp_view",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "limits": {
+  "fr": {
+   "conditional": false,
+   "default": 0.1,
+   "kind": "view",
+   "label": "Within ±",
+   "max": 20.0,
+   "min": 0.001,
+   "topic": "limits",
+   "type": "number",
+   "unit": "dB"
+  },
+  "imd": {
+   "conditional": false,
+   "default": -50.0,
+   "kind": "view",
+   "label": "IMD at most",
+   "max": 0.0,
+   "min": -200.0,
+   "topic": "limits",
+   "type": "number",
+   "unit": "dB"
+  },
+  "noise": {
+   "conditional": false,
+   "default": -110.0,
+   "kind": "view",
+   "label": "Noise at most",
+   "max": 200.0,
+   "min": -200.0,
+   "topic": "limits",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "on": {
+   "conditional": false,
+   "default": false,
+   "kind": "view",
+   "label": "Show limits",
+   "topic": "limits",
+   "type": "bool",
+   "unit": ""
+  },
+  "pop": {
+   "conditional": false,
+   "default": 1.0,
+   "kind": "view",
+   "label": "Pop peak at most",
+   "max": 200.0,
+   "min": 0.0001,
+   "topic": "limits",
+   "type": "number",
+   "unit": "V"
+  },
+  "thd": {
+   "conditional": false,
+   "default": -100.0,
+   "kind": "view",
+   "label": "THD+N at most",
+   "max": 0.0,
+   "min": -200.0,
+   "topic": "limits",
+   "type": "number",
+   "unit": "dB"
+  },
+  "tvf": {
+   "conditional": false,
+   "default": -100.0,
+   "kind": "view",
+   "label": "Worst THD+N at most",
+   "max": 0.0,
+   "min": -200.0,
+   "topic": "limits",
+   "type": "number",
+   "unit": "dB"
+  },
+  "tvl": {
+   "conditional": false,
+   "default": -85.0,
+   "kind": "view",
+   "label": "THD+N at most, -20 to 0 dBV",
+   "max": 0.0,
+   "min": -200.0,
+   "topic": "limits",
+   "type": "number",
+   "unit": "dB"
+  },
+  "wave": {
+   "conditional": false,
+   "default": 10.0,
+   "kind": "view",
+   "label": "Square overshoot at most",
+   "max": 100.0,
+   "min": 0.0,
+   "topic": "limits",
+   "type": "number",
+   "unit": "%"
+  },
+  "wf": {
+   "conditional": false,
+   "default": 0.1,
+   "kind": "view",
+   "label": "Wow & flutter at most",
+   "max": 10.0,
+   "min": 0.0001,
+   "topic": "limits",
+   "type": "number",
+   "unit": "%"
+  },
+  "xtalk": {
+   "conditional": false,
+   "default": -60.0,
+   "kind": "view",
+   "label": "Worst crosstalk at most",
+   "max": 0.0,
+   "min": -200.0,
+   "topic": "limits",
+   "type": "number",
+   "unit": "dB"
+  }
+ },
+ "maxout": {
+  "band": {
+   "choices": [
+    "20-20k",
+    "22-22k",
+    "10-24k",
+    "20-30k",
+    "20-80k",
+    "Custom"
+   ],
+   "conditional": false,
+   "default": "20-20k",
+   "kind": "analysis",
+   "label": "Band",
+   "topic": "band",
+   "type": "enum",
+   "unit": ""
+  },
+  "confirm": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "run",
+   "label": "Confirm the level found",
+   "topic": "maxout",
+   "type": "enum",
+   "unit": ""
+  },
+  "fft": {
+   "choices": [
+    8192,
+    16384,
+    32768,
+    65536,
+    131072
+   ],
+   "conditional": false,
+   "default": 16384,
+   "kind": "run",
+   "label": "FFT size per step",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "freq": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "run",
+   "label": "Frequency",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "st_freq",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "hi": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "analysis",
+   "label": "Band to",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "hold": {
+   "choices": [
+    0,
+    1,
+    2,
+    5,
+    10,
+    30,
+    60
+   ],
+   "conditional": false,
+   "default": 0,
+   "kind": "run",
+   "label": "Hold each level for",
+   "topic": "maxout",
+   "type": "enum",
+   "unit": "s"
+  },
+  "lo": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "analysis",
+   "label": "Band from",
+   "max": 96000.0,
+   "min": 5.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "metric": {
+   "choices": [
+    "THD+N",
+    "THD"
+   ],
+   "conditional": false,
+   "default": "THD+N",
+   "kind": "run",
+   "label": "Maximum is where",
+   "topic": "maxout_target",
+   "type": "enum",
+   "unit": ""
+  },
+  "mode": {
+   "choices": [
+    "One frequency",
+    "Across frequency",
+    "Burst"
+   ],
+   "conditional": false,
+   "default": "One frequency",
+   "kind": "run",
+   "label": "Measure",
+   "topic": "maxout_mode",
+   "type": "enum",
+   "unit": ""
+  },
+  "pts": {
+   "choices": [
+    "ISO3",
+    "ISO",
+    "1",
+    "3",
+    "6"
+   ],
+   "conditional": true,
+   "default": "ISO",
+   "kind": "run",
+   "label": "Points",
+   "topic": "points",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "start": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "run",
+   "label": "From",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "startLevel": {
+   "conditional": false,
+   "default": -30.0,
+   "kind": "run",
+   "label": "Start at, at the device",
+   "max": 0.0,
+   "min": -80.0,
+   "topic": "maxout_target",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "stop": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "run",
+   "label": "To",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "target": {
+   "choices": [
+    0.1,
+    0.3,
+    0.5,
+    1,
+    2,
+    3,
+    5,
+    10
+   ],
+   "conditional": false,
+   "default": 1,
+   "kind": "run",
+   "label": "reaches",
+   "topic": "maxout_target",
+   "type": "enum",
+   "unit": "%"
+  },
+  "top": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "At most, at the device",
+   "max": 17.5,
+   "min": -80.0,
+   "topic": "maxout_target",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "view": {
+   "choices": [
+    "Search",
+    "Burst waveform"
+   ],
+   "conditional": false,
+   "default": "Search",
+   "kind": "view",
+   "label": "Graph",
+   "topic": "maxout_view",
+   "type": "enum",
+   "unit": ""
+  },
+  "weight": {
+   "choices": [
+    "None",
+    "A",
+    "C",
+    "468",
+    "ARM",
+    "RIAA",
+    "RIAA inv",
+    "User"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "analysis",
+   "label": "Weighting",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "weightUser": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "With the user curve",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "win": {
+   "choices": [
+    "Rectangle",
+    "Bartlett",
+    "Hamming",
+    "Hann",
+    "Blackman-Harris",
+    "Flat top",
+    "Kaiser 5",
+    "Kaiser 7",
+    "Kaiser 14",
+    "Equiripple"
+   ],
+   "conditional": false,
+   "default": "Hann",
+   "kind": "analysis",
+   "label": "Window",
+   "topic": "win",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "noise": {
+  "avg": {
+   "choices": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    32,
+    64,
+    100,
+    200,
+    500,
+    1000
+   ],
+   "conditional": false,
+   "default": 1,
+   "kind": "run",
+   "label": "Averages",
+   "topic": "avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "avgType": {
+   "choices": [
+    "Power",
+    "Exponential"
+   ],
+   "conditional": true,
+   "default": "Power",
+   "kind": "analysis",
+   "label": "Averaging",
+   "topic": "avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "band": {
+   "choices": [
+    "20-20k",
+    "22-22k",
+    "10-24k",
+    "20-30k",
+    "20-80k",
+    "Custom"
+   ],
+   "conditional": false,
+   "default": "20-20k",
+   "kind": "analysis",
+   "label": "Band",
+   "topic": "band",
+   "type": "enum",
+   "unit": ""
+  },
+  "density": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "view",
+   "label": "Spectrum per root hertz",
+   "topic": "noise_density",
+   "type": "enum",
+   "unit": ""
+  },
+  "detector": {
+   "choices": [
+    "RMS",
+    "Quasi-peak",
+    "Average"
+   ],
+   "conditional": false,
+   "default": "RMS",
+   "kind": "analysis",
+   "label": "Detector",
+   "topic": "detector",
+   "type": "enum",
+   "unit": ""
+  },
+  "extGain": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "External gain",
+   "max": 100.0,
+   "min": -100.0,
+   "topic": "extgain",
+   "type": "number",
+   "unit": "dB"
+  },
+  "fft": {
+   "choices": [
+    1024,
+    2048,
+    4096,
+    8192,
+    16384,
+    32768,
+    65536,
+    131072,
+    262144,
+    524288,
+    1048576
+   ],
+   "conditional": false,
+   "default": 32768,
+   "kind": "run",
+   "label": "FFT size",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "floors": {
+   "choices": [
+    "On",
+    "Off",
+    "Every range"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "run",
+   "label": "Floors on other ranges",
+   "topic": "floors",
+   "type": "enum",
+   "unit": ""
+  },
+  "fscale": {
+   "choices": [
+    "Log",
+    "Linear"
+   ],
+   "conditional": false,
+   "default": "Log",
+   "kind": "view",
+   "label": "Spectrum's frequency axis",
+   "topic": "fscale",
+   "type": "enum",
+   "unit": ""
+  },
+  "grade": {
+   "choices": [
+    "Level",
+    "S/N against the reference"
+   ],
+   "conditional": false,
+   "default": "Level",
+   "kind": "analysis",
+   "label": "The limit grades",
+   "topic": "snrref",
+   "type": "enum",
+   "unit": ""
+  },
+  "hi": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "analysis",
+   "label": "Band to",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "input": {
+   "choices": [
+    "Not stated",
+    "Shorted",
+    "Terminated",
+    "Generator, silent"
+   ],
+   "conditional": false,
+   "default": "Not stated",
+   "kind": "run",
+   "label": "The device's input",
+   "topic": "noise_input",
+   "type": "enum",
+   "unit": ""
+  },
+  "inputOhms": {
+   "conditional": true,
+   "default": 600.0,
+   "kind": "run",
+   "label": "Terminated by",
+   "max": 10000000.0,
+   "min": 0.1,
+   "topic": "noise_input",
+   "type": "number",
+   "unit": "Ω"
+  },
+  "liveHop": {
+   "choices": [
+    "Faster",
+    "Every block"
+   ],
+   "conditional": false,
+   "default": "Faster",
+   "kind": "view",
+   "label": "Live updates",
+   "topic": "live_hop",
+   "type": "enum",
+   "unit": ""
+  },
+  "lo": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "analysis",
+   "label": "Band from",
+   "max": 96000.0,
+   "min": 5.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "mains": {
+   "choices": [
+    50,
+    60
+   ],
+   "conditional": false,
+   "default": 60,
+   "kind": "analysis",
+   "label": "Mains",
+   "topic": "mains",
+   "type": "enum",
+   "unit": "Hz"
+  },
+  "outputs": {
+   "choices": [
+    "Off",
+    "Every range"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "run",
+   "label": "The outputs’ own noise",
+   "topic": "floors",
+   "type": "enum",
+   "unit": ""
+  },
+  "panes": {
+   "choices": [
+    "None",
+    "Spectrum",
+    "Bands",
+    "Waveform",
+    "Hum",
+    "Spectrogram"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "view",
+   "label": "Second pane",
+   "topic": "panes",
+   "type": "enum",
+   "unit": ""
+  },
+  "peak": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "view",
+   "label": "Peak hold",
+   "topic": "peak_hold",
+   "type": "enum",
+   "unit": ""
+  },
+  "qpRead": {
+   "choices": [
+    "Mean",
+    "Highest"
+   ],
+   "conditional": true,
+   "default": "Mean",
+   "kind": "analysis",
+   "label": "Quasi-peak read as",
+   "topic": "detector",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": 0,
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "rta": {
+   "choices": [
+    "1",
+    "3",
+    "6",
+    "12"
+   ],
+   "conditional": false,
+   "default": "3",
+   "kind": "analysis",
+   "label": "Bands per octave",
+   "topic": "rta",
+   "type": "enum",
+   "unit": ""
+  },
+  "rtaBase": {
+   "choices": [
+    "Base 10",
+    "Base 2"
+   ],
+   "conditional": false,
+   "default": "Base 10",
+   "kind": "analysis",
+   "label": "Band grid",
+   "topic": "rta",
+   "type": "enum",
+   "unit": ""
+  },
+  "settleTime": {
+   "choices": [
+    "Off",
+    "Measure"
+   ],
+   "conditional": true,
+   "default": "Off",
+   "kind": "run",
+   "label": "Time the inputs’ settling",
+   "topic": "floors",
+   "type": "enum",
+   "unit": ""
+  },
+  "snrRef": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "SNR against",
+   "max": 60.0,
+   "min": -100.0,
+   "topic": "snrref",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "units": {
+   "choices": [
+    "dBV",
+    "dBu",
+    "V",
+    "W"
+   ],
+   "conditional": false,
+   "default": "dBV",
+   "kind": "analysis",
+   "label": "Units",
+   "topic": "units",
+   "type": "enum",
+   "unit": ""
+  },
+  "view": {
+   "choices": [
+    "Spectrum",
+    "Bands",
+    "Waveform",
+    "Hum",
+    "Spectrogram",
+    "Envelope"
+   ],
+   "conditional": false,
+   "default": "Spectrum",
+   "kind": "view",
+   "label": "Graph",
+   "topic": "graph",
+   "type": "enum",
+   "unit": ""
+  },
+  "weight": {
+   "choices": [
+    "None",
+    "A",
+    "C",
+    "468",
+    "ARM",
+    "RIAA",
+    "RIAA inv",
+    "User"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "analysis",
+   "label": "Weighting",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "weightUser": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "With the user curve",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "win": {
+   "choices": [
+    "Rectangle",
+    "Bartlett",
+    "Hamming",
+    "Hann",
+    "Blackman-Harris",
+    "Flat top",
+    "Kaiser 5",
+    "Kaiser 7",
+    "Kaiser 14",
+    "Equiripple"
+   ],
+   "conditional": false,
+   "default": "Hann",
+   "kind": "analysis",
+   "label": "Window",
+   "topic": "win",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "path": {
+  "chan": {
+   "choices": [
+    "Left",
+    "Right",
+    "Both"
+   ],
+   "conditional": false,
+   "default": "Both",
+   "kind": "run",
+   "label": "Channels that play",
+   "topic": "channels",
+   "type": "enum",
+   "unit": ""
+  },
+  "extL": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Gain before IN L",
+   "max": 60.0,
+   "min": -60.0,
+   "topic": "ext_in",
+   "type": "number",
+   "unit": "dB"
+  },
+  "extMaxV": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "The most a divider before the inputs takes",
+   "max": 5000.0,
+   "min": 0.0,
+   "topic": "ext_max",
+   "type": "number",
+   "unit": "V"
+  },
+  "extR": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Gain before IN R",
+   "max": 60.0,
+   "min": -60.0,
+   "topic": "ext_in",
+   "type": "number",
+   "unit": "dB"
+  },
+  "genRef": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "view",
+   "label": "0 dBrG is",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_ref",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "genUnit": {
+   "choices": [
+    "dBV",
+    "dBrG"
+   ],
+   "conditional": false,
+   "default": "dBV",
+   "kind": "view",
+   "label": "Generator levels in",
+   "topic": "gen_ref",
+   "type": "enum",
+   "unit": ""
+  },
+  "in": {
+   "choices": [
+    "Unbalanced",
+    "Balanced"
+   ],
+   "conditional": true,
+   "default": "Balanced",
+   "kind": "run",
+   "label": "Inputs wired",
+   "topic": "measures",
+   "type": "enum",
+   "unit": ""
+  },
+  "mode": {
+   "choices": [
+    "Unbalanced",
+    "Balanced",
+    "Mixed"
+   ],
+   "conditional": false,
+   "default": "Balanced",
+   "kind": "run",
+   "label": "Wiring, both ends",
+   "topic": "wiring",
+   "type": "enum",
+   "unit": ""
+  },
+  "out": {
+   "choices": [
+    "Unbalanced",
+    "Balanced"
+   ],
+   "conditional": true,
+   "default": "Balanced",
+   "kind": "run",
+   "label": "Outputs wired",
+   "topic": "wiring",
+   "type": "enum",
+   "unit": ""
+  },
+  "pad": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Attenuator after the outputs",
+   "max": 60.0,
+   "min": 0.0,
+   "topic": "pad",
+   "type": "number",
+   "unit": "dB"
+  }
+ },
+ "pop": {
+  "duration": {
+   "conditional": false,
+   "default": 10.0,
+   "kind": "run",
+   "label": "Listen for",
+   "max": 120.0,
+   "min": 2.0,
+   "topic": "pop",
+   "type": "number",
+   "unit": "s"
+  },
+  "range": {
+   "choices": [
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": 42,
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "view": {
+   "choices": [
+    "The pop",
+    "Whole recording"
+   ],
+   "conditional": false,
+   "default": "The pop",
+   "kind": "view",
+   "label": "Graph",
+   "topic": "pop_view",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "session": {
+  "ceiling": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "label",
+   "label": "Ceiling: the most the outputs may play",
+   "max": 17.5,
+   "min": 0.0,
+   "topic": "ceiling",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "device": {
+   "conditional": false,
+   "default": "",
+   "kind": "label",
+   "label": "Device",
+   "topic": "session_device",
+   "type": "text",
+   "unit": ""
+  },
+  "dut": {
+   "choices": [
+    "none",
+    "device",
+    "jig"
+   ],
+   "conditional": false,
+   "default": "none",
+   "kind": "label",
+   "label": "What's connected",
+   "topic": "session_dut",
+   "type": "enum",
+   "unit": ""
+  },
+  "kind": {
+   "choices": [
+    "",
+    "analyzer",
+    "line-valve",
+    "line-solid",
+    "amp-valve",
+    "amp-solid",
+    "headphone-valve",
+    "headphone-solid",
+    "phono-valve",
+    "phono-solid"
+   ],
+   "conditional": false,
+   "default": "",
+   "kind": "label",
+   "label": "What it is",
+   "topic": "session_kind",
+   "type": "enum",
+   "unit": ""
+  },
+  "load": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "label",
+   "label": "Load on its output",
+   "max": 1000000.0,
+   "min": 0.0,
+   "topic": "load_ohms",
+   "type": "number",
+   "unit": "Ω"
+  },
+  "loadTol": {
+   "conditional": true,
+   "default": 5.0,
+   "kind": "label",
+   "label": "The load's tolerance",
+   "max": 50.0,
+   "min": 0.0,
+   "topic": "load_ohms",
+   "type": "number",
+   "unit": "%"
+  },
+  "loadWatts": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "label",
+   "label": "The load is rated for",
+   "max": 10000.0,
+   "min": 0.0,
+   "topic": "load_rating",
+   "type": "number",
+   "unit": "W"
+  },
+  "model": {
+   "conditional": false,
+   "default": "",
+   "kind": "label",
+   "label": "Model or build",
+   "topic": "session_model",
+   "type": "text",
+   "unit": ""
+  },
+  "name": {
+   "conditional": false,
+   "default": "Bench session",
+   "kind": "label",
+   "label": "Name",
+   "topic": "session_name",
+   "type": "text",
+   "unit": ""
+  },
+  "notes": {
+   "conditional": false,
+   "default": "",
+   "kind": "label",
+   "label": "Notes",
+   "topic": "session_notes",
+   "type": "text",
+   "unit": ""
+  },
+  "operator": {
+   "conditional": false,
+   "default": "",
+   "kind": "label",
+   "label": "Operator",
+   "topic": "session_operator",
+   "type": "text",
+   "unit": ""
+  },
+  "rated": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "label",
+   "label": "Rated output",
+   "max": 10000.0,
+   "min": 0.0,
+   "topic": "rated",
+   "type": "number",
+   "unit": ""
+  },
+  "ratedUnit": {
+   "choices": [
+    "W",
+    "V"
+   ],
+   "conditional": true,
+   "default": "W",
+   "kind": "label",
+   "label": "Rated output in",
+   "topic": "rated",
+   "type": "enum",
+   "unit": ""
+  },
+  "rs": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "label",
+   "label": "The jig's series resistor",
+   "max": 10000000.0,
+   "min": 0.1,
+   "topic": "imp_rs",
+   "type": "number",
+   "unit": "Ω"
+  },
+  "serial": {
+   "conditional": false,
+   "default": "",
+   "kind": "label",
+   "label": "Serial",
+   "topic": "session_serial",
+   "type": "text",
+   "unit": ""
+  },
+  "tubes": {
+   "conditional": false,
+   "default": "",
+   "kind": "label",
+   "label": "Valves or op-amps fitted",
+   "topic": "session_tubes",
+   "type": "text",
+   "unit": ""
+  }
+ },
+ "thd": {
+  "avg": {
+   "choices": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    32,
+    64,
+    100
+   ],
+   "conditional": false,
+   "default": 1,
+   "kind": "run",
+   "label": "Averages",
+   "topic": "avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "avgType": {
+   "choices": [
+    "Power",
+    "Synchronous",
+    "Exponential"
+   ],
+   "conditional": true,
+   "default": "Power",
+   "kind": "analysis",
+   "label": "Averaging",
+   "topic": "avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "band": {
+   "choices": [
+    "20-20k",
+    "22-22k",
+    "10-24k",
+    "20-30k",
+    "20-80k",
+    "Custom"
+   ],
+   "conditional": false,
+   "default": "20-20k",
+   "kind": "analysis",
+   "label": "Band",
+   "topic": "band",
+   "type": "enum",
+   "unit": ""
+  },
+  "dbrRef": {
+   "choices": [
+    "Left level",
+    "Typed"
+   ],
+   "conditional": true,
+   "default": "Left level",
+   "kind": "analysis",
+   "label": "0 dBr is",
+   "topic": "dbr",
+   "type": "enum",
+   "unit": ""
+  },
+  "dbrVal": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "Reference",
+   "max": 60.0,
+   "min": -200.0,
+   "topic": "dbr",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "drive": {
+   "choices": [
+    "Generator",
+    "Output volts",
+    "Output watts"
+   ],
+   "conditional": true,
+   "default": "Generator",
+   "kind": "run",
+   "label": "Set the level by",
+   "topic": "drive",
+   "type": "enum",
+   "unit": ""
+  },
+  "extGain": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "External gain",
+   "max": 100.0,
+   "min": -100.0,
+   "topic": "extgain",
+   "type": "number",
+   "unit": "dB"
+  },
+  "fft": {
+   "choices": [
+    1024,
+    2048,
+    4096,
+    8192,
+    16384,
+    32768,
+    65536,
+    131072,
+    262144,
+    524288,
+    1048576
+   ],
+   "conditional": false,
+   "default": 131072,
+   "kind": "run",
+   "label": "FFT size",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "fit": {
+   "choices": [
+    "Resample",
+    "Window"
+   ],
+   "conditional": true,
+   "default": "Resample",
+   "kind": "analysis",
+   "label": "Read the tone by",
+   "topic": "fit_resample",
+   "type": "enum",
+   "unit": ""
+  },
+  "freq": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "run",
+   "label": "Frequency",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "gen_freq",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "fscale": {
+   "choices": [
+    "Log",
+    "Linear"
+   ],
+   "conditional": false,
+   "default": "Log",
+   "kind": "view",
+   "label": "Spectrum's frequency axis",
+   "topic": "fscale",
+   "type": "enum",
+   "unit": ""
+  },
+  "fund": {
+   "choices": [
+    "Generator",
+    "Strongest peak",
+    "Typed"
+   ],
+   "conditional": false,
+   "default": "Generator",
+   "kind": "analysis",
+   "label": "Fundamental",
+   "topic": "fund",
+   "type": "enum",
+   "unit": ""
+  },
+  "fundHz": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "analysis",
+   "label": "Fundamental at",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fund",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "hFrom": {
+   "conditional": false,
+   "default": 2,
+   "kind": "analysis",
+   "label": "Harmonic group, from",
+   "max": 20,
+   "min": 2,
+   "topic": "harm_groups",
+   "type": "number",
+   "unit": ""
+  },
+  "hTo": {
+   "conditional": false,
+   "default": 5,
+   "kind": "analysis",
+   "label": "Harmonic group, to",
+   "max": 20,
+   "min": 2,
+   "topic": "harm_groups",
+   "type": "number",
+   "unit": ""
+  },
+  "harm": {
+   "choices": [
+    "H10",
+    "H5",
+    "Band"
+   ],
+   "conditional": false,
+   "default": "H10",
+   "kind": "analysis",
+   "label": "Harmonics counted",
+   "topic": "harm",
+   "type": "enum",
+   "unit": ""
+  },
+  "hi": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "analysis",
+   "label": "Band to",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "level": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Level at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "liveHop": {
+   "choices": [
+    "Faster",
+    "Every block"
+   ],
+   "conditional": false,
+   "default": "Faster",
+   "kind": "view",
+   "label": "Live updates",
+   "topic": "live_hop",
+   "type": "enum",
+   "unit": ""
+  },
+  "liveSettle": {
+   "choices": [
+    0,
+    0.1,
+    0.25,
+    0.5,
+    1,
+    2,
+    5
+   ],
+   "conditional": false,
+   "default": 0,
+   "kind": "view",
+   "label": "Live: settle after a change",
+   "topic": "live_hop",
+   "type": "enum",
+   "unit": "s"
+  },
+  "lo": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "analysis",
+   "label": "Band from",
+   "max": 96000.0,
+   "min": 5.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "markers": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": false,
+   "default": "On",
+   "kind": "view",
+   "label": "Harmonic markers",
+   "topic": "markers",
+   "type": "enum",
+   "unit": ""
+  },
+  "notch": {
+   "choices": [
+    "±10 Hz (QA40x)",
+    "One octave (AES17-2015)"
+   ],
+   "conditional": false,
+   "default": "±10 Hz (QA40x)",
+   "kind": "analysis",
+   "label": "THD+N notch",
+   "topic": "thdn",
+   "type": "enum",
+   "unit": ""
+  },
+  "outV": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output level",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "outW": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output power",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "panes": {
+   "choices": [
+    "None",
+    "Spectrum",
+    "Bands",
+    "Waveform",
+    "X–Y"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "view",
+   "label": "Second pane",
+   "topic": "panes",
+   "type": "enum",
+   "unit": ""
+  },
+  "peak": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "view",
+   "label": "Peak hold",
+   "topic": "peak_hold",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": 6,
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "release": {
+   "choices": [
+    "Off",
+    "Measure"
+   ],
+   "conditional": true,
+   "default": "Off",
+   "kind": "run",
+   "label": "Time the attenuator’s release",
+   "topic": "range",
+   "type": "enum",
+   "unit": ""
+  },
+  "round": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": true,
+   "default": "On",
+   "kind": "run",
+   "label": "Round to the FFT",
+   "topic": "gen_round",
+   "type": "enum",
+   "unit": ""
+  },
+  "rta": {
+   "choices": [
+    "1",
+    "3",
+    "6",
+    "12"
+   ],
+   "conditional": false,
+   "default": "3",
+   "kind": "analysis",
+   "label": "Bands per octave",
+   "topic": "rta",
+   "type": "enum",
+   "unit": ""
+  },
+  "rtaBase": {
+   "choices": [
+    "Base 10",
+    "Base 2"
+   ],
+   "conditional": false,
+   "default": "Base 10",
+   "kind": "analysis",
+   "label": "Band grid",
+   "topic": "rta",
+   "type": "enum",
+   "unit": ""
+  },
+  "scopeMs": {
+   "choices": [
+    "Auto",
+    1,
+    2,
+    5,
+    10,
+    20,
+    50,
+    100,
+    200,
+    500
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "analysis",
+   "label": "Scope shows",
+   "topic": "scope",
+   "type": "enum",
+   "unit": "ms"
+  },
+  "sgFrame": {
+   "choices": [
+    256,
+    512,
+    1024,
+    2048,
+    4096,
+    8192
+   ],
+   "conditional": false,
+   "default": 2048,
+   "kind": "analysis",
+   "label": "Spectrogram frame",
+   "topic": "plot_spectrogram",
+   "type": "enum",
+   "unit": "points"
+  },
+  "snr": {
+   "choices": [
+    "Spectrum",
+    "Measured"
+   ],
+   "conditional": true,
+   "default": "Spectrum",
+   "kind": "run",
+   "label": "Signal to noise",
+   "topic": "snr_measured",
+   "type": "enum",
+   "unit": ""
+  },
+  "thdCount": {
+   "choices": [
+    "Clear harmonics",
+    "Every harmonic bin"
+   ],
+   "conditional": false,
+   "default": "Clear harmonics",
+   "kind": "analysis",
+   "label": "THD counts",
+   "topic": "thd",
+   "type": "enum",
+   "unit": ""
+  },
+  "thdRef": {
+   "choices": [
+    "Fundamental (IEEE)",
+    "Whole signal (IEC, AP)"
+   ],
+   "conditional": false,
+   "default": "Fundamental (IEEE)",
+   "kind": "analysis",
+   "label": "THD and THD+N against",
+   "topic": "thdunit",
+   "type": "enum",
+   "unit": ""
+  },
+  "thdUnit": {
+   "choices": [
+    "dB",
+    "%"
+   ],
+   "conditional": false,
+   "default": "dB",
+   "kind": "analysis",
+   "label": "THD and THD+N in",
+   "topic": "thdunit",
+   "type": "enum",
+   "unit": ""
+  },
+  "trig": {
+   "choices": [
+    "Tone",
+    "Rising",
+    "Falling",
+    "Free"
+   ],
+   "conditional": false,
+   "default": "Tone",
+   "kind": "analysis",
+   "label": "Trigger",
+   "topic": "scope",
+   "type": "enum",
+   "unit": ""
+  },
+  "trigCh": {
+   "choices": [
+    "L",
+    "R"
+   ],
+   "conditional": true,
+   "default": "L",
+   "kind": "analysis",
+   "label": "Trigger on",
+   "topic": "scope",
+   "type": "enum",
+   "unit": ""
+  },
+  "trigV": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "Trigger level",
+   "max": 200.0,
+   "min": -200.0,
+   "topic": "scope",
+   "type": "number",
+   "unit": "V"
+  },
+  "units": {
+   "choices": [
+    "dBV",
+    "dBu",
+    "V",
+    "dBr",
+    "W"
+   ],
+   "conditional": false,
+   "default": "dBV",
+   "kind": "analysis",
+   "label": "Units",
+   "topic": "units",
+   "type": "enum",
+   "unit": ""
+  },
+  "view": {
+   "choices": [
+    "Spectrum",
+    "Bands",
+    "Waveform",
+    "Residual",
+    "X–Y",
+    "Transfer",
+    "Envelope",
+    "Spectrogram"
+   ],
+   "conditional": false,
+   "default": "Spectrum",
+   "kind": "view",
+   "label": "Graph",
+   "topic": "graph",
+   "type": "enum",
+   "unit": ""
+  },
+  "wave": {
+   "choices": [
+    "Sine",
+    "Off: listen only"
+   ],
+   "conditional": false,
+   "default": "Sine",
+   "kind": "run",
+   "label": "Signal",
+   "topic": "gen_signal",
+   "type": "enum",
+   "unit": ""
+  },
+  "weight": {
+   "choices": [
+    "None",
+    "A",
+    "C",
+    "468",
+    "ARM",
+    "RIAA",
+    "RIAA inv",
+    "User"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "analysis",
+   "label": "Weighting",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "weightUser": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "With the user curve",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "win": {
+   "choices": [
+    "Rectangle",
+    "Bartlett",
+    "Hamming",
+    "Hann",
+    "Blackman-Harris",
+    "Flat top",
+    "Kaiser 5",
+    "Kaiser 7",
+    "Kaiser 14",
+    "Equiripple"
+   ],
+   "conditional": false,
+   "default": "Hann",
+   "kind": "analysis",
+   "label": "Window",
+   "topic": "win",
+   "type": "enum",
+   "unit": ""
+  },
+  "xtalk": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": false,
+   "default": "On",
+   "kind": "run",
+   "label": "Crosstalk",
+   "topic": "xtalk",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "trend": {
+  "band": {
+   "choices": [
+    "20-20k",
+    "22-22k",
+    "10-24k",
+    "20-30k",
+    "20-80k",
+    "Custom"
+   ],
+   "conditional": false,
+   "default": "20-20k",
+   "kind": "run",
+   "label": "Band",
+   "topic": "band",
+   "type": "enum",
+   "unit": ""
+  },
+  "by": {
+   "choices": [
+    "Time",
+    "By hand"
+   ],
+   "conditional": false,
+   "default": "Time",
+   "kind": "run",
+   "label": "A reading",
+   "topic": "trend_hand",
+   "type": "enum",
+   "unit": ""
+  },
+  "duration": {
+   "conditional": true,
+   "default": 60.0,
+   "kind": "run",
+   "label": "Run for",
+   "max": 86400.0,
+   "min": 2.0,
+   "topic": "trend_time",
+   "type": "number",
+   "unit": "s"
+  },
+  "every": {
+   "choices": [
+    0,
+    1,
+    2,
+    5,
+    10,
+    30,
+    60
+   ],
+   "conditional": true,
+   "default": 0,
+   "kind": "run",
+   "label": "A reading every",
+   "topic": "trend_time",
+   "type": "enum",
+   "unit": "s"
+  },
+  "fft": {
+   "choices": [
+    8192,
+    16384,
+    32768,
+    65536,
+    131072
+   ],
+   "conditional": false,
+   "default": 32768,
+   "kind": "run",
+   "label": "Block",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "freq": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "run",
+   "label": "Frequency",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "st_freq",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "hi": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "run",
+   "label": "Band to",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "level": {
+   "conditional": true,
+   "default": -10.0,
+   "kind": "run",
+   "label": "Level at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "lo": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "run",
+   "label": "Band from",
+   "max": 96000.0,
+   "min": 5.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "show": {
+   "choices": [
+    "Level",
+    "THD+N",
+    "THD",
+    "Frequency",
+    "DC",
+    "Balance"
+   ],
+   "conditional": false,
+   "default": "Level",
+   "kind": "view",
+   "label": "Graph shows",
+   "topic": "trend_show",
+   "type": "enum",
+   "unit": ""
+  },
+  "signal": {
+   "choices": [
+    "Tone",
+    "Listen"
+   ],
+   "conditional": false,
+   "default": "Tone",
+   "kind": "run",
+   "label": "Signal",
+   "topic": "trend",
+   "type": "enum",
+   "unit": ""
+  },
+  "weight": {
+   "choices": [
+    "None",
+    "A",
+    "C",
+    "468",
+    "ARM",
+    "RIAA",
+    "RIAA inv",
+    "User"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "run",
+   "label": "Weighting",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "weightUser": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "run",
+   "label": "With the user curve",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "what": {
+   "conditional": true,
+   "default": "",
+   "kind": "run",
+   "label": "What you step",
+   "topic": "trend_hand",
+   "type": "text",
+   "unit": ""
+  },
+  "win": {
+   "choices": [
+    "Rectangle",
+    "Bartlett",
+    "Hamming",
+    "Hann",
+    "Blackman-Harris",
+    "Flat top",
+    "Kaiser 5",
+    "Kaiser 7",
+    "Kaiser 14",
+    "Equiripple"
+   ],
+   "conditional": false,
+   "default": "Hann",
+   "kind": "run",
+   "label": "Window",
+   "topic": "win",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "tvf": {
+  "avg": {
+   "choices": [
+    1,
+    2,
+    4,
+    8,
+    16
+   ],
+   "conditional": false,
+   "default": 1,
+   "kind": "run",
+   "label": "Averages per step",
+   "topic": "st_avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "band": {
+   "choices": [
+    "20-20k",
+    "22-22k",
+    "10-24k",
+    "20-30k",
+    "20-80k",
+    "Custom"
+   ],
+   "conditional": false,
+   "default": "20-20k",
+   "kind": "analysis",
+   "label": "Band",
+   "topic": "band",
+   "type": "enum",
+   "unit": ""
+  },
+  "count": {
+   "conditional": true,
+   "default": 50.0,
+   "kind": "run",
+   "label": "Points",
+   "max": 400.0,
+   "min": 2.0,
+   "topic": "points",
+   "type": "number",
+   "unit": ""
+  },
+  "dist": {
+   "choices": [
+    "dB",
+    "%"
+   ],
+   "conditional": false,
+   "default": "dB",
+   "kind": "view",
+   "label": "Distortion in",
+   "topic": "st_dist",
+   "type": "enum",
+   "unit": ""
+  },
+  "drive": {
+   "choices": [
+    "Generator",
+    "Output volts",
+    "Output watts"
+   ],
+   "conditional": true,
+   "default": "Generator",
+   "kind": "run",
+   "label": "Set the level by",
+   "topic": "drive",
+   "type": "enum",
+   "unit": ""
+  },
+  "dwell": {
+   "choices": [
+    0.0,
+    0.1,
+    0.5,
+    1.0,
+    2.0
+   ],
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Dwell at each tone",
+   "topic": "dwell",
+   "type": "enum",
+   "unit": "s"
+  },
+  "emph": {
+   "choices": [
+    "None",
+    "RIAA inv"
+   ],
+   "conditional": true,
+   "default": "None",
+   "kind": "run",
+   "label": "Generator shaped by",
+   "topic": "fr_emph",
+   "type": "enum",
+   "unit": ""
+  },
+  "emphTop": {
+   "choices": [
+    "Unlimited",
+    "3.18 µs pole",
+    "Flat above 20 kHz"
+   ],
+   "conditional": true,
+   "default": "Unlimited",
+   "kind": "run",
+   "label": "The inverse curve's top",
+   "topic": "fr_emph",
+   "type": "enum",
+   "unit": ""
+  },
+  "fft": {
+   "choices": [
+    8192,
+    16384,
+    32768,
+    65536,
+    131072
+   ],
+   "conditional": false,
+   "default": 32768,
+   "kind": "run",
+   "label": "FFT size per step",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "fftMode": {
+   "choices": [
+    "Fixed",
+    "Adaptive"
+   ],
+   "conditional": true,
+   "default": "Fixed",
+   "kind": "run",
+   "label": "FFT size is",
+   "topic": "st_adapt",
+   "type": "enum",
+   "unit": ""
+  },
+  "fileBits": {
+   "choices": [
+    16,
+    24
+   ],
+   "conditional": false,
+   "default": 24,
+   "kind": "label",
+   "label": "Test file: bits",
+   "topic": "st_testfile",
+   "type": "enum",
+   "unit": ""
+  },
+  "fileGap": {
+   "conditional": false,
+   "default": 0.5,
+   "kind": "label",
+   "label": "Test file: silence between tones",
+   "max": 10.0,
+   "min": 0.0,
+   "topic": "st_testfile",
+   "type": "number",
+   "unit": "s"
+  },
+  "fileLevel": {
+   "conditional": false,
+   "default": -6.0,
+   "kind": "label",
+   "label": "Test file: level",
+   "max": 0.0,
+   "min": -60.0,
+   "topic": "st_testfile",
+   "type": "number",
+   "unit": "dBFS"
+  },
+  "fileRate": {
+   "choices": [
+    44100,
+    48000,
+    96000,
+    192000
+   ],
+   "conditional": false,
+   "default": 44100,
+   "kind": "label",
+   "label": "Test file: sample rate",
+   "topic": "st_testfile",
+   "type": "enum",
+   "unit": "Hz"
+  },
+  "fileTone": {
+   "conditional": false,
+   "default": 3.0,
+   "kind": "label",
+   "label": "Test file: each tone lasts",
+   "max": 60.0,
+   "min": 1.0,
+   "topic": "st_testfile",
+   "type": "number",
+   "unit": "s"
+  },
+  "fit": {
+   "choices": [
+    "Resample",
+    "Window"
+   ],
+   "conditional": true,
+   "default": "Resample",
+   "kind": "analysis",
+   "label": "Read the tone by",
+   "topic": "fit_resample",
+   "type": "enum",
+   "unit": ""
+  },
+  "floor": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": true,
+   "default": "On",
+   "kind": "run",
+   "label": "Noise-floor trace",
+   "topic": "sweep_floor",
+   "type": "enum",
+   "unit": ""
+  },
+  "hi": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "analysis",
+   "label": "Band to",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "level": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Level at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "list": {
+   "conditional": true,
+   "default": "20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k",
+   "kind": "run",
+   "label": "Frequencies",
+   "topic": "points",
+   "type": "text",
+   "unit": ""
+  },
+  "listen": {
+   "conditional": true,
+   "default": 120.0,
+   "kind": "run",
+   "label": "Listen for at most",
+   "max": 1800.0,
+   "min": 10.0,
+   "topic": "st_outside",
+   "type": "number",
+   "unit": "s"
+  },
+  "lo": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "analysis",
+   "label": "Band from",
+   "max": 96000.0,
+   "min": 5.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "nest": {
+   "conditional": true,
+   "default": "",
+   "kind": "run",
+   "label": "Also at these levels",
+   "topic": "st_nest",
+   "type": "text",
+   "unit": ""
+  },
+  "outV": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output level",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "outW": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output power",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "perOct": {
+   "conditional": true,
+   "default": 24.0,
+   "kind": "run",
+   "label": "Points per octave",
+   "max": 96.0,
+   "min": 1.0,
+   "topic": "points",
+   "type": "number",
+   "unit": ""
+  },
+  "pts": {
+   "choices": [
+    "ISO3",
+    "ISO",
+    "1",
+    "3",
+    "6",
+    "12",
+    "10",
+    "31",
+    "PPO",
+    "N",
+    "Custom"
+   ],
+   "conditional": true,
+   "default": "ISO3",
+   "kind": "run",
+   "label": "Points",
+   "topic": "points",
+   "type": "enum",
+   "unit": ""
+  },
+  "quiet": {
+   "conditional": true,
+   "default": 5.0,
+   "kind": "run",
+   "label": "Stop after a silence of",
+   "max": 60.0,
+   "min": 1.0,
+   "topic": "st_outside",
+   "type": "number",
+   "unit": "s"
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "ref": {
+   "conditional": true,
+   "default": 1000.0,
+   "kind": "analysis",
+   "label": "Levels against the tone nearest",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "st_outside",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "regulate": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": true,
+   "default": "Off",
+   "kind": "run",
+   "label": "Hold the output at every step",
+   "topic": "st_regulate",
+   "type": "enum",
+   "unit": ""
+  },
+  "settle": {
+   "choices": [
+    null,
+    0.1,
+    0.05,
+    0.01
+   ],
+   "conditional": true,
+   "default": 0.05,
+   "kind": "run",
+   "label": "Settling",
+   "topic": "settling",
+   "type": "enum",
+   "unit": "dB"
+  },
+  "settleFloor": {
+   "conditional": true,
+   "default": -100.0,
+   "kind": "run",
+   "label": "Settling floor",
+   "max": 60.0,
+   "min": -200.0,
+   "topic": "settling",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "settleOn": {
+   "choices": [
+    "Keep the last",
+    "Keep the median try"
+   ],
+   "conditional": true,
+   "default": "Keep the last",
+   "kind": "run",
+   "label": "If it never settles",
+   "topic": "settling",
+   "type": "enum",
+   "unit": ""
+  },
+  "show": {
+   "choices": [
+    "THD+N",
+    "Level",
+    "Gain",
+    "Phase",
+    "SNR",
+    "Harmonics",
+    "Even and odd",
+    "THD, normalised",
+    "Harmonics, normalised"
+   ],
+   "conditional": false,
+   "default": "THD+N",
+   "kind": "view",
+   "label": "Graph shows",
+   "topic": "st_show",
+   "type": "enum",
+   "unit": ""
+  },
+  "silence": {
+   "conditional": true,
+   "default": -50.0,
+   "kind": "run",
+   "label": "Quieter than this is silence",
+   "max": 40.0,
+   "min": -120.0,
+   "topic": "st_outside",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "source": {
+   "choices": [
+    "The analyzer",
+    "Outside source"
+   ],
+   "conditional": false,
+   "default": "The analyzer",
+   "kind": "run",
+   "label": "The tones come from",
+   "topic": "st_outside",
+   "type": "enum",
+   "unit": ""
+  },
+  "spacing": {
+   "choices": [
+    "Log",
+    "Linear"
+   ],
+   "conditional": true,
+   "default": "Log",
+   "kind": "run",
+   "label": "Spacing",
+   "topic": "spacing",
+   "type": "enum",
+   "unit": ""
+  },
+  "start": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "run",
+   "label": "From",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "steadiness": {
+   "choices": [
+    "Digital (CD, file)",
+    "Record",
+    "Tape"
+   ],
+   "conditional": true,
+   "default": "Digital (CD, file)",
+   "kind": "run",
+   "label": "The source holds a tone",
+   "topic": "st_outside",
+   "type": "enum",
+   "unit": ""
+  },
+  "stop": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "run",
+   "label": "To",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "weight": {
+   "choices": [
+    "None",
+    "A",
+    "C",
+    "468",
+    "ARM",
+    "RIAA",
+    "RIAA inv",
+    "User"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "analysis",
+   "label": "Weighting",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "weightUser": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "With the user curve",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "win": {
+   "choices": [
+    "Rectangle",
+    "Bartlett",
+    "Hamming",
+    "Hann",
+    "Blackman-Harris",
+    "Flat top",
+    "Kaiser 5",
+    "Kaiser 7",
+    "Kaiser 14",
+    "Equiripple"
+   ],
+   "conditional": false,
+   "default": "Hann",
+   "kind": "analysis",
+   "label": "Window",
+   "topic": "win",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "tvl": {
+  "avg": {
+   "choices": [
+    1,
+    2,
+    4,
+    8,
+    16
+   ],
+   "conditional": false,
+   "default": 1,
+   "kind": "run",
+   "label": "Averages per step",
+   "topic": "st_avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "band": {
+   "choices": [
+    "20-20k",
+    "22-22k",
+    "10-24k",
+    "20-30k",
+    "20-80k",
+    "Custom"
+   ],
+   "conditional": false,
+   "default": "20-20k",
+   "kind": "analysis",
+   "label": "Band",
+   "topic": "band",
+   "type": "enum",
+   "unit": ""
+  },
+  "dist": {
+   "choices": [
+    "dB",
+    "%",
+    "dBV"
+   ],
+   "conditional": false,
+   "default": "dB",
+   "kind": "view",
+   "label": "Distortion in",
+   "topic": "st_dist",
+   "type": "enum",
+   "unit": ""
+  },
+  "drive": {
+   "choices": [
+    "Generator",
+    "Output volts",
+    "Output watts"
+   ],
+   "conditional": false,
+   "default": "Generator",
+   "kind": "run",
+   "label": "Set the levels by",
+   "topic": "drive",
+   "type": "enum",
+   "unit": ""
+  },
+  "dwell": {
+   "choices": [
+    0.0,
+    0.1,
+    0.5,
+    1.0,
+    2.0
+   ],
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Dwell at each tone",
+   "topic": "dwell",
+   "type": "enum",
+   "unit": "s"
+  },
+  "fft": {
+   "choices": [
+    8192,
+    16384,
+    32768,
+    65536,
+    131072
+   ],
+   "conditional": false,
+   "default": 32768,
+   "kind": "run",
+   "label": "FFT size per step",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "floor": {
+   "choices": [
+    "On",
+    "Off"
+   ],
+   "conditional": false,
+   "default": "On",
+   "kind": "run",
+   "label": "Noise-floor trace",
+   "topic": "sweep_floor",
+   "type": "enum",
+   "unit": ""
+  },
+  "freq": {
+   "conditional": false,
+   "default": 1000.0,
+   "kind": "run",
+   "label": "Frequency",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "st_freq",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "from": {
+   "conditional": true,
+   "default": -40.0,
+   "kind": "run",
+   "label": "From, at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "fromV": {
+   "conditional": true,
+   "default": 0.01,
+   "kind": "run",
+   "label": "From, at its output",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "fromW": {
+   "conditional": true,
+   "default": 0.01,
+   "kind": "run",
+   "label": "From, at its output",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "hi": {
+   "conditional": true,
+   "default": 20000.0,
+   "kind": "analysis",
+   "label": "Band to",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "list": {
+   "conditional": true,
+   "default": "-40, -30, -20, -10, -6, -3, 0",
+   "kind": "run",
+   "label": "Levels",
+   "topic": "st_levels",
+   "type": "text",
+   "unit": ""
+  },
+  "lo": {
+   "conditional": true,
+   "default": 20.0,
+   "kind": "analysis",
+   "label": "Band from",
+   "max": 96000.0,
+   "min": 5.0,
+   "topic": "band",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "nest": {
+   "conditional": false,
+   "default": "",
+   "kind": "run",
+   "label": "Also at these frequencies",
+   "topic": "st_nest",
+   "type": "text",
+   "unit": ""
+  },
+  "plan": {
+   "choices": [
+    "Steps",
+    "Custom"
+   ],
+   "conditional": false,
+   "default": "Steps",
+   "kind": "run",
+   "label": "Levels",
+   "topic": "st_levels",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "settle": {
+   "choices": [
+    null,
+    0.1,
+    0.05,
+    0.01
+   ],
+   "conditional": false,
+   "default": null,
+   "kind": "run",
+   "label": "Settling",
+   "topic": "settling",
+   "type": "enum",
+   "unit": "dB"
+  },
+  "settleFloor": {
+   "conditional": true,
+   "default": -100.0,
+   "kind": "run",
+   "label": "Settling floor",
+   "max": 60.0,
+   "min": -200.0,
+   "topic": "settling",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "settleOn": {
+   "choices": [
+    "Keep the last",
+    "Keep the median try"
+   ],
+   "conditional": true,
+   "default": "Keep the last",
+   "kind": "run",
+   "label": "If it never settles",
+   "topic": "settling",
+   "type": "enum",
+   "unit": ""
+  },
+  "show": {
+   "choices": [
+    "THD+N",
+    "Output level",
+    "Linearity",
+    "Noise",
+    "Noise modulation",
+    "Gain",
+    "Harmonics",
+    "Even and odd"
+   ],
+   "conditional": false,
+   "default": "THD+N",
+   "kind": "view",
+   "label": "Graph shows",
+   "topic": "st_show",
+   "type": "enum",
+   "unit": ""
+  },
+  "step": {
+   "conditional": false,
+   "default": 2.0,
+   "kind": "run",
+   "label": "Step",
+   "max": 20.0,
+   "min": 0.1,
+   "topic": "st_step",
+   "type": "number",
+   "unit": "dB"
+  },
+  "stopAt": {
+   "choices": [
+    "Off",
+    1,
+    3,
+    10
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "run",
+   "label": "Stop when THD+N exceeds",
+   "topic": "st_stop",
+   "type": "enum",
+   "unit": "%"
+  },
+  "to": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "To, at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "toV": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "To, at its output",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "toW": {
+   "conditional": true,
+   "default": 10.0,
+   "kind": "run",
+   "label": "To, at its output",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "weight": {
+   "choices": [
+    "None",
+    "A",
+    "C",
+    "468",
+    "ARM",
+    "RIAA",
+    "RIAA inv",
+    "User"
+   ],
+   "conditional": false,
+   "default": "None",
+   "kind": "analysis",
+   "label": "Weighting",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "weightUser": {
+   "choices": [
+    "Off",
+    "On"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "With the user curve",
+   "topic": "weight",
+   "type": "enum",
+   "unit": ""
+  },
+  "win": {
+   "choices": [
+    "Rectangle",
+    "Bartlett",
+    "Hamming",
+    "Hann",
+    "Blackman-Harris",
+    "Flat top",
+    "Kaiser 5",
+    "Kaiser 7",
+    "Kaiser 14",
+    "Equiripple"
+   ],
+   "conditional": false,
+   "default": "Hann",
+   "kind": "analysis",
+   "label": "Window",
+   "topic": "win",
+   "type": "enum",
+   "unit": ""
+  },
+  "xAxis": {
+   "choices": [
+    "As set",
+    "Generator level",
+    "Output level",
+    "Output volts",
+    "Output watts"
+   ],
+   "conditional": false,
+   "default": "As set",
+   "kind": "view",
+   "label": "Drawn against",
+   "topic": "st_xaxis",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "wave": {
+  "avg": {
+   "choices": [
+    1,
+    2,
+    4,
+    8,
+    16
+   ],
+   "conditional": false,
+   "default": 4,
+   "kind": "run",
+   "label": "Blocks averaged",
+   "topic": "avg",
+   "type": "enum",
+   "unit": ""
+  },
+  "drive": {
+   "choices": [
+    "Generator",
+    "Output volts"
+   ],
+   "conditional": false,
+   "default": "Generator",
+   "kind": "run",
+   "label": "Set the level by",
+   "topic": "drive",
+   "type": "enum",
+   "unit": ""
+  },
+  "fft": {
+   "choices": [
+    16384,
+    32768,
+    65536,
+    131072,
+    262144
+   ],
+   "conditional": false,
+   "default": 65536,
+   "kind": "run",
+   "label": "Block",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "freq": {
+   "conditional": false,
+   "default": 1000.0,
+   "kind": "run",
+   "label": "Frequency",
+   "max": 9600.0,
+   "min": 1.0,
+   "topic": "wave_freq",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "outVpp": {
+   "conditional": true,
+   "default": 2.0,
+   "kind": "run",
+   "label": "Output, peak to peak",
+   "max": 80.0,
+   "min": 0.001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "Vpp"
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "shape": {
+   "choices": [
+    "Square",
+    "Triangle"
+   ],
+   "conditional": false,
+   "default": "Square",
+   "kind": "run",
+   "label": "Shape",
+   "topic": "wave_shape",
+   "type": "enum",
+   "unit": ""
+  },
+  "view": {
+   "choices": [
+    "One period",
+    "Rising edge",
+    "Falling edge"
+   ],
+   "conditional": false,
+   "default": "One period",
+   "kind": "view",
+   "label": "Graph",
+   "topic": "wave_view",
+   "type": "enum",
+   "unit": ""
+  },
+  "vpp": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Level at the device, peak to peak",
+   "max": 2.8284,
+   "min": 0.001,
+   "topic": "wave_level",
+   "type": "number",
+   "unit": "Vpp"
+  }
+ },
+ "wf": {
+  "carrier": {
+   "choices": [
+    3150,
+    3000
+   ],
+   "conditional": false,
+   "default": 3150,
+   "kind": "run",
+   "label": "Test tone",
+   "topic": "wf",
+   "type": "enum",
+   "unit": "Hz"
+  },
+  "depth": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Flutter added, peak",
+   "max": 5.0,
+   "min": 0.0,
+   "topic": "wf_source",
+   "type": "number",
+   "unit": "%"
+  },
+  "duration": {
+   "conditional": false,
+   "default": 30.0,
+   "kind": "run",
+   "label": "Listen for",
+   "max": 120.0,
+   "min": 7.0,
+   "topic": "wf",
+   "type": "number",
+   "unit": "s"
+  },
+  "level": {
+   "conditional": true,
+   "default": -10.0,
+   "kind": "run",
+   "label": "Level at the device",
+   "max": 0.0,
+   "min": -60.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "peak": {
+   "choices": [
+    "2σ (95th percentile)",
+    "2 × standard deviation",
+    "Highest peak",
+    "Quasi-peak meter (IEC 60386 Method 2)"
+   ],
+   "conditional": false,
+   "default": "2σ (95th percentile)",
+   "kind": "analysis",
+   "label": "Peak read as",
+   "topic": "wf_standard",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "rate": {
+   "choices": [
+    0.5,
+    1.0,
+    2.0,
+    4.0,
+    10.0,
+    20.0
+   ],
+   "conditional": true,
+   "default": 4.0,
+   "kind": "run",
+   "label": "Flutter added, at",
+   "topic": "wf_source",
+   "type": "enum",
+   "unit": "Hz"
+  },
+  "source": {
+   "choices": [
+    "Outside source",
+    "The analyzer"
+   ],
+   "conditional": false,
+   "default": "Outside source",
+   "kind": "run",
+   "label": "The tone comes from",
+   "topic": "wf_source",
+   "type": "enum",
+   "unit": ""
+  },
+  "split": {
+   "choices": [
+    "Flutter to 200 Hz (IEC, AMH)",
+    "Flutter to 100 Hz (AES6)"
+   ],
+   "conditional": false,
+   "default": "Flutter to 200 Hz (IEC, AMH)",
+   "kind": "analysis",
+   "label": "Wow and flutter split",
+   "topic": "wf_standard",
+   "type": "enum",
+   "unit": ""
+  },
+  "standard": {
+   "choices": [
+    "IEC/DIN",
+    "NAB",
+    "JIS",
+    "Unweighted"
+   ],
+   "conditional": false,
+   "default": "IEC/DIN",
+   "kind": "analysis",
+   "label": "Quote it as",
+   "topic": "wf_standard",
+   "type": "enum",
+   "unit": ""
+  },
+  "view": {
+   "choices": [
+    "Deviation",
+    "Spectrum"
+   ],
+   "conditional": false,
+   "default": "Deviation",
+   "kind": "view",
+   "label": "Graph",
+   "topic": "wf_view",
+   "type": "enum",
+   "unit": ""
+  }
+ },
+ "xtalk": {
+  "drive": {
+   "choices": [
+    "Generator",
+    "Output volts",
+    "Output watts"
+   ],
+   "conditional": false,
+   "default": "Generator",
+   "kind": "run",
+   "label": "Set the level by",
+   "topic": "drive",
+   "type": "enum",
+   "unit": ""
+  },
+  "dwell": {
+   "choices": [
+    0.0,
+    0.1,
+    0.5,
+    1.0,
+    2.0
+   ],
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Dwell at each tone",
+   "topic": "dwell",
+   "type": "enum",
+   "unit": "s"
+  },
+  "fft": {
+   "choices": [
+    8192,
+    16384,
+    32768,
+    65536,
+    131072
+   ],
+   "conditional": true,
+   "default": 32768,
+   "kind": "run",
+   "label": "FFT size per step",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "len": {
+   "choices": [
+    65536,
+    131072,
+    262144,
+    524288,
+    1048576
+   ],
+   "conditional": true,
+   "default": 131072,
+   "kind": "run",
+   "label": "Sweep length",
+   "topic": "fr_len",
+   "type": "enum",
+   "unit": ""
+  },
+  "level": {
+   "conditional": true,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Level at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "method": {
+   "choices": [
+    "Stepped",
+    "Sweep"
+   ],
+   "conditional": false,
+   "default": "Stepped",
+   "kind": "run",
+   "label": "Method",
+   "topic": "xtalk_method",
+   "type": "enum",
+   "unit": ""
+  },
+  "outV": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output level",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "outW": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output power",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "pts": {
+   "choices": [
+    "ISO3",
+    "ISO",
+    "1",
+    "3",
+    "6"
+   ],
+   "conditional": true,
+   "default": "ISO",
+   "kind": "run",
+   "label": "Points",
+   "topic": "points",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "start": {
+   "conditional": false,
+   "default": 20.0,
+   "kind": "run",
+   "label": "From",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "stop": {
+   "conditional": false,
+   "default": 20000.0,
+   "kind": "run",
+   "label": "To",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  }
+ },
+ "zout": {
+  "cin": {
+   "conditional": false,
+   "default": 0.0,
+   "kind": "analysis",
+   "label": "Input and cable capacitance across the load",
+   "max": 100000.0,
+   "min": 0.0,
+   "topic": "zout_rin",
+   "type": "number",
+   "unit": "pF"
+  },
+  "dfForm": {
+   "choices": [
+    "Complex |Z|",
+    "Scalar levels (AP)"
+   ],
+   "conditional": false,
+   "default": "Complex |Z|",
+   "kind": "analysis",
+   "label": "Damping factor from",
+   "topic": "zout_df",
+   "type": "enum",
+   "unit": ""
+  },
+  "drive": {
+   "choices": [
+    "Generator",
+    "Output volts",
+    "Output watts"
+   ],
+   "conditional": false,
+   "default": "Generator",
+   "kind": "run",
+   "label": "Set the level by",
+   "topic": "drive",
+   "type": "enum",
+   "unit": ""
+  },
+  "dwell": {
+   "choices": [
+    0.0,
+    0.1,
+    0.5,
+    1.0,
+    2.0
+   ],
+   "conditional": false,
+   "default": 0.0,
+   "kind": "run",
+   "label": "Dwell at each tone",
+   "topic": "dwell",
+   "type": "enum",
+   "unit": "s"
+  },
+  "fft": {
+   "choices": [
+    8192,
+    16384,
+    32768,
+    65536,
+    131072
+   ],
+   "conditional": false,
+   "default": 16384,
+   "kind": "run",
+   "label": "FFT size per step",
+   "topic": "fft",
+   "type": "enum",
+   "unit": ""
+  },
+  "level": {
+   "conditional": true,
+   "default": -20.0,
+   "kind": "run",
+   "label": "Level at the device",
+   "max": 0.0,
+   "min": -120.0,
+   "topic": "gen_level",
+   "type": "number",
+   "unit": "dBV"
+  },
+  "load2": {
+   "conditional": false,
+   "default": 4.0,
+   "kind": "run",
+   "label": "Second load",
+   "max": 1000000.0,
+   "min": 0.0,
+   "topic": "zout_loads",
+   "type": "number",
+   "unit": "Ω"
+  },
+  "nominal": {
+   "conditional": false,
+   "default": 8.0,
+   "kind": "analysis",
+   "label": "Damping factor against",
+   "max": 1000000.0,
+   "min": 0.1,
+   "topic": "zout_df",
+   "type": "number",
+   "unit": "Ω"
+  },
+  "openOk": {
+   "conditional": false,
+   "default": false,
+   "kind": "run",
+   "label": "Allow a pass with no load",
+   "topic": "zout_open",
+   "type": "bool",
+   "unit": ""
+  },
+  "outV": {
+   "conditional": true,
+   "default": 1.0,
+   "kind": "run",
+   "label": "Output level",
+   "max": 100.0,
+   "min": 0.0001,
+   "topic": "drive",
+   "type": "number",
+   "unit": "V"
+  },
+  "outW": {
+   "conditional": true,
+   "default": 0.5,
+   "kind": "run",
+   "label": "Output power",
+   "max": 1000.0,
+   "min": 1e-05,
+   "topic": "drive",
+   "type": "number",
+   "unit": "W"
+  },
+  "pts": {
+   "choices": [
+    "ISO3",
+    "ISO",
+    "1",
+    "3",
+    "6"
+   ],
+   "conditional": false,
+   "default": "ISO",
+   "kind": "run",
+   "label": "Points",
+   "topic": "points",
+   "type": "enum",
+   "unit": ""
+  },
+  "range": {
+   "choices": [
+    "Auto",
+    0,
+    6,
+    12,
+    18,
+    24,
+    30,
+    36,
+    42
+   ],
+   "conditional": false,
+   "default": "Auto",
+   "kind": "run",
+   "label": "Input range",
+   "topic": "range",
+   "type": "enum",
+   "unit": "dBV"
+  },
+  "rin": {
+   "choices": [
+    100000,
+    200000
+   ],
+   "conditional": false,
+   "default": 100000,
+   "kind": "analysis",
+   "label": "The analyzer's input across the load",
+   "topic": "zout_rin",
+   "type": "enum",
+   "unit": "Ω"
+  },
+  "rs": {
+   "conditional": true,
+   "default": 10000.0,
+   "kind": "run",
+   "label": "Series resistor, each leg",
+   "max": 10000000.0,
+   "min": 1.0,
+   "topic": "zin",
+   "type": "number",
+   "unit": "Ω"
+  },
+  "show": {
+   "choices": [
+    "Impedance",
+    "Damping factor",
+    "Phase",
+    "R and X",
+    "Into a loudspeaker"
+   ],
+   "conditional": false,
+   "default": "Impedance",
+   "kind": "view",
+   "label": "Graph shows",
+   "topic": "zout_show",
+   "type": "enum",
+   "unit": ""
+  },
+  "side": {
+   "choices": [
+    "Output",
+    "Input"
+   ],
+   "conditional": false,
+   "default": "Output",
+   "kind": "run",
+   "label": "The impedance of",
+   "topic": "zin",
+   "type": "enum",
+   "unit": ""
+  },
+  "spk": {
+   "choices": [
+    "Off",
+    "Simulated 8 Ω",
+    "Simulated 4 Ω",
+    "Imported"
+   ],
+   "conditional": false,
+   "default": "Off",
+   "kind": "analysis",
+   "label": "Response into a loudspeaker",
+   "topic": "zout_spk",
+   "type": "enum",
+   "unit": ""
+  },
+  "start": {
+   "conditional": false,
+   "default": 20.0,
+   "kind": "run",
+   "label": "From",
+   "max": 96000.0,
+   "min": 1.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  },
+  "stop": {
+   "conditional": false,
+   "default": 20000.0,
+   "kind": "run",
+   "label": "To",
+   "max": 96000.0,
+   "min": 10.0,
+   "topic": "fr_range",
+   "type": "number",
+   "unit": "Hz"
+  }
+ }
+}
