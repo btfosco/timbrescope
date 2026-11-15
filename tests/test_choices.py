@@ -140,3 +140,69 @@ def test_a_noise_limit_can_grade_the_s_n_against_the_reference():
     assert RC.resolve({"ratedDbv": -3.0, "else": 9.03}, ST.defaults()) == 9.03
     steps = [st for r in RC.builtin() for st in r["steps"] if st["meas"] == "noise" and r["device"] in ("line", "amp", "headphone")]
     assert steps and all(st["settings"]["noise"]["grade"] == "S/N against the reference" and st["limit"] > 0 for st in steps)
+
+
+def test_riaa_with_the_iec_pole_and_the_inverse_curve_s_top():
+    f = np.array([20.0, 50.0, 1000.0, 20000.0])
+    g, p = M.riaa_response(f)
+    gi, pi = M.riaa_response(f, iec=True)
+    assert g[2] == pytest.approx(0.0, abs=1e-9) and gi[2] == pytest.approx(0.0, abs=1e-9)          # both 0 dB at 1 kHz
+    assert gi[0] - g[0] == pytest.approx(-3.01, abs=0.05) and gi[1] - g[1] == pytest.approx(-0.64, abs=0.05) and abs(gi[3] - g[3]) < 0.01
+    assert p[2] == pytest.approx(-48.95, abs=0.05)                                                   # the curve's own phase at 1 kHz
+    assert abs(M.riaa_complex(f, iec=True))[0] == pytest.approx(10 ** (gi[0] / 20), rel=1e-6)
+    hi = np.array([20000.0, 23000.0, 50000.0, 94000.0])
+    plain = E.emphasis_db({"emph": "RIAA inv"}, hi)
+    assert plain[1] == pytest.approx(20.8, abs=0.1) and plain[3] == pytest.approx(33.0, abs=0.2)
+    pole = E.emphasis_db({"emph": "RIAA inv", "emphTop": "3.18 µs pole"}, hi)
+    assert pole[1] == pytest.approx(20.0, abs=0.15) and pole[2] == pytest.approx(24.5, abs=0.3)      # the pole takes 0.8 dB at 23 kHz, 3 dB at 50 kHz
+    flat = E.emphasis_db({"emph": "RIAA inv", "emphTop": "Flat above 20 kHz"}, hi)
+    assert flat[0] == pytest.approx(plain[0]) and all(v == pytest.approx(plain[0]) for v in flat[1:])
+    assert E.emphasis_db({"emph": "None"}, hi).tolist() == [0.0] * 4
+    s = ST.validate_patch(ST.defaults(), {"fr": {"target": "RIAA + IEC 7950 µs", "emph": "RIAA inv", "emphTop": "3.18 µs pole"}})
+    assert s["fr"]["target"].startswith("RIAA + IEC")
+
+
+def test_the_compressor_s_ratio_above_the_knee_and_at_the_top():
+    from app import dynamics as DY
+    xs = np.arange(-40.0, 1.0, 2.0)
+    rows = []
+    for x in xs:                                                            # a 4:1 compressor with a 10 dB soft knee at -20 dBV in
+        soft = 10.0
+        if x < -20 - soft / 2:
+            y = x
+        elif x > -20 + soft / 2:
+            y = -20 + (x + 20) / 4
+        else:
+            u = x + 20 + soft / 2
+            y = x + (1 / 4 - 1) * u * u / (2 * soft)
+        rows.append({"dbv": float(x), "L": {"fundamental": float(y), "thdn": -60.0}})
+    d = DY.fit(rows, "L")
+    assert d["kind"] == "compression" and 3.2 < d["ratio"] < 3.9                # the two-line fit reads the soft knee short
+    assert d["ratioTop"] == pytest.approx(4.0, abs=0.05) and d["ratioAbove"] >= d["ratio"] - 0.01     # the top steps read the ratio itself
+
+
+def test_the_pop_s_a_weighted_peak_and_the_stimulus_edge_in_the_overshoot_verdict():
+    from app import pop as PP
+    fs, n = 48000, 48000
+    x = np.zeros(n)
+    t = np.arange(2400) / fs
+    x[10000:12400] = 0.5 * np.sin(2 * np.pi * 20.0 * t) * np.hanning(2400)             # a 50 ms thump at 20 Hz
+    r = PP._channel(x, fs, 0.0)
+    assert r["found"] and r["peakADbv"] < 20 * math.log10(abs(r["peakV"])) - 15      # A-weighting takes 20 Hz down by about 50 dB; the edges remain
+    x2 = np.zeros(n)
+    x2[10000:10480] = 0.1 * np.sin(2 * np.pi * 2000.0 * np.arange(480) / fs)         # a 2 kHz click
+    r2 = PP._channel(x2, fs, 0.0)
+    assert r2["peakADbv"] == pytest.approx(20 * math.log10(abs(r2["peakV"])) + 1.2, abs=0.6)   # A is +1.2 dB at 2 kHz
+    v = E.verdict("wave", {"shape": "Square", "channels": {"L": {"overshootPct": 3.0}}, "channelsPlayed": "L", "stimulus": {"riseUs": 47.2}}, {"wave": 10.0})
+    assert v["metric"] == "Overshoot to a 47 µs edge" and v["pass"]
+
+
+def test_outside_steadiness_presets_the_timing_rule_names_and_the_settling_floor():
+    from app import outside as OS, recovery as RV
+    assert OS.STEADINESS["Record"] == (0.005, 1.0) and OS.STEADINESS["Tape"] == (0.01, 2.0)
+    L = OS.Listener(48000, 32768, "LR", -50.0, 5.0, 60.0, *OS.STEADINESS["Tape"])
+    assert L._steady((1000.0, -20.0), (1008.0, -18.5)) and not OS.Listener(48000, 32768)._steady((1000.0, -20.0), (1008.0, -18.5))
+    assert RV.RULE_NAMES["ANSI S3.22"].startswith("3 dB / 4 dB") and RV.ANSI_STEP_DB == 35.0
+    s = ST.defaults()
+    assert s["tvf"]["steadiness"] == "Digital (CD, file)" and s["tvf"]["settleFloor"] == -100.0 and s["maxout"]["hold"] == 0 and s["zout"]["dfForm"] == "Complex |Z|"
+    assert 35 in ST.SCHEMA["gen"]["down"].choices if hasattr(ST.SCHEMA["gen"]["down"], "choices") else True

@@ -229,7 +229,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 raise E.Cancelled("cancelled")
             res = SW.level_sweep(qa, [lv], f, n=nf, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
                                  gain_guess_db=state["gain"], lo=lo, hi=hi, window_name=win, weighting=wt, keep_raw=True,
-                                 stop_level_dbv=limit)
+                                 stop_level_dbv=limit, dwell_s=float(g.get("hold", 0) or 0))     # the tone held before it is read (C6)
             if not res.steps:
                 return None, None, "level"         # the next step would pass what the inputs may take
             st = res.steps[0]
@@ -275,6 +275,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("nothing measured")
     raw = E._stepped_raw("maxout", fs, SW.SweepResult("level", all_steps), {
         "mode": g["mode"], "metric": metric, "target": float(g["target"]), "freqs": freqs, "channels": chans, "top": top,
+        "hold_s": float(g.get("hold", 0) or 0),
         "out_wiring": w["out"], "in_wiring": w["in"], "load_ohms": E.load_ohms(s), "reach_hz": reach,
         "skipped": skipped, "blind_odd": [f for f in freqs if blinds[f] == "odd"], "judged_by_thdn": judged_by_thdn})
     for st, grp, src in zip(raw.meta["steps"], groups, all_steps):
@@ -536,7 +537,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                 "search was judged by THD+N there."})
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    hold_s = float(meta.get("hold_s") or 0.0)
+    if hold_s <= 0:
+        checks.append({"level": "ok", "text": f"Short-term: each level played about {16384 / fs:.2f} s before it was read (one block). A supply that "
+                                              "sags or an output stage that heats shows less held longer: Hold each level for, under Run, holds the "
+                                              "tone that long first (the FTC rates after five minutes at full power)."})
+    else:
+        checks.append({"level": "ok", "text": f"Each level was held {hold_s:g} s before it was read."})
     return {"meas": "maxout", "fs": fs, "mode": meta["mode"], "metric": metric, "target": target, "targetDb": E.num(target_db, 3),
+            "holdS": hold_s, "shortTerm": hold_s <= 0,
             "judgedByThdn": meta.get("judged_by_thdn") or [],
             "channelsPlayed": played, "loadOhms": load or None, "freq": points[main]["f"], "points": points, "steps": steps,
             "channels": chans, "burst": burst, "window": g["win"], "band": list(E.band_of(g, fs)), "weighting": g["weight"],

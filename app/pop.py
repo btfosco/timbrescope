@@ -134,7 +134,15 @@ def _channel(x: np.ndarray, fs: int, load: float) -> dict:
     seg = x[:m * q].reshape(m, q) if m else x.reshape(1, -1)
     rms = np.sqrt(np.mean((seg - seg.mean(axis=1, keepdims=True)) ** 2, axis=1))
     quiet = float(rms.min())
+    # the A-weighted 20 Hz to 20 kHz peak, dBV: how click-and-pop figures are quoted (TI SLAAED0, Maxim: a 20 Hz high-pass,
+    # an AES17 20 kHz low-pass, A-weighting; 1 mV is -60 dBV), beside the full-band sample peak the cone has to take
+    X = np.fft.rfft(x - x.mean())
+    fx = np.fft.rfftfreq(n, 1 / fs)
+    ga = np.sqrt(M.a_weighting(np.maximum(fx, 1e-3))) * ((fx >= 20.0) & (fx <= 20000.0))
+    xa = np.fft.irfft(X * ga, n)
+    pk_a = float(np.max(np.abs(xa)))
     out = {"peakV": E.num(pk, 6), "truePeakV": E.num(tp, 6), "peakPos": E.num(float(x.max()), 6), "peakNeg": E.num(float(x.min()), 6),
+           "peakAV": E.num(pk_a, 6), "peakADbv": E.num(20 * math.log10(max(pk_a, 1e-12)), 2),
            "atS": E.num(i / fs, 4), "quietRms": E.num(quiet, 9), "quietDbv": E.num(20 * math.log10(max(quiet, 1e-12)), 2),
            "found": bool(abs(pk) > max(10 * quiet, 2e-5))}
     if not out["found"]:

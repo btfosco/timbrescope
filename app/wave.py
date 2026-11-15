@@ -428,8 +428,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     "reduced by the averaging, not removed, and reads into the tilt. A 40 or 50 Hz square, off the multiples, reads it clean."})
     if shape == "Square" and ref.get("riseUs"):
         checks.append({"level": "ok", "text": f"The stimulus's own edges rise in {ref['riseUs']:.1f} µs at {fs // 1000} kHz: the "
-                                              "device can't read faster than that." + (" 192 kHz gives edges four times faster."
-                                                                                       if fs < 192000 else "")})
+                                              "device can't read faster than that, and the overshoot is its response to that edge, not to a "
+                                              "step (a resonance above about 0.15 × the rate is barely excited: a 60 kHz one reads nothing at "
+                                              "48 kHz, 11 % at 192 kHz for 53 % on a true step). The limit and the yardsticks are for this edge."
+                                              + (" 192 kHz gives edges four times faster." if fs < 192000 else "")})
         for c in played:
             if chans.get(c) and chans[c].get("settled") is False:
                 checks.append({"level": "warn", "text": f"IN {c}: the output was still more than 1 % from its flat top when the next edge came "

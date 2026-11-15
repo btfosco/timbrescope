@@ -34,7 +34,11 @@ DOMINANT = 0.5                      # a tone holds at least this share of the lo
 STEADY_LOOKS = 3                    # looks in a row that agree before the tone is recorded
 CHANGE_LAG_S = 0.45                 # a change inside a look is noticed within this (half a look's peak switch, plus a block)
 F_STEADY = 0.002                    # agreeing: within 0.2 % in frequency (or a fifth of a look's bin) ...
-L_STEADY_DB = 0.5                   # ... and 0.5 dB in level
+L_STEADY_DB = 0.5                   # ... and 0.5 dB in level (the digital preset; records and tapes wobble more)
+# tvf.steadiness: how steady a look must hold before a tone is recorded, (fraction in frequency, dB in level). A steady
+# digital source holds 0.2 % and 0.5 dB; a record's wow and a cassette's level wobble (+/-1 dB at 0.7 Hz) were recorded
+# in 1 run of 4 at those, so the record and tape presets widen them
+STEADINESS = {"Digital (CD, file)": (0.002, 0.5), "Record": (0.005, 1.0), "Tape": (0.01, 2.0)}
 F_NEW = 0.01                        # a new tone: 1 % (or one bin) from the last one recorded ...
 L_NEW_DB = 3.0                      # ... or 3 dB in level
 MAX_TONES = 400
@@ -93,8 +97,9 @@ class Listener:
     start, overloaded, inputRange} for each, `need` frames long. `ended` says why it finished, once it has."""
 
     def __init__(self, fs: int, need: int, chans: str = "LR", silence_dbv: float = -50.0, quiet_s: float = 5.0,
-                 listen_s: float = 120.0):
+                 listen_s: float = 120.0, f_steady: float = F_STEADY, l_steady_db: float = L_STEADY_DB):
         self.fs, self.need, self.chans = int(fs), int(need), chans or "LR"
+        self.f_steady, self.l_steady_db = float(f_steady), float(l_steady_db)     # the preset's tolerances (STEADINESS)
         self.silence_dbv, self.quiet_s, self.listen_s = float(silence_dbv), float(quiet_s), float(listen_s)
         self.win = int(DETECT_S * fs)
         self.bin = fs / self.win
@@ -119,7 +124,9 @@ class Listener:
         return x[-self.win:]
 
     def _steady(self, a: Tuple[float, float], b: Tuple[float, float], k: float = 1.0) -> bool:
-        return abs(b[0] - a[0]) <= k * max(F_STEADY * a[0], 0.2 * self.bin) and abs(b[1] - a[1]) <= k * L_STEADY_DB
+        """Two looks agree within the tolerances (k times them: the capture's whole-stretch guard uses 2, so a slow glide
+        that passes each look's test still ends the tone)."""
+        return abs(b[0] - a[0]) <= k * max(self.f_steady * a[0], 0.2 * self.bin) and abs(b[1] - a[1]) <= k * self.l_steady_db
 
     def _new(self, t: Tuple[float, float]) -> bool:
         if self.gap or self.last is None:
@@ -231,7 +238,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     ctx.progress(0, 1, "Finding the input range")
     rng = E._auto_measure_range(ctx, None, None, chans, True) if auto else int(g["range"])
     E._set_range(ctx, rng)
-    L = Listener(fs, n * avg, chans, float(g.get("silence", -50.0)), float(g.get("quiet", 5.0)), listen_s)
+    f_st, l_st = STEADINESS.get(g.get("steadiness", "Digital (CD, file)"), STEADINESS["Digital (CD, file)"])
+    L = Listener(fs, n * avg, chans, float(g.get("silence", -50.0)), float(g.get("quiet", 5.0)), listen_s, f_st, l_st)
     steps: List[SW.Step] = []
     feed = E.step_feed(ctx, trace="provisional")
     raised: List[int] = []
@@ -336,6 +344,11 @@ def outside_checks(meta: dict, steps: List[dict], window: str = "Hann") -> List[
     fs_ = [st["f"] for st in steps]
     if len(fs_) >= 3 and any(b < a for a, b in zip(fs_, fs_[1:])):
         out.append({"level": "ok", "text": "The tones didn't all rise in frequency: they are drawn by frequency, and the table keeps the order they came in."})
+    lost = int((meta.get("outside") or {}).get("lost") or 0)
+    if lost:
+        out.append({"level": "ok", "text": f"{lost} look{'s' if lost != 1 else ''} at the inputs weren't one steady tone (a glide, a change, music, "
+                                           "noise): tones heard but never steady long enough aren't recorded. A record or tape that wobbles wants "
+                                           "the Record or Tape preset under The source holds a tone."})
     return out
 
 

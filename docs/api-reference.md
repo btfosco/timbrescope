@@ -261,7 +261,8 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `stop` | To | 10 … 96000 | `23000.0` | Hz | run | always |
 | `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `emph` | Generator shaped by | "None", "RIAA inv" | `"None"` |  | run | method != "Noise" |
-| `target` | Read against | "Flat", "RIAA" | `"Flat"` |  | analysis | always |
+| `emphTop` | The inverse curve's top | "Unlimited", "3.18 \u00b5s pole", "Flat above 20 kHz" | `"Unlimited"` |  | run | method != "Noise" and g.get("emph") == "RIAA inv" |
+| `target` | Read against | "Flat", "RIAA", "RIAA + IEC 7950 \u00b5s" | `"Flat"` |  | analysis | always |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
 | `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
@@ -333,6 +334,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
 | `source` | The tones come from | "The analyzer", "Outside source" | `"The analyzer"` |  | run | always |
+| `steadiness` | The source holds a tone | "Digital (CD, file)", "Record", "Tape" | `"Digital (CD, file)"` |  | run | source == "Outside source" |
 | `listen` | Listen for at most | 10 … 1800 | `120.0` | s | run | source == "Outside source" |
 | `quiet` | Stop after a silence of | 1 … 60 | `5.0` | s | run | source == "Outside source" |
 | `silence` | Quieter than this is silence | -120 … 40 | `-50.0` | dBV | run | source == "Outside source" |
@@ -344,6 +346,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fileGap` | Test file: silence between tones | 0 … 10 | `0.5` | s | label | always |
 | `fileLevel` | Test file: level | -60 … 0 | `-6.0` | dBFS | label | always |
 | `emph` | Generator shaped by | "None", "RIAA inv" | `"None"` |  | run | source == "The analyzer" |
+| `emphTop` | The inverse curve's top | "Unlimited", "3.18 \u00b5s pole", "Flat above 20 kHz" | `"Unlimited"` |  | run | g.get("emph") == "RIAA inv" |
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | source == "The analyzer" |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | source == "The analyzer" |
 | `pts` | Points | "ISO3", "ISO", "1", "3", "6", "12", "10", "31", "PPO", "N", "Custom" | `"ISO3"` |  | run | source == "The analyzer" |
@@ -360,6 +363,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | source == "The analyzer" |
 | `regulate` | Hold the output at every step | "Off", "On" | `"Off"` |  | run | source == "The analyzer" and drive != "Generator" and emph != "RIAA inv" |
 | `settle` | Settling | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | source == "The analyzer" |
+| `settleFloor` | Settling floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
@@ -393,6 +397,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `settle` | Settling | null, 0.1, 0.05, 0.01 | `null` | dB | run | always |
+| `settleFloor` | Settling floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
 | `win` | Window | "Rectangle", "Bartlett", "Hamming", "Hann", "Blackman-Harris", "Flat top", "Kaiser 5", "Kaiser 7", "Kaiser 14", "Equiripple" | `"Hann"` |  | analysis | always |
 | `band` | Band | "20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom" | `"20-20k"` |  | analysis | always |
@@ -458,6 +463,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `rin` | The analyzer's input across the load | 100000, 200000 | `100000` | Ω | analysis | always |
 | `cin` | Input and cable capacitance across the load | 0 … 100000 | `0.0` | pF | analysis | always |
 | `nominal` | Damping factor against | 0.1 … 1e+06 | `8.0` | Ω | analysis | always |
+| `dfForm` | Damping factor from | "Complex |Z|", "Scalar levels (AP)" | `"Complex |Z|"` |  | analysis | always |
 | `spk` | Response into a loudspeaker | "Off", "Simulated 8 \u03a9", "Simulated 4 \u03a9", "Imported" | `"Off"` |  | analysis | always |
 | `show` | Graph shows | "Impedance", "Damping factor", "Phase", "R and X", "Into a loudspeaker" | `"Impedance"` |  | view | always |
 
@@ -532,6 +538,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `hi` | Band to | 10 … 96000 | `20000.0` | Hz | analysis | band == "Custom" |
 | `weight` | Weighting | "None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User" | `"None"` |  | analysis | always |
 | `weightUser` | With the user curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `hold` | Hold each level for | 0, 1, 2, 5, 10, 30, 60 | `0` | s | run | always |
 | `view` | Graph | "Search", "Burst waveform" | `"Search"` |  | view | always |
 
 ### `cmrr`
@@ -619,7 +626,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `ratio` | First tone to second | 0.01 … 100 | `1.0` | :1 | run | signal in ('Two tones',) |
 | `on` | Cycles on | 1 … 100000 | `10.0` |  | run | signal in ('Burst',) |
 | `period` | In every | 2 … 1e+06 | `100.0` | cycles | run | signal in ('Burst',) |
-| `down` | Between bursts | "Silent", 10, 20, 40 | `"Silent"` | dB | run | signal in ('Burst',) |
+| `down` | Between bursts | "Silent", 10, 20, 35, 40 | `"Silent"` | dB | run | signal in ('Burst',) |
 | `timing` | Attack and release read | "Within 1 dB", "ANSI S3.22", "Time constant" | `"Within 1 dB"` |  | analysis | signal == "Burst" and down != "Silent" |
 | `modHz` | Modulated at | 0.1 … 20000 | `100.0` | Hz | run | signal in ('AM', 'FM') |
 | `depth` | Depth | 0 … 100 | `50.0` | % | run | signal in ('AM',) |

@@ -1308,13 +1308,22 @@ def _probe_lo(f: float) -> float:
 
 
 def emphasis_db(g: dict, f) -> np.ndarray:
-    """The generator's shaping across the band, dB at each frequency (0 dB at 1 kHz): the inverse RIAA curve where
+    """How many dB above the level set each frequency is played at: the inverse RIAA (recording) curve where the group's
     `emph` asks for it (what a cartridge sends a phono stage: bass down 19 dB at 20 Hz, treble up 20 dB at 20 kHz),
-    else nothing."""
+    else nothing. `emphTop` caps the curve's rise: "3.18 µs pole" (a 50 kHz corner, as some cutting chains and
+    Neumann's lathes had: +20.8 dB at 23 kHz becomes +20.0, +27.5 at 50 kHz becomes +24.5) or "Flat above 20 kHz" (held
+    at its 20 kHz value), since the plain curve climbs without limit (+33 dB at 94 kHz) and no cartridge sends that."""
     f = np.asarray(f, dtype=float)
     if g.get("emph") != "RIAA inv":
         return np.zeros_like(f)
-    return 10 * np.log10(M.riaa_weighting(f, inverse=True))
+    db = 10 * np.log10(M.riaa_weighting(f, inverse=True))
+    top = g.get("emphTop", "Unlimited")
+    if top == "3.18 µs pole":
+        db = db - 10 * np.log10(1 + (2 * np.pi * f * 3.18e-6) ** 2)
+    elif top == "Flat above 20 kHz":
+        cap = float(10 * np.log10(M.riaa_weighting(np.array([20000.0]), inverse=True))[0])
+        db = np.minimum(db, cap)
+    return db
 
 
 def _emphasis_top(ctx: Ctx, meas: str, dbv: float, f_top: float) -> None:
@@ -2768,7 +2777,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
         if cancelled and len(res.steps) < KEEP_STEPS:
             raise Cancelled(res.stopped)
         return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
-                                                 "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None")}, **extra))
+                                                 "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None"), "emph_top": g.get("emphTop", "Unlimited")}, **extra))
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     periodic = g["method"] == "Noise" and g.get("periodic", "Periodic") == "Periodic"
     if periodic:
@@ -2824,7 +2833,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
                      "noise": g["noise"] if g["method"] == "Noise" else None, "nfft": int(g["nfft"]) if g["method"] == "Noise" else None,
                      "periodic": periodic,
                      "output_range": qa.output_range, "overloaded": over, "out_wiring": w["out"],
-                     "in_wiring": w["in"], "emph": g.get("emph", "None") if g["method"] == "Chirp" else "None"}, **extra))
+                     "in_wiring": w["in"], "emph": g.get("emph", "None") if g["method"] == "Chirp" else "None",
+                     "emph_top": g.get("emphTop", "Unlimited") if g["method"] == "Chirp" else "Unlimited"}, **extra))
 
 
 def _interp_phase(f, phase_deg, at, reach: float = 1.05):
@@ -3310,7 +3320,7 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None) -> Tuple[dic
     up on its treble), and its rise and overshoot would say nothing; against the curve they say how the stage differs
     from it. The ungated response kept for the harmonics is the device's own."""
     g = g or {}
-    against = M.riaa_complex if g.get("target") == "RIAA" else None
+    against = (lambda f: M.riaa_complex(f, iec=str(g.get("target")).startswith("RIAA + IEC"))) if str(g.get("target", "")).startswith("RIAA") else None
     meta, fs = raw.meta, raw.fs
     stim = raw.arrays["stim"].astype(float)
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
@@ -3422,12 +3432,13 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                       [q[2] for q in pts] if all(len(q) > 2 for q in pts) else None)
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["curve"] = curve.get("name")
-        if g.get("target") == "RIAA":
+        if str(g.get("target", "")).startswith("RIAA"):
             # against the RIAA playback curve: what is left is how far the stage is from it, in gain and in phase
-            rg, rp = M.riaa_response(p["f"])
+            rg, rp = M.riaa_response(p["f"], iec=str(g.get("target", "")).startswith("RIAA + IEC"))
             p.update(gain=(np.asarray(p["gain"], dtype=float) - rg).tolist(),
                      phase=((np.asarray(p["phase"], dtype=float) - rp + 180.0) % 360.0 - 180.0).tolist())
-    riaa = g.get("target") == "RIAA"
+    riaa = str(g.get("target", "")).startswith("RIAA")
+    riaa_iec = str(g.get("target", "")).startswith("RIAA + IEC")
     chans = {}
     played = meta.get("channels") or "LR"
     ref_hz = float(g.get("normHz") or 1000.0)          # flatness, the graph and the readings at chosen frequencies: against here
@@ -3445,7 +3456,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
         dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
         if riaa:                                      # both had the curve taken out: put it back into the ratio
-            rg, rp = M.riaa_response(fL)
+            rg, rp = M.riaa_response(fL, iec=riaa_iec)
             dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
         # the delay the device adds is what L's fit holds over R's; the analyzer's own is the path's, as it was
         read["L"] = dict(per["L"], gain=dg.tolist(), phase=dp.tolist(), gainRaw=per["L"].get("gainRaw"),
@@ -3485,7 +3496,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
         dp = np.array(per["L"]["phase"]) - np.array(per["R"]["phase"])
         if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
-            rg, rp = M.riaa_response(fL)
+            rg, rp = M.riaa_response(fL, iec=riaa_iec)
             dg, dp = dg - rg, dp - rp
         rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
         r1 = _interp(fL, dg, 1000.0)
@@ -3559,7 +3570,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             h_full = r.pop("_ungated")
             # against the device's gain as it was measured, before a calibration, a correction curve or a target curve
             # was taken out of the response (each of those moved every harmonic by its own gain)
-            own_gain = per[c].get("gainRaw") or (np.asarray(per[c]["gain"], dtype=float) + (M.riaa_response(per[c]["f"])[0] if riaa else 0.0)).tolist()
+            own_gain = per[c].get("gainRaw") or (np.asarray(per[c]["gain"], dtype=float) + (M.riaa_response(per[c]["f"], iec=riaa_iec)[0] if riaa else 0.0)).tolist()
             hm = sweep_harmonics(h_full, fs, stim_len, meta["f1"], meta["f2"], per[c]["f"], own_gain,
                                  SMOOTH_PER_OCTAVE[g["smooth"]], ideal,
                                  shape=(lambda x: emphasis_db(meta_emph, x)) if meta_emph["emph"] == "RIAA inv" else None)
@@ -3625,7 +3636,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "irEdgeHz": num(ir_edge_hz(fs, meta.get("f2")), 1) if not stepped else None,     # the impulse and step views' Gaussian, -3 dB
             "stepOvershootFloorPct": stepOverFloor if not stepped else None,
-            "target": "RIAA" if riaa else "Flat", "emphasis": meta.get("emph") or "None",
+            "target": (g.get("target") or "RIAA") if riaa else "Flat", "emphasis": meta.get("emph") or "None", "emphasisTop": meta.get("emph_top") or "Unlimited",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
             "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", 20 Hz – 20 kHz"
             + (", L over R" if rel_ref else ""),
@@ -3761,7 +3772,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
                              regulate={"target": drive["targetDbv"], "tol": REGULATE_TOL_DB, "tries": REGULATE_TRIES} if hold else None,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                             settle_db=g["settle"], keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
+                             settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
@@ -3805,7 +3816,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     rng = g["range"]
     res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                         settle_db=g["settle"], stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
+                         settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
                          should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
@@ -3818,7 +3829,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         def run_one(lv):
             r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
                                 input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                                settle_db=g["settle"], stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop)
+                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop)
             return r1.steps[0] if r1.steps else None
         for c in chans:
             for pct in THDN_MARKS:
@@ -4465,7 +4476,10 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         return None
     ref_hz = float(results.get("refHz") or 1000.0)
     metric = {"thd": "THD+N", "noise": "Noise", "fr": "Deviation from " + (f"{ref_hz / 1000:g} kHz" if ref_hz >= 1000 else f"{ref_hz:g} Hz"),
-              "tvf": "Worst THD+N", "wave": "Overshoot",
+              "tvf": "Worst THD+N",
+              # the overshoot is the response to the stimulus's Gaussian edge at this rate, not to a step: a resonance
+              # above about 0.15 x the rate is barely excited (a 60 kHz one reads nothing at 48 kHz), so the figure is named for it
+              "wave": "Overshoot to a " + (f"{float(((results.get('stimulus') or {}).get('riseUs') or 0.0)):.0f} µs edge" if (results.get("stimulus") or {}).get("riseUs") else "band-limited edge"),
               "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk", "pop": "Pop, peak",
               "wf": "Wow & flutter, " + str(results.get("how", "")),
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]

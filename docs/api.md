@@ -828,7 +828,7 @@ plays 19.3 dB under it and 20 kHz 19.6 dB over it, and it is that loud end the c
 before anything plays). The response is still worked out against what was played at each frequency. `fr.target`
 `"RIAA"` (an analysis setting) takes the RIAA playback curve out of the response, in gain and phase, so that
 `flatMin` / `flatMax`, the graph, the limit and a limit curve are the deviation from the curve: the stage's RIAA
-accuracy. The results say which with `target` (`Flat` or `RIAA`) and `emphasis`. `tvf.emph` shapes the stepped
+accuracy. The results say which with `target` (`Flat`, `RIAA`, or `RIAA + IEC 7950 µs`: the 1976 IEC replay pole added, −3 dB at 20 Hz) and `emphasis`; `fr.emphTop` (`Unlimited`, `3.18 µs pole`, `Flat above 20 kHz`) caps the inverse curve's rise. `tvf.emph` shapes the stepped
 frequency sweep the same way (each step's `dbv` is its own level, and its gain is against that). The recipes
 `phono-valve` and `phono-solid` use both at 5 mV (moving magnet), `phono-valve-mc` and `phono-solid-mc` at 0.5 mV.
 
@@ -871,7 +871,7 @@ Monte Carlo from the band's sigma, 4.34 sqrt(K / bins) dB, K the window's n sum 
 or less; chanceWorstDb is what chance allows the largest spread over all those bands, the same percentile, and excessDb
 the worst band's spread over it: modulation that is more than chance when positive), from (the lowest such band)}}`;
 null with under two steps. The view `Noise
-modulation` draws it. `dynamics`
+modulation` draws it (`dynamics` also carries `ratioAbove`, one over the slope above the knee alone, and `ratioTop`, from the top three steps: a soft knee reads short of its ratio until the sweep is well past it). `dynamics`
 per channel (`tvl`): the static curve, the fundamental against the generator's level fitted with two straight lines
 meeting at a knee (`app/dynamics.py`): `{kind ("linear", "compression", "limiting" (10 : 1 or more), "expansion",
 "upward compression", "upward expansion"), ratio (the steeper slope over the shallower; a linear device's 1 / its
@@ -899,7 +899,7 @@ only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) witho
 or with no load unless allowed. From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
 load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced) and, where `zout.cin` is typed (pF, 0 unless typed: the analyzer's sheet gives none and cables differ), the input's and cable's capacitance, as an admittance per frequency; a check asks for it where the output impedance reads over 5 kΩ at the top of the band (200 pF reads 38 kΩ 10 % low at 10 kHz, 28 % at 20 kHz). The impedance jig takes `imp.cin` at its node the same way. Results:
 `loads [R1, R2]`, `inputOhms`, `nominal` (`zout.nominal`, the damping factor's reference), `level`, `drive`,
-`inputRange`, per channel `z20`, `z1k`, `z20k`, `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor),
+`inputRange`, per channel `z20`, `z1k`, `z20k`, `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor in the form `zout.dfForm` chooses, `dfForm` saying which; `dfComplex1k`, `dfComplexMin` from the complex |Z|, `dfScalar1k`, `dfScalarMin`, `zScalar1k` from the two levels alone as Audio Precision derives it),
 `seriesR` (Ω) and `seriesLuH` (the best series R + L), `change1k` and `changeMin` (dB: the level change the
 reading comes from), `watts2` (the most power into the second load); and `graph {f, L, R}` with per channel `mag`,
 `phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.003 dB (the load was probably not swapped)
@@ -955,7 +955,7 @@ a search for the output where `maxout.metric` (`THD+N` or `THD`) reaches
 ceiling, which `top` equals by default), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
 `pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a burst after CEA-2006, 20
 cycles at full level in every 500 and 20 dB down between, read from 16 whole cycles inside the burst). Results:
-`mode`, `metric`, `target`, `targetDb`, `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
+`mode`, `metric`, `target`, `targetDb`, `holdS` (`maxout.hold`: how long each level played before it was read; `shortTerm` true at 0, about a block), `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
 `grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
 `{reached, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
 side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
@@ -1111,7 +1111,7 @@ run's) is null, and there is no floor trace. `outside {heardS, fit, ended ("quie
 (the ranges it moved up to), dropped, lost, ref {hz, dbv {L, R}}}`. Checks say how it ended, a range that went up, a
 tone that clipped, and a window (Hann, Hamming, Bartlett, Rectangle, Flat top) whose skirts read the tones between
 bins as noise: Kaiser 14 or Blackman-Harris read them right. The settings that set the analyzer's own tones
-(`level`, `drive`, `emph`, `regulate`, `dwell`, `settle`, `floor`, `fftMode`, `nest`, and the points) don't apply to
+(`level`, `drive`, `emph`, `regulate`, `dwell`, `settle`, `settleFloor` (a reading under it isn't held to the settling tolerance), `floor`, `fftMode`, `nest`, and the points) don't apply to
 such a run.
 
 `POST /api/v1/tvf/testfile` `{path?}` writes a WAV file of the sweep's own points below 0.45 × `tvf.fileRate`: a second
@@ -1126,7 +1126,7 @@ analyzer's rate, and `short` whether `fileTone` is less. `400 no_tones` when no 
 nothing plays; the analyzer listens for `pop.duration` seconds on the fixed input
 range `pop.range` (no Auto: the default is +42 dBV) while the person at the bench switches the device. Results:
 `duration`, `inputRange`, `overloaded`, and per channel `found` (something stood ten times clear of the quietest
-quarter second), `peakV` (the largest excursion, signed, volts: the largest sample, which the limit grades),
+quarter second), `peakV` (the largest excursion, signed, volts: the largest sample, which the limit grades), `peakAV`, `peakADbv` (the A-weighted 20 Hz to 20 kHz peak, volts and dBV: how click-and-pop figures are quoted),
 `truePeakV` (the same between the samples, band-limited: a switch's edge sharper than the inputs' band rings over it
 there), `peakPos`, `peakNeg`, `atS` (when), `startS`,
 `widthMs` (from the first sample to the last over a tenth of the peak, round the peak), `energyJ` (into the load named

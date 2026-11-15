@@ -33,6 +33,8 @@ NO_BURST = 1.02                 # ... and under this (0.17 dB) there is no burst
 # How the attack and the release are read (gen.timing): within so many dB of where the level settles, after the step up
 # and after the step down; or the time constant, the time to make 63 % of the change in dB
 RULES = {"Within 1 dB": (1.0, 1.0), "ANSI S3.22": (3.0, 4.0), "Time constant": None}
+ANSI_STEP_DB = 35.0             # ANSI S3.22-1996 times attack and release on a 55 to 90 dB SPL step (35 dB), at 250-4000 Hz
+RULE_NAMES = {"Within 1 dB": "within 1 dB", "ANSI S3.22": "3 dB / 4 dB (ANSI S3.22's criteria)", "Time constant": "time constant (63 %)"}
 ALIGN_TRIES = 8                 # offsets within a cycle tried to align the cycle grid to the burst's start
 EXPANDED_DB = 0.5               # the quiet tone this much further down than played: expansion or gating, not overload
 TAU = 1.0 - 1.0 / math.e
@@ -191,7 +193,7 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
         text = (f"Expanded: the quiet tone comes back {-comp:.1f} dB further under the burst than it was played ({down_db:g} dB): an expander or a "
                 f"gate, or a gain that rises with level. It takes {worst['recoveryMs']:.0f} ms to settle within 1 dB after the burst ends"
                 + (f"; the burst settles within 1 dB {worst['attackMs']:.0f} ms after it starts." if worst.get("attackMs") is not None else "."))
-        return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule,
+        return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule, "ruleName": RULE_NAMES.get(rule, rule),
                 "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
                 "overloaded": False, "squashed": False, "expanded": True}
     if not timed:
@@ -199,7 +201,7 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
         text = (f"The burst comes back no louder than the quiet tone ({sq['stands']:+.1f} dB over it, played {down_db:g} dB over): the device is "
                 f"squashed flat at this level, {comp:.1f} dB of compression, and there is no step for the recovery to be timed from. "
                 "Lower the level, or set the quiet tone further down.")
-        return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule,
+        return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule, "ruleName": RULE_NAMES.get(rule, rule),
                 "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
                 "overloaded": True, "squashed": True}
     worst = max(timed.values(), key=lambda ch: ch["recoveryMs"])
@@ -216,6 +218,6 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
                    if rule != "Within 1 dB" and worst.get("attackMs") is not None and worst.get("releaseMs") is not None else ""))
     if len(timed) < len(chans):
         text += " The other channel's burst is squashed flat to the quiet tone: nothing to time there."
-    return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule,
+    return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule, "ruleName": RULE_NAMES.get(rule, rule),
             "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
             "overloaded": comp >= 0.5, "squashed": False}

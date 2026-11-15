@@ -181,6 +181,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if r["recovery"] is None:
             r.setdefault("checks", []).append({"level": "warn", "text": "The recovery after the burst couldn't be read: the block must hold at "
                                                "least two burst periods (a larger FFT size, or fewer cycles in the period), and the burst must come back."})
+        elif g.get("timing") == "ANSI S3.22" and abs(float(g["down"]) - RV.ANSI_STEP_DB) > 0.5:
+            r.setdefault("checks", []).append({"level": "ok", "text": f"ANSI S3.22's criteria (within 3 dB after the step up, 4 dB after the step down) "
+                                               f"applied to a {float(g['down']):g} dB step: the standard times a {RV.ANSI_STEP_DB:g} dB step (55 to 90 dB SPL) "
+                                               "at 250 to 4000 Hz, and the times depend strongly on the step. Set Between bursts to 35 dB to follow it."})
     r["summary"] = f"Played {meta['text']} at {meta['dbv']:+.1f} dBV for {meta.get('played_s', 0):g} s · back " + " / ".join(
         f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
     if meta.get("cancelled"):

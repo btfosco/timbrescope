@@ -364,20 +364,32 @@ def band_signal(x: np.ndarray, fs: int, lo: float, hi: float, weighting: str) ->
     return np.fft.irfft(X * g, len(x))
 
 
-def riaa_complex(f) -> np.ndarray:
-    """The RIAA playback curve as a complex response, 1 in size at 1 kHz (riaa_response gives it in dB and degrees)."""
-    w = 2j * np.pi * np.asarray(f, dtype=float)
-    w1 = 2j * np.pi * 1000.0
-    return (1 + w * 318e-6) / ((1 + w * 3180e-6) * (1 + w * 75e-6)) / abs((1 + w1 * 318e-6) / ((1 + w1 * 3180e-6) * (1 + w1 * 75e-6)))
+IEC_T4 = 7950e-6                 # IEC 60098 (1976) amendment's replay pole: a 20.02 Hz high-pass, -3 dB at 20 Hz
 
 
-def riaa_response(f) -> Tuple[np.ndarray, np.ndarray]:
-    """The RIAA playback curve as a response, (gain in dB, phase in degrees), 0 dB at 1 kHz: what a phono stage is meant to
-    do to what a cartridge sends. Its phase is the curve's own (-48.6 degrees at 1 kHz), not set to zero anywhere."""
-    w = 2j * np.pi * np.asarray(f, dtype=float)
+def _riaa_h(w, iec: bool = False):
     h = (1 + w * 318e-6) / ((1 + w * 3180e-6) * (1 + w * 75e-6))
+    if iec:
+        h = h * (w * IEC_T4) / (1 + w * IEC_T4)
+    return h
+
+
+def riaa_complex(f, iec: bool = False) -> np.ndarray:
+    """The RIAA playback curve as a complex response, 1 in size at 1 kHz (riaa_response gives it in dB and degrees); with
+    `iec` the 1976 IEC replay pole (7950 us) is in, -3.0 dB at 20 Hz, -0.6 at 50 Hz."""
+    w = 2j * np.pi * np.asarray(f, dtype=float)
     w1 = 2j * np.pi * 1000.0
-    ref = abs((1 + w1 * 318e-6) / ((1 + w1 * 3180e-6) * (1 + w1 * 75e-6)))
+    return _riaa_h(w, iec) / abs(_riaa_h(w1, iec))
+
+
+def riaa_response(f, iec: bool = False) -> Tuple[np.ndarray, np.ndarray]:
+    """The RIAA playback curve as a response, (gain in dB, phase in degrees), 0 dB at 1 kHz: what a phono stage is meant to
+    do to what a cartridge sends. Its phase is the curve's own (-48.95 degrees at 1 kHz), not set to zero anywhere. `iec`
+    adds the 1976 IEC 7950 us replay pole (a stage that has it reads 3 dB down at 20 Hz against the plain curve)."""
+    w = 2j * np.pi * np.asarray(f, dtype=float)
+    h = _riaa_h(w, iec)
+    w1 = 2j * np.pi * 1000.0
+    ref = abs(_riaa_h(w1, iec))
     return 20 * np.log10(np.abs(h) / ref), np.degrees(np.angle(h))
 
 

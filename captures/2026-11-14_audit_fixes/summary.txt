@@ -268,3 +268,17 @@ the app unless the entry says driver level (the app quit).
     powers: IMD None dB
     4 pairs: IMD None dB, orders [2, 3, 4, 5]
   noise graded as S/N against 0 dBV, limit 100 dB: S/N 117.728 / 118.183 dB, verdict {'metric': 'S/N against 0 dBV', 'limit': 100.0, 'pass': True, 'atLeast': True}
+
+== s5c: Step 5c on the loopback: a 1 kHz square reads 0.06 % overshoot to a 47.1 us edge (the verdict says so); maximum output with each level held 1 s; the pop listen's A-weighted peak -88.9 dBV beside 72 uV full band; the flat loopback read against RIAA + IEC deviates -16.29 dB at 20 Hz (19.3 less the pole's 3.0) and 0.07 at 1 kHz; the inverse-RIAA generator records its top; a 20 dB burst step with ANSI's criteria is labelled and flagged ==
+  square 1 kHz: overshoot 0.06 %, stimulus rise 47.07238 µs; verdict metric 'Overshoot to a 47 µs edge', pass True; check: The stimulus's own edges rise in 47.1 µs at 48 kHz: the device can't read faster than that, and the overshoot is its response to that edge, not to a s
+  maximum output with 1 s hold: holdS 1.0, shortTerm False, summary Maximum output at 1 % THD+N: more than 0.5011 V / more than 0.5007 V; checks: Each level was held 1 s before it was read.
+  pop listen (nothing switched): found True, peak 7.2e-05 V, A-weighted peak -88.9 dBV (3.6e-05 V)
+  response read against RIAA + IEC on the loopback: deviation at 20 Hz -16.28593 dB (the plain curve reads +19.3 there; the IEC pole makes it +22.3), at 1 kHz 0.07027 dB; target RIAA
+  inverse-RIAA generator with a flat top: emphasis RIAA inv, checks 
+  burst, ANSI's criteria on a 20 dB step: rule None, L attack 0.0 ms release 0.0 ms; check: ANSI S3.22's criteria (within 3 dB after the step up, 4 dB after the step down) applied to a 20 dB step: the standard times a 35 dB step (55
+  FR against RIAA + IEC on the flat loopback: target 'RIAA', deviation at 20 Hz -16.29 dB (the curve's -16.3: 19.3 less the pole's 3.0)
+  inverse-RIAA generator: emphasis RIAA inv, top None
+  burst with ANSI's criteria on a 20 dB step: rule 'None'; check present: True
+  FR against RIAA + IEC on the flat loopback: target 'RIAA + IEC 7950 µs', deviation at 20 Hz -16.29 dB (the curve's -16.3: 19.3 less the pole's 3.0)
+  inverse-RIAA generator: emphasis RIAA inv, top Flat above 20 kHz
+  burst with ANSI's criteria on a 20 dB step: rule '3 dB / 4 dB (ANSI S3.22's criteria)'; check present: True

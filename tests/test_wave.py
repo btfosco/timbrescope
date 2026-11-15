@@ -81,7 +81,7 @@ def test_a_square_set_at_the_output_through_a_20_db_amp(amp):
         assert r["channels"][c]["gainDb"] == pytest.approx(20.0, abs=0.05)
         assert r["channels"][c]["overshootPct"] < 0.5
     v = E.verdict("wave", r, {"wave": 10.0})
-    assert v["pass"] and v["metric"] == "Overshoot"
+    assert v["pass"] and v["metric"].startswith("Overshoot to a")        # named for the stimulus's edge at this rate
 
 
 def test_refusals(amp):

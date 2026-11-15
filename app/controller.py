@@ -397,8 +397,9 @@ class LiveBench:
             if cur >= ranges[-1]:
                 return False                         # nothing higher: the alert says it clipped
             return ask(ranges[ranges.index(cur) + 1] if self.meas == "noise" else ranges[-1])
-        if self.meas == "noise":
-            return False
+        # Noise & hum used only to go up, so one plug-in pop raised the floor for the session (2-5 dB a range, 20 at
+        # the attenuator): it now comes down as Level & distortion does, after the signal has sat a range lower for
+        # LIVE_DOWN_S (C23)
         seen = cur + 20 * math.log10(max(blk.adc_peak_fraction, 1e-9))      # dBV at the analyzer, as a sine with that peak
         need = E.SW.auto_range(seen)
         if need > cur:

@@ -275,6 +275,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         mag, ph = np.abs(z), np.degrees(np.angle(z))
         change = 20 * np.log10(np.abs(v2) / np.abs(v1))
         df = nominal / np.maximum(mag, 1e-12)
+        # AP's scalar form from the two levels alone, Z = R (|V_open| / |V_load| - 1) generalised to two loads (their
+        # resistances, the analyzer's input across them): the same as |Z| for a resistive output, far from it where the
+        # output is inductive (0.01 + j0.126 ohm at 20 kHz: |Z| gives DF 63, the scalar form about 730), so published
+        # APx figures above a few kHz match this one
+        a1, a2 = np.abs(v1), np.abs(v2)
+        den = a1 / p1 - a2 / p2
+        z_scalar = np.where(np.abs(den) > 1e-15, (a2 - a1) / np.where(np.abs(den) > 1e-15, den, 1.0), np.nan)
+        df_scalar = nominal / np.maximum(np.abs(z_scalar), 1e-12)
+        scalar_form = str(g.get("dfForm", "Complex |Z|")).startswith("Scalar")
         omega = 2 * np.pi * np.asarray(f)
         low = np.asarray(f) <= 2000
         fit_r = float(np.median(z.real[low] if low.any() else z.real))
@@ -285,9 +294,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     "10 kHz for 38 kΩ, 28 % at 20 kHz). Type what the analyzer's input and the cable amount to."})
         z1k = E._interp(f, mag, 1000.0)
         worst = int(np.argmax(mag))
+        zs1k = E._interp(f, np.nan_to_num(np.abs(z_scalar), nan=1e12), 1000.0)
         chans[c] = {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": E.num(z1k, 5), "z20k": E.num(E._interp(f, mag, 20000.0), 5),
                     "worst": E.num(float(mag[worst]), 5), "worstAt": E.num(f[worst], 4),
-                    "df1k": E.num(nominal / z1k, 3) if z1k else None, "dfMin": E.num(float(df.min()), 3),
+                    # the tile's damping factor: the chosen form; both kept beside it
+                    "df1k": E.num((nominal / zs1k) if scalar_form else (nominal / z1k), 3) if z1k and zs1k else None,
+                    "dfMin": E.num(float(np.nanmin(df_scalar)) if scalar_form else float(df.min()), 3),
+                    "dfComplex1k": E.num(nominal / z1k, 3) if z1k else None, "dfComplexMin": E.num(float(df.min()), 3),
+                    "dfScalar1k": E.num(nominal / zs1k, 3) if zs1k else None, "dfScalarMin": E.num(float(np.nanmin(df_scalar)), 3),
+                    "zScalar1k": E.num(zs1k, 5), "dfForm": "scalar" if scalar_form else "complex",
                     "seriesR": E.num(fit_r, 5), "seriesLuH": E.num(fit_l * 1e6, 4),
                     "change1k": E.num(E._interp(f, change, 1000.0), 5), "changeMin": E.num(float(np.min(np.abs(change))), 5),
                     "watts2": E.num(float(np.max(np.abs(v2) ** 2 / 2 / r2)), 5) if r2 > 0 else None}

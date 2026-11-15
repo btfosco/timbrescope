@@ -413,6 +413,7 @@
       const tiles = [
         tile('Largest peak', 'pop', two((x) => { if (!x.found) return [DASH, '', 'no peak above the noise']; const p = QA.vParts(Math.abs(x.peakV)); return [(x.peakV < 0 ? '−' : '+') + p[0], p[1], m(x.atS, 2) + ' s in', failOf(v, x === C.L ? 'L' : 'R')]; }), res ? 'In ' + m(res.duration, 1) + ' s of listening on ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' : 'Run, then switch the device', { verdict: v }),
         tile('Lasts', 'pop', two((x) => (x.found && x.widthMs !== null ? [m(x.widthMs, x.widthMs < 10 ? 2 : 1), 'ms', ''] : [DASH, '', ''])), 'From the first sample to the last over a tenth of the peak'),
+        tile('A-weighted peak', 'pop', two((x) => (x.found && x.peakADbv !== null && x.peakADbv !== undefined ? [m(x.peakADbv, 1), 'dBV', QA.vParts(x.peakAV).join(' ')] : [DASH, '', ''])), '20 Hz to 20 kHz, A-weighted: how click-and-pop figures are quoted (1 mV is −60 dBV)'),
       ];
       if (res && res.loadOhms) tiles.push(tile('Energy', 'pop', two((x) => (x.found && x.energyJ !== null ? QA.si(x.energyJ, 'J').split(' ').concat(['']) : [DASH, '', ''])), 'Into the ' + res.loadOhms + ' Ω load, over the time it lasts'));
       tiles.push(tile('Quietest quarter second', 'pop', two((x) => [m(x.quietDbv, 1), 'dBV', QA.vParts(x.quietRms).join(' ')]), 'What the pop stands out of'));

@@ -76,6 +76,11 @@ def fit(rows: List[dict], c: str) -> Optional[dict]:
     else:                                                         # steeper above
         kind = "upward expansion"
     out.update(kind=kind, ratio=round(r, 3), ratioAtLeast=r >= RATIO_MAX)
+    # AMH p.100 takes the ratio from the slope above the knee alone (one over it), and a soft knee reads short of its
+    # ratio until the sweep is well past it: the slope of the top MIN_EACH steps gives the ratio at the top
+    out["ratioAbove"] = round(1.0 / sb, 3) if sb > 1.0 / RATIO_MAX else RATIO_MAX
+    st, _, _ = _line(x[-MIN_EACH:], y[-MIN_EACH:])
+    out["ratioTop"] = round(1.0 / st, 3) if st > 1.0 / RATIO_MAX else RATIO_MAX
     return out
 
 

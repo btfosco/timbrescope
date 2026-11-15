@@ -286,6 +286,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             return _fmt(None if v is None else v * scale, dp, unit)
         rows.append(["Pop, largest peak", pk("L", "peakV"), pk("R", "peakV")])
         rows.append(["  between the samples", pk("L", "truePeakV"), pk("R", "truePeakV")])
+        rows.append(["  A-weighted, 20 Hz–20 kHz", _fmt((ch.get("L") or {}).get("peakADbv"), 1, "dBV"), _fmt((ch.get("R") or {}).get("peakADbv"), 1, "dBV")])
         rows.append(["  at", pk("L", "atS", "s", 3), pk("R", "atS", "s", 3)])
         rows.append(["  lasts", pk("L", "widthMs", "ms", 2), pk("R", "widthMs", "ms", 2)])
         if r.get("loadOhms"):
