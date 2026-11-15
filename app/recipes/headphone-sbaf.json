@@ -1,0 +1,471 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 75,
+ "name": "Headphone amplifier, SBAF set",
+ "device": "headphone",
+ "about": "A headphone amplifier as electronics, into a 330 Ω resistor at {level} and then a 33 Ω one at {level33}, the same eight steps into each: 1 kHz with its spectrum, 20 Hz and 50 Hz, two pairs of tones at the same total power as the single tone (600 Hz and 1.7 kHz at 1:1, 50 Hz and 7 kHz at 2:1), a 10 Hz square, the response as wide as the sample rate allows, and the level at which it clips (1 % THD+N). The readings are not graded: they are figures to compare. The analyzer's own input passes down to about 0.3 Hz, which tilts a 10 Hz square by about 9 %: that much tilt is the analyzer's, not the amplifier's.",
+ "needs": "A 330 Ω and a 33 Ω resistor in place of the headphone on each channel, each rated for the most the amplifier gives into it: the last step of each set drives it to clipping.",
+ "session": {
+  "dut": "device"
+ },
+ "levels": {
+  "level": {
+   "label": "Level into 330 Ω",
+   "default": "1mw",
+   "custom": "mW",
+   "choices": [
+    {
+     "id": "1mw",
+     "label": "1 mW (0.574 V into 330 Ω)",
+     "short": "1 mW",
+     "mw": 1.0
+    }
+   ]
+  },
+  "level33": {
+   "label": "Into 33 Ω",
+   "default": "same-power",
+   "choices": [
+    {
+     "id": "same-power",
+     "label": "The same power as into 330 Ω",
+     "short": "the same power",
+     "same": "level",
+     "keep": "W",
+     "at": 330.0
+    },
+    {
+     "id": "same-voltage",
+     "label": "The same voltage as into 330 Ω",
+     "short": "the same voltage",
+     "same": "level",
+     "keep": "V",
+     "at": 330.0
+    }
+   ]
+  }
+ },
+ "steps": [
+  {
+   "name": "1 kHz at {level} into 330 Ω",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 4,
+     "band": "20-20k",
+     "drive": "Output volts",
+     "fft": 65536,
+     "freq": 1000.0,
+     "outV": {
+      "level": "V"
+     },
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": 330.0,
+   "ask": "Set any tone controls flat and the volume where it will be used: each step sets its own level at the output.",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "20 Hz at {level}",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 4,
+     "band": "20-20k",
+     "drive": "Output volts",
+     "fft": 65536,
+     "freq": 20.0,
+     "outV": {
+      "level": "V"
+     },
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "50 Hz at {level}",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 4,
+     "band": "20-20k",
+     "drive": "Output volts",
+     "fft": 65536,
+     "freq": 50.0,
+     "outV": {
+      "level": "V"
+     },
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Two tones, 600 Hz and 1.7 kHz, 1:1, at {level} in all",
+   "meas": "imd",
+   "settings": {
+    "imd": {
+     "drive": "Output volts",
+     "f1": 600.0,
+     "f2": 1700.0,
+     "fft": 65536,
+     "kind": "Difference",
+     "mode": "Single",
+     "outV": {
+      "level": "V",
+      "dB": 3.0103
+     },
+     "range": "Auto",
+     "ratio": 1.0,
+     "std": "Custom"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Two tones, 50 Hz and 7 kHz, 2:1, at {level} in all",
+   "meas": "imd",
+   "settings": {
+    "imd": {
+     "drive": "Output volts",
+     "f1": 50.0,
+     "f2": 7000.0,
+     "fft": 65536,
+     "kind": "Sidebands",
+     "mode": "Single",
+     "outV": {
+      "level": "V",
+      "dB": 2.5527
+     },
+     "range": "Auto",
+     "ratio": 2.0,
+     "std": "Custom"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "A 10 Hz square at {level}",
+   "meas": "wave",
+   "settings": {
+    "wave": {
+     "avg": 4,
+     "drive": "Output volts",
+     "fft": 65536,
+     "freq": 10.0,
+     "outVpp": {
+      "level": "V",
+      "times": 2.0
+     },
+     "range": "Auto",
+     "shape": "Square"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Response at {level}, as wide as the rate allows",
+   "meas": "fr",
+   "settings": {
+    "fr": {
+     "drive": "Output volts",
+     "len": 262144,
+     "method": "Chirp",
+     "outV": {
+      "level": "V"
+     },
+     "range": "Auto",
+     "smooth": "24",
+     "start": 10.0,
+     "stop": {
+      "timesRate": 0.48
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Vrms to clip into 330 Ω",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -30.0,
+     "target": 1,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "1 kHz into 33 Ω at {level33}",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 4,
+     "band": "20-20k",
+     "drive": "Output volts",
+     "fft": 65536,
+     "freq": 1000.0,
+     "outV": {
+      "level": "V",
+      "param": "level33"
+     },
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": 33.0,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "20 Hz into 33 Ω at {level33}",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 4,
+     "band": "20-20k",
+     "drive": "Output volts",
+     "fft": 65536,
+     "freq": 20.0,
+     "outV": {
+      "level": "V",
+      "param": "level33"
+     },
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "50 Hz into 33 Ω at {level33}",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 4,
+     "band": "20-20k",
+     "drive": "Output volts",
+     "fft": 65536,
+     "freq": 50.0,
+     "outV": {
+      "level": "V",
+      "param": "level33"
+     },
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Two tones, 600 Hz and 1.7 kHz, 1:1, into 33 Ω at {level33} in all",
+   "meas": "imd",
+   "settings": {
+    "imd": {
+     "drive": "Output volts",
+     "f1": 600.0,
+     "f2": 1700.0,
+     "fft": 65536,
+     "kind": "Difference",
+     "mode": "Single",
+     "outV": {
+      "level": "V",
+      "dB": 3.0103,
+      "param": "level33"
+     },
+     "range": "Auto",
+     "ratio": 1.0,
+     "std": "Custom"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Two tones, 50 Hz and 7 kHz, 2:1, into 33 Ω at {level33} in all",
+   "meas": "imd",
+   "settings": {
+    "imd": {
+     "drive": "Output volts",
+     "f1": 50.0,
+     "f2": 7000.0,
+     "fft": 65536,
+     "kind": "Sidebands",
+     "mode": "Single",
+     "outV": {
+      "level": "V",
+      "dB": 2.5527,
+      "param": "level33"
+     },
+     "range": "Auto",
+     "ratio": 2.0,
+     "std": "Custom"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "A 10 Hz square into 33 Ω at {level33}",
+   "meas": "wave",
+   "settings": {
+    "wave": {
+     "avg": 4,
+     "drive": "Output volts",
+     "fft": 65536,
+     "freq": 10.0,
+     "outVpp": {
+      "level": "V",
+      "times": 2.0,
+      "param": "level33"
+     },
+     "range": "Auto",
+     "shape": "Square"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Response into 33 Ω at {level33}, as wide as the rate allows",
+   "meas": "fr",
+   "settings": {
+    "fr": {
+     "drive": "Output volts",
+     "len": 262144,
+     "method": "Chirp",
+     "outV": {
+      "level": "V",
+      "param": "level33"
+     },
+     "range": "Auto",
+     "smooth": "24",
+     "start": 10.0,
+     "stop": {
+      "timesRate": 0.48
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Vrms to clip into 33 Ω",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -30.0,
+     "target": 1,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  }
+ ]
+}

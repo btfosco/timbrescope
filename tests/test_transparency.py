@@ -1,0 +1,188 @@
+"""Recipes as files change nothing for someone who does nothing new: the proof, key by key.
+
+The fixtures are what the app gave at fd63fee, the last commit before the recipes became files, captured from that tree:
+its built-in recipes (recipes.builtin()), the settings' defaults (settings.defaults()) and the settings' schema
+(settings.schema_public()). Each test compares today's against them. The only differences allowed are the deliberate
+ones listed below, each with its reason, and each listed difference must really be there in the files: an entry that no
+longer describes a change fails too, so the list can't grow stale."""
+import json
+import math
+from pathlib import Path
+
+from app import canned
+from app import levels as LV
+from app import recipes as RC
+from app import settings as ST
+
+FIX = Path(__file__).parent / "fixtures"
+BEFORE = json.loads((FIX / "builtin_recipes_fd63fee.json").read_text(encoding="utf-8"))
+DEFAULTS = json.loads((FIX / "defaults_fd63fee.json").read_text(encoding="utf-8"))
+SCHEMA = json.loads((FIX / "schema_fd63fee.json").read_text(encoding="utf-8"))
+
+# Every canned recipe, in the order the app offers them: the twelve of before, and the SBAF set after the headphone ones.
+CANNED = ["analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "headphone-sbaf",
+          "phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc", "quick"]
+NEW_IDS = {"headphone-sbaf"}
+# What a recipe gained beside its steps when it became a file: set aside before comparing.
+NEW_KEYS = {"order", "levels", "picks", "levelText", "file"}
+
+HEADPHONE = "the headphone sensitivity reference, the owner's choice 15 Nov 2026: 1 mW into the load is the default level, 1 V stays offered"
+ALLOWED = {
+    # (recipe id, path, or "*" for the whole recipe): the reason
+    ("headphone-sbaf", "*"): "new: the SBAF set the owner asked for (15 Nov 2026)",
+}
+for _rid, _xtalk in (("headphone-valve", 7), ("headphone-solid", 6)):
+    for _path in ("about", "steps[0].name", "steps[0].settings.noise.snrRef", "steps[1].name", "steps[1].settings.thd.outV",
+                  "steps[2].settings.fr.outV", f"steps[{_xtalk}].settings.xtalk.outV"):
+        ALLOWED[(_rid, _path)] = HEADPHONE
+
+
+def same(old, new, path=""):
+    """Every place two JSON-like values differ, as [(path, what)]: dicts by their keys, lists item by item, leaves under ==
+    with ints and floats alike (1 and 1.0) but never a bool for a number."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        out = [(f"{path}.{k}".lstrip("."), "gone" if k in old else "new") for k in sorted(set(old) ^ set(new), key=str)]
+        for k in sorted(set(old) & set(new), key=str):
+            out += same(old[k], new[k], f"{path}.{k}")
+        return out
+    if isinstance(old, list) and isinstance(new, list):
+        if len(old) != len(new):
+            return [(path.lstrip("."), f"{len(old)} items, now {len(new)}")]
+        return [d for i, (a, b) in enumerate(zip(old, new)) for d in same(a, b, f"{path}[{i}]")]
+    num = (int, float)
+    if isinstance(old, bool) or isinstance(new, bool) or not (isinstance(old, num) and isinstance(new, num)):
+        ok = type(old) is type(new) and old == new
+    else:
+        ok = old == new
+    return [] if ok else [(path.lstrip("."), f"{old!r}, now {new!r}")]
+
+
+def differences(rid, old, new):
+    """(the differences the allowlist doesn't name, those it does) between a fixture entry and today's recipe."""
+    if (rid, "*") in ALLOWED:
+        return [], []
+    diffs = same(old, new)
+    return [d for d in diffs if (rid, d[0]) not in ALLOWED], [d for d in diffs if (rid, d[0]) in ALLOWED]
+
+
+def allowed_paths(rid):
+    return {p for (r, p) in ALLOWED if r == rid and p != "*"}
+
+
+def test_the_fixtures_are_what_fd63fee_gave():
+    assert [r["id"] for r in BEFORE] == [i for i in CANNED if i not in NEW_IDS]
+    assert all(r["kind"] == "builtin" for r in BEFORE)
+    assert [len(r["steps"]) for r in BEFORE] == [5, 9, 9, 12, 11, 9, 8, 6, 6, 6, 6, 3]
+    assert DEFAULTS["thd"]["outV"] == 1.0 and SCHEMA["session"]["kind"]["type"] == "enum"
+
+
+def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
+    """The files half: each canned file, bound at its default levels, against the fixture minus its kind. Only the
+    allowlist differs, and all of it does (so the headphone recipes differ in exactly those seven places)."""
+    assert canned.ids() == CANNED
+    now = {r["id"]: r for r in canned.load()}
+    bad = []
+    for old in BEFORE:
+        rid = old["id"]
+        new = {k: v for k, v in LV.apply(now[rid]).items() if k not in NEW_KEYS}
+        unlisted, listed = differences(rid, {k: v for k, v in old.items() if k != "kind"}, new)
+        bad += [f"{rid}: {p}: {w}" for p, w in unlisted]
+        missing = allowed_paths(rid) - {p for p, _ in listed}
+        bad += [f"{rid}: {p}: listed as a deliberate change, but it is as it was" for p in sorted(missing)]
+    assert not bad, "\n".join(bad)
+    assert set(now) - {r["id"] for r in BEFORE} == NEW_IDS
+
+
+def test_the_app_s_built_in_recipes_are_the_ones_it_had():
+    """The app half: recipes.builtin(), the bound recipes the app runs, against the fixture, id and kind compared too.
+    Before the loader reads the files (this package alone) it is fd63fee's own; after, the files bound at their defaults.
+    Either way the twelve are there in their order, nothing differs outside the allowlist, and the only other recipe is
+    the SBAF set."""
+    built = RC.builtin()
+    ids = [r["id"] for r in built]
+    old_ids = [r["id"] for r in BEFORE]
+    assert [i for i in ids if i in old_ids] == old_ids and set(ids) - set(old_ids) <= NEW_IDS
+    by = {r["id"]: r for r in built}
+    bad = []
+    for old in BEFORE:
+        new = {k: v for k, v in by[old["id"]].items() if k not in NEW_KEYS}
+        unlisted, _ = differences(old["id"], old, new)
+        bad += [f"{old['id']}: {p}: {w}" for p, w in unlisted]
+    assert not bad, "\n".join(bad)
+
+
+def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
+    """1 V, the level before the owner made 1 mW the default, stays a choice: chosen, the recipe is the fixture's."""
+    now = {r["id"]: r for r in canned.load()}
+    for rid in ("headphone-valve", "headphone-solid"):
+        old = next(r for r in BEFORE if r["id"] == rid)
+        lv = now[rid]["levels"]["level"]
+        assert lv["default"] == "1mw" and [c["id"] for c in lv["choices"]] == ["1mw", "1v", "10mw"]
+        new = {k: v for k, v in LV.apply(now[rid], {"level": "1v"}).items() if k not in NEW_KEYS}
+        assert same({k: v for k, v in old.items() if k != "kind"}, new) == []
+
+
+def test_the_headphone_default_is_1_mw_into_the_load_named_on_the_project_page():
+    """What the deliberate change is, worked out: each changed value is 1 mW into the project's load (0.548 V into
+    300 ohms, 0.179 V into 32), the names read 1 mW, and a project with no load is refused before anything plays."""
+    now = {r["id"]: r for r in canned.load()}
+    for rid, xt in (("headphone-valve", 7), ("headphone-solid", 6)):
+        bound = LV.apply(now[rid])
+        st = bound["steps"]
+        assert (st[0]["name"], st[1]["name"]) == ("Noise and hum, as S/N against 1 mW", "Gain and distortion at 1 mW")
+        assert "a reading at 1 mW, response" in bound["about"]
+        assert any(f"{x} % THD+N at 1 V" in bound["about"] for x in ("0.01", "0.5"))     # where the limits come from, as it was
+        for load, volts in ((300.0, 0.5477), (32.0, 0.1789)):
+            s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": load}})
+            for g, k, i in (("thd", "outV", 1), ("fr", "outV", 2), ("xtalk", "outV", xt)):
+                assert LV.resolve(st[i]["settings"][g][k], s) == volts
+            assert LV.resolve(st[0]["settings"]["noise"]["snrRef"], s) == round(10 * math.log10(1e-3 * load), 3)
+            assert LV.unmet(bound, s) is None
+        none = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x"}})
+        assert "load" in LV.unmet(bound, none)
+        assert [s["limit"] for s in st] == [s["limit"] for s in next(r for r in BEFORE if r["id"] == rid)["steps"]]    # the limits stand
+
+
+def test_the_defaults_are_what_they_were():
+    """Every setting's default of before, unchanged (settings may have been added; none changed or gone)."""
+    now = json.loads(json.dumps(ST.defaults()))
+    bad = []
+    for g, kv in DEFAULTS.items():
+        if g not in now:
+            bad.append(f"{g}: gone")
+            continue
+        for k, v in kv.items():
+            if k not in now[g]:
+                bad.append(f"{g}.{k}: gone")
+            else:
+                bad += [f"{g}.{k}{('.' + p) if p else ''}: {w}" for p, w in same(v, now[g][k])]
+    assert not bad, "\n".join(bad)
+
+
+# What decides a stored value's meaning and whether it is taken: compared for every field of before.
+ATTRS = ("kind", "type", "choices", "default", "min", "max", "unit")
+SCHEMA_ALLOWED = {
+    ("session", "kind"): ({"type": "text"}, {"choices"},
+                          "type enum, now text, no choices: any recipe's id is accepted now that the user's recipes are files (DESIGN 6.4)"),
+}
+
+
+def test_the_schema_s_fields_are_what_they_were():
+    """Every field of before is still there with the same kind, type, choices, default, bounds and unit. The one
+    deliberate change: What it is (session.kind) takes any recipe's id, a text instead of a list of nine."""
+    now = json.loads(json.dumps(ST.schema_public()))
+    gone = object()
+    bad = []
+    for g, fields in SCHEMA.items():
+        for k, old in fields.items():
+            new = (now.get(g) or {}).get(k)
+            if new is None:
+                bad.append(f"{g}.{k}: gone")
+                continue
+            diffs = {a for a in ATTRS if same(old.get(a, gone), new.get(a, gone))}
+            if (g, k) in SCHEMA_ALLOWED and diffs:
+                becomes, dropped, _ = SCHEMA_ALLOWED[(g, k)]
+                if diffs <= set(becomes) | dropped and all(new.get(a) == v for a, v in becomes.items()) and not any(new.get(a) for a in dropped):
+                    continue
+            bad += [f"{g}.{k}.{a}: {old.get(a)!r}, now {new.get(a)!r}" for a in sorted(diffs)]
+    assert not bad, "\n".join(bad)

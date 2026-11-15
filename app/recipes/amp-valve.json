@@ -1,0 +1,342 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 40,
+ "name": "Valve power amplifier",
+ "device": "amp",
+ "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, response and distortion at {level}, then distortion against power up to where it reaches 10 %, the power at 1, 3 and 10 % distortion (a valve amplifier's rating is often its 10 % point), the power bandwidth at 3 %, intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off.",
+ "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one twice that for the last step.",
+ "session": {
+  "dut": "device"
+ },
+ "levels": {
+  "level": {
+   "label": "Measurement level",
+   "default": "1w",
+   "custom": "W",
+   "choices": [
+    {
+     "id": "1w",
+     "label": "1 W",
+     "short": "1 W",
+     "watts": 1.0
+    },
+    {
+     "id": "third",
+     "label": "A third of the rated power (Project page)",
+     "short": "a third of rated power",
+     "rated": -4.7712
+    },
+    {
+     "id": "rated",
+     "label": "The rated power (Project page)",
+     "short": "rated power",
+     "rated": 0.0
+    },
+    {
+     "id": "2.83v",
+     "label": "2.83 V (1 W into 8 Ω)",
+     "short": "2.83 V",
+     "volts": 2.83
+    }
+   ]
+  }
+ },
+ "steps": [
+  {
+   "name": "Noise and hum, as S/N against the rated output",
+   "meas": "noise",
+   "settings": {
+    "noise": {
+     "avg": 8,
+     "band": "20-20k",
+     "fft": 32768,
+     "grade": "S/N against the reference",
+     "input": "Shorted",
+     "range": "Auto",
+     "snrRef": {
+      "else": 9.03,
+      "ratedDbv": 0.0
+     },
+     "weight": "A"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Set any tone controls flat (or switched out) and any loudness switch off. Short the amplifier's inputs. Its load stays connected: a valve amplifier is never run without one.",
+   "note": "",
+   "limit": 85.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Gain and distortion at {level}",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 1,
+     "band": "20-20k",
+     "drive": "Output watts",
+     "fft": 32768,
+     "freq": 1000.0,
+     "outW": {
+      "level": "W"
+     },
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Connect the analyzer's outputs to the amplifier's inputs again.",
+   "note": "Mains volts, and the bias if you read it",
+   "limit": -40.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Response at {level}",
+   "meas": "fr",
+   "settings": {
+    "fr": {
+     "drive": "Output watts",
+     "len": 262144,
+     "method": "Chirp",
+     "outW": {
+      "level": "W"
+     },
+     "range": "Auto",
+     "smooth": "24",
+     "start": 10.0,
+     "stop": 23000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": 1.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Distortion across the band at half rated power (1 W if none is given)",
+   "meas": "tvf",
+   "settings": {
+    "tvf": {
+     "drive": "Output watts",
+     "fft": 32768,
+     "outW": {
+      "else": 1.0,
+      "rated": -3.0103,
+      "unit": "W"
+     },
+     "pts": "3",
+     "range": "Auto",
+     "settle": 0.05,
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -30.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Distortion against power",
+   "meas": "tvl",
+   "settings": {
+    "tvl": {
+     "drive": "Output watts",
+     "fft": 16384,
+     "freq": 1000.0,
+     "fromW": 0.01,
+     "plan": "Steps",
+     "range": "Auto",
+     "step": 2.0,
+     "stopAt": 10,
+     "toW": 200.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Power at 1 % distortion",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -30.0,
+     "target": 1,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Power at 3 % distortion",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -30.0,
+     "target": 3,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Power at 10 % distortion",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -30.0,
+     "target": 10,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Power bandwidth",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "metric": "THD+N",
+     "mode": "Across frequency",
+     "pts": "1",
+     "range": "Auto",
+     "start": 20.0,
+     "startLevel": -30.0,
+     "stop": 20000.0,
+     "target": 3,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Next the amplifier is driven to 3 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each: its load must take the full power. Let a hot amplifier rest first.",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Intermodulation at {level}",
+   "meas": "imd",
+   "settings": {
+    "imd": {
+     "drive": "Output watts",
+     "fft": 65536,
+     "mode": "Single",
+     "outW": {
+      "level": "W"
+     },
+     "range": "Auto",
+     "std": "SMPTE"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -30.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Crosstalk at {level}",
+   "meas": "xtalk",
+   "settings": {
+    "xtalk": {
+     "drive": "Output watts",
+     "fft": 32768,
+     "method": "Stepped",
+     "outW": {
+      "level": "W"
+     },
+     "pts": "1",
+     "range": "Auto",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -40.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Output impedance and damping factor",
+   "meas": "zout",
+   "settings": {
+    "zout": {
+     "drive": "Output watts",
+     "fft": 16384,
+     "load2": {
+      "timesLoad": 2.0
+     },
+     "outW": 0.5,
+     "pts": "1",
+     "range": "Auto",
+     "show": "Damping factor",
+     "side": "Output",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  }
+ ]
+}

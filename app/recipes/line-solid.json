@@ -1,0 +1,269 @@
+{
+ "format": "timbrescope-recipe",
+ "version": 1,
+ "builtin": true,
+ "order": 30,
+ "name": "Line stage, solid-state",
+ "device": "line",
+ "about": "A line stage or preamplifier, at {level} out into the load named on the Project page: its noise and hum, gain and balance, response, distortion across the band and against level, the most it gives, crosstalk and output impedance. The limits are what a good solid-state stage meets: 0.01 % THD+N at 1 V, ±0.1 dB.",
+ "needs": "The load the stage normally works into (10 kΩ to 100 kΩ), and another for the output impedance step.",
+ "session": {
+  "dut": "device"
+ },
+ "levels": {
+  "level": {
+   "label": "Measurement level",
+   "default": "1v",
+   "custom": "V",
+   "choices": [
+    {
+     "id": "1v",
+     "label": "1 V (0 dBV)",
+     "short": "1 V",
+     "volts": 1.0
+    },
+    {
+     "id": "0.5v",
+     "label": "0.5 V",
+     "short": "0.5 V",
+     "volts": 0.5
+    },
+    {
+     "id": "2v",
+     "label": "2 V",
+     "short": "2 V",
+     "volts": 2.0
+    },
+    {
+     "id": "rated-3",
+     "label": "3 dB under the rated output (Project page)",
+     "short": "3 dB under rated",
+     "rated": -3.0
+    }
+   ]
+  }
+ },
+ "steps": [
+  {
+   "name": "Noise and hum, as S/N against {level}",
+   "meas": "noise",
+   "settings": {
+    "noise": {
+     "avg": 8,
+     "band": "20-20k",
+     "fft": 32768,
+     "grade": "S/N against the reference",
+     "input": "Shorted",
+     "range": "Auto",
+     "snrRef": {
+      "level": "dBV"
+     },
+     "weight": "A"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Set any tone controls flat (or switched out) and any loudness switch off. Short the stage's inputs, with its volume where it will be used.",
+   "note": "",
+   "limit": 95.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Gain and distortion at {level}",
+   "meas": "thd",
+   "settings": {
+    "thd": {
+     "avg": 1,
+     "band": "20-20k",
+     "drive": "Output volts",
+     "fft": 32768,
+     "freq": 1000.0,
+     "outV": {
+      "level": "V"
+     },
+     "range": "Auto",
+     "wave": "Sine",
+     "weight": "None",
+     "xtalk": "Off"
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Connect the analyzer's outputs to the stage's inputs again.",
+   "note": "",
+   "limit": -80.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Response",
+   "meas": "fr",
+   "settings": {
+    "fr": {
+     "drive": "Output volts",
+     "len": 262144,
+     "method": "Chirp",
+     "outV": {
+      "level": "V"
+     },
+     "range": "Auto",
+     "smooth": "24",
+     "start": 10.0,
+     "stop": 23000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": 0.1,
+   "onFail": "continue"
+  },
+  {
+   "name": "Distortion across the band, 3 dB under rated output (1 V if none is given)",
+   "meas": "tvf",
+   "settings": {
+    "tvf": {
+     "drive": "Output volts",
+     "fft": 32768,
+     "outV": {
+      "else": 1.0,
+      "rated": -3.0,
+      "unit": "V"
+     },
+     "pts": "3",
+     "range": "Auto",
+     "settle": 0.05,
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -74.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Distortion against level",
+   "meas": "tvl",
+   "settings": {
+    "tvl": {
+     "drive": "Output volts",
+     "fft": 16384,
+     "freq": 1000.0,
+     "fromV": 0.1,
+     "plan": "Steps",
+     "range": "Auto",
+     "step": 2.0,
+     "stopAt": 3,
+     "toV": 20.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": false,
+   "onFail": "continue"
+  },
+  {
+   "name": "Maximum output at 1 %",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -30.0,
+     "target": 1,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Input overload, the volume turned down",
+   "meas": "maxout",
+   "settings": {
+    "maxout": {
+     "fft": 16384,
+     "freq": 1000.0,
+     "metric": "THD+N",
+     "mode": "One frequency",
+     "range": "Auto",
+     "startLevel": -20.0,
+     "target": 1,
+     "top": {
+      "ceiling": true
+     }
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "Turn the volume down until the output is about a third of what it reached in the step before (10 dB under where it clipped), so that the input stage meets its limit first. The steps after this one set their own level at the output: the volume can stay there.",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  },
+  {
+   "name": "Crosstalk",
+   "meas": "xtalk",
+   "settings": {
+    "xtalk": {
+     "drive": "Output volts",
+     "fft": 32768,
+     "method": "Stepped",
+     "outV": {
+      "level": "V"
+     },
+     "pts": "1",
+     "range": "Auto",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": -80.0,
+   "onFail": "continue"
+  },
+  {
+   "name": "Output impedance",
+   "meas": "zout",
+   "settings": {
+    "zout": {
+     "drive": "Output volts",
+     "fft": 16384,
+     "load2": {
+      "timesLoad": 10.0
+     },
+     "outV": 0.5,
+     "pts": "1",
+     "range": "Auto",
+     "show": "Impedance",
+     "side": "Output",
+     "start": 20.0,
+     "stop": 20000.0
+    }
+   },
+   "preset": "",
+   "load": null,
+   "ask": "",
+   "note": "",
+   "limit": null,
+   "onFail": "continue"
+  }
+ ]
+}
