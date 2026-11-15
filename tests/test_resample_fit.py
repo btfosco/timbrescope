@@ -37,7 +37,7 @@ def test_resampled_onto_a_bin_the_harmonics_read_exactly_where_a_window_on_the_r
         assert r.thd_db == pytest.approx(-118.81, abs=0.1) and r.thdn_db == pytest.approx(-118.81, abs=0.3)
         assert dict(r.harmonics_dbc)[2] == pytest.approx(-120.0, abs=0.1)
     k = M.analyse_tone(tone(20.37), FS, 20.37, 20.0, 20000.0, "kaiser14", max_harmonic=5)
-    assert k.thdn_db > -116                                     # Kaiser 14 at 20 Hz: its skirts read as noise
+    assert k.thdn_db > -118.81 + 0.3                            # Kaiser 14 at 20 Hz: what of its skirts the ±10 Hz notch leaves reads as noise
 
 
 def test_listen_only_level_and_distortion_reads_by_resampling_unless_asked_for_the_window():
@@ -50,7 +50,7 @@ def test_listen_only_level_and_distortion_reads_by_resampling_unless_asked_for_t
     L = r["channels"]["L"]
     assert L["thd"] == pytest.approx(-99.59, abs=0.1) and L["harmonics"][0]["dbc"] == pytest.approx(-100.0, abs=0.1)
     w = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"fit": "Window"}}))
-    assert w["fit"]["how"] == "Window" and w["channels"]["L"]["thdn"] > L["thdn"] + 30      # Hann's skirts: -58 dB here
+    assert w["fit"]["how"] == "Window" and w["channels"]["L"]["thdn"] > L["thdn"] + 15      # Hann's skirts past the ±10 Hz notch: -77 dB here
     assert ST.SCHEMA["thd"]["fit"].relevant(ST.defaults()["thd"]) is False                 # the analyzer's own tone: not asked
 
 

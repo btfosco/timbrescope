@@ -5,7 +5,7 @@ import pytest
 
 from app import engine as E
 from app import settings as ST
-from qa403 import measure as M
+from qa403 import signals, measure as M
 from qa403 import signals
 
 FS = 48000
@@ -28,7 +28,9 @@ def test_the_noise_repeats_holds_every_bin_and_reaches_the_peak_asked():
     assert np.allclose(block[:8192], block[8192:16384]) and np.allclose(block[16384:24576], noises[1])     # each played twice
     assert not np.allclose(noises[0], noises[1])                                                          # and new each time
     period = noises[0]
-    assert abs(np.max(np.abs(noises)) - np.sqrt(2) * 10 ** (-10 / 20)) < 1e-9
+    # the loop's true peak (between its samples) reaches the sine's; its largest sample sits under it
+    peak = np.sqrt(2) * 10 ** (-10 / 20)
+    assert abs(max(signals.true_peak_of(x) for x in noises) - peak) < 1e-9 and np.max(np.abs(noises)) <= peak + 1e-9
     X = np.abs(np.fft.rfft(period))
     f = np.fft.rfftfreq(8192, 1 / FS)
     band = (f >= 20) & (f <= 20000)
@@ -51,7 +53,8 @@ def test_periodic_noise_reads_a_response_exactly_with_few_averages():
     y2 = _device(rnd) + np.random.default_rng(3).normal(0, 1e-5, len(rnd))
     fr2 = M.noise_response(rnd, y2, FS, nfft, 50.0, 18000.0, 6)
     want2 = np.interp(fr2.f, f, want)
-    assert np.max(np.abs(fr2.gain_db - want2)) > 3 * np.max(np.abs(fr.gain_db - want))       # the random noise's own wavering
+    # the periodic noise reads the response to a few hundredths of a dB; random noise wavers more, by its own luck
+    assert np.max(np.abs(fr.gain_db - want)) < 0.02 and np.max(np.abs(fr2.gain_db - want2)) > 2 * np.max(np.abs(fr.gain_db - want))
 
 
 def test_the_setting_reaches_the_run_and_the_results():

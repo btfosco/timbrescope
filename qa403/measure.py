@@ -5,6 +5,7 @@ application's THD to 0.1 dB (tube-bench captures/2026-11-09_qa403_usb_trial/summ
 (0 dBV = 1 V RMS), the band 20 Hz-20 kHz unless given, DC removed before analysis."""
 from __future__ import annotations
 
+import functools
 import math
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
@@ -588,16 +589,120 @@ def z_of(p: float) -> float:
     return 0.5 * (lo + hi)
 
 
-def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[float] = None) -> float:
-    """How far over its expected noise a harmonic's lobe power has to stand to count: the HARMONIC_FALSE quantile of
-    noise alone, spread over the `positions` bins it is searched over. The lobe's 2 lobe + 1 bins of an M-fold power
-    average are about M (2 lobe + 1) independent draws (a window's neighbouring bins are correlated), chi-squared with
-    twice that in degrees of freedom; Wilson-Hilferty gives the quantile. One Hann spectrum: 3.2 (5 dB); four: 1.9;
-    sixteen: 1.4 (the fixed 3 dB gate let 13 % of pure-noise slots through on one spectrum)."""
-    k = max(1, int(averages)) * (2 * lobe + 1)
-    p = 1.0 - (HARMONIC_FALSE if false is None else false) / max(1, positions)
-    z = z_of(min(max(p, 0.5 + 1e-9), 1 - 1e-12))
-    return float((1 - 2 / (9 * k) + z * math.sqrt(2 / (9 * k))) ** 3)
+def _gammainc_q(a: float, x: float) -> float:
+    """The regularised upper incomplete gamma function Q(a, x) (series below a + 1, continued fraction above): no scipy."""
+    if x <= 0:
+        return 1.0
+    if x < a + 1:
+        ap, total, d = a, 1.0 / a, 1.0 / a
+        for _ in range(1000):
+            ap += 1
+            d *= x / ap
+            total += d
+            if abs(d) < abs(total) * 1e-14:
+                break
+        return max(0.0, 1.0 - total * math.exp(-x + a * math.log(x) - math.lgamma(a)))
+    b = x + 1 - a
+    c, d = 1e300, 1.0 / b
+    h = d
+    for i in range(1, 1000):
+        an = -i * (i - a)
+        b += 2
+        d = an * d + b
+        d = 1e-300 if abs(d) < 1e-300 else d
+        c = b + an / c
+        c = 1e-300 if abs(c) < 1e-300 else c
+        d = 1.0 / d
+        de = d * c
+        h *= de
+        if abs(de - 1) < 1e-14:
+            break
+    return math.exp(-x + a * math.log(x) - math.lgamma(a)) * h
+
+
+def chi2_tail(nu: float, x: float) -> float:
+    """P(chi-squared with nu degrees of freedom, over nu, exceeds x)."""
+    return _gammainc_q(nu / 2.0, nu * x / 2.0)
+
+
+@functools.lru_cache(maxsize=None)
+def bin_correlation(window_name: str, d: int, n: int = 8192) -> float:
+    """|correlation| between the complex amplitudes of bins d apart for white noise through the window: the window's
+    squared shape transformed, at d bins (Hann: 0.667 for neighbours, 0.167 two apart; rectangular: none)."""
+    w = window(window_name, n)
+    w2 = np.fft.rfft(w ** 2)
+    return float(abs(w2[d]) / abs(w2[0])) if 0 <= d < len(w2) else 0.0
+
+
+@functools.lru_cache(maxsize=None)
+def lobe_dof(window_name: str, lobe_bins: int, averages: int) -> float:
+    """The chi-squared degrees of freedom equivalent to the summed power of lobe_bins adjacent bins of an M-fold power
+    average on noise: 2 M lobe_bins^2 / sum |rho(i - j)|^2 over the pairs (2 per bin for independent bins; Hann's
+    neighbours are correlated, so its 5-bin lobe is worth 5.7, not 10)."""
+    lobe_bins = max(1, int(lobe_bins))
+    s = sum(bin_correlation(window_name, abs(i - j)) ** 2 for i in range(lobe_bins) for j in range(lobe_bins))
+    return 2.0 * lobe_bins ** 2 * max(1, int(averages)) / s
+
+
+@functools.lru_cache(maxsize=None)
+def noise_rel_sd(window_name: str, noise_bins: int, averages: int, median: bool = True) -> float:
+    """The relative scatter of a floor estimate: the median (or mean) of noise_bins bins, each an M-fold power average,
+    the window's correlation reducing how many of them are independent: for a mean by the sum of the squared
+    correlations over both sides (Hann: 1.94); a median feels it about half as much (the one-sided sum, Hann 1.47, which
+    matches Monte Carlo on Hann spectra within 0.25 dB from 1 to 16 averages at 1 % to 0.01 %)."""
+    one_sided = sum(bin_correlation(window_name, d) ** 2 for d in range(0, 9))
+    m = max(1, int(averages))
+    if not median:
+        return 1.0 / math.sqrt(max(1.0, int(noise_bins) / (2 * one_sided - 1)) * m)
+    s_eff = max(1.0, int(noise_bins) / one_sided)
+    c = 1.443 if m == 1 else 1.2533               # the median of exponentials, else of near-Gaussian averages
+    return c / math.sqrt(s_eff * m)
+
+
+_GH_X, _GH_W = np.polynomial.hermite_e.hermegauss(24)
+_GH_W = _GH_W / _GH_W.sum()
+
+
+def ratio_tail(g: float, nu: float, s: float) -> float:
+    """P(num / den > g) for num ~ chi-squared(nu)/nu and den the floor estimate, lognormal with mean 1 and relative
+    scatter s (its lower tail is what lets noise through), by Gauss-Hermite quadrature over den."""
+    if s <= 0:
+        return chi2_tail(nu, g)
+    sig = math.sqrt(math.log(1 + s * s))
+    dens = np.exp(sig * _GH_X - 0.5 * sig * sig)
+    return float(sum(w * chi2_tail(nu, g * d) for w, d in zip(_GH_W, dens)))
+
+
+@functools.lru_cache(maxsize=None)
+def ratio_gate(false: float, nu: float, s: float) -> float:
+    """How many times its estimated floor a lobe's power has to read for noise alone to pass this seldom: the quantile
+    of ratio_tail, by bisection. Checked against Monte Carlo on Hann spectra (1 to 16 averages, 1 % to 0.01 %):
+    within 0.35 dB throughout, where a chi-squared quantile for the lobe alone sits 0.9 dB low on one spectrum."""
+    false = min(max(float(false), 1e-12), 0.5)
+    lo, hi = 1.0, 1e6
+    for _ in range(300):
+        mid = math.sqrt(lo * hi)
+        if ratio_tail(mid, nu, s) > false:
+            lo = mid
+        else:
+            hi = mid
+        if hi / lo < 1 + 1e-6:
+            break
+    return float(math.sqrt(lo * hi))
+
+
+def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[float] = None,
+                  window_name: str = "hann", noise_bins: int = 32) -> float:
+    """How far over its estimated noise a harmonic's lobe power has to stand to count: the HARMONIC_FALSE (or `false`)
+    quantile of noise alone, spread over the `positions` bins it is searched over, for the 2 lobe + 1 bins of an M-fold
+    power average through the window (their correlation in: lobe_dof) against the noise estimated from noise_bins bins
+    beside them (the median's scatter in: noise_rel_sd). One Hann spectrum: 3.7 (5.7 dB); four: 2.0 (3.0 dB); sixteen:
+    1.43 (1.5 dB). The lobe's chi-squared quantile alone (3.0, 1.9, 1.4) let noise through 2.3 %, 1.7 % and 1.4 % of
+    the time for a stated 1 %; a fixed 3 dB gate 13 % on one spectrum."""
+    p = (HARMONIC_FALSE if false is None else false) / max(1, positions)
+    nu = lobe_dof(window_name, 2 * int(lobe) + 1, averages)
+    s = noise_rel_sd(window_name, noise_bins, averages)
+    return ratio_gate(round(p, 12), round(nu, 6), round(s, 6))
 
 
 def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 20000.0, weighting: str = "none",
@@ -636,7 +741,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         orders = range(0)
     med = _median_factor(s.averages)
     exact = frac == 0.0                           # a bin-centred tone: its harmonics sit exactly on their bins
-    gate = harmonic_gate(s.averages, lobe, 1 if exact else 5)
+    gate = harmonic_gate(s.averages, lobe, 1 if exact else 5, window_name=s.window)
     harmonics, floors, ph, ph_w = [], [], 0.0, 0.0
     for h in orders:
         c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is: on the bin, or searched over 2 bins either side

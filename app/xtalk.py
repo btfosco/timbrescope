@@ -160,10 +160,12 @@ def _sweep_directions(raw: E.Raw) -> Dict[str, tuple]:
             for i in low:
                 pd[i], pv[i], nv[i], dof[i] = pdL[i], pvL[i], nvL[i], dofL[i]
         nv = [float(np.mean(nv[max(0, i - 2):i + 3])) for i in range(len(nv))]       # noise is smooth across frequency
-        # how far over its floor a band must stand to count: the chi-squared tail for its independent readings at
-        # SWEEP_FALSE, SEEN at least (the old 1 + 10 / d^0.75 was said to give 1 in 10,000 whatever the band; its tail ran
-        # from 6e-6 at the bottom to 1e-14 above 3 kHz)
-        need = [max(SEEN, M.harmonic_gate(max(1, int(round(d))), 0, 1, SWEEP_FALSE)) for d in dof]
+        # how far over its floor a band must stand to count: the quantile at SWEEP_FALSE of a band's power on noise
+        # (chi-squared with two degrees of freedom per independent complex reading) over its floor (the mean of
+        # 5 FLOOR_WINDOWS such bands, whose scatter is in), SEEN at least. The old 1 + 10 / d^0.75 was said to give
+        # 1 in 10,000 whatever the band; its tail ran from 6e-6 at the bottom to 1e-14 above 3 kHz, and the
+        # Wilson-Hilferty quantile at d degrees of freedom asked 12.1 dB of a one-reading band where 9.6 is the tail
+        need = [max(SEEN, M.ratio_gate(SWEEP_FALSE, 2.0 * max(1, int(round(d))), round(1.0 / math.sqrt(5.0 * FLOOR_WINDOWS * max(1, int(round(d)))), 6))) for d in dof]
         out[drv + vic] = (f, pd, [max(p - q, 0.0) for p, q in zip(pv, nv)], nv, need)
     return out
 

@@ -605,7 +605,7 @@
     "The harmonics added at 2, 3, 4 … times the tone frequency, as far as the Harmonics setting allows, compared with the tone. More negative is cleaner: −60 dB is 0.1 %, −80 dB 0.01 %.",
     "Typical at 1 V: good solid-state line gear −90 to −110 dB; a valve line stage −50 to −70 dB (0.03 to 0.3 %); a power amplifier is usually rated where it reaches 1 %. A QA403 measuring itself through cables reads about −114 to −117 dB balanced and −122 dB unbalanced: its own limit.",
     "If it reads high, lower the level and look at which harmonics lead: click a harmonic’s marker on the spectrum for its share of THD and what it usually points to.",
-    "How it is read: each harmonic is summed over the window’s main lobe at its multiple of the fundamental (exactly on the bin for the analyzer’s own tone; within two bins of it for a tone from outside), less the noise expected there (the median of the bins either side). One that doesn’t stand clear of that noise counts as nothing: clear means more than noise alone reaches in about 1 case in 100, worked out for the averages and the window (about 5 dB over the floor on one Hann spectrum, 3 dB with four averaged, 1.5 dB with sixteen). With no harmonic clear, THD reads ‘<’ the sum of their floors. The sum is set against the fundamental alone (THD-F) and is never weighted."
+    "How it is read: each harmonic is summed over the window’s main lobe at its multiple of the fundamental (exactly on the bin for the analyzer’s own tone; within two bins of it for a tone from outside), less the noise expected there (the median of the bins either side). One that doesn’t stand clear of that noise counts as nothing: clear means more than noise alone reaches in about 1 case in 100, worked out for the averages, the window and the scatter of the noise estimate itself (about 5.7 dB over the floor on one Hann spectrum, 3 dB with four averaged, 1.5 dB with sixteen; checked on synthetic noise). With no harmonic clear, THD reads ‘<’ the sum of their floors. The sum is set against the fundamental alone (THD-F) and is never weighted."
    ]
   },
   "thdn": {
@@ -1331,9 +1331,9 @@
    "paras": [
     "The largest peaks in the spectrum that are neither the tone nor its harmonics, standing well clear of the floor around them: hum and its multiples (labelled with their multiple of the mains frequency), a switching supply’s whine, interference from a computer or a phone, an oscillation. THD and THD+N count them only if they fall in the band; here each has a name and a frequency.",
     "Each reading gives its level in dBV, against the tone (dBc), and how far above the local floor it stands. Odd multiples of the mains (×1, ×3, ×5) usually come from magnetic fields (transformers); even ones (×2, ×4) from rectification and ripple.",
-    "“Well clear” means 10 dB, or about 13 dB in a single spectrum: across thousands of bins, noise alone throws up the odd peak 11 or 12 dB above its average, and those aren’t listed. Averaging calms the noise, so with a few averages a peak 10 dB up counts. To find a faint hum line, average more.",
+    "“Well clear” means 10 dB, or about 12.5 dB in a single spectrum: across thousands of bins, noise alone throws up the odd peak 11 or 12 dB above its average, and those aren’t listed. Averaging calms the noise, so with a few averages a peak 10 dB up counts. To find a faint hum line, average more.",
     "Click a heading to sort the table: by frequency, or by either channel’s level.",
-    "A peak counts as a spur where noise alone would make one that high about once in twenty spectra, plus the floor estimate’s own uncertainty (the median of 64 bins scatters by about 0.7 dB on one spectrum, less with averages); on pure noise it lists one about that often."
+    "A peak counts as a spur where noise alone would make one that high about once in twenty spectra, the floor estimate’s own scatter counted in (the median of 64 bins moves by about 0.7 dB from one spectrum to the next, less with averages); on synthetic noise it lists one in 20 single spectra and none once a few are averaged, where the 10 dB rule takes over."
    ]
   },
   "fr_loop": {

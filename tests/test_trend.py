@@ -27,7 +27,7 @@ def test_a_tone_logged_over_time():
     raw = TR.acquire(E.Ctx(qa, s))
     r = TR.analyse(raw, s)
     step = 8192 / 48000
-    assert set(raw.arrays) == {"t"} | {c + k for c in "LR" for k in TR.KEYS}          # readings only, no audio
+    assert set(raw.arrays) == {"t"} | {c + k for c in "LR" for k in list(TR.KEYS) + ["glitches"]}          # readings only, no audio
     assert r["points"] == len(r["graph"]["t"]) >= 30 and r["duration"] == pytest.approx(6.0, abs=2 * step)
     assert np.allclose(np.diff(r["graph"]["t"]), step, atol=1.1e-3)                       # every block, none missed
     L = r["channels"]["L"]

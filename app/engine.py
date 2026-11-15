@@ -353,9 +353,10 @@ ENV_POINTS = 1500                  # the envelope's points at most
 
 
 def envelope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float] = None) -> dict:
-    """The level against time over the whole block, dBV: the RMS of short windows (1 ms, or two periods of a tone
-    below 2 kHz; 5 ms with no tone, so noise reads steadily), DC taken off, at most ENV_POINTS windows spread over the
-    block. Bursts, fades, gating, a compressor pumping, dropouts: what the scope's few milliseconds don't show."""
+    """The level against time over the whole block, dBV: the RMS of short windows (the fewest whole periods of a tone
+    that make a millisecond, so a tone's own cycle doesn't ripple the trace: one period of 1 kHz, 7 of 2.1 kHz, one
+    10 ms period of 100 Hz; 5 ms with no tone, so noise reads steadily), DC taken off, at most ENV_POINTS windows spread
+    over the block. Bursts, fades, gating, a compressor pumping, dropouts: what the scope's few milliseconds don't show."""
     n = min(len(x) for x in xs.values())
     # with a tone: the fewest whole periods that make a millisecond (two periods rippled 0.4 dB at 2.1 kHz: not whole)
     if f0 and f0 > 0:
@@ -671,8 +672,6 @@ def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: st
 
 SPUR_ABOVE_DB = 10.0               # a peak counts as a spur at least this far above the floor around it, and far enough
 SPUR_FALSE = 0.05                  # that noise alone would make one that high only once in 20 spectra (see spurs)
-SPUR_MARGIN_SIGMAS = 2.0           # on top: this many standard deviations of the floor estimate itself (the median of a 64-bin
-                                   # block scatters by 1.25 x a bin's own spread / sqrt 64), in place of 2 dB read off one unit
 SPUR_COUNT = 10
 SPUR_MAINS_TOP = 50                # mains multiples named up to this one (3 kHz at 60 Hz)
 SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
@@ -683,8 +682,8 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0) -
     a power supply's whine, interference. Local maxima well over the floor around them (the mean noise per bin, from the
     median of their 64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
     where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra:
-    13 dB for one 64k spectrum, 10 dB once a few are averaged. Noise alone measured 10.3 to 12.3 dB over 30 single
-    spectra, about 1 dB above the textbook figure, hence SPUR_MARGIN_DB."""
+    about 12.5 dB for one 64k Hann spectrum, 10 dB once a few are averaged (the floor estimate's own scatter is in
+    the quantile: measure.ratio_gate)."""
     amp = sp.amp
     n = len(amp)
     nb = n // SPUR_BLOCK
@@ -696,23 +695,23 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0) -
     bin_hz = sp.bin_hz
     top = 0.45 * sp.fs
     k = np.arange(2, n - 2)
+    in_range = (sp.f[k] >= lo) & (sp.f[k] <= top)
     peak = (amp[k] >= amp[k - 1]) & (amp[k] >= amp[k + 1]) & (amp[k] > amp[k - 2]) & (amp[k] > amp[k + 2])
-    ks = k[peak]
-    ks = ks[(sp.f[ks] >= lo) & (sp.f[ks] <= top)]
+    ks = k[peak & in_range]
     with np.errstate(divide="ignore"):
         above = 20 * np.log10(amp[ks] / floor_amp[ks])
     m_avg = max(1, sp.averages)
-    tail = math.log(max(2, n) / SPUR_FALSE)
-    if m_avg == 1:
-        t = tail                                      # one spectrum: a bin's noise power is exponential
-    else:                                             # averaged: chi-squared with 2M degrees of freedom (Wilson-Hilferty)
-        t = (1 - 1 / (9 * m_avg) + math.sqrt(2 * tail) * math.sqrt(1 / (9 * m_avg))) ** 3
-    # the floor's own scatter: a bin's power in dB spreads 5.6 dB (one spectrum, exponential) or 4.34 / sqrt M dB
-    # averaged, and the block's median 1.2533 / sqrt(SPUR_BLOCK) of that. The old fixed 2 dB (read off 30 spectra of one
-    # unit) made the detector far stricter than its stated 1 in 20: lines 11 to 13 dB over the floor went unlisted
-    sigma_bin = 5.57 if m_avg == 1 else 4.34 / math.sqrt(m_avg)
-    margin = SPUR_MARGIN_SIGMAS * 1.2533 * sigma_bin / math.sqrt(SPUR_BLOCK)
-    ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(t) + margin)]
+    # the gate: a bin's power over the floor estimated for its 64-bin block, at the quantile that lets noise alone past
+    # once in 1/SPUR_FALSE spectra across every bin searched (the window's correlation makes the searched bins fewer
+    # independent ones), the block median's own scatter in (ratio_gate). The old fixed margin on top of the
+    # chi-squared tail (2 dB read off one unit, then 2 sigma of the floor) made the detector hundreds of times stricter
+    # than its stated 1 in 20: on pure noise it listed nothing in 600 spectra, and lines 11 to 13 dB over the floor
+    # went unlisted
+    corr = sum(M.bin_correlation(sp.window, d) ** 2 for d in range(0, 9)) * 2 - 1
+    searched = max(1.0, float(in_range.sum()) / corr)         # every bin in range can throw the peak, not only today's maxima
+    gate = M.ratio_gate(round(SPUR_FALSE / searched, 14), round(M.lobe_dof(sp.window, 1, m_avg), 6),
+                        round(M.noise_rel_sd(sp.window, SPUR_BLOCK, m_avg), 6))
+    ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(gate))]
     if f0:
         hs = np.arange(1, int(top / f0) + 1) * f0
         near = np.min(np.abs(sp.f[ks][:, None] - hs[None, :]), axis=1) <= (lobe + 2) * bin_hz if len(ks) else np.array([], bool)
@@ -2042,9 +2041,10 @@ def acquire_noise(ctx: Ctx) -> Raw:
                                      "in_wiring": wiring(s["path"])["in"], "load_ohms": load_ohms(s)})
 
 
-HUM_FALSE = 0.002                  # a line counts as hum where noise alone would give one this seldom (the quantile's nominal
-RING_OUT_BINS = 24                 # rate; the ring's own scatter makes it about 1 spectrum in 50 with one average, 1 in 100 with four)
-                                   # the noise beside a line: from just past its lobe out to this many bins (or 30 Hz) either side
+HUM_FALSE = 0.01                   # a line counts as hum where noise alone would give one this seldom, per spectrum (the ring's
+                                   # own scatter is in the gate: measure.ratio_gate; checked on noise, 1 in 100 spectra)
+HUM_POSITIONS = 60                 # ... spread over at least this many multiples, so the first three read as the full set would
+RING_OUT_BINS = 24                 # the noise beside a line: from just past its lobe out to this many bins (or 30 Hz) either side
 
 
 def _mains_mask(sp: M.Spectrum, mains: float, half: float, f0: Optional[float] = None) -> np.ndarray:
@@ -2057,6 +2057,13 @@ def _mains_mask(sp: M.Spectrum, mains: float, half: float, f0: Optional[float] =
         k = np.round(sp.f / f0)
         mask |= (k >= 1) & (np.abs(sp.f - k * f0) <= 2 * half)
     return mask
+
+
+def _searched(sp: M.Spectrum, half: float) -> float:
+    """How many independent places a line is looked for within `half` of its nominal frequency: the bins there, fewer
+    by the window's correlation (Hann: 5 bins are about 3.4 places). Each is a chance for noise to pass the gate."""
+    one_sided = sum(M.bin_correlation(sp.window, d) ** 2 for d in range(0, 9))
+    return max(1.0, (2 * int(round(half / sp.bin_hz)) + 1) / one_sided)
 
 
 def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float) -> Optional[dict]:
@@ -2079,7 +2086,7 @@ def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float)
     noise = (b - a) * floor_bin
     p = max(raw - noise, 0.0)
     return {"p": p, "noise": noise, "ratio": raw / noise if noise > 0 else float("inf"), "dbv": M.dbv(math.sqrt(p)) if p > 0 else None,
-            "k": k, "lobe": (a, b)}
+            "k": k, "lobe": (a, b), "ring": int(ring.sum())}
 
 
 def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
@@ -2092,11 +2099,11 @@ def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
     lobe = M._LOBE.get(sp.window, 2)
     half = max(2.0, (lobe + 0.5) * sp.bin_hz)
     mask = _mains_mask(sp, mains, half)
-    gate = M.harmonic_gate(sp.averages, lobe, 60, HUM_FALSE)
     for h in (1, 2, 3):
         ln = _line_at(sp, h * mains, lobe, mask, half)
         if ln is None:
             continue                                   # the bins too coarse to read a ring beside it
+        gate = M.harmonic_gate(sp.averages, lobe, HUM_POSITIONS * _searched(sp, half), HUM_FALSE, sp.window, ln["ring"])
         clear = ln["ratio"] >= gate and ln["dbv"] is not None
         out.append({"hz": h * mains, "dbv": num(ln["dbv"], 2) if clear else None, "above": num(10 * math.log10(max(ln["ratio"], 1e-9)), 2), "clear": clear})
     return out
@@ -2179,10 +2186,9 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
         if f < lo or (f0 and abs(f / f0 - round(f / f0)) * f0 <= 2 * half and round(f / f0) >= 1):
             continue
         multiples.append((n - 1, f))
-    # a line counts where its lobe power clears the noise expected there by a chi-squared quantile for the averages
-    # and the window, HUM_FALSE spread over every multiple tested (at 10 dB over the ring's median, with no allowance
-    # for 50-60 tries, pure hiss got a hum diagnosis about half the time)
-    gate = M.harmonic_gate(sp.averages, lobe, max(1, len(multiples)), HUM_FALSE)
+    # a line counts where its lobe power clears the noise estimated beside it by the quantile for the averages, the
+    # window and the ring's own scatter, HUM_FALSE spread over every multiple tested (at 10 dB over the ring's median,
+    # with no allowance for 50-60 tries, pure hiss got a hum diagnosis about half the time)
     unread = 0
     for m, f in multiples:
         ln = _line_at(sp, f, lobe, mask, half)
@@ -2190,6 +2196,9 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
             unread += 1
             continue
         out["tested"] += 1
+        # the gate for this line's own ring (its width sets the floor estimate's scatter), HUM_FALSE spread over the
+        # multiples tested
+        gate = M.harmonic_gate(sp.averages, lobe, max(HUM_POSITIONS, len(multiples)) * _searched(sp, half), HUM_FALSE, sp.window, ln["ring"])
         if ln["ratio"] < gate or ln["p"] <= 0:
             continue
         a, b = ln["lobe"]

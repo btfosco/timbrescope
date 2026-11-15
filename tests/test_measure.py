@@ -322,7 +322,7 @@ def test_the_harmonic_gate_passes_about_one_noise_slot_in_a_hundred():
     # a real harmonic 6 dB over its floor is still found on one spectrum; the gate's values
     x = sine(f, -10.0, n) + sine(3 * f, -100.0, n) + 2e-5 * rng.standard_normal(n)
     r = M.analyse_tone(x, FS, f)
-    assert dict(r.harmonics_dbc)[3] == pytest.approx(-90.0, abs=1.5) and 3.0 < M.harmonic_gate(1, 2) < 3.6 and M.harmonic_gate(16, 2) < 1.5
+    assert dict(r.harmonics_dbc)[3] == pytest.approx(-90.0, abs=1.5) and 3.5 < M.harmonic_gate(1, 2) < 3.9 and M.harmonic_gate(16, 2) < 1.5
 
 
 def test_stimuli_are_held_to_the_ceiling_on_their_true_peak():

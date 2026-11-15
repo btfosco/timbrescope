@@ -14,7 +14,7 @@ def test_the_envelope_follows_a_burst_and_a_fade():
     t = np.arange(FS) / FS
     x = 0.5 * np.sin(2 * np.pi * 1000 * t) * np.where((t > 0.2) & (t < 0.4), 1.0, 0.1)
     e = E.envelope_graph({"L": x, "R": x * np.linspace(1, 0.01, FS)}, FS, 1000.0)
-    assert e["winMs"] == pytest.approx(2.0) and len(e["L"]) <= E.ENV_POINTS and e["ms"] == pytest.approx(1000.0)
+    assert e["winMs"] == pytest.approx(1.0) and len(e["L"]) <= E.ENV_POINTS and e["ms"] == pytest.approx(1000.0)      # one whole period of 1 kHz makes the millisecond
     tt = e["t0"] + np.arange(len(e["L"])) * e["dt"]
     L = np.array(e["L"])
     loud, quiet = L[(tt > 0.25) & (tt < 0.35)], L[(tt > 0.5) & (tt < 0.9)]

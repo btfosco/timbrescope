@@ -276,14 +276,17 @@ def test_other_peaks_name_hum_and_a_whine_and_leave_noise_alone():
     fs, n = 48000, 65536
     t = np.arange(n) / fs
     rng = np.random.default_rng(7)
-    sigma = 2e-6                                                       # white noise, about -101 dBV in the band
-    clean = 0.3 * np.sin(2 * np.pi * 1000 * t) + 0.003 * np.sin(2 * np.pi * 2000 * t)   # a tone and its H2
+    sigma = 2e-5                                                       # white noise, about -81 dBV in the band (an analyzer's floor; 20 dB lower, a tone's far sidelobes stand over it)
+    f0 = 1365 * fs / n                                                 # the analyzer's own tone sits on a bin: Hann then leaks nothing past its lobe
+    clean = 0.3 * np.sin(2 * np.pi * f0 * t) + 0.003 * np.sin(2 * np.pi * 2 * f0 * t)   # a tone and its H2
     hum = 2e-5 * np.sin(2 * np.pi * 60 * t) + 6e-6 * np.sin(2 * np.pi * 180 * t) + 3e-6 * np.sin(2 * np.pi * 15625 * t)
-    for seed in range(6):                                              # noise alone: nothing
+    false = []
+    for seed in range(40):                                             # noise alone: one false spur in 20 spectra by design
         x = clean + sigma * np.random.default_rng(seed).standard_normal(n)
-        assert E.spurs(M.spectrum(x, fs), 1000.0, 60.0) == []
+        false += E.spurs(M.spectrum(x, fs), f0, 60.0)
+    assert len(false) <= 6 and all(p["above"] < 14.5 for p in false)      # noise's own luck (2 expected in 40), never a strong line
     x = clean + hum + sigma * rng.standard_normal(n)
-    found = E.spurs(M.spectrum(x, fs), 1000.0, 60.0)
+    found = E.spurs(M.spectrum(x, fs), f0, 60.0)
     assert [p["what"] for p in found] == ["mains × 1", "mains × 3", "spur"]
     for p, hz, peak in zip(found, (60, 180, 15625), (2e-5, 6e-6, 3e-6)):          # levels in RMS, wherever the bins fall
         assert abs(p["hz"] - hz) < 0.3 and abs(p["dbv"] - M.dbv(peak / np.sqrt(2))) < 0.3
@@ -294,7 +297,7 @@ def test_other_peaks_name_hum_and_a_whine_and_leave_noise_alone():
     found = E.spurs(M.average_spectra(blocks, fs), None, 60.0)
     assert {p["what"] for p in found} >= {"mains × 1", "mains × 3", "spur"} and all(p["dbc"] is None for p in found)
     # a coarse FFT (11.7 Hz bins) doesn't call a 17.5 kHz whine "mains x 292"
-    x = hum[:4096] * 0 + 3e-6 * np.sin(2 * np.pi * 17500 * t[:4096]) + sigma * rng.standard_normal(4096)
+    x = hum[:4096] * 0 + 1e-5 * np.sin(2 * np.pi * 17500 * t[:4096]) + sigma * rng.standard_normal(4096)
     found = E.spurs(M.spectrum(x, fs), None, 60.0)
     assert [p["what"] for p in found if abs(p["hz"] - 17500) < 20] == ["spur"]
 

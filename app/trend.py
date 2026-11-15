@@ -177,7 +177,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pend = {c + k: [] for c in "LR" for k in list(KEYS) + ["glitches"]}         # the interval's blocks so far
     over, cancelled, due, t0 = 0, False, 0.0, None
     total = max(1, int(dur / max(every, n / fs)))
-    with qa.live(block=n, queue_blocks=4, **kw) as sess:
+    # every block is read, so the reader must keep up: a real stream delivers a block every n / fs seconds and is read in
+    # milliseconds; the simulated analyzer without real-time pacing floods the queue, so it is made to wait instead
+    # (never a real stream: a stalled USB reader would lose data at the device)
+    dev = getattr(qa, "transport", None)
+    wait = getattr(dev, "realtime", None) is False
+    with qa.live(block=n, queue_blocks=4, wait_when_full=wait, **kw) as sess:
         while True:
             if ctx.should_stop():
                 cancelled = True
