@@ -269,7 +269,7 @@ def check(recipe: Any) -> dict:
     except LV.LevelError as e:
         raise _from_level(e) from None
     session = recipe.get("session") or {}
-    out = {"name": name[:80], "about": str(recipe.get("about") or "").strip()[:1000], "needs": str(recipe.get("needs") or "").strip()[:300],
+    out = {"name": name[:80], "about": str(recipe.get("about") or "").strip()[:1000], "needs": str(recipe.get("needs") or "").strip()[:1000],
            "device": recipe.get("device") if recipe.get("device") in ("line", "amp", "headphone", "analyzer", "phono") else None,
            "session": {"dut": session["dut"]} if isinstance(session, dict) and session.get("dut") in ("none", "device") else {}}
     if levels:

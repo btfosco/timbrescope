@@ -688,7 +688,7 @@
       + `<section class="cr-sec"><label class="cr-f"><span>Name</span><span class="field"><input id="crName" data-creator="name" data-live value="${esc(d.name)}" placeholder="for example, My valve amplifier" maxlength="80" aria-label="The recipe’s name" autocomplete="off" spellcheck="false"></span></label>`
       + (nameNote ? `<p class="cr-note">${esc(nameNote)}</p>` : '')
       + `<label class="cr-f"><span>About</span><textarea id="crAbout" data-creator="about" data-live maxlength="1000" placeholder="What it measures, and for what kind of device" aria-label="What the recipe is about">${esc(d.about)}</textarea></label>${about}`
-      + `<label class="cr-f"><span>Needs</span><textarea id="crNeeds" data-creator="needs" data-live maxlength="300" placeholder="The loads and leads it asks for" aria-label="What the recipe needs">${esc(d.needs)}</textarea></label>`
+      + `<label class="cr-f"><span>Needs</span><textarea id="crNeeds" data-creator="needs" data-live maxlength="1000" placeholder="The loads and leads it asks for" aria-label="What the recipe needs">${esc(d.needs)}</textarea></label>`
       + `<label class="cr-f"><span>Runs with</span><select data-creator="dut" aria-label="What the recipe runs with">${opt('device', 'A device between the outputs and inputs', dut === 'device')}${opt('none', 'Cables only, no device', dut === 'none')}${opt('', 'Either', !dut)}</select></label></section>`
       + levelsHtml(c)
       + `<section class="cr-sec"><div class="cr-h"><b>Steps</b><span class="muted num">${d.steps.length} of ${MAX_STEPS} at most</span>${QA.infoBtn('recipe_step', 'About a recipe’s steps')}</div><ol class="cr-steps">${steps}</ol>`
