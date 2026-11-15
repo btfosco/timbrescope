@@ -60,7 +60,8 @@
   const choose = async (sel, value) => { const el = await until(sel, () => $(sel)); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); await frame(); };
   const type = async (sel, value) => { const el = await until(sel, () => $(sel)); el.focus(); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); await frame(); };
   const settled = (key) => until('the setting ' + key, () => { const [g, k] = key.split('.'); return QA.settings()[g][k]; }, 5000);
-  const nav = async (page) => { await click(`[data-act="nav"][data-page="${page}"]`); await until('page ' + page, () => QA.page() === page && $('#panels .panel')); };
+  // the Recipes page draws its cards, not panels: wait for what the page draws
+  const nav = async (page) => { await click(`[data-act="nav"][data-page="${page}"]`); await until('page ' + page, () => QA.page() === page && $(page === 'recipes' ? '#panels .recipe-card' : '#panels .panel')); };
   const jobDone = async (ms, before) => {
     await until('the job to start', () => QA.S.server.job && QA.S.server.job.id !== before, 15000);
     const j = await until('the job to finish', () => { const x = QA.S.server.job; return x && x.id !== before && x.state !== 'running' ? x : null; }, ms || 60000);
