@@ -7,14 +7,19 @@ tap), a limit to grade it against (none given: the project's own limit for that 
 sweep taken up to clipping shouldn't be), and whether a fail ends the recipe. The same measurement can appear as often as
 wanted, with different settings each time.
 
-The built-in ones each take a kind of device through what is usually measured of it, in an order that builds up
-slowly: noise first, a low-level reading, then the sweeps and the power. They are a starting point: a recipe can be
-copied and the copy changed, and recipes of one's own are kept with the app, for every project.
+Every recipe is one JSON file. The built-in ones ship with the app (app/recipes/<id>.json, read by app.canned) and each
+take a kind of device through what is usually measured of it, in an order that builds up slowly: noise first, a
+low-level reading, then the sweeps and the power. The user's own are files in the recipe folder (~/.timbrescope/recipes,
+see app.store), beside read-only copies of the built-in ones. A recipe may offer the level it measures at as a choice
+(app.levels): its steps follow the chosen level through a token, {"level": "V"}, and their names through a placeholder,
+{level}.
 
 A step's settings are applied to the project as if they had been set on the measurement's page, so the page shows what
-was measured. Two values may be given relative to the project instead of outright: {"timesLoad": 2} is twice the load
-named on the Project page, {"ceiling": True} is the project's ceiling, and {"rated": -3, "unit": "W", "else": 1} is
-the device's rated output (Project page) 3 dB down, in watts, or 1 W when none is given.
+was measured. Values may be given relative to the project instead of outright: {"timesLoad": 2} is twice the load
+named on the Project page, {"ceiling": True} is the project's ceiling, {"rated": -3, "unit": "W", "else": 1} is the
+device's rated output (Project page) 3 dB down, in watts, or 1 W when none is given, {"timesRate": 0.48} is that much
+of the sample rate. A step's settings not given are as the measurement's page stands when it runs ("base": "page", the
+default), or the app's defaults ("base": "defaults").
 
 Loads. A step with a `load` stops first, outputs off, for that load to be connected, and the Project page's load
 follows it; Continue is the person's word that it is. A recipe ends with the hookup withdrawn whenever it stopped to
@@ -23,284 +28,53 @@ ask anything, since the bench is no longer as it was confirmed.
 from __future__ import annotations
 
 import copy
+import difflib
 import math
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
+from . import canned
+from . import levels as LV
 from . import settings as ST
 
 FAIL_ACTIONS = ("continue", "stop")
+BASES = ("page", "defaults")
 MAX_STEPS = 40
-STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail")
+STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail", "base")
+RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")          # a recipe's id, and its file's name without .json
+TPL_RECIPE_KEYS = ("aboutTpl", "needsTpl")
+TPL_STEP_KEYS = ("nameTpl", "askTpl", "settingsTpl")
+BACK_STEP_KEYS = ("title",) + TPL_STEP_KEYS            # what public() adds to a step: tolerated on the way back, dropped
+BOUND_REFUSED = ("a level token bound to a choice (with \"is\") is the app's own: send it as written, {\"level\": unit, …}, "
+                 "or a plain value. GET /api/v1/recipes/{id}?raw=1 gives the recipe as written.")
+DUT_WORDS = {"device": "a device", "none": "cables only", None: "either"}
 
 
 class RecipeError(ValueError):
-    pass
+    """What is wrong with a recipe, in words; `step` (0-based) and `field` say where, when it is one step's."""
+
+    def __init__(self, message: str, step: Optional[int] = None, field: Optional[str] = None):
+        super().__init__(message)
+        self.step, self.field = step, field
 
 
-def _step(name: str, meas: str, settings: Optional[dict] = None, limit=None, ask: str = "",
-          note: str = "", load: Optional[float] = None, on_fail: str = "continue", preset: str = "") -> dict:
-    return {"name": name, "meas": meas, "settings": settings or {}, "preset": preset, "load": load, "ask": ask, "note": note,
-            "limit": limit, "onFail": on_fail}
+def _from_level(e: Exception) -> RecipeError:
+    """A LevelError as a RecipeError, with the same words and the step they name."""
+    m = re.match(r"step (\d+): ", str(e))
+    return RecipeError(str(e), int(m.group(1)) - 1 if m else None, "settings" if m else "levels")
 
 
-def _input_overload() -> dict:
-    """Input overload, after the output's own limit: the volume turned down until the output is 10 dB or more under
-    where it clipped, then the input raised until THD+N rises through 1 %: the level the input stage takes (Metzler,
-    Audio Measurement Handbook, p.89). The input is the generator's level at the end, as far as the project's ceiling."""
-    return _step("Input overload, the volume turned down", "maxout",
-                 {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1, "startLevel": -20.0,
-                             "top": {"ceiling": True}, "range": "Auto", "fft": 16384}},
-                 ask="Turn the volume down until the output is about a third of what it reached in the step before (10 dB under "
-                     "where it clipped), so that the input stage meets its limit first. The steps after this one set their own "
-                     "level at the output: the volume can stay there.")
-
-
-def _line_stage(valve: bool) -> dict:
-    v = valve
-    return {
-        "id": "line-valve" if v else "line-solid", "name": "Line stage, valve" if v else "Line stage, solid-state", "device": "line",
-        "about": ("A line stage or preamplifier, at 1 V out into the load named on the Project page: its noise and hum, gain and "
-                  "balance, response, distortion across the band and against level, the most it gives, crosstalk and output "
-                  "impedance. " + ("The limits are what a healthy valve stage meets: 0.5 % THD+N at 1 V, ±0.5 dB."
-                                   if v else "The limits are what a good solid-state stage meets: 0.01 % THD+N at 1 V, ±0.1 dB.")),
-        "needs": "The load the stage normally works into (10 kΩ to 100 kΩ), and another for the output impedance step.",
-        "session": {"dut": "device"},
-        "steps": [
-            _step("Noise and hum, as S/N against 1 V", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted",
-                                                                        "grade": "S/N against the reference", "snrRef": 0.0}},
-                  limit=75.0 if v else 95.0, ask="Set any tone controls flat (or switched out) and any loudness switch off. "
-                  "Short the stage's inputs, with its volume where it will be used."),
-            _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
-                                                               "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
-                  limit=-46.0 if v else -80.0, ask="Connect the analyzer's outputs to the stage's inputs again."),
-            _step("Response", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Output volts", "outV": 1.0,
-                                            "range": "Auto", "len": 262144, "smooth": "24"}}, limit=0.5 if v else 0.1),
-            # near rated output, as the handbook states it (pp.86, 98): 3 dB under it, or 1 V when the project gives none
-            _step("Distortion across the band, 3 dB under rated output (1 V if none is given)", "tvf", {"tvf": {"start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Output volts",
-                                                               "outV": {"rated": -3.0, "unit": "V", "else": 1.0},
-                                                               "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=-40.0 if v else -74.0),
-            _step("Distortion against level", "tvl", {"tvl": {"freq": 1000.0, "drive": "Output volts", "fromV": 0.1, "toV": 20.0, "step": 2.0,
-                                                             "plan": "Steps", "stopAt": 3, "range": "Auto", "fft": 16384}}, limit=False),
-            _step("Maximum output at 1 %", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1,
-                                                                "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
-            _input_overload(),
-            _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
-                                                   "outV": 1.0, "range": "Auto", "fft": 32768}}, limit=-50.0 if v else -80.0),
-            _step("Output impedance", "zout", {"zout": {"side": "Output", "load2": {"timesLoad": 10.0}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
-                                                        "outV": 0.5, "range": "Auto", "fft": 16384, "show": "Impedance"}}),
-        ],
-    }
-
-
-def _power_amp(valve: bool) -> dict:
-    v = valve
-    steps = [
-        _step("Noise and hum, as S/N against the rated output", "noise",
-              {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted",
-                         "grade": "S/N against the reference", "snrRef": {"ratedDbv": 0.0, "else": 9.03}}},        # no rated output named: 1 W into 8 ohm
-              limit=85.0 if v else 100.0, ask="Set any tone controls flat (or switched out) and any loudness switch off. Short the amplifier's inputs. " + ("Its load stays connected: a valve amplifier is never "
-              "run without one." if v else "Its load stays connected.")),
-        _step("Gain and distortion at 1 W", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output watts", "outW": 1.0, "range": "Auto",
-                                                           "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
-              limit=-40.0 if v else -70.0, ask="Connect the analyzer's outputs to the amplifier's inputs again.",
-              note="Mains volts, and the bias if you read it" if v else ""),
-        _step("Response at 1 W", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Output watts", "outW": 1.0,
-                                               "range": "Auto", "len": 262144, "smooth": "24"}}, limit=1.0 if v else 0.25),
-        _step("Distortion across the band at half rated power (1 W if none is given)", "tvf", {"tvf": {"start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Output watts",
-                                                                  "outW": {"rated": -3.0103, "unit": "W", "else": 1.0},
-                                                                  "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=-30.0 if v else -60.0),
-        _step("Distortion against power", "tvl", {"tvl": {"freq": 1000.0, "drive": "Output watts", "fromW": 0.01, "toW": 200.0, "step": 2.0,
-                                                         "plan": "Steps", "stopAt": 10 if v else 3, "range": "Auto", "fft": 16384}}, limit=False),
-        _step("Power at 1 % distortion", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1,
-                                                              "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
-    ]
-    if v:
-        steps += [
-            _step("Power at 3 % distortion", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 3,
-                                                                  "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
-            _step("Power at 10 % distortion", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 10,
-                                                                   "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
-        ]
-    # power bandwidth (IHF, FTC): the power at the rated distortion an octave apart across the band; its edges are where it
-    # falls to half the power at 1 kHz, and to half the rated power when one is given (maxout's bandwidth, ratedBandwidth).
-    # It drives the amplifier to that distortion at every frequency: asked first.
-    pct = 3 if v else 1
-    steps.append(_step("Power bandwidth", "maxout", {"maxout": {"mode": "Across frequency", "start": 20.0, "stop": 20000.0, "pts": "1", "metric": "THD+N",
-                                                                "target": pct, "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}},
-                       ask=f"Next the amplifier is driven to {pct} % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each: its load must "
-                           "take the full power. Let a hot amplifier rest first."))
-    steps += [
-        _step("Intermodulation at 1 W", "imd", {"imd": {"std": "SMPTE", "mode": "Single", "drive": "Output watts", "outW": 1.0, "range": "Auto",
-                                                       "fft": 65536}}, limit=-30.0 if v else -60.0),
-    ]
-    if not v:
-        steps.append(_step("High-frequency intermodulation at 1 W", "imd", {"imd": {"std": "CCIF", "mode": "Single", "drive": "Output watts",
-                                                                                 "outW": 1.0, "range": "Auto", "fft": 65536}}, limit=-60.0))
-    # separation, part of the standard battery for anything stereo (Metzler, AMH p.85): each channel driven alone at 1 W,
-    # the other listening into its own load; the worst across the band is graded
-    steps.append(_step("Crosstalk at 1 W", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output watts",
-                                                               "outW": 1.0, "range": "Auto", "fft": 32768}}, limit=-40.0 if v else -60.0))
-    steps.append(_step("Output impedance and damping factor", "zout",
-                       {"zout": {"side": "Output", "load2": {"timesLoad": 2.0 if v else 0.5}, "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output watts",
-                                 "outW": 0.5, "range": "Auto", "fft": 16384, "show": "Damping factor"}}))
-    return {
-        "id": "amp-valve" if v else "amp-solid", "name": "Valve power amplifier" if v else "Solid-state power amplifier", "device": "amp",
-        "about": ("A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at 1 W, "
-                  "response and distortion at 1 W, then distortion against power up to where it "
-                  + ("reaches 10 %, the power at 1, 3 and 10 % distortion (a valve amplifier's rating is often its 10 % point), "
-                     "the power bandwidth at 3 %, intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off."
-                     if v else "reaches 3 %, the power at 1 %, the power bandwidth at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a "
-                     "second load half the first.")),
-        "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one "
-                 + ("twice that" if v else "half that") + " for the last step.",
-        "session": {"dut": "device"},
-        "steps": steps,
-    }
-
-
-def _headphone(valve: bool) -> dict:
-    v = valve
-    steps = [
-        _step("Noise and hum, as S/N against 1 V", "noise", {"noise": {"range": "Auto", "fft": 32768, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted",
-                                                                    "grade": "S/N against the reference", "snrRef": 0.0}},
-              limit=80.0 if v else 95.0, ask="Set any tone controls flat (or switched out). Short the amplifier's inputs, with its volume where it will be used."
-              + (" Its load stays connected." if v else "")),
-        _step("Gain and distortion at 1 V", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
-                                                           "fft": 32768, "avg": 1, "xtalk": "Off"}}, limit=-46.0 if v else -80.0,
-              ask="Connect the analyzer's outputs to the amplifier's inputs again."),
-        _step("Response", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Output volts", "outV": 1.0, "range": "Auto",
-                                        "len": 262144}}, limit=0.5 if v else 0.1),
-        _step("Distortion against level", "tvl", {"tvl": {"freq": 1000.0, "drive": "Output volts", "fromV": 0.05, "toV": 20.0, "step": 2.0,
-                                                         "plan": "Steps", "stopAt": 3 if v else 1, "range": "Auto", "fft": 16384}}, limit=False),
-        _step("Maximum output at 1 %", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 1,
-                                                            "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}),
-    ]
-    if v:
-        steps.append(_step("Maximum output at 3 %", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD+N", "target": 3,
-                                                                         "startLevel": -30.0, "top": {"ceiling": True}, "range": "Auto", "fft": 16384}}))
-    steps += [
-        _input_overload(),
-        _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Output volts",
-                                               "outV": 1.0, "range": "Auto", "fft": 32768}}, limit=-50.0 if v else -70.0),
-        _step("Output impedance", "zout", {"zout": {"side": "Output", "load2": {"timesLoad": 2.0 if v else 0.1}, "start": 20.0, "stop": 20000.0, "pts": "1",
-                                                    "drive": "Output volts", "outV": 0.5, "range": "Auto", "fft": 16384, "show": "Impedance"}}),
-    ]
-    return {
-        "id": "headphone-valve" if v else "headphone-solid",
-        "name": "Headphone amplifier, valve" if v else "Headphone amplifier, solid-state", "device": "headphone",
-        "about": ("A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, "
-                  "a reading at 1 V, response, distortion against level, the most it gives at 1 %"
-                  + (" and at 3 %, crosstalk, and its output impedance from a second resistor twice the first, the load never off. "
-                     "The limits are what a healthy valve amplifier meets: 0.5 % THD+N at 1 V, ±0.5 dB. A valve amplifier without an "
-                     "output transformer has tens of ohms of output impedance, made for headphones of 300 Ω and more: measure it into "
-                     "the load it was made for." if v else
-                     ", crosstalk, and its output impedance from a second resistor a tenth of the first. The limits are what a good "
-                     "solid-state amplifier meets: 0.01 % THD+N at 1 V, ±0.1 dB.")),
-        "needs": "A resistor in place of the headphone on each channel, and a second pair " + ("twice that." if v else "a tenth of that."),
-        "session": {"dut": "device"},
-        "steps": steps,
-    }
-
-
-def _phono(valve: bool, mc: bool) -> dict:
-    """A phono stage at a cartridge's level: 5 mV at 1 kHz for moving magnet, 0.5 mV for moving coil. The generator is
-    shaped by the inverse RIAA curve where it sweeps, so the stage sees what a cartridge sends and its output stays
-    level; the response is read against the RIAA curve. The limits fit the kind: a valve stage's passive equalisers
-    and its noise are not held to a solid-state stage's figures."""
-    v = valve
-    lv = -66.0 if mc else -46.0
-    mv = "0.5 mV" if mc else "5 mV"
-    kind = "valve" if v else "solid-state"
-    lim = {  # (moving magnet, moving coil)
-        "noise": (60.0, 50.0) if v else (70.0, 60.0), "thd": (-45.0, -35.0) if v else (-55.0, -40.0), "riaa": 1.0 if v else 0.5,     # noise: S/N (A, re the output for the nominal input), dB
-        "tvf": (-40.0, -30.0) if v else (-50.0, -35.0), "xtalk": (-40.0, -35.0) if v else (-50.0, -40.0)}
-    pick = lambda key: lim[key][1 if mc else 0]                # noqa: E731
-    return {
-        "id": "phono-" + ("valve" if v else "solid") + ("-mc" if mc else ""),
-        "name": f"Phono stage, {kind}" + (", moving coil" if mc else ""), "device": "phono",
-        "about": (f"A {kind} phono stage at a {'moving-coil' if mc else 'moving-magnet'} cartridge's level, {mv} at 1 kHz: its noise and hum with the "
-                  "inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, "
-                  "the input it takes before it overloads, and crosstalk. Where the generator sweeps it is shaped by the inverse "
-                  f"RIAA curve, as a cartridge's signal is. The limits are what a sound {kind} stage meets: within {lim['riaa']:g} dB of the curve."
-                  + ("" if mc else " For a moving-coil input, the recipe beside this one runs the same at 0.5 mV.")),
-        "needs": ("Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: "
-                  "the analyzer's input is what it is built to drive." + (" An attenuator of 20 to 40 dB between the analyzer and the "
-                  "stage: the analyzer's 100 Ω outputs lose 10 dB into a 47 Ω input and their own noise shows at this level." if mc else "")
-                  + " With an attenuator at the stage's inputs, type what it takes away under Attenuator after the outputs (Signal "
-                    "path): the levels here stay the stage's."),
-        "session": {"dut": "device"},
-        "steps": [
-            # the gain first: the noise step after it is graded as S/N against the output the stage gives for the cartridge's
-            # nominal level (the measured gain x 5 mV, or 0.5 mV), so stages of different gain are graded alike (C10)
-            _step(f"Gain and distortion at {mv}", "thd", {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Generator", "level": lv, "range": "Auto",
-                                                                   "fft": 65536, "avg": 4, "band": "20-20k", "weight": "None", "xtalk": "Off"}},
-                  limit=pick("thd"), ask="Connect the analyzer's outputs to the stage's inputs, with its gain and loading as they will be used."
-                  + (" Let it warm up for a quarter of an hour first." if v else "")),
-            _step(f"Noise and hum, inputs shorted, as S/N against the output for {mv}", "noise",
-                  {"noise": {"range": "Auto", "fft": 65536, "avg": 8, "band": "20-20k", "weight": "A", "input": "Shorted",
-                             "grade": "S/N against the reference", "snrRef": {"fromGain": {"mv": 0.5 if mc else 5.0, "else": lv + 40.0}}}},
-                  limit=pick("noise"), ask="Take the analyzer's outputs off the stage's inputs and put shorting plugs in them."),
-            _step("RIAA accuracy", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Generator", "level": lv, "emph": "RIAA inv",
-                                                 "target": "RIAA", "range": "Auto", "len": 262144, "sweeps": 4, "smooth": "24"}}, limit=lim["riaa"],
-                  ask="Take the shorting plugs out and connect the analyzer's outputs to the stage's inputs again."),
-            _step("Distortion across the band", "tvf", {"tvf": {"emph": "RIAA inv", "start": 20.0, "stop": 20000.0, "pts": "3", "drive": "Generator",
-                                                               "level": lv, "range": "Auto", "fft": 32768, "settle": 0.05}}, limit=pick("tvf")),
-            _step("Overload: the input for 1 % THD", "maxout", {"maxout": {"mode": "One frequency", "freq": 1000.0, "metric": "THD", "target": 1,
-                                                                          "startLevel": lv - 6.0, "top": -26.0 if mc else -6.0, "range": "Auto", "fft": 16384}}),
-            _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Generator",
-                                                   "level": lv, "range": "Auto", "fft": 32768}}, limit=pick("xtalk")),
-        ],
-    }
-
-
-def _analyzer() -> dict:
-    return {
-        "id": "analyzer", "name": "Check the analyzer", "device": "analyzer",
-        "about": "Cables only, each output to its input. Reads the analyzer's own noise (and the floor of every input range, the "
-                 "outputs' own noise on every output range, and how long the inputs take to settle after a range change), its "
-                 "distortion (and how long its attenuator takes to release), its response (and its own output-to-input delay), its "
-                 "low corner from a 50 Hz square, and its crosstalk, and grades noise and distortion against QuantAsylum's published "
-                 "figures with 3 dB to spare (-115 dBV, -105 dB THD+N; the sheet reads them with the inputs shorted and at -2 dBV, so "
-                 "a healthy unit sits a little inside them here). The readings are kept as the analyzer's baseline, flagged where a "
-                 "mark failed, and later readings say how far above its own they stand; the waits after a range or rate change come "
-                 "from what it timed.",
-        "needs": "Nothing but the loopback cables.",
-        "session": {"dut": "none"},
-        "steps": [
-            _step("Its noise, the floor of every input range, the outputs' own noise, the inputs' settling", "noise",
-                  {"noise": {"range": 0, "fft": 32768, "avg": 8, "band": "20-20k", "weight": "None", "floors": "Every range",
-                             "settleTime": "Measure", "outputs": "Every range"}}, limit=-112.0),
-            _step("Level and distortion at 0 dBV, the attenuator's release", "thd",
-                  {"thd": {"wave": "Sine", "freq": 1000.0, "drive": "Generator", "level": 0.0, "range": 6, "fft": 131072, "avg": 1,
-                           "band": "20-20k", "weight": "None", "xtalk": "On", "release": "Measure"}}, limit=-102.0),
-            _step("Response, and its own delay", "fr", {"fr": {"method": "Chirp", "start": 10.0, "stop": 23000.0, "drive": "Generator", "level": 0.0, "range": 6,
-                                                               "len": 131072, "smooth": "24"}}, limit=0.1),
-            _step("Its low corner: a 50 Hz square", "wave", {"wave": {"shape": "Square", "freq": 50.0, "drive": "Generator", "vpp": 2.0, "range": 6,
-                                                                       "fft": 65536}}, limit=False),
-            _step("Crosstalk", "xtalk", {"xtalk": {"method": "Stepped", "start": 20.0, "stop": 20000.0, "pts": "1", "drive": "Generator",
-                                                   "level": 0.0, "range": "Auto", "fft": 32768}}, limit=-100.0),
-        ],
-    }
-
-
-def _quick() -> dict:
-    return {
-        "id": "quick", "name": "Quick check", "device": None,
-        "about": "Level & distortion, Frequency response and Noise & hum, each as its page stands: the three that say most, "
-                 "in under a minute.",
-        "needs": "Whatever the pages are set for.",
-        "session": {},
-        "steps": [_step("Level and distortion", "thd"), _step("Response", "fr"), _step("Noise and hum", "noise")],
-    }
-
-
+# -- the built-in recipes ----------------------------------------------------------------------------------------------------
 def builtin() -> List[dict]:
-    out = [_analyzer(), _line_stage(True), _line_stage(False), _power_amp(True), _power_amp(False), _headphone(True), _headphone(False),
-           _phono(True, False), _phono(False, False), _phono(True, True), _phono(False, True), _quick()]
-    for r in out:
-        r["kind"] = "builtin"
-    return out
+    """The built-in recipes, each bound at its default levels (levels.apply): what runs when nobody chooses. For reading
+    and running; to check or save one, start from canned_raw()."""
+    return [dict(LV.apply(r), id=r["id"], kind="builtin", file=r["id"] + ".json") for r in canned.load()]
+
+
+def canned_raw() -> List[dict]:
+    """The built-in recipes as their files have them: levels, tokens and placeholders as written."""
+    return [dict(r, kind="builtin", file=r["id"] + ".json") for r in canned.load()]
 
 
 # Recipes still to come would be listed here: shown where recipes are offered, greyed out, not to be run. None just now.
@@ -315,85 +89,237 @@ def slug(name: str, taken) -> str:
     return out
 
 
+def fold(name: Any) -> str:
+    """A name as names are compared: trimmed, case folded."""
+    return str(name or "").strip().casefold()
+
+
+# -- checking ----------------------------------------------------------------------------------------------------------------
+def _holds_token(v: Any) -> bool:
+    return LV.is_token(v) or (isinstance(v, dict) and any(_holds_token(x) for x in v.values()))
+
+
+def _holds_bound(v: Any) -> bool:
+    return LV.is_bound(v) or (isinstance(v, dict) and any(_holds_bound(x) for x in v.values()))
+
+
+def _has_placeholder(s: Any, names: Iterable[str]) -> bool:
+    return isinstance(s, str) and any(m.group(1) in names for m in LV.PLACEHOLDER.finditer(s))
+
+
+def _is_public(recipe: dict) -> bool:
+    """A recipe as public() gives it (bound to its levels, with the templates beside), sent back."""
+    if not recipe.get("levels"):
+        return False
+    steps = recipe.get("steps") if isinstance(recipe.get("steps"), list) else []
+    return ("picks" in recipe or any(k in recipe for k in TPL_RECIPE_KEYS)
+            or any(isinstance(st, dict) and any(k in st for k in TPL_STEP_KEYS) for st in steps))
+
+
+def _strip_public(r: dict) -> None:
+    for k in ("picks", "levelText") + TPL_RECIPE_KEYS:
+        r.pop(k, None)
+    for st in r.get("steps") or []:
+        if isinstance(st, dict):
+            for k in TPL_STEP_KEYS:
+                st.pop(k, None)
+
+
+def _refuse_bound(steps: list) -> None:
+    for i, st in enumerate(steps):
+        sett = st.get("settings") if isinstance(st, dict) else None
+        for g, kv in (sett or {}).items() if isinstance(sett, dict) else ():
+            for k, v in (kv or {}).items() if isinstance(kv, dict) else ():
+                if _holds_bound(v):
+                    raise RecipeError(f"step {i + 1}: {g}.{k}: {BOUND_REFUSED}", i, "settings")
+
+
+def unbind(recipe: dict) -> dict:
+    """A recipe as public() gives it, bound to its levels, made the stored form again: each text and setting public()
+    set its template beside put back as written (aboutTpl, needsTpl, a step's nameTpl, askTpl and settingsTpl), except
+    where the sender changed what was sent (it differs from what the templates give at the sent picks): there what was
+    sent is kept, and a plain value no longer follows the level. picks, levelText and the templates are dropped. A token
+    still bound to a choice (with "is") after that is refused: the stored form never carries one."""
+    sent = copy.deepcopy(recipe)
+    tpl = copy.deepcopy(recipe)
+    steps = tpl.get("steps")
+    if not isinstance(steps, list) or not all(isinstance(st, dict) and isinstance(st.get("settings") or {}, dict) for st in steps):
+        _strip_public(tpl)                       # not a recipe's shape: check() says what is wrong with it
+        return tpl
+    for k in ("about", "needs"):
+        if isinstance(tpl.get(k + "Tpl"), str) and k in tpl:
+            tpl[k] = tpl[k + "Tpl"]
+    for st in steps:
+        for k in ("name", "ask"):
+            if isinstance(st.get(k + "Tpl"), str) and k in st:
+                st[k] = st[k + "Tpl"]
+        stpl, sett = st.get("settingsTpl"), st.get("settings")
+        if isinstance(stpl, dict) and isinstance(sett, dict):
+            for g, kv in stpl.items():
+                if isinstance(kv, dict) and isinstance(sett.get(g), dict):
+                    for k, v in kv.items():
+                        if k in sett[g]:
+                            sett[g][k] = copy.deepcopy(v)
+    _strip_public(tpl)
+    _refuse_bound(steps)
+    asked = sent.get("picks") if isinstance(sent.get("picks"), dict) else None
+    try:
+        try:
+            bound = LV.apply(tpl, asked)
+        except LV.LevelError:
+            bound = LV.apply(tpl)                # the sent picks no longer fit the sent levels: at their defaults
+    except LV.LevelError as e:
+        raise _from_level(e) from None
+    for k in ("about", "needs"):
+        if k + "Tpl" in sent and k in sent and sent[k] != bound.get(k):
+            tpl[k] = sent[k]
+    for st, sst, bst in zip(steps, sent["steps"], bound["steps"]):
+        for k in ("name", "ask"):
+            if k + "Tpl" in sst and k in sst and sst[k] != bst.get(k):
+                st[k] = sst[k]
+        stpl = sst.get("settingsTpl")
+        for g, kv in stpl.items() if isinstance(stpl, dict) else ():
+            for k in kv if isinstance(kv, dict) else ():
+                was = ((sst.get("settings") or {}).get(g) or {})
+                if k in was and was[k] != ((bst.get("settings") or {}).get(g) or {}).get(k):
+                    st["settings"][g][k] = copy.deepcopy(was[k])
+    return tpl
+
+
 def check(recipe: Any) -> dict:
     """A recipe as it will be kept: every step a known measurement, its settings ones that exist (their values are
-    checked when the step runs, against the project as it then stands). Raises RecipeError saying what is wrong."""
+    checked when the step runs, against the project as it then stands), its levels sound and every level token naming
+    one of them. A recipe as public() gives it is made the stored form first (unbind). Raises RecipeError saying what
+    is wrong."""
     if not isinstance(recipe, dict):
         raise RecipeError("a recipe is an object: {name, about, steps: [...]}")
+    if _is_public(recipe):
+        recipe = unbind(recipe)
     name = str(recipe.get("name") or "").strip()
     if not name:
-        raise RecipeError("a recipe needs a name")
+        raise RecipeError("a recipe needs a name", None, "name")
     steps = recipe.get("steps")
     if not isinstance(steps, list) or not steps:
-        raise RecipeError("a recipe needs at least one step")
+        raise RecipeError("a recipe needs at least one step", None, "steps")
     if len(steps) > MAX_STEPS:
-        raise RecipeError(f"a recipe holds {MAX_STEPS} steps at most")
+        raise RecipeError(f"a recipe holds {MAX_STEPS} steps at most", None, "steps")
+    try:
+        levels = LV.check(recipe.get("levels"))
+    except LV.LevelError as e:
+        raise _from_level(e) from None
     out_steps = []
     for i, st in enumerate(steps):
         where = f"step {i + 1}"
         if not isinstance(st, dict):
-            raise RecipeError(f"{where}: a step is an object: {{meas, name, settings, load, ask, note, limit, onFail}}")
-        unknown = [k for k in st if k not in STEP_KEYS and k != "title"]        # title: what public() adds, on its way back
+            raise RecipeError(f"{where}: a step is an object: {{meas, name, settings, load, ask, note, limit, onFail}}", i)
+        unknown = [k for k in st if k not in STEP_KEYS and k not in BACK_STEP_KEYS]     # title and the templates: public()'s, on their way back
         if unknown:
-            raise RecipeError(f"{where}: no such field {unknown[0]!r}: a step has " + ", ".join(STEP_KEYS))
+            raise RecipeError(f"{where}: no such field {unknown[0]!r}: a step has " + ", ".join(STEP_KEYS), i, unknown[0])
         m = st.get("meas")
         if m not in ST.MEASUREMENTS:
-            raise RecipeError(f"{where}: no measurement {m!r}: " + ", ".join(ST.MEASUREMENTS))
+            raise RecipeError(f"{where}: no measurement {m!r}: " + ", ".join(ST.MEASUREMENTS), i, "meas")
         if m == "imp":
-            raise RecipeError(f"{where}: Impedance needs the jig in place of a device: it runs on its own")
+            raise RecipeError(f"{where}: Impedance needs the jig in place of a device: it runs on its own", i, "meas")
         settings = st.get("settings") or {}
         if not isinstance(settings, dict):
-            raise RecipeError(f"{where}: settings is an object of groups: {{\"{m}\": {{...}}}}")
+            raise RecipeError(f"{where}: settings is an object of groups: {{\"{m}\": {{...}}}}", i, "settings")
         for g, kv in settings.items():
             if g not in ST.SCHEMA or g in ("session", "analyzer", "limits"):
-                raise RecipeError(f"{where}: settings can't set {g!r}: a step sets its measurement's group, or \"path\"")
+                raise RecipeError(f"{where}: settings can't set {g!r}: a step sets its measurement's group, or \"path\"", i, "settings")
             if not isinstance(kv, dict):
-                raise RecipeError(f"{where}: settings.{g} is an object of settings")
-            for k in kv:
+                raise RecipeError(f"{where}: settings.{g} is an object of settings", i, "settings")
+            for k, v in kv.items():
                 if k not in ST.SCHEMA[g]:
-                    raise RecipeError(f"{where}: no setting {g}.{k}")
+                    raise RecipeError(f"{where}: no setting {g}.{k}", i, "settings")
+                if _holds_bound(v):
+                    raise RecipeError(f"{where}: {g}.{k}: {BOUND_REFUSED}", i, "settings")
+                if isinstance(v, dict) and "level" in v and not LV.is_token(v):
+                    raise RecipeError(f"{where}: {g}.{k}: a level token's level is its unit: " + ", ".join(LV.UNITS), i, "settings")
         load = st.get("load")
         if load is not None:
             try:
                 load = float(load)
             except (TypeError, ValueError):
-                raise RecipeError(f"{where}: load is a number of ohms, or left out") from None
+                raise RecipeError(f"{where}: load is a number of ohms, or left out", i, "load") from None
             if not 0.1 <= load <= 1e6:
-                raise RecipeError(f"{where}: load is between 0.1 Ω and 1 MΩ")
+                raise RecipeError(f"{where}: load is between 0.1 Ω and 1 MΩ", i, "load")
         limit = st.get("limit")
         if limit is not None and limit is not False:
             try:
                 limit = float(limit)
             except (TypeError, ValueError):
-                raise RecipeError(f"{where}: limit is a number, or left out") from None
+                raise RecipeError(f"{where}: limit is a number, or left out", i, "limit") from None
             if m not in ST.SCHEMA["limits"]:
-                raise RecipeError(f"{where}: {ST.TITLES[m]} has no limit to set")
+                raise RecipeError(f"{where}: {ST.TITLES[m]} has no limit to set", i, "limit")
         on_fail = st.get("onFail") or "continue"
         if on_fail not in FAIL_ACTIONS:
-            raise RecipeError(f"{where}: onFail is \"continue\" or \"stop\"")
-        out_steps.append({"name": str(st.get("name") or ST.TITLES[m]).strip()[:80], "meas": m, "settings": copy.deepcopy(settings),
-                          "preset": str(st.get("preset") or "").strip()[:80], "load": load, "ask": str(st.get("ask") or "").strip()[:300],
-                          "note": str(st.get("note") or "").strip()[:80], "limit": limit, "onFail": on_fail})
+            raise RecipeError(f"{where}: onFail is \"continue\" or \"stop\"", i, "onFail")
+        base = st.get("base") or "page"
+        if base not in BASES:
+            raise RecipeError(f"{where}: base is \"page\" (what the step doesn't set, as the page stands) or \"defaults\" "
+                              f"(the app's defaults)", i, "base")
+        step = {"name": str(st.get("name") or ST.TITLES[m]).strip()[:80], "meas": m, "settings": copy.deepcopy(settings),
+                "preset": str(st.get("preset") or "").strip()[:80], "load": load, "ask": str(st.get("ask") or "").strip()[:300],
+                "note": str(st.get("note") or "").strip()[:80], "limit": limit, "onFail": on_fail}
+        if base == "defaults":
+            step["base"] = "defaults"
+        out_steps.append(step)
+    try:
+        LV.check_tokens({"steps": out_steps}, levels)
+    except LV.LevelError as e:
+        raise _from_level(e) from None
     session = recipe.get("session") or {}
-    return {"name": name[:80], "about": str(recipe.get("about") or "").strip()[:1000], "needs": str(recipe.get("needs") or "").strip()[:300],
-            "device": recipe.get("device") if recipe.get("device") in ("line", "amp", "headphone", "analyzer", "phono") else None,
-            "session": {"dut": session["dut"]} if isinstance(session, dict) and session.get("dut") in ("none", "device") else {},
-            "steps": out_steps}
+    out = {"name": name[:80], "about": str(recipe.get("about") or "").strip()[:1000], "needs": str(recipe.get("needs") or "").strip()[:300],
+           "device": recipe.get("device") if recipe.get("device") in ("line", "amp", "headphone", "analyzer", "phono") else None,
+           "session": {"dut": session["dut"]} if isinstance(session, dict) and session.get("dut") in ("none", "device") else {}}
+    if levels:
+        out["levels"] = levels
+    out["steps"] = out_steps
+    return out
 
 
+def stored(clean: dict, meta: Optional[dict] = None) -> dict:
+    """The file form of a checked recipe (what a user's recipe file holds): format and version, the recipe's fields, every
+    key of every step, then where it came from and when it was made and last saved (`meta`: from, made, changed)."""
+    out = {"format": canned.FORMAT, "version": canned.VERSION}
+    for k in ("name", "device", "about", "needs", "session"):
+        out[k] = copy.deepcopy(clean.get(k))
+    if clean.get("levels"):
+        out["levels"] = copy.deepcopy(clean["levels"])
+    out["steps"] = [{k: copy.deepcopy(st[k]) for k in STEP_KEYS if k in st} for st in clean.get("steps") or []]
+    for k in ("from", "made", "changed"):
+        v = (meta or {}).get(k)
+        if v:
+            out[k] = v
+    return out
+
+
+# -- working a step's settings out ------------------------------------------------------------------------------------------
 def resolve(value: Any, settings: dict, prior: Optional[dict] = None) -> Any:
-    """A step's setting as a plain value: {"timesLoad": x} is x times the project's load, {"ceiling": True} its ceiling,
-    {"fromGain": {"mv": x, "else": y}} the output (dBV) the device gives for x mV in, from the gain a step before measured
-    (`prior`: {"gainDb": ...} from the job's last Level & distortion run), `else` when none has."""
+    """A step's setting as a plain value: a level token bound to its choice (levels.apply) the level it stands for,
+    {"timesLoad": x} x times the project's load, {"ceiling": True} its ceiling, {"timesRate": x} x times the sample rate,
+    {"fromGain": {"mv": x, "else": y}} the output (dBV) the device gives for x mV in, from the gain a step before
+    measured (`prior`: {"gainDb": ...} from the job's last Level & distortion run), `else` when none has. The values
+    inside fromGain, and the `else` of rated and ratedDbv, may themselves be bound level tokens."""
     if isinstance(value, dict):
+        if "level" in value:
+            if LV.is_bound(value):
+                try:
+                    return LV.resolve(value, settings)
+                except LV.LevelError as e:
+                    raise RecipeError(str(e)) from None
+            raise RecipeError("a level token is bound to the recipe's choice before it is worked out")
+        if "timesRate" in value:
+            rate = float(((settings or {}).get("analyzer") or {}).get("rate") or 0)
+            return float(round(float(value["timesRate"]) * rate))
         if "fromGain" in value:
             fg = value["fromGain"]
             gain = (prior or {}).get("gainDb")
             if gain is None:
                 if "else" not in fg:
                     raise RecipeError("this step needs the device's gain from a Level & distortion step before it")
-                return fg["else"]
-            return round(20 * math.log10(float(fg["mv"]) / 1000.0) + float(gain), 3)
+                return resolve(fg["else"], settings, prior)
+            return round(20 * math.log10(float(resolve(fg["mv"], settings, prior)) / 1000.0) + float(gain), 3)
         if "timesLoad" in value:
             load = float((settings.get("session") or {}).get("load") or 0.0)
             if load <= 0:
@@ -409,7 +335,7 @@ def resolve(value: Any, settings: dict, prior: Optional[dict] = None) -> Any:
             if dbv is None:
                 if "else" not in value:
                     raise RecipeError("this step needs the rated output on the Project page")
-                return value["else"]
+                return resolve(value["else"], settings, prior)
             return round(dbv + float(value["ratedDbv"]), 3)
         if "rated" in value:
             # {"rated": dB, "unit": "W" | "V", "else": x}: the rated output (Project page) that many dB up or down, in watts
@@ -419,7 +345,7 @@ def resolve(value: Any, settings: dict, prior: Optional[dict] = None) -> Any:
             if dbv is None:
                 if "else" not in value:
                     raise RecipeError("this step needs the rated output on the Project page")
-                return value["else"]
+                return resolve(value["else"], settings, prior)
             dbv += float(value["rated"])
             if value.get("unit", "V") == "W":
                 load = float((settings.get("session") or {}).get("load") or 0.0)
@@ -427,7 +353,8 @@ def resolve(value: Any, settings: dict, prior: Optional[dict] = None) -> Any:
                     raise RecipeError("this step needs the load named on the Project page")
                 return float(f"{10 ** (dbv / 10) / load:.4g}")
             return float(f"{10 ** (dbv / 20):.4g}")
-        raise RecipeError(f"a setting's value is a plain one, {{\"timesLoad\": x}}, {{\"ceiling\": true}} or {{\"rated\": dB, ...}}, not {value!r}")
+        raise RecipeError(f"a setting's value is a plain one, a level token {{\"level\": unit}}, {{\"timesLoad\": x}}, "
+                          f"{{\"ceiling\": true}}, {{\"timesRate\": x}} or {{\"rated\": dB, ...}}, not {value!r}")
     return value
 
 
@@ -437,8 +364,346 @@ def step_patch(step: dict, settings: dict, prior: Optional[dict] = None) -> Dict
     return {g: {k: resolve(v, settings, prior) for k, v in kv.items()} for g, kv in (step.get("settings") or {}).items()}
 
 
-def public(recipe: dict) -> dict:
-    """A recipe for the window and the API: what it is, and its steps with their measurement's title."""
-    out = {k: copy.deepcopy(recipe.get(k)) for k in ("id", "name", "kind", "device", "about", "needs", "session", "from")}
-    out["steps"] = [dict(copy.deepcopy(st), title=ST.TITLES.get(st["meas"], st["meas"])) for st in recipe.get("steps") or []]
+def defaults_patch(meas: str) -> Dict[str, dict]:
+    """What a step whose base is "defaults" puts back first: every run and analysis setting of its measurement's group
+    at the app's default (its view settings are left as they are)."""
+    return {meas: {k: copy.deepcopy(f.default) for k, f in ST.SCHEMA[meas].items() if f.kind in ("run", "analysis")}}
+
+
+# -- for the window and the API ------------------------------------------------------------------------------------------------
+def public(recipe: dict, asked: Optional[dict] = None) -> dict:
+    """A recipe for the window and the API, from its stored form (canned_raw()'s, or a user's file, never one already
+    bound): bound at `asked` (levels.picks; the defaults unless given), its steps with their measurement's title. A
+    recipe with levels also carries them, its picks and their words (levelText), and beside every text that has a
+    placeholder and every setting that follows a level, the template as written (aboutTpl, needsTpl, a step's
+    nameTpl, askTpl, settingsTpl): what unbind() needs to make the stored form again. Raises LevelError for a choice
+    the recipe doesn't have."""
+    lv = recipe.get("levels")
+    bound = LV.apply(recipe, asked) if (lv or asked) else copy.deepcopy(recipe)
+    out = {k: copy.deepcopy(bound.get(k)) for k in ("id", "name", "kind", "device", "about", "needs", "session", "from")}
+    for k in ("file", "order", "made", "changed"):
+        if k in recipe:
+            out[k] = copy.deepcopy(recipe[k])
+    names = set(bound.get("levels") or ())
+    if lv:
+        out["levels"], out["picks"], out["levelText"] = bound["levels"], bound["picks"], bound["levelText"]
+        for k in ("about", "needs"):
+            if _has_placeholder(recipe.get(k), names):
+                out[k + "Tpl"] = recipe[k]
+    steps = []
+    for st, bst in zip(recipe.get("steps") or [], bound.get("steps") or []):
+        o = dict(copy.deepcopy(bst), title=ST.TITLES.get(bst.get("meas"), bst.get("meas")))
+        if lv:
+            for k in ("name", "ask"):
+                if _has_placeholder(st.get(k), names):
+                    o[k + "Tpl"] = st[k]
+            stpl = {g: {k: copy.deepcopy(v) for k, v in kv.items() if _holds_token(v)}
+                    for g, kv in (st.get("settings") or {}).items() if isinstance(kv, dict)}
+            stpl = {g: kv for g, kv in stpl.items() if kv}
+            if stpl:
+                o["settingsTpl"] = stpl
+        steps.append(o)
+    out["steps"] = steps
+    return out
+
+
+def clash(name: str, user: Dict[str, dict], unreadable: Iterable[dict] = (), editing: Optional[str] = None) -> Optional[dict]:
+    """What saving a recipe under `name` would meet, or None: {id, name, file, builtin, by} ("name", "id" or "file", with
+    the file's `error` for "file"). A built-in recipe's id or name first (builtin true); then a recipe of the user's with
+    that name, one whose id the name makes, or a file of that name in the folder that can't be read. Editing a recipe
+    (`editing`, its id), only the name counts: another recipe of the user's with it, or a built-in recipe's unless it
+    is the name the edited one already has."""
+    nm = fold(name)
+    if not nm:
+        return None
+    rid = slug(name, set())
+    canned_recipes = canned.load()
+    by_name = {fold(r["name"]): r for r in canned_recipes}
+
+    def builtin_one(r, by):
+        return {"id": r["id"], "name": r["name"], "file": r["id"] + ".json", "builtin": True, "by": by}
+
+    if editing is not None:
+        mine = user.get(editing) or {}
+        if nm in by_name and nm != fold(mine.get("name")):
+            return builtin_one(by_name[nm], "name")
+        for uid, r in sorted(user.items()):
+            if uid != editing and fold(r.get("name")) == nm:
+                return {"id": uid, "name": r.get("name"), "file": uid + ".json", "builtin": False, "by": "name"}
+        return None
+    if nm in by_name:
+        return builtin_one(by_name[nm], "name")
+    for r in canned_recipes + PLANNED:
+        if r["id"] == rid:
+            return builtin_one(r, "id")
+    for uid, r in sorted(user.items()):
+        if fold(r.get("name")) == nm:
+            return {"id": uid, "name": r.get("name"), "file": uid + ".json", "builtin": False, "by": "name"}
+    if rid in user:
+        return {"id": rid, "name": user[rid].get("name"), "file": rid + ".json", "builtin": False, "by": "id"}
+    for u in unreadable or ():
+        if u.get("file") == rid + ".json":
+            return {"id": rid, "name": None, "file": rid + ".json", "builtin": False, "by": "file", "error": u.get("error")}
+    return None
+
+
+def builtin_name_message(name: str) -> str:
+    return f"“{name}” is a built-in recipe’s name, and built-in recipes are read-only: choose another name."
+
+
+# -- words -----------------------------------------------------------------------------------------------------------------------
+def _num(x: Any) -> str:
+    return f"{float(x):g}" if isinstance(x, (int, float)) and not isinstance(x, bool) else str(x)
+
+
+def _value_words(x: Any, unit: str, levels: Optional[dict]) -> str:
+    return "the " + LV.describe(x, levels) if LV.is_token(x) else f"{_num(x)} {unit}".strip()
+
+
+def token_words(v: Any, levels: Optional[dict] = None) -> str:
+    """A level token or a relative value in words: "measurement level, in volts", "twice the load named on the Project
+    page", "3 dB under the rated output (1 V when none is given)"."""
+    if LV.is_token(v):
+        return LV.describe(v, levels)
+    if not isinstance(v, dict):
+        return _num(v)
+    if "timesLoad" in v:
+        x = float(v["timesLoad"])
+        times = {1.0: "", 2.0: "twice ", 0.5: "half "}.get(x, f"{x:g} times ")
+        return f"{times}the load named on the Project page"
+    if v.get("ceiling"):
+        return "the project’s ceiling"
+    if "timesRate" in v:
+        return f"{float(v['timesRate']):g} of the sample rate"
+    if "fromGain" in v:
+        fg = v["fromGain"] or {}
+        mv = fg.get("mv")
+        what = ("the " + LV.describe(mv, levels).split(",")[0]) if LV.is_token(mv) else f"{_num(mv)} mV"
+        out = f"the output for {what} in, from the gain measured before"
+        if "else" in fg:
+            out += f" ({_value_words(fg['else'], 'dBV', levels)} when none was)"
+        return out
+    for key, unit in (("ratedDbv", "dBV"), ("rated", None)):
+        if key in v:
+            db = float(v[key])
+            unit = unit or ("W" if v.get("unit") == "W" else "V")
+            out = "the rated output" if db == 0 else f"{abs(db):g} dB {'under' if db < 0 else 'over'} the rated output"
+            if key == "ratedDbv":
+                out += ", in dBV"
+            if "else" in v:
+                out += f" ({_value_words(v['else'], unit, levels)} when none is given)"
+            return out
+    return "a value worked out when the step runs"
+
+
+def _fmt(v: Any, unit: str = "") -> str:
+    if isinstance(v, bool):
+        return "on" if v else "off"
+    if v is None:
+        return "none"
+    if isinstance(v, (int, float)):
+        return f"{float(v):g}" + (f" {unit}" if unit else "")
+    if v == "":
+        return "empty"
+    return str(v)
+
+
+def _same(a: Any, b: Any) -> bool:
+    num = (int, float)
+    if isinstance(a, num) and isinstance(b, num) and not isinstance(a, bool) and not isinstance(b, bool):
+        return float(a) == float(b)
+    return a == b
+
+
+def _relevant(g: str, k: str, group: dict) -> bool:
+    f = ST.SCHEMA.get(g, {}).get(k)
+    if f is None or f.relevant is None:
+        return True
+    try:
+        return bool(f.relevant(group))
+    except Exception:
+        return True
+
+
+# -- the change summary ------------------------------------------------------------------------------------------------------------
+def changes(draft: dict, original: Optional[dict] = None) -> dict:
+    """What a recipe changes, for the creator's summary: away from the app's defaults (each step's settings that differ
+    from them, its limit, a saved setup it takes, and a step that leaves the rest as the page stands) and, given the
+    recipe it started from, changed from that (its name, about, needs, what it runs with and its levels; steps added,
+    removed or changed, field by field, steps paired by measurement and name)."""
+    draft = draft if isinstance(draft, dict) else {}
+    levels = draft.get("levels") if isinstance(draft.get("levels"), dict) else {}
+    D = ST.defaults()
+    away: List[dict] = []
+    for i, st in enumerate(draft.get("steps") or []):
+        if not isinstance(st, dict) or st.get("meas") not in ST.SCHEMA:
+            continue
+        meas = st["meas"]
+        where = f"{ST.TITLES.get(meas, meas)}, step {i + 1}"
+        head = {"step": i, "stepName": st.get("name") or ST.TITLES.get(meas, meas), "meas": meas}
+        settings = st.get("settings") if isinstance(st.get("settings"), dict) else {}
+        for g, kv in settings.items():
+            if g not in ST.SCHEMA or not isinstance(kv, dict):
+                continue
+            leaves = dict(D[g], **{k: v for k, v in kv.items() if k in D[g] and not isinstance(v, dict)})
+            for k, v in kv.items():
+                f = ST.SCHEMA[g].get(k)
+                if f is None:
+                    continue
+                entry = dict(head, group=g, key=k, label=f.label, unit=f.unit, default=copy.deepcopy(f.default),
+                             value=copy.deepcopy(v), inEffect=_relevant(g, k, leaves))
+                tail = "" if entry["inEffect"] else " (no effect as set)"
+                if isinstance(v, dict):
+                    words = token_words(v, levels)
+                    entry.update(kind="relative", text=f"{where}: {f.label} " + (f"follows the {words}" if LV.is_token(v) else f"is {words}") + tail)
+                elif not _same(v, D[g][k]):
+                    entry.update(kind="value", text=f"{where}: {f.label} {_fmt(v, f.unit)} (the app’s default is {_fmt(D[g][k], f.unit)}){tail}")
+                else:
+                    continue
+                away.append(entry)
+        limit = st.get("limit")
+        if meas in ST.SCHEMA["limits"]:
+            lf = ST.SCHEMA["limits"][meas]
+            entry = dict(head, group="limits", key="limit", label="Limit", unit=lf.unit, default=D["limits"][meas], value=limit, inEffect=True)
+            if limit is False:
+                away.append(dict(entry, kind="ungraded", text=f"{where}: not graded"))
+            elif limit is not None and not isinstance(limit, bool) and not _same(limit, D["limits"][meas]):
+                away.append(dict(entry, kind="value", text=f"{where}: limit {_fmt(limit, lf.unit)} (the app’s default is {_fmt(D['limits'][meas], lf.unit)})"))
+        if st.get("preset"):
+            away.append(dict(head, group=None, key="preset", label="Saved setup", unit="", default="", value=st["preset"], inEffect=True,
+                             kind="preset", text=f"{where}: takes the saved setup “{st['preset']}” first, then these"))
+        if (st.get("base") or "page") == "page" and settings:
+            away.append(dict(head, group=None, key="base", label="Settings not set here", unit="", default="page", value="page", inEffect=True,
+                             kind="page", text=f"{where}: the rest as the measurement’s page stands when it runs"))
+    out = {"fromDefaults": away, "fromOriginal": None, "counts": {"fromDefaults": len(away), "fromOriginal": 0}}
+    if isinstance(original, dict):
+        rec = _recipe_changes(draft, original)
+        steps = _step_changes(draft.get("steps") or [], original.get("steps") or [])
+        out["fromOriginal"] = {"recipe": rec, "steps": steps}
+        out["counts"]["fromOriginal"] = len(rec) + sum(len(s["fields"]) if s["change"] == "changed" else 1 for s in steps)
+    return out
+
+
+def _recipe_changes(draft: dict, original: dict) -> List[dict]:
+    out = []
+    for k, label in (("name", "Name"), ("about", "About"), ("needs", "Needs")):
+        was, now = str(original.get(k) or ""), str(draft.get(k) or "")
+        if was != now:
+            out.append({"field": k, "was": was, "now": now,
+                        "text": f"{label}: was “{was}”, now “{now}”" if k == "name" else f"{label} changed"})
+    dw = ((original.get("session") or {}) if isinstance(original.get("session"), dict) else {}).get("dut")
+    dn = ((draft.get("session") or {}) if isinstance(draft.get("session"), dict) else {}).get("dut")
+    if dw != dn:
+        out.append({"field": "session.dut", "was": dw, "now": dn,
+                    "text": f"Runs with: was {DUT_WORDS.get(dw, dw)}, now {DUT_WORDS.get(dn, dn)}"})
+    lw = original.get("levels") if isinstance(original.get("levels"), dict) else {}
+    ln = draft.get("levels") if isinstance(draft.get("levels"), dict) else {}
+    for name in list(lw) + [n for n in ln if n not in lw]:
+        a, b = lw.get(name), ln.get(name)
+        if not isinstance(a, dict) or not isinstance(b, dict):
+            if a != b:
+                label = (b or a or {}).get("label") or name if isinstance(b or a, dict) else name
+                out.append({"field": "levels", "level": name, "was": a, "now": b,
+                            "text": f"Level “{label}” " + ("added" if a is None else "removed")})
+            continue
+        label = b.get("label") or name
+        for k, words in (("label", "its name"), ("default", "its default"), ("custom", "a value of one’s own")):
+            if a.get(k) != b.get(k):
+                out.append({"field": "levels", "level": name, "key": k, "was": a.get(k), "now": b.get(k),
+                            "text": f"Level “{label}”, {words}: was {_fmt(a.get(k))}, now {_fmt(b.get(k))}"})
+        ca = {c.get("id"): c for c in a.get("choices") or [] if isinstance(c, dict)}
+        cb = {c.get("id"): c for c in b.get("choices") or [] if isinstance(c, dict)}
+        for cid in list(ca) + [c for c in cb if c not in ca]:
+            if ca.get(cid) != cb.get(cid):
+                what = "added" if cid not in ca else "removed" if cid not in cb else "changed"
+                out.append({"field": "levels", "level": name, "choice": cid, "was": ca.get(cid), "now": cb.get(cid),
+                            "text": f"Level “{label}”, the choice “{(cb.get(cid) or ca.get(cid) or {}).get('label') or cid}” {what}"})
+    return out
+
+
+STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings not set here"), ("preset", "Saved setup"),
+               ("load", "Load"), ("ask", "Ask first"), ("note", "Note down"), ("limit", "Limit"), ("onFail", "On a fail"))
+STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue"}
+
+
+def _step_key(st: Any) -> str:
+    return f"{st.get('meas')}|{st.get('name') or ''}" if isinstance(st, dict) else "?"
+
+
+def _step_changes(draft_steps: list, orig_steps: list) -> List[dict]:
+    out: List[dict] = []
+    sm = difflib.SequenceMatcher(None, [_step_key(s) for s in orig_steps], [_step_key(s) for s in draft_steps], autojunk=False)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal" or (tag == "replace" and i2 - i1 == j2 - j1):
+            for a, b in zip(range(i1, i2), range(j1, j2)):
+                fields = _pair_changes(orig_steps[a], draft_steps[b])
+                if fields:
+                    out.append({"change": "changed", "step": b, "was": a, "name": _name_of(draft_steps[b]), "fields": fields})
+            continue
+        for a in range(i1, i2):
+            out.append({"change": "removed", "was": a, "name": _name_of(orig_steps[a])})
+        for b in range(j1, j2):
+            st = draft_steps[b]
+            out.append({"change": "added", "step": b, "name": _name_of(st), "meas": st.get("meas") if isinstance(st, dict) else None})
+    return out
+
+
+def _name_of(st: Any) -> str:
+    if not isinstance(st, dict):
+        return ""
+    return st.get("name") or ST.TITLES.get(st.get("meas"), str(st.get("meas")))
+
+
+def _pair_changes(o: Any, d: Any) -> List[dict]:
+    o = o if isinstance(o, dict) else {}
+    d = d if isinstance(d, dict) else {}
+    out = []
+    for k, label in STEP_FIELDS:
+        was, now = o.get(k, STEP_FIELD_DEFAULTS.get(k)), d.get(k, STEP_FIELD_DEFAULTS.get(k))
+        if k in STEP_FIELD_DEFAULTS:
+            was, now = was or STEP_FIELD_DEFAULTS[k], now or STEP_FIELD_DEFAULTS[k]
+        if not _same(was, now):
+            words = {"limit": lambda x: "not graded" if x is False else "the project’s" if x is None else _fmt(x),
+                     "base": lambda x: "the app’s defaults" if x == "defaults" else "as the page stands",
+                     "load": lambda x: "as it is" if x is None else _fmt(x, "Ω")}.get(k, lambda x: f"“{x}”" if isinstance(x, str) else _fmt(x))
+            out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {words(was)}, now {words(now)}"})
+    so = o.get("settings") if isinstance(o.get("settings"), dict) else {}
+    sd = d.get("settings") if isinstance(d.get("settings"), dict) else {}
+
+    def unset(st):
+        return "not set (the app’s default)" if st.get("base") == "defaults" else "not set (the page’s)"
+
+    for g in list(so) + [g for g in sd if g not in so]:
+        go = so.get(g) if isinstance(so.get(g), dict) else {}
+        gd = sd.get(g) if isinstance(sd.get(g), dict) else {}
+        for k in list(go) + [k for k in gd if k not in go]:
+            if k in go and k in gd and _same(go[k], gd[k]):
+                continue
+            f = ST.SCHEMA.get(g, {}).get(k)
+            label, unit = (f.label, f.unit) if f else (f"{g}.{k}", "")
+
+            def words(st, grp):
+                if k not in grp:
+                    return unset(st)
+                v = grp[k]
+                return "the " + token_words(v) if isinstance(v, dict) else _fmt(v, unit)
+            out.append({"field": "settings", "group": g, "key": k, "label": label, "was": copy.deepcopy(go.get(k)), "now": copy.deepcopy(gd.get(k)),
+                        "text": f"{label}: was {words(o, go)}, now {words(d, gd)}"})
+    return out
+
+
+def problems(recipe: dict) -> List[dict]:
+    """Plain values in a recipe's steps that don't fit their setting (type, bounds, choices; not the rate or the
+    project): one {step, group, key, message} per field."""
+    out = []
+    for i, st in enumerate(recipe.get("steps") or [] if isinstance(recipe, dict) else []):
+        sett = st.get("settings") if isinstance(st, dict) else None
+        for g, kv in (sett or {}).items() if isinstance(sett, dict) else ():
+            for k, v in (kv or {}).items() if isinstance(kv, dict) and g in ST.SCHEMA else ():
+                if k not in ST.SCHEMA[g] or isinstance(v, dict):
+                    continue
+                try:
+                    ST.check_value(g, k, v)
+                except ST.SettingsError as e:
+                    out.append({"step": i, "group": g, "key": k, "message": e.message})
     return out

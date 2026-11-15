@@ -171,8 +171,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     "session": {
         "name": T("Bench session", "Name", "session_name"),
         "dut": E("label", "none", "What's connected", ("none", "device", "jig"), "session_dut"),
-        # the kind of thing on the bench: it only chooses which recipe is put forward (the ids are the built-in recipes')
-        "kind": E("label", "", "What it is", ("", "analyzer", "line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid", "phono-valve", "phono-solid"), "session_kind"),
+        # the kind of thing on the bench: it only chooses which recipe is put forward. A recipe's id (built in or the
+        # user's), or empty; the controller checks it against the recipes present when it is set
+        "kind": T("", "What it is", "session_kind"),
         "device": T("", "Device", "session_device"),
         "model": T("", "Model or build", "session_model"),
         "serial": T("", "Serial", "session_serial"),
@@ -730,6 +731,14 @@ def _coerce(group: str, key: str, f: Field, value):
             except ValueError:
                 pass
     raise SettingsError(group, key, "choose one of " + ", ".join("none" if c is None else str(c) for c in f.choices))
+
+
+def check_value(group: str, key: str, value):
+    """One setting's value as it would be kept (its type, bounds and choices; not the rate or the other settings), or
+    SettingsError saying why it doesn't fit."""
+    if group not in SCHEMA or key not in SCHEMA[group]:
+        raise SettingsError(group, key, "no such setting")
+    return _coerce(group, key, SCHEMA[group][key], value)
 
 
 def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> dict:
