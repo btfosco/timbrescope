@@ -744,6 +744,9 @@
     const kinds = `<select id="wKind" data-ui-select="wKind" aria-label="What are you testing?"><option value=""${kind ? '' : ' selected'}>Something else: no recipe</option>`
       + (G.canned.length ? `<optgroup label="Built in">${G.canned.map(opt).join('')}</optgroup>` : '') + (G.own.length ? `<optgroup label="Yours">${G.own.map(opt).join('')}</optgroup>` : '') + '</select>';
     const about = chosen ? (chosen.about ? `<p class="muted wabout">${esc(chosen.about)}</p>` : '') + (chosen.needs ? `<p class="muted wabout"><b>Needs:</b> ${esc(chosen.needs)}</p>` : '') : '';
+    // "for that kind of device, with limits that fit" holds for a built-in recipe that names a kind of device and grades
+    // a step against a limit of its own; not for one that names no kind, grades nothing, or is one's own
+    const kindOf = !!chosen && chosen.kind === 'builtin' && !!chosen.device && (chosen.steps || []).some((s) => typeof s.limit === 'number');
     // recent: a pulldown, with Open
     const list = QA.recentList(), pick = QA.recentPick();
     const ro = (x) => `<option value="${esc(x.path)}"${pick && x.path === pick.path ? ' selected' : ''}${x.off ? ' disabled' : ''}>${esc(x.text)}</option>`;
@@ -761,7 +764,7 @@
       + `<div class="wbuttons"><button type="button" class="linkish" data-act="creator-open" title="Every setting a recipe’s steps can hold, starting at the app’s defaults or from a copy of any recipe">Create a custom recipe…</button></div>`
       + ((st.templates || []).length ? `<label class="wfield" style="margin-top: 10px"><span>Start from</span><select data-ui-select="wTemplate" aria-label="Start from"><option value="">The settings in use now</option>${st.templates.map((x) => `<option value="${esc(x.name)}"${ui.wTemplate === x.name ? ' selected' : ''}>The template ${esc(x.name)}</option>`).join('')}</select></label>` : '')
       + `<div class="wbuttons"><button type="button" class="tool" data-act="project-browse" data-key="wFolder" title="Choose another folder for it">Another folder…</button><button type="button" class="run" data-act="project-new">Make the project</button></div>`
-      + `<p class="muted wnote">${kind ? 'Its recipe opens when the project is made: a set of measurements for that kind of device, with limits that fit. ' : ''}The device’s details go on its Project page afterwards; the settings in use now carry over.</p></div>`
+      + `<p class="muted wnote">${kind ? 'Its recipe opens when the project is made' + (kindOf ? ': a set of measurements for that kind of device, with limits that fit. ' : '. ') : ''}The device’s details go on its Project page afterwards; the settings in use now carry over.</p></div>`
       + `<div class="wcol"><h3>Recent</h3>${recentSel}`
       + `<div class="wbuttons">${list.length ? `<button type="button" class="run" data-act="recent-open" ${pick ? '' : 'disabled'} title="${esc(pick ? 'Open ' + pick.path : 'Choose a project first')}">Open</button>` : ''}`
       + (pick && pick.recent ? `<button type="button" class="tool" data-act="recent-forget" title="Take it off the recent list (nothing on disk is touched)" aria-label="Take ${esc(pick.name)} off the recent list">Take it off the list</button>` : '')

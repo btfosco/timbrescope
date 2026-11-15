@@ -16,7 +16,10 @@
   const STATED = { V: 'volts', mV: 'mv', dBV: 'dbv', W: 'watts', mW: 'mw' };       // the key a choice states its level under, by unit
   const isTok = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);    // a value the step works out when it runs
   const isLevelTok = (v) => isTok(v) && LEVEL_UNITS.indexOf(v.level) >= 0;
-  const FOLLOW_NOT = ['range', 'dbrVal', 'trigV', 'silence', 'settleFloor'];       // in volts or dBV, but not a level the step plays
+  // Settings in volts or dBV that are not a level the step plays, so Follow the level isn't offered beside them:
+  // dbrVal, the reference dBr readings are shown against; trigV, the scope's trigger level; silence, what Switching
+  // transients takes for quiet; settleFloor, the floor a sweep's settling waits for.
+  const FOLLOW_NOT = ['dbrVal', 'trigV', 'silence', 'settleFloor'];
   const lvFmt = (x, u) => String(+(+x).toPrecision(4)) + ' ' + u;                    // a level as the app words it: 1 V, 0.5 V, 1 mW
   const sch = (g) => (QA.S.schema && QA.S.schema.groups[g]) || {};
   const cur = () => QA.S.ui.creator || null;
@@ -160,7 +163,14 @@
       if (cur() === c && c.rev === rev) { c.checkErr = (e && e.message) || String(e); c.checkRev = rev; QA.render(); }
     }
   };
-  C.checked = () => { const c = cur(); return !!c && !!c.check && c.checkRev === c.rev; };
+  // The app's answer is for the draft as it is now (not an older one, and the last check didn't fail)
+  C.checked = () => { const c = cur(); return !!c && !!c.check && c.checkRev === c.rev && !c.checkErr; };
+  // fn with the app's answer for the draft as it is now: at once when it is there, else after checking now
+  const withAnswer = (c, fn) => {
+    if (C.checked()) return fn();
+    clearTimeout(checkT);
+    return runCheck(c).then(() => (cur() === c ? fn() : null));
+  };
 
   // -- what a step would run with, and where each value comes from --------------------------------------------------------
   const presetOf = (step) => (step.preset ? (((QA.S.server.presets || {})[step.meas]) || []).find((p) => p.name === step.preset) || null : null);
@@ -354,24 +364,64 @@
     c.picks[n] = '1v';
     C.changed();
   };
-  // A level taken away: the steps that followed it keep the value it gave them, as plain values
+  // What a value worked out at run time becomes as a plain value: what it works out to now (the app's preview, at the level
+  // shown), or, when that can't be worked out as the project stands, the value the step has without it. The second is
+  // returned in words, so the caller can say so instead of putting a default in silently.
+  const plainOf = (c, i, g, k) => {
+    const p = C.checked() ? preview(c, i, g, k) : undefined;
+    if (typeof p === 'number' && isFinite(p)) return { v: p, missed: '' };
+    const st = c.draft.steps[i], f = sch(g)[k], S = C.merged(c, i), pre = presetOf(st);
+    const v = S[g] && S[g][k] !== undefined && !isTok(S[g][k]) ? clone(S[g][k]) : f ? clone(f.default) : 0;
+    const from = pre && g === st.meas && has(pre.settings, k) ? 'as the saved setup “' + pre.name + '” has it'
+      : (st.base || 'page') === 'defaults' || g !== st.meas ? 'the app’s default' : 'as the page stands now';
+    return { v, missed: 'Step ' + (i + 1) + ', ' + ((f && f.label) || k) + ', couldn’t be worked out as the project stands: it is now ' + show(v) + (f && f.unit ? ' ' + f.unit : '') + ', ' + from };
+  };
+  // Where a value that follows level l sits inside another value worked out at run time (phono's S/N reference from the
+  // gain): such a value can't be made plain piece by piece, so the level isn't taken away under it.
+  const inside = (v, l) => isTok(v) && Object.keys(v).some((x) => { const w = v[x]; return isTok(w) && ((isLevelTok(w) && (w.param || 'level') === l) || inside(w, l)); });
+  // A level taken away: each value that followed it keeps what it gives at the level shown, as a plain value, and {name}
+  // in the about, the needs and the steps' names and asks becomes that choice's words as the app gives them (the check's
+  // levelText, else the choice's own words). A value that can't be worked out now is said in a toast.
   C.levelDel = (l) => {
     const c = cur(), L = c && c.draft.levels;
-    if (!L || !L[l]) return;
-    c.draft.steps.forEach((st, i) => {
-      Object.keys(st.settings || {}).forEach((g) => {
-        Object.keys(st.settings[g] || {}).forEach((k) => {
-          const v = st.settings[g][k];
-          if (!isLevelTok(v) || (v.param || 'level') !== l) return;
-          const p = preview(c, i, g, k), f = sch(g)[k];
-          st.settings[g][k] = typeof p === 'number' && isFinite(p) ? p : f ? clone(f.default) : 0;
+    if (!L || !L[l]) return null;
+    const other = Object.keys(L).find((n) => n !== l && (L[n].choices || []).some((ch) => has(ch, 'same') && ch.same === l));
+    if (other) { QA.toast('“' + (L[other].label || other) + '” has a choice that is the same voltage or power as this level: take that level away first.', 8000); return null; }
+    let deep = null;
+    c.draft.steps.forEach((st, i) => { Object.keys(st.settings || {}).forEach((g) => { Object.keys(st.settings[g] || {}).forEach((k) => { if (!deep && inside(st.settings[g][k], l)) deep = { i, g, k }; }); }); });
+    if (deep) {
+      QA.toast('Step ' + (deep.i + 1) + ', ' + ((sch(deep.g)[deep.k] || {}).label || deep.k) + ', is worked out when it runs from a value that follows this level: make it a plain value first (Make it a plain value), then take the level away.', 9000);
+      return null;
+    }
+    return withAnswer(c, () => {
+      const LL = c.draft.levels;
+      if (!LL || !LL[l]) return;
+      const pick = picksNow(c)[l], ch = (LL[l].choices || []).find((x) => x.id === pick) || {};
+      const said = C.checked() && c.check.levelText && typeof c.check.levelText[l] === 'string' ? c.check.levelText[l] : '';
+      const words = said || ch.short || ch.label || '';
+      const missed = [];
+      c.draft.steps.forEach((st, i) => {
+        Object.keys(st.settings || {}).forEach((g) => {
+          Object.keys(st.settings[g] || {}).forEach((k) => {
+            const v = st.settings[g][k];
+            if (!isLevelTok(v) || (v.param || 'level') !== l) return;
+            const x = plainOf(c, i, g, k);
+            st.settings[g][k] = x.v;
+            if (x.missed) missed.push(x.missed);
+          });
         });
       });
+      const put = (o, k) => { if (typeof o[k] === 'string') o[k] = o[k].split('{' + l + '}').join(words); };
+      put(c.draft, 'about');
+      put(c.draft, 'needs');
+      c.draft.steps.forEach((st) => { put(st, 'name'); put(st, 'ask'); });
+      delete LL[l];
+      delete c.picks[l];
+      if (c.follow === l) c.follow = '';
+      if (!Object.keys(LL).length) delete c.draft.levels;
+      C.changed();
+      if (missed.length) QA.toast(missed.join('. ') + '.', 12000);
     });
-    delete L[l];
-    delete c.picks[l];
-    if (!Object.keys(L).length) delete c.draft.levels;
-    C.changed();
   };
   C.choiceAdd = (l) => {
     const c = cur(), L = c && c.draft.levels && c.draft.levels[l];
@@ -457,7 +507,8 @@
     });
     if (Object.keys(keep).length) own[m] = keep; else delete own[m];
     st.preset = '';
-    QA.toast('Step ' + (+i + 1) + ' now sets ' + n + ' setting' + (n === 1 ? '' : 's') + ' of ' + title(m) + ' as that page stands' + (held ? '; the ' + held + ' that follow the level or are worked out stay as they were' : '') + '.', 6000);
+    QA.toast('Step ' + (+i + 1) + ' now sets ' + n + ' setting' + (n === 1 ? '' : 's') + ' of ' + title(m) + ' as that page stands'
+      + (held === 1 ? '; the one that follows the level or is worked out stays as it was' : held ? '; the ' + held + ' that follow the level or are worked out stay as they were' : '') + '.', 6000);
     C.changed();
   };
   C.unset = (i, g, k) => {
@@ -477,13 +528,18 @@
     (own[g] = own[g] || {})[k] = t;
     C.changed();
   };
-  // Make it a plain value: the number it works out to now (or the value the step would otherwise have) in its place
+  // Make it a plain value: the number it works out to now in its place, or, when it can't be worked out as the project
+  // stands, the value the step has without it, said in a toast
   C.plain = (i, g, k) => {
     const c = cur(), st = stepOf(i);
-    if (!st || !has((st.settings || {})[g], k)) return;
-    const p = preview(c, +i, g, k), S = C.merged(c, +i), f = sch(g)[k];
-    st.settings[g][k] = typeof p === 'number' && isFinite(p) ? p : S[g] && S[g][k] !== undefined && !isTok(S[g][k]) ? S[g][k] : f ? clone(f.default) : 0;
-    C.changed();
+    if (!c || !st || !has((st.settings || {})[g], k)) return null;
+    return withAnswer(c, () => {
+      if (stepOf(i) !== st || !has((st.settings || {})[g], k)) return;
+      const x = plainOf(c, +i, g, k);
+      st.settings[g][k] = x.v;
+      C.changed();
+      if (x.missed) QA.toast(x.missed + '.', 9000);
+    });
   };
   C.summary = (v) => { const c = cur(); if (c) { c.summary = v === 'original' ? 'original' : 'defaults'; QA.render(); } };
 
@@ -576,7 +632,7 @@
           + (fe ? `<div class="hint bad cr-sub">${esc(fe.text)}</div>` : '') + '</div>';
       }).join('');
       return `<div class="cr-level"><div class="cr-row"><span class="cr-pid num" title="In a step’s name or ask, {${esc(n)}} reads as the choice’s words">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="What the level is called" aria-label="What the level is called" spellcheck="false"></span>`
-        + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take this level away: the steps that follow it keep the value it gives them now" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
+        + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take this level away: each value that follows it keeps what it is at the level shown, as a plain value, and {${esc(n)}} reads as that choice’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
         + `<div class="cr-choices">${rows}</div>`
         + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}">Add a choice</button></div>`
         + `<label class="cr-f"><span>A value of one’s own, typed in</span><select data-cl="custom" data-l="${esc(n)}">${opt('', 'Not offered', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, x, lv.custom === x)).join('')}</select></label>`
@@ -663,8 +719,8 @@
       + `<label class="cr-f"><span>Settings not set here</span><select data-cs="base" data-i="${i}" aria-label="The settings the step doesn’t set">${opt('defaults', 'The app’s defaults', base === 'defaults')}${opt('page', 'As the page stands when it runs', base === 'page')}</select></label>`
       + `<label class="cr-f"><span>A saved setup first</span><select data-cs="preset" data-i="${i}" aria-label="A saved setup the step puts on the page first">${opt('', 'None', !s.preset)}${presets.map((p) => opt(p, p, p === s.preset)).join('')}</select></label>`
       + `</div>${(fe('load') || fe('limit')) ? `<div class="hint bad">${esc((fe('load') || fe('limit')).text)}</div>` : ''}`
-      + `<div class="cr-row">${proj ? `<button type="button" class="tool" data-act="creator-take-page" data-i="${i}" title="The step sets ${esc(title(m))}’s settings as its page stands now">Take the page’s settings</button>` : ''}<button type="button" class="tool" data-act="creator-step-defaults" data-i="${i}" title="The step’s own values go, and what it doesn’t set is the app’s defaults">Back to defaults</button>${QA.infoBtn('recipe_step', 'About a recipe’s steps')}</div>`
-      + `<p class="cr-note">${base === 'defaults' ? 'Whatever the step doesn’t set is put back to the app’s default before it runs, whatever its page was left at.' : 'Whatever the step doesn’t set stays as its page stands when the step runs; shown here as it stands now.'}${others.length ? ' Also set by this step, kept as it came: ' + esc(others.join('; ')) + '.' : ''}</p></section>`;
+      + `<div class="cr-row">${proj ? `<button type="button" class="tool" data-act="creator-take-page" data-i="${i}" title="The step sets ${esc(title(m))}’s settings as its page stands now">Take the page’s settings</button>` : ''}<button type="button" class="tool" data-act="creator-step-defaults" data-i="${i}" title="The step’s own plain values go, and what it doesn’t set is the app’s defaults; the ones that follow the level, or are worked out when it runs, stay">Back to defaults</button>${QA.infoBtn('recipe_step', 'About a recipe’s steps')}</div>`
+      + `<p class="cr-note">${base === 'defaults' ? 'Whatever the step doesn’t set is put back to the app’s default before it runs, however its page was left.' : 'Whatever the step doesn’t set stays as its page stands when the step runs; shown here as it stands now.'}${others.length ? ' Also set by this step, kept as it came: ' + esc(others.join('; ')) + '.' : ''}</p></section>`;
     return `<div class="cr-main"><div class="cr-stephead"><b class="num">Step ${i + 1} of ${d.steps.length}</b>`
       + `<select data-cs="meas" data-i="${i}" aria-label="The step’s measurement">${QA.MEAS.filter((x) => x !== 'imp').map((x) => opt(x, title(x), x === m)).join('')}</select>`
       + `<span class="field"><input id="crStepName" data-cs="name" data-i="${i}" data-live value="${esc(s.name || '')}" placeholder="${esc(title(m))}" maxlength="80" aria-label="The step’s name" spellcheck="false"></span>`
@@ -684,9 +740,11 @@
     const heading = c.mode === 'edit' ? 'Edit “' + (c.originalName || name) + '”' : c.mode === 'import' ? 'Import “' + (c.fileName || name || 'a recipe file') + '”' : 'Create a recipe';
     const file = c.mode === 'edit' ? c.id + '.json' : chk && chk.file ? chk.file : '';
     const where = file ? (c.mode === 'edit' ? 'Saves over ' : 'Saves as ') + file + ' in ' + (st.recipeFolder || 'the app’s recipes') : 'Its file is named after it, in ' + (st.recipeFolder || 'the app’s recipes');
-    const problem = chk && !chk.ok ? (chk.problem ? chk.problem.message : (chk.problems || [])[0] ? (chk.problems[0].message) : '') : '';
-    const block = !name ? 'Give the recipe a name first.' : problem ? 'Not saved as it stands: ' + sentence(problem) : '';
-    const clash = c.mode === 'edit' && chk && chk.clash ? (chk.clash.builtin ? '“' + name + '” is a built-in recipe’s name, and built-in recipes are read-only: choose another name.' : 'Another recipe of yours (' + chk.clash.file + ') is called that: choose another name.') : '';
+    // Save waits for the app's answer on the draft as it is now; when the check itself failed, saving checks it again
+    const answered = c.checkRev === c.rev, now = answered && !c.checkErr && !!chk;
+    const problem = now && !chk.ok ? (chk.problem ? chk.problem.message : (chk.problems || [])[0] ? (chk.problems[0].message) : '') : '';
+    const block = !name ? 'Give the recipe a name first.' : !answered ? 'Checking the recipe…' : problem ? 'Not saved as it stands: ' + sentence(problem) : '';
+    const clash = c.mode === 'edit' && now && chk.clash ? (chk.clash.builtin ? '“' + name + '” is a built-in recipe’s name, and built-in recipes are read-only: choose another name.' : 'Another recipe of yours (' + chk.clash.file + ') is called that: choose another name.') : '';
     const why = block || clash;
     const head = `<div class="cr-top"><h2>${esc(heading)}</h2>${QA.infoBtn('recipe_creator', 'About the recipe creator')}<span class="cr-where">${esc(where)}</span>`
       + `<button type="button" class="plain${c.cancelArm ? ' danger' : ''}" data-act="creator-close">${c.cancelArm ? 'Click again to throw the changes away' : 'Cancel'}</button>`
