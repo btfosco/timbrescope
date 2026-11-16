@@ -21,6 +21,20 @@
   // transients takes for quiet; settleFloor, the floor a sweep's settling waits for.
   const FOLLOW_NOT = ['dbrVal', 'trigV', 'silence', 'settleFloor'];
   const lvFmt = (x, u) => String(+(+x).toPrecision(4)) + ' ' + u;                    // a level as the app words it: 1 V, 0.5 V, 1 mW
+  // The tool's words for a choice, from its level alone: the unit it reads best in (0.001 W is 1 mW, 500 mV is 0.5 V) and,
+  // when every step that follows the level runs into one load the recipe names, what it comes to into that load.
+  const tidyLevel = (x, u) => (u === 'W' && x < 1 ? [x * 1000, 'mW'] : u === 'mW' && x >= 1000 ? [x / 1000, 'W'] : u === 'V' && x < 0.1 ? [x * 1000, 'mV'] : u === 'mV' && x >= 100 ? [x / 1000, 'V'] : [x, u]);
+  const refersTo = (st, n) => Object.keys(st.settings || {}).some((g) => { const G = st.settings[g]; return G && typeof G === 'object' && Object.keys(G).some((k) => isLevelTok(G[k]) && (G[k].param || 'level') === n); });
+  const loadFollowing = (draft, n) => { let cur = null; const seen = []; (draft.steps || []).forEach((st) => { if (st.load) cur = +st.load; if (refersTo(st, n) && seen.indexOf(cur) < 0) seen.push(cur); }); return seen.length === 1 && seen[0] > 0 ? seen[0] : null; };
+  const fmt3 = (x, u) => String(+(+x).toPrecision(3)) + ' ' + u;
+  const levelWords = (draft, n, x, u) => {
+    const [tx, tu] = tidyLevel(+x, u), short = lvFmt(tx, tu), R = loadFollowing(draft, n);
+    let label = short;
+    if (R && (tu === 'W' || tu === 'mW')) label += ' (' + fmt3(Math.sqrt((tu === 'W' ? tx : tx / 1000) * R), 'V') + ' into ' + QA.ohms(R) + ')';
+    else if (R && (tu === 'V' || tu === 'mV')) { const v = tu === 'V' ? tx : tx / 1000; label += ' (' + fmt3(...tidyLevel(v * v / R, 'W')) + ' into ' + QA.ohms(R) + ')'; }
+    return { label, short, x: tx, u: tu };
+  };
+  const ruleShort = (label) => { const t = String(label || '').replace(/\s*\([^)]*\)/g, '').trim(); return t ? t[0].toLowerCase() + t.slice(1) : ''; };
   const sch = (g) => (QA.S.schema && QA.S.schema.groups[g]) || {};
   const cur = () => QA.S.ui.creator || null;
   const title = (m) => QA.titles[m] || m;
@@ -300,6 +314,7 @@
       }
       delete c.fieldErr[key];
       st[k] = x;
+      if (k === 'load') C.sayChoices(c);                                   // the choices' words name the load their steps run into
     } else if (k === 'graded') st.limit = raw === 'no' ? false : null;
     else if (k === 'meas') {
       if (raw === st.meas || QA.MEAS.indexOf(raw) < 0) return;
@@ -337,7 +352,7 @@
     const c = cur(), L = c && c.draft.levels && c.draft.levels[l], ch = L && L.choices[+j];
     if (!ch) return;
     if (k === 'default') L.default = ch.id;
-    else if (k === 'label' || k === 'short') ch[k] = String(raw);
+    else if (k === 'label') { ch.label = String(raw); ch.short = ruleShort(raw); }           // a choice worked out from the project: its words are typed
     else if (k === 'value' || k === 'unit') {
       const u0 = unitOf(ch);
       if (!u0) return;                                             // a level from the rated output, or the same as another: not typed here
@@ -345,13 +360,22 @@
       if (LEVEL_UNITS.indexOf(u) < 0) return;
       if (!isFinite(x)) { c.fieldErr['lv:' + l + ':' + j] = { text: '“' + raw + '” isn’t a number. Not changed.', typed: String(raw) }; QA.render(); return; }
       delete c.fieldErr['lv:' + l + ':' + j];
-      const autoLabel = ch.label === lvFmt(x0, u0), autoShort = !ch.short || ch.short === lvFmt(x0, u0);
-      LEVEL_UNITS.forEach((uu) => { delete ch[STATED[uu]]; });
-      ch[STATED[u]] = x;
-      if (autoLabel) ch.label = lvFmt(x, u);
-      if (autoShort) ch.short = lvFmt(x, u);
+      C.sayChoice(c, l, ch, x, u);
     } else return;
     C.changed();
+  };
+  // The tool's words for a choice with a level typed: kept in the file as label and short, and the level in the unit it reads
+  // best in. Every choice's words follow their level again when the steps' loads change.
+  C.sayChoice = (c, l, ch, x, u) => {
+    const w = levelWords(c.draft, l, x, u);
+    LEVEL_UNITS.forEach((uu) => { delete ch[STATED[uu]]; });
+    ch[STATED[w.u]] = w.x;
+    ch.label = w.label;
+    ch.short = w.short;
+  };
+  C.sayChoices = (c) => {
+    const L = c.draft.levels || {};
+    Object.keys(L).forEach((l) => (L[l].choices || []).forEach((ch) => { const u = unitOf(ch); if (u) C.sayChoice(c, l, ch, +ch[STATED[u]], u); }));
   };
   C.levelAdd = () => {
     const c = cur();
@@ -430,8 +454,9 @@
     const ids = L.choices.map((x) => x.id);
     let n = L.choices.length + 1;
     while (ids.indexOf('c' + n) >= 0) n += 1;
-    const u = L.custom || L.choices.map(unitOf).find(Boolean) || 'V', ch = { id: 'c' + n, label: lvFmt(1, u), short: lvFmt(1, u) };
+    const u = L.custom || L.choices.map(unitOf).find(Boolean) || 'V', ch = { id: 'c' + n, label: '', short: '' };
     ch[STATED[u]] = 1;
+    C.sayChoice(c, l, ch, 1, u);
     L.choices.push(ch);
     C.changed();
   };
@@ -622,22 +647,21 @@
       const lv = L[n];
       const rows = (lv.choices || []).map((ch, j) => {
         const u = unitOf(ch), fe = c.fieldErr['lv:' + n + ':' + j];
-        const value = u ? `<span class="field cr-val${fe ? ' bad' : ''}"><input class="num" data-cc="value" data-l="${esc(n)}" data-j="${j}" value="${esc(fe ? fe.typed : String(ch[STATED[u]]))}" aria-label="The level of ${esc(ch.label || 'this choice')}" spellcheck="false"></span>`
+        // one choice, one entry: its level (a value and its unit), or, for a choice worked out from the project, what the card
+        // calls it; the words the card and the steps' names take are the tool's, shown under it
+        const entry = u ? `<span class="field cr-val${fe ? ' bad' : ''}"><input class="num" data-cc="value" data-l="${esc(n)}" data-j="${j}" value="${esc(fe ? fe.typed : String(ch[STATED[u]]))}" aria-label="The level of ${esc(ch.label || 'this choice')}" spellcheck="false"></span>`
           + `<select data-cc="unit" data-l="${esc(n)}" data-j="${j}" aria-label="Its unit">${LEVEL_UNITS.map((x) => opt(x, x, x === u)).join('')}</select>`
-          : `<span class="cr-note">${esc(choiceWords(ch, L))}</span>`;
-        // one choice: the default's radio, the level itself (a value and its unit, or a rule), the words the card shows for it
-        // and the words the steps' names take; the two sets of words follow the value until they are typed over
+          : `<span class="field"><input data-cc="label" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.label)}" placeholder="What the card calls it" aria-label="What the card calls the choice" spellcheck="false"></span>`;
+        const words = (u ? 'On the card “' + ch.label + '”' : choiceWords(ch, L)) + '; in a step’s name, “at ' + (ch.short || ruleShort(ch.label)) + '”.';
         return `<div class="cr-choice"><input type="radio" name="crdef-${esc(n)}" data-cc="default" data-l="${esc(n)}" data-j="${j}" ${lv.default === ch.id ? 'checked' : ''} aria-label="The default: ${esc(ch.label)}" title="The default: what the recipe runs at unless another is chosen on the card">`
-          + `<div class="cr-cfs"><label class="cr-cf"><span>${u ? 'The level' : 'How it is worked out'}</span><span class="cr-cfv">${value}</span></label>`
-          + `<label class="cr-cf cr-cf-words"><span>What the card calls it</span><span class="field"><input data-cc="label" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.label)}" placeholder="What the choice is called" aria-label="What the card calls the choice" spellcheck="false"></span></label>`
-          + `<label class="cr-cf cr-cf-words"><span>In the steps’ names</span><span class="field"><input data-cc="short" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.short || '')}" placeholder="How {${esc(n)}} reads" aria-label="In the steps’ names, {${esc(n)}} reads" spellcheck="false"></span></label></div>`
+          + `<div class="cr-cfs"><label class="cr-cf"><span>${u ? 'The level' : 'What the card calls it'}</span><span class="cr-cfv">${entry}</span></label><small class="cr-hint cr-cf-words">${esc(words)}</small></div>`
           + `<button type="button" class="cr-x" data-act="creator-choice-del" data-l="${esc(n)}" data-j="${j}" ${lv.choices.length > 1 ? '' : 'disabled'} title="Take this choice away" aria-label="Take the choice ${esc(ch.label)} away">×</button>`
           + (fe ? `<div class="hint bad cr-sub">${esc(fe.text)}</div>` : '') + '</div>';
       }).join('');
       return `<div class="cr-level"><div class="cr-row"><span class="cr-pid num" title="In a step’s name or ask, {${esc(n)}} reads as the choice’s words">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="What the level is called" aria-label="What the level is called" spellcheck="false"></span>`
         + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take this level away: each value that follows it keeps what it is at the level shown, as a plain value, and {${esc(n)}} reads as that choice’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
         + `<p class="cr-hint">Its name is what the recipe’s card calls the level; {${esc(n)}} in a step’s name or instruction reads as the words of the choice taken.</p>`
-        + `<div class="cr-ch"><b>The choices</b><span class="cr-hint">The levels the card offers, one of them the default (•). The words follow the value until you type over them.</span></div>`
+        + `<div class="cr-ch"><b>The choices</b><span class="cr-hint">The levels the card offers, one of them the default (•). What the card calls each, and how a step’s name reads at it, are made from the level.</span></div>`
         + `<div class="cr-choices">${rows}</div>`
         + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="Another fixed level on the card">Add a choice</button></div>`
         + `<label class="cr-f"><span>Let a level of one’s own be typed on the card</span><select data-cl="custom" data-l="${esc(n)}" aria-label="A level of one’s own on the card, and its unit">${opt('', 'Not offered', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, 'Offered, in ' + x, lv.custom === x)).join('')}</select><small class="cr-hint">An entry on the card beside the choices, where any level is typed in this unit. It is separate from the choices above and changes none of them.</small></label>`
