@@ -283,6 +283,11 @@ def check(recipe: Any) -> dict:
            "session": {"dut": session["dut"]} if isinstance(session, dict) and session.get("dut") in ("none", "device") else {}}
     if levels:
         out["levels"] = levels
+    ev = recipe.get("every")
+    if ev not in (None, "", False):                  # the recipe is to run at every entry of this level in turn
+        if not isinstance(ev, str) or ev not in levels or len(levels[ev].get("choices") or []) < 2:
+            raise RecipeError("every names a level of the recipe that offers more than one entry: " + (", ".join(n for n in levels if len(levels[n].get("choices") or []) > 1) or "it has none"), None, "every")
+        out["every"] = ev
     out["steps"] = out_steps
     return out
 
@@ -295,6 +300,8 @@ def stored(clean: dict, meta: Optional[dict] = None) -> dict:
         out[k] = copy.deepcopy(clean.get(k))
     if clean.get("levels"):
         out["levels"] = copy.deepcopy(clean["levels"])
+    if clean.get("every"):
+        out["every"] = clean["every"]
     out["steps"] = [{k: copy.deepcopy(st[k]) for k in STEP_KEYS if k in st} for st in clean.get("steps") or []]
     for k in ("from", "made", "changed"):
         v = (meta or {}).get(k)
@@ -390,6 +397,8 @@ def public(recipe: dict, asked: Optional[dict] = None) -> dict:
     lv = recipe.get("levels")
     bound = LV.apply(recipe, asked) if (lv or asked) else copy.deepcopy(recipe)
     out = {k: copy.deepcopy(bound.get(k)) for k in ("id", "name", "kind", "device", "about", "needs", "session", "from")}
+    if recipe.get("every"):
+        out["every"] = recipe["every"]
     for k in ("file", "order", "made", "changed"):
         if k in recipe:
             out[k] = copy.deepcopy(recipe[k])
@@ -605,6 +614,10 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
     if dw != dn:
         out.append({"field": "session.dut", "was": dw, "now": dn,
                     "text": f"Runs with: was {DUT_WORDS.get(dw, dw)}, now {DUT_WORDS.get(dn, dn)}"})
+    ew, en = original.get("every") or None, draft.get("every") or None
+    if ew != en:
+        out.append({"field": "every", "was": ew, "now": en,
+                    "text": "Run at every level in turn: " + ("now on" if en and not ew else "now off" if ew and not en else f"was {ew}, now {en}")})
     lw = original.get("levels") if isinstance(original.get("levels"), dict) else {}
     ln = draft.get("levels") if isinstance(draft.get("levels"), dict) else {}
     for name in list(lw) + [n for n in ln if n not in lw]:

@@ -559,7 +559,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   run of its own (`series {level, index, of}` on the record), so the records read "at 1 W", "at a third of rated power"
   and so on. A pass that stops at a failed step is kept `stopped` and the next pass still runs; an entry that can't be
   worked out from the project is refused before anything plays, as a level asked for is. The "Your own" entry is not
-  among the passes. Its `results` have one row per step run: `{step, name, measurement, runId,
+  among the passes. A recipe can ask for this itself: `every` in its file, a level's name (the creator's "Run at every
+  entry in turn"); a run that leaves `every` out then goes through that level's entries, `every: false` runs once at
+  the pick, and the card starts with its tick on. Its `results` have one row per step run: `{step, name, measurement, runId,
   summary, verdict, load, answers}`. It needs the hookup confirmed if any step plays, a recipe for cables only refuses
   when the Project page names a device (and the other way round) with 409 `wrong_bench`, a level that needs what the
   Project page doesn't give (the load, the rated output) is refused before anything plays with 409 `level_unmet`, and
@@ -588,7 +590,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   read without `raw` and sent back with `PUT` keeps its levels: beside every text with a placeholder and every
   setting that follows a level it carries the template as written (`aboutTpl`, `needsTpl`, and on a step `nameTpl`,
   `askTpl`, `settingsTpl`), and whatever you changed is kept as you sent it.
-- `POST /api/v1/recipes` `{name, about?, needs?, session?, levels?, steps, ifExists?}` keeps a new recipe of your own,
+- `POST /api/v1/recipes` `{name, about?, needs?, session?, levels?, every?, steps, ifExists?}` keeps a new recipe of your own,
   its `id` made from its name. `ifExists` says what happens when the name is taken: `rename` (the default) takes the
   first free id (`my-amp-2`); `refuse` answers 409 `recipe_exists` with what is in the way; `replace` writes over it.
   `PUT /api/v1/recipes/{id}` replaces one of yours (its id and file stay what they were, whatever its name becomes),

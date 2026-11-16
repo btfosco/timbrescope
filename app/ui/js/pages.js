@@ -863,7 +863,8 @@
     const err = bound.err ? `<div class="hint bad">${esc(bound.err)}</div>` : QA.levelAsk(r) === null ? '<div class="hint warn">Type the level, a number in its unit.</div>' : '';
     // a level with more than one entry: the recipe can run once at each, in turn, each pass a recipe run of its own
     const multi = names.filter((n) => ((L[n].choices || []).length > 1));
-    const everyOn = (QA.S.ui.recipeEvery || {})[r.id] || '';
+    const everyUi = (QA.S.ui.recipeEvery || {})[r.id];
+    const everyOn = everyUi === undefined ? (multi.length && r.every === multi[0] ? multi[0] : '') : everyUi;     // as the recipe asks, until ticked here
     const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>Run at every ${esc(L[multi[0]].label.toLowerCase())} in turn: ${esc((L[multi[0]].choices || []).map((c) => c.short || c.label).join(', '))}, each kept as a run of its own${multi.length > 1 ? ' (the other level at its pick)' : ''}</span></label>` : '';
     return `<div class="rc-levels">${rows}${every}${err}<p class="muted rc-ceil">A level the project’s ceiling doesn’t allow stops the recipe at the first step that would play it. ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
   }

@@ -1885,6 +1885,8 @@ class Controller:
                 kept = self._kept_levels(clean["id"], clean.get("levels") or {})
             levels = dict(kept, **(levels or {})) if kept else levels
         decl = clean.get("levels") or {}
+        if every is None:                              # not said: as the recipe itself asks (every in its file), if it does
+            every = clean.get("every") or None
         if every is True:
             every = next(iter(decl), None)
         if every is not None and every is not False:

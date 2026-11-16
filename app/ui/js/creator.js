@@ -346,7 +346,8 @@
     const c = cur(), L = c && c.draft.levels && c.draft.levels[l];
     if (!L) return;
     if (k === 'label') L.label = String(raw);
-    else if (k === 'custom') { if (LEVEL_UNITS.indexOf(raw) >= 0) L.custom = raw; else delete L.custom; } else return;
+    else if (k === 'custom') { if (LEVEL_UNITS.indexOf(raw) >= 0) L.custom = raw; else delete L.custom; }
+    else if (k === 'every') { if (raw === 'yes') c.draft.every = l; else if (c.draft.every === l) delete c.draft.every; } else return;
     C.changed();
   };
   const unitOf = (ch) => LEVEL_UNITS.find((u) => has(ch, STATED[u])) || null;
@@ -681,6 +682,7 @@
         + `<div class="cr-ch"><b>What the pulldown lists</b><span class="cr-hint">Each entry is one level; the dot marks the one the pulldown starts on.</span></div>`
         + `<div class="cr-choices">${rows}</div>`
         + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="One more entry in the pulldown">Add an entry</button></div>`
+        + (entries.length > 1 ? `<label class="cr-f"><span>Run at every entry in turn</span><select data-cl="every" data-l="${esc(n)}" aria-label="Whether the recipe runs at every entry of this level in turn">${opt('no', 'No: the card’s pulldown picks one level for a run', c.draft.every !== n)}${opt('yes', 'Yes: the card starts with Run at every level in turn ticked', c.draft.every === n)}</select><small class="cr-hint">Yes runs the recipe once at each entry above, in order, as one job, each pass kept as a run of its own; the card’s tick can still be taken off for one run.</small></label>` : '')
         + `<label class="cr-f"><span>Also a “Your own…” entry, where any level is typed when it is picked</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'No', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
         + `<label class="cr-f"><span>Preview the steps as if the pick were</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Preview the steps at an entry of ${esc(lv.label)}">${entries.map((ch) => opt(ch.id, ch.label, picks[n] === ch.id)).join('')}</select><small class="cr-hint">Changes what this window shows, not the recipe.</small></label></div>`;
     }).join('');

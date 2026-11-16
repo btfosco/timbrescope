@@ -242,7 +242,7 @@ class Client:
         body = self._shown({}, show)
         if levels:
             body["levels"] = dict(levels)
-        if every:
+        if every is not None:                          # False: once at the pick, even where the recipe asks for every level
             body["every"] = every
         job = self.request("POST", f"/api/v1/recipes/{recipe_id}/run", body)
         return self.wait(job["id"], timeout) if wait else job

@@ -449,3 +449,33 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app)
     runs = c.recipe_runs()[-3:]
     assert [r["state"] for r in runs] == ["stopped", "stopped", "done"] and [r["steps"][1]["state"] for r in runs] == ["not run", "not run", "not run"]
     assert all("failed its limit" in (r["note"] or "") for r in runs)
+
+
+def test_a_recipe_can_ask_to_run_at_every_level_itself(app):
+    c, ctl, tmp = app
+    device_project(c, ctl, rated=6.0)
+    bad = dict(copy.deepcopy(MINE), name="Bad every", every="level4")                   # level4 offers two entries: fine; "nope" isn't a level
+    assert c.save_recipe(bad)["every"] == "level4"
+    e = refused(c.save_recipe, dict(copy.deepcopy(MINE), name="Bad every 2", every="nope"))
+    assert (e.status, e.code) == (400, "bad_recipe") and "level, level4" in e.message
+    mine = c.save_recipe(dict(copy.deepcopy(MINE), name="Every", every="level"))
+    assert mine["every"] == "level" and stored(tmp, mine["id"])["every"] == "level"
+    assert c.recipe(mine["id"])["every"] == "level" and c.recipe(mine["id"], raw=True)["every"] == "level"
+    sent = c.recipe(mine["id"])                                                           # read and sent back, the field stays
+    sent["every"] = None
+    c.save_recipe(sent, recipe_id=mine["id"])
+    assert "every" not in stored(tmp, mine["id"])
+    sent["every"] = "level"
+    c.save_recipe(sent, recipe_id=mine["id"])
+    chg = c.check_recipe(dict(copy.deepcopy(MINE), name="Every"), original=mine["id"])
+    assert any(x["field"] == "every" and "now off" in x["text"] for x in chg["changes"]["fromOriginal"]["recipe"]), chg["changes"]["fromOriginal"]
+    job = c.run_recipe(mine["id"])                                                        # not said: as the recipe asks
+    assert job["series"]["of"] == 3
+    j = through(ctl, job, {"Mains volts": "230 V"})
+    assert j["state"] == "done" and len(j["runIds"]) == 6
+    c.edit_project(load=8.0)
+    c.confirm_hookup(by=BY)
+    job = c.run_recipe(mine["id"], every=False)                                           # said otherwise: once, at the pick
+    assert "series" not in job
+    ctl.cancel_job(job["id"])
+    ctl.wait_job(job["id"], 60)
