@@ -197,6 +197,9 @@
     if (zoomBusy[page] === key) delete zoomBusy[page];
     QA.render();
   }
+  // A zoom made in the window (a drag, Back, a script's zoom) fetches its stretch at once: before, the fetch waited for the
+  // state poll's next return, up to 20 s when nothing else changed.
+  ['push', 'back', 'reset'].forEach((k) => { const f = QA.zoom[k]; QA.zoom[k] = (page, M, box) => { f(page, M, box); syncZoom(page); }; });
 
   // The table of runs side by side: fetched when the run on show or the runs laid over the graph change.
   async function syncCompare(page) {
