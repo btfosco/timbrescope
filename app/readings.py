@@ -54,6 +54,11 @@ def _hz(f: float) -> str:
     return f"{f / 1000:g} kHz" if f >= 1000 else f"{f:g} Hz"
 
 
+def _hz3(f: float) -> str:
+    """A tone's frequency at 3 significant figures, for a bin's frequency (16000.4883 reads 16 kHz)."""
+    return f"{float(f'{f / 1000:.3g}'):g} kHz" if f >= 1000 else f"{float(f'{f:.3g}'):g} Hz"
+
+
 def _oob_rows(rows: list, ch: dict) -> None:
     """What lies above the audio band, where the sample rate shows it."""
     o = {c: (ch.get(c) or {}).get("oob") for c in "LR"}
@@ -330,8 +335,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 return "—"
             return _fmt(x.get("db"), 1, "dB") if x.get("db") is not None else "more than " + _fmt(x.get("floor") if key != "worst" else None, 0, "dB")
         rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else "more than " + _fmt(x.get("floorWorst"), 0, "dB") if not x.get("worst") else
-                                         ("more than " + _fmt(x["worst"]["db"], 0, "dB") + " at " + _hz(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
-                                         else (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
+                                         ("more than " + _fmt(x["worst"]["db"], 0, "dB") + " at " + _hz3(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
+                                         else (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz3(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
             if any((ch.get(c) or {}).get(key) for c in "LR"):
                 rows.append([label, cm("L", key), cm("R", key)])

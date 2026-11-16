@@ -217,18 +217,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     def fmt(c):
         ch = chans[c]
         if ch["worst"] is None:
-            return "more than " + (f"{ch['floorWorst']:.0f}" if ch["floorWorst"] is not None else "—")
+            return "more than " + (f"{ch['floorWorst']:.0f} dB" if ch["floorWorst"] is not None else "—")
         if ch["worst"]["bound"]:
-            return f"more than {ch['worst']['db']:.0f} at {_hz(ch['worst']['hz'])} (a bound: the floor there)"
-        return f"{ch['worst']['db']:.1f} at {_hz(ch['worst']['hz'])}"
+            return f"more than {ch['worst']['db']:.0f} dB at {_hz(ch['worst']['hz'])} (a bound: the floor there)"
+        return f"{ch['worst']['db']:.1f} dB at {_hz(ch['worst']['hz'])}"
     if meta.get("method", "").startswith("IEC"):
         checks.append({"level": "ok", "text": f"IEC 60268-3's method: {IEC_OHMS:g} Ω in series with each leg in turn, the lower rejection of the two "
                                               "reported; the balanced-source pass is kept beside it (cmrrBalanced)."})
     return {"meas": "cmrr", "fs": fs, "level": meta["dbv"], "channelsPlayed": played, "cmDriveDb": E.num(cm_drive, 2),
             "method": meta.get("method", "Balanced source"),
             "loadOhms": meta.get("load_ohms") or None, "channels": chans, "graph": graph,
-            "summary": "CMRR, lowest: " + " / ".join(fmt(c) for c in played) + " dB", "checks": checks}
+            "summary": "CMRR, lowest: " + " / ".join(fmt(c) for c in played), "checks": checks}
 
 
 def _hz(f: float) -> str:
-    return f"{f / 1000:g} kHz" if f >= 1000 else f"{f:g} Hz"
+    """A tone's frequency as words, 3 significant figures: a bin's 16000.4883 reads 16 kHz, 68.8477 reads 68.8 Hz."""
+    return f"{float(f'{f / 1000:.3g}'):g} kHz" if f >= 1000 else f"{float(f'{f:.3g}'):g} Hz"

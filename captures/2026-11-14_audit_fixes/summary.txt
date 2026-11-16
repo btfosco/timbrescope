@@ -313,3 +313,18 @@ the app unless the entry says driver level (the app quit).
   - GET /recipes/headphone-sbaf: imd.ccifRef "Both, RMS" pinned on steps 4 and 12 (the 600 Hz + 1.7 kHz difference-tone steps)
   - GET /recipes/headphone-valve: the value of one's own is typed in mW; the about says the limits were set at 1 V and apply at the level chosen
   - IMD, Custom 600 + 1700 Hz 1:1, difference tones against both tones RMS, -10 dBV at the generator, 65536 FFT: level -9.998 dBV, products below the noise (< 2e-05 % / < 1.8e-05 %)
+
+== C7: C7: IEC 60268-3 CMRR on the hardware ==
+  C7, IEC 60268-3 CMRR on the hardware, 16 Nov 2026: the analyzer's own balanced left input as the device, loopback, left channel only,
+  -10 dBV at the generator, 20 Hz - 20 kHz ISO (15 tones, 63 Hz moved to 68.85 Hz off the mains), 32768 FFT. Four passes, ~8-14 s each.
+  - Hookups by the owner: balanced (OUT L+ -> IN L+, OUT L- -> IN L-, right inputs terminated); then a BNC tee on OUT L+ feeding
+    IN L+ and IN L- together, OUT L- open; then a 10 ohm resistor in the cable from the tee to IN L-.
+  - The + leg pass was taken WITHOUT the resistor (the orchestrator sent Continue after the owner had already continued past the
+    common-mode pause): it repeats the balanced-source pass, 80.0-83.5 dB, so the IEC figure reported (the lower of the two
+    imbalance passes) is the balanced figure, not the imbalance one.
+  - Balanced source: 80.1 dB at 25 Hz, 82.0 at 50 Hz, 83.3 at 1 kHz, 78.1 at 10 kHz, 74.3 at 16 kHz (the lowest). Floors 122-128 dB.
+  - 10 ohm in the - leg: 80.6 dB at 25 Hz, 89.5 at 1 kHz, 85.8 at 10 kHz, 84.3 at 16 kHz: BETTER than the balanced source over the
+    band, so the resistor's imbalance partly cancels the input's own; the + leg with the resistor would then read worse than the
+    balanced figure, and that is the pass the method wants and the run lacks.
+  - Window: the common-mode prompt said "OUT+" and "the device's input" with no connector named; the Done: continue button's words
+    spilled outside it (both fixed, f5ae830). Summary line read "CMRR, lowest: 74.3 at 16.0005 kHz dB" (unit after the frequency).
