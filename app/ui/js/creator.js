@@ -45,7 +45,7 @@
   C.blankStep = (meas) => ({ name: '', meas: meas || 'thd', settings: {}, preset: '', load: null, ask: '', note: '', limit: null, onFail: 'continue', base: 'defaults' });
   C.blank = () => ({ name: '', about: '', needs: '', session: { dut: 'device' }, steps: [C.blankStep()] });
   const fresh = (mode) => ({ mode, id: null, original: null, originalId: null, originalName: '', fileName: '', draft: C.blank(), open: 0, check: null, checkRev: -1, checkErr: null, rev: 0,
-    ask: null, err: null, picks: {}, origin: QA.S.server && QA.S.server.project ? 'project' : 'welcome', fieldErr: {}, summary: 'defaults', addMeas: 'thd', follow: '', copyFrom: '',
+    ask: null, err: null, picks: {}, menuOpen: {}, origin: QA.S.server && QA.S.server.project ? 'project' : 'welcome', fieldErr: {}, summary: 'defaults', addMeas: 'thd', follow: '', copyFrom: '',
     nameTyped: false, cancelArm: false, initial: '' });
 
   // A recipe as the creator holds it: the file's form. Whatever the app adds for reading (its id and file, the words at a
@@ -88,7 +88,7 @@
     try { raw = await QA.get('/api/v1/recipes/' + id, { raw: 1 }); } catch (e) { QA.fail(e); return false; }
     const d = asDraft(raw);
     if (copy) { d.name = c.nameTyped && String(c.draft.name || '').trim() ? c.draft.name : raw.name + ', copy'; d.from = raw.name; }
-    Object.assign(c, { draft: d, original: asDraft(raw), originalId: raw.id, originalName: raw.name, copyFrom: copy ? raw.id : '', open: 0, picks: defaultPicks(d), fieldErr: {}, ask: null, err: null });
+    Object.assign(c, { draft: d, original: asDraft(raw), originalId: raw.id, originalName: raw.name, copyFrom: copy ? raw.id : '', open: 0, picks: defaultPicks(d), fieldErr: {}, menuOpen: {}, ask: null, err: null });
     return true;
   };
   // {}: a new recipe from the defaults; {from: id}: a copy of any recipe, nothing saved until Save; {edit: id}: one of yours
@@ -239,11 +239,13 @@
     const cs = c.check && c.check.steps && c.check.steps[i];
     const names = Object.keys(c.draft.levels || {});
     const stated = (g, k) => has(own[g], k);
+    const lvName = c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0]);
+    const lvPick = lvName ? (((c.draft.levels || {})[lvName] || {}).choices || []).find((x) => x.id === picksNow(c)[lvName]) : null;
     return {
-      step: i, own, S: C.merged(c, i),
+      step: i, own, S: C.merged(c, i), levelWords: lvPick ? lvPick.label : '',
       tag(g, k) {
         const s = stated(g, k), v = s ? own[g][k] : undefined;
-        if (s && isTok(v)) return { cls: 'tok', text: isLevelTok(v) ? 'Follows the level' : 'Worked out', title: isLevelTok(v) ? 'Played at the level the recipe is run at' : 'Worked out when the step runs, from the project or a step before it' };
+        if (s && isTok(v)) return { cls: 'tok', text: isLevelTok(v) ? 'The recipe’s level' : 'Worked out', title: isLevelTok(v) ? 'Played at the recipe’s measurement level' + (lvPick ? ', now ' + lvPick.label : '') + ': change the level and this follows' : 'Worked out when the step runs, from the project or a step before it' };
         const ws = !!orig && has((orig.settings || {})[g], k), was = ws ? orig.settings[g][k] : undefined;
         if (orig && (s || ws) && !same(v, was)) return { cls: 'run', text: 'Changed', title: 'Not as in “' + c.originalName + '”: ' + (ws ? 'there it was ' + show(was) : 'there the step didn’t set it'), unset: s ? unsetWords(base) : '' };
         if (s) return { cls: 'applied', text: 'Set here', title: base === 'defaults' ? 'The step sets it: not the app’s default' : 'The step sets it', unset: unsetWords(base) };
@@ -384,7 +386,7 @@
     if (Object.keys(L).length >= 4) { QA.toast('A recipe has four levels at most.'); return; }
     let n = 'level', x = 2;
     while (L[n]) { n = 'level' + x; x += 1; }
-    L[n] = { label: 'Measurement level', default: '1v', custom: 'V', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
+    L[n] = { label: 'Measurement level', default: '1v', custom: '', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
     c.picks[n] = '1v';
     C.changed();
   };
@@ -642,40 +644,54 @@
     return '';
   };
   const levelsHtml = (c) => {
-    // A level is a pulldown on the recipe's card: the person running the recipe picks from it, and every step that follows
-    // the level plays at the pick. This section makes that pulldown, and shows it as the card will.
+    // The measurement level: what every step marked Follow the level plays at. One level is the whole section; a recipe
+    // that offers a choice of levels on its card (the built-in amplifier recipes do) shows the menu that choice is made of,
+    // and any recipe can open it from a link.
     const L = c.draft.levels || {}, names = Object.keys(L), picks = picksNow(c);
+    const entryBox = (n, ch, j) => {
+      const u = unitOf(ch), fe = c.fieldErr['lv:' + n + ':' + j];
+      return (u ? `<span class="field cr-val${fe ? ' bad' : ''}"><input class="num" data-cc="value" data-l="${esc(n)}" data-j="${j}" value="${esc(fe ? fe.typed : String(ch[STATED[u]]))}" aria-label="The level" spellcheck="false"></span>`
+        + `<select data-cc="unit" data-l="${esc(n)}" data-j="${j}" aria-label="Its unit">${LEVEL_UNITS.map((x) => opt(x, x, x === u)).join('')}</select>`
+        : `<span class="field"><input data-cc="label" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.label)}" placeholder="What the card calls it" aria-label="What the card calls the level" spellcheck="false"></span>`)
+        + (fe ? `<div class="hint bad cr-sub">${esc(fe.text)}</div>` : '');
+    };
     const blocks = names.map((n) => {
       const lv = L[n], entries = lv.choices || [];
+      const menu = entries.length > 1 || !!lv.custom || !!c.menuOpen[n];
+      if (!menu) {
+        // one level: a value and its unit, nothing else
+        const ch = entries[0], u = unitOf(ch);
+        return `<div class="cr-level"><label class="cr-f"><span>${esc(lv.label)}${names.length > 1 ? ' <span class="cr-pid num">{' + esc(n) + '}</span>' : ''}</span><span class="cr-cfv">${entryBox(n, ch, 0)}</span>`
+          + `<small class="cr-hint">Every step whose level setting says Use the recipe’s level plays at it${u ? '; the card and the steps’ names say “' + esc(ch.label) + '”' : ': ' + esc(choiceWords(ch, L))}.</small></label>`
+          + `<div class="cr-row"><button type="button" class="linkish" data-act="creator-level-menu" data-l="${esc(n)}" title="Let the person running the recipe pick the level from a pulldown on its card">Offer a choice of levels on the card…</button>`
+          + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take the level away: each value that follows it keeps what it is, as a plain value" aria-label="Take the level ${esc(lv.label)} away">×</button></div></div>`;
+      }
       const rows = entries.map((ch, j) => {
-        const u = unitOf(ch), fe = c.fieldErr['lv:' + n + ':' + j];
-        const entry = u ? `<span class="field cr-val${fe ? ' bad' : ''}"><input class="num" data-cc="value" data-l="${esc(n)}" data-j="${j}" value="${esc(fe ? fe.typed : String(ch[STATED[u]]))}" aria-label="The level of ${esc(ch.label || 'this entry')}" spellcheck="false"></span>`
-          + `<select data-cc="unit" data-l="${esc(n)}" data-j="${j}" aria-label="Its unit">${LEVEL_UNITS.map((x) => opt(x, x, x === u)).join('')}</select>`
-          : `<span class="field"><input data-cc="label" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.label)}" placeholder="What the pulldown lists" aria-label="What the pulldown lists for this entry" spellcheck="false"></span>`;
+        const u = unitOf(ch);
         const words = (u ? 'Listed as “' + ch.label + '”' : choiceWords(ch, L)) + '; a step’s name then reads “at ' + (ch.short || ruleShort(ch.label)) + '”.';
         return `<div class="cr-choice"><input type="radio" name="crdef-${esc(n)}" data-cc="default" data-l="${esc(n)}" data-j="${j}" ${lv.default === ch.id ? 'checked' : ''} aria-label="The pulldown starts on: ${esc(ch.label)}" title="The pulldown starts on this entry">`
-          + `<div class="cr-cfs"><label class="cr-cf"><span>${u ? 'Entry ' + (j + 1) + ': the level' : 'Entry ' + (j + 1) + ', worked out when it runs'}</span><span class="cr-cfv">${entry}</span></label><small class="cr-hint cr-cf-words">${esc(words)}</small></div>`
-          + `<button type="button" class="cr-x" data-act="creator-choice-del" data-l="${esc(n)}" data-j="${j}" ${entries.length > 1 ? '' : 'disabled'} title="Take this entry out of the pulldown" aria-label="Take the entry ${esc(ch.label)} out">×</button>`
-          + (fe ? `<div class="hint bad cr-sub">${esc(fe.text)}</div>` : '') + '</div>';
+          + `<div class="cr-cfs"><label class="cr-cf"><span>${u ? 'The level' : 'Worked out when it runs'}</span><span class="cr-cfv">${entryBox(n, ch, j)}</span></label><small class="cr-hint cr-cf-words">${esc(words)}</small></div>`
+          + `<button type="button" class="cr-x" data-act="creator-choice-del" data-l="${esc(n)}" data-j="${j}" ${entries.length > 1 ? '' : 'disabled'} title="Take this entry out of the pulldown" aria-label="Take the entry ${esc(ch.label)} out">×</button></div>`;
       }).join('');
-      // the pulldown as the card will show it
-      const preview = `<label class="cr-f cr-preview"><span>On the card it looks like this</span><span class="cr-card"><span class="muted">${esc(lv.label)}</span><select disabled aria-label="The pulldown as the card shows it">${entries.map((ch) => opt(ch.id, ch.label, ch.id === lv.default)).join('')}${lv.custom ? opt('*own', 'Your own…', false) : ''}</select></span></label>`;
-      const many = entries.length > 1 || lv.custom;
-      return `<div class="cr-level"><div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as the entry picked">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The pulldown’s name on the card" aria-label="The pulldown’s name on the card" spellcheck="false"></span>`
+      const preview = `<label class="cr-f cr-preview"><span>On the card</span><span class="cr-card"><span class="muted">${esc(lv.label)}</span><select disabled aria-label="The pulldown as the card shows it">${entries.map((ch) => opt(ch.id, ch.label, ch.id === lv.default)).join('')}${lv.custom ? opt('*own', 'Your own…', false) : ''}</select></span></label>`;
+      return `<div class="cr-level"><p class="cr-hint">This recipe offers a choice of levels: the person running it picks one from a pulldown on its card, and every step whose level setting says Use the recipe’s level plays at the pick.</p>`
+        + `<div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as the entry picked">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The pulldown’s name on the card" aria-label="The pulldown’s name on the card" spellcheck="false"></span>`
         + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take this pulldown away: each value that follows it keeps what it is at the entry shown, as a plain value, and {${esc(n)}} reads as that entry’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
         + preview
-        + `<div class="cr-ch"><b>Its entries</b><span class="cr-hint">What the pulldown lists, in this order; • marks the entry it starts on. Each is one level: the words come from it.</span></div>`
+        + `<div class="cr-ch"><b>What the pulldown lists</b><span class="cr-hint">Each entry is one level; the dot marks the one the pulldown starts on.</span></div>`
         + `<div class="cr-choices">${rows}</div>`
         + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="One more entry in the pulldown">Add an entry</button></div>`
-        + `<label class="cr-f"><span>A “Your own…” entry, for a level typed in when it is picked</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'None: the entries above only', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
-        + (many ? `<label class="cr-f"><span>Preview the steps as if the pick were</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Preview the steps at an entry of ${esc(lv.label)}">${entries.map((ch) => opt(ch.id, ch.label, picks[n] === ch.id)).join('')}</select><small class="cr-hint">The values that follow the level are shown worked out at this entry. It changes what this window shows, not the recipe.</small></label>` : '') + '</div>';
+        + `<label class="cr-f"><span>Also a “Your own…” entry, where any level is typed when it is picked</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'No', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
+        + `<label class="cr-f"><span>Preview the steps as if the pick were</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Preview the steps at an entry of ${esc(lv.label)}">${entries.map((ch) => opt(ch.id, ch.label, picks[n] === ch.id)).join('')}</select><small class="cr-hint">Changes what this window shows, not the recipe.</small></label></div>`;
     }).join('');
-    const follow = names.length > 1 ? `<label class="cr-f"><span>Follow the level makes a value follow</span><select data-creator="follow">${names.map((n) => opt(n, L[n].label + ' {' + n + '}', (c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0])) === n)).join('')}</select></label>` : '';
-    return `<section class="cr-sec"><div class="cr-h"><b>Level pulldown on the card</b>${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</div>`
-      + `<p class="cr-hint">The person running the recipe picks its level on the card, from a pulldown made here; every step that follows the level plays at the pick. A recipe with one entry and no “Your own…” runs at that level, with nothing to pick.</p>`
-      + (names.length ? blocks + follow : '<p class="cr-note">None: every step plays what it sets, and the card offers no level.</p>')
-      + `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''}>${names.length ? 'Add another pulldown' : 'Add a level pulldown'}</button></div></section>`;
+    const follow = names.length > 1 ? `<label class="cr-f"><span>Use the recipe’s level means this one</span><select data-creator="follow">${names.map((n) => opt(n, L[n].label + ' {' + n + '}', (c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0])) === n)).join('')}</select></label>` : '';
+    return `<section class="cr-sec"><div class="cr-h"><b>Measurement level</b>${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</div>`
+      + (names.length ? blocks + follow : '<p class="cr-note">None: every step plays the level set in its own settings. Set one here, then press Use the recipe’s level beside a step’s level setting, and that step plays at it.</p>')
+      + (!names.length ? `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add">Set a level</button></div>`
+        : names.some((n) => (L[n].choices || []).length > 1 || L[n].custom || c.menuOpen[n]) ? `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''} title="A second pulldown, for a recipe whose steps run at two levels (a headphone set into 330 Ω and into 33 Ω)">Add a second pulldown</button></div>` : '')
+      + '</section>';
   };
+  C.levelMenu = (l) => { const c = cur(); if (c) { c.menuOpen[l] = true; QA.render(); } };
   const stepWords = (c, i) => {
     const s = c.draft.steps[i], t = C.checked() && c.check.text && c.check.text.steps ? c.check.text.steps[i] : null;
     return (t && t.name) || s.name || title(s.meas);

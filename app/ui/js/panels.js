@@ -92,7 +92,7 @@
       + `<div><button type="button" class="linkish" data-act="creator-plain" data-i="${cr.step}" data-g="${g}" data-k="${k}" title="Put a number in its place: the step then plays it whatever level is chosen">Make it a plain value</button></div></div>`;
   };
   // Beside a level in volts, watts or dBV, in a recipe that has levels: make it follow the level instead
-  const crFollow = (g, k) => { const u = cr.canFollow(g, k); return u ? `<div><button type="button" class="linkish" data-act="creator-follow" data-i="${cr.step}" data-g="${g}" data-k="${k}" data-unit="${u}" title="The step then plays whatever level the recipe is run at, in ${esc(u)}">Follow the level</button></div>` : ''; };
+  const crFollow = (g, k) => { const u = cr.canFollow(g, k); return u ? `<div><button type="button" class="linkish" data-act="creator-follow" data-i="${cr.step}" data-g="${g}" data-k="${k}" data-unit="${u}" title="The step then plays at the recipe’s measurement level${cr.levelWords ? ', now ' + esc(cr.levelWords) : ''}, in ${esc(u)}: change the level and the step follows">Use the recipe’s level${cr.levelWords ? ' (' + esc(cr.levelWords) + ')' : ''}</button></div>` : ''; };
   const optV = (o) => (o !== null && typeof o === 'object' ? o.v : o);
   const optL = (o) => (o !== null && typeof o === 'object' ? o.label : String(o));
   // The settings that are generator levels at the device (shown in dBrG when the Signal path page says so)

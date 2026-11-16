@@ -469,6 +469,7 @@
   QA.on('creator-follow', (t) => QA.creator.follow(t.dataset.i, t.dataset.g, t.dataset.k, t.dataset.unit));
   QA.on('creator-plain', (t) => QA.creator.plain(t.dataset.i, t.dataset.g, t.dataset.k));
   QA.on('creator-level-add', () => QA.creator.levelAdd());
+  QA.on('creator-level-menu', (t) => QA.creator.levelMenu(t.dataset.l));
   QA.on('creator-level-del', (t) => QA.creator.levelDel(t.dataset.l));
   QA.on('creator-choice-add', (t) => QA.creator.choiceAdd(t.dataset.l));
   QA.on('creator-choice-del', (t) => QA.creator.choiceDel(t.dataset.l, t.dataset.j));

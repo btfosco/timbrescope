@@ -509,7 +509,8 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .cr-choice .cr-sub { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
 .cr-cfs { display: flex; gap: 8px 10px; flex-wrap: wrap; min-width: 0; align-items: flex-end; }
 .cr-cf { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-3); min-width: 0; flex: 0 1 auto; }
-.cr-cfs > .cr-hint { flex: 1 1 100%; } .cr-cf .field { flex: 0 0 auto; width: auto; } .cr-cf .cr-cfv { display: flex; gap: 4px; align-items: center; min-height: 28px; }
+.cr-cfs > .cr-hint { flex: 1 1 100%; }
+.cr-f > .cr-cfv { display: flex; gap: 6px; align-items: center; } .cr-f > .cr-cfv .field { flex: 0 1 140px; } .cr-f > .cr-cfv select { width: auto; flex: 0 0 auto; } .cr-cf .field { flex: 0 0 auto; width: auto; } .cr-cf .cr-cfv { display: flex; gap: 4px; align-items: center; min-height: 28px; }
 .cr-ch { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12px; } .cr-ch b { font-weight: 600; color: var(--text); }
 .cr-level > .cr-hint { margin: 0; }
 .cr-card { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; background: var(--panel); } .cr-card select { flex: 1 1 auto; opacity: 1; }
