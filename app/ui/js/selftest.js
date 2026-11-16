@@ -109,7 +109,7 @@
         && $$('#welcome .wabout').length === 2 && $('#welcome').textContent.indexOf(amp.needs) >= 0);
       await choose('#wKind', '');
       await until('something else again', () => !QA.S.ui.wKind && !/Its recipe opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
-      return canned.length + ' built-in recipes and Something else; choosing one shows what it is about and needs';
+      return canned.length + ' built-in recipes and Manual mode; choosing one shows what it is about and needs';
     });
     await step('a new project from the welcome screen', async () => {
       await until('the welcome screen', () => $('#welcome .welcome') && !QA.S.server.project);

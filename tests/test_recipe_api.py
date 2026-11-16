@@ -406,3 +406,46 @@ def test_the_state_carries_the_recipe_folder(app):
     assert [r["id"] for r in st["recipes"]][:len(canned.ids())] == canned.ids()
     listed = c.request("GET", "/api/v1/recipes")
     assert listed["folder"] == st["recipeFolder"] and listed["unreadable"] == [] and listed["recipes"] == st["recipes"]
+
+
+def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app):
+    c, ctl, tmp = app
+    device_project(c, ctl, rated=6.0)                      # a third of 6 W is 2 W: within the simulated amplifier's ceiling
+    mine = c.save_recipe(MINE)
+    e = refused(c.run_recipe, mine["id"], every="nope")
+    assert (e.status, e.code) == (400, "bad_level") and "level, level4" in e.message
+    job = c.run_recipe(mine["id"], every="level")
+    assert job["series"] == {"level": "level", "index": 0, "of": 3, "entries": ["1 W", "2.83 V", "a third of rated power"]}
+    assert job["recipe"]["levels"]["level"] == "1 W" and len(job["measurements"]) == 6
+    first = job["recipe"]["run"]
+    j = through(ctl, job, {"Mains volts": "230 V"})
+    assert j["state"] == "done", j.get("error")
+    assert j["series"]["index"] == 2 and j["recipe"]["levels"]["level"] == "a third of rated power" and j["recipe"]["run"] != first
+    assert len(j["runIds"]) == 6 and len(j["results"]) == 2                      # the results shown are the last pass's
+    runs = c.recipe_runs()[-3:]
+    assert [r["levels"]["level"] for r in runs] == ["1 W", "2.83 V", "a third of rated power"]
+    assert [r["series"]["index"] for r in runs] == [0, 1, 2] and all(r["series"]["of"] == 3 and r["state"] == "done" and r["finished"] for r in runs)
+    assert [r["id"] for r in runs] == [first, *[r["id"] for r in runs[1:]]] and len({r["id"] for r in runs}) == 3
+    recs = [ctl.run_record(x) for x in j["runIds"]]
+    assert [r["settings"]["thd"]["outW"] for r in recs] == [1.0, 1.0, 1.001, 1.001, 2.0, 2.0]            # 1 W; 2.83 V into 8 Ω; a third of 6 W
+    assert [r["settings"]["session"]["load"] for r in recs] == [8.0, 4.0] * 3                             # each pass starts from the 8 Ω the job started with
+    assert [r["recipe"]["run"] for r in recs] == [runs[0]["id"]] * 2 + [runs[1]["id"]] * 2 + [runs[2]["id"]] * 2
+    assert all(r["answers"] == {"Mains volts": "230 V"} for r in runs)
+    # an entry the project can't give is refused before anything plays, naming it
+    c.edit_project(rated=0.0, load=8.0)
+    c.confirm_hookup(by=BY)
+    e = refused(c.run_recipe, mine["id"], every="level")
+    assert (e.status, e.code) == (409, "level_unmet") and "a third of rated power" in e.message and c.status()["armed"] is False
+    # a pass that stops at a failed step is kept as stopped, and the next pass still runs
+    c.edit_project(rated=6.0)
+    c.confirm_hookup(by=BY)
+    strict = copy.deepcopy(MINE)
+    strict["name"] = "Strict"
+    strict["steps"][0]["limit"] = -200
+    strict["steps"][0]["onFail"] = "stop"
+    sid = c.save_recipe(strict)["id"]
+    j = through(ctl, c.run_recipe(sid, every="level"), {"Mains volts": "230 V"})
+    assert j["state"] == "done" and len(j["runIds"]) == 3
+    runs = c.recipe_runs()[-3:]
+    assert [r["state"] for r in runs] == ["stopped", "stopped", "done"] and [r["steps"][1]["state"] for r in runs] == ["not run", "not run", "not run"]
+    assert all("failed its limit" in (r["note"] or "") for r in runs)

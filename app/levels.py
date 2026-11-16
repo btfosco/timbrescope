@@ -321,11 +321,12 @@ def _express(vo: dict, unit: str, load: Optional[float], rated: Optional[float],
     if "rated" in vo:
         if not known:
             raise _NeedProject()
-        if rated is None:
+        rv = rated(load) if callable(rated) else rated          # the rated output as dBV into this load (watts into 8 Ω are more volts than into 4 Ω)
+        if rv is None:
             if vo.get("else"):
                 return _express(vo["else"], unit, load, rated, known)[0], False
             raise LevelError("this level is set from the rated output, and the Project page gives none")
-        return _express({"stated": {"dBV": rated + vo["rated"]}}, unit, load, rated, known)[0], False
+        return _express({"stated": {"dBV": rv + vo["rated"]}}, unit, load, rated, known)[0], False
     if "same" in vo:
         held, _ = _express(vo["same"], vo["keep"], vo["at"], rated, known)        # the other level, into its own load
         return _express({"stated": {vo["keep"]: held}}, unit, load, rated, known)[0], False
@@ -393,8 +394,17 @@ def resolve(token: dict, settings: dict) -> float:
     if not is_bound(token):
         raise LevelError("a level token is bound to the recipe's choice (levels.apply) before it is worked out")
     from . import engine as E
-    load = float(((settings or {}).get("session") or {}).get("load") or 0.0)
-    x, exact = _express(token["is"], token["level"], load, E.rated_dbv(settings or {}), True)
+    sess = (settings or {}).get("session") or {}
+    load = float(sess.get("load") or 0.0)
+    r0 = E.rated_dbv(settings or {})
+
+    def rated_at(l: Optional[float]) -> Optional[float]:
+        """The rated output as dBV into the load l: watts rated into the Project page's load are another voltage into
+        another load (a level "the same power as into 8 Ω" asks for it at 8 Ω); volts rated are the same into any."""
+        if r0 is None or sess.get("ratedUnit", "W") == "V" or not load or not l or abs(l - load) < 1e-9:
+            return r0
+        return r0 + 10 * math.log10(l / load)
+    x, exact = _express(token["is"], token["level"], load, rated_at, True)
     return _finish(x, token, exact)
 
 

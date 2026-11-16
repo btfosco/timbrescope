@@ -741,7 +741,7 @@
     // what are you testing: every recipe, built in and yours; the chosen one's about and needs under it
     const G = QA.recipeGroups(), chosen = QA.recipeOf(ui.wKind), kind = chosen ? chosen.id : '';
     const opt = (r) => `<option value="${esc(r.id)}"${r.id === kind ? ' selected' : ''}>${esc(r.name)}</option>`;
-    const kinds = `<select id="wKind" data-ui-select="wKind" aria-label="What are you testing?"><option value=""${kind ? '' : ' selected'}>Something else: no recipe</option>`
+    const kinds = `<select id="wKind" data-ui-select="wKind" aria-label="What are you testing?"><option value=""${kind ? '' : ' selected'}>Manual mode: no recipe</option>`
       + (G.canned.length ? `<optgroup label="Built in">${G.canned.map(opt).join('')}</optgroup>` : '') + (G.own.length ? `<optgroup label="Yours">${G.own.map(opt).join('')}</optgroup>` : '') + '</select>';
     const about = chosen ? (chosen.about ? `<p class="muted wabout">${esc(chosen.about)}</p>` : '') + (chosen.needs ? `<p class="muted wabout"><b>Needs:</b> ${esc(chosen.needs)}</p>` : '') : '';
     // "for that kind of device, with limits that fit" holds for a built-in recipe that names a kind of device and grades
@@ -861,7 +861,11 @@
         + (own ? `<span class="field rc-own"><input class="num" id="rlOwn-${esc(r.id)}-${esc(n)}" data-live data-recipe-level-own data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" value="${esc(v.own)}" placeholder="${esc(lv.custom)}" aria-label="${esc(lv.label + ', your own, in ' + lv.custom)}" spellcheck="false"><span>${esc(lv.custom)}</span></span>` : '') + '</div>';
     }).join('');
     const err = bound.err ? `<div class="hint bad">${esc(bound.err)}</div>` : QA.levelAsk(r) === null ? '<div class="hint warn">Type the level, a number in its unit.</div>' : '';
-    return `<div class="rc-levels">${rows}${err}<p class="muted rc-ceil">A level the project’s ceiling doesn’t allow stops the recipe at the first step that would play it. ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
+    // a level with more than one entry: the recipe can run once at each, in turn, each pass a recipe run of its own
+    const multi = names.filter((n) => ((L[n].choices || []).length > 1));
+    const everyOn = (QA.S.ui.recipeEvery || {})[r.id] || '';
+    const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>Run at every ${esc(L[multi[0]].label.toLowerCase())} in turn: ${esc((L[multi[0]].choices || []).map((c) => c.short || c.label).join(', '))}, each kept as a run of its own${multi.length > 1 ? ' (the other level at its pick)' : ''}</span></label>` : '';
+    return `<div class="rc-levels">${rows}${every}${err}<p class="muted rc-ceil">A level the project’s ceiling doesn’t allow stops the recipe at the first step that would play it. ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
   }
   function recipes() {
     const st = QA.S.server, all = st.recipes || [], ui = QA.S.ui;
@@ -879,7 +883,7 @@
         const now = QA.jobActive(job) && job.progress.index === i;
         return `<div class="table-row${now ? ' current' : ''}" style="grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) 80px minmax(0, 2.2fr) 110px"><span class="num muted">${i + 1}</span><span><b>${esc(s.name)}</b></span><span>${esc(QA.titles[s.meas] || s.meas)}</span><span class="num">${r && r.load ? esc(r.load + ' Ω') : s.load ? esc(s.load + ' Ω') : ''}</span><span class="num">${r ? esc(r.summary || '') : now ? esc(job.state === 'waiting' ? 'Waiting for you' : job.progress.message || 'Running') : ''}</span><span>${r ? mark(r.verdict ? r.verdict.pass : null, null, 'done') : now ? '<span class="status-tag pulse" style="background: var(--accent-weak); color: var(--accent)">' + (job.state === 'waiting' ? 'Waiting' : 'Running') + '</span>' : ''}</span></div>`;
       }).join('');
-      runCard = `<section class="card recipe-run"><div class="card-head"><b>${esc(job.recipe.name)}</b><span class="muted num" style="font-size: 12px">${QA.jobActive(job) ? 'step ' + (job.progress.index + 1) + ' of ' + job.progress.of : esc(job.state) + ' · ' + job.results.length + ' of ' + job.recipe.steps.length + ' steps run'}</span><span class="grow"></span>${QA.jobActive(job) ? '<button type="button" class="small-btn" data-act="stop">Stop the recipe</button>' : ''}</div>`
+      runCard = `<section class="card recipe-run"><div class="card-head"><b>${esc(job.recipe.name)}</b><span class="muted num" style="font-size: 12px">${job.series ? 'pass ' + (job.series.index + 1) + ' of ' + job.series.of + ' · at ' + esc((job.recipe.levels || {})[job.series.level] || job.series.entries[job.series.index]) + ' · ' : ''}${QA.jobActive(job) ? 'step ' + (job.progress.index + 1) + ' of ' + job.progress.of : esc(job.state) + ' · ' + job.results.length + ' of ' + job.recipe.steps.length + ' steps run'}</span><span class="grow"></span>${QA.jobActive(job) ? '<button type="button" class="small-btn" data-act="stop">Stop the recipe</button>' : ''}</div>`
         + `<div class="table-head" style="grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) 80px minmax(0, 2.2fr) 110px"><span></span><span>Step</span><span>Measurement</span><span>Load</span><span>Result</span><span>Outcome</span></div>${rows}`
         + (job.recipe.note || job.error ? `<div class="hint warn" style="padding: 8px 12px">${esc(job.recipe.note || job.error)}</div>` : '') + `</section>`;
     } else if (last) {

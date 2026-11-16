@@ -691,7 +691,7 @@
       const armed = ui.delArm === info.path;
       // what it is: the same recipes as the welcome screen's pulldown; a kind whose recipe isn't in the folder here is kept, and said
       const RG = QA.recipeGroups(), kindGone = !!s.kind && !QA.recipeOf(s.kind);
-      const kindOpts = [{ v: '', label: 'Something else: no recipe' }].concat(kindGone ? [{ v: s.kind, label: s.kind + ' (not in the recipe folder)', disabled: true }] : [],
+      const kindOpts = [{ v: '', label: 'Manual mode: no recipe' }].concat(kindGone ? [{ v: s.kind, label: s.kind + ' (not in the recipe folder)', disabled: true }] : [],
         RG.canned.map((r) => ({ v: r.id, label: r.name, group: 'Built in' })), RG.own.map((r) => ({ v: r.id, label: r.name, group: 'Yours' })));
       return [
         panel('Project', 'project', [R.inp('session', 'name', 'Name', '', 'session_name'), R.inp('session', 'operator', 'Operator', '', 'session_operator'), R.area('session', 'notes', 'Notes', 'session_notes'),

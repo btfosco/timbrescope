@@ -549,10 +549,17 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
 - `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
   measurement); left out: the project's limit as it is; `false`: not graded. `onFail`: `continue` (default) or `stop`.
 
-- `POST /api/v1/recipes/{id}/run` `{show?, levels?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
+- `POST /api/v1/recipes/{id}/run` `{show?, levels?, every?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
   note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
   `{"level": "2v"}`, a choice's id or a number in the level's own unit (400 `bad_level` for a level or choice it
-  doesn't have); a level not given runs at the one the project keeps for the recipe (below), else at its default. Its `results` have one row per step run: `{step, name, measurement, runId,
+  doesn't have); a level not given runs at the one the project keeps for the recipe (below), else at its default.
+  `every` (a level's name, or `true` for the recipe's first level) runs the recipe once at each entry of that level
+  in turn, in the order the recipe lists them, as one job: the job carries `series {level, index, of, entries}`, its
+  `recipe` is the pass now running (`run` its recipe-run id, `levels` its words), and each pass is kept as a recipe
+  run of its own (`series {level, index, of}` on the record), so the records read "at 1 W", "at a third of rated power"
+  and so on. A pass that stops at a failed step is kept `stopped` and the next pass still runs; an entry that can't be
+  worked out from the project is refused before anything plays, as a level asked for is. The "Your own" entry is not
+  among the passes. Its `results` have one row per step run: `{step, name, measurement, runId,
   summary, verdict, load, answers}`. It needs the hookup confirmed if any step plays, a recipe for cables only refuses
   when the Project page names a device (and the other way round) with 409 `wrong_bench`, a level that needs what the
   Project page doesn't give (the load, the rated output) is refused before anything plays with 409 `level_unmet`, and

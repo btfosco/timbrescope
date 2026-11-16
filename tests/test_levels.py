@@ -332,3 +332,22 @@ def test_what_the_level_module_refuses():
     assert "outside" in str(e.value)
     assert LV.describe({"level": "V", "dB": -6}, line["levels"]) == "measurement level, in volts, 6 dB down"
     assert LV.describe({"level": "V", "times": 2, "param": "level33"}, SBAF["levels"]) == "into 33 Ω, in volts, times 2"
+
+
+def test_the_same_power_as_a_rated_watts_level_is_that_power_into_the_other_load():
+    """A level "the same power as {level} gives into 8 Ω" where {level} is a third of the rated output, rated in watts
+    into the Project page's load: the rated watts are another voltage into 8 Ω than into the 4 Ω now connected, so the
+    power held is a third of the rated watts, whatever load is connected. Rated in volts, the voltage is the same into any."""
+    from app import levels as LV
+    from app import settings as ST
+    lv = {"level": {"label": "L", "default": "third", "choices": [{"id": "third", "label": "A third", "short": "a third", "rated": -4.7712}]},
+          "level4": {"label": "Into 4", "default": "same", "choices": [{"id": "same", "label": "Same power", "short": "same", "same": "level", "keep": "W", "at": 8}]}}
+    r = LV.apply({"name": "x", "levels": lv, "steps": [{"name": "s", "meas": "thd", "settings": {"thd": {"outW": {"level": "W", "param": "level4"}}}}]})
+    tok = r["steps"][0]["settings"]["thd"]["outW"]
+    s = ST.defaults()
+    s["session"].update({"dut": "device", "rated": 6.0, "ratedUnit": "W", "load": 4.0})
+    assert LV.resolve(tok, s) == 2.0                                        # a third of 6 W, into 4 Ω as into 8 Ω
+    s["session"]["load"] = 8.0
+    assert LV.resolve(tok, s) == 2.0
+    s["session"].update({"rated": 4.0, "ratedUnit": "V", "load": 4.0})      # rated 4 V: a third of its power into 8 Ω is 2/3 W, held into 4 Ω
+    assert abs(LV.resolve(tok, s) - 4.0 * 4.0 / 8.0 / 3.0) < 0.002

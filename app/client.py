@@ -234,13 +234,16 @@ class Client:
         return self.request("DELETE", f"/api/v1/recipes/{recipe_id}")
 
     def run_recipe(self, recipe_id: str, wait: bool = False, timeout: float = 3600, show: Optional[bool] = None,
-                   levels: Optional[dict] = None):
+                   levels: Optional[dict] = None, every=None):
         """Run a recipe, at levels ({level: choice id or a number}); a level not given runs at the one the project keeps
-        for it (set_recipe_levels), else at its default. It waits wherever a step asks something (state waiting):
-        continue_job, once the person at the bench has done it. wait: until it ends or waits."""
+        for it (set_recipe_levels), else at its default. every: a level's name (or True for the first): the recipe runs
+        once at each entry of that level in turn, each pass a recipe run of its own. It waits wherever a step asks
+        something (state waiting): continue_job, once the person at the bench has done it. wait: until it ends or waits."""
         body = self._shown({}, show)
         if levels:
             body["levels"] = dict(levels)
+        if every:
+            body["every"] = every
         job = self.request("POST", f"/api/v1/recipes/{recipe_id}/run", body)
         return self.wait(job["id"], timeout) if wait else job
 

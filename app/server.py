@@ -438,10 +438,10 @@ class Handler(BaseHTTPRequestHandler):
     def put_recipe_levels(self, rid):
         self._json(200, self.ctl.set_recipe_levels(rid, self._body().get("levels")))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}}: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs once at each entry of that level in turn, each pass kept as a recipe run of its own: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default.")
     def post_recipe_run(self, rid):
         b = self._body()
-        self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels")))
+        self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels"), b.get("every")))
 
     @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/export", "Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}.")
     def post_recipe_export(self, rid):

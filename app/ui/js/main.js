@@ -387,7 +387,8 @@
   async function go(action, page) {
     try {
       // started here, a recipe leaves the window on the page it shows (show: false); started from outside, the window goes with it
-      if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', Object.assign({ show: false }, QA.S.ui.pendingLevels && Object.keys(QA.S.ui.pendingLevels).length ? { levels: QA.S.ui.pendingLevels } : {}));
+      if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', Object.assign({ show: false }, QA.S.ui.pendingLevels && Object.keys(QA.S.ui.pendingLevels).length ? { levels: QA.S.ui.pendingLevels } : {},
+        (QA.S.ui.recipeEvery || {})[QA.S.ui.pendingRecipe] ? { every: QA.S.ui.recipeEvery[QA.S.ui.pendingRecipe] } : {}));
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
@@ -990,6 +991,7 @@
       else if (t.dataset.cs) QA.creator.stepField(+t.dataset.i, t.dataset.cs, t.value);
     }
     if (t.dataset && t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });     // a level of one's own, as it is typed
+    if (t.dataset && t.dataset.recipeEvery !== undefined) { (QA.S.ui.recipeEvery = QA.S.ui.recipeEvery || {})[t.dataset.recipeEvery] = t.checked ? t.dataset.level : ''; QA.render(); return; }
   });
   // A level chosen on a recipe's card: shown at once, and kept in the project (PUT /recipes/{id}/levels), so the card
   // shows it again when the project is opened again; a value of one's own once the typing stops (250 ms), and only once
