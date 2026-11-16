@@ -688,7 +688,8 @@
     return `<section class="cr-sec"><div class="cr-h"><b>Measurement level</b>${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</div>`
       + (names.length ? blocks + follow : '<p class="cr-note">None: every step plays the level set in its own settings. Set one here, then press Use the recipe’s level beside a step’s level setting, and that step plays at it.</p>')
       + (!names.length ? `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add">Set a level</button></div>`
-        : names.some((n) => (L[n].choices || []).length > 1 || L[n].custom || c.menuOpen[n]) ? `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''} title="A second pulldown, for a recipe whose steps run at two levels (a headphone set into 330 Ω and into 33 Ω)">Add a second pulldown</button></div>` : '')
+        : `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''}>Add a second level</button></div>`
+          + `<p class="cr-hint">A second level is a separate level with a name of its own, set separately and shown as its own pulldown on the card when it offers a choice. Each step says which level it uses, so one recipe can run some steps at one level and the rest at another: the built-in SBAF headphone set plays eight steps at its level into 330 Ω and eight at its level into 33 Ω. It does not run the recipe again at a second level.</p>`)
       + '</section>';
   };
   C.levelMenu = (l) => { const c = cur(); if (c) { c.menuOpen[l] = true; QA.render(); } };
