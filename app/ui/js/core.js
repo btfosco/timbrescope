@@ -117,7 +117,7 @@ window.QA = (() => {
     return lw === unit.toLowerCase() ? v : NaN;
   };
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator',
+  QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
   QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf'];
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does

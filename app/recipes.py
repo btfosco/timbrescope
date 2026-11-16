@@ -582,7 +582,7 @@ def changes(draft: dict, original: Optional[dict] = None) -> dict:
             away.append(dict(head, group=None, key="preset", label="Saved setup", unit="", default="", value=st["preset"], inEffect=True,
                              kind="preset", text=f"{where}: takes the saved setup “{st['preset']}” first, then these"))
         if (st.get("base") or "page") == "page" and settings:
-            away.append(dict(head, group=None, key="base", label="Settings not set here", unit="", default="page", value="page", inEffect=True,
+            away.append(dict(head, group=None, key="base", label="Settings the step leaves alone", unit="", default="page", value="page", inEffect=True,
                              kind="page", text=f"{where}: the rest as the measurement’s page stands when it runs"))
     out = {"fromDefaults": away, "fromOriginal": None, "counts": {"fromDefaults": len(away), "fromOriginal": 0}}
     if isinstance(original, dict):
@@ -630,8 +630,8 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
     return out
 
 
-STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings not set here"), ("preset", "Saved setup"),
-               ("load", "Load"), ("ask", "Ask first"), ("note", "Note down"), ("limit", "Limit"), ("onFail", "On a fail"))
+STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the step leaves alone"), ("preset", "Saved setup first"),
+               ("load", "Load to connect"), ("ask", "Instruction shown first"), ("note", "Reading asked for"), ("limit", "Limit"), ("onFail", "On a fail"))
 STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue"}
 
 
