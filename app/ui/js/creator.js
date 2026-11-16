@@ -387,7 +387,11 @@
     if (Object.keys(L).length >= 4) { QA.toast('A recipe has four levels at most.'); return; }
     let n = 'level', x = 2;
     while (L[n]) { n = 'level' + x; x += 1; }
-    L[n] = { label: Object.keys(L).length ? 'Level ' + (Object.keys(L).length + 1) : 'Measurement level', default: '1v', custom: '', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
+    // the names: one level is Measurement level; a second makes them Measurement level 1 and 2, a third is 3, and so on
+    // (a name typed over by hand is left as typed)
+    const names = Object.keys(L);
+    if (names.length === 1 && L[names[0]].label === 'Measurement level') L[names[0]].label = 'Measurement level 1';
+    L[n] = { label: names.length ? 'Measurement level ' + (names.length + 1) : 'Measurement level', default: '1v', custom: '', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
     c.picks[n] = '1v';
     C.changed();
   };
@@ -687,11 +691,11 @@
         + `<label class="cr-f"><span>Also a “Your own…” entry, where any level is typed when it is picked</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'No', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
         + `<label class="cr-f"><span>Preview the steps as if the pick were</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Preview the steps at an entry of ${esc(lv.label)}">${entries.map((ch) => opt(ch.id, ch.label, picks[n] === ch.id)).join('')}</select><small class="cr-hint">Changes what this window shows, not the recipe.</small></label></div>`;
     }).join('');
-    const follow = names.length > 1 ? `<label class="cr-f"><span>Select the default recipe level</span><select data-creator="follow" aria-label="The default recipe level">${names.map((n) => opt(n, L[n].label, (c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0])) === n)).join('')}</select><small class="cr-hint">With two levels, this is the one a step’s setting takes when you press Use the recipe’s level; a step can be switched to the other afterwards.</small></label>` : '';
+    const follow = names.length > 1 ? `<label class="cr-f"><span>Select the default recipe level</span><select data-creator="follow" aria-label="The default recipe level">${names.map((n) => { const d = (L[n].choices || []).find((ch) => ch.id === L[n].default) || (L[n].choices || [])[0]; return opt(n, (d ? d.label : '?') + ' · ' + L[n].label, (c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0])) === n); }).join('')}</select><small class="cr-hint">With more than one level, this is the one a step’s setting takes when you press Use the recipe’s level; a step can be switched to another afterwards.</small></label>` : '';
     return `<section class="cr-sec"><div class="cr-h"><b>Measurement level</b>${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</div>`
       + (names.length ? blocks + follow : '<p class="cr-note">None: every step plays the level set in its own settings. Set one here, then press Use the recipe’s level beside a step’s level setting, and that step plays at it.</p>')
       + (!names.length ? `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add">Set a level</button></div>`
-        : `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''}>Add a second level</button></div>`
+        : `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''}>${names.length > 1 ? 'Add another level' : 'Add a second level'}</button></div>`
           + `<p class="cr-hint">A second level is a separate level with a name of its own, set separately and shown as its own pulldown on the card when it offers a choice. Each step says which level it uses, so one recipe can run some steps at one level and the rest at another: the built-in SBAF headphone set plays eight steps at its level into 330 Ω and eight at its level into 33 Ω. It does not run the recipe again at a second level.</p>`)
       + '</section>';
   };
