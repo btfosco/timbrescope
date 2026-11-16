@@ -342,7 +342,7 @@
     const tvf = page === 'tvf';
     // A level sweep set at the output: the generator level each step played, and what each channel put out in watts or volts.
     const d = !tvf && res.drive, U = d ? d.unit : '', ok = d ? (U === 'W' ? 'watts' : 'volts') : '';
-    const grid = 'grid-template-columns: 34px minmax(0, 1.1fr) minmax(0, 0.8fr) repeat(6, minmax(0, 1fr)) 52px';
+    const grid = 'grid-template-columns: 34px minmax(84px, 1.1fr) minmax(60px, 0.8fr) repeat(6, minmax(64px, 1fr)) 52px';   // the minimums keep the headings whole; the table scrolls sideways when narrower
     const cl = 'color: var(--trace-l)', cr = 'color: var(--trace-r)';
     const heads = tvf ? [['i', '#'], ['x', 'Frequency'], ['in', 'Input'], ['Lgain', 'L gain', cl], ['Lphase', 'L phase', cl], ['Lthdn', 'L THD+N', cl], ['Rgain', 'R gain', cr], ['Rphase', 'R phase', cr], ['Rthdn', 'R THD+N', cr], ['', 'Reads']]
       : [['i', '#'], ['x', d ? 'Generator, dBV' : 'Set, dBV'], ['in', 'Input'], [d ? 'Lout' : 'Llevel', d ? 'L out, ' + U : 'L level', cl], ['Lgain', 'L gain', cl], ['Lthdn', 'L THD+N', cl], [d ? 'Rout' : 'Rlevel', d ? 'R out, ' + U : 'R level', cr], ['Rgain', 'R gain', cr], ['Rthdn', 'R THD+N', cr], ['', 'Reads']];
@@ -410,7 +410,7 @@
     // a transient from LTspice, ticked: its harmonics in a column of their own
     const sim = page === 'thd' ? QA.simHarmonics()[0] : null;
     const simOf = (n) => { const h = sim && sim.t.harmonics.find((x) => x.n === n); return h && h.dbc > -160 ? m(h.dbc, 1) + ' dBc · ' + sg(h.phase, 0) + '°' : '—'; };      // under −160 dBc: the arithmetic's own floor
-    const grid = 'grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr)' + (sim ? ' minmax(0, 1.3fr)' : '');
+    const grid = 'grid-template-columns: 70px minmax(84px, 1fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr)' + (sim ? ' minmax(72px, 1.3fr)' : '');
     const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc));
     const dbv = (h) => (h.dbc === null || h.dbc === undefined ? (h.floorDbc !== null && h.floorDbc !== undefined ? 'floor ' + m(h.floorDbc, 0) : '—') : m(h.dbv, 1) + ' dBV');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');

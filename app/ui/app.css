@@ -20,6 +20,12 @@ html, body { margin: 0; min-height: 100%; }
 .ico { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 button { font: inherit; cursor: pointer; color: inherit; }
 button:disabled { cursor: not-allowed; opacity: .45; }
+/* A pill (a button of fixed height) keeps its words on one line and its width in a flex row: the row wraps or scrolls
+   instead, and the words never spill out of the pill. Buttons that are lines of text (a step in the creator's list, a help
+   link, a menu item, a change line) are not pills and wrap as text does. */
+.tool, .run, .pill, .small-btn, .primary, .seg button, .banner button, .toast button, .note button.undo, .dialog-buttons button,
+.cr-top button:not(.info), .cr-ask button, .rc-buttons button, .wbuttons button, .fcard .fbtns button, .preset-row button, .annot button,
+.undo-pair .tool, .tiles-bar button, .panel-head button, .film-head button, .legend button { white-space: nowrap; flex-shrink: 0; }
 input, select, textarea { font: inherit; color: var(--text); }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @keyframes pulse { 0% { opacity: 1 } 50% { opacity: .3 } 100% { opacity: 1 } }
@@ -154,7 +160,8 @@ main > * { flex: 0 0 auto; }
 .curve-editor { padding: 10px 0 14px; border-top: 1px solid var(--line); }
 .curve-editor > .hrow { padding: 0 18px; }
 .curve-editor .table-row input { width: 100%; min-width: 0; }
-.curve-editor .table-scroll { max-height: 260px; margin-top: 8px; }
+.curve-editor .table-scroll { overflow-x: auto; }
+.table-scroll { max-height: 260px; margin-top: 8px; }
 .layout-pick { height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text-2); font: inherit; font-size: 12px; padding: 0 6px; }
 .titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
@@ -172,7 +179,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .banner.bad { background: var(--danger-weak); border-color: var(--danger); color: var(--danger); }
 .banner.warn { background: var(--warn-weak); border-color: var(--warn); color: var(--warn); }
 .banner.ok { background: var(--ok-weak); border-color: var(--ok); color: var(--ok); }
-.banner button { flex: 0 0 auto; white-space: nowrap; height: 24px; padding: 0 10px; border-radius: 12px; border: 1px solid currentColor; background: transparent; color: inherit; font-size: 11.5px; font-weight: 600; }
+.banner button { height: 24px; padding: 0 10px; border-radius: 12px; border: 1px solid currentColor; background: transparent; color: inherit; font-size: 11.5px; font-weight: 600; }
 .banner.wait { font-size: 13.5px; padding: 12px 14px; color: var(--text); }
 .banner.wait b { color: var(--warn); }
 .banner.wait button.primary { height: 30px; padding: 0 14px; border-radius: 15px; background: var(--accent); border-color: var(--accent); color: #fff; font-size: 12.5px; }
@@ -184,13 +191,13 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .panels { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(236px, 1fr)); gap: 12px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.panel-head { display: flex; align-items: center; gap: 8px; }
+.panel-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .panel-head b { font-weight: 600; }
 .panel-fold { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .panel-fold .fold-mark { width: 10px; font-size: 10px; color: var(--text-3); }
 .panel-fold:hover .fold-mark { color: var(--accent); }
 .panel.folded { padding-bottom: 12px; align-self: start; }
-.panel-chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); }
+.panel-chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); white-space: nowrap; }
 .row { display: flex; flex-direction: column; gap: 4px; }
 .axes-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; padding-top: 6px; font-size: 12px; }
 .axes-field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
@@ -232,7 +239,7 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .tiles-choose:hover { color: var(--accent); border-color: var(--accent); }
 .tiles-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .tiles.clamped .tile.extra { display: none; }
-.headline { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 3px; padding: 2px 2px 0; }
+.headline { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 3px; padding: 2px 96px 0 2px; }
 .headline .hl-text { font-size: 14px; font-weight: 500; color: var(--text); line-height: 1.4; }
 .headline .hl-good { font-size: 12px; color: var(--text-3); line-height: 1.45; }
 .tiles-more { grid-column: 1 / -1; display: flex; justify-content: center; margin-top: -4px; }
@@ -396,8 +403,8 @@ input::placeholder { color: var(--text-3); opacity: .7; }
 .hb-table { display: flex; flex-direction: column; margin-top: 8px; border-top: 1px solid var(--line); }
 .hb-row { display: grid; grid-template-columns: 1.1fr 1fr 1.1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.35; }
 .hb-row.head { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-.table-head { align-items: end; }
-.sort-head { white-space: nowrap; border: 0; background: none; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; text-align: left; }
+.table-head { align-items: end; } .table-head > span { min-width: 0; overflow-wrap: break-word; }
+.sort-head { white-space: normal; overflow-wrap: break-word; min-width: 0; border: 0; background: none; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; text-align: left; }
 .sort-head:hover, .sort-head.on { color: var(--text); }
 .table-row.pick { cursor: pointer; }
 .table-row.pick:hover { background: var(--panel-2); }
@@ -444,9 +451,10 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .recipe-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; background: var(--panel-2); }
 .recipe-card.planned { opacity: 0.6; }
 .recipe-card p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
-.rc-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.rc-head { display: flex; align-items: center; gap: 8px; font-size: 14px; } .rc-head .muted { white-space: nowrap; } .rc-head b { min-width: 0; overflow-wrap: anywhere; }
 .rc-steps { margin: 2px 0 0; padding-left: 20px; font-size: 12px; color: var(--text-2); columns: 2; column-gap: 18px; }
 .rc-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+.rc-buttons .primary { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 12.5px; }
 .recipe-run .table-row.current { background: var(--accent-weak); }
 .linklike { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .linklike:hover b { color: var(--accent); }
@@ -454,7 +462,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
 /* a recipe's level, chosen on its card */
 .rc-levels { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 2px; border-top: 1px solid var(--line); }
 .rc-level { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; min-width: 0; }
-.rc-level select { flex: 1 1 170px; min-width: 0; }
+.rc-level select { flex: 1 1 240px; min-width: 0; }
 .rc-level .rc-own { flex: 0 1 130px; min-width: 90px; }
 .recipe-card p.rc-ceil { font-size: 11.5px; color: var(--text-3); } .rc-ceil .info { vertical-align: middle; margin-top: -2px; }
 .rc-steps.loading { opacity: .55; }
