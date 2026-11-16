@@ -557,9 +557,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   in turn, in the order the recipe lists them, as one job: the job carries `series {level, index, of, entries}`, its
   `recipe` is the pass now running (`run` its recipe-run id, `levels` its words), and each pass is kept as a recipe
   run of its own (`series {level, index, of}` on the record), so the records read "at 1 W", "at a third of rated power"
-  and so on. A pass that stops at a failed step is kept `stopped` and the next pass still runs; an entry that can't be
-  worked out from the project is refused before anything plays, as a level asked for is. The "Your own" entry is not
-  among the passes. A recipe can ask for this itself: `every` in its file, a level's name (the creator's "Run at every
+  and so on. A pass that stops at a failed step is kept `stopped`, and a pass with a step that can't run (a level the
+  ceiling doesn't allow, a target out of reach) is kept `failed` with the reason as its `note`: the next pass still
+  runs either way, and the job ends `done` with a note counting the passes that couldn't run through. An entry that
+  can't be worked out from the project is refused before anything plays, as a level asked for is. The "Your own"
+  entry is not among the passes. A recipe can ask for this itself: `every` in its file, a level's name (the creator's "Run at every
   entry in turn"); a run that leaves `every` out then goes through that level's entries, `every: false` runs once at
   the pick, and the card starts with its tick on. Its `results` have one row per step run: `{step, name, measurement, runId,
   summary, verdict, load, answers}`. It needs the hookup confirmed if any step plays, a recipe for cables only refuses

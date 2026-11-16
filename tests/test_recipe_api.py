@@ -479,3 +479,30 @@ def test_a_recipe_can_ask_to_run_at_every_level_itself(app):
     assert "series" not in job
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)
+
+
+def test_a_pass_that_can_t_run_ends_as_failed_and_the_next_pass_still_runs(app):
+    c, ctl, tmp = app
+    device_project(c, ctl, rated=6.0)
+    hot = copy.deepcopy(MINE)
+    hot["name"] = "Hot"
+    hot["levels"]["level"]["choices"] = [{"id": "1w", "label": "1 W", "short": "1 W", "watts": 1.0},
+                                         {"id": "20w", "label": "20 W", "short": "20 W", "watts": 20.0},     # 12.6 V out, +2 dBV at the generator: above the 0 dBV ceiling
+                                         {"id": "0.5w", "label": "0.5 W", "short": "0.5 W", "watts": 0.5}]
+    hot["levels"]["level"]["default"] = "1w"
+    hid = c.save_recipe(hot)["id"]
+    j = through(ctl, c.run_recipe(hid, every="level"), {"Mains volts": "230 V"})
+    assert j["state"] == "done" and "1 of 3 passes couldn't run through" in (j["recipe"]["note"] or "") and "ceiling" in j["recipe"]["note"]
+    runs = c.recipe_runs()[-3:]
+    assert [r["state"] for r in runs] == ["done", "failed", "done"] and [r["levels"]["level"] for r in runs] == ["1 W", "20 W", "0.5 W"]
+    assert "Pass 2 of 3, at 20 W, stopped at step 1" in runs[1]["note"] and [s["state"] for s in runs[1]["steps"]] == ["failed", "not run"]
+    assert len(j["runIds"]) == 4 and c.status()["armed"] is False
+    # the last pass failing is kept as failed too
+    hot["levels"]["level"]["choices"] = hot["levels"]["level"]["choices"][:2]
+    hot["name"] = "Hot last"
+    hid = c.save_recipe(hot)["id"]
+    c.edit_project(load=8.0)
+    c.confirm_hookup(by=BY)
+    j = through(ctl, c.run_recipe(hid, every="level"), {"Mains volts": "230 V"})
+    runs = c.recipe_runs()[-2:]
+    assert j["state"] == "done" and [r["state"] for r in runs] == ["done", "failed"]

@@ -121,6 +121,7 @@ class Job:
         self.passes: Optional[List[dict]] = None       # a recipe run at every level in turn: the recipe bound to each, in order
         self.pass_index = 0                            # which of them is running
         self.every: Optional[str] = None               # the level the passes go through
+        self.failed_passes: Dict[int, str] = {}       # passes that couldn't run through, and why
 
     def public(self) -> dict:
         out = {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
@@ -2034,7 +2035,7 @@ class Controller:
             v = (r or {}).get("verdict")
             steps.append({"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": (r or {}).get("summary"),
                           "pass": None if v is None else bool(v["pass"]), "graded": st["limit"] is not False,
-                          "load": (r or {}).get("load"), "state": "done" if r else "failed" if job.state == "failed" and job.step.get("index") == i
+                          "load": (r or {}).get("load"), "state": "done" if r else "failed" if (state or job.state) == "failed" and job.step.get("index") == i
                           else "not run"})
         entry = {"id": job.recipe_run, "recipe": job.recipe["id"], "name": job.recipe["name"], "job": job.id, "started": job.created,
                  "finished": finished or job.finished, "state": state or job.state, "note": job.note or job.error, "answers": dict(job.answers), "steps": steps,
@@ -2288,6 +2289,7 @@ class Controller:
                     plan = [(p, i) for p, r in enumerate(passes) for i in range(len(r["steps"]))]
                     units = [passes[p]["steps"][i]["meas"] for p, i in plan]
             stopped = None
+            failed_passes = job.failed_passes
             for g, (pi, i) in enumerate(plan):
                 m = units[g]
                 if job.cancel.is_set():
@@ -2295,7 +2297,7 @@ class Controller:
                 if job.kind == "recipe" and pi != job.pass_index:
                     # the pass before ended: kept as a recipe run of its own, then the next entry's recipe takes its place
                     with self.lock:
-                        self._keep_recipe_run(job, finished=_now(), state="stopped" if stopped == job.pass_index else "done")
+                        self._keep_recipe_run(job, finished=_now(), state="failed" if job.pass_index in failed_passes else "stopped" if stopped == job.pass_index else "done")
                         job.results = []
                         job.note = None
                         job.answers = {}
@@ -2308,112 +2310,131 @@ class Controller:
                         self._bump()
                 if stopped == pi:
                     continue                           # this pass stopped at a failed step: on to the next pass
-                rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
-                of = len(job.recipe["steps"]) if job.kind == "recipe" else len(units)
-                with self.lock:
-                    job.step = {"measurement": m, "index": i, "of": of, "k": 0, "n": 1, "message": "Starting"}
-                    self._new_series(job, m)
-                    if job.show:
-                        self._show_page(m)             # each measurement of a sequence or a recipe, as its turn comes
-                    self._bump()
-                if rstep is not None:
-                    self._recipe_step_setup(job, qa, i, rstep)
-                with self.lock:
-                    snap = copy.deepcopy(self.settings)
-                    if rstep is not None and rstep["limit"] is False:
-                        snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
-                        snap.pop("moreLimits", None)
-
-                def progress(k, n, msg, m=m, i=i, of=of):
+                try:
+                    rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
+                    of = len(job.recipe["steps"]) if job.kind == "recipe" else len(units)
                     with self.lock:
-                        job.step = {"measurement": m, "index": i, "of": of, "k": int(k), "n": int(n),
-                                    "message": getattr(job, "nest", "") + msg}
+                        job.step = {"measurement": m, "index": i, "of": of, "k": 0, "n": 1, "message": "Starting"}
+                        self._new_series(job, m)
+                        if job.show:
+                            self._show_page(m)             # each measurement of a sequence or a recipe, as its turn comes
                         self._bump()
+                    if rstep is not None:
+                        self._recipe_step_setup(job, qa, i, rstep)
+                    with self.lock:
+                        snap = copy.deepcopy(self.settings)
+                        if rstep is not None and rstep["limit"] is False:
+                            snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
+                            snap.pop("moreLimits", None)
 
-                if qa.clock_settling() > 0:
-                    qa.wait_for_clock(lambda left: progress(0, 1, f"Waiting {left:.0f} s for the analyzer's clock to "
-                                                                  "settle after the sample-rate change"),
-                                      cancelled=job.cancel.is_set)
-                    if job.cancel.is_set():
-                        raise E.Cancelled("cancelled")
-                # A nested sweep: the same measurement once per listed value (levels for the frequency sweep, frequencies
-                # for the level sweep), the value in the settings last, the earlier runs overlaid on its graph.
-                variants = E.nest_plan(m, snap)
-                base, nested = snap, []
-                for vi, (vlabel, patch) in enumerate(variants):
-                    if job.cancel.is_set():
-                        raise E.Cancelled("cancelled")
-                    snap = ST.validate_patch(base, {m: patch}) if patch else base
-                    job.nest = f"{vlabel}, {vi + 1} of {len(variants)}: " if len(variants) > 1 else ""
-                    if vi:
+                    def progress(k, n, msg, m=m, i=i, of=of):
                         with self.lock:
-                            self._new_series(job, m)       # each value of a nested sweep is a curve of its own
-                    w = ST.wiring(snap["path"])
-                    qa.input_wiring = w["in"]
-                    E.set_bench(qa, snap)
-                    if E.needs_tone(m, snap):
-                        qa.arm(E.arm_dbv(m, snap), output=w["out"])
+                            job.step = {"measurement": m, "index": i, "of": of, "k": int(k), "n": int(n),
+                                        "message": getattr(job, "nest", "") + msg}
+                            self._bump()
 
-                    def pause(text, info, w=w):
-                        job.answer = None
-                        self._pause(job, qa, w["out"], text, info)
-                        return job.answer              # what was typed with the Continue, where the prompt asked for something
-                    demo_fake = getattr(qa, "transport", None) if snap["analyzer"]["demo"] else None
-                    if m == "pop" and hasattr(demo_fake, "thumps"):
-                        # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in
-                        demo_fake.thumps = [(int(1.5 * qa.sample_rate), 0.35, 0.02)]
-                    try:
-                        raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause,
-                                                 point=lambda p: self._point(job, p)))
-                    finally:
-                        qa.disarm()
+                    if qa.clock_settling() > 0:
+                        qa.wait_for_clock(lambda left: progress(0, 1, f"Waiting {left:.0f} s for the analyzer's clock to "
+                                                                      "settle after the sample-rate change"),
+                                          cancelled=job.cancel.is_set)
+                        if job.cancel.is_set():
+                            raise E.Cancelled("cancelled")
+                    # A nested sweep: the same measurement once per listed value (levels for the frequency sweep, frequencies
+                    # for the level sweep), the value in the settings last, the earlier runs overlaid on its graph.
+                    variants = E.nest_plan(m, snap)
+                    base, nested = snap, []
+                    for vi, (vlabel, patch) in enumerate(variants):
+                        if job.cancel.is_set():
+                            raise E.Cancelled("cancelled")
+                        snap = ST.validate_patch(base, {m: patch}) if patch else base
+                        job.nest = f"{vlabel}, {vi + 1} of {len(variants)}: " if len(variants) > 1 else ""
+                        if vi:
+                            with self.lock:
+                                self._new_series(job, m)       # each value of a nested sweep is a curve of its own
+                        w = ST.wiring(snap["path"])
+                        qa.input_wiring = w["in"]
+                        E.set_bench(qa, snap)
+                        if E.needs_tone(m, snap):
+                            qa.arm(E.arm_dbv(m, snap), output=w["out"])
+
+                        def pause(text, info, w=w):
+                            job.answer = None
+                            self._pause(job, qa, w["out"], text, info)
+                            return job.answer              # what was typed with the Continue, where the prompt asked for something
+                        demo_fake = getattr(qa, "transport", None) if snap["analyzer"]["demo"] else None
                         if m == "pop" and hasattr(demo_fake, "thumps"):
-                            demo_fake.thumps = []
-                    raw.meta["analyzer"] = self.analyzer_record(qa)
-                    results = E.ANALYSE[m](raw, snap)
-                    verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
+                            # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in
+                            demo_fake.thumps = [(int(1.5 * qa.sample_rate), 0.35, 0.02)]
+                        try:
+                            raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause,
+                                                     point=lambda p: self._point(job, p)))
+                        finally:
+                            qa.disarm()
+                            if m == "pop" and hasattr(demo_fake, "thumps"):
+                                demo_fake.thumps = []
+                        raw.meta["analyzer"] = self.analyzer_record(qa)
+                        results = E.ANALYSE[m](raw, snap)
+                        verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
+                        with self.lock:
+                            extra = {"analyzer": raw.meta["analyzer"]}
+                            if job.kind == "sequence":
+                                extra["sequence"] = job.id
+                            if len(variants) > 1:
+                                extra["nest"] = {"label": vlabel, "index": vi, "of": len(variants)}
+                            if rstep is not None:
+                                extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
+                                                   "stepName": rstep["name"]}
+                                if job.recipe.get("levels"):
+                                    extra["recipe"]["levels"] = dict(job.recipe.get("levelText") or {})
+                                if job.answers:
+                                    extra["answers"] = dict(job.answers)
+                            info = self.session.add_run(m, snap, raw, results, verdict, extra)
+                            if len(variants) > 1:
+                                nested.append(info["id"])
+                                self.overlays[m] = nested[:-1][-4:]
+                            self.current[m] = info["id"]
+                            self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, info["id"])) if self._analysis_differs(m, snap) else results
+                            job.run_ids.append(info["id"])
+                            if _clipped(results):
+                                self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
+                            job.results.append({"measurement": m, "runId": info["id"],
+                                                "summary": (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
+                                                "verdict": verdict, "checks": results.get("checks", []), "load": None,
+                                                **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
+                                                    "answers": dict(job.answers)} if rstep is not None else {})})
+                            self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
+                                             verdict=None if verdict is None else verdict["pass"])
+                            self._bump()
+                        if raw.meta.get("cancelled"):            # a sweep cancelled part-way: its steps are kept, the job ends
+                            raise E.Cancelled("cancelled")
+                    if rstep is not None and rstep["onFail"] == "stop" and verdict is not None and not verdict["pass"]:
+                        with self.lock:
+                            job.note = f"Stopped after step {i + 1}, {rstep['name']}: it failed its limit, and the recipe says to stop there."
+                            self._log("job", job.note, job=job.id)
+                        if job.passes and len(job.passes) > 1:
+                            stopped = pi                   # the rest of this pass is skipped; the next pass still runs
+                            continue
+                        break
+                except E.MeasureError as e:
+                    # a run at every level: a step this pass can't run (a level the ceiling doesn't allow, a target out of
+                    # reach) ends this pass as failed, and the next pass still runs; a single run ends the job as before
+                    if not (job.passes and len(job.passes) > 1):
+                        raise
                     with self.lock:
-                        extra = {"analyzer": raw.meta["analyzer"]}
-                        if job.kind == "sequence":
-                            extra["sequence"] = job.id
-                        if len(variants) > 1:
-                            extra["nest"] = {"label": vlabel, "index": vi, "of": len(variants)}
-                        if rstep is not None:
-                            extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
-                                               "stepName": rstep["name"]}
-                            if job.recipe.get("levels"):
-                                extra["recipe"]["levels"] = dict(job.recipe.get("levelText") or {})
-                            if job.answers:
-                                extra["answers"] = dict(job.answers)
-                        info = self.session.add_run(m, snap, raw, results, verdict, extra)
-                        if len(variants) > 1:
-                            nested.append(info["id"])
-                            self.overlays[m] = nested[:-1][-4:]
-                        self.current[m] = info["id"]
-                        self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, info["id"])) if self._analysis_differs(m, snap) else results
-                        job.run_ids.append(info["id"])
-                        if _clipped(results):
-                            self._alert("clipped", f"{ST.TITLES[m]}, run {info['id']}")
-                        job.results.append({"measurement": m, "runId": info["id"],
-                                            "summary": (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
-                                            "verdict": verdict, "checks": results.get("checks", []), "load": None,
-                                            **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
-                                                "answers": dict(job.answers)} if rstep is not None else {})})
-                        self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
-                                         verdict=None if verdict is None else verdict["pass"])
+                        job.note = f"Pass {pi + 1} of {len(job.passes)}, at {job.recipe['levelText'].get(job.every, '')}, stopped at step {i + 1}, {rstep['name'] if rstep else m}: {e}"
+                        failed_passes[pi] = job.note
+                        self._log("error", job.note, job=job.id)
                         self._bump()
-                    if raw.meta.get("cancelled"):            # a sweep cancelled part-way: its steps are kept, the job ends
-                        raise E.Cancelled("cancelled")
-                if rstep is not None and rstep["onFail"] == "stop" and verdict is not None and not verdict["pass"]:
-                    with self.lock:
-                        job.note = f"Stopped after step {i + 1}, {rstep['name']}: it failed its limit, and the recipe says to stop there."
-                        self._log("job", job.note, job=job.id)
-                    if job.passes and len(job.passes) > 1:
-                        stopped = pi                   # the rest of this pass is skipped; the next pass still runs
-                        continue
-                    break
+                    try:
+                        qa.disarm()
+                    except Exception:
+                        pass
+                    stopped = pi
+                    continue
             with self.lock:
                 job.state = "done"
+                if failed_passes and job.pass_index not in failed_passes:
+                    job.note = (job.note + " " if job.note else "") + f"{len(failed_passes)} of {len(job.passes)} passes couldn't run through: " + "; ".join(failed_passes[k] for k in sorted(failed_passes))
         except E.Cancelled:
             with self.lock:
                 job.state = "cancelled"
@@ -2434,7 +2455,7 @@ class Controller:
                 job.finished = _now()
                 job.prompt = None
                 if job.kind == "recipe" and self.session is not None:
-                    self._keep_recipe_run(job)
+                    self._keep_recipe_run(job, state="failed" if job.pass_index in job.failed_passes else None)
                     if job.recipe["id"] == "analyzer" and job.state == "done":
                         try:
                             self._keep_baseline(job, qa)
