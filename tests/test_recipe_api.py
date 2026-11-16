@@ -496,6 +496,7 @@ def test_a_pass_that_can_t_run_ends_as_failed_and_the_next_pass_still_runs(app):
     runs = c.recipe_runs()[-3:]
     assert [r["state"] for r in runs] == ["done", "failed", "done"] and [r["levels"]["level"] for r in runs] == ["1 W", "20 W", "0.5 W"]
     assert "Pass 2 of 3, at 20 W, stopped at step 1" in runs[1]["note"] and [s["state"] for s in runs[1]["steps"]] == ["failed", "not run"]
+    assert not runs[2].get("note") and not runs[0].get("note")                    # the series' note is the job's, not a pass's
     assert len(j["runIds"]) == 4 and c.status()["armed"] is False
     # the last pass failing is kept as failed too
     hot["levels"]["level"]["choices"] = hot["levels"]["level"]["choices"][:2]

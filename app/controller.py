@@ -122,13 +122,14 @@ class Job:
         self.pass_index = 0                            # which of them is running
         self.every: Optional[str] = None               # the level the passes go through
         self.failed_passes: Dict[int, str] = {}       # passes that couldn't run through, and why
+        self.series_note: Optional[str] = None         # how the series ended, when some pass couldn't run through
 
     def public(self) -> dict:
         out = {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
                "created": self.created, "finished": self.finished, "progress": dict(self.step, points=len(self.points), series=self.series),
                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
         if self.recipe is not None:
-            out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.note,
+            out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.note or self.series_note,
                              "steps": [{"name": st["name"], "meas": st["meas"], "load": st["load"]} for st in self.recipe["steps"]]}
             if self.recipe.get("levels"):              # only a recipe that offers levels: the ones it runs at, in words
                 out["recipe"]["levels"] = dict(self.recipe.get("levelText") or {})
@@ -2433,8 +2434,8 @@ class Controller:
                     continue
             with self.lock:
                 job.state = "done"
-                if failed_passes and job.pass_index not in failed_passes:
-                    job.note = (job.note + " " if job.note else "") + f"{len(failed_passes)} of {len(job.passes)} passes couldn't run through: " + "; ".join(failed_passes[k] for k in sorted(failed_passes))
+                if failed_passes:                      # the series' own note: on the job, not on the last pass's kept run
+                    job.series_note = f"{len(failed_passes)} of {len(job.passes)} passes couldn't run through: " + "; ".join(failed_passes[k] for k in sorted(failed_passes))
         except E.Cancelled:
             with self.lock:
                 job.state = "cancelled"

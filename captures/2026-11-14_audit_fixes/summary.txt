@@ -328,3 +328,19 @@ the app unless the entry says driver level (the app quit).
     balanced figure, and that is the pass the method wants and the run lacks.
   - Window: the common-mode prompt said "OUT+" and "the device's input" with no connector named; the Done: continue button's words
     spilled outside it (both fixed, f5ae830). Summary line read "CMRR, lowest: 74.3 at 16.0005 kHz dB" (unit after the frequency).
+
+== every-level: Run at every level in turn, on the hardware ==
+  Run at every level in turn, on the unbalanced loopback (both channels), 16 Nov 2026, the owner's hookup words in chat:
+  - Cables only, a recipe of the owner's own (Level & distortion + Frequency response) at 0.1 V, 0.3 V and 1 V: one job, three
+    passes in 21 s, each kept as a recipe run named for its level; the generator at -20.0 / -10.46 / 0.0 dBV; THD+N -96.2 /
+    -104.2 / -107.6 dB (the project's THD+N limit failed the 0.1 V pass, as it should at that level), flat within ±0.015 dB.
+  - The loopback as a unity-gain device (rated 1 V, load 300 Ω): Line stage, solid-state at every level, 1 V / 0.5 V / 2 V /
+    3 dB under rated: four passes, 28 runs, 456 s. Passes 1, 2 and 4 ran through (5 passed, 0 failed each; noise -118 dBV,
+    THD+N -107.5 dB, flat ±0.015 dB, crosstalk -106 to -109 dB at 20 kHz, maximum output "more than 3.3 mW" = the 1 V ceiling
+    into 300 Ω, output impedance "no level change between the loads", as a loopback reads). Pass 3 at 2 V stopped at its second
+    step, 2 V being above the loopback's 0 dBV ceiling, was kept as failed with the reason, and pass 4 still ran: the job ended
+    done with "1 of 4 passes couldn't run through". Before this fix the whole series ended at that step (seen first with a 2 V
+    rated output, whose 3 dB under was above the ceiling at pass 1 step 4).
+  - Each pass repeats the recipe's bench prompts (short the inputs, connect again, volume down, load swap): continued here
+    with the orchestrator's words, nothing on the bench to change.
+  - The pass-ending note was on the last pass's kept run as well as on the job: moved to the job only.
