@@ -26,6 +26,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 UNITS = ("V", "mV", "dBV", "W", "mW")
+SIDES = ("output", "input")                        # a level is the device's output level, or its input (what the generator plays)
 STATED = {"volts": "V", "mv": "mV", "dbv": "dBV", "watts": "W", "mw": "mW"}      # a choice's key -> the unit it states
 VOLT_UNITS, POWER_UNITS = ("V", "mV", "dBV"), ("W", "mW")
 BOUNDS = {"V": (1e-5, 100.0), "mV": (0.01, 1e5), "dBV": (-120.0, 40.0), "W": (1e-6, 1000.0), "mW": (1e-3, 1e6)}
@@ -175,9 +176,12 @@ def check(levels: Any) -> dict:
             raise LevelError(f"{where}: a level's name is lower-case letters and digits, starting with a letter (16 at most)")
         if not isinstance(p, dict):
             raise LevelError(f"{where}: an object: {{label, default, choices, custom?}}")
-        extra = [k for k in p if k not in ("label", "default", "choices", "custom")]
+        extra = [k for k in p if k not in ("label", "default", "choices", "custom", "side")]
         if extra:
             raise LevelError(f"{where}: no field {extra[0]!r}")
+        side = p.get("side")
+        if side is not None and side not in SIDES:
+            raise LevelError(f"{where}: side is \"output\" (the device's output level) or \"input\" (what the generator plays into it)")
         label = str(p.get("label") or "").strip()
         if not label:
             raise LevelError(f"{where}: needs a label")
@@ -196,6 +200,14 @@ def check(levels: Any) -> dict:
         out[pid] = {"label": label[:60], "default": p["default"], "choices": choices}
         if custom is not None:
             out[pid]["custom"] = custom
+        if side is not None:
+            out[pid]["side"] = side
+        if side == "input":                        # the generator plays volts: a power makes no sense on the input side
+            for c in choices:
+                if any(k in c for k in ("watts", "mw")) or c.get("keep") == "W":
+                    raise LevelError(f"{where}: an input level is a voltage (V, mV or dBV): choice {c['id']!r} is a power")
+            if custom in ("W", "mW"):
+                raise LevelError(f"{where}: an input level is a voltage: a value of one's own is typed in V, mV or dBV, not {custom}")
     for pid, p in out.items():                       # "same" refers to a level stated outright, not to another "same"
         for c in p["choices"]:
             if "same" in c and any("same" in x for x in out[c["same"]]["choices"]):

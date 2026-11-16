@@ -684,6 +684,15 @@ read. The id is the file's name, never stored inside it.
 
 ### A recipe's levels
 
+Every level has a `side`: `"output"`, the device's output level (volts or watts out of it, into its load: a
+quiet probe reads the gain first and the generator is set so the output comes to the level, never above the
+ceiling), or `"input"`, what the generator plays into the device (volts, millivolts or dBV: a power can't be
+set at an input, so watts on an input level are refused). A file that leaves `side` out gets it worked out from
+what its steps bind (a level token on `outV`/`outW`, or on a watts or volts-out sweep end, is the output; one on
+`level`, a generator sweep end or inside `fromGain` is the input; nothing bound: output), and a recipe whose level
+is bound to both sides, or against its declared side, is refused. `GET /api/v1/schema` lists which settings are
+which as `levelSides` (`{"thd.outV": "output", "thd.level": "input", ...}`).
+
 A recipe may offer the level it measures at as a choice: `levels` names up to four, each `{label, default, choices,
 custom?}`. A choice is `{id, label, short?}` and its level, one way: in units (`volts`, `mv`, `dbv`, or `watts`, `mw`;
 two units of a kind only when they are the same level rounded, as `{"mv": 5.0, "dbv": -46.0}`), from the rated output

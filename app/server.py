@@ -256,6 +256,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "analysis": "worked out again from the run on show (Applied, blue)",
                                    "view": "what is shown; not marked", "label": "describes the project; not marked"},
                          "ceilingDbv": ST.CEILING_DBV, "measurements": {m: ST.TITLES[m] for m in ST.MEASUREMENTS},
+                         "levelSides": {f"{g}.{k}": v for (g, k), v in ST.LEVEL_SIDE.items()},
                          "groups": ST.schema_public()})
 
     @route("GET", r"/api/v1/settings", "All settings, by group.")

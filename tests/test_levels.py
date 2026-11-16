@@ -351,3 +351,31 @@ def test_the_same_power_as_a_rated_watts_level_is_that_power_into_the_other_load
     assert LV.resolve(tok, s) == 2.0
     s["session"].update({"rated": 4.0, "ratedUnit": "V", "load": 4.0})      # rated 4 V: a third of its power into 8 Ω is 2/3 W, held into 4 Ω
     assert abs(LV.resolve(tok, s) - 4.0 * 4.0 / 8.0 / 3.0) < 0.002
+
+
+def test_a_level_has_a_side_and_an_input_level_is_a_voltage():
+    """A level is the device's output level (the default) or its input level; an input level can't be a power."""
+    from app import levels as LV
+    lv = {"level": {"label": "L", "default": "a", "side": "input", "choices": [{"id": "a", "label": "5 mV", "short": "5 mV", "mv": 5.0}]}}
+    assert LV.check(lv)["level"]["side"] == "input"
+    assert "side" not in LV.check({"level": {"label": "L", "default": "a", "choices": [{"id": "a", "label": "1 V", "short": "1 V", "volts": 1.0}]}})["level"]
+    with pytest.raises(LV.LevelError, match="is a power"):
+        LV.check({"level": {"label": "L", "default": "a", "side": "input", "choices": [{"id": "a", "label": "1 W", "short": "1 W", "watts": 1.0}]}})
+    with pytest.raises(LV.LevelError, match="typed in V, mV or dBV"):
+        LV.check({"level": {"label": "L", "default": "a", "side": "input", "custom": "W", "choices": [{"id": "a", "label": "1 V", "short": "1 V", "volts": 1.0}]}})
+    with pytest.raises(LV.LevelError, match="side is"):
+        LV.check({"level": {"label": "L", "default": "a", "side": "sideways", "choices": [{"id": "a", "label": "1 V", "short": "1 V", "volts": 1.0}]}})
+
+
+def test_the_side_of_every_built_in_level_is_worked_out_from_its_steps():
+    """The amplifier, line and headphone recipes' levels are the device's output; the phono recipes' are its input (the
+    cartridge's level, bound through the gain); every setting a built-in binds is one a level can set."""
+    from app import recipes as RC
+    sides = {}
+    for raw in RC.canned_raw():
+        if raw.get("levels"):
+            sides[raw["id"]] = RC.level_sides(RC.check(raw)["levels"], raw["steps"])
+    assert sides["line-solid"] == {"level": "output"} and sides["amp-valve"] == {"level": "output"}
+    assert sides["headphone-sbaf"] == {"level": "output", "level33": "output"}
+    assert sides["phono-solid"] == {"level": "input"} and sides["phono-valve-mc"] == {"level": "input"}
+    assert all(RC.public(raw)["levels"][n].get("side") == sd for raw in RC.canned_raw() if raw.get("levels") for n, sd in sides[raw["id"]].items())

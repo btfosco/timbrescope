@@ -31,7 +31,7 @@ import copy
 import difflib
 import math
 import re
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Tuple, Any, Dict, Iterable, List, Optional
 
 from . import canned
 from . import levels as LV
@@ -195,6 +195,50 @@ def _bad_level_token(v: Any) -> bool:
     return any(_bad_level_token(x) for x in v.values())
 
 
+def _level_bindings(g: str, k: str, v: Any) -> List[Tuple[dict, Optional[str]]]:
+    """The level tokens a setting's value binds, each with the side it binds the level to: a token as the value takes
+    the setting's side (settings.level_side); one inside fromGain is the device's INPUT level (the output it gives for
+    that much in is worked out from the gain); one as the else of rated or ratedDbv takes the setting's side."""
+    out: List[Tuple[dict, Optional[str]]] = []
+    if LV.is_token(v):
+        out.append((v, ST.level_side(g, k)))
+    elif isinstance(v, dict):
+        if isinstance(v.get("fromGain"), dict):
+            for x in v["fromGain"].values():
+                if LV.is_token(x):
+                    out.append((x, "input"))
+        for key in ("rated", "ratedDbv"):
+            if key in v and LV.is_token(v.get("else")):
+                out.append((v["else"], ST.level_side(g, k)))
+    return out
+
+
+def level_sides(levels: dict, steps: list) -> Dict[str, str]:
+    """Each level's side: as declared, else as its steps bind it (the device's output or its input), else "output".
+    Raises RecipeError for a level bound to both sides, for one bound against its declared side, or for a binding
+    to a setting no level can set."""
+    bound: Dict[str, Dict[str, List[str]]] = {n: {"output": [], "input": []} for n in levels}
+    for i, st in enumerate(steps or []):
+        for g, kv in ((st or {}).get("settings") or {}).items():
+            for k, v in (kv or {}).items() if isinstance(kv, dict) else ():
+                for t, sd in _level_bindings(g, k, v):
+                    if sd is None:
+                        raise RecipeError(f"step {i + 1}: {g}.{k} isn't a level the recipe's level can set", i, "settings")
+                    n = t.get("param", "level")
+                    if n in bound:
+                        bound[n][sd].append(f"step {i + 1} ({(ST.SCHEMA[g][k].label or k) if g in ST.SCHEMA and k in ST.SCHEMA[g] else k})")
+    out: Dict[str, str] = {}
+    for n, lv in levels.items():
+        got = [sd for sd in LV.SIDES if bound[n][sd]]
+        if len(got) > 1:
+            raise RecipeError(f"level {n!r} is bound to the device's output in {', '.join(bound[n]['output'])} and to its input in "
+                              f"{', '.join(bound[n]['input'])}: a level is one side", None, "levels")
+        if lv.get("side") and got and got[0] != lv["side"]:
+            raise RecipeError(f"level {n!r} is the device's {lv['side']} level, but {', '.join(bound[n][got[0]])} would set its {got[0]}", None, "levels")
+        out[n] = lv.get("side") or (got[0] if got else "output")
+    return out
+
+
 def check(recipe: Any) -> dict:
     """A recipe as it will be kept: every step a known measurement, its settings ones that exist (their values are
     checked when the step runs, against the project as it then stands), its levels sound and every level token naming
@@ -282,6 +326,10 @@ def check(recipe: Any) -> dict:
            "device": recipe.get("device") if recipe.get("device") in ("line", "amp", "headphone", "analyzer", "phono") else None,
            "session": {"dut": session["dut"]} if isinstance(session, dict) and session.get("dut") in ("none", "device") else {}}
     if levels:
+        for n, sd in level_sides(levels, out_steps).items():
+            levels[n]["side"] = sd
+        if any(lv["side"] == "input" for lv in levels.values()):     # an input level is a voltage: checked with the side known
+            LV.check(levels)
         out["levels"] = levels
     ev = recipe.get("every")
     if ev not in (None, "", False):                  # the recipe is to run at every entry of this level in turn
@@ -405,6 +453,11 @@ def public(recipe: dict, asked: Optional[dict] = None) -> dict:
     names = set(bound.get("levels") or ())
     if lv:
         out["levels"], out["picks"], out["levelText"] = bound["levels"], bound["picks"], bound["levelText"]
+        try:
+            for n, sd in level_sides(out["levels"], recipe.get("steps") or []).items():
+                out["levels"][n].setdefault("side", sd)
+        except RecipeError:
+            pass                                     # a file check() would refuse: read as it is, its sides left unsaid
         for k in ("about", "needs"):
             if _has_placeholder(recipe.get(k), names):
                 out[k + "Tpl"] = recipe[k]
@@ -614,6 +667,13 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
     if dw != dn:
         out.append({"field": "session.dut", "was": dw, "now": dn,
                     "text": f"Runs with: was {DUT_WORDS.get(dw, dw)}, now {DUT_WORDS.get(dn, dn)}"})
+    lw0 = original.get("levels") if isinstance(original.get("levels"), dict) else {}
+    ln0 = draft.get("levels") if isinstance(draft.get("levels"), dict) else {}
+    for name in ln0:
+        a, b = (lw0.get(name) or {}).get("side") if isinstance(lw0.get(name), dict) else None, (ln0.get(name) or {}).get("side")
+        if a and b and a != b:
+            out.append({"field": f"levels.{name}.side", "was": a, "now": b,
+                        "text": f"Level “{(ln0[name] or {}).get('label') or name}”: was the device’s {a} level, now its {b} level"})
     ew, en = original.get("every") or None, draft.get("every") or None
     if ew != en:
         out.append({"field": "every", "was": ew, "now": en,

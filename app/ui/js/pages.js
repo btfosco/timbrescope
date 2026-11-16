@@ -857,7 +857,8 @@
       const lv = L[n], v = pk[n], own = v !== null && typeof v === 'object';
       const opts = (lv.choices || []).map((c) => `<option value="${esc(c.id)}"${!own && v === c.id ? ' selected' : ''}>${esc(c.label)}</option>`).join('')
         + (lv.custom ? `<option value="*own"${own ? ' selected' : ''}>Your own…</option>` : '');
-      return `<div class="rc-level"><span class="muted">${esc(lv.label)}</span><select data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" aria-label="${esc(lv.label + ': ' + r.name)}">${opts}</select>`
+      const everyNow = ((QA.S.ui.recipeEvery || {})[r.id] === undefined ? r.every : (QA.S.ui.recipeEvery || {})[r.id]) === n;
+      return `<div class="rc-level"><span class="muted">${esc(lv.label)}<span class="rc-side">${lv.side === 'input' ? 'at its input' : 'at its output'}</span></span><select data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" aria-label="${esc(lv.label + ': ' + r.name)}" ${everyNow ? 'disabled title="Every level in turn: the pulldown doesn’t pick"' : ''}>${everyNow ? `<option selected>Every level in turn</option>` : opts}</select>`
         + (own ? `<span class="field rc-own"><input class="num" id="rlOwn-${esc(r.id)}-${esc(n)}" data-live data-recipe-level-own data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" value="${esc(v.own)}" placeholder="${esc(lv.custom)}" aria-label="${esc(lv.label + ', your own, in ' + lv.custom)}" spellcheck="false"><span>${esc(lv.custom)}</span></span>` : '') + '</div>';
     }).join('');
     const err = bound.err ? `<div class="hint bad">${esc(bound.err)}</div>` : QA.levelAsk(r) === null ? '<div class="hint warn">Type the level, a number in its unit.</div>' : '';
@@ -912,7 +913,7 @@
         + `<p>${esc(B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
         + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : levelChoices(r, bound))
-        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => `<li>${esc(s.name)}${s.load ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`).join('')}</ol>`)
+        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const ev = ((QA.S.ui.recipeEvery || {})[r.id] === undefined ? r.every : (QA.S.ui.recipeEvery || {})[r.id]); const nm = ev && s.nameTpl && s.nameTpl.indexOf('{' + ev + '}') >= 0 ? s.nameTpl.split('{' + ev + '}').join('every level') : s.name; return `<li>${esc(nm)}${s.load ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)
         + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || 'Run its steps in order; it stops to ask whatever it needs')}">Run</button>`}`
         + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the recipe creator, to change and save as yours: nothing is saved until you do">Copy…</button>`)
         + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the recipe creator">Edit…</button>` : '')

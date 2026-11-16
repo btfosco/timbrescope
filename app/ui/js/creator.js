@@ -13,6 +13,10 @@
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const has = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
   const LEVEL_UNITS = ['V', 'mV', 'dBV', 'W', 'mW'];
+  const INPUT_UNITS = ['V', 'mV', 'dBV'];                                           // the generator plays volts: no power on the input side
+  const sideOf = (lv) => (lv && lv.side) || 'output';                               // a level is the device's output level unless it says input
+  const unitsFor = (lv) => (sideOf(lv) === 'input' ? INPUT_UNITS : LEVEL_UNITS);
+  const settingSide = (g, k) => ((QA.S.schema && QA.S.schema.levelSides) || {})[g + '.' + k] || null;   // output | input | null (not a level)
   const STATED = { V: 'volts', mV: 'mv', dBV: 'dbv', W: 'watts', mW: 'mw' };       // the key a choice states its level under, by unit
   const isTok = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);    // a value the step works out when it runs
   const isLevelTok = (v) => isTok(v) && LEVEL_UNITS.indexOf(v.level) >= 0;
@@ -266,9 +270,12 @@
       },
       canFollow(g, k) {
         if (!names.length || g !== m || FOLLOW_NOT.indexOf(k) >= 0) return '';
-        const f = sch(g)[k];
-        return f && f.type === 'number' && ['V', 'W', 'dBV'].indexOf(f.unit) >= 0 ? f.unit : '';
+        const f = sch(g)[k], sd = settingSide(g, k);
+        if (!f || f.type !== 'number' || ['V', 'W', 'dBV'].indexOf(f.unit) < 0 || !sd) return '';
+        const l = lvName && sideOf((c.draft.levels || {})[lvName]) === sd ? lvName : names.find((q) => sideOf(c.draft.levels[q]) === sd);
+        return l ? f.unit : '';                                  // only beside a setting of a level's side
       },
+      sideOf(g, k) { return settingSide(g, k); },
     };
   };
 
@@ -347,8 +354,46 @@
     if (!L) return;
     if (k === 'label') L.label = String(raw);
     else if (k === 'custom') { if (LEVEL_UNITS.indexOf(raw) >= 0) L.custom = raw; else delete L.custom; }
-    else if (k === 'every') { if (raw === 'yes') c.draft.every = l; else if (c.draft.every === l) delete c.draft.every; } else return;
+    else if (k === 'every') { if (raw === 'yes') c.draft.every = l; else if (c.draft.every === l) delete c.draft.every; }
+    else if (k === 'side') {
+      if (raw !== 'output' && raw !== 'input') return;
+      if (raw === 'input' && ((L.choices || []).some((ch) => { const u = unitOf(ch); return u === 'W' || u === 'mW' || ch.keep === 'W'; }) || L.custom === 'W' || L.custom === 'mW')) {
+        QA.toast('An input level is a voltage: put the entries in watts into volts first (or take them out), then make it the input level.', 9000);
+        QA.render();
+        return;
+      }
+      L.side = raw;
+      (c.draft.steps || []).forEach((st, i) => C.rebind(c, i, l));     // every step bound to it follows to the other side's setting
+    } else return;
     C.changed();
+  };
+  // The setting a level binds in a measurement, by side and unit kind: the device's output in volts (outV) or watts
+  // (outW), or the generator's level (level); null where the measurement has no such setting.
+  const bindKey = (m, side, unit) => {
+    const keys = sch(m) || {};
+    if (side === 'input') return keys.level && settingSide(m, 'level') === 'input' ? 'level' : null;
+    const k = unit === 'W' || unit === 'mW' ? 'outW' : 'outV';
+    return keys[k] ? k : null;
+  };
+  const driveFor = (side, unit) => (side === 'input' ? 'Generator' : unit === 'W' || unit === 'mW' ? 'Output watts' : 'Output volts');
+  const levelUnitKind = (lv) => { const d = (lv.choices || []).find((ch) => ch.id === lv.default) || (lv.choices || [])[0]; const u = d ? unitOf(d) : null; return u === 'W' || u === 'mW' ? 'W' : u === 'dBV' ? 'dBV' : 'V'; };
+  // A step's binding to level l put on the setting that matches the level's side (after the side changed): the old
+  // binding of that level in the step is taken away, the new one set, the drive set to match.
+  C.rebind = (c, i, l) => {
+    const st = c.draft.steps[i], L = c.draft.levels[l];
+    if (!st || !L) return;
+    const own = st.settings || (st.settings = {}), g = st.meas, kv = own[g] || {};
+    let was = null;
+    Object.keys(kv).forEach((k) => { const v = kv[k]; if (isLevelTok(v) && (v.param || 'level') === l) { was = { k, t: v }; delete kv[k]; } });
+    if (!was) return;
+    const kind = levelUnitKind(L), key = bindKey(g, sideOf(L), kind);
+    if (!key) { tidy(own, g); return; }
+    const unit = sideOf(L) === 'input' ? 'dBV' : kind === 'W' ? 'W' : 'V';
+    const t = { level: unit };
+    if (l !== 'level') t.param = l;
+    if (was.t.dB) t.dB = was.t.dB;
+    (own[g] = own[g] || {})[key] = t;
+    if (sch(g).drive) own[g].drive = driveFor(sideOf(L), unit);
   };
   const unitOf = (ch) => LEVEL_UNITS.find((u) => has(ch, STATED[u])) || null;
   C.choiceField = (l, j, k, raw) => {
@@ -391,8 +436,9 @@
     // (a name typed over by hand is left as typed)
     const names = Object.keys(L);
     if (names.length === 1 && L[names[0]].label === 'Measurement level') L[names[0]].label = 'Measurement level 1';
-    L[n] = { label: names.length ? 'Measurement level ' + (names.length + 1) : 'Measurement level', default: '1v', custom: '', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
+    L[n] = { label: names.length ? 'Measurement level ' + (names.length + 1) : 'Measurement level', default: '1v', custom: '', side: 'output', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
     c.picks[n] = '1v';
+    if (!names.length) (c.draft.steps || []).forEach((st, i) => C.bindDefault(c, i));      // the first level: the steps take it as their default
     C.changed();
   };
   // What a value worked out at run time becomes as a plain value: what it works out to now (the app's preview, at the level
@@ -482,7 +528,25 @@
     if (c.draft.steps.length >= MAX_STEPS) { QA.toast('A recipe holds ' + MAX_STEPS + ' steps at most.'); return; }
     c.draft.steps.push(C.blankStep(c.addMeas));
     c.open = c.draft.steps.length - 1;
+    C.bindDefault(c, c.open);
     C.changed();
+  };
+  // A step's level setting bound to the recipe's level, as the default a new step starts with (the level's side says
+  // which setting); a step that already sets that setting, or follows a level, is left as it is.
+  C.bindDefault = (c, i) => {
+    const names = Object.keys(c.draft.levels || {});
+    if (!names.length) return;
+    const l = c.follow && names.indexOf(c.follow) >= 0 ? c.follow : names.indexOf('level') >= 0 ? 'level' : names[0];
+    const st = c.draft.steps[i], L = c.draft.levels[l], g = st.meas;
+    const kind = levelUnitKind(L), key = bindKey(g, sideOf(L), kind);
+    if (!key) return;
+    const own = st.settings || (st.settings = {}), kv = own[g] || {};
+    if (Object.keys(kv).some((k) => isLevelTok(kv[k])) || has(kv, key)) return;
+    const unit = sideOf(L) === 'input' ? 'dBV' : kind === 'W' ? 'W' : 'V';
+    const t = { level: unit };
+    if (l !== 'level') t.param = l;
+    (own[g] = own[g] || {})[key] = t;
+    if (sch(g).drive && !has(kv, 'drive')) own[g].drive = driveFor(sideOf(L), unit);
   };
   C.stepDel = (i) => {
     const c = cur(), s = c && c.draft.steps;
@@ -553,11 +617,15 @@
   C.follow = (i, g, k, unit) => {
     const c = cur(), st = stepOf(i), names = Object.keys((c && c.draft.levels) || {});
     if (!st || !names.length || ['V', 'W', 'dBV'].indexOf(unit) < 0) return;
-    const p = c.follow && names.indexOf(c.follow) >= 0 ? c.follow : names.indexOf('level') >= 0 ? 'level' : names[0];
+    const sd = settingSide(g, k);
+    const p0 = c.follow && names.indexOf(c.follow) >= 0 ? c.follow : names.indexOf('level') >= 0 ? 'level' : names[0];
+    const p = sd && sideOf(c.draft.levels[p0]) === sd ? p0 : names.find((q) => sideOf(c.draft.levels[q]) === sd);
+    if (!p) { QA.toast('The recipe’s level is the device’s ' + sideOf(c.draft.levels[p0]) + ' level: it sets a setting of that side, not this one.', 8000); return; }
     const t = { level: unit };
     if (p !== 'level') t.param = p;
     const own = st.settings || (st.settings = {});
     (own[g] = own[g] || {})[k] = t;
+    if (sch(g).drive) own[g].drive = driveFor(sd, unit);           // the step plays by the level's side: generator, volts out or watts out
     C.changed();
   };
   // Make it a plain value: the number it works out to now in its place, or, when it can't be worked out as the project
@@ -648,6 +716,8 @@
     if (has(ch, 'same')) return 'The same ' + (ch.keep === 'W' ? 'power' : 'voltage') + ' as ' + ((levels[ch.same] || {}).label || ch.same) + ' gives into ' + QA.ohms(ch.at);
     return '';
   };
+  const sideRow = (n, lv) => `<label class="cr-f"><span>This level is</span><select data-cl="side" data-l="${esc(n)}" aria-label="Which side of the device the level is">${opt('output', 'The device’s output: volts or watts out of it, into its load', sideOf(lv) === 'output')}${opt('input', 'The device’s input: what the generator plays into it, in volts', sideOf(lv) === 'input')}</select>`
+    + `<small class="cr-hint">${sideOf(lv) === 'output' ? 'A quiet probe reads the device’s gain first, and the generator is set so the output comes to this level, never above the ceiling. Volts, dBV, watts or milliwatts.' : 'The generator is set to this level and the device gets it at its input. Volts, millivolts or dBV: a power can’t be set at an input.'}</small></label>`;
   const levelsHtml = (c) => {
     // The measurement level: what every step marked Follow the level plays at. One level is the whole section; a recipe
     // that offers a choice of levels on its card (the built-in amplifier recipes do) shows the menu that choice is made of,
@@ -656,7 +726,7 @@
     const entryBox = (n, ch, j) => {
       const u = unitOf(ch), fe = c.fieldErr['lv:' + n + ':' + j];
       return (u ? `<span class="field cr-val${fe ? ' bad' : ''}"><input class="num" data-cc="value" data-l="${esc(n)}" data-j="${j}" value="${esc(fe ? fe.typed : String(ch[STATED[u]]))}" aria-label="The level" spellcheck="false"></span>`
-        + `<select data-cc="unit" data-l="${esc(n)}" data-j="${j}" aria-label="Its unit">${LEVEL_UNITS.map((x) => opt(x, x, x === u)).join('')}</select>`
+        + `<select data-cc="unit" data-l="${esc(n)}" data-j="${j}" aria-label="Its unit">${unitsFor(L[n]).map((x) => opt(x, x, x === u)).join('')}</select>`
         : `<span class="field"><input data-cc="label" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.label)}" placeholder="What the card calls it" aria-label="What the card calls the level" spellcheck="false"></span>`)
         + (fe ? `<div class="hint bad cr-sub">${esc(fe.text)}</div>` : '');
     };
@@ -667,7 +737,7 @@
         // one level: a value and its unit, nothing else
         const ch = entries[0], u = unitOf(ch);
         const nameRow = names.length > 1 ? `<div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as this level">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The level’s name" aria-label="The level’s name" spellcheck="false"></span></div>` : '';
-        return `<div class="cr-level">${nameRow}<label class="cr-f"><span>${names.length > 1 ? 'Its level' : esc(lv.label)}</span><span class="cr-cfv">${entryBox(n, ch, 0)}</span>`
+        return `<div class="cr-level">${nameRow}${sideRow(n, lv)}<label class="cr-f"><span>${names.length > 1 ? 'Its level' : esc(lv.label)}</span><span class="cr-cfv">${entryBox(n, ch, 0)}</span>`
           + `<small class="cr-hint">Every step whose level setting says Use the recipe’s level plays at it${u ? '; the card and the steps’ names say “' + esc(ch.label) + '”' : ': ' + esc(choiceWords(ch, L))}.</small></label>`
           + `<div class="cr-row"><button type="button" class="linkish" data-act="creator-level-menu" data-l="${esc(n)}" title="Let the person running the recipe pick the level from a pulldown on its card">Offer a choice of levels on the card…</button>`
           + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take the level away: each value that follows it keeps what it is, as a plain value" aria-label="Take the level ${esc(lv.label)} away">×</button></div></div>`;
@@ -683,12 +753,13 @@
       return `<div class="cr-level"><p class="cr-hint">This recipe offers a choice of levels: the person running it picks one from a pulldown on its card, and every step whose level setting says Use the recipe’s level plays at the pick.</p>`
         + `<div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as the entry picked">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The pulldown’s name on the card" aria-label="The pulldown’s name on the card" spellcheck="false"></span>`
         + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take this pulldown away: each value that follows it keeps what it is at the entry shown, as a plain value, and {${esc(n)}} reads as that entry’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
+        + sideRow(n, lv)
         + preview
         + `<div class="cr-ch"><b>What the pulldown lists</b><span class="cr-hint">Each entry is one level; the dot marks the one the pulldown starts on.</span></div>`
         + `<div class="cr-choices">${rows}</div>`
         + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="One more entry in the pulldown">Add an entry</button></div>`
         + (entries.length > 1 ? `<label class="cr-f"><span>Run at every entry in turn</span><select data-cl="every" data-l="${esc(n)}" aria-label="Whether the recipe runs at every entry of this level in turn">${opt('no', 'No: the card’s pulldown picks one level for a run', c.draft.every !== n)}${opt('yes', 'Yes: the card starts with Run at every level in turn ticked', c.draft.every === n)}</select><small class="cr-hint">Yes runs the recipe once at each entry above, in order, as one job, each pass kept as a run of its own; the card’s tick can still be taken off for one run.</small></label>` : '')
-        + `<label class="cr-f"><span>Also a “Your own…” entry, where any level is typed when it is picked</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'No', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
+        + `<label class="cr-f"><span>Also a “Your own…” entry, where any level is typed when it is picked</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'No', !lv.custom)}${unitsFor(lv).map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
         + `<label class="cr-f"><span>Preview the steps as if the pick were</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Preview the steps at an entry of ${esc(lv.label)}">${entries.map((ch) => opt(ch.id, ch.label, picks[n] === ch.id)).join('')}</select><small class="cr-hint">Changes what this window shows, not the recipe.</small></label></div>`;
     }).join('');
     const follow = names.length > 1 ? `<label class="cr-f"><span>Select the default recipe level</span><select data-creator="follow" aria-label="The default recipe level">${names.map((n) => { const d = (L[n].choices || []).find((ch) => ch.id === L[n].default) || (L[n].choices || [])[0]; return opt(n, (d ? d.label : '?') + ' · ' + L[n].label, (c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0])) === n); }).join('')}</select><small class="cr-hint">With more than one level, this is the one a step’s setting takes when you press Use the recipe’s level; a step can be switched to another afterwards.</small></label>` : '';

@@ -507,3 +507,23 @@ def test_a_pass_that_can_t_run_ends_as_failed_and_the_next_pass_still_runs(app):
     j = through(ctl, c.run_recipe(hid, every="level"), {"Mains volts": "230 V"})
     runs = c.recipe_runs()[-2:]
     assert j["state"] == "done" and [r["state"] for r in runs] == ["done", "failed"]
+
+
+def test_a_level_bound_to_both_sides_or_against_its_side_is_refused_and_the_side_is_read_back(app):
+    c, ctl, tmp = app
+    mixed = copy.deepcopy(MINE)
+    mixed["name"] = "Mixed"
+    mixed["steps"][1]["settings"]["thd"] = {"drive": "Generator", "level": {"level": "dBV"}}          # the input, where step 1 binds the output
+    e = refused(c.save_recipe, mixed)
+    assert (e.status, e.code) == (400, "bad_recipe") and "bound to the device's output in step 1" in e.message and "input in step 2" in e.message
+    against = copy.deepcopy(MINE)
+    against["name"] = "Against"
+    against["levels"]["level"].update(side="input", default="2.83v", custom="V", choices=[{"id": "2.83v", "label": "2.83 V", "short": "2.83 V", "volts": 2.83}])
+    e = refused(c.save_recipe, against)
+    assert e.code == "bad_recipe" and "is the device's input level, but step 1" in e.message
+    mine = c.save_recipe(MINE)
+    assert c.recipe(mine["id"])["levels"]["level"]["side"] == "output" and c.recipe(mine["id"])["levels"]["level4"]["side"] == "output"
+    assert stored(tmp, mine["id"])["levels"]["level"]["side"] == "output"
+    assert c.recipe("phono-solid")["levels"]["level"]["side"] == "input"
+    chg = c.check_recipe(dict(copy.deepcopy(MINE), name="Mine", levels=dict(MINE["levels"], level=dict(MINE["levels"]["level"], side="output"))), original=mine["id"])
+    assert not any(x["field"].endswith(".side") for x in chg["changes"]["fromOriginal"]["recipe"])

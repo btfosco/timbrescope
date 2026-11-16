@@ -677,6 +677,30 @@ def defaults() -> dict:
     return {g: {k: f.default for k, f in fields.items()} for g, fields in SCHEMA.items()}
 
 
+# A recipe level is the device's OUTPUT level (what comes out of it, into its load) or its INPUT level (what the generator
+# plays into it): which side a step's setting is on, for the settings a recipe level can be bound to. A level bound to a
+# setting of the other side is refused (recipes.check), and the creator offers Use the recipe's level only beside a
+# setting of the level's side.
+LEVEL_SIDE: Dict[Tuple[str, str], str] = {}
+for _g in ("thd", "fr", "tvf", "xtalk", "zout", "imd", "cmrr", "wf", "trend", "gen", "imp"):
+    LEVEL_SIDE[(_g, "level")] = "input"
+for _g in ("thd", "fr", "tvf", "xtalk", "zout", "imd"):
+    LEVEL_SIDE[(_g, "outV")] = LEVEL_SIDE[(_g, "outW")] = "output"
+for _g in ("tvl", "imd"):
+    LEVEL_SIDE[(_g, "from")] = LEVEL_SIDE[(_g, "to")] = "input"
+    for _k in ("fromV", "toV", "fromW", "toW"):
+        LEVEL_SIDE[(_g, _k)] = "output"
+LEVEL_SIDE[("maxout", "startLevel")] = LEVEL_SIDE[("maxout", "top")] = "input"
+LEVEL_SIDE[("wave", "vpp")] = "input"
+LEVEL_SIDE[("wave", "outVpp")] = "output"
+LEVEL_SIDE[("noise", "snrRef")] = "output"           # the S/N is against the device's output level
+
+
+def level_side(group: str, key: str) -> Optional[str]:
+    """"output" or "input" for a setting a recipe level can be bound to; None for one it can't."""
+    return LEVEL_SIDE.get((group, key))
+
+
 def schema_public() -> dict:
     return {g: {k: f.public() for k, f in fields.items()} for g, fields in SCHEMA.items()}
 
