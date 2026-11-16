@@ -713,7 +713,7 @@
     const hint = (t) => `<small class="cr-hint">${t}</small>`;
     const group = (head, lead) => `<div class="cr-gh"><b>${head}</b><span class="cr-hint">${lead}</span></div>`;
     const box = `<section class="cr-box">`
-      + group('Before the step runs', 'What the recipe does at the bench before this measurement starts. Empty fields: nothing, the step starts straight away.')
+      + group('Before the step runs', 'What you set up on the bench before this measurement starts: the recipe pauses for it. Empty fields: nothing to set up, the step starts straight away.')
       + `<div class="cr-grid">`
       + `<label class="cr-f cr-wide"><span>Load to connect</span><span class="field cr-short${fe('load') ? ' bad' : ''}"><input class="num" data-cs="load" data-i="${i}" value="${esc(fieldVal('load', s.load))}" placeholder="The one connected" aria-label="The load this step needs, ohms" spellcheck="false"><span>Ω</span></span>${hint('Only when this step needs a different load from the step before: the recipe pauses and asks for it to be connected, and keeps the run with that load.')}</label>`
       + `<label class="cr-f cr-wide"><span>Instruction shown first</span><span class="field"><input id="crAsk" data-cs="ask" data-i="${i}" data-live value="${esc(s.ask || '')}" placeholder="None" maxlength="300" aria-label="The instruction shown before the step" spellcheck="false"></span>${hint('A line put on the screen before the step, with the outputs off and a Continue button: for example “Short the amplifier’s inputs” or “Let it warm up for a quarter of an hour”.')}</label>`
