@@ -185,6 +185,7 @@ ACTIONS = {
     "creator-step-move": "draft: POST /recipes", "creator-step-open": LOOKS, "creator-step-defaults": "draft: POST /recipes",
     "creator-take-page": "draft: POST /recipes", "creator-unset": "draft: POST /recipes", "creator-follow": "draft: POST /recipes",
     "creator-plain": "draft: POST /recipes", "creator-level-add": "draft: POST /recipes", "creator-level-del": "draft: POST /recipes",
+    "creator-level-menu": LOOKS,                       # opens the level's choice menu in the creator: nothing of the draft changes
     "creator-choice-add": "draft: POST /recipes", "creator-choice-del": "draft: POST /recipes", "creator-summary": LOOKS,
     "curve-edit": "draft: PUT /limits/curve/fr", "curve-from-run": "draft: PUT /limits/curve/fr", "curve-handle": "draft: PUT /limits/curve/fr",
     "curve-point-add": "draft: PUT /limits/curve/fr", "curve-point-del": "draft: PUT /limits/curve/fr", "curve-cancel": LOOKS,
