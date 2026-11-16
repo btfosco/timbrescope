@@ -11,7 +11,7 @@ dependencies = ["numpy>=1.26", "libusb1>=3.1"]
 
 [project.optional-dependencies]
 app = ["pywebview>=5", "matplotlib>=3.8"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-xdist>=3"]
 
 [tool.setuptools]
 packages = ["qa403", "app"]

@@ -1935,7 +1935,7 @@ for w in ("Hann", "Blackman-Harris", "Flat top"):
 ### A testing iteration after a code change
 
 1. `POST /api/v1/quit` (or quit the window), restart the app with the new code (`python -m app --headless`).
-2. `python -m pytest -q` and `python -m app --smoke` (demo, no hardware).
+2. `python -m pytest -q -n 6` (the tests on six workers) and `python -m app --smoke` (demo, no hardware).
 3. On the bench, with the hookup the person has confirmed: `python scripts/app_api_check.py --by "<who, how>"
    --out captures/<date>_<name>` runs every measurement through the API and writes `summary.txt`, `results.json` and
    PNGs to compare with the last capture (for example `captures/2026-11-10_app_api_hw`).
