@@ -504,6 +504,8 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .cr-cfs > .cr-hint { flex: 1 1 100%; } .cr-cf .field { flex: 0 0 auto; width: auto; } .cr-cf .cr-cfv { display: flex; gap: 4px; align-items: center; min-height: 28px; }
 .cr-ch { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12px; } .cr-ch b { font-weight: 600; color: var(--text); }
 .cr-level > .cr-hint { margin: 0; }
+.cr-card { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; background: var(--panel); } .cr-card select { flex: 1 1 auto; opacity: 1; }
+.cr-sec > .cr-hint { margin: 0; }
 .cr-choice .cr-short { flex: 1 1 80px; }
 .cr-choice .cr-val { flex: 0 1 62px; min-width: 48px; }
 .cr-choice select { height: 28px; flex: 0 0 auto; padding: 0 4px; }

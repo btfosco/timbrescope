@@ -642,35 +642,39 @@
     return '';
   };
   const levelsHtml = (c) => {
+    // A level is a pulldown on the recipe's card: the person running the recipe picks from it, and every step that follows
+    // the level plays at the pick. This section makes that pulldown, and shows it as the card will.
     const L = c.draft.levels || {}, names = Object.keys(L), picks = picksNow(c);
     const blocks = names.map((n) => {
-      const lv = L[n];
-      const rows = (lv.choices || []).map((ch, j) => {
+      const lv = L[n], entries = lv.choices || [];
+      const rows = entries.map((ch, j) => {
         const u = unitOf(ch), fe = c.fieldErr['lv:' + n + ':' + j];
-        // one choice, one entry: its level (a value and its unit), or, for a choice worked out from the project, what the card
-        // calls it; the words the card and the steps' names take are the tool's, shown under it
-        const entry = u ? `<span class="field cr-val${fe ? ' bad' : ''}"><input class="num" data-cc="value" data-l="${esc(n)}" data-j="${j}" value="${esc(fe ? fe.typed : String(ch[STATED[u]]))}" aria-label="The level of ${esc(ch.label || 'this choice')}" spellcheck="false"></span>`
+        const entry = u ? `<span class="field cr-val${fe ? ' bad' : ''}"><input class="num" data-cc="value" data-l="${esc(n)}" data-j="${j}" value="${esc(fe ? fe.typed : String(ch[STATED[u]]))}" aria-label="The level of ${esc(ch.label || 'this entry')}" spellcheck="false"></span>`
           + `<select data-cc="unit" data-l="${esc(n)}" data-j="${j}" aria-label="Its unit">${LEVEL_UNITS.map((x) => opt(x, x, x === u)).join('')}</select>`
-          : `<span class="field"><input data-cc="label" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.label)}" placeholder="What the card calls it" aria-label="What the card calls the choice" spellcheck="false"></span>`;
-        const words = (u ? 'On the card “' + ch.label + '”' : choiceWords(ch, L)) + '; in a step’s name, “at ' + (ch.short || ruleShort(ch.label)) + '”.';
-        return `<div class="cr-choice"><input type="radio" name="crdef-${esc(n)}" data-cc="default" data-l="${esc(n)}" data-j="${j}" ${lv.default === ch.id ? 'checked' : ''} aria-label="The default: ${esc(ch.label)}" title="The default: what the recipe runs at unless another is chosen on the card">`
-          + `<div class="cr-cfs"><label class="cr-cf"><span>${u ? 'The level' : 'What the card calls it'}</span><span class="cr-cfv">${entry}</span></label><small class="cr-hint cr-cf-words">${esc(words)}</small></div>`
-          + `<button type="button" class="cr-x" data-act="creator-choice-del" data-l="${esc(n)}" data-j="${j}" ${lv.choices.length > 1 ? '' : 'disabled'} title="Take this choice away" aria-label="Take the choice ${esc(ch.label)} away">×</button>`
+          : `<span class="field"><input data-cc="label" data-l="${esc(n)}" data-j="${j}" value="${esc(ch.label)}" placeholder="What the pulldown lists" aria-label="What the pulldown lists for this entry" spellcheck="false"></span>`;
+        const words = (u ? 'Listed as “' + ch.label + '”' : choiceWords(ch, L)) + '; a step’s name then reads “at ' + (ch.short || ruleShort(ch.label)) + '”.';
+        return `<div class="cr-choice"><input type="radio" name="crdef-${esc(n)}" data-cc="default" data-l="${esc(n)}" data-j="${j}" ${lv.default === ch.id ? 'checked' : ''} aria-label="The pulldown starts on: ${esc(ch.label)}" title="The pulldown starts on this entry">`
+          + `<div class="cr-cfs"><label class="cr-cf"><span>${u ? 'Entry ' + (j + 1) + ': the level' : 'Entry ' + (j + 1) + ', worked out when it runs'}</span><span class="cr-cfv">${entry}</span></label><small class="cr-hint cr-cf-words">${esc(words)}</small></div>`
+          + `<button type="button" class="cr-x" data-act="creator-choice-del" data-l="${esc(n)}" data-j="${j}" ${entries.length > 1 ? '' : 'disabled'} title="Take this entry out of the pulldown" aria-label="Take the entry ${esc(ch.label)} out">×</button>`
           + (fe ? `<div class="hint bad cr-sub">${esc(fe.text)}</div>` : '') + '</div>';
       }).join('');
-      return `<div class="cr-level"><div class="cr-row"><span class="cr-pid num" title="In a step’s name or ask, {${esc(n)}} reads as the choice’s words">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="What the level is called" aria-label="What the level is called" spellcheck="false"></span>`
-        + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take this level away: each value that follows it keeps what it is at the level shown, as a plain value, and {${esc(n)}} reads as that choice’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
-        + `<p class="cr-hint">Its name is what the recipe’s card calls the level; {${esc(n)}} in a step’s name or instruction reads as the words of the choice taken.</p>`
-        + `<div class="cr-ch"><b>The choices</b><span class="cr-hint">The levels the card offers, one of them the default (•). What the card calls each, and how a step’s name reads at it, are made from the level.</span></div>`
+      // the pulldown as the card will show it
+      const preview = `<label class="cr-f cr-preview"><span>On the card it looks like this</span><span class="cr-card"><span class="muted">${esc(lv.label)}</span><select disabled aria-label="The pulldown as the card shows it">${entries.map((ch) => opt(ch.id, ch.label, ch.id === lv.default)).join('')}${lv.custom ? opt('*own', 'Your own…', false) : ''}</select></span></label>`;
+      const many = entries.length > 1 || lv.custom;
+      return `<div class="cr-level"><div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as the entry picked">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The pulldown’s name on the card" aria-label="The pulldown’s name on the card" spellcheck="false"></span>`
+        + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take this pulldown away: each value that follows it keeps what it is at the entry shown, as a plain value, and {${esc(n)}} reads as that entry’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
+        + preview
+        + `<div class="cr-ch"><b>Its entries</b><span class="cr-hint">What the pulldown lists, in this order; • marks the entry it starts on. Each is one level: the words come from it.</span></div>`
         + `<div class="cr-choices">${rows}</div>`
-        + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="Another fixed level on the card">Add a choice</button></div>`
-        + `<label class="cr-f"><span>Let a level of one’s own be typed on the card</span><select data-cl="custom" data-l="${esc(n)}" aria-label="A level of one’s own on the card, and its unit">${opt('', 'Not offered', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, 'Offered, in ' + x, lv.custom === x)).join('')}</select><small class="cr-hint">An entry on the card beside the choices, where any level is typed in this unit. It is separate from the choices above and changes none of them.</small></label>`
-        + `<label class="cr-f"><span>Show the steps at</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Show the steps at a choice of ${esc(lv.label)}">${(lv.choices || []).map((ch) => opt(ch.id, ch.label + (ch.id === lv.default ? ' (the default)' : ''), picks[n] === ch.id)).join('')}</select><small class="cr-hint">Only for this window: the step values that follow the level are shown worked out at this choice. Nothing of it is saved.</small></label></div>`;
+        + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="One more entry in the pulldown">Add an entry</button></div>`
+        + `<label class="cr-f"><span>A “Your own…” entry, for a level typed in when it is picked</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'None: the entries above only', !lv.custom)}${LEVEL_UNITS.map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
+        + (many ? `<label class="cr-f"><span>Preview the steps as if the pick were</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Preview the steps at an entry of ${esc(lv.label)}">${entries.map((ch) => opt(ch.id, ch.label, picks[n] === ch.id)).join('')}</select><small class="cr-hint">The values that follow the level are shown worked out at this entry. It changes what this window shows, not the recipe.</small></label>` : '') + '</div>';
     }).join('');
     const follow = names.length > 1 ? `<label class="cr-f"><span>Follow the level makes a value follow</span><select data-creator="follow">${names.map((n) => opt(n, L[n].label + ' {' + n + '}', (c.follow || (names.indexOf('level') >= 0 ? 'level' : names[0])) === n)).join('')}</select></label>` : '';
-    return `<section class="cr-sec"><div class="cr-h"><b>Levels</b>${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</div>`
-      + (names.length ? blocks + follow : '<p class="cr-note">None: every step plays what it sets. A level lets the recipe be run at a choice of levels, each step that follows it at the one chosen.</p>')
-      + `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''}>Add a level</button></div></section>`;
+    return `<section class="cr-sec"><div class="cr-h"><b>Level pulldown on the card</b>${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</div>`
+      + `<p class="cr-hint">The person running the recipe picks its level on the card, from a pulldown made here; every step that follows the level plays at the pick. A recipe with one entry and no “Your own…” runs at that level, with nothing to pick.</p>`
+      + (names.length ? blocks + follow : '<p class="cr-note">None: every step plays what it sets, and the card offers no level.</p>')
+      + `<div class="cr-row"><button type="button" class="tool" data-act="creator-level-add" ${names.length >= 4 ? 'disabled' : ''}>${names.length ? 'Add another pulldown' : 'Add a level pulldown'}</button></div></section>`;
   };
   const stepWords = (c, i) => {
     const s = c.draft.steps[i], t = C.checked() && c.check.text && c.check.text.steps ? c.check.text.steps[i] : null;
