@@ -36,7 +36,7 @@ def run(cmrr_db=80.0, **g):
 
 def test_the_rejection_and_its_fall_with_frequency():
     raw, r, asked, s = run()
-    assert len(asked) == 1 and "Tie the two legs" in asked[0][0] and "OUT+" in asked[0][0] and asked[0][1]["measurement"] == "cmrr"
+    assert len(asked) == 1 and "Tie the two legs" in asked[0][0] and "BNC tee on OUT L+" in asked[0][0] and "IN L+ and IN L−" in asked[0][0] and asked[0][1]["measurement"] == "cmrr"
     assert r["cmDriveDb"] == pytest.approx(-6.02, abs=0.01)
     L = r["channels"]["L"]
     # the simulated input lets a voltage on both legs through 80 dB down at low frequencies

@@ -35,19 +35,35 @@ SEEN = 7.0                     # the common-mode tone counts 9 dB clear of its f
 MAINS = (50.0, 60.0)
 
 
-def rewire_text(out_wiring: str) -> str:
-    leg = "OUT+" if out_wiring == "balanced" else "the output's centre pin"
-    return (f"Tie the two legs of the device's input together and feed both from {leg} of the analyzer, the device's "
-            "ground to the analyzer's ground (the shell). Leave its output on the analyzer's inputs as it is. Then Continue.")
+def _feed(w: dict, c: str) -> str:
+    """The generator leg that feeds both input legs on channel c: OUT L+ wired balanced, OUT L (the centre pin) unbalanced."""
+    return f"OUT {c}+" if w["out"] == "balanced" else f"OUT {c}"
+
+
+def rewire_text(w: dict, dut: str = "device", chans: str = "L") -> str:
+    """The common-mode hookup, named connector by connector: a BNC tee on the feeding leg, a cable from each side of it to
+    the two input legs (IN L+ and IN L- on a loopback, the device's XLR pins 2 and 3 with a device)."""
+    loop = dut == "none"
+    parts = []
+    for c in chans:
+        feed = _feed(w, c)
+        legs = f"IN {c}+ and IN {c}−" if loop else ("the device's + and − legs (XLR pins 2 and 3)" if len(chans) == 1 else f"the device's {c} + and − legs (XLR pins 2 and 3)")
+        parts.append(f"a BNC tee on {feed} and a cable from each side of it to {legs}, so both legs are fed from {feed} together")
+    spare = ("; " + " and ".join(f"OUT {c}−" for c in chans) + " with nothing on it") if w["out"] == "balanced" else ""
+    ground = "" if loop else "; the device's ground (pin 1) to the analyzer's shell, its output left on the analyzer's inputs as it is"
+    return "Tie the two legs of the input together: " + "; ".join(parts) + spare + ground + ". Then Continue."
 
 
 IEC_OHMS = 10.0
 
 
-def imbalance_text(which: str) -> str:
+def imbalance_text(which: str, dut: str = "device", chans: str = "L") -> str:
     other = "−" if which == "+" else "+"
-    return (f"IEC 60268-3's imbalance: put a {IEC_OHMS:g} Ω resistor in series with the {which} leg of the device's input (between the "
-            f"tied feed and that leg), the {other} leg fed as it was. Then Continue.")
+    loop = dut == "none"
+    where = " and ".join(f"IN {c}{which}" for c in chans) if loop else f"the device's {which} leg (XLR pin {2 if which == '+' else 3})"
+    as_was = " and ".join(f"IN {c}{other}" for c in chans) if loop else f"the {other} leg"
+    return (f"IEC 60268-3's imbalance: put a {IEC_OHMS:g} Ω resistor in the cable from the tee to {where}, with {as_was} fed as it was. "
+            "Then Continue.")
 
 
 def frequencies(g: dict, fs: int, n: int) -> List[float]:
@@ -70,6 +86,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if ctx.pause is None:
         raise E.MeasureError("Common-mode rejection stops for the person at the bench to rewire the input: run it from the app.")
     chans = w["channels"]
+    dut = str((s.get("session") or {}).get("dut") or "device")
     fs, n = qa.sample_rate, int(g["fft"])
     gen = float(g["level"])
     pts = frequencies(g, fs, n)
@@ -81,11 +98,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     passes = []
     for k in range(4 if iec else 2):
         if k == 1:
-            ctx.pause(rewire_text(w["out"]), {"measurement": "cmrr", "step": "common mode"})
+            ctx.pause(rewire_text(w, dut, chans), {"measurement": "cmrr", "step": "common mode"})
         elif k == 2:
-            ctx.pause(imbalance_text("+"), {"measurement": "cmrr", "step": "imbalance +"})
+            ctx.pause(imbalance_text("+", dut, chans), {"measurement": "cmrr", "step": "imbalance +"})
         elif k == 3:
-            ctx.pause(imbalance_text("−"), {"measurement": "cmrr", "step": "imbalance −"})
+            ctx.pause(imbalance_text("−", dut, chans), {"measurement": "cmrr", "step": "imbalance −"})
         # the first pass picks its ranges as it goes; the second reads something small on the most sensitive range
         # that doesn't clip (the rejected signal: far under the first pass's level)
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
