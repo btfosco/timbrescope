@@ -387,7 +387,7 @@
     if (Object.keys(L).length >= 4) { QA.toast('A recipe has four levels at most.'); return; }
     let n = 'level', x = 2;
     while (L[n]) { n = 'level' + x; x += 1; }
-    L[n] = { label: 'Measurement level', default: '1v', custom: '', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
+    L[n] = { label: Object.keys(L).length ? 'Level ' + (Object.keys(L).length + 1) : 'Measurement level', default: '1v', custom: '', choices: [{ id: '1v', label: '1 V', short: '1 V', volts: 1 }] };
     c.picks[n] = '1v';
     C.changed();
   };
@@ -662,7 +662,8 @@
       if (!menu) {
         // one level: a value and its unit, nothing else
         const ch = entries[0], u = unitOf(ch);
-        return `<div class="cr-level"><label class="cr-f"><span>${esc(lv.label)}${names.length > 1 ? ' <span class="cr-pid num">{' + esc(n) + '}</span>' : ''}</span><span class="cr-cfv">${entryBox(n, ch, 0)}</span>`
+        const nameRow = names.length > 1 ? `<div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as this level">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The level’s name" aria-label="The level’s name" spellcheck="false"></span></div>` : '';
+        return `<div class="cr-level">${nameRow}<label class="cr-f"><span>${names.length > 1 ? 'Its level' : esc(lv.label)}</span><span class="cr-cfv">${entryBox(n, ch, 0)}</span>`
           + `<small class="cr-hint">Every step whose level setting says Use the recipe’s level plays at it${u ? '; the card and the steps’ names say “' + esc(ch.label) + '”' : ': ' + esc(choiceWords(ch, L))}.</small></label>`
           + `<div class="cr-row"><button type="button" class="linkish" data-act="creator-level-menu" data-l="${esc(n)}" title="Let the person running the recipe pick the level from a pulldown on its card">Offer a choice of levels on the card…</button>`
           + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take the level away: each value that follows it keeps what it is, as a plain value" aria-label="Take the level ${esc(lv.label)} away">×</button></div></div>`;
