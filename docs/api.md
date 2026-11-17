@@ -262,7 +262,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 | `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
 | `recipeFolder`, `recipeUnreadable` | The recipe folder (`null` when the app keeps nothing on disk), and the files in it that can't be read as recipes, `[{file, error}]` |
-| `recipeLevels` | The levels the open project keeps for its recipes, as chosen on their cards, `{id: {level: pick}}` (only those away from the default; `{}` with no project): see [Recipes](#recipes) |
+| `recipeLevels` | The levels the open project keeps for its recipes, as chosen on their cards, `{id: {level: pick}}` (only those away from the default, for recipes there now and the levels and choices they still offer; `{}` with no project): see [Recipes](#recipes) |
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
 | `history` | What undo and redo would do next: `{undo, redo, depth}` |
@@ -537,7 +537,14 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `{"rated": -3, "unit": "V", "else": 1}` (the rated output on the Project page, 3 dB down, or 1 V when it gives none),
   `{"ratedDbv": 0, "else": 9.03}` (the same in dBV), `{"timesRate": 0.48}` (that much of the sample rate: a response
   as wide as the rate allows), `{"fromGain": {"mv": 5, "else": -6}}` (the output for 5 mV in, from the gain a Level &
-  distortion step before it measured), or a level token, `{"level": "V"}` (see [Levels](#a-recipes-levels)).
+  distortion step before it measured), or a level token, `{"level": "V"}` (see [Levels](#a-recipes-levels)). Each form
+  is checked when the recipe is saved or checked, and refused with the step and setting named: its numbers are numbers
+  (`timesLoad` and `timesRate` over 0, `fromGain`'s `mv` millivolts over 0), it has only its own keys (`fromGain` an
+  object with `mv` and an optional `else`; `ceiling` is `true`), and it sits on a setting of its kind: `timesLoad` on
+  one in ohms, `timesRate` in Hz, `ceiling` on a generator level in dBV (`maxout.top`), `fromGain` and `ratedDbv` on
+  an output level in dBV (`noise.snrRef`), `rated` on an output level whose kind its `unit` is (`"W"` on one in watts,
+  `"V"`, the default, on one in volts or in dBV, where it is given in dBV). An `else` that is a plain number is in the
+  setting's unit.
   `preset`: a saved setup of that measurement by name, applied first.
 - `base`: what the settings the step doesn't give are: `"page"` (the default: as the measurement's page stands when
   the step runs) or `"defaults"` (every run and analysis setting of the measurement put back to the app's default
@@ -547,6 +554,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   confirmation moves to the new load.
 - `ask`: a line shown before the step (the job waits). `note`: something for the person to type, sent as `answer`
   with the Continue and kept on the step's run as `answers {note: answer}` (`prompt.note` says what is asked for).
+  `name`, `ask`, `note` and `preset` are text (anything else is refused); a `name` over 80 characters is cut at a word.
+  A placeholder (`{level}`) in `name` or `ask` names one of the recipe's levels, and `note` takes none (it is the name
+  the reading is kept under, never filled in): either is refused otherwise, as the recipe's `about` and `needs` are.
 - `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
   measurement); left out: the project's limit as it is; `false`: not graded. `onFail`: `continue` (default) or `stop`.
 
@@ -554,8 +564,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
   `{"level": "2v"}`, a choice's id or a number in the level's own unit (400 `bad_level` for a level or choice it
   doesn't have; 400 `bad_request` when `levels` isn't an object); a level not given runs at the one the project keeps for the recipe (below), else at its default.
-  `every` (a level's name, or `true` for the recipe's first level) runs the recipe once at each entry of that level
-  in turn, in the order the recipe lists them, as one job: the job carries `series {level, index, of, entries}`, its
+  `every` (a level's name, or `true` for the recipe's first level; 400 `bad_level` on a recipe with no levels) runs the
+  recipe once at each entry of that level in turn, in the order the recipe lists them, as one job (a pick sent in
+  `levels` for that level is checked as any pick is, 400 `bad_level` when the level doesn't offer it, then gives way to
+  every entry; the app log's line for the run says so when it isn't the pick kept for the recipe, or its default):
+  the job carries `series {level, index, of, entries}`, its
   `recipe` is the pass now running (`run` its recipe-run id, `levels` its words), and each pass is kept as a recipe
   run of its own (`series {level, index, of}` on the record), so the records read "at 1 W", "at a third of rated power"
   and so on. A pass that stops at a failed step (`onFail` `stop`) is kept `stopped`, as a single run that stops there
@@ -566,7 +579,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   run through: …"; for a series that failed, `error` says the same), while each pass's own reason stays on its kept
   run. An entry that can't be worked out from the project is refused before anything plays, as a level asked for is.
   The "Your own" entry is not among the passes. A recipe can ask for this itself: `every` in its file, a level's name
-  (the creator's "Run at every entry in turn"); a run that leaves `every` out then goes through that level's entries,
+  (the creator's "Run at every entry in turn"; `true` isn't taken in a file); a run that leaves `every` out then goes through that level's entries,
   `every: false` runs once at the pick, and the card starts with its tick on.
   The job's `results` have one row per step run, every pass's: `{step, name, measurement, runId, summary, verdict,
   load, answers, graded}` (`graded`: false for a step the recipe doesn't grade, `limit: false`), and in a run at every
@@ -575,7 +588,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   at its last step (as above for a series), and `series {level, index, of, entries}` says which pass is running (or
   ran last), at which entry of which level. It needs the hookup confirmed if any step plays, a recipe for cables only refuses
   when the Project page names a device (and the other way round) with 409 `wrong_bench`, a level that needs what the
-  Project page doesn't give (the load, the rated output) is refused before anything plays with 409 `level_unmet`, and
+  Project page doesn't give (the load, the rated output; with nothing connected there is no load, whatever load was
+  named for a device before) is refused before anything plays with 409 `level_unmet`, and
   a step that can't run (a setting that doesn't fit, a target out of reach, a level above the ceiling) ends the job
   `failed`, its error saying which step and why, naming it once ("Step 4, *the step's name*: *why*"). A recipe that
   stopped to ask anything ends with the hookup withdrawn.
@@ -587,8 +601,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   level's pick, `levelText` their words; 409 `no_project` without a project, 400 `bad_level` for a level or choice
   the recipe doesn't have. `GET /api/v1/recipes/{id}/levels` answers the same (the defaults with no project open, or
   nothing kept); a kept choice the recipe no longer offers is left out, so its default stands. The state carries the
-  open project's as `recipeLevels`, `{id: {level: pick}}`. A run that names no level runs at these; the run records
-  say the levels either way.
+  open project's as `recipeLevels`, `{id: {level: pick}}`, only for recipes there now and the levels and choices they
+  still offer; deleting a recipe of yours takes its entry out of the open project, so a new recipe given its id
+  starts at its defaults there (a project that wasn't open keeps its entry: in it, a new recipe given the id starts at
+  the kept pick where its levels offer it). A run that names no level runs at these; the run records say the levels
+  either way.
 - `POST /api/v1/jobs/{id}/continue` `{by, answer?}` carries a waiting recipe on, as any waiting job.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
   state, note, answers, passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state, trashed?}]}` (and,
@@ -604,21 +621,30 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   (`?pick.level=2v&pick.level33=same-voltage`): its words and values as they would run. `?raw=1`: as its file has it,
   levels, tokens and placeholders as written, with `id`, `kind` and `file` (any `pick.` is then ignored). To change the
   levels themselves (a choice's words or value), start from `?raw=1`: a bound form sent back with its `levels` edited
-  no longer matches its own templates, so its texts are kept as sent and stop following the level. A recipe
-  read without `raw` and sent back with `PUT` keeps its levels: beside every text with a placeholder and every
-  setting that follows a level it carries the template as written (`aboutTpl`, `needsTpl`, and on a step `nameTpl`,
-  `askTpl`, `settingsTpl`), and whatever you changed is kept as you sent it.
+  no longer matches its own templates, so a plain value worked out from an edited choice is kept as sent and stops
+  following the level, and so do its step's name and question. A recipe read without `raw` and sent back with `PUT`
+  keeps its levels: beside every text with a placeholder and every setting that follows a level it carries the
+  template as written (`aboutTpl`, `needsTpl`, and on a step `nameTpl`, `askTpl`, `settingsTpl`), and whatever you
+  changed is kept as you sent it. `picks` and `levelText` say what the form was read at and aren't kept: what you
+  send is compared with the templates at those picks (for a level whose `levelText` words are another of its choices',
+  at that choice). A setting still holding a level token bound to a choice (with `is`) whose token is as its template
+  makes it was never changed and follows the level, whatever levels or `picks` were sent with it; one whose token you
+  changed (its unit, `dB` or `times`) is kept as a token of your own, without `is` (`{"level": "W", "dB": -3}`). A
+  name, question, about or needs left as the form's `levelText` words made it follows the level too while every
+  setting of its step does (of the recipe, for the about and needs), so it says the level that is played.
 - `POST /api/v1/recipes` `{name, about?, needs?, session?, levels?, every?, steps, ifExists?}` keeps a new recipe of your own,
   its `id` made from its name. `ifExists` says what happens when the name is taken: `rename` (the default) takes the
   first free id (`my-amp-2`); `refuse` answers 409 `recipe_exists` with what is in the way; `replace` writes over it.
   `PUT /api/v1/recipes/{id}` replaces one of yours (its id and file stay what they were, whatever its name becomes),
   `DELETE /api/v1/recipes/{id}` deletes one; `POST /api/v1/recipes/{id}/copy` `{name?}` copies any recipe, a built-in
-  one too, as yours to change (its levels with it). A built-in recipe can't be changed or deleted (409
-  `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault. A
-  recipe's numbers are finite (a `NaN` or an `Infinity` anywhere in it is refused, as JSON can't carry them back out,
-  and so is a whole number too large to be a float),
-  and its objects and lists go 32 deep at most (the built-in ones go 9); a body nested deeper than the server can read
-  is refused with 400 `bad_json`.
+  one too, as yours to change (its levels and `every` with it). A built-in recipe can't be changed or deleted (409
+  `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe`, its `step` (counting from 0, as the
+  check's `problem` counts; null when the fault isn't one step's, and the message's words count from 1: "step 2: …")
+  and `field` saying where: `{"error": {"code": "bad_recipe", "message": "step 2: no setting thd.nope", "step": 1, "field": "settings"}}`.
+  The recipe's `name`, `about` and `needs` are text and `session` an object (anything else is refused); a name over 80
+  characters is cut at a word. A recipe's numbers are finite (a `NaN` or an `Infinity` anywhere in it is refused, as
+  JSON can't carry them back out, and so is a whole number too large to be a float), and its objects and lists go 32
+  deep at most (the built-in ones go 9); a body nested deeper than the server can read is refused with 400 `bad_json`.
 - When a name is taken: with `ifExists` `refuse` or `replace`, a built-in recipe's name (or the id it makes) is
   refused with 409 `builtin_recipe` (the built-in recipes are read-only); then a recipe of yours with that name
   (`by: "name"`), one whose id the name makes (`by: "id"`), or a file of that name in the folder that can't be read
@@ -721,19 +747,44 @@ is bound to both sides, or against its declared side, is refused. `GET /api/v1/s
 which as `levelSides` (`{"thd.outV": "output", "thd.level": "input", ...}`).
 
 A recipe may offer the level it measures at as a choice: `levels` names up to four, each `{label, default, choices,
-custom?}`. A choice is `{id, label, short?}` and its level, one way: in units (`volts`, `mv`, `dbv`, or `watts`, `mw`;
+custom?}`, with 1 to 12 choices. A choice is `{id, label, short?}` and its level, one way: in units (`volts`, `mv`, `dbv`, or `watts`, `mw`;
 two units of a kind only when they are the same level rounded, as `{"mv": 5.0, "dbv": -46.0}`), from the rated output
 on the Project page (`{"rated": -3}`, with `"else": {"volts": 1}` for a project that gives none; without it the run is
 refused), or the same as another level held at a load (`{"same": "level", "keep": "V" | "W", "at": 330}`: that level's
 voltage or power into 330 Ω, kept as the load changes). `custom` is the unit a value of one's own is typed in (`V`,
-`mV`, `dBV`, `W`, `mW`); without it, only the choices.
+`mV`, `dBV`, `W`, `mW`); without it, only the choices. A value of one's own is between 1 µV and 100 V (−120 to +40
+dBV), or 1 µW and 1 kW, in whichever unit it is typed; on the card and in the step names one in dBV reads to 2
+decimals.
 
 A step follows a level with a token in place of a value: `{"level": "V"}` is the chosen level in volts, `{"level":
 "dBV", "dB": -6}` 6 dB under it in dBV, `{"level": "V", "times": 2}` twice it (a square's peak to peak), `{"level":
-"W", "param": "level33"}` the level named `level33`. Volts convert among themselves and watts likewise; between volts
-and watts the load named on the Project page when the step runs is used. A placeholder, `{level}`, in the about, the
-needs and a step's name and question becomes the chosen choice's `short` words. Every value worked out is rounded as
-the other relative values are.
+"W", "param": "level33"}` the level named `level33`. The level itself may be stated in any unit: volts convert among
+themselves and watts likewise; between volts and watts the load named on the Project page when the step runs is used.
+A token sits as a setting's whole value, in `fromGain`'s `mv` or `else`, or as the `else` of `rated` or `ratedDbv`;
+anywhere else (inside `timesLoad`, `rated`'s dB, ...) it is refused. Its unit is of the kind of the place it sits in,
+and the level is played in that place's unit:
+
+| The setting (or place) | Its unit | A token on it | Refused |
+|---|---|---|---|
+| `outV`, `fromV`, `toV` | V | `V`, `mV` or `dBV` | `W`, `mW` |
+| `outW`, `fromW`, `toW` | W | `W` or `mW` | `V`, `mV`, `dBV` |
+| `level`, `from`, `to`, `startLevel`, `top`, `snrRef` | dBV | `V`, `mV` or `dBV` (`times` becomes dB) | `W`, `mW` |
+| `wave.vpp`, `wave.outVpp` | Vpp | `V` or `mV` with `times`, the peak to peak over the RMS (2 for a square) | `dBV`, a power, or no `times` |
+| `fromGain`'s `mv` | mV | `V`, `mV` or `dBV` | `W`, `mW` |
+
+So `{"level": "mV"}` on `thd.outV` plays the level's volts (5 mV as 0.005 V), and `{"level": "V"}` on `thd.level`
+plays 20·log10 of them (0.5 V as −6.02 dBV); a token across kinds is refused at the check with 400 `bad_recipe`
+naming the step, the setting and both units ("step 1: thd.outV: it is in V: a level token on it is in V, mV or dBV
+(worked out in V), not W"). The check's `steps[].tokens` words say the unit the value plays in.
+
+Changing a level's side moves its tokens to the other side's settings, each in the unit that setting takes. A level
+of 1 V on the output side is `{"level": "V"}` on `thd.outV` with `drive` `"Output volts"` (`{"level": "mV"}` or
+`{"level": "dBV"}` there plays the same 1 V); made the input side, it is `{"level": "dBV"}` on `thd.level` with `drive`
+`"Generator"` (`{"level": "V"}` there plays the same 0 dBV). A level stated in watts is the output's only (an input
+level is never a power): `{"level": "W"}` on `thd.outW` with `"Output watts"`, or `{"level": "V"}` on `thd.outV`,
+worked out through the load. A placeholder, `{level}`, in the about, the needs and a step's name and
+question becomes the chosen choice's `short` words; one that names no level of the recipe is refused. Every value
+worked out is rounded as the other relative values are.
 
 ### The analyzer's baseline
 
@@ -1923,7 +1974,9 @@ shown to a person.
 | 409 | `project_exists` | a new project or a copy would go where something already is |
 | 409 | `recipe_exists` | a recipe of yours already has that name, or the file that name makes already holds one, or a file of that name is in the folder but can't be read: `id`, `name`, `file`, `by` (`name`, `id` or `file`) and, for an unreadable file, `error` say which; send `ifExists: "replace"` to write over it |
 | 409 | `builtin_recipe` | a built-in recipe can't be changed or deleted; and its name is refused on `POST /recipes` with `ifExists` `refuse` or `replace`, and on `PUT` when the name changes to one |
-| 400 | `bad_level` | a level or choice the recipe doesn't have, or a value of one's own out of range or not offered (and a generator reference's level that isn't a number) |
+| 400 | `bad_level` | a level or choice the recipe doesn't have, or a value of one's own out of range or not offered (and a generator reference's level that isn't a number); `every` on a recipe with no levels |
+| 400 | `bad_recipe` | a recipe that isn't sound (saved, imported, exported or run): `step` (counting from 0, null when it isn't one step's) and `field` say where |
+| 404 | `no_recipe` | no recipe of that id |
 | 409 | `level_unmet` | the chosen level needs what the Project page doesn't give (the load, the rated output) |
 | 400 | `bad_file` | an imported file that can't be read, isn't a file, isn't a recipe file, is over 1 MB, or is from a newer version; a recipe import's `path` that isn't a full path as text |
 | 400 | `bad_path` | a file the app was asked to write (a recipe or runs export, a report) couldn't be written there, or no path was given; a recipe export's `path` that isn't a full path as text, or is a folder |

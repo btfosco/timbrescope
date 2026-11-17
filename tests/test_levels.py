@@ -379,3 +379,315 @@ def test_the_side_of_every_built_in_level_is_worked_out_from_its_steps():
     assert sides["headphone-sbaf"] == {"level": "output", "level33": "output"}
     assert sides["phono-solid"] == {"level": "input"} and sides["phono-valve-mc"] == {"level": "input"}
     assert all(RC.public(raw)["levels"][n].get("side") == sd for raw in RC.canned_raw() if raw.get("levels") for n, sd in sides[raw["id"]].items())
+
+
+# -- a token's unit against its setting's (the owner's rule of 16 Nov 2026) ----------------------------------------------------
+SIDED = sorted(gk for gk in ST.LEVEL_SIDE if gk[0] != "imp")      # every setting a level can set in a step (Impedance is never one)
+
+
+def one_step(g, k, v, levels, meas=None, **step):
+    return {"name": "Units", "levels": levels, "steps": [dict({"meas": meas or g, "settings": {g: {k: v}}}, **step)]}
+
+
+def volts(x=0.5, **lv):
+    return {"level": dict({"label": "Measurement level", "default": "a", "choices": [{"id": "a", "label": "The level", "volts": x}]}, **lv)}
+
+
+def watts(x=2.0, **lv):
+    return {"level": dict({"label": "Measurement level", "default": "a", "choices": [{"id": "a", "label": "The level", "watts": x}]}, **lv)}
+
+
+def kind_of(unit):
+    return "V" if unit in ("V", "mV", "dBV", "Vpp") else "W" if unit in ("W", "mW") else None
+
+
+@pytest.mark.parametrize("g,k", SIDED, ids=[f"{g}.{k}" for g, k in SIDED])
+@pytest.mark.parametrize("unit", LV.UNITS)
+def test_a_token_of_the_setting_s_kind_plays_in_the_setting_s_unit_and_one_across_kinds_is_refused(g, k, unit):
+    """Every (setting, token unit) pair: a token of the setting's kind (V, mV and dBV among themselves; W and mW) is
+    accepted and plays the level converted into the setting's unit, the same as a token in the setting's own unit; one
+    across kinds is refused at check, naming the step, the setting and both units. A peak-to-peak setting takes V or mV
+    with times (the waveform's peak to peak over its RMS)."""
+    su = ST.SCHEMA[g][k].unit
+    tok = {"level": unit} if su != "Vpp" else {"level": unit, "times": 2.0} if unit != "dBV" else {"level": unit}
+    lv = volts() if kind_of(su) == "V" else watts()
+    ok = (kind_of(unit) == kind_of(su)) and not (su == "Vpp" and unit == "dBV")
+    r = one_step(g, k, tok, lv)
+    if not ok:
+        with pytest.raises(RC.RecipeError) as e:
+            RC.check(r)
+        assert (e.value.step, e.value.field) == (0, "settings")
+        assert str(e.value).startswith(f"step 1: {g}.{k}: it is in {su}") and f"not {unit}" in str(e.value)
+        return
+    clean = RC.check(r)
+    got = LV.apply(clean)["steps"][0]["settings"][g][k]
+    own = {"V": "V", "dBV": "dBV", "W": "W", "Vpp": "V"}[su]
+    same = LV.apply(RC.check(one_step(g, k, dict(tok, level=own), lv)))["steps"][0]["settings"][g][k]
+    assert got == pytest.approx(same, rel=1e-3, abs=1e-3)
+    want = {"V": 0.5, "dBV": 20 * math.log10(0.5), "W": 2.0, "Vpp": 1.0}[su]
+    assert got == pytest.approx(want, rel=1e-3, abs=1e-3)
+
+
+def test_a_vpp_setting_takes_a_volts_token_only_with_times():
+    with pytest.raises(RC.RecipeError, match=r"step 1: wave.outVpp: it is in Vpp: .* not V without times"):
+        RC.check(one_step("wave", "outVpp", {"level": "V"}, volts()))
+    r = RC.check(one_step("wave", "outVpp", {"level": "mV", "times": 2}, {"level": {"label": "L", "default": "a", "choices": [{"id": "a", "label": "5 mV", "mv": 5}]}}))
+    assert LV.apply(r)["steps"][0]["settings"]["wave"]["outVpp"] == 0.01
+
+
+def test_offsets_and_bound_tokens_convert_the_same_way_and_the_words_say_the_unit_played():
+    """dB and times are kept through the conversion (times becomes dB in dBV); a token worked out against the project
+    (a watts level on a volts setting) is bound in the setting's unit; the check's words name that unit."""
+    lv = volts()
+    get = lambda g, k, t, l=lv: LV.apply(RC.check(one_step(g, k, t, l)))["steps"][0]["settings"][g][k]   # noqa: E731
+    assert get("thd", "level", {"level": "V", "times": 2}) == 0.0                     # 1 V: 0 dBV
+    assert get("thd", "outV", {"level": "mV", "dB": -6}) == pytest.approx(0.5 * 10 ** (-6 / 20), rel=1e-3)
+    assert get("thd", "outV", {"level": "dBV", "dB": 6.0206}) == pytest.approx(1.0, rel=1e-3)
+    bound = get("thd", "outV", {"level": "mV"}, watts())                              # 2 W: needs the load, so bound in V
+    assert LV.is_bound(bound) and bound["level"] == "V" and LV.resolve(bound, device(load=8.0)) == 4.0
+    snr = get("noise", "snrRef", {"level": "V"}, watts())
+    assert snr["level"] == "dBV" and LV.resolve(snr, device(load=8.0)) == pytest.approx(20 * math.log10(4.0), abs=1e-3)
+    assert RC.token_words({"level": "mV"}, lv, "V") == "measurement level, in volts"
+    assert RC.token_words({"level": "V", "times": 2}, lv, "dBV") == "measurement level, in dBV, 6.02 dB up"
+    assert RC.token_words({"level": "V"}, lv) == "measurement level, in volts"
+
+
+def test_the_rated_form_takes_w_or_v_of_its_setting_s_kind():
+    """{"rated": dB, "unit": ...}: "W" or "V" only, of the setting's kind; V on a dBV setting is given in dBV."""
+    for unit, g, k, why in (("mW", "tvf", "outW", "unit is \"W\" or \"V\""), ("w", "thd", "outV", "unit is \"W\" or \"V\""),
+                            ("dBV", "noise", "snrRef", "unit is \"W\" or \"V\""), ("W", "thd", "outV", "in W can't set a setting in V"),
+                            ("V", "thd", "outW", "in V can't set a setting in W")):
+        with pytest.raises(RC.RecipeError, match=why):
+            RC.check(one_step(g, k, {"rated": 0, "unit": unit}, {}))
+    snr = RC.check(one_step("noise", "snrRef", {"rated": -3, "unit": "V", "else": 0.0}, {}))["steps"][0]["settings"]["noise"]["snrRef"]
+    assert RC.resolve(snr, device(rated=2.0, ratedUnit="V"), None, "dBV") == pytest.approx(20 * math.log10(2.0) - 3, abs=1e-3)
+    assert RC.resolve(snr, device(rated=0.0), None, "dBV") == 0.0                      # the else, in the setting's unit
+    assert RC.resolve({"rated": -3.0103, "unit": "W", "else": 1.0}, device(), None, "W") == pytest.approx(25.0, rel=1e-3)
+
+
+def test_with_nothing_connected_no_load_is_left_over():
+    """A load named for a device before stays in the project; with nothing connected it is no load: a watts level on a
+    volts setting, and timesLoad, are refused as with a device and no load."""
+    tok = LV.apply(RC.check(one_step("thd", "outV", {"level": "V"}, watts(1.0))))["steps"][0]["settings"]["thd"]["outV"]
+    none = device(dut="none", load=8.0)
+    assert LV.resolve(tok, device(load=8.0)) == pytest.approx(2.828, abs=1e-3)
+    with pytest.raises(LV.LevelError, match="needs the load named on the Project page to be had in V, and it says no device is connected"):
+        LV.resolve(tok, none)
+    with pytest.raises(LV.LevelError) as e:
+        LV.resolve(tok, device(load=0.0))
+    assert str(e.value).endswith("to be had in V")                                       # a device and no load: nothing more to say
+    bound = LV.apply(RC.check(one_step("thd", "outV", {"level": "V"}, watts(1.0))))
+    assert "needs the load" in LV.unmet(bound, none) and LV.unmet(bound, device(load=8.0)) is None
+    with pytest.raises(RC.RecipeError, match="needs the load named on the Project page, and it says no device is connected"):
+        RC.resolve({"timesLoad": 2}, none)
+    assert RC.resolve({"timesLoad": 2}, device(load=8.0)) == 16.0
+
+
+def test_a_rating_in_watts_with_no_load_says_the_load_is_missing():
+    third = {"level": {"label": "L", "default": "t", "choices": [{"id": "t", "label": "A third", "short": "a third", "rated": -4.7712}]}}
+    bound = LV.apply(RC.check(one_step("thd", "outW", {"level": "W"}, third)))
+    assert "gives it in watts and names no load" in LV.unmet(bound, device(rated=6.0, load=0.0))
+    assert "the Project page gives none" in LV.unmet(bound, device(rated=0.0))
+    with pytest.raises(RC.RecipeError, match="gives it in watts and names no load"):
+        RC.resolve({"ratedDbv": 0}, device(rated=6.0, load=0.0))
+
+
+# -- what check() looks at inside a relative value, and where a token may sit --------------------------------------------------
+MALFORMED = [("zout", "load2", {"timesLoad": "x"}, "timesLoad is a number over 0"),
+             ("zout", "load2", {"timesLoad": -2}, "timesLoad is a number over 0"),
+             ("noise", "snrRef", {"fromGain": {"mv": 0}}, "mv is a number of millivolts over 0"),
+             ("noise", "snrRef", {"fromGain": {"else": -6}}, "fromGain needs mv"),
+             ("noise", "snrRef", {"fromGain": 5}, "fromGain is an object"),
+             ("noise", "snrRef", {"fromGain": {"mv": 5, "gain": 3}}, "not 'gain'"),
+             ("tvf", "outV", {"rated": "lots"}, "rated is a number"),
+             ("noise", "snrRef", {"ratedDbv": "lots"}, "ratedDbv is a number"),
+             ("fr", "stop", {"timesRate": "half"}, "timesRate is a number over 0"),
+             ("thd", "outV", {"nonsense": 1}, "a setting's value is a plain value"),
+             ("maxout", "top", {"ceiling": False}, "ceiling is true"),
+             ("tvf", "outV", {"rated": -3, "else": None}, "else is a number"),
+             ("thd", "freq", {"timesLoad": 2}, "timesLoad is for a setting in ohms"),
+             ("thd", "freq", {"fromGain": {"mv": 5}}, "it goes on an output level in dBV"),
+             ("thd", "freq", {"rated": -3}, "it goes on an output level in V, W or dBV"),
+             ("noise", "snrRef", {"ceiling": True}, "goes on a level at the device's input"),
+             ("thd", "outV", {"timesRate": 0.5}, "timesRate is for a setting in Hz")]
+
+
+@pytest.mark.parametrize("g,k,v,why", MALFORMED, ids=[f"{g}.{k}-{json.dumps(v)}" for g, k, v, _ in MALFORMED])
+def test_a_malformed_or_misplaced_relative_value_is_refused_naming_its_step_and_setting(g, k, v, why):
+    with pytest.raises(RC.RecipeError) as e:
+        RC.check(one_step(g, k, v, {}))
+    assert str(e.value).startswith(f"step 1: {g}.{k}: ") and why in str(e.value) and (e.value.step, e.value.field) == (0, "settings")
+
+
+@pytest.mark.parametrize("v", [{"timesLoad": "x"}, {"fromGain": {"mv": 0}}, {"fromGain": {"else": -6}}, {"fromGain": 5},
+                               {"rated": "lots"}, {"ratedDbv": "lots"}, {"timesRate": "half"}, {"nonsense": 1}])
+def test_resolve_says_what_it_can_t_work_out_as_a_recipe_error(v):
+    with pytest.raises(RC.RecipeError):
+        RC.resolve(v, device(rated=50.0), {"gainDb": 20.0})
+
+
+NESTED = [("thd", "outW", {"timesLoad": {"level": "W"}}), ("thd", "outV", {"rated": {"level": "dBV"}, "unit": "V", "else": 1}),
+          ("zout", "load2", {"timesLoad": {"level": "V"}}), ("fr", "stop", {"timesRate": {"level": "V"}}),
+          ("maxout", "top", {"ceiling": {"level": "V"}}), ("noise", "snrRef", {"fromGain": {"mv": {"timesLoad": {"level": "mV"}}}})]
+
+
+@pytest.mark.parametrize("g,k,v", NESTED, ids=[f"{g}.{k}-{json.dumps(v)}" for g, k, v in NESTED])
+def test_a_token_nested_where_none_can_sit_is_refused(g, k, v):
+    with pytest.raises(RC.RecipeError) as e:
+        RC.check(one_step(g, k, v, volts()))
+    assert str(e.value) == f"step 1: {g}.{k}: {RC.TOKEN_PLACES}"
+
+
+def test_a_token_sits_as_the_value_in_fromgain_or_as_rated_s_else():
+    for g, k, v, lv in (("thd", "outV", {"level": "V"}, volts()), ("noise", "snrRef", {"fromGain": {"mv": {"level": "mV"}, "else": {"level": "dBV", "dB": 40}}}, volts(side="input")),
+                        ("tvf", "outV", {"rated": -3, "unit": "V", "else": {"level": "V"}}, volts()),
+                        ("noise", "snrRef", {"ratedDbv": 0, "else": {"level": "dBV"}}, volts())):
+        assert RC.check(one_step(g, k, v, lv))["steps"][0]["settings"][g][k] == v
+    with pytest.raises(RC.RecipeError, match="fromGain's mv is in millivolts: a level token in it is in V, mV or dBV, not W"):
+        RC.check(one_step("noise", "snrRef", {"fromGain": {"mv": {"level": "W"}}}, watts()))
+    with pytest.raises(RC.RecipeError, match="else: the setting is in V: a level token on it is in V, mV or dBV"):
+        RC.check(one_step("tvf", "outV", {"rated": -3, "unit": "V", "else": {"level": "W"}}, watts()))
+
+
+# -- a level worked out as the input, and the words of levels and texts ---------------------------------------------------------
+def test_a_level_worked_out_as_the_input_that_offers_a_power_is_refused_saying_where_its_side_came_from():
+    lv = {"level": {"label": "Measurement level", "default": "v", "choices": [{"id": "v", "label": "1 V", "volts": 1}, {"id": "1w", "label": "1 W", "watts": 1}]}}
+    r = {"name": "A5", "session": {"dut": "device"}, "levels": lv,
+         "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}}}}]}
+    with pytest.raises(RC.RecipeError) as e:
+        RC.check(r)
+    assert e.value.field == "levels" and "the choice “1 W” is a power" in str(e.value)
+    assert "its side was worked out as the device's input from step 1 (Level at the device)" in str(e.value)
+    for other in ({"custom": "W"}, ):
+        with pytest.raises(RC.RecipeError, match="worked out as the device's input"):
+            RC.check(dict(r, levels={"level": dict(lv["level"], choices=lv["level"]["choices"][:1], **other)}))
+
+
+def test_level_words_read_plainly_and_each_kind_has_one_range():
+    """No exponent notation in a level's words or its bounds (10 µV, 1 µW, 1000 W); a dBV value of one's own to 2
+    decimals; V, mV and dBV span the same volts, W and mW the same watts."""
+    for unit, (lo, hi) in LV.BOUNDS.items():
+        for x in (lo, hi, lo * 3.3, hi / 7):
+            assert "e" not in LV.fmt(x, unit).replace("µ", ""), (x, unit)
+    assert LV.fmt(1e-5, "V") == "10 µV" and LV.fmt(1e-6, "W") == "1 µW" and LV.fmt(1e6, "mW") == "1000 W" and LV.fmt(0.75, "V") == "0.75 V"
+    to_v = {"V": lambda x: x, "mV": lambda x: x / 1000, "dBV": lambda x: 10 ** (x / 20)}
+    assert len({tuple(round(to_v[u](b), 9) for b in LV.BOUNDS[u]) for u in ("V", "mV", "dBV")}) == 1
+    assert len({(LV.BOUNDS["W"][0], LV.BOUNDS["W"][1]), (LV.BOUNDS["mW"][0] / 1000, LV.BOUNDS["mW"][1] / 1000)}) == 1
+    assert LV.picks(LV.check(volts(custom="mV")), {"level": 0.005})["level"] == 0.005          # 5 µV in mV, as in dBV
+    with pytest.raises(LV.LevelError) as e:
+        LV.picks(LV.check(volts(custom="V")), {"level": 500})
+    assert str(e.value) == "Measurement level: 500 V is outside 1 µV to 100 V"
+    dbv = LV.check(volts(custom="dBV"))
+    assert LV.short(dbv, "level", -105.7363) == "-105.74 dBV" and LV.short(dbv, "level", -46.0) == "-46.00 dBV"
+
+
+def test_the_level_module_s_messages_name_what_the_person_reads():
+    lv = {"level": {"label": "Measurement level", "default": "1w", "custom": "W", "choices": [
+        {"id": "1w", "label": "1 W", "short": "1 W", "watts": 1}, {"id": "2.83v", "label": "2.83 V", "short": "2.83 V", "volts": 2.83}]}}
+    with pytest.raises(LV.LevelError) as e:
+        LV.picks(LV.check(lv), {"level": "1,5"})
+    assert str(e.value) == "Measurement level: no choice '1,5': one of 1w (1 W), 2.83v (2.83 V), or a number in W (with a decimal point)"
+    same = lambda o: {"level": {"label": "Measurement level", "default": "s", "choices": [{"id": "s", "label": "The same", "same": o, "keep": "V", "at": 8}]}}   # noqa: E731
+    with pytest.raises(LV.LevelError, match="same names this level itself"):
+        LV.check(same("level"))
+    with pytest.raises(LV.LevelError, match="same names 'nope', and the recipe has no level of that name"):
+        LV.check(same("nope"))
+    with pytest.raises(LV.LevelError, match="level “Measurement level”: an input level is a voltage .*the choice “1 W” is a power"):
+        LV.check({"level": dict(lv["level"], side="input")})
+
+
+def test_a_step_is_named_once_where_a_level_s_side_is_said():
+    raw = copy.deepcopy(RAW["phono-solid"])
+    raw["levels"]["level"]["side"] = "output"
+    with pytest.raises(RC.RecipeError) as e:
+        RC.check(raw)
+    assert str(e.value).count("step 2 (SNR against)") == 1
+
+
+def test_placeholders_that_name_no_level_and_texts_that_aren_t_text_are_refused():
+    lv = volts()
+    base = one_step("thd", "outV", {"level": "V"}, lv)
+    for change, field, why in (({"steps": [dict(base["steps"][0], name="At {levle}")]}, "name", "step 1: its name has {levle}, and the recipe has no level of that name: {level}"),
+                               ({"steps": [dict(base["steps"][0], note="Volts at {level}")]}, "note", "step 1: the reading asked for has {level}, and it isn't filled in there"),
+                               ({"about": "At {nope}"}, "about", "about has {nope}, and the recipe has no level of that name"),
+                               ({"levels": None, "steps": [{"meas": "thd", "name": "At {level}"}]}, "name", "it has no levels"),
+                               ({"about": {"level": "V"}}, "about", "about is text"), ({"name": {"x": 1}}, "name", "name is text"),
+                               ({"needs": 5}, "needs", "needs is text"), ({"steps": [dict(base["steps"][0], ask=["x"])]}, "ask", "is text"),
+                               ({"session": ["device"]}, "session", "session is an object")):
+        with pytest.raises(RC.RecipeError) as e:
+            RC.check(dict(base, **change))
+        assert why in str(e.value) and e.value.field == field, (change, str(e.value))
+    long = "A recipe with a very long name " * 10
+    cut = RC.check(dict(base, name=long, steps=[dict(base["steps"][0], name=long)]))
+    assert len(cut["name"]) <= 80 and long.startswith(cut["name"]) and long[len(cut["name"])] == " " and cut["steps"][0]["name"] == cut["name"]
+
+
+def test_a_bound_value_sent_back_unchanged_keeps_its_template_whatever_else_was_edited():
+    """A recipe read bound (not raw) whose level is worked out against the project (2.83 V on outW: a bound token) sent
+    back with a choice's value edited, or with only its picks changed: the setting's token is as its template makes it,
+    so it follows the level again, and the step's name with it (the name never says a level that isn't played); a
+    bound token whose own dB or unit was edited is kept as a token of one's own; a plain value that was edited is kept
+    as sent."""
+    lv = {"level": {"label": "Measurement level", "default": "2.83v", "choices": [
+        {"id": "2.83v", "label": "2.83 V", "short": "2.83 V", "volts": 2.83}, {"id": "1w", "label": "1 W", "short": "1 W", "watts": 1.0}]}}
+    raw = {"name": "Bound", "about": "Measured at {level}", "levels": lv,
+           "steps": [{"meas": "thd", "name": "At {level}", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192}}}]}
+    pub = RC.public(dict(RC.check(raw), id="bound", kind="user"))
+    assert LV.is_bound(pub["steps"][0]["settings"]["thd"]["outW"]) and pub["steps"][0]["name"] == "At 2.83 V"
+    edited = copy.deepcopy(pub)
+    edited["levels"]["level"]["choices"][0]["volts"] = 3.0
+    back = RC.check(edited)
+    assert back["steps"][0]["settings"]["thd"]["outW"] == {"level": "W"} and back["steps"][0]["name"] == "At {level}"
+    assert back["levels"]["level"]["choices"][0]["volts"] == 3.0 and back["about"] == "Measured at {level}"
+    worded = copy.deepcopy(pub)                                                            # its words edited too: the name reads the new ones
+    worded["levels"]["level"]["choices"][0].update(volts=3.0, label="3 V", short="3 V")
+    back = RC.check(worded)
+    assert back["steps"][0]["name"] == "At {level}" and back["about"] == "Measured at {level}"
+    assert LV.apply(back)["steps"][0]["name"] == "At 3 V"
+    picked = dict(copy.deepcopy(pub), picks={"level": "1w"})
+    back = RC.check(picked)
+    assert back["steps"][0]["settings"]["thd"]["outW"] == {"level": "W"} and back["steps"][0]["name"] == "At {level}"
+    run = LV.apply(back, {"level": "1w"})["steps"][0]                                      # run at 1 W: named for what it plays
+    assert run["name"] == "At 1 W" and RC.step_patch(run, device())["thd"]["outW"] == 1.0
+    no_words = copy.deepcopy(picked)
+    del no_words["levelText"]
+    assert RC.check(no_words)["steps"][0]["name"] == "At {level}"
+    for change, kept in (({"dB": -3}, {"level": "W", "dB": -3}), ({"level": "mW"}, {"level": "mW"})):
+        own = copy.deepcopy(pub)
+        own["steps"][0]["settings"]["thd"]["outW"].update(change)
+        back = RC.check(own)
+        assert back["steps"][0]["settings"]["thd"]["outW"] == kept, change                 # an edit of the token itself is kept as sent, without "is"
+        assert back["steps"][0]["name"] == "At {level}"
+    plain = copy.deepcopy(pub)
+    plain["steps"][0]["settings"]["thd"]["outW"] = 5.0
+    assert RC.check(plain)["steps"][0]["settings"]["thd"]["outW"] == 5.0                  # an edit is kept as sent
+
+
+def test_a_bound_form_sent_back_keeps_its_names_and_values_together():
+    """Plain values: a choice's value and words edited leave the name and the value as sent (neither follows), and only
+    the picks changed leaves both following; a token of a second level edited keeps its level; every built-in recipe
+    read at any choice and sent back, with its picks changed or not, is its file again (read at a value of one's own,
+    sent back at it)."""
+    lv = {"level": {"label": "Measurement level", "default": "2.83v", "choices": [
+        {"id": "2.83v", "label": "2.83 V", "short": "2.83 V", "volts": 2.83}, {"id": "5v", "label": "5 V", "short": "5 V", "volts": 5.0}]}}
+    raw = {"name": "Plain", "levels": lv, "steps": [{"meas": "thd", "name": "At {level}", "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}}]}
+    pub = RC.public(dict(RC.check(raw), id="plain", kind="user"))
+    worded = copy.deepcopy(pub)
+    worded["levels"]["level"]["choices"][0].update(volts=3.0, label="3 V", short="3 V")
+    back = RC.check(worded)["steps"][0]
+    assert (back["name"], back["settings"]["thd"]["outV"]) == ("At 2.83 V", 2.83)
+    back = RC.check(dict(copy.deepcopy(pub), picks={"level": "5v"}))["steps"][0]
+    assert (back["name"], back["settings"]["thd"]["outV"]) == ("At {level}", {"level": "V"})
+    sbaf = RC.public(dict(RC.check(RAW["headphone-sbaf"]), id="s", kind="user"))
+    i = next(i for i, st in enumerate(sbaf["steps"]) if (st.get("settingsTpl") or {}).get("thd", {}).get("outV", {}).get("param") == "level33")
+    sbaf["steps"][i]["settings"]["thd"]["outV"]["dB"] = -3
+    assert RC.check(sbaf)["steps"][i]["settings"]["thd"]["outV"] == {"level": "V", "dB": -3, "param": "level33"}
+    picks = {rid: [{}] for rid in RAW}
+    for rid, pk in PICKS:
+        picks[rid].append(pk)
+    for rid, r in RAW.items():
+        stored = RC.check(r)
+        for p0 in picks[rid]:
+            pub = RC.public(dict(stored, id=rid, kind="user"), p0)
+            for p1 in picks[rid] if all(isinstance(x, str) for x in p0.values()) else [p0]:   # a value of one's own: sent back at it
+                assert RC.check(dict(copy.deepcopy(pub), picks=p1) if stored.get("levels") else copy.deepcopy(pub)) == stored, (rid, p0, p1)

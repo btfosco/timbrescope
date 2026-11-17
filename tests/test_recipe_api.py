@@ -241,11 +241,13 @@ def test_the_change_summary_against_the_defaults_and_the_original(app):
     copy_ = c.recipe("analyzer", raw=True)
     draft = dict(copy.deepcopy(copy_), name="Check the analyzer, copy")
     r = c.check_recipe(draft, original="analyzer")["changes"]
-    assert r["counts"]["fromDefaults"] > 0 and r["counts"]["fromOriginal"] == 0              # a copy's own name isn't a change
+    assert r["counts"]["fromDefaults"] > 0 and r["counts"]["fromOriginal"] == 1              # a copy's new name is listed, as the Guide says
+    assert r["fromOriginal"]["recipe"] == [{"field": "name", "was": "Check the analyzer", "now": "Check the analyzer, copy",
+                                            "text": "Name: was “Check the analyzer”, now “Check the analyzer, copy”"}]
     draft["steps"][1]["settings"]["thd"]["fft"] = 65536
     del draft["steps"][2]
     r = c.check_recipe(draft, original="analyzer")["changes"]
-    assert r["counts"]["fromOriginal"] == 2 and [s["change"] for s in r["fromOriginal"]["steps"]] == ["changed", "removed"]
+    assert r["counts"]["fromOriginal"] == 3 and [s["change"] for s in r["fromOriginal"]["steps"]] == ["changed", "removed"]
     assert r["fromOriginal"]["steps"][0]["fields"][0]["text"] == "FFT size: was 131072, now 65536"
     mine = c.save_recipe(MINE)
     edited = dict(copy.deepcopy(MINE), name="My amplifier, renamed")
@@ -493,7 +495,7 @@ def test_a_recipe_can_ask_to_run_at_every_level_itself(app):
     bad = dict(copy.deepcopy(MINE), name="Bad every", every="level4")                   # level4 offers two entries: fine; "nope" isn't a level
     assert c.save_recipe(bad)["every"] == "level4"
     e = refused(c.save_recipe, dict(copy.deepcopy(MINE), name="Bad every 2", every="nope"))
-    assert (e.status, e.code) == (400, "bad_recipe") and "level, level4" in e.message
+    assert (e.status, e.code) == (400, "bad_recipe") and "level (Measurement level), level4 (Into 4 Ω)" in e.message
     mine = c.save_recipe(dict(copy.deepcopy(MINE), name="Every", every="level"))
     assert mine["every"] == "level" and stored(tmp, mine["id"])["every"] == "level"
     assert c.recipe(mine["id"])["every"] == "level" and c.recipe(mine["id"], raw=True)["every"] == "level"
@@ -619,3 +621,187 @@ def test_a_level_bound_to_both_sides_or_against_its_side_is_refused_and_the_side
     assert c.recipe("phono-solid")["levels"]["level"]["side"] == "input"
     chg = c.check_recipe(dict(copy.deepcopy(MINE), name="Mine", levels=dict(MINE["levels"], level=dict(MINE["levels"]["level"], side="output"))), original=mine["id"])
     assert not any(x["field"].endswith(".side") for x in chg["changes"]["fromOriginal"]["recipe"])
+
+
+# -- what the recipe routes refuse, and how (16 Nov 2026) -------------------------------------------------------------------------------
+A5 = {"name": "A5", "session": {"dut": "device"},
+      "levels": {"level": {"label": "Measurement level", "default": "v", "choices": [
+          {"id": "v", "label": "1 V", "volts": 1}, {"id": "1w", "label": "1 W", "watts": 1}]}},
+      "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}}}}]}
+HALF = {"level": {"label": "Measurement level", "default": "500mv", "choices": [{"id": "500mv", "label": "500 mV", "mv": 500}]}}
+ONE_WATT = {"level": {"label": "Measurement level", "default": "1w", "choices": [{"id": "1w", "label": "1 W", "watts": 1}]}}
+THD = {"fft": 8192, "range": "Auto", "xtalk": "Off"}
+
+
+def test_a_level_worked_out_as_the_input_that_offers_a_power_is_refused_and_its_file_is_listed_unreadable(app):
+    """Saved, checked or imported: 400 bad_recipe (ok false), saying the side came from the steps; a file in the folder
+    is listed in unreadable and the state still answers."""
+    c, ctl, tmp = app
+    e = refused(c.save_recipe, A5)
+    assert (e.status, e.code, e.body["step"], e.body["field"]) == (400, "bad_recipe", None, "levels")
+    assert "the choice “1 W” is a power" in e.message and "worked out as the device's input from step 1" in e.message
+    r = c.check_recipe(A5)
+    assert r["ok"] is False and r["problem"]["field"] == "levels" and "is a power" in r["problem"]["message"]
+    (tmp / "a5.json").write_text(json.dumps(A5))
+    e = refused(c.import_recipe, str(tmp / "a5.json"))
+    assert (e.status, e.code) == (400, "bad_recipe") and e.message.startswith("a5.json: ") and e.body["field"] == "levels"
+    (tmp / "cfg" / "recipes" / "a5.json").write_text(json.dumps(A5))                 # put in the folder by hand
+    st = c.state()
+    assert [u["file"] for u in st["recipeUnreadable"]] == ["a5.json"] and "is a power" in st["recipeUnreadable"][0]["error"]
+    assert [u["file"] for u in c.request("GET", "/api/v1/recipes")["unreadable"]] == ["a5.json"]
+    assert c.check_recipe(MINE)["ok"] and c.save_recipe(MINE)["id"] == "my-valve-amplifier"
+
+
+def test_a_refused_recipe_says_its_step_and_field_as_the_check_counts_them(app):
+    c, ctl, tmp = app
+    bad = {"name": "x", "steps": [{"meas": "thd"}, {"meas": "thd", "settings": {"thd": {"nope": 1}}}]}
+    e = refused(c.save_recipe, bad)
+    assert (e.code, e.body["step"], e.body["field"], e.message) == ("bad_recipe", 1, "settings", "step 2: no setting thd.nope")
+    assert c.check_recipe(bad)["problem"] == {"step": 1, "field": "settings", "message": "step 2: no setting thd.nope"}
+    e = refused(c.save_recipe, dict(copy.deepcopy(MINE), name="Every true", every=True))
+    assert (e.body["step"], e.body["field"]) == (None, "every") and "isn't taken in a file" in e.message and "level (Measurement level)" in e.message
+    e = refused(c.save_recipe, {"name": "Watts on volts", "levels": HALF, "steps": [{"meas": "thd", "settings": {"thd": {"outV": {"level": "W"}}}}]})
+    assert (e.code, e.body["step"], e.body["field"]) == ("bad_recipe", 0, "settings") and e.message.startswith("step 1: thd.outV: it is in V") and "not W" in e.message
+
+
+def test_the_check_never_answers_500_and_a_step_s_why_points_at_the_levels_when_they_aren_t_sound(app):
+    c, ctl, tmp = app
+    for v in ({"ratedDbv": "lots"}, {"timesLoad": {"level": "W"}}, {"fromGain": 5}, {"rated": {"level": "dBV"}, "unit": "V", "else": 1},
+              {"fromGain": {"mv": 0}}, {"nonsense": 1}):
+        r = c.check_recipe(dict(copy.deepcopy(MINE), steps=[{"meas": "noise", "settings": {"noise": {"snrRef": v}}}]))
+        assert r["ok"] is False and (r["problem"]["step"], r["problem"]["field"]) == (0, "settings"), (v, r["problem"])
+        assert isinstance(r["steps"][0]["tokens"]["noise"]["snrRef"], str)
+    unsound = dict(copy.deepcopy(MINE), levels=dict(copy.deepcopy(LEVELS), level=dict(LEVELS["level"], default="nope")))
+    r = c.check_recipe(unsound)
+    assert r["problem"]["field"] == "levels" and r["steps"][0]["preview"] == {"thd": {"outW": None}}
+    assert r["steps"][0]["why"]["thd"]["outW"].startswith("the recipe's levels can't be worked out: ")
+    big = int("9" * 400)                                                               # an integer too large to be a number
+    for st, field in (({"meas": "zout", "settings": {"zout": {"load2": {"timesLoad": big}}}}, "settings"), ({"meas": "thd", "limit": big}, "limit"),
+                      ({"meas": "thd", "load": big}, "load"), ({"meas": "thd", "settings": {"thd": {"outW": {"level": "W", "dB": big}}}}, "settings")):
+        huge = dict(copy.deepcopy(MINE), steps=[st])
+        r = c.check_recipe(huge)
+        assert r["ok"] is False and (r["problem"]["step"], r["problem"]["field"]) == (0, field), (st, r["problem"])
+        e = refused(c.check_recipe, MINE, original=huge)                           # a bad original: refused in words, never 500
+        assert (e.status, e.code) == (400, "bad_request")
+        e = refused(c.save_recipe, huge)
+        assert (e.status, e.code) == (400, "bad_recipe")
+    huge = dict(copy.deepcopy(MINE), levels={"level": dict(LEVELS["level"], choices=[dict(LEVELS["level"]["choices"][0], watts=big)])})
+    assert c.check_recipe(huge)["problem"]["field"] == "levels"
+
+
+def test_a_token_in_another_unit_of_its_setting_s_kind_runs_at_the_level_and_says_the_unit_it_plays_in(app):
+    c, ctl, tmp = app
+    device_project(c, ctl)
+    mine = c.save_recipe({"name": "Millivolts", "session": {"dut": "device"}, "levels": HALF,
+                          "steps": [{"name": "At {level}", "meas": "thd", "base": "defaults",
+                                     "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "mV"})}}]})
+    r = c.check_recipe(c.recipe(mine["id"], raw=True))
+    assert r["steps"][0]["tokens"] == {"thd": {"outV": "measurement level, in volts"}} and r["steps"][0]["preview"] == {"thd": {"outV": 0.5}}
+    j = through(ctl, ctl.run_recipe(mine["id"], show=False))
+    assert j["state"] == "done", j.get("error")
+    assert ctl.run_record(j["runIds"][0])["settings"]["thd"]["outV"] == 0.5               # 500 mV, played as 0.5 V
+
+
+def test_with_nothing_connected_a_level_that_needs_the_load_is_refused_before_anything_plays(app):
+    c, ctl, tmp = app
+    device_project(c, ctl)                                                             # a load of 8 Ω named for a device
+    c.edit_project(dut="none")
+    assert ctl.settings["session"]["load"] == 8.0                                     # left over in the project
+    c.confirm_hookup(by=BY)
+    mine = c.save_recipe({"name": "A watt in volts", "levels": ONE_WATT,
+                          "steps": [{"meas": "thd", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V"})}}]})
+    e = refused(c.run_recipe, mine["id"])
+    assert (e.status, e.code) == (409, "level_unmet") and "needs the load named on the Project page" in e.message
+    assert "it says no device is connected" in e.message
+    assert c.check_recipe(c.recipe(mine["id"], raw=True))["steps"][0]["preview"] == {"thd": {"outV": None}}
+
+
+def test_every_on_the_run_call_is_as_strict_as_the_file_and_a_pick_sent_for_it_is_checked(app):
+    c, ctl, tmp = app
+    device_project(c, ctl, rated=6.0)
+    plain = c.save_recipe({"name": "Plain", "steps": [{"meas": "thd", "settings": {"thd": {"fft": 8192}}}]})
+    e = refused(c.run_recipe, plain["id"], every=True)
+    assert (e.status, e.code) == (400, "bad_level") and "has no levels" in e.message
+    mine = c.save_recipe(MINE)
+    e = refused(c.run_recipe, mine["id"], every="level", levels={"level": "no-such-choice"})
+    assert (e.status, e.code) == (400, "bad_level") and "no choice 'no-such-choice'" in e.message
+    e = refused(c.run_recipe, mine["id"], every="level", levels={"level": 5000})
+    assert (e.status, e.code) == (400, "bad_level") and "outside" in e.message
+    def started(levels):
+        job = ctl.run_recipe(mine["id"], show=False, every="level", levels=levels)
+        ctl.cancel_job(job["id"])
+        ctl.wait_job(job["id"], 60)
+        return job, next(x["text"] for x in c.log() if x.get("job") == job["id"] and x["text"].startswith("Recipe started"))
+    job, line = started({"level": "2.83v"})
+    assert job["series"]["entries"] == ["1 W", "2.83 V", "a third of rated power"]
+    assert "(2.83 V, sent for it, gives way to every entry)" in line
+    assert "sent for it" not in started({"level": "1w", "level4": "same-power"})[1]       # the card's pick, the default: nothing to say
+    c.set_recipe_levels(mine["id"], {"level": "third"})
+    assert "sent for it" not in started({"level": "third"})[1]                             # the kept pick
+    assert "(1 W, sent for it, gives way to every entry)" in started({"level": "1w"})[1]
+
+
+def test_the_api_reference_catalogues_bad_recipe_and_bad_level_by_their_usual_words():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import gen_api_reference as G
+    errs = G.errors()
+    assert errs["bad_recipe"][0] == "400" and errs["bad_level"][1].startswith("every names a level the recipe offers")
+
+
+def test_a_copy_keeps_every_and_a_deleted_recipe_s_kept_level_goes_with_it(app):
+    c, ctl, tmp = app
+    ev = c.save_recipe(dict(copy.deepcopy(MINE), name="Every", every="level"))
+    cp = c.copy_recipe(ev["id"])
+    assert cp["every"] == "level" and stored(tmp, cp["id"])["every"] == "level"
+    c.new_project("Kept")
+    mine = c.save_recipe(MINE)
+    c.set_recipe_levels(mine["id"], {"level": "2.83v"})
+    c.set_recipe_levels("line-solid", {"level": "0.5v"})
+    assert c.state()["recipeLevels"] == {mine["id"]: {"level": "2.83v"}, "line-solid": {"level": "0.5v"}}
+    c.delete_recipe(mine["id"])
+    assert c.state()["recipeLevels"] == {"line-solid": {"level": "0.5v"}}
+    assert json.loads((Path(ctl.session.path) / ctl.session.file).read_text())["recipeLevels"] == {"line-solid": {"level": "0.5v"}}
+    again = c.save_recipe(MINE)                                                        # the same id again: it starts at its defaults
+    assert again["id"] == mine["id"] and c.recipe_levels(again["id"])["levels"] == {}
+    with ctl.lock:                                                                     # entries the project file still holds for what is gone
+        ctl.session.data["recipeLevels"] = {"line-solid": {"level": "0.5v", "gone": "x"}, "no-such": {"level": "1v"}, again["id"]: {"level": "nope"}}
+    assert c.state()["recipeLevels"] == {"line-solid": {"level": "0.5v"}}
+
+
+def test_a_bound_recipe_sent_back_with_its_levels_or_picks_changed_keeps_following_its_level(app):
+    c, ctl, tmp = app
+    lv = {"level": {"label": "Measurement level", "default": "2.83v", "choices": [
+        {"id": "2.83v", "label": "2.83 V", "short": "2.83 V", "volts": 2.83}, {"id": "1w", "label": "1 W", "short": "1 W", "watts": 1.0}]}}
+    own = c.save_recipe({"name": "Bound", "levels": lv, "steps": [{"name": "At {level}", "meas": "thd", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}}}}]})
+    pub = c.recipe(own["id"])
+    assert pub["steps"][0]["name"] == "At 2.83 V"
+    pub["levels"]["level"]["choices"][0]["volts"] = 3.0
+    c.save_recipe(pub, own["id"])
+    got = c.recipe(own["id"], raw=True)
+    assert got["levels"]["level"]["choices"][0]["volts"] == 3.0 and got["steps"][0]["settings"]["thd"]["outW"] == {"level": "W"}
+    assert got["steps"][0]["name"] == "At {level}"
+    c.save_recipe(dict(c.recipe(own["id"]), picks={"level": "1w"}), own["id"])
+    got = c.recipe(own["id"], raw=True)
+    assert got["steps"][0]["settings"]["thd"]["outW"] == {"level": "W"} and got["steps"][0]["name"] == "At {level}"
+    assert c.recipe(own["id"], levels={"level": "1w"})["steps"][0]["name"] == "At 1 W"
+    edited = c.recipe(own["id"])
+    edited["steps"][0]["settings"]["thd"]["outW"]["dB"] = -3                             # the token itself edited: kept, as a token of one's own
+    c.save_recipe(edited, own["id"])
+    got = c.recipe(own["id"], raw=True)
+    assert got["steps"][0]["settings"]["thd"]["outW"] == {"level": "W", "dB": -3} and got["steps"][0]["name"] == "At {level}"
+
+
+def test_the_change_summary_gives_a_limit_in_its_own_unit_and_a_level_s_default_by_its_label(app):
+    c, ctl, tmp = app
+    snr = {"name": "S/N", "steps": [{"meas": "noise", "base": "defaults", "limit": 85, "settings": {"noise": {"grade": "S/N against the reference"}}}]}
+    lim = next(e for e in c.check_recipe(snr)["changes"]["fromDefaults"] if e["key"] == "limit")
+    assert lim["unit"] == "dB" and lim["text"] == "Noise & hum, step 1: limit 85 dB (the app’s default is -110 dB)"
+    level = dict(snr, steps=[dict(snr["steps"][0], settings={})])
+    assert next(e for e in c.check_recipe(level)["changes"]["fromDefaults"] if e["key"] == "limit")["unit"] == "dBV"
+    mine = c.save_recipe(MINE)
+    edited = copy.deepcopy(MINE)
+    edited["levels"]["level"]["default"] = "third"
+    r = c.check_recipe(edited, original=mine["id"], editing=mine["id"])["changes"]["fromOriginal"]["recipe"]
+    assert [x["text"] for x in r] == ["Level “Measurement level”, its default: was “1 W”, now “A third of the rated power”"]
+    assert (r[0]["was"], r[0]["now"]) == ("1w", "third")

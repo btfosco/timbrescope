@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import copy
 import difflib
+import json
 import math
 import re
 import sys
@@ -50,6 +51,10 @@ BACK_STEP_KEYS = ("title",) + TPL_STEP_KEYS            # what public() adds to a
 BOUND_REFUSED = ("a level token bound to a choice (with \"is\") is the app's own: send it as written, {\"level\": unit, …}, "
                  "or a plain value. GET /api/v1/recipes/{id}?raw=1 gives the recipe as written.")
 DUT_WORDS = {"device": "a device", "none": "cables only", None: "either"}
+FORMS = ('a plain value, a level token {"level": unit}, {"timesLoad": x}, {"timesRate": x}, {"ceiling": true}, '
+         '{"fromGain": {"mv": x, "else"?: y}}, {"rated": dB, "unit"?: "W" | "V", "else"?: y} or {"ratedDbv": dB, "else"?: y}')
+TOKEN_PLACES = ("a level token sits only as a setting's whole value, inside fromGain's mv or else, or as the else of "
+                "rated or ratedDbv")
 
 
 class RecipeError(ValueError):
@@ -170,12 +175,63 @@ def _refuse_bound(steps: list) -> None:
                     raise RecipeError(f"step {i + 1}: {g}.{k}: {BOUND_REFUSED}", i, "settings")
 
 
+def _unbound(v: Any) -> Any:
+    """A setting's value with "is" taken off every bound token in it: each token as its template made it."""
+    if isinstance(v, dict):
+        return {k: _unbound(x) for k, x in v.items() if not (k == "is" and LV.is_token(v))}
+    return v
+
+
+def _token_form(g: str, k: str, tv: Any) -> Any:
+    """A setting's template as public() binds it where every token in it needs the project, without "is": each token
+    in its place's unit (levels.at_place), its param left out."""
+    return LV.at_place(g, k, tv, lambda t: {x: t[x] for x in LV.TOKEN_KEYS if x in t and x != "param"})
+
+
+def _kept_edit(was: Any, tv: Any) -> Any:
+    """An edited setting as it is kept: each bound token in it a token of one's own again, its "is" off and the param of
+    the template's token at its place put back. One with no template token at its place stays bound (check refuses it:
+    which level it follows can't be told)."""
+    if LV.is_bound(was):
+        if not LV.is_token(tv):
+            return was
+        out = {k: x for k, x in was.items() if k != "is"}
+        if "param" in tv:
+            out["param"] = tv["param"]
+        return out
+    if isinstance(was, dict):
+        return {k: _kept_edit(x, tv.get(k) if isinstance(tv, dict) else None) for k, x in was.items()}
+    return was
+
+
+def _read_at(sent: dict, levels: dict) -> Dict[str, Any]:
+    """The picks a bound form was read at: its picks (the defaults where they don't fit its levels), each level's put
+    right by the form's own levelText where those words are another of that level's choices' (a form sent back with
+    only its picks changed is still compared with what it was read at)."""
+    try:
+        pk = LV.picks(levels, sent.get("picks") if isinstance(sent.get("picks"), dict) else None)
+    except LV.LevelError:
+        pk = LV.default_picks(levels)
+    said = sent.get("levelText") if isinstance(sent.get("levelText"), dict) else {}
+    for pid, p in levels.items():
+        w = said.get(pid)
+        if isinstance(w, str) and LV.short(levels, pid, pk[pid]) != w:
+            pk[pid] = next((c["id"] for c in p["choices"] if c["short"] == w), pk[pid])
+    return pk
+
+
 def unbind(recipe: dict) -> dict:
     """A recipe as public() gives it, bound to its levels, made the stored form again: each text and setting public()
     set its template beside put back as written (aboutTpl, needsTpl, a step's nameTpl, askTpl and settingsTpl), except
-    where the sender changed what was sent (it differs from what the templates give at the sent picks): there what was
-    sent is kept, and a plain value no longer follows the level. picks, levelText and the templates are dropped. A token
-    still bound to a choice (with "is") after that is refused: the stored form never carries one."""
+    where the sender changed what was sent: there what was sent is kept, and a plain value no longer follows the level.
+
+    What was sent is compared with what the templates give at the picks the form was read at (_read_at). A setting
+    still holding a bound token (with "is") whose token is as its template makes it was never edited, whatever levels or
+    picks were sent with it: its template stands. One whose token was changed (its unit, dB or times) is kept as a
+    token of one's own (without "is"). A text left as the form's own levelText words made it follows the level again
+    too, when every setting of its step (of the recipe, for about and needs) does: a level whose words were edited
+    then reads as it plays. picks, levelText and the templates are dropped. A token still bound to a choice after that
+    (one with no template beside) is refused: the stored form never carries one."""
     sent = copy.deepcopy(recipe)
     tpl = copy.deepcopy(recipe)
     steps = tpl.get("steps")
@@ -198,27 +254,50 @@ def unbind(recipe: dict) -> dict:
                             sett[g][k] = copy.deepcopy(v)
     _strip_public(tpl)
     _refuse_bound(steps)
-    asked = sent.get("picks") if isinstance(sent.get("picks"), dict) else None
     try:
+        lv = LV.check(tpl.get("levels"))
         try:
-            bound = LV.apply(tpl, asked)
+            bound = LV.apply(tpl, _read_at(sent, lv))
         except LV.LevelError:
             bound = LV.apply(tpl)                # the sent picks no longer fit the sent levels: at their defaults
+        defaults = LV.apply(tpl)
     except LV.LevelError as e:
         raise _from_level(e) from None
-    for k in ("about", "needs"):
-        if k + "Tpl" in sent and k in sent and sent[k] != bound.get(k):
-            tpl[k] = sent[k]
-    for st, sst, bst in zip(steps, sent["steps"], bound["steps"]):
-        for k in ("name", "ask"):
-            if k + "Tpl" in sst and k in sst and sst[k] != bst.get(k):
-                st[k] = sst[k]
+    said = sent.get("levelText") if isinstance(sent.get("levelText"), dict) else {}
+    words = {p: w for p, w in said.items() if isinstance(w, str)}
+
+    def as_read(text: Any, tmpl: Any, now: Any, dflt: Any, follows: bool) -> bool:
+        """A sent text never edited: as the templates give it at the picks the form was read at, or (its settings all
+        following) as the form's own words made it, or as the defaults give it."""
+        if text == now:
+            return True
+        if not follows or not isinstance(tmpl, str):
+            return False
+        return text == LV.PLACEHOLDER.sub(lambda m: words.get(m.group(1), m.group(0)), tmpl) or text == dflt
+
+    follows_all = True
+    for st, sst, bst, dst in zip(steps, sent["steps"], bound["steps"], defaults["steps"]):
+        follows = True
         stpl = sst.get("settingsTpl")
         for g, kv in stpl.items() if isinstance(stpl, dict) else ():
-            for k in kv if isinstance(kv, dict) else ():
-                was = ((sst.get("settings") or {}).get(g) or {})
-                if k in was and was[k] != ((bst.get("settings") or {}).get(g) or {}).get(k):
-                    st["settings"][g][k] = copy.deepcopy(was[k])
+            for k, tv in kv.items() if isinstance(kv, dict) else ():
+                was = (sst.get("settings") or {}).get(g)
+                if not isinstance(was, dict) or k not in was:
+                    continue
+                v = was[k]
+                if _unbound(v) == _unbound(((bst.get("settings") or {}).get(g) or {}).get(k)):
+                    continue                     # as the app gave it at the picks the form was read at
+                if _holds_bound(v) and _unbound(v) == _token_form(g, k, tv):
+                    continue                     # bound as read, its token unchanged: the levels or picks sent with it changed, not it
+                st["settings"][g][k] = _kept_edit(v, tv)
+                follows = False
+        follows_all = follows_all and follows
+        for k in ("name", "ask"):
+            if k + "Tpl" in sst and k in sst and not as_read(sst[k], sst[k + "Tpl"], bst.get(k), dst.get(k), follows):
+                st[k] = sst[k]
+    for k in ("about", "needs"):
+        if k + "Tpl" in sent and k in sent and not as_read(sent[k], sent[k + "Tpl"], bound.get(k), defaults.get(k), follows_all):
+            tpl[k] = sent[k]
     return tpl
 
 
@@ -253,6 +332,11 @@ def level_sides(levels: dict, steps: list) -> Dict[str, str]:
     """Each level's side: as declared, else as its steps bind it (the device's output or its input), else "output".
     Raises RecipeError for a level bound to both sides, for one bound against its declared side, or for a binding
     to a setting no level can set."""
+    return _level_sides(levels, steps)[0]
+
+
+def _level_sides(levels: dict, steps: list) -> Tuple[Dict[str, str], Dict[str, Dict[str, List[str]]]]:
+    """level_sides(), and where each level is bound: {level: {side: ["step 2 (Output level)", ...]}}, each step once."""
     bound: Dict[str, Dict[str, List[str]]] = {n: {"output": [], "input": []} for n in levels}
     for i, st in enumerate(steps or []):
         for g, kv in ((st or {}).get("settings") or {}).items():
@@ -261,18 +345,165 @@ def level_sides(levels: dict, steps: list) -> Dict[str, str]:
                     if sd is None:
                         raise RecipeError(f"step {i + 1}: {g}.{k} isn't a level the recipe's level can set", i, "settings")
                     n = t.get("param", "level")
-                    if n in bound:
-                        bound[n][sd].append(f"step {i + 1} ({(ST.SCHEMA[g][k].label or k) if g in ST.SCHEMA and k in ST.SCHEMA[g] else k})")
+                    said = f"step {i + 1} ({(ST.SCHEMA[g][k].label or k) if g in ST.SCHEMA and k in ST.SCHEMA[g] else k})"
+                    if n in bound and said not in bound[n][sd]:
+                        bound[n][sd].append(said)
     out: Dict[str, str] = {}
     for n, lv in levels.items():
         got = [sd for sd in LV.SIDES if bound[n][sd]]
+        name = f"level “{lv.get('label') or n}”"
         if len(got) > 1:
-            raise RecipeError(f"level {n!r} is bound to the device's output in {', '.join(bound[n]['output'])} and to its input in "
+            raise RecipeError(f"{name} is bound to the device's output in {', '.join(bound[n]['output'])} and to its input in "
                               f"{', '.join(bound[n]['input'])}: a level is one side", None, "levels")
         if lv.get("side") and got and got[0] != lv["side"]:
-            raise RecipeError(f"level {n!r} is the device's {lv['side']} level, but {', '.join(bound[n][got[0]])} would set its {got[0]}", None, "levels")
+            raise RecipeError(f"{name} is the device's {lv['side']} level, but {', '.join(bound[n][got[0]])} would set its {got[0]}", None, "levels")
         out[n] = lv.get("side") or (got[0] if got else "output")
-    return out
+    return out, bound
+
+
+def _is_num(x: Any) -> bool:
+    """A finite number (an integer too large to be one is not)."""
+    try:
+        return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(float(x))
+    except OverflowError:
+        return False
+
+
+def _token_problem(t: dict, place: str) -> Optional[str]:
+    """What is wrong with a level token's unit where it sits (`place`: the unit of its place, a setting's or "mV" in
+    fromGain's mv), or None: a token is worked out in its place's unit, so its own is of the same kind (V, mV and dBV;
+    W and mW); a peak-to-peak setting (Vpp) takes V or mV with times, the waveform's peak to peak over its RMS."""
+    u = t["level"]
+    if place == "Vpp":
+        if u in ("V", "mV") and "times" in t:
+            return None
+        return (f"it is in Vpp: a level token on it is in V or mV with times, the waveform's peak to peak over its RMS "
+                f"(2 for a square, 3.46 for a triangle), not {u}" + (" without times" if u in ("V", "mV") else ""))
+    if place not in LV.UNITS or LV.target_unit(place, u) is not None:
+        return None                                  # a setting no level can set: level_sides says so
+    return f"it is in {place}: a level token on it is in {'V, mV or dBV' if place in LV.VOLT_UNITS else 'W or mW'} (worked out in {place}), not {u}"
+
+
+def _misplaced_token(v: dict) -> bool:
+    """A level token somewhere inside a relative form where none can sit (TOKEN_PLACES)."""
+    for key, x in v.items():
+        if key == "fromGain" and isinstance(x, dict):
+            if any(_holds_token(xx) and not (kk in ("mv", "else") and LV.is_token(xx)) for kk, xx in x.items()):
+                return True
+        elif key == "else" and LV.is_token(x) and ("rated" in v or "ratedDbv" in v):
+            continue
+        elif _holds_token(x):
+            return True
+    return False
+
+
+def _else_problem(x: Any, place: str) -> Optional[str]:
+    if LV.is_token(x):
+        p = _token_problem(x, place)
+        return None if p is None else "else: " + p.replace("it is in", "the setting is in", 1)
+    if not _is_num(x):
+        return f"else is a number in {place}, or a level token"
+    return None
+
+
+def _form_problem(g: str, k: str, v: Any) -> Optional[str]:
+    """What is wrong with a setting's value given as a level token or a relative form, in words after "step N: g.k: ",
+    or None: its shape (numbers where numbers go, fromGain an object with mv over 0, ceiling true, only the form's own
+    keys), where a token sits (TOKEN_PLACES) and its unit (_token_problem), and the form on a setting of the right kind
+    (timesLoad in ohms, timesRate in Hz, ceiling on a generator level in dBV, fromGain and ratedDbv on an output level in
+    dBV, rated on an output level of its unit's kind)."""
+    if not isinstance(v, dict):
+        return None
+    f = ST.SCHEMA[g][k]
+    unit, side = f.unit, ST.level_side(g, k)
+    if LV.is_token(v):
+        return _token_problem(v, unit)
+    forms = [x for x in RELATIVE_TOKENS if x in v]
+    if len(forms) != 1:
+        return f"a setting's value is {FORMS}, not {json.dumps(v, ensure_ascii=False, default=str)[:120]}"
+    form = forms[0]
+    if _misplaced_token(v):
+        return TOKEN_PLACES
+    keys = {"timesLoad": ("timesLoad",), "timesRate": ("timesRate",), "ceiling": ("ceiling",), "fromGain": ("fromGain",),
+            "ratedDbv": ("ratedDbv", "else"), "rated": ("rated", "unit", "else")}[form]
+    extra = [x for x in v if x not in keys]
+    if extra:
+        return f"{form} goes with " + (", ".join(keys[1:]) or "nothing else") + f", not {extra[0]!r}"
+    x = v[form]
+    if form in ("timesLoad", "timesRate"):
+        if not _is_num(x) or x <= 0:
+            return f"{form} is a number over 0"
+        want = "Ω" if form == "timesLoad" else "Hz"
+        if unit != want:
+            return f"{form} is for a setting in {'ohms' if want == 'Ω' else 'Hz'}, and this one is in {unit or 'no unit'}"
+        return None
+    if form == "ceiling":
+        if x is not True:
+            return "ceiling is true: {\"ceiling\": true} is the project's ceiling"
+        if side != "input" or unit != "dBV":
+            return "the project's ceiling is a generator level in dBV: it goes on a level at the device's input (maxout.top, thd.level), not here"
+        return None
+    if form == "fromGain":
+        if not isinstance(x, dict):
+            return "fromGain is an object: {\"mv\": 5, \"else\": -6}"
+        extra = [kk for kk in x if kk not in ("mv", "else")]
+        if extra:
+            return f"fromGain goes with mv and else, not {extra[0]!r}"
+        if "mv" not in x:
+            return "fromGain needs mv: the millivolts in, its output worked out from the gain measured before"
+        if LV.is_token(x["mv"]):
+            if LV.target_unit("mV", x["mv"]["level"]) is None:
+                return f"fromGain's mv is in millivolts: a level token in it is in V, mV or dBV, not {x['mv']['level']}"
+        elif not _is_num(x["mv"]) or x["mv"] <= 0:
+            return "fromGain's mv is a number of millivolts over 0, or a level token"
+        if side != "output" or unit != "dBV":
+            return "fromGain gives the device's output level in dBV: it goes on an output level in dBV (noise.snrRef), not here"
+        return _else_problem(x["else"], unit) if "else" in x else None
+    if not _is_num(x):
+        return f"{form} is a number of dB from the rated output"
+    if form == "ratedDbv":
+        if side != "output" or unit != "dBV":
+            return "ratedDbv gives the rated output in dBV: it goes on an output level in dBV (noise.snrRef), not here"
+    else:
+        ru = v.get("unit", "V")
+        if ru not in ("W", "V"):
+            return f"rated's unit is \"W\" or \"V\", not {json.dumps(ru, ensure_ascii=False, default=str)}"
+        if side != "output" or unit not in ("V", "W", "dBV"):
+            return "rated gives the rated output: it goes on an output level in V, W or dBV, not here"
+        if (ru == "W") != (unit == "W"):
+            return f"the rated output in {ru} can't set a setting in {unit}: give rated the unit {'W' if unit == 'W' else 'V'}"
+    return _else_problem(v["else"], unit) if "else" in v else None
+
+
+def _text(x: Any, what: str, step: Optional[int] = None, field: Optional[str] = None) -> str:
+    """A text field as kept (trimmed; "" when left out), or RecipeError for one that isn't text."""
+    if x is None:
+        return ""
+    if not isinstance(x, str):
+        raise RecipeError(("" if step is None else f"step {step + 1}: ") + f"{what} is text", step, field)
+    return x.strip()
+
+
+def _cut(s: str, n: int) -> str:
+    """s cut to n characters at most, at a word when one ends in its second half."""
+    if len(s) <= n:
+        return s
+    sp = s[:n + 1].rfind(" ")
+    return (s[:sp] if sp >= n // 2 else s[:n]).rstrip()
+
+
+def _placeholder_problem(text: str, names: Iterable[str], what: str, filled: bool = True) -> Optional[str]:
+    """A {placeholder} in a text that won't become words, or None: one naming no level of the recipe, or any in a text
+    that isn't filled in (`filled` false: a step's note, the name its reading is kept under)."""
+    names = list(names)
+    for m in LV.PLACEHOLDER.finditer(text or ""):
+        n = m.group(1)
+        if not filled:
+            return f"{what} has {{{n}}}, and it isn't filled in there: {what} is kept as written"
+        if n not in names:
+            return (f"{what} has {{{n}}}, and the recipe has no level of that name"
+                    + (": " + ", ".join(f"{{{q}}}" for q in names) if names else ": it has no levels"))
+    return None
 
 
 def check(recipe: Any) -> dict:
@@ -285,9 +516,13 @@ def check(recipe: Any) -> dict:
     sound(recipe)
     if _is_public(recipe):
         recipe = unbind(recipe)
-    name = str(recipe.get("name") or "").strip()
+    name = _text(recipe.get("name"), "name", None, "name")
     if not name:
         raise RecipeError("a recipe needs a name", None, "name")
+    texts = {k: _text(recipe.get(k), k, None, k) for k in ("about", "needs")}
+    session = recipe.get("session")
+    if session is not None and not isinstance(session, dict):
+        raise RecipeError("session is an object, {\"dut\": \"device\" | \"none\"}, or left out", None, "session")
     steps = recipe.get("steps")
     if not isinstance(steps, list) or not steps:
         raise RecipeError("a recipe needs at least one step", None, "steps")
@@ -297,6 +532,10 @@ def check(recipe: Any) -> dict:
         levels = LV.check(recipe.get("levels"))
     except LV.LevelError as e:
         raise _from_level(e) from None
+    for k in ("about", "needs"):
+        why = _placeholder_problem(texts[k], levels, k)
+        if why:
+            raise RecipeError(why, None, k)
     out_steps = []
     for i, st in enumerate(steps):
         where = f"step {i + 1}"
@@ -325,6 +564,9 @@ def check(recipe: Any) -> dict:
                     raise RecipeError(f"{where}: {g}.{k}: {BOUND_REFUSED}", i, "settings")
                 if _bad_level_token(v):           # at the top, or nested ({"fromGain": {"mv": {"level": ...}}}, {"rated": {"else": ...}})
                     raise RecipeError(f"{where}: {g}.{k}: a level token's level is its unit: " + ", ".join(LV.UNITS), i, "settings")
+                why = _form_problem(g, k, v)
+                if why:
+                    raise RecipeError(f"{where}: {g}.{k}: {why}", i, "settings")
         load = st.get("load")
         if load is not None:
             try:
@@ -350,9 +592,15 @@ def check(recipe: Any) -> dict:
         if base not in BASES:
             raise RecipeError(f"{where}: base is \"page\" (what the step doesn't set, as the page stands) or \"defaults\" "
                               f"(the app's defaults)", i, "base")
-        step = {"name": str(st.get("name") or ST.TITLES[m]).strip()[:80], "meas": m, "settings": copy.deepcopy(settings),
-                "preset": str(st.get("preset") or "").strip()[:80], "load": load, "ask": str(st.get("ask") or "").strip()[:300],
-                "note": str(st.get("note") or "").strip()[:80], "limit": limit, "onFail": on_fail}
+        said = {k: _text(st.get(k), {"name": "its name", "preset": "preset (a saved setup's name)", "ask": "ask (the instruction shown first)",
+                                     "note": "note (the reading asked for)"}[k], i, k) for k in ("name", "preset", "ask", "note")}
+        for k, what, filled in (("name", "its name", True), ("ask", "the instruction shown first", True), ("note", "the reading asked for", False)):
+            why = _placeholder_problem(said[k], levels, what, filled)
+            if why:
+                raise RecipeError(f"{where}: {why}", i, k)
+        step = {"name": _cut(said["name"] or ST.TITLES[m], 80), "meas": m, "settings": copy.deepcopy(settings),
+                "preset": said["preset"][:80], "load": load, "ask": said["ask"][:300],
+                "note": said["note"][:80], "limit": limit, "onFail": on_fail}
         if base == "defaults":
             step["base"] = "defaults"
         out_steps.append(step)
@@ -360,20 +608,30 @@ def check(recipe: Any) -> dict:
         LV.check_tokens({"steps": out_steps}, levels)
     except LV.LevelError as e:
         raise _from_level(e) from None
-    session = recipe.get("session") or {}
-    out = {"name": name[:80], "about": str(recipe.get("about") or "").strip()[:1000], "needs": str(recipe.get("needs") or "").strip()[:1000],
-           "device": recipe.get("device") if recipe.get("device") in ("line", "amp", "headphone", "analyzer", "phono") else None,
-           "session": {"dut": session["dut"]} if isinstance(session, dict) and session.get("dut") in ("none", "device") else {}}
+    session = session or {}
+    dev = recipe.get("device")
+    out = {"name": _cut(name, 80), "about": texts["about"][:1000], "needs": texts["needs"][:1000],
+           "device": dev if isinstance(dev, str) and dev in ("line", "amp", "headphone", "analyzer", "phono") else None,
+           "session": {"dut": session["dut"]} if isinstance(session.get("dut"), str) and session["dut"] in ("none", "device") else {}}
     if levels:
-        for n, sd in level_sides(levels, out_steps).items():
+        sides, bound = _level_sides(levels, out_steps)
+        for n, sd in sides.items():
+            worked = "side" not in levels[n]
             levels[n]["side"] = sd
-        if any(lv["side"] == "input" for lv in levels.values()):     # an input level is a voltage: checked with the side known
-            LV.check(levels)
+            if sd == "input" and worked:              # an input level is a voltage: checked with the side known
+                try:
+                    LV.check_input(levels[n])
+                except LV.LevelError as e:
+                    raise RecipeError(f"{e} (its side was worked out as the device's input from {bound[n]['input'][0]}: "
+                                      f"a level's side is the output unless its steps set the input)", None, "levels") from None
         out["levels"] = levels
     ev = recipe.get("every")
     if ev not in (None, "", False):                  # the recipe is to run at every entry of this level in turn
         if not isinstance(ev, str) or ev not in levels or len(levels[ev].get("choices") or []) < 2:
-            raise RecipeError("every names a level of the recipe that offers more than one entry: " + (", ".join(n for n in levels if len(levels[n].get("choices") or []) > 1) or "it has none"), None, "every")
+            offered = ", ".join(f"{n} ({levels[n]['label']})" for n in levels if len(levels[n].get("choices") or []) > 1)
+            raise RecipeError("every is the name of the level whose entries the recipe runs at in turn, one that offers more than "
+                              "one: " + (offered or "this recipe has none")
+                              + (" (true, the run call's word for the first level, isn't taken in a file)" if ev is True else ""), None, "every")
         out["every"] = ev
     out["steps"] = out_steps
     return out
@@ -398,12 +656,24 @@ def stored(clean: dict, meta: Optional[dict] = None) -> dict:
 
 
 # -- working a step's settings out ------------------------------------------------------------------------------------------
-def resolve(value: Any, settings: dict, prior: Optional[dict] = None) -> Any:
+def resolve(value: Any, settings: dict, prior: Optional[dict] = None, unit: Optional[str] = None) -> Any:
     """A step's setting as a plain value: a level token bound to its choice (levels.apply) the level it stands for,
     {"timesLoad": x} x times the project's load, {"ceiling": True} its ceiling, {"timesRate": x} x times the sample rate,
     {"fromGain": {"mv": x, "else": y}} the output (dBV) the device gives for x mV in, from the gain a step before
     measured (`prior`: {"gainDb": ...} from the job's last Level & distortion run), `else` when none has. The values
-    inside fromGain, and the `else` of rated and ratedDbv, may themselves be bound level tokens."""
+    inside fromGain, and the `else` of rated and ratedDbv, may themselves be bound level tokens. `unit`: the setting's
+    (the rated output in V on a setting in dBV is given in dBV; an else that is a plain number is in it). Anything that
+    can't be worked out raises RecipeError."""
+    try:
+        return _resolve(value, settings, prior, unit)
+    except RecipeError:
+        raise
+    except (TypeError, ValueError, KeyError, AttributeError, ArithmeticError) as e:
+        raise RecipeError(f"{json.dumps(value, ensure_ascii=False, default=str)[:120]} can't be worked out: {e}") from None
+
+
+def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[str]) -> Any:
+    from . import engine as E
     if isinstance(value, dict):
         if "level" in value:
             if LV.is_bound(value):
@@ -421,40 +691,41 @@ def resolve(value: Any, settings: dict, prior: Optional[dict] = None) -> Any:
             if gain is None:
                 if "else" not in fg:
                     raise RecipeError("this step needs the device's gain from a Level & distortion step before it")
-                return resolve(fg["else"], settings, prior)
-            return round(20 * math.log10(float(resolve(fg["mv"], settings, prior)) / 1000.0) + float(gain), 3)
+                return _resolve(fg["else"], settings, prior, unit)
+            return round(20 * math.log10(float(_resolve(fg["mv"], settings, prior, "mV")) / 1000.0) + float(gain), 3)
         if "timesLoad" in value:
-            load = float((settings.get("session") or {}).get("load") or 0.0)
+            load = E.load_ohms({"session": (settings or {}).get("session") or {}})      # none with nothing connected
             if load <= 0:
-                raise RecipeError("this step needs the load named on the Project page")
+                raise RecipeError("this step needs the load named on the Project page"
+                                  + ("" if ((settings or {}).get("session") or {}).get("dut") == "device" else ", and it says no device is connected"))
             return round(load * float(value["timesLoad"]), 6)
         if value.get("ceiling"):
             return ST.ceiling(settings)
         if "ratedDbv" in value:
             # {"ratedDbv": dB, "else": x}: the rated output (Project page) in dBV, that many dB up or down; `else` when
             # the project gives none
-            from . import engine as E
             dbv = E.rated_dbv(settings)
             if dbv is None:
                 if "else" not in value:
-                    raise RecipeError("this step needs the rated output on the Project page")
-                return resolve(value["else"], settings, prior)
+                    raise RecipeError(f"this step needs the rated output, and {LV.rated_missing(settings)}")
+                return _resolve(value["else"], settings, prior, unit)
             return round(dbv + float(value["ratedDbv"]), 3)
         if "rated" in value:
             # {"rated": dB, "unit": "W" | "V", "else": x}: the rated output (Project page) that many dB up or down, in watts
-            # or volts; `else` when the project gives none
-            from . import engine as E
+            # or volts (in dBV on a setting in dBV); `else` when the project gives none
             dbv = E.rated_dbv(settings)
             if dbv is None:
                 if "else" not in value:
-                    raise RecipeError("this step needs the rated output on the Project page")
-                return resolve(value["else"], settings, prior)
+                    raise RecipeError(f"this step needs the rated output, and {LV.rated_missing(settings)}")
+                return _resolve(value["else"], settings, prior, unit)
             dbv += float(value["rated"])
             if value.get("unit", "V") == "W":
-                load = float((settings.get("session") or {}).get("load") or 0.0)
+                load = E.load_ohms({"session": (settings or {}).get("session") or {}})
                 if load <= 0:
                     raise RecipeError("this step needs the load named on the Project page")
                 return float(f"{10 ** (dbv / 10) / load:.4g}")
+            if unit == "dBV":
+                return round(dbv, 3)
             return float(f"{10 ** (dbv / 20):.4g}")
         raise RecipeError(f"a setting's value is a plain one, a level token {{\"level\": unit}}, {{\"timesLoad\": x}}, "
                           f"{{\"ceiling\": true}}, {{\"timesRate\": x}} or {{\"rated\": dB, ...}}, not {value!r}")
@@ -464,7 +735,7 @@ def resolve(value: Any, settings: dict, prior: Optional[dict] = None) -> Any:
 def step_patch(step: dict, settings: dict, prior: Optional[dict] = None) -> Dict[str, dict]:
     """The settings patch a step applies before it runs, its relative values worked out against the project (and the
     job's earlier results, `prior`)."""
-    return {g: {k: resolve(v, settings, prior) for k, v in kv.items()} for g, kv in (step.get("settings") or {}).items()}
+    return {g: {k: resolve(v, settings, prior, LV.setting_unit(g, k)) for k, v in kv.items()} for g, kv in (step.get("settings") or {}).items()}
 
 
 def defaults_patch(meas: str) -> Dict[str, dict]:
@@ -566,15 +837,27 @@ def _num(x: Any) -> str:
     return f"{float(x):g}" if isinstance(x, (int, float)) and not isinstance(x, bool) else str(x)
 
 
+def _token_at(t: dict, place: str) -> dict:
+    return LV.as_unit(t, LV.target_unit(place or "", t["level"]))
+
+
 def _value_words(x: Any, unit: str, levels: Optional[dict]) -> str:
-    return "the " + LV.describe(x, levels) if LV.is_token(x) else f"{_num(x)} {unit}".strip()
+    return "the " + LV.describe(_token_at(x, unit), levels) if LV.is_token(x) else f"{_num(x)} {unit}".strip()
 
 
-def token_words(v: Any, levels: Optional[dict] = None) -> str:
-    """A level token or a relative value in words: "measurement level, in volts", "twice the load named on the Project
-    page", "3 dB under the rated output (1 V when none is given)"."""
+def token_words(v: Any, levels: Optional[dict] = None, unit: Optional[str] = None) -> str:
+    """A level token or a relative value in words, as it is worked out on a setting in `unit` (a token in the unit it
+    plays in): "measurement level, in volts", "twice the load named on the Project page", "3 dB under the rated output
+    (1 V when none is given)". A value it can't read: "a value worked out when the step runs"."""
+    try:
+        return _token_words(v, levels, unit)
+    except (TypeError, ValueError, KeyError, AttributeError, ArithmeticError):
+        return "a value worked out when the step runs"
+
+
+def _token_words(v: Any, levels: Optional[dict], unit: Optional[str]) -> str:
     if LV.is_token(v):
-        return LV.describe(v, levels)
+        return LV.describe(_token_at(v, unit or ""), levels)
     if not isinstance(v, dict):
         return _num(v)
     if "timesLoad" in v:
@@ -591,17 +874,18 @@ def token_words(v: Any, levels: Optional[dict] = None) -> str:
         what = ("the " + LV.describe(mv, levels).split(",")[0]) if LV.is_token(mv) else f"{_num(mv)} mV"
         out = f"the output for {what} in, from the gain measured before"
         if "else" in fg:
-            out += f" ({_value_words(fg['else'], 'dBV', levels)} when none was)"
+            out += f" ({_value_words(fg['else'], unit or 'dBV', levels)} when none was)"
         return out
-    for key, unit in (("ratedDbv", "dBV"), ("rated", None)):
+    for key in ("ratedDbv", "rated"):
         if key in v:
             db = float(v[key])
-            unit = unit or ("W" if v.get("unit") == "W" else "V")
+            own = "dBV" if key == "ratedDbv" else ("W" if v.get("unit") == "W" else "V")
+            place = unit if unit in LV.UNITS else own
             out = "the rated output" if db == 0 else f"{abs(db):g} dB {'under' if db < 0 else 'over'} the rated output"
-            if key == "ratedDbv":
-                out += ", in dBV"
+            if key == "ratedDbv" or place != own:
+                out += f", in {place}"
             if "else" in v:
-                out += f" ({_value_words(v['else'], unit, levels)} when none is given)"
+                out += f" ({_value_words(v['else'], place, levels)} when none is given)"
             return out
     return "a value worked out when the step runs"
 
@@ -664,7 +948,7 @@ def changes(draft: dict, original: Optional[dict] = None) -> dict:
                              value=copy.deepcopy(v), inEffect=_relevant(g, k, leaves))
                 tail = "" if entry["inEffect"] else " (no effect as set)"
                 if isinstance(v, dict):
-                    words = token_words(v, levels)
+                    words = token_words(v, levels, f.unit)
                     entry.update(kind="relative", text=f"{where}: {f.label} " + (f"follows the {words}" if LV.is_token(v) else f"is {words}") + tail)
                 elif not _same(v, D[g][k]):
                     entry.update(kind="value", text=f"{where}: {f.label} {_fmt(v, f.unit)} (the app’s default is {_fmt(D[g][k], f.unit)}){tail}")
@@ -673,12 +957,12 @@ def changes(draft: dict, original: Optional[dict] = None) -> dict:
                 away.append(entry)
         limit = st.get("limit")
         if meas in ST.SCHEMA["limits"]:
-            lf = ST.SCHEMA["limits"][meas]
-            entry = dict(head, group="limits", key="limit", label="Limit", unit=lf.unit, default=D["limits"][meas], value=limit, inEffect=True)
+            lu = limit_unit(meas, settings)
+            entry = dict(head, group="limits", key="limit", label="Limit", unit=lu, default=D["limits"][meas], value=limit, inEffect=True)
             if limit is False:
                 away.append(dict(entry, kind="ungraded", text=f"{where}: not graded"))
             elif limit is not None and not isinstance(limit, bool) and not _same(limit, D["limits"][meas]):
-                away.append(dict(entry, kind="value", text=f"{where}: limit {_fmt(limit, lf.unit)} (the app’s default is {_fmt(D['limits'][meas], lf.unit)})"))
+                away.append(dict(entry, kind="value", text=f"{where}: limit {_fmt(limit, lu)} (the app’s default is {_fmt(D['limits'][meas], lu)})"))
         if st.get("preset"):
             away.append(dict(head, group=None, key="preset", label="Saved setup", unit="", default="", value=st["preset"], inEffect=True,
                              kind="preset", text=f"{where}: takes the saved setup “{st['preset']}” first, then these"))
@@ -692,6 +976,21 @@ def changes(draft: dict, original: Optional[dict] = None) -> dict:
         out["fromOriginal"] = {"recipe": rec, "steps": steps}
         out["counts"]["fromOriginal"] = len(rec) + sum(len(s["fields"]) if s["change"] == "changed" else 1 for s in steps)
     return out
+
+
+def limit_unit(meas: str, settings: Any) -> str:
+    """A step's limit's unit: the measurement's (settings.SCHEMA limits), but dB for a noise step graded on its S/N
+    against the reference (its noise.grade), as the creator's field says."""
+    noise = settings.get("noise") if isinstance(settings, dict) else None
+    if meas == "noise" and isinstance(noise, dict) and noise.get("grade") not in (None, "Level"):
+        return "dB"
+    return ST.SCHEMA["limits"][meas].unit
+
+
+def _choice_words(level: dict, cid: Any) -> str:
+    """A choice of a level by its label, quoted ("“1 W”"); an id the level doesn't offer as it is."""
+    c = next((c for c in level.get("choices") or [] if isinstance(c, dict) and c.get("id") == cid), None)
+    return f"“{c.get('label') or cid}”" if c is not None else _fmt(cid)
 
 
 def _recipe_changes(draft: dict, original: dict) -> List[dict]:
@@ -715,8 +1014,10 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
                         "text": f"Level “{(ln0[name] or {}).get('label') or name}”: was the device’s {a} level, now its {b} level"})
     ew, en = original.get("every") or None, draft.get("every") or None
     if ew != en:
+        def lab(lv, n):                              # a level by its label, as the person reads it
+            return f"“{lv[n].get('label') or n}”" if isinstance(lv.get(n), dict) else _fmt(n)
         out.append({"field": "every", "was": ew, "now": en,
-                    "text": "Run at every level in turn: " + ("now on" if en and not ew else "now off" if ew and not en else f"was {ew}, now {en}")})
+                    "text": "Run at every level in turn: " + ("now on" if en and not ew else "now off" if ew and not en else f"was {lab(lw0, ew)}, now {lab(ln0, en)}")})
     lw = original.get("levels") if isinstance(original.get("levels"), dict) else {}
     ln = draft.get("levels") if isinstance(draft.get("levels"), dict) else {}
     for name in list(lw) + [n for n in ln if n not in lw]:
@@ -730,8 +1031,9 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
         label = b.get("label") or name
         for k, words in (("label", "its name"), ("default", "its default"), ("custom", "a value of one’s own")):
             if a.get(k) != b.get(k):
+                was, now = (_choice_words(a, a.get(k)), _choice_words(b, b.get(k))) if k == "default" else (_fmt(a.get(k)), _fmt(b.get(k)))
                 out.append({"field": "levels", "level": name, "key": k, "was": a.get(k), "now": b.get(k),
-                            "text": f"Level “{label}”, {words}: was {_fmt(a.get(k))}, now {_fmt(b.get(k))}"})
+                            "text": f"Level “{label}”, {words}: was {was}, now {now}"})
         ca = {c.get("id"): c for c in a.get("choices") or [] if isinstance(c, dict)}
         cb = {c.get("id"): c for c in b.get("choices") or [] if isinstance(c, dict)}
         for cid in list(ca) + [c for c in cb if c not in ca]:
@@ -807,7 +1109,7 @@ def _pair_changes(o: Any, d: Any) -> List[dict]:
                 if k not in grp:
                     return unset(st)
                 v = grp[k]
-                return "the " + token_words(v) if isinstance(v, dict) else _fmt(v, unit)
+                return "the " + token_words(v, None, unit) if isinstance(v, dict) else _fmt(v, unit)
             out.append({"field": "settings", "group": g, "key": k, "label": label, "was": copy.deepcopy(go.get(k)), "now": copy.deepcopy(gd.get(k)),
                         "text": f"{label}: was {words(o, go)}, now {words(d, gd)}"})
     return out

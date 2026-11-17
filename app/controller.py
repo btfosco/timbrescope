@@ -72,6 +72,12 @@ def _now() -> str:
     return _dt.datetime.now().isoformat(timespec="seconds")
 
 
+def _bad_recipe(e: "RC.RecipeError", where: str = "") -> ApiError:
+    """A recipe the check refuses, as the API answers it: 400 bad_recipe with the step at fault (counting from 0, as the
+    check's problem does; null when it isn't one step's) and the field; `where` (a file's name) said before it."""
+    return ApiError(400, "bad_recipe", f"{where}: {e}" if where else str(e), step=e.step, field=e.field)
+
+
 class Shown(dict):
     """The results on show, by measurement, with a count beside each that goes up whenever they are replaced or set
     aside to be analysed again (a first analysis, filling an empty place, doesn't count: the run's own id says that).
@@ -1705,7 +1711,7 @@ class Controller:
         try:
             clean = RC.check(recipe)
         except RC.RecipeError as e:
-            raise ApiError(400, "bad_recipe", str(e)) from None
+            raise _bad_recipe(e) from None
         with self.lock:
             own, bad = self._own_recipes()
             builtin_ids = set(canned.ids()) | {r["id"] for r in RC.PLANNED}
@@ -1746,8 +1752,9 @@ class Controller:
         """A copy of any recipe, as one of the user's own, to change: its levels, steps and words as written."""
         src = self.recipe(rid, raw=True)
         copy_ = {k: copy.deepcopy(src.get(k)) for k in ("about", "needs", "device", "session", "steps")}
-        if src.get("levels"):
-            copy_["levels"] = copy.deepcopy(src["levels"])
+        for k in ("levels", "every"):                  # its levels, and running at every entry of one, with it
+            if src.get(k):
+                copy_[k] = copy.deepcopy(src[k])
         copy_["name"] = str(name or "").strip() or src["name"] + ", copy"
         copy_["from"] = src["name"]
         return self.save_recipe(copy_, if_exists="rename")
@@ -1764,6 +1771,14 @@ class Controller:
                 self._own_cache = None
             except KeyError:
                 raise ApiError(404, "no_recipe", f"No recipe {rid!r}.") from None
+            kept = self.session.data.get("recipeLevels") if self.session is not None else None
+            if isinstance(kept, dict) and rid in kept:  # the levels the open project kept for it go with it
+                kept = {k: v for k, v in kept.items() if k != rid}
+                if kept:
+                    self.session.data["recipeLevels"] = kept
+                else:
+                    self.session.data.pop("recipeLevels", None)
+                self.session.save()                    # at once: a log line's save may wait
             self._log("app", f"Deleted the recipe “{own[rid].get('name')}” ({rid}.json)")
             self._bump()
             return {"deleted": rid}
@@ -1822,22 +1837,20 @@ class Controller:
         if orig is not None:
             try:
                 orig = RC.check(orig)
-            except RC.RecipeError:
+            except (ValueError, ArithmeticError, TypeError):   # RecipeError, or an original of any shape: compared as sent
                 pass
-            if not editing:                              # a new recipe's name is its own: only an edit changes the name
-                orig = dict(orig, name=work.get("name") if isinstance(work, dict) else orig.get("name"))
         try:
             out["changes"] = RC.changes(work, orig)
         except Exception:                                # noqa: BLE001
             out["changes"] = None
-        bound = None
+        bound, unbound = None, ""
         try:
             try:
                 bound = LV.apply(work, levels)
             except LV.LevelError:
                 bound = LV.apply(work)
-        except Exception:                                # noqa: BLE001  (a level the draft can't bind: the problem says why)
-            bound = None
+        except Exception as e:                           # noqa: BLE001  (a level the draft can't bind: the problem says why)
+            bound, unbound = None, str(e)
         decl = (bound or {}).get("levels") or (work.get("levels") if isinstance(work.get("levels"), dict) else {})
         load = settings["session"].get("load")
         for i, st in enumerate(work.get("steps") or [] if isinstance(work.get("steps"), list) else []):
@@ -1851,10 +1864,18 @@ class Controller:
                 for k, v in (kv or {}).items() if isinstance(kv, dict) else ():
                     if not isinstance(v, dict):
                         continue
-                    entry["tokens"].setdefault(g, {})[k] = RC.token_words(v, decl)
+                    unit = LV.setting_unit(g, k) if isinstance(g, str) and isinstance(k, str) else ""
+                    try:                                 # in the unit it plays in
+                        entry["tokens"].setdefault(g, {})[k] = RC.token_words(v, decl, unit)
+                    except Exception:                    # noqa: BLE001  (a draft of any shape: the problem says what is wrong)
+                        entry["tokens"].setdefault(g, {})[k] = "a value worked out when the step runs"
+                    if bound is None and LV.tokens({"steps": [{"settings": {g: {k: v}}}]}):     # the levels aren't sound: that is why, not the token
+                        entry["preview"].setdefault(g, {})[k] = None
+                        entry["why"].setdefault(g, {})[k] = "the recipe's levels can't be worked out" + (f": {unbound}" if unbound else "")
+                        continue
                     bv = ((bst.get("settings") or {}).get(g) or {}).get(k, v) if bst else v
                     try:
-                        entry["preview"].setdefault(g, {})[k] = RC.resolve(bv, s, None)
+                        entry["preview"].setdefault(g, {})[k] = RC.resolve(bv, s, None, unit)
                     except Exception as e:               # noqa: BLE001
                         entry["preview"].setdefault(g, {})[k] = None
                         entry["why"].setdefault(g, {})[k] = str(e)
@@ -1925,7 +1946,7 @@ class Controller:
         try:
             clean = RC.check(data)
         except RC.RecipeError as e:
-            raise ApiError(400, "bad_recipe", f"{p.name}: {e}") from None
+            raise _bad_recipe(e, p.name) from None
         stored = RC.stored(clean, {"from": str(data["from"])[:80] if isinstance(data.get("from"), str) else None})
         if not save:
             with self.lock:
@@ -1946,7 +1967,7 @@ class Controller:
         try:
             clean = RC.check(src)
         except RC.RecipeError as e:
-            raise ApiError(400, "bad_recipe", str(e)) from None
+            raise _bad_recipe(e) from None
         if src.get("kind") == "builtin":
             meta = {"from": src["name"]}
         else:
@@ -1986,6 +2007,19 @@ class Controller:
     def _level_answer(self, rid: str, decl: dict, kept: dict) -> dict:
         picks = LV.picks(decl, kept)
         return {"id": rid, "levels": dict(kept), "picks": picks, "levelText": {n: LV.short(decl, n, v) for n, v in picks.items()}}
+
+    def _kept_listed(self, recipes: List[dict]) -> Dict[str, dict]:
+        """The open project's kept levels as the state carries them (recipeLevels): only for a recipe that is there
+        (`recipes`, as listed), and only the levels and choices it still offers."""
+        kept = self.session.data.get("recipeLevels") if self.session is not None else None
+        decl = {r.get("id"): r.get("levels") or {} for r in recipes if r.get("kind") in ("builtin", "user")}
+        out: Dict[str, dict] = {}
+        for rid in kept if isinstance(kept, dict) else ():
+            if rid in decl:
+                k = self._kept_levels(rid, decl[rid])
+                if k:
+                    out[rid] = k
+        return out
 
     def recipe_levels(self, rid: str) -> dict:
         """The levels a recipe runs at in the open project: those kept for it (chosen on its card; only the ones away
@@ -2048,7 +2082,9 @@ class Controller:
         try:
             clean = dict(RC.check(raw), id=raw["id"], kind=raw.get("kind", "user"))
         except RC.RecipeError as e:
-            raise ApiError(400, "bad_recipe", str(e)) from None
+            raise _bad_recipe(e) from None
+        asked = dict(levels) if isinstance(levels, dict) else {}       # what the call itself names
+        kept: dict = {}
         if levels is None or isinstance(levels, dict):  # what the project keeps for it, under what was asked
             with self.lock:
                 kept = self._kept_levels(clean["id"], clean.get("levels") or {})
@@ -2056,12 +2092,22 @@ class Controller:
         decl = clean.get("levels") or {}
         if every is None:                              # not said: as the recipe itself asks (every in its file), if it does
             every = clean.get("every") or None
-        if every is True:
-            every = next(iter(decl), None)
+        if every is True and decl:
+            every = next(iter(decl))
+        stepped = ""
         if every is not None and every is not False:
             if not isinstance(every, str) or every not in decl:
-                raise ApiError(400, "bad_level", f"every names a level the recipe offers: {', '.join(decl) or 'it offers none'}.")
+                raise ApiError(400, "bad_level", f"every names a level the recipe offers: {', '.join(decl)}." if decl else
+                               "every runs the recipe at each entry of a level in turn, and this recipe has no levels: leave every out.")
             entries = [ch["id"] for ch in (decl[every].get("choices") or [])]
+            if every in asked:                         # a pick sent for the level stepped through: checked, then every entry runs in its place
+                try:
+                    sent = LV.picks(decl, {every: asked[every]})[every]
+                    usual = LV.picks(decl, {every: kept[every]} if every in kept else None)[every]
+                except LV.LevelError as e:
+                    raise ApiError(400, "bad_level", str(e)) from None
+                if sent != usual:                      # said only when it isn't the pick the card shows (kept, or the default)
+                    stepped = f" ({LV.short(decl, every, sent)}, sent for it, gives way to every entry)"
         else:
             every, entries = None, [None]
         passes = []
@@ -2108,7 +2154,7 @@ class Controller:
             job.recipe_run = f"q{n:04d}"
             self.job, self.jobs[job.id] = job, job
             self.error = None
-            self._log("job", f"Recipe started: {recipe['name']}, {len(recipe['steps'])} steps" + (f", at every level in turn ({decl[every]['label']}): {len(passes)} passes, the first at {recipe['levelText'][every]}" if every else ""),
+            self._log("job", f"Recipe started: {recipe['name']}, {len(recipe['steps'])} steps" + (f", at every level in turn ({decl[every]['label']}){stepped}: {len(passes)} passes, the first at {recipe['levelText'][every]}" if every else ""),
                       job=job.id, recipe=recipe["id"])
             job.thread = threading.Thread(target=self._job_main, args=(job,), name="qa403-app-job", daemon=True)
             job.thread.start()
@@ -4395,7 +4441,7 @@ class Controller:
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": recipes, "recipeFolder": self.recipe_folder(), "recipeUnreadable": unreadable,
                     "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
-                    "recipeLevels": copy.deepcopy(self.session.data.get("recipeLevels") or {}) if self.session else {},
+                    "recipeLevels": self._kept_listed(recipes) if self.session else {},
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "prefs": self.store.prefs(), "stamps": dict(self._stamps), "windowAsk": self.window_ask,
                     "references": list(self.session.references) if self.session else [],

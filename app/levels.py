@@ -15,9 +15,13 @@ at a stated load ("the same voltage as into 330 ohms").
 
 apply() binds a recipe to the chosen levels: placeholders become words, and each token becomes a plain value where
 nothing of the project is needed, otherwise a bound token that resolve() works out against the project when the step
-runs: the load named on the Project page (after any load the recipe has connected), or its rated output.
+runs: the load named on the Project page (after any load the recipe has connected), or its rated output. A token is
+worked out in the unit of the place it sits in (target_unit): a setting's own unit when the token's is of the same kind
+(an mV token on a setting in volts plays those volts, a V token on a dBV setting 20·log10 of them), mV inside fromGain's
+mv; a token across kinds (watts on a setting in volts) is refused by the recipe check (recipes.check).
 
-This module knows nothing of the rest of the app but engine.rated_dbv, and is pure: nothing is read or written."""
+This module knows nothing of the rest of the app but engine.rated_dbv, engine.load_ohms and the settings' units, and is
+pure: nothing is read or written."""
 from __future__ import annotations
 
 import copy
@@ -29,7 +33,7 @@ UNITS = ("V", "mV", "dBV", "W", "mW")
 SIDES = ("output", "input")                        # a level is the device's output level, or its input (what the generator plays)
 STATED = {"volts": "V", "mv": "mV", "dbv": "dBV", "watts": "W", "mw": "mW"}      # a choice's key -> the unit it states
 VOLT_UNITS, POWER_UNITS = ("V", "mV", "dBV"), ("W", "mW")
-BOUNDS = {"V": (1e-5, 100.0), "mV": (0.01, 1e5), "dBV": (-120.0, 40.0), "W": (1e-6, 1000.0), "mW": (1e-3, 1e6)}
+BOUNDS = {"V": (1e-6, 100.0), "mV": (1e-3, 1e5), "dBV": (-120.0, 40.0), "W": (1e-6, 1000.0), "mW": (1e-3, 1e6)}   # one range per kind: 1 µV to 100 V, 1 µW to 1 kW
 PID = re.compile(r"^[a-z][a-z0-9]{0,15}$")          # a level's name
 CID = re.compile(r"^[a-z0-9][a-z0-9.-]{0,23}$")      # a choice's id
 PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9]{0,15})\}")
@@ -92,13 +96,42 @@ def _num(x: Any, what: str) -> float:
 def _in_bounds(x: float, unit: str, what: str) -> float:
     lo, hi = BOUNDS[unit]
     if not lo <= x <= hi:
-        raise LevelError(f"{what}: {x:g} {unit} is outside {lo:g} to {hi:g} {unit}")
+        raise LevelError(f"{what}: {fmt(x, unit)} is outside {fmt(lo, unit)} to {fmt(hi, unit)}")
     return x
 
 
+def _fig(x: float) -> str:
+    """A number to 3 significant figures, written out (never in exponent notation): 0.707, 12.5, 1000, 0.00125."""
+    if x == 0 or not math.isfinite(x):
+        return "0" if x == 0 else str(x)
+    x = float(f"{x:.3g}")
+    s = f"{x:.{max(0, 2 - int(math.floor(math.log10(abs(x)))))}f}"
+    return s.rstrip("0").rstrip(".") if "." in s else s
+
+
+def _dec(x: float, places: int = 2, fixed: bool = False) -> str:
+    """A dB figure to `places` decimals: all of them (fixed), or with the trailing zeros dropped; never "-0"."""
+    s = f"{x:.{places}f}"
+    if float(s) == 0:
+        s = f"{0.0:.{places}f}"
+    return s if fixed else (s.rstrip("0").rstrip(".") if "." in s else s)
+
+
+PREFIXES = ((1e9, "G"), (1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"))
+
+
 def fmt(x: float, unit: str) -> str:
-    """A level in words: '1 V', '0.5 V', '1 mW', '-46 dBV'."""
-    return f"{float(f'{x:.4g}'):g} {unit}"
+    """A level in words, readable: 3 significant figures, in its own unit while that reads plainly ('1 V', '0.5 V',
+    '5 mV', '1000 W'), else with the prefix that does ('10 µV', '1 µW'); dBV to 2 decimals at most ('-46 dBV')."""
+    if unit == "dBV":
+        return f"{_dec(x)} dBV"
+    if x == 0 or 0.01 <= abs(x) < 1e4:
+        return f"{_fig(x)} {unit}"
+    base, b = ("V", _to_volts(x, unit)) if unit in VOLT_UNITS else ("W", _to_watts(x, unit))
+    if 1.0 <= abs(b) < 1e4:
+        return f"{_fig(b)} {base}"
+    k, p = next(((k, p) for k, p in PREFIXES if abs(b) >= k), PREFIXES[-1])
+    return f"{_fig(b / k)} {p}{base}"
 
 
 # -- checking what a recipe declares -------------------------------------------------------------------------------------
@@ -122,44 +155,54 @@ def _check_choice(c: Any, where: str, pids: List[str], pid: str) -> dict:
     cid = c.get("id")
     if not isinstance(cid, str) or not CID.match(cid):
         raise LevelError(f"{where}: a choice's id is lower-case letters, digits, dots and dashes (24 at most)")
-    label = str(c.get("label") or "").strip()
+    label = c.get("label")
+    if label is not None and not isinstance(label, str):
+        raise LevelError(f"{where}: choice {cid!r}: label is text")
+    label = (label or "").strip()
     if not label:
         raise LevelError(f"{where}: choice {cid!r} needs a label")
-    out = {"id": cid, "label": label[:80], "short": (str(c.get("short") or "").strip() or label)[:30]}
+    if c.get("short") is not None and not isinstance(c["short"], str):
+        raise LevelError(f"{where}: choice {cid!r}: short is text")
+    out = {"id": cid, "label": label[:80], "short": ((c.get("short") or "").strip() or label)[:30]}
+    ch = f"the choice “{out['label']}”"                  # named as the person reads it, from here on
     known = set(STATED) | {"id", "label", "short", "rated", "else", "same", "keep", "at"}
     extra = [k for k in c if k not in known]
     if extra:
-        raise LevelError(f"{where}: choice {cid!r} has no field {extra[0]!r}")
+        raise LevelError(f"{where}: {ch} has no field {extra[0]!r}")
     ways = [w for w in ("stated", "rated", "same") if (w == "stated" and any(k in c for k in STATED)) or (w != "stated" and w in c)]
     if len(ways) != 1:
-        raise LevelError(f"{where}: choice {cid!r} states its level one way: in units, as rated, or the same as another level")
+        raise LevelError(f"{where}: {ch} states its level one way: in units, as rated, or the same as another level")
     if ways[0] == "stated":
         if any(k in c for k in ("else", "keep", "at")):
-            raise LevelError(f"{where}: choice {cid!r}: else, keep and at go with rated or same")
+            raise LevelError(f"{where}: {ch}: else, keep and at go with rated or same")
         for k in STATED:
             if k in c:
                 out[k] = c[k]
-        _check_stated(out, f"{where}: choice {cid!r}")
+        _check_stated(out, f"{where}: {ch}")
     elif ways[0] == "rated":
-        out["rated"] = _num(c["rated"], f"{where}: choice {cid!r}: rated (dB from the rated output)")
+        out["rated"] = _num(c["rated"], f"{where}: {ch}: rated (dB from the rated output)")
         if not -60.0 <= out["rated"] <= 6.0:
-            raise LevelError(f"{where}: choice {cid!r}: rated is between -60 and +6 dB")
+            raise LevelError(f"{where}: {ch}: rated is between -60 and +6 dB")
         if c.get("else") is not None:
             if not isinstance(c["else"], dict):
-                raise LevelError(f"{where}: choice {cid!r}: else is a level in units, {{\"volts\": 1}}")
-            _check_stated(c["else"], f"{where}: choice {cid!r}: else")
+                raise LevelError(f"{where}: {ch}: else is a level in units, {{\"volts\": 1}}")
+            _check_stated(c["else"], f"{where}: {ch}: else")
             out["else"] = {k: c["else"][k] for k in STATED if k in c["else"]}
         if any(k in c for k in ("keep", "at")):
-            raise LevelError(f"{where}: choice {cid!r}: keep and at go with same")
+            raise LevelError(f"{where}: {ch}: keep and at go with same")
     else:
         other = c.get("same")
-        if other == pid or other not in pids:
-            raise LevelError(f"{where}: choice {cid!r}: same names another level of this recipe")
+        if other == pid:
+            raise LevelError(f"{where}: {ch}: same names this level itself: it names another level of this recipe, "
+                             + (", ".join(repr(q) for q in pids if q != pid) or "and the recipe has no other"))
+        if other not in pids:
+            raise LevelError(f"{where}: {ch}: same names {other!r}, and the recipe has no level of that name: it names another level of this recipe, "
+                             + (", ".join(repr(q) for q in pids if q != pid) or "and the recipe has no other"))
         if c.get("keep") not in ("V", "W"):
-            raise LevelError(f"{where}: choice {cid!r}: keep is \"V\" (the same voltage) or \"W\" (the same power)")
-        at = _num(c.get("at"), f"{where}: choice {cid!r}: at (the load, ohms, the other level is set into)")
+            raise LevelError(f"{where}: {ch}: keep is \"V\" (the same voltage) or \"W\" (the same power)")
+        at = _num(c.get("at"), f"{where}: {ch}: at (the load, ohms, the other level is set into)")
         if not 0.1 <= at <= 1e6:
-            raise LevelError(f"{where}: choice {cid!r}: at is between 0.1 ohm and 1 Mohm")
+            raise LevelError(f"{where}: {ch}: at is between 0.1 ohm and 1 Mohm")
         out.update(same=other, keep=c["keep"], at=at)
     return out
 
@@ -186,9 +229,13 @@ def check(levels: Any) -> dict:
         side = p.get("side")
         if side is not None and side not in SIDES:
             raise LevelError(f"{where}: side is \"output\" (the device's output level) or \"input\" (what the generator plays into it)")
-        label = str(p.get("label") or "").strip()
+        label = p.get("label")
+        if label is not None and not isinstance(label, str):
+            raise LevelError(f"{where}: label is text")
+        label = (label or "").strip()
         if not label:
             raise LevelError(f"{where}: needs a label")
+        where = f"level “{label[:60]}”"               # named as the person reads it, from here on
         ch = p.get("choices")
         if not isinstance(ch, list) or not 1 <= len(ch) <= MAX_CHOICES:
             raise LevelError(f"{where}: choices is a list of 1 to {MAX_CHOICES}")
@@ -207,16 +254,24 @@ def check(levels: Any) -> dict:
         if side is not None:
             out[pid]["side"] = side
         if side == "input":                        # the generator plays volts: a power makes no sense on the input side
-            for c in choices:
-                if any(k in c for k in ("watts", "mw")) or c.get("keep") == "W":
-                    raise LevelError(f"{where}: an input level is a voltage (V, mV or dBV): choice {c['id']!r} is a power")
-            if custom in ("W", "mW"):
-                raise LevelError(f"{where}: an input level is a voltage: a value of one's own is typed in V, mV or dBV, not {custom}")
+            check_input(out[pid])
     for pid, p in out.items():                       # "same" refers to a level stated outright, not to another "same"
         for c in p["choices"]:
             if "same" in c and any("same" in x for x in out[c["same"]]["choices"]):
-                raise LevelError(f"level {pid!r}: choice {c['id']!r}: the level it is the same as can't itself be the same as another")
+                raise LevelError(f"level “{p['label']}”: the choice “{c['label']}”: the level it is the same as, “{out[c['same']]['label']}”, "
+                                 f"can't itself be the same as another")
     return out
+
+
+def check_input(p: dict) -> None:
+    """An input level is a voltage (the generator plays volts): LevelError for a choice, or a value of one's own,
+    that is a power. `p` a level as check() keeps it."""
+    where = f"level “{p['label']}”"
+    for c in p["choices"]:
+        if any(k in c for k in ("watts", "mw")) or c.get("keep") == "W":
+            raise LevelError(f"{where}: an input level is a voltage (V, mV or dBV): the choice “{c['label']}” is a power")
+    if p.get("custom") in ("W", "mW"):
+        raise LevelError(f"{where}: an input level is a voltage: a value of one's own is typed in V, mV or dBV, not {p['custom']}")
 
 
 def _walk(v: Any, fn):
@@ -276,23 +331,29 @@ def picks(levels: dict, asked: Optional[dict] = None) -> Dict[str, Any]:
     out = {}
     for pid, p in levels.items():
         v = asked.get(pid, p["default"])
+        offered = ", ".join(f"{c['id']} ({c['short']})" for c in p["choices"])
         if isinstance(v, str) and not any(c["id"] == v for c in p["choices"]):
             try:
                 v = float(v)                          # a number typed as text, for a level of one's own
             except ValueError:
-                raise LevelError(f"{p['label']}: no choice {v!r}: " + ", ".join(c["id"] for c in p["choices"])) from None
+                raise LevelError(f"{p['label']}: no choice {v!r}: one of {offered}"
+                                 + (f", or a number in {p['custom']} (with a decimal point)" if p.get("custom") else "")) from None
         if not isinstance(v, str):
             if not p.get("custom"):
-                raise LevelError(f"{p['label']}: choose one of " + ", ".join(c["id"] for c in p["choices"]) + " (it takes no value of one's own)")
+                raise LevelError(f"{p['label']}: choose one of {offered} (it takes no value of one's own)")
             v = _in_bounds(_num(v, p["label"]), p["custom"], p["label"])
         out[pid] = v
     return out
 
 
 def short(levels: dict, pid: str, pick: Any) -> str:
+    """A pick in words: a choice's short words, or a value of one's own as fmt() gives it (dBV to 2 decimals, always:
+    the card and the step names say the value the run plays)."""
     p = levels[pid]
     if isinstance(pick, str):
         return next(c["short"] for c in p["choices"] if c["id"] == pick)
+    if p["custom"] == "dBV":
+        return f"{_dec(float(pick), 2, fixed=True)} dBV"
     return fmt(float(pick), p["custom"])
 
 
@@ -311,10 +372,11 @@ def _value_object(levels: dict, pid: str, pick: Any, vos: dict) -> dict:
 
 
 # -- working a level out -------------------------------------------------------------------------------------------------
-def _express(vo: dict, unit: str, load: Optional[float], rated: Optional[float], known: bool) -> Tuple[float, bool]:
+def _express(vo: dict, unit: str, load: Optional[float], rated: Optional[float], known: bool,
+             none_why: str = "the Project page gives none", load_why: str = "") -> Tuple[float, bool]:
     """The level in `unit`, and whether it is exactly as a choice stated it. `known` False: the project isn't (apply
-    time), and anything that needs it raises _NeedProject; True: load (0: none named) and rated (None: none given)
-    are the project's."""
+    time), and anything that needs it raises _NeedProject; True: load (0: none named, `load_why` saying more after the
+    words) and rated (None: none given, `none_why` saying why) are the project's."""
     if "stated" in vo:
         st = vo["stated"]
         if unit in st:
@@ -327,7 +389,7 @@ def _express(vo: dict, unit: str, load: Optional[float], rated: Optional[float],
         if load is None:                              # apply time: the project's load isn't known yet
             raise _NeedProject()
         if load <= 0:
-            raise LevelError(f"this level ({', '.join(fmt(x, u) for u, x in st.items())}) needs the load named on the Project page to be had in {unit}")
+            raise LevelError(f"this level ({', '.join(fmt(x, u) for u, x in st.items())}) needs the load named on the Project page to be had in {unit}{load_why}")
         u0 = next(iter(st))
         if u0 in VOLT_UNITS:
             v = _to_volts(st[u0], u0)
@@ -340,12 +402,12 @@ def _express(vo: dict, unit: str, load: Optional[float], rated: Optional[float],
         rv = rated(load) if callable(rated) else rated          # the rated output as dBV into this load (watts into 8 Ω are more volts than into 4 Ω)
         if rv is None:
             if vo.get("else"):
-                return _express(vo["else"], unit, load, rated, known)[0], False
-            raise LevelError("this level is set from the rated output, and the Project page gives none")
-        return _express({"stated": {"dBV": rv + vo["rated"]}}, unit, load, rated, known)[0], False
+                return _express(vo["else"], unit, load, rated, known, none_why, load_why)[0], False
+            raise LevelError(f"this level is set from the rated output, and {none_why}")
+        return _express({"stated": {"dBV": rv + vo["rated"]}}, unit, load, rated, known, none_why, load_why)[0], False
     if "same" in vo:
-        held, _ = _express(vo["same"], vo["keep"], vo["at"], rated, known)        # the other level, into its own load
-        return _express({"stated": {vo["keep"]: held}}, unit, load, rated, known)[0], False
+        held, _ = _express(vo["same"], vo["keep"], vo["at"], rated, known, none_why, load_why)        # the other level, into its own load
+        return _express({"stated": {vo["keep"]: held}}, unit, load, rated, known, none_why, load_why)[0], False
     raise LevelError(f"not a level: {vo!r}")
 
 
@@ -358,6 +420,60 @@ def _finish(x: float, t: dict, exact: bool) -> float:
     if exact and not db and times == 1.0:
         return x
     return round(x, 3) if unit == "dBV" else float(f"{x:.4g}")
+
+
+def target_unit(place: str, token_unit: str) -> Optional[str]:
+    """The unit a level token is worked out in where it sits (`place`: its setting's unit, or "mV" inside fromGain's
+    mv): the place's own unit when the token's is of the same kind (V, mV and dBV among themselves, W and mW), V for a
+    volts token on a peak-to-peak setting (Vpp: the token's times is the waveform's peak to peak over its RMS); None
+    for a token across kinds (watts on a setting in volts), which the recipe check refuses."""
+    if place in UNITS and (place in VOLT_UNITS) == (token_unit in VOLT_UNITS):
+        return place
+    if place == "Vpp" and token_unit in ("V", "mV"):
+        return "V"
+    return None
+
+
+def as_unit(t: dict, unit: Optional[str]) -> dict:
+    """A level token worked out in `unit` (of the same kind as its own) in place of its own: the same level, its dB
+    and times kept (times becomes dB in dBV). None or its own unit: the token as it is."""
+    if unit is None or unit == t.get("level"):
+        return t
+    out = dict(t, level=unit)
+    if unit == "dBV" and "times" in out:
+        out["dB"] = float(out.get("dB") or 0.0) + 20 * math.log10(float(out.pop("times")))
+    return out
+
+
+def setting_unit(group: str, key: str) -> str:
+    """A setting's unit (settings.SCHEMA), "" for one the schema doesn't have."""
+    from . import settings as ST
+    f = (ST.SCHEMA.get(group) or {}).get(key)
+    return f.unit if f is not None else ""
+
+
+def at_place(g: str, k: str, v: Any, fn) -> Any:
+    """A setting's value with fn(token) in place of each level token, every token first made the unit of its place
+    (target_unit): the setting's unit as the value itself, or as the else of fromGain, rated or ratedDbv; mV in
+    fromGain's mv. A token anywhere else (the recipe check refuses it) is passed as it is."""
+    place = setting_unit(g, k)
+
+    def at(t, unit):
+        return fn(as_unit(t, target_unit(unit, t["level"])))
+    if is_token(v):
+        return at(v, place)
+    if not isinstance(v, dict):
+        return v
+    out = {}
+    for key, x in v.items():
+        if key == "fromGain" and isinstance(x, dict):
+            out[key] = {kk: at(xx, "mV") if kk == "mv" and is_token(xx) else at(xx, place) if kk == "else" and is_token(xx) else _walk(xx, fn)
+                        for kk, xx in x.items()}
+        elif key == "else" and is_token(x) and ("rated" in v or "ratedDbv" in v):
+            out[key] = at(x, place)
+        else:
+            out[key] = _walk(x, fn)
+    return out
 
 
 def apply(recipe: dict, asked: Optional[dict] = None) -> dict:
@@ -398,7 +514,7 @@ def apply(recipe: dict, asked: Optional[dict] = None) -> dict:
             if k in st:
                 st[k] = sub(st[k])
         if isinstance(st.get("settings"), dict):
-            st["settings"] = {g: ({k: _walk(v, bind) for k, v in kv.items()} if isinstance(kv, dict) else kv) for g, kv in st["settings"].items()}
+            st["settings"] = {g: ({k: at_place(g, k, v, bind) for k, v in kv.items()} if isinstance(kv, dict) else kv) for g, kv in st["settings"].items()}
     if lv:
         r["levels"] = lv
     r["picks"], r["levelText"] = pk, words
@@ -411,7 +527,7 @@ def resolve(token: dict, settings: dict) -> float:
         raise LevelError("a level token is bound to the recipe's choice (levels.apply) before it is worked out")
     from . import engine as E
     sess = (settings or {}).get("session") or {}
-    load = float(sess.get("load") or 0.0)
+    load = E.load_ohms({"session": sess})           # none with nothing connected, whatever load was named before
     r0 = E.rated_dbv(settings or {})
 
     def rated_at(l: Optional[float]) -> Optional[float]:
@@ -420,14 +536,30 @@ def resolve(token: dict, settings: dict) -> float:
         if r0 is None or sess.get("ratedUnit", "W") == "V" or not load or not l or abs(l - load) < 1e-9:
             return r0
         return r0 + 10 * math.log10(l / load)
-    x, exact = _express(token["is"], token["level"], load, rated_at, True)
+    x, exact = _express(token["is"], token["level"], load, rated_at, True, rated_missing(settings),
+                        "" if sess.get("dut") == "device" else ", and it says no device is connected")
     return _finish(x, token, exact)
+
+
+def rated_missing(settings: dict) -> str:
+    """Why the project gives no rated output to work a level out from, in words, after "and"."""
+    sess = (settings or {}).get("session") or {}
+    if sess.get("dut") != "device":
+        return "the Project page says no device is connected"
+    try:
+        given = float(sess.get("rated") or 0.0) > 0
+    except (TypeError, ValueError):
+        given = False
+    if given and sess.get("ratedUnit", "W") == "W":
+        return "the Project page gives it in watts and names no load to put them into"
+    return "the Project page gives none"
 
 
 def unmet(applied: dict, settings: dict) -> Optional[str]:
     """Why a bound recipe can't be run as the project stands, or None: each step's bound tokens worked out with the
     load the recipe will have connected by then. Run before anything plays."""
-    load = float(((settings or {}).get("session") or {}).get("load") or 0.0)
+    from . import engine as E
+    load = E.load_ohms({"session": (settings or {}).get("session") or {}})
     for i, st in enumerate(applied.get("steps") or []):
         if st.get("load") is not None:
             load = float(st["load"])
@@ -453,7 +585,7 @@ def describe(token: dict, levels: Optional[dict] = None) -> str:
     out = f"{name[0].lower() + name[1:]}, in {unit}"
     db = float(token.get("dB") or 0.0)
     if db:
-        out += f", {abs(db):g} dB {'up' if db > 0 else 'down'}"
+        out += f", {_dec(abs(db))} dB {'up' if db > 0 else 'down'}"
     if float(token.get("times") or 1.0) != 1.0:
         out += f", times {float(token['times']):g}"
     return out
