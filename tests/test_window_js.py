@@ -343,3 +343,15 @@ def test_the_creator_s_preview_follows_the_default_and_its_level_button_reads_pl
     assert "Use the recipe’s level as the output level: a third of the rated power" in ans["view"]
     assert "(Project page))" not in ans["view"]
     assert "says Use the recipe’s level" not in ans["view"]
+
+
+def test_the_progress_line_moves_inside_a_long_capture(app):
+    c, ctl, tmp = app
+    body = """var p = { measurement: 'thd', index: 0, of: 1, k: 0, n: 3, message: 'Acquiring 1–4 of 4', capture: { s: 45, of: 90 } };
+    var q = { measurement: 'thd', index: 0, of: 1, k: 0, n: 3, message: 'Acquiring 1–4 of 4' };
+    var r = { measurement: 'thd', index: 0, of: 1, k: 2, n: 3, message: 'Crosstalk: R driven', capture: { s: 1.2, of: 2.0 } };
+    return { words: QA.progressWords(p), frac: QA.progressFrac(p), still: QA.progressFrac(q), stillWords: QA.progressWords(q), late: QA.progressFrac(r), short: QA.progressWords(r) };"""
+    ans = run(tmp, c, ctl, body)
+    assert ans["words"] == "Acquiring 1–4 of 4 · 45 s of 90 s" and abs(ans["frac"] - 0.5 / 3) < 1e-9     # half of the first of three parts
+    assert ans["still"] == 0 and ans["stillWords"] == "Acquiring 1–4 of 4"                                    # as before, without a capture
+    assert abs(ans["late"] - (2 + 0.6) / 3) < 1e-9 and ans["short"] == "Crosstalk: R driven"                 # a 2 s block: no seconds shown

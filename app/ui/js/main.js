@@ -404,7 +404,8 @@
   async function go(action, page) {
     try {
       // started here, a recipe leaves the window on the page it shows (show: false); started from outside, the window goes with it
-      if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', Object.assign({ show: false }, QA.S.ui.pendingLevels && Object.keys(QA.S.ui.pendingLevels).length ? { levels: QA.S.ui.pendingLevels } : {},
+      // the window goes to each step as it runs, or stays here, as the preference says (Scripts and the API, Analyzer page)
+      if (action === 'recipe') await QA.post('/api/v1/recipes/' + QA.S.ui.pendingRecipe + '/run', Object.assign({}, QA.S.ui.pendingLevels && Object.keys(QA.S.ui.pendingLevels).length ? { levels: QA.S.ui.pendingLevels } : {},
         ((QA.S.ui.recipeEvery || {})[QA.S.ui.pendingRecipe] !== undefined ? { every: QA.S.ui.recipeEvery[QA.S.ui.pendingRecipe] || false } : {})));
       else if (action === 'live') await QA.post('/api/v1/live/start', { measurement: page });
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });

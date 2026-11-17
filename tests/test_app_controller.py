@@ -1491,3 +1491,27 @@ def test_csv_spectrum_frequencies_follow_the_axis(ctl):
     f = [float(row[0]) for row in rows[i + 1:i + 1 + r["graph"]["spectrum"]["cols"]]]
     assert abs((f[1] - f[0]) - (f[-1] - f[-2])) < 1e-3                     # evenly spaced: a linear axis
     assert f[-1] > 20000
+
+
+def test_a_capture_in_progress_is_on_the_job_and_cleared_when_the_block_ends(tmp_path):
+    """A long block looks hung without this: the analyzer tells the controller when a block starts streaming and how
+    long it should take, the job carries capture {s, of}, and the end of the block clears it."""
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        ctl.new_project("Capture", {"dut": "none"})
+        ctl.connect()
+        assert ctl.qa.on_capture == ctl._on_capture                                # wired at connect, for every block recorded
+        ctl.patch_settings({"analyzer": {"settle": 0.1}})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the test")
+        rid = ctl.save_recipe({"name": "Asks", "steps": [{"meas": "thd", "ask": "Connect it.", "settings": {"thd": {"fft": 8192}}}]}, None, "replace")["id"]
+        job = ctl.run_recipe(rid, show=False)
+        assert ctl.wait_job(job["id"], 30)["state"] == "waiting"
+        ctl._on_capture(21.9)
+        cap = ctl.job_info(job["id"])["progress"]["capture"]
+        assert cap["of"] == 21.9 and 0 <= cap["s"] <= 1.0
+        ctl._on_capture(None)
+        assert "capture" not in ctl.job_info(job["id"])["progress"]
+        ctl.cancel_job(job["id"])
+        ctl.wait_job(job["id"], 30)
+    finally:
+        ctl.shutdown()

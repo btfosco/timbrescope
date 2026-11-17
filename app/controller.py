@@ -111,6 +111,7 @@ class Job:
         self.asked_step = None                         # what the last prompt asked for (a load, the series resistors...)
         self.hookup_key: Optional[str] = None          # the hookup confirmed when it started: playing again needs it
         self.step = {"measurement": None, "index": 0, "of": len(measurements), "k": 0, "n": 1, "message": "Starting"}
+        self.capture: Optional[Tuple[float, float]] = None       # a block streaming now: (when it started, how long it should take)
         self.run_ids: List[str] = []
         self.results: List[dict] = []
         self.error: Optional[str] = None
@@ -143,8 +144,12 @@ class Job:
         return [r for r in self.results if r.get("pass", 0) == self.pass_index]
 
     def public(self) -> dict:
+        progress = dict(self.step, points=len(self.points), series=self.series)
+        if self.capture is not None:                 # how far into the block being recorded: "38 s of 90 s"
+            at, of = self.capture
+            progress["capture"] = {"s": round(min(time.monotonic() - at, of), 1), "of": round(of, 1)}
         out = {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
-               "created": self.created, "finished": self.finished, "progress": dict(self.step, points=len(self.points), series=self.series),
+               "created": self.created, "finished": self.finished, "progress": progress,
                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
         if self.recipe is not None:
             # the note: how the series went, once it has ended with a pass that couldn't run through (each pass's own reason
@@ -638,6 +643,7 @@ class Controller:
         self.capture_384 = ST.CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
+        self._capture_ticker: Optional[threading.Thread] = None     # bumps the state once a second during a capture
         self._stop_lock = threading.RLock()            # (its own: said from a signal or the window's thread, never waiting on the app's lock)
         self._stopping: Optional[str] = None           # why the app is stopping, once something has said so
         self._log_timer: Optional[threading.Timer] = None      # writes the project file with the log lines since its last save
@@ -746,6 +752,29 @@ class Controller:
         self.rev += 1
         self.cond.notify_all()
 
+    def _on_capture(self, seconds: Optional[float]) -> None:
+        """The analyzer's word that a block started streaming (and should take this long) or ended (None): the job on
+        show carries it, and while one runs the state is bumped once a second so a long capture visibly moves."""
+        with self.lock:
+            job = self.job
+            if job is None or job.state not in ("running", "waiting"):
+                return
+            job.capture = (time.monotonic(), float(seconds)) if seconds else None
+            self._bump()
+            if job.capture is not None and self._capture_ticker is None:
+                self._capture_ticker = threading.Thread(target=self._tick_capture, name="qa403-app-capture", daemon=True)
+                self._capture_ticker.start()
+
+    def _tick_capture(self) -> None:
+        while True:
+            time.sleep(1.0)
+            with self.lock:
+                job = self.job
+                if job is None or job.capture is None or job.state != "running":
+                    self._capture_ticker = None
+                    return
+                self._bump()
+
     def wait(self, after: int, timeout: float) -> int:
         with self.cond:
             end = time.monotonic() + max(0.0, min(timeout, 60.0))
@@ -808,6 +837,7 @@ class Controller:
                 self._bump()
                 raise ApiError(502, "analyzer_error", self.error) from None
             self.qa = qa
+            qa.on_capture = self._on_capture
             self.error = None
             self._apply_unit(qa)
             self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")

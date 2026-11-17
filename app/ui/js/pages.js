@@ -297,6 +297,16 @@
   }
 
   // -- banners: not connected, errors, the job, the after-run checks ----------------------------------------------------------
+  // How far a job is: its step, the step's part, and inside a block being recorded how far along it is (the capture the
+  // analyzer reports: "Acquiring 1–4 of 4 · 38 s of 90 s"), so a long capture visibly moves instead of looking hung
+  QA.progressFrac = (p) => {
+    const cap = p.capture, sub = cap && cap.of ? Math.min(cap.s / cap.of, 1) : 0;
+    return p.of ? (p.index + (p.n ? Math.min(p.k + sub, p.n) / p.n : 0)) / p.of : 0;
+  };
+  QA.progressWords = (p) => {
+    const cap = p.capture;
+    return (p.message || '') + (cap && cap.of >= 3 ? ' · ' + Math.round(cap.s) + ' s of ' + Math.round(cap.of) + ' s' : '');
+  };
   function banners() {
     const st = QA.S.server, page = QA.page(), out = [];
     const a = st.analyzer;
@@ -311,9 +321,8 @@
       out.push(`<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(job.recipe ? job.recipe.name + ', step ' + (job.progress.index + 1) + ' of ' + job.progress.of : QA.titles[job.progress.measurement] || 'The measurement')} is waiting for you.</b> ${esc(job.prompt.text)} The outputs are silent until then.</span>${ans}<button type="button" class="primary" data-act="job-continue">Done: continue</button><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`);
     }
     if (job && job.state === 'running') {
-      const p = job.progress;
-      const frac = p.of ? (p.index + (p.n ? Math.min(p.k, p.n) / p.n : 0)) / p.of : 0;
-      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(job.kind === 'sequence' ? 'Sequence ' + (p.index + 1) + ' of ' + p.of + ': ' : '')}${esc(QA.titles[p.measurement] || 'Starting')}</b><span class="muted num">${esc(p.message || '')}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
+      const p = job.progress, frac = QA.progressFrac(p);
+      out.push(`<div class="progress"><span class="dot live pulse"></span><b style="font-weight: 600">${esc(job.kind === 'sequence' ? 'Sequence ' + (p.index + 1) + ' of ' + p.of + ': ' : '')}${esc(QA.titles[p.measurement] || 'Starting')}</b><span class="muted num">${esc(QA.progressWords(p))}${p.n > 1 ? ' · ' + p.k + ' of ' + p.n : ''}</span><span class="track"><span class="fill" style="display: block; width: ${(100 * frac).toFixed(1)}%"></span></span><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job', 'About running')}</div>`);
     }
     if (st.live && st.live.error) out.push(`<div class="banner bad"><span class="grow">Live stopped: ${esc(st.live.error)}</span></div>`);
     // sticky warnings: they stay until cleared, so a clip or a drop between glances isn't missed
@@ -990,7 +999,7 @@
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
     const steps = shownSteps(job, kept);
     const rows = steps.map((x, i) => `<div class="table-row rr${x.now ? ' current' : ''}"><span class="num muted rr-n">${i + 1}</span><span class="rr-name">${nameOf(x)}</span><span class="rr-meas">${esc(QA.titles[x.meas] || x.meas)}</span>`
-      + `<span class="num rr-load">${x.load ? esc(x.load + '\u00a0Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : job.progress.message || 'Running') : esc(QA.unitsWhole(x.summary || ''))}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
+      + `<span class="num rr-load">${x.load ? esc(x.load + '\u00a0Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : QA.progressWords(job.progress) || 'Running') : esc(QA.unitsWhole(x.summary || ''))}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
     const ran = steps.filter((x) => x.state === 'done').length, passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
     const started = kept ? kept.started : job.created;
     const head = [passWords(job, kept),

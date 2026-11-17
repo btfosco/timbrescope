@@ -466,7 +466,8 @@ A job:
 ```json
 {"id": "j0003", "kind": "run", "measurements": ["thd"], "state": "done",
  "created": "2026-11-10T03:11:20", "finished": "2026-11-10T03:11:29",
- "progress": {"measurement": "thd", "index": 0, "of": 1, "k": 3, "n": 3, "message": "Crosstalk: R driven"},
+ "progress": {"measurement": "thd", "index": 0, "of": 1, "k": 2, "n": 3, "message": "Crosstalk: R driven",
+              "capture": {"s": 12.3, "of": 21.9}},
  "runIds": ["r0001"],
  "results": [{"measurement": "thd", "runId": "r0001", "summary": "THD+N −107.5 / −107.4 dB",
               "verdict": {"metric": "THD+N", "limit": -100.0, "values": {"L": -107.5, "R": -107.4}, "pass": true,
@@ -476,7 +477,9 @@ A job:
 ```
 
 `state` is `running`, `waiting` (for the person at the bench, with `prompt`), `done`, `cancelled` or `failed` (then
-`error` says why). A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
+`error` says why). `progress` counts the job's measurements (`index` of `of`), the parts of the one running (`k` of `n`,
+with `message`), and, while the analyzer streams a block, `capture {s, of}`: how many seconds of the block's length have
+gone; the state is bumped once a second meanwhile, so a long capture visibly moves. A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
 recipe, `recipe`. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
 the raw recordings) and goes on show.
 
@@ -1921,8 +1924,9 @@ open, whatever a script does shows there as it happens, without a click:
 
 Going to the page of what runs is the one thing done for a script's sake. `show: false` with the call leaves the
 window where it is; the preference `followRuns` (`PATCH /api/v1/prefs`, or Scripts and the API on the window's
-Analyzer page) turns it off for every call that doesn't say `show: true`. The window's own recipes
-pass `show: false`: whoever started one there stays on the page they were on.
+Analyzer page) turns it off for every call that doesn't say `show: true`. The window's own recipes leave `show` to the
+preference: with it on, the window goes to each step as it runs and ends on the last step's page with its graph and
+readings, while the Recipes page keeps the run's table; turned off, whoever started one there stays where they were.
 
 ### Asking the window, and reading how it looks
 

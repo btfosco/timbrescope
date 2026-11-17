@@ -425,3 +425,14 @@ def test_384_khz_is_capture_only_and_has_to_be_asked_for():
         qa.arm(0.0)
         rec = qa.record(16384, tone_hz=1000.0, tone_dbv=-20.0)
         assert rec.fs == 192000 and quiet.in_flight_asked is None and not qa.capture_only
+
+
+def test_a_block_s_start_and_end_are_told_with_how_long_it_should_take():
+    qa, fake = connected()
+    told = []
+    qa.on_capture = told.append
+    rec = qa.record(4 * 2048)                                                                        # silent: no arming needed
+    assert len(told) == 2 and told[1] is None and rec.left.size == 4 * 2048
+    assert told[0] >= 4 * 2048 / qa.sample_rate and told[0] < 4 * 2048 / qa.sample_rate + 2.0     # the block and its lead-in
+    qa.on_capture = None
+    qa.record(2048)                                                                                # nobody listening: no fuss

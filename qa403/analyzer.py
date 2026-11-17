@@ -102,6 +102,9 @@ class QA403:
         self._attenuator_out_at = -1e9        # when the input last left an attenuated range
         self.rate_written = False
         self._live = None                     # the LiveSession running, if any (see live())
+        # Told when a block starts streaming (how many seconds it should take) and when it ends (None), for a progress
+        # line that moves inside a long capture: on_capture(seconds) then on_capture(None).
+        self.on_capture: Optional[Callable[[Optional[float]], None]] = None
         self.relock_s = relock_s              # how long acquisitions wait after a sample-rate change (0: not at all)
         self.rate_changed_at: Optional[float] = None
         self.keepalive_s = keepalive_s        # also keep LINK lit from a background thread this often (None: only
@@ -490,12 +493,18 @@ class QA403:
             data_out = P.interleave_out(P.volts_to_dac(out_l, self.output_range, dac_l_db),
                                         P.volts_to_dac(out_r, self.output_range, dac_r_db))
         t0 = time.monotonic()
+        told = self.on_capture
+        if told is not None:
+            told(len(out_l) / fs)                      # the block plays and records in real time: this long, near enough
         try:
             data_in = self.transport.stream(data_out, stream_depth(fs)) if self.capture_only else self.transport.stream(data_out)
         except QA403Error:
             if playing:
                 self._after_failed_tone()
             raise
+        finally:
+            if told is not None:
+                told(None)
         seconds = time.monotonic() - t0
         raw_l, raw_r = P.deinterleave_in(data_in)
         peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
