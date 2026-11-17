@@ -186,6 +186,37 @@
   const failOf = (v, c) => !!(v && v.perChannel && v.perChannel[c] === false);
   const bandText = (b) => (b ? QA.hzShort(b[0]) + ' – ' + QA.hzShort(b[1]) : '');
   const wtText = (w) => (w && w !== 'None' ? ' · ' + w + '-weighted' : '');
+  // A loudspeaker driver's parameters from an Impedance run (its results' ts, app/ts.py), as the Driver tiles: none for a part
+  // with no resonance when nothing about a driver is typed; where something is, a run with none says so. Figures to 3
+  // significant figures; Vas, Mms and Cms on an added-mass run, named for the free-air run it is paired with.
+  const tsTiles = (ts) => {
+    if (!ts) return [];
+    const s3 = (v) => (ok(v) ? String(+Number(v).toPrecision(3)) : DASH);
+    // ohms with a prefix, as the Impedance tiles beside them give them (2400 as 2.4 kΩ), to 3 significant figures
+    const ohm3 = (z) => {
+      if (!ok(z)) return [DASH, ''];
+      const r = +Number(z).toPrecision(3);
+      return r >= 1e6 ? [s3(r / 1e6), 'MΩ'] : r >= 1000 ? [s3(r / 1000), 'kΩ'] : r >= 1 ? [s3(r), 'Ω'] : [s3(r * 1000), 'mΩ'];
+    };
+    const one = (label, v, unit, sub) => row(label, v, unit, sub || '');
+    if (!ts.found) return [tile('Driver', 'ts', [one('fs', DASH, '', 'no resonance in this range')], ts.why || '')];
+    const kHz = ts.fs >= 1000, mass = ts.massG ? s3(ts.massG) + ' g' : '';
+    const out = [
+      tile('Driver: fs', 'ts', [one('fs', s3(kHz ? ts.fs / 1000 : ts.fs), kHz ? 'kHz' : 'Hz', 'f1 ' + QA.hzShort(ts.f1) + ' · f2 ' + QA.hzShort(ts.f2))],
+        mass ? 'With ' + mass + ' on the cone: the added-mass run' : 'The resonance: the |Z| peak, where the phase crosses zero'),
+      tile('Driver: Qts', 'ts', [one('Qts', s3(ts.qts), '', 'Qms ' + s3(ts.qms) + ' / Qes ' + s3(ts.qes))],
+        mass ? 'With ' + mass + ' on the cone; the free-air run gives the driver’s own' : 'Mechanical and electrical damping together'),
+      tile('Driver: Re and Zmax', 'ts', [one('Re', ...ohm3(ts.re), ts.reTyped ? 'as typed' : 'the lowest |Z|'), one('Zmax', ...ohm3(ts.zmax), 'r0 ' + s3(ts.r0))],
+        ts.reTyped ? 'Re as measured with DC, typed' : 'Re: the lowest |Z|, a little above the DC resistance'),
+    ];
+    if (mass) {
+      out.push(ts.pairedWith
+        ? tile('Driver: Vas', 'ts', [one('Vas', s3(ts.vas), 'litres', ok(ts.vas) ? 'Sd ' + s3(ts.sdCm2) + ' cm²' : 'type the cone’s area, Sd'), one('Mms', s3(ts.mms), 'g'), one('Cms', s3(ts.cms), 'mm/N')],
+          'Paired with ' + ts.pairedWith + ', free air: fs ' + QA.hzShort(ts.freeFs))
+        : tile('Driver: Vas', 'ts', [one('Vas', DASH, '', 'not paired with a free-air run')], ts.unpaired || ''));
+    }
+    return out;
+  };
 
   const T = {
     thd(res, S, v) {
@@ -394,12 +425,12 @@
       const a = Z ? Z.at1k : null;
       chPlain = true;                                 // R and L here are resistance and inductance, not the right and left channels
       try {
-        return [
+        return tsTiles(res && res.ts).concat([
         tile('|Z| at 1 kHz', 'imp', [one('Z', Z ? ohm(Z.z1k) : [DASH, ''], Z ? sg(Z.phase1k, 1) + '°' : '')], res ? (res.part || 'The part') + ' through ' + res.rs + ' Ω' : 'Run to measure'),
         tile('As a series circuit at 1 kHz', 'imp', [one('R', a ? ohm(a.r) : [DASH, '']), one(a && a.cF ? 'C' : 'L', a ? (a.lH ? [QA.si(a.lH, 'H'), ''] : a.cF ? [QA.si(a.cF, 'F'), ''] : [DASH, '']) : [DASH, ''])], 'R plus a reactance as L or C'),
         tile('Lowest and highest', 'imp', [one('min', Z ? ohm(Z.min.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.min.hz) : ''), one('max', Z ? ohm(Z.max.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.max.hz) : '')], 'A loudspeaker’s peak is its resonance'),
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
-        ];
+        ]);
       } finally { chPlain = false; }
     },
     gen(res, S, v, all) { return T.thd(res, S, v, all); },

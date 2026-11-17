@@ -23,6 +23,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
+from . import ts as TS
 from . import words as W
 from .settings import wiring
 
@@ -84,10 +85,10 @@ def equivalent(z: complex, f: float) -> dict:
     return out
 
 
-def analyse(raw: E.Raw, s: dict) -> dict:
-    g, meta, fs = s["imp"], raw.meta, raw.fs
+def _curve(raw: E.Raw, g: dict, n_oct: int):
+    """(frequencies, the part's complex impedance) from the sweep, averaged over 1/n_oct-octave bands."""
+    meta, fs = raw.meta, raw.fs
     stim = raw.arrays["stim"].astype(float)
-    n_oct = E.SMOOTH_PER_OCTAVE[g["smooth"]]
     lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * E.SWEEP_MARGIN)
     delay = E.loop_delay(raw)
@@ -100,7 +101,25 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     zm = rs * ratio / (1 - ratio)
     # the analyzer's input across the part, taken off: its resistance, and the node's capacitance (the input's and the
     # cable's, imp.cin) where it is typed; a shared shunt reads as part of the part otherwise (28 % at 20 kHz for 38 kohm with 200 pF)
-    z = 1 / (1 / zm - (1 / rin + 2j * np.pi * f * cin))
+    return f, 1 / (1 / zm - (1 / rin + 2j * np.pi * f * cin))
+
+
+def driver(raw: E.Raw, s: dict, f=None, z=None) -> Optional[dict]:
+    """A loudspeaker driver's parameters from the run (app/ts.py): read on the curve at its finest (the bands of
+    "None"), whatever smoothing the graph is drawn with, so the peak and its sides keep their shape. f, z: that curve,
+    where the caller has it already. None for a part with no resonance, when nothing about a driver is typed."""
+    g = s["imp"]
+    if f is None:
+        f, z = _curve(raw, g, E.SMOOTH_PER_OCTAVE["None"])
+    return TS.readout(f, np.abs(z), np.degrees(np.angle(z)), re=float(g.get("re") or 0.0), sd_cm2=float(g.get("sd") or 0.0),
+                      mass_g=float(g.get("mass") or 0.0), free=s.get("_tsFree"))
+
+
+def analyse(raw: E.Raw, s: dict) -> dict:
+    g, meta, fs = s["imp"], raw.meta, raw.fs
+    f, z = _curve(raw, g, E.SMOOTH_PER_OCTAVE[g["smooth"]])
+    rs, rin = float(meta["rs"]), float(g["rin"])
+    cin = float(g.get("cin", 0.0)) * 1e-12
     high = (f >= 5000.0) & (np.abs(z) > 5000.0)
     cap_note = (cin <= 0 and bool(high.any()))             # the node's capacitance matters here and isn't typed (a check below)
     mag = np.abs(z)
@@ -126,7 +145,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     part = meta.get("part") or "the part"
     a1 = chans["Z"]["at1k"]
     what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else "")
+    ts = driver(raw, s, *((f, z) if g["smooth"] == "None" else (None, None)))
     summary = f"{part}: {W.ohms(abs(z1k), 4)} at 1 kHz{what} · min {W.ohms(mag[imin])} at {W.hz(f[imin])} · max {W.ohms(mag[imax])} at {W.hz(f[imax])}"
+    if TS.summary(ts):
+        summary += " · " + TS.summary(ts)
     return {"meas": "imp", "fs": fs, "level": meta["dbv"], "rs": rs, "inputOhms": rin, "part": meta.get("part"),
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded"), "channelsPlayed": "L",
-            "smoothing": g["smooth"], "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+            "smoothing": g["smooth"], "channels": chans, "graph": graph, "ts": ts, "summary": summary, "checks": checks}

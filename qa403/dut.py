@@ -232,6 +232,13 @@ DEMO_DEVICES = {
                       "session": {"dut": "device", "device": "Simulated feedback loop", "model": "injection", "tubes": "", "load": 0.0},
                       "path": {"mode": "Unbalanced"},
                       "fake": {"loop": True}},
+    "Loudspeaker driver": {"about": "A 6.5-inch woofer in free air on the impedance jig, through 100 ohms: a resonance at "
+                                    "42 Hz, Qts about 0.38, for the Impedance page's driver readout. An added mass typed "
+                                    "there goes on its cone.",
+                           "session": {"dut": "jig", "device": "Simulated loudspeaker driver", "model": "6.5-inch woofer",
+                                       "tubes": "", "load": 0.0, "rs": 100.0},
+                           "path": {"mode": "Unbalanced"},
+                           "fake": {"driver": True}},
 }
 
 
@@ -242,6 +249,9 @@ def demo_fake_kwargs(name: str) -> Tuple[dict, Optional["OutputStage"]]:
     stage = None
     if kw.pop("loop", False):
         return {"jig": FeedbackLoop()}, None
+    if kw.pop("driver", False):
+        from .fake import LoudspeakerDriver
+        return {"jig": LoudspeakerDriver(rs=float(d["session"]["rs"]))}, None
     if d.get("stage"):
         r, l_h, load = d["stage"]
         stage = OutputStage(r_ohm=r, l_h=l_h, load_ohm=load)

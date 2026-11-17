@@ -308,3 +308,57 @@ class _FakeStream(Stream):
             self.fake.streaming = False
             if self.fake.is_open:
                 self.fake.write_register(P.REG_STREAM, P.STREAM_STOP)
+
+
+class LoudspeakerDriver:
+    """The "Loudspeaker driver" fixture: a moving-coil driver in free air on the impedance jig (in FakeAnalyzer's jig
+    slot, as qa403.dut.Jig), typical of a 6.5-inch woofer. The voice coil's resistance re and inductance le_h in series
+    with the motional impedance, a parallel resonant circuit across the coil made from the moving mass, the
+    suspension's compliance and its losses as the magnet's Bl turns them:
+
+        Bl^2 = 2 pi fs Mms Re / Qes,  Cms = 1 / ((2 pi fs)^2 Mms),  Rms = 2 pi fs Mms / Qms,
+        Zm = 1 / (Rms / Bl^2 + 1 / (j w Cms Bl^2) + j w (Mms + added) / Bl^2).
+
+    added_g is a mass put on the cone (the added-mass method): it lowers the resonance, nothing else. rs is the jig's
+    series resistor. The parameters are the driver's in free air (fs, Qms, Qes and Mms with nothing added), so a test
+    knows what the readout should find: vas_l() is its Vas for a cone of sd_cm2."""
+
+    def __init__(self, rs: float = 100.0, re: float = 5.6, le_h: float = 0.45e-3, fs: float = 42.0, qms: float = 4.2,
+                 qes: float = 0.42, mms_g: float = 18.0, sd_cm2: float = 132.0, added_g: float = 0.0, input_ohm: float = 100e3):
+        self.rs, self.re, self.le_h, self.fs, self.qms, self.qes = float(rs), float(re), float(le_h), float(fs), float(qms), float(qes)
+        self.mms_g, self.sd_cm2, self.added_g, self.input_ohm = float(mms_g), float(sd_cm2), float(added_g), float(input_ohm)
+
+    def cms(self) -> float:
+        """The suspension's compliance, m/N."""
+        return 1.0 / ((2 * np.pi * self.fs) ** 2 * self.mms_g / 1000.0)
+
+    def vas_l(self) -> float:
+        """Vas in litres, with the air at 20 °C (1.204 kg/m^3, 343 m/s)."""
+        return 1.204 * 343.0 ** 2 * (self.sd_cm2 / 1e4) ** 2 * self.cms() * 1000.0
+
+    def fs_with_mass(self) -> float:
+        return self.fs * np.sqrt(self.mms_g / (self.mms_g + self.added_g))
+
+    def z(self, f) -> np.ndarray:
+        """The driver's own impedance at f Hz (complex ohms)."""
+        w = 2 * np.pi * np.asarray(f, dtype=float)
+        ws, mms = 2 * np.pi * self.fs, self.mms_g / 1000.0
+        bl2 = ws * mms * self.re / self.qes
+        rms = ws * mms / self.qms
+        with np.errstate(divide="ignore", invalid="ignore"):
+            y = rms / bl2 + 1 / (1j * np.where(w > 0, w, 1.0) * self.cms() * bl2) + 1j * w * (mms + self.added_g / 1000.0) / bl2
+            zm = np.where(w > 0, 1 / y, 0.0)
+        return self.re + 1j * w * self.le_h + zm
+
+    def response(self, f) -> np.ndarray:
+        z = self.z(f)
+        zp = z * self.input_ohm / (z + self.input_ohm)
+        return zp / (self.rs + zp)
+
+    def apply(self, v: np.ndarray, fs: int, carry=None, key: str = "") -> np.ndarray:
+        """The node's voltage for the generator's v: exactly in frequency, over a whole buffer (single acquisitions)."""
+        v = np.asarray(v, dtype=float)
+        n = len(v)
+        size = 1 << int(np.ceil(np.log2(2 * n)))
+        f = np.fft.rfftfreq(size, 1.0 / fs)
+        return np.fft.irfft(np.fft.rfft(v, size) * self.response(f), size)[:n]

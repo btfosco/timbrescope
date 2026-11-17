@@ -278,7 +278,7 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 ## Tests
 
 ```sh
-.venv/bin/python -m pytest -q -n 6                   # the unit tests: no hardware, a few minutes on six workers (about ten in one)
+.venv/bin/python -m pytest -q -n 10                  # the unit tests: no hardware, a couple of minutes on ten workers (about ten in one)
 .venv/bin/python -m app --smoke                      # the window clicks through every page by itself, on the demo: about ten minutes
 .venv/bin/python scripts/window_follows_api.py       # the real window, kept off screen, driven over HTTP
 ```

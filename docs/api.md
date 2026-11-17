@@ -343,11 +343,13 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 - `GET /api/v1/calibration`: the corrections read from the analyzer, dB per range and channel.
 
 Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. `analyzer.demoDevice` (`Loopback`,
-`Line stage`, `Push-pull amp`, `Single-ended amp`, `Feedback loop`) chooses what the simulated analyzer's outputs feed:
+`Line stage`, `Push-pull amp`, `Single-ended amp`, `Feedback loop`, `Loudspeaker driver`) chooses what the simulated analyzer's outputs feed:
 it fills the Project page's fields that are empty (or still hold what the demo device before put there) with its own
-device, model, valves and load, and what's connected follows while no device of one's own is named; it never overwrites
-a device, load or rating typed in (nor one sent in the same change). The wiring a device needs (the feedback loop's
-unbalanced) is set too. So a script can try a device recipe with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
+device, model, valves, load and jig resistor, and what's connected follows while no device of one's own is named; it never overwrites
+a device, load, resistor or rating typed in (nor one sent in the same change). The wiring a device needs (the feedback loop's
+and the driver's unbalanced) is set too. `Loudspeaker driver` is a 6.5-inch woofer in free air on the impedance jig (fs 42 Hz,
+Qts about 0.38, Re 5.6 Ω, Vas about 19.7 litres for an Sd of 132 cm²): its jig has the resistor `session.rs` names, and the
+mass `imp.mass` names goes on its cone for the run. So a script can try a device recipe with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
 a few seconds.
 
 ### A lost analyzer
@@ -1358,7 +1360,33 @@ through a jig (`session.dut = "jig"`, its series resistor `session.rs`; unbalanc
 log sweep on OUT L alone, IN L before the resistor and IN R after it, `Z = rs x V(R) / (V(L) - V(R))`, the analyzer's
 input (`imp.rin`, 100 kΩ) taken off. Refused before anything plays without the jig (`400 imp_setup`); with the jig
 named, every other tone is refused (`409 jig_connected`). Results: `rs`, `part`, `inputOhms`, `channels.Z {z20, z1k,
-phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, x, lH, cF}}` and `graph {f, mag, phase, r, x}`. Not in sequences.
+phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, x, lH, cF}}`, `graph {f, mag, phase, r, x}` and `ts`. Not in sequences.
+
+`ts` is a loudspeaker driver's Thiele–Small parameters (`app/ts.py`), read on the curve at its finest (1/96-octave bands,
+whatever `imp.smooth` draws), where it shows a driver's resonance: a |Z| peak, climbed to from where the phase crosses
+zero from positive to negative, at least 1.5 times Re, with that crossing inside the peak's own width (between f1 and f2),
+whose sides fall to √r0 × Re inside the sweep (of several, the highest). A resonance no driver could have is not read: one
+that would give a Qes under 0.05 (a transformer's or a choke's winding with its own capacitance, a large inductor with the
+cable's), or, with `imp.re` not typed, one on a curve whose lowest |Z| has a phase more than 30° from 0 (it never comes
+down to a resistance, as a driver's does at Re). It is `null` for a part with no driver's resonance (a resistor, a
+capacitor, a transformer's winding) when nothing about a driver is typed; `{found: false, why}` when something is
+(`imp.re`, `imp.sd` or `imp.mass` above 0), and with nothing typed when a driver's resonance runs off the end of the sweep
+(`why` says to sweep from lower or higher). Found, `{found: true, re, reTyped,
+fs, zmax, r0, f1, f2, qms, qes, qts, how}`: `re` (Ω) the DC resistance, `imp.re` where typed (`reTyped`), else the lowest
+|Z| on the curve; `fs` (Hz) the |Z| peak by a parabola through its three highest points, refined to where the phase
+crosses zero; `zmax` (Ω) |Z| at fs; `r0` = zmax / re; `f1`, `f2` (Hz) where |Z| = √r0 × re below and above fs;
+`qms` = fs √r0 / (f2 − f1), `qes` = qms / (r0 − 1), `qts` = qms qes / (qms + qes); `how {re, fs, zmax, r0, f1f2, qms, qes,
+qts, mms?, cms?, vas?}` says in words how each was found. A run made with `imp.mass` (grams on the cone, a run setting:
+it stays with the run) adds `massG` and `pairedWith`: the id of the free-air run it is paired with, the most recent
+Impedance run of the project before it made without a mass (worked out again whenever the run is analysed). Paired,
+`freeFs` (that run's fs, Hz), `mms` (g) = M / ((freeFs / fs)² − 1), `cms` (mm/N) = 1 / ((2π freeFs)² mms), and `vas`
+(litres) = ρ c² Sd² cms with `sdCm2` (`imp.sd`, cm²) and the air at 20 °C, 1013 hPa (ρ 1.204 kg/m³, c 343 m/s), `null`
+until `imp.sd` is typed. Not paired (`pairedWith` null), `unpaired` says why: no free-air run before it, one that shows
+no resonance, or a mass that moved fs by under 1 %. The summary adds `fs …, Qts …` (and `Vas …`; on an added-mass run
+`fs … and Qts … with 10 g`, both with the mass on); the readings add a
+`Driver: …` row for each figure, its method beside it. The settings, each 0 until typed: `imp.re` (Ω, the DC resistance
+as measured) and `imp.sd` (cm², the cone's effective area) are analysis settings, so the run on show is read again with
+them; `imp.mass` (g) is a run setting.
 
 ### Crosstalk sweep (`xtalk`)
 

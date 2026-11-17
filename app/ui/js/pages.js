@@ -248,7 +248,7 @@
     if (page === 'fr') parts.push((res.method === 'Stepped' ? 'stepped' : res.method === 'Noise' ? (res.noise || '').toLowerCase() + ' noise' : 'log sweep') + ' at ' + lvText(res.level));
     if (page === 'tvf') parts.push(res.outside ? res.steps.length + ' tones heard from an outside source' : res.steps.length + ' tones at ' + lvText(res.level));
     if (page === 'tvl') parts.push(res.steps.length + ' levels at ' + QA.hzShort(res.freq) + (rd ? ', set at the output' : ''));
-    if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV');
+    if (page === 'imp') parts.push((res.part || 'the part') + ' through ' + res.rs + ' Ω at ' + m(res.level, 1) + ' dBV' + (res.ts && res.ts.massG ? ', with ' + res.ts.massG + ' g on the cone' : ''));
     if (page === 'gen') parts.push('played ' + res.signal.text + ' at ' + m(res.signal.dbv, 1) + ' dBV for ' + QA.clock(res.signal.playedS));
     if (page === 'pop') parts.push('listened for ' + m(res.duration, 1) + ' s');
     if (page === 'wf') parts.push((res.plays ? 'its own ' : 'listened to ') + m(res.carrier, 0) + ' Hz');
@@ -302,7 +302,7 @@
     } else if (page === 'analyzer') {
       const a = st.analyzer;
       const dd = st.settings.analyzer.demoDevice || 'Loopback';
-      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? ', wired as a balanced stereo loopback' : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
+      sub = a.connected ? (a.demo ? 'A simulated QA403' + (dd === 'Loopback' ? ', wired as a balanced stereo loopback' : ' into a simulated ' + { 'Line stage': 'valve line stage', 'Push-pull amp': 'EL84 push-pull amp', 'Single-ended amp': '300B single-ended amp', 'Feedback loop': 'feedback loop, by injection', 'Loudspeaker driver': 'loudspeaker driver on the impedance jig' }[dd]) : 'QuantAsylum QA403 on USB, straight from the Mac · no virtual machine, no QA40x application') : 'Not connected';
     } else if (page === 'recipes') {
       // the recipe runs the project keeps, truly counted (the state carries the newest 12: from 12 on the whole list is asked for)
       const n = (st.recipes || []).filter((r) => r.kind !== 'planned').length, all = QA.recipeRunsAll(st), k = all.list.length, last = all.list[k - 1];

@@ -1351,13 +1351,13 @@ class Controller:
         unit = cls.RATED_UNIT_OF.get(ZO.device_of(sess.get("kind")) or "")
         return unit if unit and unit != sess.get("ratedUnit") else None
 
-    DEMO_FILLS = ("device", "model", "tubes", "load")         # the Project page's fields a demo device fills, where empty
+    DEMO_FILLS = ("device", "model", "tubes", "load", "rs")   # the Project page's fields a demo device fills, where empty
 
     @staticmethod
     def _demo_fill(settings: dict, was: Optional[str], now: str, sent: Optional[dict]) -> dict:
         """What choosing the demo device `now` (in place of `was`) puts on the project (decision W-22): it fills only the
         Project page's fields that are empty, or that still hold what the demo device before put there; it never
-        overwrites a device, model, valves or load typed in (nor one sent with the same change), nor a rating. What's
+        overwrites a device, model, valves, load or jig resistor typed in (nor one sent with the same change), nor a rating. What's
         connected follows only when no device of one's own is named. The Signal path a device needs (the feedback loop's
         unbalanced wiring) is set as before."""
         new_p = DEMO_DEVICE_PRESETS.get(now) or {}
@@ -1844,6 +1844,7 @@ class Controller:
                     if E.peak_level(m, snap) > E.arm_dbv(m, snap):
                         raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
                     qa.arm(E.arm_dbv(m, snap), output=w["out"])
+                self._demo_jig(qa, snap)
                 try:
                     raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, point=lambda p: self._point(job, p)))
                 except E.Cancelled:
@@ -1851,7 +1852,7 @@ class Controller:
                 finally:
                     qa.disarm()
                 raw.meta["analyzer"] = self.analyzer_record(qa)
-                results = E.ANALYSE[m](raw, snap)
+                results = E.ANALYSE[m](raw, self._paired(m, snap))
                 with self.lock:
                     job.cycle += 1
                     last = (snap, raw, results)
@@ -3504,6 +3505,7 @@ class Controller:
                             self._pause(job, qa, w["out"], text, info)
                             return job.answer              # what was typed with the Continue, where the prompt asked for something
                         demo_fake = getattr(qa, "transport", None) if snap["analyzer"]["demo"] else None
+                        self._demo_jig(qa, snap)
                         if m == "pop" and hasattr(demo_fake, "thumps"):
                             # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in
                             demo_fake.thumps = [(int(1.5 * qa.sample_rate), 0.35, 0.02)]
@@ -3515,7 +3517,7 @@ class Controller:
                             if m == "pop" and hasattr(demo_fake, "thumps"):
                                 demo_fake.thumps = []
                         raw.meta["analyzer"] = self.analyzer_record(qa)
-                        results = E.ANALYSE[m](raw, snap)
+                        results = E.ANALYSE[m](raw, self._paired(m, snap))
                         cut = bool(raw.meta.get("cancelled"))
                         # a sweep cancelled part-way is kept as it got, with no verdict: it never counts as passed
                         verdict = None if cut else LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
@@ -4261,7 +4263,56 @@ class Controller:
             snap.pop(k, None)
             if self.settings.get(k) is not None:
                 snap[k] = copy.deepcopy(self.settings[k])
-        return snap
+        return self._paired(m, snap, rid)
+
+    def _paired(self, m: str, snap: dict, rid: Optional[str] = None) -> dict:
+        """The settings an Impedance run with an added mass is analysed with: a copy carrying the free-air run it pairs
+        with (`_tsFree`, app/ts.py), the most recent Impedance run of the project before it (`rid`; None: a run not yet
+        kept, so before any) made with no mass. Any other run's settings are given back as they are."""
+        if m != "imp" or not float((snap.get("imp") or {}).get("mass") or 0.0) > 0:
+            return snap
+        out = dict(snap)
+        out["_tsFree"] = self._free_air(rid)
+        return out
+
+    def _free_air(self, before: Optional[str]) -> Optional[dict]:
+        """{"id", "fs"} of the free-air run an added-mass run pairs with (fs None: it shows no resonance), or None when
+        the project has no Impedance run before `before` made without a mass. A run kept before the readout was there
+        is read again from its recording."""
+        with self.lock:
+            if self.session is None:
+                return None
+            runs = list(self.session.runs)
+            if before is not None:
+                runs = runs[:next((i for i, r in enumerate(runs) if r["id"] == before), len(runs))]
+            for info in reversed(runs):
+                if info.get("meas") != "imp":
+                    continue
+                try:
+                    rec = self.session.run_record(info["id"])
+                except KeyError:
+                    continue
+                if float(((rec.get("settings") or {}).get("imp") or {}).get("mass") or 0.0) > 0:
+                    continue
+                res = rec.get("results") or {}
+                ts = res.get("ts")
+                if "ts" not in res:
+                    try:
+                        from . import imp as IMP
+                        ts = IMP.driver(self.session.raw(info["id"]), self._analysis_settings("imp", info["id"]))
+                    except Exception:
+                        ts = None
+                return {"id": info["id"], "fs": ts.get("fs") if ts and ts.get("found") else None}
+            return None
+
+    @staticmethod
+    def _demo_jig(qa, snap: dict) -> None:
+        """Demo mode, the simulated loudspeaker driver: its jig has the resistor the Project page names, and the mass the
+        Impedance page names goes on its cone for the run (nobody can put one on a simulated cone)."""
+        jig = getattr(getattr(qa, "transport", None), "jig", None)
+        if (snap.get("analyzer") or {}).get("demo") and hasattr(jig, "added_g"):
+            jig.rs = float((snap.get("session") or {}).get("rs") or jig.rs)
+            jig.added_g = float((snap.get("imp") or {}).get("mass") or 0.0)
 
     def results(self, m: str) -> dict:
         with self.lock:

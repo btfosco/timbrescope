@@ -201,6 +201,8 @@ SCHEMA_ALLOWED = {
                           "type enum, now text, no choices: any recipe's id is accepted now that the user's recipes are files (DESIGN 6.4)"),
     ("session", "ratedUnit"): ({"choices": ["W", "V", "mW"]}, set(),
                                "mW added after W and V: a headphone amplifier's rating, the unit following the kind of device (decision W-36)"),
+    ("analyzer", "demoDevice"): ({"choices": ["Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop", "Loudspeaker driver"]}, set(),
+                                 "Loudspeaker driver added last: a woofer on the impedance jig, for the driver readout on the demo (17 Nov 2026)"),
 }
 
 

@@ -59,6 +59,8 @@ def main() -> int:
     ap.add_argument("--hidden", action="store_true", help="keep the window off screen")
     ap.add_argument("--hum", action="store_true", help="with --amp: hum at 60, 120 and 180 Hz and a 17.5 kHz whine")
     ap.add_argument("--loop", action="store_true", help="a feedback loop measured by injection (L over R), Loop gain on")
+    ap.add_argument("--driver", action="store_true", help="the Loudspeaker driver demo device on the impedance jig: a free-air "
+                    "Impedance run, then one with 10 g on the cone (the Driver tiles); only Impedance runs (--pages imp)")
     ap.add_argument("--topic", default="", help="open this help topic in the guide (for example hb_trouble)")
     ap.add_argument("--set", default="", help="settings to patch first, as JSON: '{\"fr\": {\"view\": \"Waterfall\"}}'")
     ap.add_argument("--js", default="", help="JavaScript to run on each page before its pictures (e.g. click a step)")
@@ -96,9 +98,17 @@ def main() -> int:
     if a.before:
         import json as _json
         ctl.patch_settings(_json.loads(a.before))
+    if a.driver:                             # the woofer on the jig: nothing but Impedance plays into it
+        ctl.patch_settings({"analyzer": {"demoDevice": "Loudspeaker driver"},
+                            "session": {"dut": "jig", "device": "Simulated loudspeaker driver", "model": "6.5-inch woofer", "tubes": ""},
+                            "imp": {"sd": 132.0}})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="snapshots")
+    if a.driver:
+        for mass in (0.0, 10.0):
+            ctl.patch_settings({"imp": {"mass": mass}})
+            ctl.wait_job(ctl.run("imp")["id"], 300)
     wanted = [p for p in a.pages.split(",") if p in ("xtalk", "maxout", "trend", "pop", "gen")]       # slower ones: only when their page is asked for
-    for m in ("thd", "noise", "fr", "tvf", "tvl", "wave", "imd") + tuple(wanted) + (("zout",) if a.amp else ()):
+    for m in () if a.driver else ("thd", "noise", "fr", "tvf", "tvl", "wave", "imd") + tuple(wanted) + (("zout",) if a.amp else ()):
         job = ctl.run(m)
         if m == "zout":                       # the load swap: the simulated stage's load changes, then Continue
             while ctl.job_info(job["id"])["state"] == "running":

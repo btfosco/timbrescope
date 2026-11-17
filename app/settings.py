@@ -35,7 +35,7 @@ BANDS = ("20-20k", "22-22k", "10-24k", "20-30k", "20-80k", "Custom")      # 30 a
 NOISE_INPUTS = ("Not stated", "Shorted", "Terminated", "Generator, silent")
 WEIGHTS = ("None", "A", "C", "468", "ARM", "RIAA", "RIAA inv", "User")
 AVERAGES = (1, 2, 4, 8, 16, 32, 64, 100)
-DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop")   # qa403.dut.DEMO_DEVICES
+DEMO_DEVICES = ("Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop", "Loudspeaker driver")   # qa403.dut.DEMO_DEVICES
 NOISE_AVERAGES = AVERAGES + (200, 500, 1000)       # long recordings for the spectrogram (8M frames at most)
 MEASUREMENTS = ("thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr", "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf")
 # What POST /sequence takes: a list of measurements run one after the other as one job. The ones that stop for the bench
@@ -440,6 +440,12 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
         "rin": E("analysis", 100000, "The analyzer's input across the part", (100000, 200000), "zout_rin", "Ω"),
         "cin": N("analysis", 0.0, "Input and cable capacitance at the node", 0.0, 100000.0, "pF", "zout_rin"),
+        # a loudspeaker driver's parameters (app/ts.py), each 0 until typed: the DC resistance as measured (0: the lowest
+        # |Z| on the curve), the cone's effective area, and a mass put on the cone for this run (the added-mass method's
+        # second run; it is the run's own, so it stays with the run whatever is typed later)
+        "re": N("analysis", 0.0, "DC resistance, measured", 0.0, 100000.0, "Ω", "ts"),
+        "sd": N("analysis", 0.0, "Cone area, Sd", 0.0, 100000.0, "cm²", "ts"),
+        "mass": N("run", 0.0, "Added mass", 0.0, 10000.0, "g", "ts"),
         "view": E("view", "Impedance", "Show", ("Impedance", "Phase", "R and X"), "imp_view"),
     },
     "xtalk": {

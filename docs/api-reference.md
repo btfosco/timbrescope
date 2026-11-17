@@ -204,7 +204,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `rate` | Sample rate | 48000, 96000, 192000, 384000 | `48000` | Hz | run | always |
 | `capture384` | 384 kHz capture | "Off", "On" | `"Off"` |  | run | always |
 | `demo` | Demo mode | false, true | `false` |  | label | always |
-| `demoDevice` | Demo device | "Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop" | `"Loopback"` |  | label | always |
+| `demoDevice` | Demo device | "Loopback", "Line stage", "Push-pull amp", "Single-ended amp", "Feedback loop", "Loudspeaker driver" | `"Loopback"` |  | label | always |
 | `idle` | Generator between runs | "Off", "Keep playing" | `"Off"` |  | view | always |
 | `settle` | Wait after a range change | "Measured", 0.1, 0.3, 1.0, 2.0 | `"Measured"` | s | run | always |
 | `outRange` | Output range | "Auto", -12, -2, 8, 18 | `"Auto"` | dBV | run | always |
@@ -437,6 +437,9 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `rin` | The analyzer's input across the part | 100000, 200000 | `100000` | Ω | analysis | always |
 | `cin` | Input and cable capacitance at the node | 0 … 100000 | `0.0` | pF | analysis | always |
+| `re` | DC resistance, measured | 0 … 100000 | `0.0` | Ω | analysis | always |
+| `sd` | Cone area, Sd | 0 … 100000 | `0.0` | cm² | analysis | always |
+| `mass` | Added mass | 0 … 10000 | `0.0` | g | run | always |
 | `view` | Show | "Impedance", "Phase", "R and X" | `"Impedance"` |  | view | always |
 
 ### `xtalk`

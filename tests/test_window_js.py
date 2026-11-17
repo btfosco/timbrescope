@@ -2,6 +2,7 @@
 stand-in for the page, fed the state a demo server gives, and asked what it would draw or send. The self-test
 (python -m app --smoke) clicks through the real window; these look at one piece of it at a time, quickly."""
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -681,3 +682,39 @@ def test_a_round_s_steps_say_why_they_couldn_t_run_and_where_a_step_that_runs_on
     assert "Doesn’t follow the level: runs once, in round 1" in two and ">Runs once<" in two
     assert "cut short by a cancel: no verdict" in two and ">Cancelled</span>" in two
     assert "1 of 1 steps run" in two                                                  # the step run in another round isn't counted here
+
+
+# -- the Impedance page's Driver tiles (a loudspeaker driver's parameters, app/ts.py) --------------------------------------------
+def test_the_driver_tiles_show_for_a_resonance_name_the_paired_run_and_stay_away_from_a_part_with_none(app):
+    c, ctl, tmp = app
+    c.new_project("Woofer")
+    c.connect(demo=True)
+    c.set(analyzer={"demoDevice": "Loudspeaker driver", "settle": 0.1})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set(imp={"sd": 132})
+    free = c.run("imp", wait=True)["runIds"][-1]
+    c.set(imp={"mass": 10})
+    c.run("imp", wait=True)
+    res = c.results("imp")
+    ts = res["results"]["ts"]
+    tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');").replace(" ", " ")
+    for label in ("Driver: fs", "Driver: Qts", "Driver: Re and Zmax", "Driver: Vas", "|Z| at 1 kHz"):
+        assert ">" + label + "<" in tiles, label
+    assert "Paired with " + free + ", free air: fs 42 Hz" in tiles and "With 10 g on the cone: the added-mass run" in tiles
+    assert "With 10 g on the cone; the free-air run gives the driver’s own" in tiles                 # its Qts is with the mass on
+    assert ">" + str(float(f"{ts['vas']:.3g}")).rstrip("0").rstrip(".") + "<" in tiles and ">litres<" in tiles and ">mm/N<" in tiles
+    assert not re.search(r"\d[eE][+-]?\d", tiles)                                        # no exponent anywhere
+    # none found where a driver was typed: said, with a dash; nothing typed and no resonance: no Driver tiles at all
+    res["results"]["ts"] = {"found": False, "why": "No |Z| peak with the phase crossing zero beside it between 10.5 Hz and 21.9 kHz."}
+    tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
+    assert ">Driver<" in tiles and "no resonance in this range" in tiles and "No |Z| peak with the phase" in tiles
+    res["results"]["ts"] = None
+    tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
+    assert "Driver" not in tiles and ">|Z| at 1 kHz<" in tiles
+    # a 600-ohm headphone driver: its Re and Zmax with a prefix, as the Impedance tiles beside them, to 3 figures
+    res["results"]["ts"] = dict(ts, re=600.4, zmax=2403.0, r0=4.0, massG=None, pairedWith=None)
+    tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
+    assert ">600<" in tiles and ">2.4<" in tiles and ">kΩ<" in tiles and ">2400<" not in tiles and ">2403<" not in tiles
+    # the page's Driver panel: the added mass, the cone's area and the DC resistance
+    panel = run(tmp, c, ctl, "QA.S.server.view.page = 'imp'; return QA.panels('imp');")
+    assert all(f'data-set="imp.{k}"' in panel for k in ("mass", "sd", "re")) and "This is the added-mass run" in panel

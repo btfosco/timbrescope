@@ -129,6 +129,35 @@ def pair(rows: list, label: str, v, dp, unit: str) -> None:
     rows.append([label, _fmt(v, dp, unit), ""])
 
 
+def _driver_rows(rows: list, ts: dict) -> None:
+    """A loudspeaker driver's parameters (an Impedance result's `ts`, app/ts.py): each figure with how it was found."""
+    if not ts.get("found"):
+        why = str(ts.get("why") or "")
+        rows.append(["Driver", "no resonance in this range" + (": " + why[:1].lower() + why[1:] if why else ""), ""])
+        return
+    how = ts.get("how") or {}
+
+    def one(label, v, text, words):
+        _keep(rows, label, "L", v)
+        rows.append([label, text + (", " + words if words else ""), ""])
+    one("Driver: Re", ts["re"], W.ohms(ts["re"]), how.get("re"))
+    one("Driver: fs", ts["fs"], W.hz(ts["fs"]), how.get("fs"))
+    one("Driver: Zmax", ts["zmax"], W.ohms(ts["zmax"]), how.get("zmax"))
+    one("Driver: r0", ts["r0"], W.sig(ts["r0"]), how.get("r0"))
+    one("Driver: f1", ts["f1"], W.hz(ts["f1"]), (how.get("f1f2") or "").replace("either side of", "below"))
+    one("Driver: f2", ts["f2"], W.hz(ts["f2"]), (how.get("f1f2") or "").replace("either side of", "above"))
+    for k in ("qms", "qes", "qts"):
+        one("Driver: Q" + k[1:], ts[k], W.sig(ts[k]), how.get(k))
+    if ts.get("massG"):
+        if not ts.get("pairedWith"):
+            why = str(ts.get("unpaired") or "")
+            rows.append(["Driver: Mms, Cms and Vas", "not paired" + (": " + why[:1].lower() + why[1:] if why else ""), ""])
+            return
+        one("Driver: Mms", ts["mms"], W.sig(ts["mms"]) + " g", how.get("mms"))
+        one("Driver: Cms", ts["cms"], W.sig(ts["cms"]) + " mm/N", how.get("cms"))
+        one("Driver: Vas", ts.get("vas"), W.sig(ts["vas"]) + " litres" if ts.get("vas") is not None else "—", how.get("vas"))
+
+
 def readings_rows(m: str, r: dict) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]. A row with nothing under R holds one figure for the pair of
     channels, or for the run (the report prints it across both columns); a channel with no reading has a dash."""
@@ -351,6 +380,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         one("Highest |Z|", _sig((Z.get("max") or {}).get("ohm"), "Ω") + " at " + _hz((Z.get("max") or {}).get("hz")))
         one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))
         one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
+        if r.get("ts"):
+            _driver_rows(rows, r["ts"])
     elif m == "pop":
         def pk(c, key, unit="V", dp=4, scale=1.0):
             x = (ch.get(c) or {})
