@@ -104,7 +104,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert Path(png["path"]).exists() and c.reveal(png["path"])["revealed"] and revealed
         assert c.download(png["path"])[:4] == b"\x89PNG"
         c.delete_run(rn)
-        assert [r["id"] for r in c.trash()["runs"]] == [rn]
+        assert [r["id"] for r in c.trash()] == [rn]
         c.restore_run(rn)
         c.delete_run(rn)
         c.empty_trash()
@@ -129,7 +129,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         c.export_setup(str(tmp_path / "walk.qa403setup.json"))
         assert "applied" in c.apply_setup(path=str(tmp_path / "walk.qa403setup.json"))
         c.save_template("walked")
-        assert [t["name"] for t in c.templates()["templates"]] == ["walked"]
+        assert [t["name"] for t in c.templates()] == ["walked"]
         c.delete_template("walked")
         c.set(limits={"thd": -60.0})
         assert c.results("thd")["verdict"]["pass"] is True

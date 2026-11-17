@@ -416,8 +416,8 @@ class Client:
         return self.request("POST", "/api/v1/setup/export", {"path": path})
 
     def templates(self):
-        """The saved templates: [{name, from, made}]."""
-        return self.request("GET", "/api/v1/templates")
+        """The saved templates, as a list: [{name, from, made}]."""
+        return self.request("GET", "/api/v1/templates")["templates"]
 
     def save_template(self, name: str):
         """Save the open project's setup as a template: {name}."""
@@ -483,8 +483,8 @@ class Client:
         return self.request("DELETE", f"/api/v1/presets/{measurement}/" + urllib.parse.quote(name, safe=""))
 
     def trash(self):
-        """The project's trash: runs deleted, newest last."""
-        return self.request("GET", "/api/v1/trash")
+        """The project's trash, as a list: the runs deleted, newest last."""
+        return self.request("GET", "/api/v1/trash")["runs"]
 
     def restore_run(self, run_id: str):
         """Bring a run back from the trash."""
@@ -618,7 +618,9 @@ class Client:
         return text
 
     def download(self, path: str, out: Optional[str] = None) -> bytes:
-        """A file the app made (a report, a picture, a recording, an archive), by its path inside the data directory."""
+        """A file the app made (a report, a picture, a recording, an archive), by its path inside the projects folder or
+        the open project. A relative path is taken from this script's current folder (the app's own is elsewhere)."""
+        path = os.path.abspath(os.path.expanduser(str(path)))
         data = self.request("GET", "/api/v1/files", query={"path": path}, raw=True, timeout=300)
         if out:
             Path(out).write_bytes(data)
@@ -691,8 +693,9 @@ class Client:
         return self.get("/api/v1/projects")
 
     def new_project(self, name: str, location: Optional[str] = None, **fields):
-        """Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?:
-        the folder to put it in, template?: a template's name}."""
+        """Make a new project and open it: {name, fields?: the Project page's settings (dut: none|device|jig, kind,
+        device, model, serial, tubes, load, loadWatts, loadTol, rated, ratedUnit, ceiling, rs, operator, notes),
+        location?: its folder, or folder?: the folder to put it in, template?: a template's name}."""
         body = {"name": name, "fields": fields}
         if location:
             body["location"] = location
@@ -718,7 +721,8 @@ class Client:
         return self.request("POST", "/api/v1/project/close", {})
 
     def edit_project(self, **fields):
-        """Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}."""
+        """Edit the open project's fields, any of the Project page's settings: {name?, dut?, kind?, device?, model?,
+        serial?, tubes?, load?, loadWatts?, loadTol?, rated?, ratedUnit?, ceiling?, rs?, operator?, notes?}."""
         return self.request("PATCH", "/api/v1/project", fields)["project"]
 
     def log(self, after: int = 0, everything: bool = False):

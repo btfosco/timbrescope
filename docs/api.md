@@ -212,8 +212,10 @@ The app enforces these; a script must also respect them in what it asks for.
 
 - JSON in and out, UTF-8. Bodies are JSON objects. A list comes inside an object named for it: `GET /runs` answers
   `{runs: [...]}`, and likewise `/recipes` `{recipes}`, `/recipe-runs` `{recipeRuns}`, `/templates` `{templates}`,
-  `/trash` `{runs}`, `/log` `{log}`, `/presets/{m}` `{measurement, presets}`. The Python client hands back the same
-  objects.
+  `/trash` `{runs}`, `/log` `{log}`, `/presets/{m}` `{measurement, presets}`. The Python client hands back the list
+  itself: `runs()`, `recipes()`, `recipe_runs()`, `templates()`, `trash()`, `log()` and `presets(m)` return the bare
+  list (`presets()` the object by measurement, and `recipe_folder()` the rest of `/recipes`' answer, `{folder,
+  unreadable}`).
 - Levels are dBV (0 dBV = 1 V RMS), at the device for the generator and at the inputs for readings. Gains, THD, THD+N
   and SNR are dB; phases degrees; frequencies Hz; times seconds unless the name says otherwise (`delayMs`, `gd20us`).
   The API always takes and returns dBV, whatever the window is set to print: `units` (dBV, dBu, V, dBr, W), `thdUnit`
@@ -234,6 +236,8 @@ The app enforces these; a script must also respect them in what it asks for.
   `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`.
 - Runs are `r0001`, `r0002` … within a project; jobs are `j0001` …, never the same twice within a project (the project
   keeps the count, and an app start goes on from it).
+- A recipe's run, kept whole (each of its steps a run of its own), is `q0001`, `q0002` … within a project: see
+  [Recipes](#recipes).
 
 ## Following the app: state and revisions
 
@@ -243,7 +247,7 @@ The app enforces these; a script must also respect them in what it asks for.
 |---|---|
 | `rev` | A number that goes up at every change |
 | `app` | `{version, dataDir, projectsFolder}` |
-| `analyzer` | As `GET /status`: `connected, demo, serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, outputOn, reconnecting, error` |
+| `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError` |
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
@@ -284,8 +288,12 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 
 ## The analyzer
 
-- `GET /api/v1/status`: `connected`, `demo`, `serial`, `rate`, `inputRange` / `outputRange` (dBV), `armed`,
-  `outputOn` (what is playing, in words, or `null`), `error`, and while connected:
+- `GET /api/v1/status`: always `connected`, `demo`, `error` (the last error worth showing, or `null`), `outputOn` (what
+  is playing, in words, or `null`) and `reconnecting` (see [A lost analyzer](#a-lost-analyzer)). Before the analyzer
+  is connected, and once it is lost or let go, that is all: `{"connected": false, "demo": true, "error": null,
+  "outputOn": null, "reconnecting": false}`. While connected it also has `serial`, `rate`, `inputRange` /
+  `outputRange` (dBV), `armed`, `outputWiring` (`balanced` or `unbalanced` while the outputs are armed, else `null`),
+  and:
   - `firmware`: the analyzer's firmware build (60 on the unit tested), from its status registers;
   - `telemetry {usbVolts, usbMilliamps, temperatureC, at}`: refreshed about once a second (`at` is Unix time). The
     board runs at 25-40 °C; above about 45 °C its noise floor starts to move;
@@ -524,8 +532,11 @@ A recipe measures a kind of device whole: a list of steps run in order as one jo
 `kind` `builtin` (Check the analyzer, a valve and a solid-state line stage, a valve and a solid-state power amplifier, a
 valve and solid-state headphone amplifiers, a valve and a solid-state phono stage, each for moving magnet and for moving coil, a quick check), `user`
 (your own, kept with the app for every project) and `planned` (shown, not to be run: none just now). Each has `id`, `name`, `about`, `needs`, `session` (`{dut}` when it is for cables only or
-for a device), `file` and `steps`; a built-in one has `order` (its place in the list), one of yours `made` and
-`changed`, and a recipe that offers its level as a choice `levels`, `picks` and `levelText` (see
+for a device), `device` (the kind of device it is written for: `line`, `amp`, `headphone`, `phono` or `analyzer`;
+`null` for any other), `from` (the name of the recipe it was copied from, set by `POST /recipes/{id}/copy` and by
+the export of a built-in one, and kept through a save or an import; `null` otherwise), `file` and `steps`, each step
+with `title`, its measurement's name as the window heads it; a built-in one has `order` (its place in the list), one
+of yours `made` and `changed`, and a recipe that offers its level as a choice `levels`, `picks` and `levelText` (see
 [Levels](#a-recipes-levels)). The answer is `{recipes, folder, unreadable}`: `folder` is the recipe folder (below), and
 `unreadable` lists the files in it that can't be read as recipes, `[{file, error}]`, each with why.
 
@@ -554,6 +565,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   confirmation moves to the new load.
 - `ask`: a line shown before the step (the job waits). `note`: something for the person to type, sent as `answer`
   with the Continue and kept on the step's run as `answers {note: answer}` (`prompt.note` says what is asked for).
+  The answers gather as the recipe goes: each step's run, its row in the job's `results` and the recipe run carry
+  every answer typed so far in that run (a run at every level starts each pass with none), so a reading noted at
+  the first step (the mains volts, say) is kept with every step measured after it.
   `name`, `ask`, `note` and `preset` are text (anything else is refused); a `name` over 80 characters is cut at a word.
   A placeholder (`{level}`) in `name` or `ask` names one of the recipe's levels, and `note` takes none (it is the name
   the reading is kept under, never filled in): either is refused otherwise, as the recipe's `about` and `needs` are.
@@ -593,6 +607,12 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   a step that can't run (a setting that doesn't fit, a target out of reach, a level above the ceiling) ends the job
   `failed`, its error saying which step and why, naming it once ("Step 4, *the step's name*: *why*"). A recipe that
   stopped to ask anything ends with the hookup withdrawn.
+- The job's `recipe.steps` are `[{name, meas, load}]`: `load` is the load in ohms the step asks to have connected, as
+  the recipe gives it, or `null` where it gives none (the step then measures into whatever is connected). In a run at
+  every level, each pass after the first asks at its first step for the load the job started with (when the recipe's
+  first step names none and the Project page names one), so every pass starts on the same load: where a step of the
+  pass before changed it, the job waits there for the swap. The load a step did run into is its `results` row's
+  `load` and its recipe run step's `load` (ohms; `null` with no load named).
 - `PUT /api/v1/recipes/{id}/levels` `{levels}` keeps in the open project the levels a recipe is to run at, as its card
   on the Recipes page does when a level is chosen there: `{"level": "0.5v"}`, a choice's id or a number in the level's
   own unit. A level not given is back at its default, so `{}` forgets them all. Only what differs from the default is
@@ -612,9 +632,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   for a recipe with levels, `levels` in words and `picks`; for a pass of a run at every level, `series {level, index,
   of}`). `job` is the id of the job that ran it: the passes of a run at every level share it, and each pass has its own
   `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` or
-  `cancelled`; a step's `state` is `done`, `failed` (it couldn't run) or `not run`, and `trashed` is true once the step's
-  run went to the trash (it opens again only if it is restored). The project keeps the newest 200: an older one is
-  dropped as each new one is kept. The state carries the last twelve as `recipeRuns`, and each step's run record says
+  `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `pass` is `null` where it had no verdict,
+  `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `failed` (it couldn't run) or
+  `not run`, and `trashed` is true once the step's run went to the trash (it opens again only if it is restored). The
+  project keeps the newest 200 recipe runs: an older one is dropped from the list as each new one is kept, the runs of
+  its steps staying on file. The state carries the last twelve as `recipeRuns`, and each step's run record says
   `recipe {id, name, run, step, stepName}` (with `levels` for a recipe that has them, and for a pass of a run at every
   level `pass` and `level`, its entry in words) and `load`, the load the step had connected.
 - `GET /api/v1/recipes/{id}`: one recipe, bound at its default levels, or at `?pick.<level>=<choice id or number>`
@@ -747,7 +769,8 @@ is bound to both sides, or against its declared side, is refused. `GET /api/v1/s
 which as `levelSides` (`{"thd.outV": "output", "thd.level": "input", ...}`).
 
 A recipe may offer the level it measures at as a choice: `levels` names up to four, each `{label, default, choices,
-custom?}`, with 1 to 12 choices. A choice is `{id, label, short?}` and its level, one way: in units (`volts`, `mv`, `dbv`, or `watts`, `mw`;
+custom?, side?}` with 1 to 12 choices (`side` as above: read back, every level has it). A choice is `{id, label,
+short?}` and its level, one way: in units (`volts`, `mv`, `dbv`, or `watts`, `mw`;
 two units of a kind only when they are the same level rounded, as `{"mv": 5.0, "dbv": -46.0}`), from the rated output
 on the Project page (`{"rated": -3}`, with `"else": {"volts": 1}` for a project that gives none; without it the run is
 refused), or the same as another level held at a load (`{"same": "level", "keep": "V" | "W", "at": 330}`: that level's
@@ -1531,11 +1554,15 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 
 ### Verdicts
 
-`{metric, limit, values {L, R}, pass, perChannel, under}` against `settings.limits` (`under`: the band, weighting, averaging and detector the figure was made under, and `qualifier`, those in words to show beside the metric: a limit is comparable only under the same): THD+N at most
+`{metric, limit, values {L, R}, pass, perChannel, atLeast, under}` against `settings.limits` (`under`: the band, weighting, averaging and detector the figure was made under, and `qualifier`, those in words to show beside the metric: a limit is comparable only under the same; `atLeast`: true where the limit is the least the figure may be, as for S/N, false where it is the most): THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
 most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out; the window shows them when `limits.on` is true.
+A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
+side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
+sweep's end, `hz` then the sweep's end); `null` for a channel where no such band can be read (one already outside
+the limit beside the reference).
 
 ### A device's input impedance
 
@@ -1575,10 +1602,12 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
   log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it.
 - A `verdict` then carries, beside the measurement's own (`metric`, `limit`, `values`): `own` (the measurement's own
-  limit alone: true, false, or null without one), `more` (each rule: `{reading, channel, min, max, margin, values {L|R},
-  unit, passes {L|R}, by {L|R}, state}`, state `pass`, `marginal`, `fail` or `not read`), `curve` (`{name, pass,
-  channels {L|R: {pass, by, at, points}}}`: the least room left inside the curve, dB, negative when outside, and
-  where) and `marginal`; `pass` is all of them together. With no rule or curve for a measurement its verdict is as before.
+  limit alone: true, false, or null without one), `more` (each rule: `{meas, reading, channel, min, max, margin, values
+  {L|R}, unit, passes {L|R}, marginal {L|R}, by {L|R}, bounds {L|R}, ok, state}`, state `pass`, `marginal`, `fail` or
+  `not read`; `ok` true when every channel read passes, `null` when nothing was read; `bounds` true for a channel whose
+  reading was a bound under the noise, `< −95 dB`, that settles an at-most rule), `curve` (`{name, pass, channels {L|R:
+  {pass, by, at, points}}, from, to}`: the least room left inside the curve, dB, negative when outside, and where;
+  `from` and `to` the curve's first and last frequencies) and `marginal`; `pass` is all of them together. With no rule or curve for a measurement its verdict is as before.
   A rule whose reading a run doesn't have fails nothing. They travel with a setup file and are kept with each run's settings.
 
 ## Live mode
@@ -1749,6 +1778,12 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   page after the run's own), a list of views (wherever they apply), or `{measurement: [views]}` (by the plot's name,
   as `plot.png?view=` takes, or the setting's label); the response's `views` says what each run got. A view a run has
   no data for says so in its place. `theme` `bw`: black and white, the right channel dashed. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
+- A report's `grades` entries also carry `failed` (the limits on readings that failed, by the reading's name, and
+  `the limit curve` when it did), `more` (how many limits on readings were graded) and `morePassed` (how many of them
+  passed); `byDb` is `null` for a run with no limit of the measurement's own.
+- `GET /api/v1/files?path=` takes the file's absolute path, as a report's `files` and an export's `path` give it: the
+  app resolves a relative one against its own folder, not the script's. The client's `download()` makes a relative
+  path absolute from the script's current folder (and expands `~`) before it asks.
 
 ## Projects and the log
 
@@ -1762,16 +1797,22 @@ The app starts on the **welcome screen**, with no project open, unless `--projec
 `openLastAtStart` is on (off by default). The analyzer connects without a project, and settings can be changed, but
 measuring, live mode, reports and runs need one: they answer 409 `no_project` until a project is open.
 
-- `GET /api/v1/project` → `{project}`: the open project `{id, name, path, created, fields, runs}`, or `null`.
+- `GET /api/v1/project` → `{project}`: the open project `{id, name, path, created, fields, runs}` (`fields`: its
+  `session` settings, every one of them; `runs`: how many it holds), or `null`.
 - `GET /api/v1/projects` → `{folder, projects, recent, prefs}`: the projects in the projects folder (`[{id, path, name,
   created, runs, error?}]`; one that can't be read, or is from a newer version, is listed with an `error`), the ten
   opened most recently (`[{path, name, opened, exists}]`) and the preferences.
-- `POST /api/v1/projects` `{name, fields?: {dut: "none"|"device", device, model, serial, tubes, operator, notes},
-  location? | folder?}` → `{project}`: make one and open it. `location` is the project's own folder (`.qa403` is
-  added); `folder` is the folder to put it in, named after the project; with neither, the projects folder. A place already taken gives 409 `project_exists`. The current settings carry
-  over; the hookup must be confirmed again.
+- `POST /api/v1/projects` `{name, fields?, location? | folder?, template?}` → `{project}`: make one and open it.
+  `fields` are the project's own settings, the `session` group, the Project page's: `dut` (`"none"`, `"device"` or
+  `"jig"`: nothing, a device, or the impedance jig), `kind` (a recipe's id, or empty), `device`, `model`, `serial`,
+  `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
+  `PATCH /settings` checks them (400 `invalid_setting`, its message naming the setting). Those left out start at a
+  new project's values; every other setting carries over from the settings in force. `location` is the project's own
+  folder (`.qa403` is added); `folder` is the folder to put it in, named after the project; with neither, the
+  projects folder. A place already taken gives 409 `project_exists`. The hookup must be confirmed again.
 - `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`).
-- `PATCH /api/v1/project` `{name?, dut?, device?, ...}` → `{project}`: edit its fields (the folder keeps its name).
+- `PATCH /api/v1/project` `{name?, dut?, device?, load?, ...}` → `{project}`: edit its fields, any of those
+  `POST /projects` takes, as `PATCH /settings` `{session: {...}}` would (the folder keeps its name).
 - `POST /api/v1/project/save-as` `{name?, location? | folder?, includeRuns?: true}` → `{project}`: copy it and continue in the
   copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design:
   no runs, log, trash or recipe runs, and the levels each recipe is to run at kept.

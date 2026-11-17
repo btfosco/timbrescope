@@ -1,6 +1,8 @@
 import json
+import os
 import time
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -282,3 +284,37 @@ def test_a_run_s_csv_a_file_the_app_made_and_the_preferences_over_http(app):
     assert not any(e["path"] == here for e in c.projects()["recent"])
     with pytest.raises(ClientError):
         c.run_csv("r9999")
+
+
+def test_the_client_hands_back_lists_bare_and_downloads_by_a_relative_path(app, monkeypatch):
+    """Every list route's method returns the list itself, as docs/api.md's Conventions say (trash and templates
+    returned the wrapping object). download() takes a path from the script's own folder, or from ~, and sends the app
+    an absolute one: the app is a process of its own, and its current folder isn't the script's."""
+    c, ctl, srv, tmp = app
+    c.connect()
+    c.confirm_hookup(by="pytest")
+    gone = c.run("thd", wait=True)["runIds"][0]
+    kept = c.run("thd", wait=True)["runIds"][0]
+    c.delete_run(gone)
+    c.save_template("bare")
+    for method, path, key in (("runs", "/api/v1/runs", "runs"), ("recipes", "/api/v1/recipes", "recipes"),
+                              ("recipe_runs", "/api/v1/recipe-runs", "recipeRuns"), ("log", "/api/v1/log", "log"),
+                              ("trash", "/api/v1/trash", "runs"), ("templates", "/api/v1/templates", "templates")):
+        got = getattr(c, method)()
+        assert isinstance(got, list) and got == c.get(path)[key], method
+    assert c.presets("thd") == c.get("/api/v1/presets/thd")["presets"] == []
+    assert [r["id"] for r in c.trash()] == [gone] and [t["name"] for t in c.templates()] == ["bare"]
+    wav = Path(c.export_run_audio(kept)["path"])
+    sent, real = [], c.request
+
+    def spy(method, path, body=None, query=None, **kw):
+        sent.append((query or {}).get("path"))
+        return real(method, path, body, query, **kw)
+    monkeypatch.setattr(c, "request", spy)
+    monkeypatch.chdir(wav.parent.parent)
+    assert c.download(os.path.join(wav.parent.name, wav.name)) == wav.read_bytes()
+    assert os.path.isabs(sent[-1]) and Path(sent[-1]).resolve() == wav.resolve()
+    monkeypatch.setenv("HOME", str(wav.parent.parent))
+    monkeypatch.chdir(tmp)
+    assert c.download("~/" + wav.parent.name + "/" + wav.name, out="copy.wav") == wav.read_bytes() == (tmp / "copy.wav").read_bytes()
+    assert os.path.isabs(sent[-1]) and Path(sent[-1]).resolve() == wav.resolve()

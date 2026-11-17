@@ -64,7 +64,7 @@ Ten minutes, cables only, nothing at risk. The same steps are in the window: Gui
 
 1. Connect each output to its own input: OUT L+ to IN L+ and OUT L− to IN L−, the same for R (balanced), or one lead
    a channel with a shorting cap on each IN− (unbalanced). With `--demo` there is nothing to connect.
-2. On the welcome screen, name a project, choose The analyzer itself under What are you testing?, and press Make the
+2. On the welcome screen, name a project, choose Check the analyzer under What are you testing?, and press Make the
    project. A project is a folder that keeps everything about one device; a run needs one open.
 3. Open Signal path and set Wiring to match the cables.
 4. Open Recipes and press Run on Check the analyzer. A sheet shows the hookup as the app understands it: tick each
