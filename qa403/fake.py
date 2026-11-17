@@ -5,6 +5,7 @@ It also logs every register write, and can be absent, busy or unplugged. Continu
 latency across chunks, so a continuous tone comes back continuous; they can log what they played (keep_stream_out)."""
 from __future__ import annotations
 
+import math
 import threading
 import time
 from typing import Dict, List, Optional, Tuple
@@ -62,6 +63,14 @@ class FakeAnalyzer(Transport):
         # runs out of swing (None: a tanh from the start, which compresses even quiet signals a little)
         self.dut_knee = dut_knee
         self.pops: list = []                # [(input frame of a stream, volts)]: one-sample spikes, a glitch to catch
+        # Spoilt acquisitions, for tests: [{"hz", "dbv" (optional), "faults": ["stale" | "silent" | "dropout" | "partial",
+        # ...]}]. The next stream whose tone is at hz (and dbv at the outputs, if given) uses up the first fault: "stale"
+        # plays the stream before it again, as it was played (its tone where this one's should be: a device slower than
+        # the dwell, a block dropped), "silent" plays nothing, "dropout" falls silent for the middle 40 % of what lies
+        # between the lead-in and the tail (a gap in the block), "partial" plays the stream before for the first 60 % of
+        # that, then its own (a change of tone part-way). See _spoilt.
+        self.spoil: list = []
+        self._last_out: Optional[bytes] = None
         self.thumps: list = []              # [(input frame of a stream, volts, seconds)]: decaying steps (app/pop.py)
         self.noise = noise
         self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
@@ -154,7 +163,9 @@ class FakeAnalyzer(Transport):
             self.is_open = False
             raise Unplugged("The analyzer was unplugged during an acquisition (simulated).")
         started = time.monotonic()
-        data = self._process(out, {}, started, 0)
+        played = self._spoilt(out) if self.spoil else out
+        self._last_out = played                  # as played: a stale block twice is the tone before, twice
+        data = self._process(played, {}, started, 0)
         if self.realtime:
             fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
             wait = started + len(out) / P.FRAME_BYTES / fs - time.monotonic()
@@ -243,6 +254,57 @@ class FakeAnalyzer(Transport):
                     v[on] += volts * np.exp(-k[on] / (tau * fs)) * (-1.0 if name == "IN R" else 1.0)
             result.append(P.volts_to_adc(v, in_range, adc_db))
         return P.interleave_in(result[0], result[1])
+
+    def _played(self, out: bytes):
+        """(the magnitude spectrum, its bin width, the dBV RMS) of what a buffer plays on its louder output; None for silence."""
+        fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        out_range = P.OUTPUT_RANGES_DBV[self.registers.get(P.REG_OUTPUT_RANGE, 0)]
+        frac_l, frac_r = P.deinterleave_out(out)
+        dac_r, dac_l = self.cal.dac_db[out_range]
+        v = [P.dac_to_volts(frac_l, out_range, dac_l), P.dac_to_volts(frac_r, out_range, dac_r)]
+        x = max(v, key=lambda a: float(np.max(np.abs(a))))
+        if not np.any(x):
+            return None
+        n = len(x)
+        mid = x[n // 4:3 * n // 4]
+        return np.abs(np.fft.rfft(x * np.hanning(n))), fs / n, 20 * np.log10(max(float(np.sqrt(np.mean(mid ** 2))), 1e-12))
+
+    def _spoilt(self, out: bytes) -> bytes:
+        """The buffer a spoilt acquisition plays in place of `out` (see self.spoil): the first entry whose tone it plays
+        (a line within half a percent or two bins of hz, a tenth of the strongest's height or more: either tone of a
+        pair) at its level (the buffer's RMS within 1 dB of dbv, where given) gives up its first fault."""
+        got = self._played(out)
+        if got is None:
+            return out
+        mag, bin_hz, dbv = got
+        top = float(mag[1:].max())
+        for sp in self.spoil:
+            if not sp.get("faults") or (sp.get("dbv") is not None and abs(dbv - sp["dbv"]) > 1.0):
+                continue
+            k, w = int(round(sp["hz"] / bin_hz)), max(2, int(math.ceil(0.005 * sp["hz"] / bin_hz)))
+            if 1 <= k < len(mag) and float(mag[max(1, k - w):k + w + 1].max()) >= 0.1 * top:
+                fault = sp["faults"].pop(0)
+                if fault == "silent":
+                    return bytes(len(out))
+                prev = (self._last_out * (len(out) // len(self._last_out) + 1))[:len(out)] if self._last_out else None
+                if fault == "stale" and prev is not None:
+                    return prev
+                if fault in ("dropout", "partial"):
+                    fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+                    lead = 2048 * max(1, fs // 48000)             # qa403.signals.lead_frames: the lead-in and the tail
+                    l, r = (a.copy() for a in P.deinterleave_out(out))
+                    span = len(l) - 2 * lead
+                    if fault == "dropout":
+                        a, b = lead + int(0.3 * span), lead + int(0.7 * span)
+                        l[a:b] = 0.0
+                        r[a:b] = 0.0
+                    elif prev is not None:
+                        pl, pr = P.deinterleave_out(prev)
+                        cut = lead + int(0.6 * span)
+                        l[:cut], r[:cut] = pl[:cut], pr[:cut]
+                    return P.interleave_out(l, r)
+                return out
+        return out
 
     def open_stream(self, depth: int) -> Stream:
         self._check()

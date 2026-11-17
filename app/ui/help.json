@@ -419,7 +419,7 @@
   "dwell": {
    "title": "Dwell",
    "paras": [
-    "How long each tone plays before it is measured. A loopback needs none: the analyzer already plays 43 ms ahead of the block. Valve stages with big coupling capacitors, output transformers, and anything with a limiter or a hunting feedback loop want 0.5 – 2 s at low frequencies."
+    "How long each tone plays before it is measured. A loopback needs none: the analyzer already plays 43 ms ahead of the block. Valve stages with big coupling capacitors, output transformers, and anything with a limiter or a hunting feedback loop want 0.5 – 2 s at low frequencies. A point whose recording didn’t hold its tone is taken once more with a longer dwell; points retaken or left out on every run say the dwell is too short for the device."
    ]
   },
   "fr_ref": {
@@ -462,7 +462,7 @@
    "title": "Stepped sweeps",
    "paras": [
     "A stepped sweep plays one steady tone after another and measures each like a single reading: level, gain, phase, THD, THD+N, SNR and harmonics, per channel. A frequency sweep steps the frequency at one level; a level sweep steps the level at one frequency. They are the Audio Precision’s stepped frequency and level sweeps, in their own group in the navigator; Frequency response can be measured stepped too (Method).",
-    "Slower than a log sweep, but nothing is inferred: every point is a real measurement. Each step can dwell before it is measured, settle until two readings agree, and pick its own input range; a level sweep can stop before the device clips. The table under the graph lists every step.",
+    "Slower than a log sweep, but nothing is inferred: every point is a real measurement. Each step can dwell before it is measured, settle until two readings agree, and pick its own input range; a level sweep can stop before the device clips. Before a point is kept it proves its recording held the tone asked for, and one that didn’t is taken once more, or left out (see Points retaken or left out). The table under the graph lists every step.",
     "What is fixed in a stepped sweep: THD counts H2 to H10 as far as 0.45 × the sample rate, whatever Level & distortion’s own setting; the phase is against the generator with the analyzer’s delay taken out; settling compares the level of the fundamental only. While it runs, the curve is drawn point by point (see A sweep while it runs)."
    ]
   },
@@ -474,6 +474,15 @@
     "A step that never settles keeps its last reading, and the result says how far apart its readings were. Near the mains or one of its multiples, a beat between the tone and the hum (slower than a reading) never settles, and the result says so when a step is that close: move the tone a few hertz, or deal with the hum (Metzler, Audio Measurement Handbook, pp.56–57).",
     "Settling floor: a reading under this level (dBV at the input) isn’t held to the tolerance; it counts as settled on its noise. With −116 dBV of noise and 0.05 dB of tolerance, one step in ten at −115 dBV never settled and three in ten at −120, on noise alone: the APx500’s Flat settling has such a Floor for the same reason.",
     "If it never settles: Keep the last keeps the last try’s reading, as before; Keep the median try keeps the try whose level sits in the middle of the tries (the Audio Measurement Handbook’s safety valve averages the last several readings on a timeout): once a step never settled, the last try is no better than any other."
+   ]
+  },
+  "retake": {
+   "title": "Points retaken or left out",
+   "paras": [
+    "Before a stepped sweep keeps a point, it checks that the recording holds the tone it asked for: the strongest line in the block, the mains’ hum aside, is that tone to within one FFT bin; the tone stands clear of the noise beside it (a gap in the recording, a splice or a change of tone part-way spreads it around itself, so it doesn’t); and its level is near what the device’s gain so far leads to expect (within 6 dB, more where the points are far apart, since the response is what is being measured). A block holding the tone before, silence, a gap or half of a change would otherwise go into the curve as a notch down to the noise, or a wrong level. The check reads the spectrum the point is analysed from: it costs nothing when the point is good.",
+    "A point that fails is taken once more, its tone played half a second longer first (or the dwell again, where that is longer). If the second recording holds the tone, it is the one kept and the point counts as retaken. So is a point whose two recordings both held the tone and read it alike, though not where the gain so far led to expect: that is the device’s own response, a steep filter or a notch, and a stale or broken recording doesn’t repeat itself so. Otherwise the point is left out: it isn’t in the curve or the table, no limit is graded on it, the summary says how many were left out, and the run is marked Suspect with the reason. The Steps tile says “1 point retaken, 1 left out” (on the pages with no Steps tile, a tile of its own appears), the readings and the report list where, and the job’s log has one line naming them. Crosstalk’s points are named with the way they were read (2.52 kHz L→R); a level sweep set at the output names its levels by the output they aimed at, as the page’s axis does.",
+    "What to check on the bench: a device that settles slowly (a valve stage’s coupling capacitors, an output transformer at low frequencies, a limiter, a digital device with a long latency) wants more Dwell, or Settling where the page has it; a gate or an auto-mute that shuts the output off at low levels leaves a level sweep’s quietest points out; a block dropped on the way (a busy USB hub, the computer busy elsewhere) is usually gone on the next run. A point retaken now and then is nothing to worry about; the same points every time are the device, or its hookup.",
+    "A level sweep proves the tone’s frequency and that it is heard, not its level: a gate opening or a device clipping moves the gain by more than any tolerance would allow. A tone expected under the noise can’t be told from silence and is kept as it is, unless the strongest line is the tone played before. Crosstalk proves the tone on the input that is driven; common-mode rejection proves its first pass, and the passes after it play only the tones that pass kept: what an input rejects may lie under the noise by design. Output impedance proves both its passes, and a tone either leaves out is out of both. Intermodulation’s sweeps prove both tones of their pair; a multitone, NPR and DIM’s square aren’t a pair of tones, and are kept as they are."
    ]
   },
   "changed": {

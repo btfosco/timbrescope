@@ -1578,6 +1578,12 @@ class Controller:
         del self.app_log[:-200]
         return entry
 
+    def _log_retakes(self, job: "Job", m: str, results: dict, run_id: str) -> None:
+        """A stepped sweep's points taken twice or left out, once in the job's log: "3 points retaken: 2 kHz, 5 kHz, 8 kHz"."""
+        line = E.proof_line(results or {}, E.proof_unit(m, results))
+        if line:
+            self._log("job", f"{ST.TITLES[m]}: {line}", job=job.id, run=run_id)
+
     def _need_project(self, what: str) -> Session:
         if self.session is None:
             raise ApiError(409, "no_project", f"Open or create a project before you {what}: POST /api/v1/projects "
@@ -1873,6 +1879,7 @@ class Controller:
                                         "checks": results.get("checks", [])})
                     self._log("run", f"{ST.TITLES[m]}, the last of {job.cycle} passes: {results.get('summary', '')}", run=info["id"],
                               verdict=None if verdict is None else verdict["pass"])
+                    self._log_retakes(job, m, results, info["id"])
                 job.state = "cancelled" if job.cancel_why else "done"      # Stop ends a repeat as done; the hookup withdrawn doesn't
                 if job.cancel_why:
                     self._log("job", f"Cancelled: {job.cancel_why}", job=job.id)
@@ -3556,6 +3563,7 @@ class Controller:
                                                     **series} if rstep is not None else {})})
                             self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                              verdict=None if verdict is None else verdict["pass"])
+                            self._log_retakes(job, m, results, info["id"])
                             self._bump()
                         if cut:                                  # a sweep cancelled part-way: its steps are kept, the job ends
                             raise E.Cancelled("cancelled")

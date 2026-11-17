@@ -2949,7 +2949,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
                                  gain_guess_db=gain, dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
                                  stop_level_dbv=input_limit_dbv(s), on_step=step_feed(ctx, first="gain"),
                                  levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
-                                 progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"))
+                                 progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), prove=prove_of(s, PROBE_HZ if drive is not None else None))
         cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
         if cancelled and len(res.steps) < KEEP_STEPS:
             raise Cancelled(res.stopped)
@@ -3787,6 +3787,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     checks += corrected.pop("calChecks", None) or []
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
+    checks += proof_checks(meta, meas="fr")
     if meta["method"] == "Chirp" and not stepped and any(not per[c].get("gated") for c in played if len(per[c]["f"])):
         n_sw = len(raw.arrays["stim"])
         need = gate_length_needed(fs, float(meta["f1"]), float(meta["f2"]))
@@ -3816,7 +3817,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "target": (g.get("target") or "RIAA") if riaa else "Flat", "emphasis": meta.get("emph") or "None", "emphasisTop": meta.get("emph_top") or "Unlimited",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
             "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", 20 Hz – 20 kHz"
-            + (", L over R" if rel_ref else ""),
+            + (", L over R" if rel_ref else "") + proof_note(meta),
+            "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
             "checks": checks}
 
 
@@ -3935,12 +3937,74 @@ def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
                       "at": at, "len": len(l), **({"regulated": st.regulated} if getattr(st, "regulated", None) else {}),
                       **({"spread": round(st.spread_db, 4)} if getattr(st, "spread_db", None) is not None else {})})
         at += len(l)
+    if not steps and getattr(res, "missing", None):
+        raise MeasureError(W.minus(f"Every point was left out: none held the tone asked for, even taken again with a longer dwell "
+                                   f"(the first: {res.missing[0]['why']}). Is the device on and connected, and its output reaching the inputs?"))
     if not steps:
         raise MeasureError(res.stopped or "no steps measured")
-    meta = dict(meta, steps=steps, stopped=res.stopped)
+    meta = dict(meta, steps=steps, stopped=res.stopped, retaken=list(getattr(res, "retaken", None) or []),
+                missing=[dict(m, why=W.minus(m["why"])) for m in (getattr(res, "missing", None) or [])])
     if len({len(x) for x in left}) == 1:
         return Raw(meas, fs, {"L": np.stack(left), "R": np.stack(right)}, meta)
     return Raw(meas, fs, {"L": np.concatenate(left), "R": np.concatenate(right)}, meta)
+
+
+def prove_of(s: dict, gain_hz: Optional[float]) -> dict:
+    """What a stepped sweep proves each step against (qa403.sweep's prove): the mains, whose hum is never taken for the
+    strongest line, and where the gain it starts from was measured (the probe's frequency); None where the level is the
+    generator's own, so nothing is expected of a step's level until one's tone is heard."""
+    return {"mains": float(s["noise"]["mains"]), "gainHz": gain_hz}
+
+
+def proof_note(meta: dict, unit: str = "Hz") -> str:
+    """The summary's word on points a sweep left out ("" when none): not in the curve, so nothing is graded there."""
+    _, out = W.retake_points(meta, unit)
+    if not out:
+        return ""
+    return W.minus(f" · {W.retake(0, len(out))} ({W.where(out, unit, 3)}), not graded")
+
+
+def _proof_cause(meas: str, unit: str) -> str:
+    """What to look at on the bench when a sweep's points were left out, with the controls the measurement has."""
+    if meas == "imd":
+        return ("The second take played the pair half a second longer first, so check the hookup and the device: one slower "
+                "still, a gate or an auto-mute that shuts it off at low levels, or a block dropped on the way.")
+    has = "Dwell, or Settling" if meas in ("tvf", "tvl") else "Dwell"
+    return (f"A device slower than the dwell (give it more {has}), "
+            + ("a gate or an auto-mute that shuts it off at low levels, " if unit == "dBV" else "") + "or a block dropped on the way.")
+
+
+def proof_checks(meta: dict, unit: str = "Hz", meas: str = "") -> List[dict]:
+    """A sweep's retaken and left-out points as checks: the left-out ones a warning (the run is suspect), the retaken a note.
+    meas: whose controls the advice names (tvf and tvl have Dwell and Settling; IMD neither)."""
+    again, out = W.retake_points(meta, unit)
+    checks = []
+    if out:
+        miss = meta.get("missing") or []
+        said = [(f"{label}: " if unit != "Hz" else f"{W.WAY[m['driven']]}: " if m.get("driven") in W.WAY else "") + m["why"]
+                for label, m in list(zip(out, miss))[:3]]
+        checks.append({"level": "warn", "text": W.minus(
+            f"{W.retake(0, len(out))} of the curve: {'its block' if len(out) == 1 else 'their blocks'} didn't hold the tone "
+            f"asked for, even taken again with a longer dwell ({'; '.join(said) + ('; …' if len(out) > 3 else '')}). "
+            f"{_proof_cause(meas, unit)} No limit is graded where no point is kept.")})
+    if again:
+        checks.append({"level": "ok", "text": W.minus(
+            f"{W.retake(len(again), 0)}: {W.where(again, unit)}. The first block didn't hold the tone asked for, or not at the "
+            "level the gain so far led to expect; the second, after a longer dwell, did, or read the tone as the first had (the "
+            "device's own response: a steep slope, a notch), and is the one kept.")})
+    return checks
+
+
+def proof_unit(meas: str, results: dict) -> str:
+    """What a sweep's points are told by: "dBV" for a level sweep (tvl, an IMD pair swept in level), else "Hz"."""
+    return "dBV" if meas == "tvl" or (meas == "imd" and (results or {}).get("mode") == "Sweep") else "Hz"
+
+
+def proof_line(results: dict, unit: str = "Hz") -> str:
+    """The job log's one line on what a sweep retook and left out: "3 points retaken: 2 kHz, 5 kHz, 8 kHz"; "" for none."""
+    again, out = W.retake_points(results, unit)
+    parts = ([f"{W.retake(len(again), 0)}: {W.where(again, unit)}"] if again else []) + ([f"{W.retake(0, len(out))}: {W.where(out, unit)}"] if out else [])
+    return W.minus(" · ".join(parts))
 
 
 def step_block(raw: Raw, c: str, i: int) -> np.ndarray:
@@ -3975,7 +4039,8 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              regulate={"target": drive["targetDbv"], "tol": REGULATE_TOL_DB, "tries": REGULATE_TRIES} if hold else None,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                              settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
-                             progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx))
+                             progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx),
+                             prove=prove_of(s, PROBE_HZ if drive is not None else None))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)
@@ -4020,10 +4085,15 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                          settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
-                         should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"))
+                         should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"), prove=prove_of(s, f if drive is not None else None))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)
+    if targets is not None:
+        # each step's output target by the level it played, not by its place in the plan: a level left out (its block
+        # didn't hold the tone) would shift every later step's target by one; a left-out level keeps its own
+        target_of = {round(lv, 4): t for lv, t in zip(levels, targets)}
+        targets = [target_of.get(round(st.set_value, 4), round(st.level_dbv + gain, 4)) for st in res.steps]
     refined = 0
     if drive is not None and not cancelled and len(res.steps) > 1:
         # the output where THD+N first rises through 1, 3 and 10 %: read between two steps 2 dB apart it was always on
@@ -4032,7 +4102,10 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         def run_one(lv):
             r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
                                 input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop)
+                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop,
+                                prove=prove_of(s, f))
+            res.retaken += r1.retaken                # a refining step proves its tone as the sweep's own steps do
+            res.missing += r1.missing
             return r1.steps[0] if r1.steps else None
         for c in chans:
             for pct in THDN_MARKS:
@@ -4064,6 +4137,9 @@ def acquire_tvl(ctx: Ctx) -> Raw:
             res.steps = [res.steps[i] for i in order]
             if targets is not None:
                 targets = [targets[i] for i in order]
+    if targets is not None:
+        for m in res.missing:                        # a left-out level by the output it aimed at, as the page reads levels
+            m["target"] = target_of.get(round(m["dbv"], 4), round(m["dbv"] + gain, 4))
     raw = _stepped_raw("tvl", qa.sample_rate, res, {"f": f, "channels": chans, "out_wiring": w["out"],
                                                      "in_wiring": w["in"], "drive": drive, "load_ohms": load_ohms(s),
                                                      "stop_reason": res.stop_reason, "note": note, "cancelled": cancelled,
@@ -4222,7 +4298,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
             "floors": floors_of(raw, g),
-            "summary": f"{len(steps)} {'tones heard' if outside else 'steps'} · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB",
+            "summary": f"{len(steps)} {'tones heard' if outside else 'steps'} · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB" + proof_note(raw.meta),
+            "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or []),
             "regulated": regulated_summary(raw.meta),
             "checks": (_outside.outside_checks(raw.meta, steps, g["win"] if g.get("fit", "Resample") == "Window" else "Kaiser 14") if outside else [])
             + ([{"level": "warn", "text": "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
@@ -4233,6 +4310,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])
+            + proof_checks(raw.meta, meas="tvf")
             + ([{"level": "ok", "text": "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "
                                        f"(run {cal_used.get('runId')}) at this rate and wiring; gainRaw and phaseRaw are the readings as made."}] if cal_used else [])}
 
@@ -4472,7 +4550,9 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         # the worst figure first, then the window it is taken over: "worst THD+N −102.7 dB (−20 to 0 dBV)"
         window = next((chans[c]["worstTopWindow"] for c in played if chans.get(c)), "-20 to 0 dBV")
         summary = W.minus(f"{len(steps)} levels · worst THD+N " + (f"{max(worst):.1f} dB" if worst else "—") + f" ({window})")
+    summary += proof_note(raw.meta, "dBV")
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
+    checks += proof_checks(raw.meta, "dBV", "tvl")
     checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
@@ -4482,7 +4562,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
-            "floors": floors_of(raw, g), "summary": summary, "checks": checks}
+            "floors": floors_of(raw, g), "summary": summary, "checks": checks,
+            "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or [])}
 
 
 # -- the table the app uses --------------------------------------------------------------------------------------------------
@@ -4603,7 +4684,8 @@ def run_flags(meas: str, results: dict) -> List[dict]:
         text = str(chk.get("text", ""))
         if chk.get("level") in ("bad", "warn"):
             low = text.lower()
-            code = ("clipped" if "clipped" in low else "stopped" if "stopped" in low else "unsettled" if "settled" in low
+            code = ("missing" if "left out of the curve" in low else
+                    "clipped" if "clipped" in low else "stopped" if "stopped" in low else "unsettled" if "settled" in low
                     else "loopback" if "loopback" in low or "nothing is connected" in low else "check")
             add(chk["level"], code, text)
     if results.get("overloaded") and not any(f["code"] == "clipped" for f in out):

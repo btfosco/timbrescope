@@ -734,8 +734,49 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     t = (np.arange(2 * lead + n) - lead) / fs
     rng = None
     blocks_l, blocks_r, steps, stopped = [], [], [], None
-    expect = None
+    expect, expect_lv = None, None
     cancelled = False
+    # A swept pair proves each of its tones held, as a stepped sweep's tone does (qa403.sweep.prove_tone): either tone
+    # may be the strongest line, each heard, and against frequency each near what its gain so far leads to expect. A
+    # multitone, NPR and DIM's square aren't a pair of tones to prove. ref: per (input, tone) the gain and where read;
+    # floor: the noise beside that tone at the last step kept; before: the pair played last (the probe's tone at first).
+    prove = E.prove_of(s, E.PROBE_HZ if drive is not None else None) if g["mode"] != "Single" and pplan is None and dim_db is None else None
+    ref: Dict[tuple, Tuple[float, float]] = {(c, j): (gain, E.PROBE_HZ) for c in chans for j in (0, 1)} if prove and prove["gainHz"] else {}
+    floor: Dict[tuple, float] = {}
+    before = (E.PROBE_HZ, E.PROBE_HZ) if prove and prove["gainHz"] else (None, None)
+    retaken: List[float] = []
+    missing: List[dict] = []
+
+    def take(x, pre):
+        """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads."""
+        nonlocal rng
+        while True:
+            rec = qa.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None)
+            if pre:
+                rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
+            if not (rec.overloaded and g["range"] == "Auto" and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]):
+                return rec
+            rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1]
+            E._set_range(ctx, rng)
+
+    def pair_proof(rec, lv, f1, f2):
+        """Why the block doesn't hold both tones (None: it does, or can't be told), and each (input, tone)'s proof."""
+        why, proofs = None, {}
+        a1, a2 = amplitudes(lv, ratio)
+        for c in chans:
+            sp = M.spectrum(rec.left if c == "L" else rec.right, fs, WINDOW)
+            for j, (f, a, other) in enumerate(((f1, a1, f2), (f2, a2, f1))):
+                dbv = M.dbv(a / math.sqrt(2))
+                r = ref.get((c, j))
+                octs = abs(math.log2(f / r[1])) if r is not None and across else 0.0
+                p = SW.prove_tone(sp, f, None if r is None else dbv + r[0], SW.PROVE_TOL_DB + SW.PROVE_SLOPE_DB_OCT * octs,
+                                  prove["mains"], level_test=bool(across), others=(other,),
+                                  heard_tol_db=SW.PROVE_TOL_DB + SW.PROVE_SLOPE_DB_OCT * min(octs, SW.PROVE_HEARD_OCT),
+                                  floor=floor.get((c, j)), before=before[j])
+                proofs[(c, j)] = p
+                if p.why and why is None:
+                    why = (f"IN {c}: " if len(chans) > 1 else "") + p.why
+        return why, proofs
     for i, lv in enumerate(levels):
         if ctx.should_stop():
             if len(steps) < E.KEEP_STEPS:
@@ -746,7 +787,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             _, f1, f2 = across[i]
         ctx.progress(i, len(levels), (f"{std}: {f1:g} and {f2:g} Hz" if across else f"{std} at {lv:+.1f} dBV")
                      + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
-        ahead = (lv + gain) if expect is None else expect + (lv - levels[i - 1])
+        ahead = (lv + gain) if expect is None else expect + (lv - expect_lv)
         if ahead > E.input_limit_dbv(s) + 1e-9:
             stopped = f"the next step would put about {ahead:+.1f} dBV on the inputs, above the {E.INPUT_LIMIT_DBV:+.1f} dBV this sweep may reach"
             break
@@ -771,14 +812,29 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         else:
             a1, a2 = amplitudes(lv, ratio)
             x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
-        while True:
-            rec = qa.record_waveform(n + pre, left=x if "L" in chans else None, right=x if "R" in chans else None)
-            if pre:
-                rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
-            if not (rec.overloaded and g["range"] == "Auto" and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]):
-                break
-            rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1]
-            E._set_range(ctx, rng)
+        rec = take(x, pre)
+        if prove is not None and not rec.overloaded:
+            why, proofs = pair_proof(rec, lv, f1, f2)
+            if why is not None:
+                # the block didn't hold the pair: once more, the tones played RETAKE_DWELL_S longer first; kept if it
+                # holds them, or both takes read the tones alike (the device's own response), else left out
+                extra = int(math.ceil(SW.RETAKE_DWELL_S * fs / SW.P.CHUNK_FRAMES)) * SW.P.CHUNK_FRAMES
+                tr = (np.arange(len(t) + extra) - lead - extra) / fs
+                rec = take(a1 * np.sin(2 * np.pi * f1 * tr) + a2 * np.sin(2 * np.pi * f2 * tr), extra)
+                first = proofs
+                why, proofs = pair_proof(rec, lv, f1, f2) if not rec.overloaded else (None, {})
+                if why is not None and not SW.takes_agree(first, proofs):
+                    missing.append({"f": float(across[i][0] if across else f2), "dbv": float(lv), "why": W.minus(why),
+                                    **({"target": targets[i]} if drive else {})})
+                    before = (f1, f2)
+                    continue                   # left out: not in the curve, nor the stops that follow it
+                retaken.append(float(across[i][0]) if across else float(lv))
+            for (c, j), p in proofs.items():
+                if p.heard:
+                    ref[(c, j)] = (p.dbv - M.dbv((a1 if j == 0 else a2) / math.sqrt(2)), f1 if j == 0 else f2)
+                if p.why is None or p.kind == "level":
+                    floor[(c, j)] = p.noise
+            before = (f1, f2)
         blocks_l.append(rec.left.astype(np.float32))
         blocks_r.append(rec.right.astype(np.float32))
         steps.append({"dbv": lv, "target": targets[i] if drive else None, "input_range": qa.input_range,
@@ -786,7 +842,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest, how)
                  for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
-        expect = max(levels_seen) if levels_seen else ahead
+        expect, expect_lv = (max(levels_seen) if levels_seen else ahead), lv
         if len(levels) > 1:                           # a sweep: the point as it is measured
             ctx.point(dict({"trace": "", "x": E.num(across[i][0] if across else lv, 4), "unit": "Hz" if across else "dBV"},
                            **{c: {"imd": E.num(r["imd"], 2), "level": E.num(r["level"], 3)} for c, r in zip([c for c in "LR" if c in chans], reads)}))
@@ -797,6 +853,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         if stop is not None and worst is not None and worst > stop:
             stopped = f"IMD reached {worst:.1f} dB ({100 * 10 ** (worst / 20):.2g} %), above the {stop:.1f} dB stop, at step {len(steps)}"
             break
+    if not steps and missing:
+        raise E.MeasureError(f"Every step was left out: none held the pair of tones asked for, even taken again (the first: {missing[0]['why']}).")
     if not steps:
         raise E.MeasureError(stopped or "nothing measured")
     raw = E.Raw("imd", fs, {"L": np.stack(blocks_l), "R": np.stack(blocks_r)},
@@ -804,7 +862,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest, "dimPeakDb": dim_db,
                  "preRollS": max(pre_rolls) if pre_rolls else None,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
-                 "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled})
+                 "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled, "retaken": retaken, "missing": missing})
     if std == "Multitone" and g["mode"] == "Single" and g.get("mtExtra", "On") == "On" and not cancelled and not stopped:
         # crosstalk at every tone, from the multitone on one output alone, each way; and the noise with nothing playing
         x = np.resize(unit * math.sqrt(2) * 10 ** (levels[-1] / 20), len(t))
@@ -916,6 +974,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["bound"] if chans[c].get("bound") is not None else chans[c]["floor"]) for c in on)
                    + ("" if single else " at worst"))
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
+    unit = "dBV" if meta["mode"] == "Sweep" else "Hz"          # a swept pair's points: by level, or by frequency
+    summary += E.proof_note(meta, unit)
+    checks += E.proof_checks(meta, unit, "imd")
     if std == "Multitone" and meta.get("plan") and raw.arrays["L"].shape[-1] > 0:
         bin_hz = fs / raw.arrays["L"].shape[-1]
         if bin_hz > MAX_TONE_BIN_HZ:
@@ -943,4 +1004,5 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,
-            "stopped": meta.get("stopped"), "graph": graph, "summary": summary, "checks": checks}
+            "stopped": meta.get("stopped"), "graph": graph, "summary": summary, "checks": checks,
+            "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or [])}

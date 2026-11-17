@@ -718,3 +718,44 @@ def test_the_driver_tiles_show_for_a_resonance_name_the_paired_run_and_stay_away
     # the page's Driver panel: the added mass, the cone's area and the DC resistance
     panel = run(tmp, c, ctl, "QA.S.server.view.page = 'imp'; return QA.panels('imp');")
     assert all(f'data-set="imp.{k}"' in panel for k in ("mass", "sd", "re")) and "This is the added-mass run" in panel
+
+
+def test_a_sweep_s_retaken_and_left_out_points_are_said_in_its_tiles_and_once_in_the_job_s_log(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(tvf={"settle": None, "pts": "3", "floor": "Off"})
+    # the demo analyzer hands back the tone before at 2 kHz once, and nothing at 5 kHz twice
+    ctl.qa.transport.spoil = [{"hz": 2000.0, "faults": ["stale"]}, {"hz": 5023.77, "faults": ["silent", "silent"]}]
+    job = c.run("tvf", wait=True)
+    got = c.results("tvf")
+    res = got["results"]
+    assert job["state"] == "done" and len(res["retaken"]) == 1 and [round(m["f"]) for m in res["missing"]] == [5024]
+    lines = [e["text"] for e in c.log() if e["kind"] == "job" and "retaken" in e["text"]]
+    assert lines == ["Stepped frequency sweep: 1 point retaken: 2 kHz · 1 point left out: 5.02 kHz"]
+    t = run(tmp, c, ctl, "QA.S.results.tvf = " + json.dumps(got) + "; return QA.tiles('tvf');")
+    assert "1 point retaken, 1 left out (left out: 5.02 kHz)" in t and "read once" not in t      # one was read twice
+    # a page with no Steps tile shows a tile of its own, only when there is something to say
+    d = {"f": [1000, 10000], "db": [-95.0, -90.0], "floor": [-130, -130], "bound": [-125, -125], "driven": [0, 0],
+         "at1k": {"hz": 1000, "db": -95.0, "floor": None}, "at10k": {"hz": 10000, "db": -90.0, "floor": None}, "at20k": None,
+         "worst": {"hz": 10000, "db": -90.0, "bound": False}, "counted": 2, "boundMax": None, "floorBest": -130}
+    xt = {"directions": {"LR": d, "RL": d}, "level": -10, "retaken": [], "missing": [{"f": 5000.0, "dbv": -10.0, "why": "no tone", "driven": "L"}]}
+    xt["retaken"], xt["retakenDriven"] = [2000.0, 2000.0], ["L", "R"]
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(xt) + " }; return QA.tiles('xtalk');")
+    # each figure named in its own row, never a pair under an L R badge (which reads as left / right); each point with its way
+    assert "Retaken and left out" in t and "What is left out isn’t in the curve, nor graded" in t and " / 1<" not in t
+    assert '>2</span><span class="tunit">retaken</span><span class="tsub num">2 kHz L→R, 2 kHz R→L<' in t
+    assert '>1</span><span class="tunit">left out</span><span class="tsub num">5 kHz L→R<' in t
+    xt["missing"], xt["retaken"], xt["retakenDriven"] = [], [], []
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(xt) + " }; return QA.tiles('xtalk');")
+    assert "Retaken and left out" not in t
+    # a level sweep set at the output names a level left out by the output it aimed at, as the server's words do
+    c.set(tvl={"settle": None, "floor": "Off", "drive": "Output volts", "fromV": 0.01, "toV": 1.0, "step": 6.0})
+    ctl.qa.transport.spoil = [{"hz": 1000.0, "dbv": -28.0, "faults": ["silent", "silent"]}]
+    job = c.run("tvl", wait=True)
+    got = c.results("tvl")
+    miss = got["results"]["missing"]
+    out_v = 10 ** (miss[0]["target"] / 20)                                # the output it aimed at, not the generator's dBV
+    said = f"{float(f'{out_v * 1000:.3g}'):g} mV"
+    assert job["state"] == "done" and len(miss) == 1 and got["results"]["summary"].endswith(f"· 1 point left out ({said}), not graded")
+    t = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(got) + "; return QA.tiles('tvl');")
+    assert f"1 point left out (left out: {said})" in t

@@ -96,6 +96,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
     iec = g.get("method", "Balanced source").startswith("IEC")
     passes = []
+    retaken, missing = [], []
     for k in range(4 if iec else 2):
         if k == 1:
             ctx.pause(rewire_text(w, dut, chans), {"measurement": "cmrr", "step": "common mode"})
@@ -105,13 +106,23 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             ctx.pause(imbalance_text("−", dut, chans), {"measurement": "cmrr", "step": "imbalance −"})
         # the first pass picks its ranges as it goes; the second reads something small on the most sensitive range
         # that doesn't clip (the rejected signal: far under the first pass's level)
+        # The first pass proves each tone held (the device's output carries it); a common-mode pass reads what the input
+        # rejects, which may lie under the noise by design, so it has nothing to prove its tone by, and plays only the
+        # tones the first pass kept, so every pass has the same ones.
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
                                  gain_guess_db=0.0 if k == 0 else -40.0, dwell_s=float(g["dwell"]), keep_raw=True,
                                  should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
                                  on_step=E.step_feed(ctx, trace=PASS_NAMES[k], first="level"),
-                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, (4 if iec else 2) * m, PASS_NAMES[k] + f": {v:g} Hz"))
+                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, (4 if iec else 2) * m, PASS_NAMES[k] + f": {v:g} Hz"),
+                                 prove=E.prove_of(s, None) if k == 0 else None)
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)
+        if k == 0:
+            if not res.steps:
+                raise E.MeasureError(E.W.minus(f"Every tone of the first pass was left out: none held the tone asked for, even taken again "
+                                                f"(the first: {res.missing[0]['why'] if res.missing else 'nothing measured'})."))
+            retaken, missing = list(res.retaken), [dict(m, why=E.W.minus(m["why"])) for m in res.missing]
+            pts = [float(st.set_value) for st in res.steps]
         passes.append(res)
     arrays, steps = {}, []
     for k, res in enumerate(passes, 1):
@@ -123,7 +134,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                       "overloaded": bool(any(st.overloaded for st in row))})
     return E.Raw("cmrr", fs, arrays, {"channels": chans, "dbv": gen, "steps": steps, "out_wiring": w["out"], "in_wiring": w["in"],
                                       "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s), "moved": moved,
-                                      "method": "IEC 60268-3, 10 Ω imbalance" if iec else "Balanced source", "passes": len(passes)})
+                                      "method": "IEC 60268-3, 10 Ω imbalance" if iec else "Balanced source", "passes": len(passes),
+                                      "retaken": retaken, "missing": missing})
 
 
 PASS_NAMES = ("Differential", "Common mode", "Imbalance, + leg", "Imbalance, − leg")
@@ -227,7 +239,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "cmrr", "fs": fs, "level": meta["dbv"], "channelsPlayed": played, "cmDriveDb": E.num(cm_drive, 2),
             "method": meta.get("method", "Balanced source"),
             "loadOhms": meta.get("load_ohms") or None, "channels": chans, "graph": graph,
-            "summary": "CMRR, lowest: " + " / ".join(fmt(c) for c in played), "checks": checks}
+            "summary": "CMRR, lowest: " + " / ".join(fmt(c) for c in played) + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="cmrr"),
+            "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or [])}
 
 
 def _hz(f: float) -> str:

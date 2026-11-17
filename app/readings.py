@@ -654,6 +654,15 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             # the nearest step's: said where it isn't the nominal level (a -60 to -30 dBV sweep printed 'THD+N at 0 dBV' from its -30 dBV step)
             rows.append([f"THD+N at {lv} dBV"] + [(_fmt(x.get("thdn"), 1, "dB") + ("" if x.get("at", True) or x.get("dbv") is None else f" (at {x['dbv']:+g} dBV)"))
                                                   for x in ((((ch.get(c) or {}).get("thdnAt") or {}).get(lv) or {}) for c in "LR")])
+    if m in ("tvf", "tvl", "fr", "xtalk", "cmrr", "imd", "zout") and (r.get("retaken") or r.get("missing")):
+        # a stepped sweep's points whose first block didn't hold the tone asked for: taken again, or left out of the curve
+        unit = "dBV" if m == "tvl" or (m == "imd" and r.get("mode") == "Sweep") else "Hz"     # as engine.proof_unit
+        again, out = W.retake_points(r, unit)        # by frequency (crosstalk's with its way), level, or the output aimed at
+        rows.append(["Retaken and left out", W.retake(len(again), len(out)), ""])
+        if again:
+            rows.append(["  retaken", W.where(again, unit, 8), ""])
+        if out:
+            rows.append(["  left out, not graded", W.where(out, unit, 8), ""])
     return rows
 
 

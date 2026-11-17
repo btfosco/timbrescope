@@ -159,6 +159,45 @@
     });
     return tile('Noise modulation', 'noise_mod', rows, res ? 'How far a third octave’s noise moved over the levels, the tone and its harmonics left out' : '');
   };
+  // A stepped sweep's points whose first block didn't hold the tone asked for: taken again, or, failing again, left out of
+  // the curve (results retaken, missing). The words are the server's (app/words.py retake): "1 point retaken, 1 left out".
+  const retakeAt = (x, unit) => (unit === 'dBV' ? (x < 0 ? '−' : '+') + parseFloat(Math.abs(x).toPrecision(4)) + ' dBV' : QA.hzShort(x));   // −20 dBV, as the readings say it
+  const retakeList = (xs) => xs.slice(0, 3).join(', ') + (xs.length > 3 ? ', …' : '');
+  const WAY = { L: 'L→R', R: 'R→L' };                       // crosstalk: the way a point was read, by the output driven
+  const si3 = (v, u) => {                                    // 39.8 mV, 1.25 W: three figures and a prefix, as app/words.py's volts and power
+    const pre = [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n']];
+    let i = pre.findIndex((p) => Math.abs(v) >= p[0]);
+    if (i < 0) i = pre.length - 1;
+    let t = parseFloat((v / pre[i][0]).toPrecision(3));
+    if (i > 0 && Math.abs(t) >= 1000) { i -= 1; t = parseFloat((v / pre[i][0]).toPrecision(3)); }
+    return t + ' ' + pre[i][1] + u;
+  };
+  // A point in words (app/words.py retake_points): by frequency, crosstalk's with its way; a level sweep's by its level at the
+  // device, or, set at the output, by the output it aimed at in the drive's unit, as the page's axis reads it
+  const retakeParts = (res, unit) => {
+    if (!res) return null;
+    const d = res.drive || {}, outUnit = unit === 'dBV' && (d.unit === 'V' || d.unit === 'W');
+    const aimed = {};
+    if (outUnit) (res.steps || []).forEach((st) => { if (st && st.dbv !== null && st.dbv !== undefined) aimed[Number(st.dbv).toFixed(4)] = st.target; });
+    const level = (dbv, t) => (outUnit && t !== null && t !== undefined && (d.unit === 'V' ? si3(Math.pow(10, t / 20), 'V') : d.loadOhms ? si3(Math.pow(10, t / 10) / d.loadOhms, 'W') : null)) || retakeAt(dbv, 'dBV');
+    const ways = res.retakenDriven || [];
+    const again = (res.retaken || []).map((x, i) => (unit === 'dBV' ? level(x, aimed[Number(x).toFixed(4)]) : QA.hzShort(x) + (WAY[ways[i]] ? ' ' + WAY[ways[i]] : '')));
+    const out = (res.missing || []).map((x) => (unit === 'dBV' ? level(x.dbv, x.target) : QA.hzShort(x.f) + (WAY[x.driven] ? ' ' + WAY[x.driven] : '')));
+    if (!again.length && !out.length) return null;
+    const pts = (n) => n + ' point' + (n === 1 ? '' : 's');
+    const words = again.length && out.length ? pts(again.length) + ' retaken, ' + out.length + ' left out' : again.length ? pts(again.length) + ' retaken' : pts(out.length) + ' left out';
+    return { again: again, out: out, words: words };
+  };
+  // ... said at the foot of a sweep's Steps tile ("" when none) ...
+  const retakeFoot = (res, unit) => { const p = retakeParts(res, unit); return p ? p.words + (p.out.length ? ' (left out: ' + retakeList(p.out) + ')' : '') : ''; };
+  // ... or, where a page has no Steps tile, in a tile of its own, there only when a point was retaken or left out
+  const retakeTile = (res, unit) => {
+    const p = retakeParts(res, unit);
+    if (!p) return '';
+    // each figure named in its own row ("2 retaken", "1 left out"): never a pair under an L R badge, which reads as left / right
+    return tile('Retaken and left out', 'retake', [row('L R', String(p.again.length), 'retaken', retakeList(p.again)), row('L R', String(p.out.length), 'left out', retakeList(p.out))],
+      p.out.length ? 'What is left out isn’t in the curve, nor graded' : 'Each kept from its second take');
+  };
   // A level sweep's static curve: output against input as two straight lines meeting at a knee (app/dynamics.py)
   const dynTile = (res) => {
     const C = res ? res.channels : null;
@@ -341,6 +380,7 @@
       }
       if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt ? 'across the band ±' + m(mt.bandDevDb, 4) + ' dB' : '')], 'Right input as reference'));
       else tiles.push(tile('Gain at 1 kHz', 'gain', lr((c) => sg(C[c].gain1k, 3), 'dB'), res ? 'Against the generator at ' + m(res.level, 1) + ' dBV' : 'Run to measure'));
+      tiles.push(retakeTile(res, 'Hz'));                    // stepped: a point retaken or left out, near the top, since it shapes the curve
       const cn = (k) => (!k || k.hz === null || k.hz === undefined ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));
       const hiRow = (c, a, b) => {                           // the high corner large, the low one beneath
         const on = C && pl.indexOf(c) >= 0, K = on ? C[c].corners || {} : {};
@@ -415,7 +455,8 @@
         }), first ? 'At ' + QA.hzShort(first.f) : ''),
         res && res.outside ? tile('Tones heard', 'st_outside', [row('L R', String(steps.length), '', res.stopped ? 'stopped' : 'in ' + QA.secs(res.outside.heardS))], 'Each recorded once it held steady')
           : tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
-            res ? (steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled' : 'Every step ' + (S.settle ? 'settled' : 'read once')) : 'Planned'),
+            res ? [steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled'
+              : S.settle ? 'Every step settled' : (res.retaken || []).length ? '' : 'Every step read once', retakeFoot(res, 'Hz')].filter(Boolean).join(' · ') : 'Planned'),
       ];
     },
     imp(res) {
@@ -468,6 +509,7 @@
         tile('At ' + mains + ' Hz', 'cmrr', rowsAt(mains === 50 ? 'at50' : 'at60'), 'The mains frequency: what hum on the cable meets'),
         tile('At 1 kHz', 'cmrr', rowsAt('at1k')),
         tile('At 10 kHz', 'cmrr', rowsAt('at10k'), res ? 'Electronically balanced inputs fall 6 dB an octave up here' : ''),
+        retakeTile(res, 'Hz'),
       ];
     },
     trend(res, S, v) {
@@ -543,6 +585,7 @@
         tile('At 1 kHz', 'xtalk', rowsAt('at1k'), under('at1k')),
         tile('At 10 kHz', 'xtalk', rowsAt('at10k'), under('at10k')),
         tile('At ' + QA.hzShort(topHz), 'xtalk', rowsAt('top'), res ? 'Capacitance between the channels makes it rise 6 dB an octave' + (D && ['LR', 'RL'].some((d) => { const x = topAt(d); return x && (x.db === null || x.db === undefined); }) ? ' · <: too small to tell from the noise there; it is no more than this' : '') : ''),
+        retakeTile(res, 'Hz'),
       ];
     },
     imd(res, S, v) {
@@ -564,6 +607,7 @@
           tile('Best IMD', 'imd_ratio', lr((c) => val(C[c].best), (c) => pctOf(C[c].best))),
           ...(across ? [] : [tile('Where IMD reaches 1 %', 'imd_ratio', lr((c) => { const x = C[c].levelAt1pct; return !x ? [DASH, '', 'not reached in this sweep'] : U === 'W' && x.watts !== null ? QA.wParts(x.watts) : U === 'V' ? QA.vParts(x.volts) : [m(x.dbv, 1), 'dBV']; }))]),
           tile('At the last step', 'imd_ratio', lr((c) => val(C[c].imd, ok(C[c].bound) ? C[c].bound : C[c].floor), (c) => 'd2 ' + order(c, '2', C[c].d2, 1) + ' · d3 ' + order(c, '3', C[c].d3, 1)), res && res.stopped ? 'Stopped early' : ''),
+          retakeTile(res, across ? 'Hz' : 'dBV'),
         ];
       }
       const std = res ? res.std : S.std;
@@ -660,6 +704,7 @@
           tile(endsTitle, 'zin', lr((c) => { const a = big(endZ(c, 'z20', 0)), b = big(endZ(c, 'z20k', -1)); return a[1] && a[1] === b[1] ? [a[0] + ' / ' + b[0], a[1]] : [a.join(' ') + ' / ' + b.join(' '), '']; }), 'Falling toward ' + QA.hzShort(hiHz) + ': the capacitance across it'),
           tile('As a resistance and a capacitance', 'zin', lr((c) => big(C[c].rp), (c) => (C[c].cpPf !== null && C[c].cpPf !== undefined ? m(C[c].cpPf, 0) + ' pF across it' : 'no capacitance to read')), 'The best fit: R with C in parallel'),
           tile('Level change', 'zin', lr((c) => [sg(C[c].change1k, 2), 'dB']), 'With the resistor in, at 1 kHz: about −6 dB is ideal'),
+          retakeTile(res, 'Hz'),
         ];
       }
       return [
@@ -670,6 +715,7 @@
         res && res.speaker ? tile('Into a loudspeaker', 'zout_spk', lr((c) => [C[c].spk ? m(C[c].spk.span, 2) : DASH, 'dB'], (c) => (C[c].spk ? sg(C[c].spk.max, 2) + ' at ' + QA.hzShort(C[c].spk.maxAt) + ' · ' + sg(C[c].spk.min, 2) + ' at ' + QA.hzShort(C[c].spk.minAt) : '')), 'From highest to lowest, against 1 kHz · ' + res.speaker.name) : '',
         tile('Series R and L', 'zout_rl', lr((c) => [ohm(C[c].seriesR).join(' '), ''], (c) => m(C[c].seriesLuH, 1) + ' µH'), res ? 'The best fit: R + j2πfL' : ''),
         tile('Level change', 'zout_change', lr((c) => [sg(C[c].change1k, 3), 'dB']), res ? 'Load 2 against load 1, at 1 kHz' + (pl.split('').some((c) => C[c] && C[c].watts2 !== null) ? ' · at most ' + QA.wParts(Math.max.apply(null, pl.split('').map((c) => (C[c] && C[c].watts2) || 0))).join(' ') + ' into load 2' : '') : ''),
+        retakeTile(res, 'Hz'),
       ];
     },
     tvl(res, S, v, settings) {
@@ -692,7 +738,7 @@
         nmTile(res),
         tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep, across all ' + steps.length + ' levels' + (C && C.L && C.L.departureAt !== undefined && C.L.departureAt !== null ? ' · the largest at ' + m(C.L.departureAt, 1) + ' dBV' : '') : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
-          (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
+          [retakeFoot(res, 'dBV'), (isFinite(S.step) ? S.step + ' dB apart' : ''), QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')].filter(Boolean).join(' · ')),
       ];
     },
   };
@@ -721,7 +767,7 @@
       dynTile(res),
       nmTile(res),
       tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)) + ' at most')],
-        (isFinite(S.step) ? S.step + ' dB apart' : '') + ' · ' + QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')),
+        [retakeFoot(res, 'dBV'), (isFinite(S.step) ? S.step + ' dB apart' : ''), QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')].filter(Boolean).join(' · ')),
     ];
   }
 

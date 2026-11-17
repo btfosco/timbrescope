@@ -129,3 +129,64 @@ def pct_of_db(db: Optional[float], n: int = 3) -> str:
     if db is None or not math.isfinite(float(db)):
         return "—"
     return pct(100.0 * 10 ** (float(db) / 20.0), n) + " %"
+
+
+def retake(retaken: int, missing: int) -> str:
+    """A stepped sweep's points taken a second time and left out, in words; "" for none: "3 points retaken, 1 left out",
+    "1 point retaken", "2 points left out"."""
+    if retaken and missing:
+        return f"{retaken} point{'' if retaken == 1 else 's'} retaken, {missing} left out"
+    if retaken:
+        return f"{retaken} point{'' if retaken == 1 else 's'} retaken"
+    if missing:
+        return f"{missing} point{'' if missing == 1 else 's'} left out"
+    return ""
+
+
+def where(xs, unit: str = "Hz", most: int = 4) -> str:
+    """Where a sweep's points are, as a list: "2 kHz, 5 kHz, 8 kHz", a level sweep's "−20 dBV, −10 dBV" (a point already
+    in words, from retake_points, as it is); "…" after `most`."""
+    words = [x if isinstance(x, str) else hz(x) if unit == "Hz" else minus(f"{float(x):+.4g} dBV") for x in list(xs)[:most]]
+    return ", ".join(words) + (", …" if len(xs) > most else "")
+
+
+WAY = {"L": "L→R", "R": "R→L"}           # crosstalk: the way a point was read, by the output driven
+
+
+def _output_level(dbv: float, drive: dict) -> Optional[str]:
+    """An output level (dBV) in a drive's own unit: "39.8 mV", "1.25 W"; None where the drive has no such unit."""
+    if drive.get("unit") == "V":
+        return volts(10 ** (float(dbv) / 20))
+    if drive.get("unit") == "W" and drive.get("loadOhms"):
+        return power(10 ** (float(dbv) / 10) / float(drive["loadOhms"]))
+    return None
+
+
+def retake_points(res: dict, unit: str = "Hz"):
+    """A stepped sweep's retaken and left-out points (a run's results, or its meta: retaken, missing) in words, as two
+    lists: by frequency, "2.52 kHz", crosstalk's with the way it was read, "2.52 kHz L→R" (missing's driven, retakenDriven);
+    a level sweep's (unit "dBV") by its level at the device, "−28 dBV", or, where the level was set at the output
+    (drive in V or W), by the output it aimed at, as the page's axis reads it: "39.8 mV" (missing's target, or the kept
+    step's)."""
+    drive = res.get("drive") or {}
+    out_unit = unit == "dBV" and drive.get("unit") in ("V", "W")
+    aimed = {round(float(st["dbv"]), 4): st.get("target") for st in (res.get("steps") or [])
+             if isinstance(st, dict) and st.get("dbv") is not None} if out_unit else {}
+
+    def level(dbv, target):
+        said = _output_level(target, drive) if out_unit and target is not None else None
+        return said or minus(f"{float(dbv):+.4g} dBV")
+
+    again, out = [], []
+    ways = res.get("retakenDriven") or []
+    for i, x in enumerate(res.get("retaken") or []):
+        if unit == "dBV":
+            again.append(level(x, aimed.get(round(float(x), 4))))
+        else:
+            again.append(hz(x) + (f" {WAY[ways[i]]}" if i < len(ways) and ways[i] in WAY else ""))
+    for m in res.get("missing") or []:
+        if unit == "dBV":
+            out.append(level(m.get("dbv"), m.get("target")))
+        else:
+            out.append(hz(m.get("f")) + (f" {WAY[m['driven']]}" if m.get("driven") in WAY else ""))
+    return again, out

@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import math
 from dataclasses import asdict, dataclass, field
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 
 from . import protocol as P
 from .errors import AboveCeiling, NotArmed
-from .measure import analyse_tone, analyse_tone_spectrum, average_spectra, window
+from . import measure as M
+from .measure import Spectrum, analyse_tone, analyse_tone_spectrum, average_spectra, spectrum, window
 
 # The analyzer's own output-to-input delay, frames, by sample rate, removed from phase readings so a straight loopback
 # reads 0 degrees. 48 kHz: 46.3035 (L) and 46.3037 (R) frames from the log sweeps of 9 Nov 2026
@@ -28,6 +29,18 @@ RANGE_HEADROOM_DB = 3.0          # auto-ranging keeps the expected level this fa
 STOP_FALLING_DB = 0.5            # a level sweep's THD+N stop lets a step pass that reads this much under the step before ...
 STOP_FALLING_MIN_DB = 0.1        # ... or half the level step, whichever is less (noise falls about a dB a dB: 0.25 dB steps fell under 0.5)
 SWEEP_HARMONICS_COUNTED = 10     # a step's THD counts H2 to H10, as the stepped analysis does
+# A step proves its block holds its own tone before it is kept (prove_tone): the strongest line in the block, the mains'
+# multiples aside, within one bin of the tone asked for, and its level near what the gain so far leads to expect.
+PROVE_TOL_DB = 6.0               # the level: within this of the expected one (the device's response is what is measured) ...
+PROVE_SLOPE_DB_OCT = 24.0        # ... widened by this much an octave from the point the gain was read at (a fourth-order skirt)
+PROVE_HEARD_OCT = 1.0            # a tone must be heard where what is expected, less the tolerance widened by at most this many
+                                 # octaves, stands PROVE_CLEAR_DB over the quiet (a first point five octaves from the probe too)
+PROVE_CLEAR_DB = 20.0            # a tone is heard this far over the noise beside it; one expected under that can't be proven
+PROVE_AGREE_DB = 1.0             # a step whose two takes both held the tone, reading this close, is the device's own response
+                                 # (a steep filter, a notch), kept though far from what the gain so far led to expect
+PROVE_MAINS_ORDERS = 20          # the mains' multiples (to 1 kHz at 50 Hz) whose hum is never taken for the strongest line
+RETAKE_DWELL_S = 0.5             # a step that fails is taken once more, its tone played this much longer first (or the dwell
+                                 # again, if that is longer)
 
 
 def points(start: float, stop: float, n: Optional[int] = None, per_octave: Optional[float] = None,
@@ -102,6 +115,9 @@ class SweepResult:
     steps: List[Step]
     stopped: Optional[str] = None    # why it ended early, if it did
     stop_reason: Optional[str] = None   # "cancelled", "overload", "thdn" or "level"
+    retaken: List[float] = field(default_factory=list)   # the steps taken twice, the second block held the tone: Hz, or a
+                                                          # level sweep's dBV at the device
+    missing: List[dict] = field(default_factory=list)    # [{f, dbv, why}]: steps left out, neither block held the tone
 
     def series(self, channel: str, name: str) -> np.ndarray:
         """One reading across the steps, e.g. series("L", "thdn_db"); NaN where a value is missing."""
@@ -156,6 +172,145 @@ def adaptive_n(freq_hz: float, fs: int, n_min: int) -> int:
     return n
 
 
+def step_spectrum(x: np.ndarray, fs: int, n: int, averages: int = 1, window_name: str = "hann") -> Spectrum:
+    """The spectrum a step's reading is made from: its first block of n frames, or `averages` of them end to end, their
+    power averaged (tone_reading reads the same)."""
+    if averages <= 1 or len(x) < 2 * n:
+        return spectrum(x[:n] if n else x, fs, window_name)
+    return average_spectra(np.asarray(x[:n * averages], dtype=float).reshape(averages, n), fs, window_name)
+
+
+def _hz_words(f: float) -> str:
+    """A frequency at 3 significant figures, kHz from 1 kHz up: 1.6 kHz, 63.5 Hz."""
+    return f"{float(f'{f / 1000:.3g}'):g} kHz" if f >= 1000 else f"{float(f'{f:.3g}'):g} Hz"
+
+
+def _db1(x: float) -> str:
+    """A level to one decimal, never "-0.0"."""
+    t = f"{x:.1f}"
+    return "0.0" if t == "-0.0" else t
+
+
+class Proof(NamedTuple):
+    """What prove_tone made of a step's block on one input."""
+    why: Optional[str]               # why the block doesn't hold the tone asked for, in words; None: it does, or can't be told
+    heard: bool                      # the tone stands PROVE_CLEAR_DB over the noise beside it
+    kind: Optional[str] = None       # what failed: "line" (another line is the strongest), "none" (no tone where one was
+                                     # expected), "unclear" (the tone, not clear of the noise beside it: a gap or a change
+                                     # in the block spreads it), "level" (heard, far from what was expected); None: held
+    dbv: Optional[float] = None      # the tone's level (its main lobe), dBV
+    noise: float = 0.0               # the noise beside the tone, power over its lobe: the next step's floor
+
+
+# the failures two takes that agree can outweigh: the tone was there both times, at a level the gain so far didn't expect
+AGREEABLE = ("level", "unclear")
+
+
+def prove_tone(sp: Spectrum, f: float, expected_dbv: Optional[float] = None, tol_db: float = PROVE_TOL_DB,
+               mains_hz: Optional[float] = None, level_test: bool = True, others: Sequence[float] = (), *,
+               heard_tol_db: Optional[float] = None, floor: Optional[float] = None,
+               before: Optional[float] = None) -> Proof:
+    """Does a step's block hold the tone asked for (f, as played), or the tone before, silence, or half a change (a
+    device slower than the dwell, a block dropped on the way, a gap in it)? From the spectrum the step is read from: no
+    other FFT.
+
+    The tone holds when the strongest line between a few hertz and 0.45 of the rate, hum on the mains' multiples aside
+    (mains_hz), lies within one bin of it, and, with expected_dbv given (the level the gain read so far leads to expect),
+    when it is heard (PROVE_CLEAR_DB over the noise beside it) and within tol_db of that. level_test False (a level
+    sweep, whose gain may jump: a gate opening, a device clipping) keeps only the test that it is heard.
+
+    Whether a tone is expected to be heard is judged against the quiet: the lowest of the noise beside it, the block's
+    own noise across the band (a gap or a change of tone in the block spreads the tone around it, raising the first
+    but hardly the second) and floor, the noise beside the last step kept; and against what is expected less
+    heard_tol_db (tol_db where not given: a sweep widens the level test's tolerance far from where the gain was read,
+    but not this). Expected under the quiet, or with nothing to expect, a tone that isn't heard can't be told from a
+    quiet device and is taken as it is, unless another line stands clear of the noise beside it and is the strongest
+    while the tone is heard or expected, or is at `before` (the tone played before: a stale block). others: the other
+    tones playing with it (an IMD pair), any of which may be the strongest line; each is proved by a call of its own."""
+    lobe = M._LOBE.get(sp.window, 2)
+    bin_hz = sp.bin_hz
+    n = len(sp.pwr)
+    k = int(round(f / bin_hz))
+    if not 1 <= k < n - 1:
+        return Proof(None, False)
+    med = M._median_factor(sp.averages)
+    width = 2 * lobe + 1
+
+    def lobe_power(kk: int) -> float:
+        return float(sp.pwr[max(kk - lobe, 1):kk + lobe + 1].sum())
+
+    def beside(kk: int) -> float:
+        return width * M._local_noise(sp.pwr, kk, lobe) / med
+
+    clear = 10 ** (PROVE_CLEAR_DB / 10)
+    p_tone = lobe_power(k)
+    noise = beside(k)
+    heard = noise > 0 and p_tone > noise * clear
+    got = M.db_power(p_tone) if p_tone > 0 else None
+    lo_k = max(1, int(math.ceil(min(10.0, f / 2) / bin_hz)))
+    hi_k = min(n - 1, int(0.45 * sp.fs / bin_hz))
+    band = width * float(np.median(sp.pwr[lo_k:hi_k + 1])) / med if hi_k >= lo_k else 0.0
+    quiet = min([x for x in (noise, band, floor) if x is not None and x > 0], default=0.0)
+    htol = tol_db if heard_tol_db is None else heard_tol_db
+    expect = expected_dbv is not None and quiet > 0 and 10 ** ((expected_dbv - htol) / 10) > quiet * clear
+    search = np.zeros(n, dtype=bool)
+    search[lo_k:hi_k + 1] = True
+    if mains_hz:
+        for h in range(1, PROVE_MAINS_ORDERS + 1):
+            km = int(round(h * mains_hz / bin_hz))
+            if abs(km - k) > lobe + 1 and all(abs(km - o / bin_hz) > lobe + 1 for o in others):   # the tones' own bins are never set aside
+                search[max(km - lobe - 1, 0):km + lobe + 2] = False
+    played = [k] + [int(round(o / bin_hz)) for o in others]
+    for kk in played:
+        if 1 <= kk < n - 1:
+            search[max(kk - 1, 1):kk + 2] = True
+    idx = np.flatnonzero(search)
+    kp = int(idx[np.argmax(sp.pwr[idx])])
+    if min(abs(kp - kk) for kk in played) > 1:
+        # another line is the strongest: the block holds something else, unless the tone isn't heard, nothing says it
+        # should be, and the line is the device's own (a whistle in a filter's stop band), not the tone before
+        line = beside(kp) > 0 and lobe_power(kp) > beside(kp) * clear
+        stale = before is not None and abs(kp - before / bin_hz) <= 1
+        if heard or (line and (expect or stale)):
+            return Proof(f"the strongest line was at {_hz_words(kp * bin_hz)}, not the {_hz_words(f)} asked for", heard, "line", got, noise)
+    if not heard:
+        if not expect:
+            return Proof(None, False, None, got, noise)
+        if got is None or p_tone <= quiet * clear:            # nothing over the quiet: silence, or the noise
+            return Proof(f"no tone at {_hz_words(f)}" + (f" ({_db1(got)} dBV there)" if got is not None else "")
+                         + f", where {_db1(expected_dbv)} dBV was expected", False, "none", got, noise)
+        return Proof(f"the tone at {_hz_words(f)} read {_db1(got)} dBV but stood only {max(got - M.db_power(noise), 0.0):.1f} dB over "
+                     f"the noise beside it, where a steady tone stands {PROVE_CLEAR_DB:g} dB or more (a gap or a change of tone "
+                     f"in the block spreads it)", False, "unclear", got, noise)
+    if level_test and expected_dbv is not None and abs(got - expected_dbv) > tol_db:
+        return Proof(f"the tone read {_db1(got)} dBV, {abs(got - expected_dbv):.1f} dB {'under' if got < expected_dbv else 'over'} "
+                     f"the {_db1(expected_dbv)} dBV the gain so far leads to expect", True, "level", got, noise)
+    return Proof(None, True, None, got, noise)
+
+
+def proof_why(proofs: Dict[str, Proof]) -> Optional[str]:
+    """The first input's reason a step's block doesn't hold its tone ("IN R: ..." where more than one is measured)."""
+    for c, p in proofs.items():
+        if p.why:
+            return (f"IN {c}: " if len(proofs) > 1 else "") + p.why
+    return None
+
+
+def takes_agree(first: Dict[str, Proof], second: Dict[str, Proof]) -> bool:
+    """Do two takes of a step whose second failed show the device's own response, not a block gone wrong? On every input
+    the second failed, the tone was there both times (each take held it, or failed only on its level or on how clear it
+    stood) and read within PROVE_AGREE_DB. A stale block, a dropped one or a change part-way doesn't repeat so; a
+    steady device does, however steep its response."""
+    for c, p in second.items():
+        if p.why is None:
+            continue
+        q = first.get(c)
+        if (q is None or p.kind not in AGREEABLE or q.kind not in AGREEABLE + (None,) or p.dbv is None or q.dbv is None
+                or abs(p.dbv - q.dbv) > PROVE_AGREE_DB):
+            return False
+    return True
+
+
 def tone_reading(x: np.ndarray, fs: int, f0: float, n: int, averages: int = 1, **kw):
     """analyse_tone on a step's recording: one block of n frames, or `averages` of them end to end, their spectra's
     power averaged (the noise reads steadier; the tone is bin-centred for n, so every block sees it alike)."""
@@ -187,11 +342,17 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
            settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
            stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
            ns: Optional[Sequence[int]] = None, on_step=None, regulate: Optional[dict] = None,
-           settle_floor_dbv: Optional[float] = None, settle_pick: str = "last") -> SweepResult:
+           settle_floor_dbv: Optional[float] = None, settle_pick: str = "last", prove: Optional[dict] = None) -> SweepResult:
     """regulate: {"target": dBV at the inputs, "tol": dB, "tries": n}: at each step the generator is moved by what the
     first measured input reads short of the target, until it is within tol or the tries run out, never past the
     ceiling (the analyzer "adjusts its generator output level so as to maintain constant the measured input level on
-    one channel": Metzler, AMH p.139); the gain carried from one step to the next starts the next."""
+    one channel": Metzler, AMH p.139); the gain carried from one step to the next starts the next.
+    prove: {"mains": Hz, "gainHz": where gain_guess_db was measured, or None where it is only a guess}: each step proves
+    its block holds its own tone on every measured input (prove_tone), against the gain of the last step whose tone was
+    heard (the first: gain_guess_db, where measured) and the noise beside the last step kept. One that doesn't is taken
+    once more with a longer dwell (RETAKE_DWELL_S) and kept, listed in `retaken`, if the second take holds its tone or
+    both read the tone alike (takes_agree: the device's own response, a steep one); else it is left out of the steps,
+    into `missing`."""
     if channels not in ("L", "R", "LR"):
         raise ValueError("channels is 'L', 'R' or 'LR'")
     if averages < 1 or (ns is not None and len(ns) != len(plan)):
@@ -208,6 +369,14 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     expected = None
     worst_hist = []                                  # (level, worst THD+N) of the steps so far, for the stop's trend
     worst_before = None
+    retaken: List[float] = []
+    missing: List[dict] = []
+    # per input: (the gain a proof expects, dB; where it was read, Hz): the last step whose tone was heard, at first the
+    # gain the sweep was given where it was measured (a probe's), else nothing until a step's tone is heard
+    ref: Dict[str, Tuple[float, float]] = ({c: (float(gain_guess_db), float(prove["gainHz"])) for c in channels}
+                                           if prove is not None and prove.get("gainHz") else {})
+    floor: Dict[str, float] = {}                     # per input: the noise beside the last kept step's tone
+    before = float(prove["gainHz"]) if prove is not None and prove.get("gainHz") else None   # the tone played last
     for k, (set_value, freq, lvl) in enumerate(plan):
         if should_stop is not None and should_stop():
             stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
@@ -221,87 +390,132 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 break
         if progress is not None:
             progress(k, len(plan), set_value)
-        if auto:
-            want = regulate["target"] if regulate is not None else lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
-            r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))   # at the analyzer, after anything before it
-            if r != qa.input_range:
-                qa.set_input_range(r)
         nk = int(ns[k]) if ns is not None else n
-
-        def record():
-            if averages == 1:
-                return qa.record(nk, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s)
-            return qa.record(nk * averages, tone_hz=freq, tone_dbv=lvl, channels=channels, dwell_s=dwell_s, centre_n=nk)
         if regulate is not None and steps:
             # start where the step before needed: the same output, so the generator less that step's gain
             lvl = min(regulate["target"] - steps[-1].readings[channels[0]].gain_db, qa.ceiling_dbv)
-        rec = record()
-        retried = False
-        while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
-            qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-            rec = record()
-            retried = True
-        reg = None
-        if regulate is not None and not rec.overloaded:
-            reg = {"tries": 1, "held": False, "capped": False}
-            while True:
-                out = _fundamentals(rec, channels[0])[0]
-                err = regulate["target"] - out
-                if abs(err) <= regulate["tol"]:
-                    reg["held"] = True
-                    break
-                if reg["tries"] >= regulate["tries"] or (err > 0 and lvl >= qa.ceiling_dbv - 1e-9):
-                    reg["capped"] = err > 0 and lvl >= qa.ceiling_dbv - 1e-9
-                    break
-                lvl = min(lvl + err, qa.ceiling_dbv)
-                if auto:
-                    r = auto_range(regulate["target"] + max(getattr(qa, "ext_db", (0.0, 0.0))))
-                    if r != qa.input_range:
-                        qa.set_input_range(r)
-                rec = record()
-                while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
-                    qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-                    rec = record()
-                reg["tries"] += 1
-                if rec.overloaded:
-                    break
-        tries, settled, spread = 1, None, None
-        if settle_db is not None and not rec.overloaded:
-            # Settling, as the APx500 does it: measure again until two readings in a row agree on every measured
-            # input's fundamental within settle_db, up to settle_tries acquisitions; keep the last one.
-            settled = False
-            before = _fundamentals(rec, channels)
-            seen = [before]
-            recs = [rec]
-            while tries < settle_tries:
-                rec = record()
-                tries += 1
-                recs.append(rec)
-                if rec.overloaded:
-                    break
-                now = _fundamentals(rec, channels)
-                seen.append(now)
-                # a reading under the floor isn't held to the tolerance (APx's Floor: at -115 dBV, 0.05 dB on noise never
-                # settles and the step timed out; such a step counts as settled on its noise)
-                if all(abs(a - b) <= settle_db or (settle_floor_dbv is not None and max(a, b) < settle_floor_dbv) for a, b in zip(before, now)):
-                    settled = True
-                    break
-                before = now
-            spread = max((max(v[i] for v in seen) - min(v[i] for v in seen)) for i in range(len(seen[0]))) if len(seen) > 1 else 0.0
-            if not settled and settle_pick == "median" and len(recs) > 2 and not rec.overloaded:
-                # AMH p.56's safety valve, by the try nearest the middle: the tries' mean fundamentals, the one nearest
-                # their median kept (the last try is no better than any other once it never settled)
-                means = [sum(v) / len(v) for v in seen]
-                med = sorted(means)[len(means) // 2]
-                rec = recs[min(range(len(means)), key=lambda i: abs(means[i] - med))]
-        readings = {}
-        for c in channels:
-            x = rec.left if c == "L" else rec.right
-            t = tone_reading(x, rec.fs, rec.tone_hz, nk, averages, lo=lo, hi=hi, window_name=window_name, weighting=weighting,
-                             max_harmonic=SWEEP_HARMONICS_COUNTED)          # H2-H10, as the analysis counts them (the search read every harmonic to 0.45 fs)
-            readings[c] = Reading(t.level_dbv, t.fundamental_dbv, t.fundamental_dbv - lvl,
-                                  phase_against_generator(x[:nk], rec.tone_hz, rec.fs, rec.block_start, delay),
-                                  t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
+
+        def take(lvl, dwell):
+            """One acquisition of the step, the tone dwelling `dwell` first: (recording, level played, retried, regulated,
+            tries, settled, spread)."""
+            if auto:
+                want = regulate["target"] if regulate is not None else lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
+                r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))   # at the analyzer, after anything before it
+                if r != qa.input_range:
+                    qa.set_input_range(r)
+
+            def record(lv):
+                if averages == 1:
+                    return qa.record(nk, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell)
+                return qa.record(nk * averages, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell, centre_n=nk)
+            rec = record(lvl)
+            retried = False
+            while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
+                rec = record(lvl)
+                retried = True
+            reg = None
+            if regulate is not None and not rec.overloaded:
+                reg = {"tries": 1, "held": False, "capped": False}
+                while True:
+                    out = _fundamentals(rec, channels[0])[0]
+                    err = regulate["target"] - out
+                    if abs(err) <= regulate["tol"]:
+                        reg["held"] = True
+                        break
+                    if reg["tries"] >= regulate["tries"] or (err > 0 and lvl >= qa.ceiling_dbv - 1e-9):
+                        reg["capped"] = err > 0 and lvl >= qa.ceiling_dbv - 1e-9
+                        break
+                    lvl = min(lvl + err, qa.ceiling_dbv)
+                    if auto:
+                        r = auto_range(regulate["target"] + max(getattr(qa, "ext_db", (0.0, 0.0))))
+                        if r != qa.input_range:
+                            qa.set_input_range(r)
+                    rec = record(lvl)
+                    while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                        qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
+                        rec = record(lvl)
+                    reg["tries"] += 1
+                    if rec.overloaded:
+                        break
+            tries, settled, spread = 1, None, None
+            if settle_db is not None and not rec.overloaded:
+                # Settling, as the APx500 does it: measure again until two readings in a row agree on every measured
+                # input's fundamental within settle_db, up to settle_tries acquisitions; keep the last one.
+                settled = False
+                before = _fundamentals(rec, channels)
+                seen = [before]
+                recs = [rec]
+                while tries < settle_tries:
+                    rec = record(lvl)
+                    tries += 1
+                    recs.append(rec)
+                    if rec.overloaded:
+                        break
+                    now = _fundamentals(rec, channels)
+                    seen.append(now)
+                    # a reading under the floor isn't held to the tolerance (APx's Floor: at -115 dBV, 0.05 dB on noise never
+                    # settles and the step timed out; such a step counts as settled on its noise)
+                    if all(abs(a - b) <= settle_db or (settle_floor_dbv is not None and max(a, b) < settle_floor_dbv) for a, b in zip(before, now)):
+                        settled = True
+                        break
+                    before = now
+                spread = max((max(v[i] for v in seen) - min(v[i] for v in seen)) for i in range(len(seen[0]))) if len(seen) > 1 else 0.0
+                if not settled and settle_pick == "median" and len(recs) > 2 and not rec.overloaded:
+                    # AMH p.56's safety valve, by the try nearest the middle: the tries' mean fundamentals, the one nearest
+                    # their median kept (the last try is no better than any other once it never settled)
+                    means = [sum(v) / len(v) for v in seen]
+                    med = sorted(means)[len(means) // 2]
+                    rec = recs[min(range(len(means)), key=lambda i: abs(means[i] - med))]
+            return rec, lvl, retried, reg, tries, settled, spread
+
+        def read(rec, lvl):
+            """The step's readings per input, and what each input's block proved (prove_tone; none where the sweep proves
+            nothing), from one spectrum an input."""
+            readings, proofs = {}, {}
+            for c in channels:
+                x = rec.left if c == "L" else rec.right
+                sp = step_spectrum(x, rec.fs, nk, averages, window_name)
+                t = analyse_tone_spectrum(sp, rec.tone_hz, lo, hi, weighting, SWEEP_HARMONICS_COUNTED)   # H2-H10, as the analysis counts them
+                readings[c] = Reading(t.level_dbv, t.fundamental_dbv, t.fundamental_dbv - lvl,
+                                      phase_against_generator(x[:nk], rec.tone_hz, rec.fs, rec.block_start, delay),
+                                      t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
+                if prove is None or rec.overloaded:
+                    continue
+                r = ref.get(c)
+                octs = abs(math.log2(rec.tone_hz / r[1])) if r is not None and variable == "frequency" else 0.0
+                # the level test's tolerance widens with the octaves from where the gain was read; whether the tone must be
+                # heard at all, by one octave's at most (a silent first point five octaves from the probe is still caught)
+                proofs[c] = prove_tone(sp, rec.tone_hz, None if r is None else lvl + r[0], PROVE_TOL_DB + PROVE_SLOPE_DB_OCT * octs,
+                                       prove.get("mains"), level_test=variable == "frequency",
+                                       heard_tol_db=PROVE_TOL_DB + PROVE_SLOPE_DB_OCT * min(octs, PROVE_HEARD_OCT),
+                                       floor=floor.get(c), before=before)
+            return readings, proofs
+
+        lvl0 = lvl
+        rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s)
+        readings, proofs = read(rec, lvl)
+        why = proof_why(proofs)
+        if why is not None:
+            # the block didn't hold the tone asked for: one more settle (the tone held longer first) and the step again
+            if should_stop is not None and should_stop():
+                stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
+                break
+            first = proofs
+            rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s + max(dwell_s, RETAKE_DWELL_S))
+            readings, proofs = read(rec, lvl)
+            why = proof_why(proofs)
+            if why is not None and not takes_agree(first, proofs):
+                missing.append({"f": float(rec.tone_hz), "dbv": float(lvl), "why": why})
+                before = float(rec.tone_hz)
+                continue                           # left out: not in the curve, nor the ranges and stops that follow it
+            retaken.append(float(rec.tone_hz) if variable == "frequency" else float(lvl))
+        for c, p in proofs.items():
+            if p.heard:
+                ref[c] = (readings[c].gain_db, float(rec.tone_hz))
+            if p.why is None or p.kind == "level":
+                floor[c] = p.noise                 # the tone stood clear of it, or none was heard: the noise as it is
+        before = float(rec.tone_hz)
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
                           readings, rec.overloaded, retried, tries, settled,
                           (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages, reg,
@@ -338,7 +552,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             stopped, reason = (f"the inputs reached {expected:+.1f} dBV at step {len(steps)}, above the "
                                f"{stop_level_dbv:+.1f} dBV this sweep may reach"), "level"
             break
-    return SweepResult(variable, steps, stopped, reason)
+    return SweepResult(variable, steps, stopped, reason, retaken, missing)
 
 
 def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32768, channels: str = "L",
@@ -348,7 +562,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
                     stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
                     ns: Optional[Sequence[int]] = None, on_step=None, levels: Optional[Sequence[float]] = None,
-                    regulate: Optional[dict] = None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last") -> SweepResult:
+                    regulate: Optional[dict] = None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last",
+                    prove: Optional[dict] = None) -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device; or at `levels`, one for each frequency, for a
     generator shaped across the band) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
@@ -356,7 +571,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
     settle_db measures each step again until two readings in a row agree within it (up to settle_tries).
     stop_level_dbv ends the sweep after a step that put more than that on the inputs (a device with more gain at
     some frequencies than where it was set). averages records that many blocks per step and averages their spectra's
-    power; ns gives each step its own FFT size (see adaptive_n). on_step is called with each Step as it is measured."""
+    power; ns gives each step its own FFT size (see adaptive_n). on_step is called with each Step as it is measured.
+    prove has each step prove its block held its own tone, retaking it once or leaving it out (see _sweep)."""
     if levels is not None and len(levels) != len(freqs):
         raise ValueError("levels has one level per frequency")
     plan = [(f, f, level_dbv if levels is None else float(levels[i])) for i, f in enumerate(freqs)]
@@ -365,7 +581,7 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, settle_floor_dbv=settle_floor_dbv, settle_pick=settle_pick, keep_raw=keep_raw,
                   stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages, ns=ns,
-                  on_step=on_step, regulate=regulate)
+                  on_step=on_step, regulate=regulate, prove=prove)
 
 
 def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",
@@ -374,16 +590,18 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                 delay_frames: Optional[float] = None, stop_thdn_db: Optional[float] = None,
                 settle_db: Optional[float] = None, settle_tries: int = 5, keep_raw: bool = False,
                 stop_level_dbv: Optional[float] = None, should_stop=None, progress=None,
-                averages: int = 1, on_step=None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last") -> SweepResult:
+                averages: int = 1, on_step=None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last",
+                prove: Optional[dict] = None) -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
     step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping.
     stop_level_dbv ends it before a step expected to put more than that on the inputs (from the step before, or
     gain_guess_db for the first), or after one that did. settle_db measures each step again until two readings in a
-    row agree within it (up to settle_tries)."""
+    row agree within it (up to settle_tries). prove: as frequency_sweep's; a level sweep's gain may jump (a gate, a
+    clipping device), so its steps prove the tone's frequency and that it is heard, not its level."""
     plan = [(lvl, freq_hz, lvl) for lvl in levels]
     return _sweep(qa, "level", plan, n=n, channels=channels, input_range=input_range,
                   gain_guess_db=gain_guess_db, dwell_s=dwell_s, lo=lo, hi=hi, window_name=window_name,
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, settle_floor_dbv=settle_floor_dbv, settle_pick=settle_pick, keep_raw=keep_raw,
                   stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages,
-                  on_step=on_step)
+                  on_step=on_step, prove=prove)

@@ -97,6 +97,26 @@ def series_text(rs: float, balanced: bool) -> str:
             + ", close to the device. Leave everything else as it is, then Continue.")
 
 
+def _proved(res, retaken: list, missing: list) -> List[float]:
+    """A pass's proof (qa403.sweep's prove: each tone's block held its tone, retaken once or left out): its retaken and
+    left-out tones added to the run's, and the tones it kept, which the next pass plays, so both passes have the same."""
+    if not res.steps:
+        raise E.MeasureError(W.minus("Every tone of a pass was left out: none held the tone asked for, even taken again (the first: "
+                                     + (res.missing[0]["why"] if res.missing else "nothing measured") + ")."))
+    retaken += [f for f in res.retaken if all(abs(f - x) > 1e-6 for x in retaken)]
+    missing += [dict(m, why=W.minus(m["why"])) for m in res.missing]
+    return [float(st.set_value) for st in res.steps]
+
+
+def _common(passes: list, retaken: list, missing: list) -> list:
+    """The first pass's steps the second kept too (a tone the second left out is left out of both), and the retaken list
+    less any tone then left out."""
+    kept = {float(st.set_value) for st in passes[-1].steps}
+    passes[0].steps = [st for st in passes[0].steps if float(st.set_value) in kept]
+    retaken[:] = [f for f in retaken if all(abs(f - m["f"]) > 1e-3 for m in missing)]
+    return passes
+
+
 def _acquire_input(ctx: E.Ctx) -> E.Raw:
     """A device's input impedance, read at its output: the same sweep twice, the second with a known resistor in series
     with the generator. The input and the resistor form a divider, so the output falls by a ratio that gives the
@@ -116,18 +136,23 @@ def _acquire_input(ctx: E.Ctx) -> E.Raw:
         gain = max(E.M.dbv(float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in (rec.left, rec.right)) - gen
     rng = E.auto_range(qa, gen + gain) if g["range"] == "Auto" else int(g["range"])       # the second pass only reads lower
     E._set_range(ctx, rng)
-    passes = []
+    passes, retaken, missing = [], [], []
     for k in range(2):
         if k == 1:
             ctx.pause(series_text(rs, w["out"] == "balanced"), {"measurement": "zout", "step": "series", "rs": rs})
             E._set_range(ctx, rng)
+        # each pass proves its tones (the first against the gain read at 1 kHz, the second, whose level the resistor
+        # lowers, against its own steps) and plays only those the pass before kept
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range=rng, dwell_s=float(g["dwell"]),
-                                 keep_raw=True, should_stop=ctx.should_stop,
+                                 keep_raw=True, should_stop=ctx.should_stop, gain_guess_db=gain if k == 0 else 0.0,
                                  on_step=E.step_feed(ctx, trace="Direct" if k == 0 else "Through the resistor", first="level"),
-                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, f"{'Direct' if k == 0 else 'Through the resistor'}: {v:g} Hz"))
+                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, f"{'Direct' if k == 0 else 'Through the resistor'}: {v:g} Hz"),
+                                 prove=E.prove_of(s, E.PROBE_HZ if k == 0 else None))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)
+        pts = _proved(res, retaken, missing)
         passes.append(res)
+    _common(passes, retaken, missing)
     steps, arrays = [], {}
     for k, res in enumerate(passes, 1):
         arrays[f"L{k}"] = np.stack([st.raw[0].astype(np.float32) for st in res.steps])
@@ -137,7 +162,8 @@ def _acquire_input(ctx: E.Ctx) -> E.Raw:
                       "start2": int(b.raw[2]), "overloaded": bool(a.overloaded or b.overloaded)})
     return E.Raw("zout", fs, arrays, {"channels": chans, "dbv": gen, "side": "input", "rs": rs, "drive": drive,
                                       "load_ohms": E.load_ohms(s), "load1": E.load_ohms(s), "load2": E.load_ohms(s),
-                                      "input_range": rng, "steps": steps, "out_wiring": w["out"], "in_wiring": w["in"]})
+                                      "input_range": rng, "steps": steps, "out_wiring": w["out"], "in_wiring": w["in"],
+                                      "retaken": retaken, "missing": missing})
 
 
 def _analyse_input(raw: E.Raw, s: dict) -> dict:
@@ -192,7 +218,9 @@ def _analyse_input(raw: E.Raw, s: dict) -> dict:
     return {"meas": "zout", "fs": fs, "side": "input", "rs": float(meta["rs"]), "rsTotal": rs_total, "sourceOhms": ro,
             "channelsPlayed": played, "level": meta["dbv"], "drive": meta.get("drive"), "loads": [], "inputOhms": None,
             "nominal": float(s["zout"]["nominal"]), "inputRange": meta.get("input_range"), "speaker": None,
-            "ends": E.series_ends(f, s["zout"]), "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+            "ends": E.series_ends(f, s["zout"]), "channels": chans, "graph": graph,
+            "summary": summary + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="zout"),
+            "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or [])}
 
 
 def acquire(ctx: E.Ctx) -> E.Raw:
@@ -223,20 +251,25 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     up = min(MAX_ROOM_DB, max(0.0, 20 * math.log10(_par(r2, rin) / _par(r1, rin))))
     rng = E.auto_range(qa, gen + gain + up) if g["range"] == "Auto" else int(g["range"])
     E._set_range(ctx, rng)
-    passes = []
+    passes, retaken, missing = [], [], []
     for k, load in enumerate((r1, r2)):
         if k == 1:
             v1 = 10 ** ((gen + gain) / 20)
             ctx.pause(swap_text(r1, r2, v1 * v1 / r2 * 2 if r2 > 0 else None, device_of((s.get("session") or {}).get("kind"))),
                       {"from": r1, "to": r2, "measurement": "zout"})
             E._set_range(ctx, rng)
+        # each pass proves its tones (the first against the gain read at 1 kHz, the second, whose level the load swap
+        # moves, against its own steps) and plays only those the pass before kept
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range=rng, dwell_s=float(g["dwell"]),
-                                 keep_raw=True, should_stop=ctx.should_stop,
+                                 keep_raw=True, should_stop=ctx.should_stop, gain_guess_db=gain if k == 0 else 0.0,
                                  on_step=E.step_feed(ctx, trace=f"Load {k + 1}", first="level"),
-                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, f"Load {k + 1}: {v:g} Hz"))
+                                 progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, f"Load {k + 1}: {v:g} Hz"),
+                                 prove=E.prove_of(s, E.PROBE_HZ if k == 0 else None))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)
+        pts = _proved(res, retaken, missing)
         passes.append(res)
+    _common(passes, retaken, missing)
     steps, arrays = [], {}
     for k, res in enumerate(passes, 1):
         arrays[f"L{k}"] = np.stack([st.raw[0].astype(np.float32) for st in res.steps])
@@ -246,7 +279,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                       "start2": int(b.raw[2]), "overloaded": bool(a.overloaded or b.overloaded)})
     return E.Raw("zout", fs, arrays, {"channels": chans, "dbv": gen, "load1": r1, "load2": r2, "drive": drive,
                                       "load_ohms": r1, "input_range": rng, "steps": steps, "out_wiring": w["out"],
-                                      "in_wiring": w["in"]})
+                                      "in_wiring": w["in"], "retaken": retaken, "missing": missing})
 
 
 def _phasor(x: np.ndarray, f: float, fs: int, start: int) -> complex:
@@ -370,4 +403,6 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "zout", "fs": fs, "channelsPlayed": played, "level": meta["dbv"], "drive": meta.get("drive"),
             "speaker": {"name": spk_name, "refHz": SPK.REF_HZ, "which": g.get("spk")} if zs is not None else None,
             "loads": [r1, r2], "inputOhms": rin, "nominal": nominal, "inputRange": meta.get("input_range"),
-            "ends": E.series_ends(f, g), "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+            "ends": E.series_ends(f, g), "channels": chans, "graph": graph,
+            "summary": summary + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="zout"),
+            "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or [])}

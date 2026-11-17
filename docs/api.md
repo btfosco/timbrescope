@@ -1183,7 +1183,8 @@ column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it ru
 
 ### Frequency response (`fr`)
 
-`method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`,
+`method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`, `retaken` and
+`missing` (`Stepped`: the points taken twice, and left out, as the stepped sweeps' are; empty for the other methods),
 for `Noise` `noise` (`Pink`, `White`), `nfft` (the block) and `periodic` with per channel `cohMean`, `cohMin`, `cohMinAt` (the
 coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (from repeated chirps, the repeatability R of M sweeps converted to the coherence it estimates, (M·R − 1)/(M − 1)). `fr.periodic` `Random`:
 noise that never repeats, Hann blocks overlapping by half (Welch), H1 = Gxy / Gxx against the noise played; its peaks
@@ -1277,7 +1278,7 @@ calibration taken out where one is stored for this rate and wiring, `calibrated`
 `{runId, created, rate, wiring, inputRange}` saying which; `gainRaw`, `phaseRaw` are the readings as made) and, for `tvf`, `hNorm` (H2..H5 each corrected as `thdNorm` is) and `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain
 curve; harmonics above the sweep's top aren't counted) (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
 early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `floors` (`[{range, outputRange, L, R}]`, the generator-off noise in dBV on each (input range, output range) the steps used, the output range pinned while silent so the generator's own noise on that range is in the floor; null with `floor` Off); `band`, `weighting`,
-`window`; and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
+`window`; `retaken` and `missing` (below); and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
 phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV),
 `regulated {steps, held, capped, missed, tolDb}` (a frequency sweep with `tvf.regulate` On and the level set at the
 output: at how many steps the output was held within `tolDb` of the target; the frequencies where the generator reached
@@ -1303,7 +1304,38 @@ meeting at a knee (`app/dynamics.py`): `{kind ("linear", "compression", "limitin
 slope), ratioAtLeast (true at 100 : 1, a slope flat to within the readings), thresholdIn, thresholdOut (dBV at the
 knee; null when linear), slopeBelow, slopeAbove, fitDb (the fit's RMS error), points}`; steps with THD+N above −10 dB
 or that clipped are left out; null under three steps. A knee needs three steps each side, slopes 0.1 apart, and two
-lines leaving under a quarter of one line's squared error. A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
+lines leaving under a quarter of one line's squared error.
+
+**Each point proves its tone.** Before a stepped sweep (`tvf`, `tvl`, `fr` stepped, `xtalk` tone by tone, `cmrr`'s
+first pass, both passes of `zout`; `imd`'s swept pairs too, below) keeps a point, it checks that the block holds the
+tone asked for, on every input measured: the strongest line between a few hertz and 0.45 of the rate (the mains' first
+20 multiples aside, `noise.mains`) lies within one FFT bin of the tone; the tone stands 20 dB over the noise beside it
+(a gap in the block, a splice or a change of tone part-way spreads the tone around it, so it doesn't); and its level is
+within 6 dB of what the gain so far leads to expect (the last point whose tone stood clear; the first point, the
+probe's gain where the level is set at the output, else nothing), widened by 24 dB an octave between the two points.
+Whether a tone is expected at all is judged against the quiet: the lowest of the noise beside it, the block's own noise
+across the band and the noise beside the last point kept (so a bad block's spread can't excuse it), with the 6 dB
+widened by one octave's 24 dB at most (a silent first point five octaves from the probe is still caught). A level
+sweep proves the frequency and that the tone is heard, not its level (a gate or a clipping device moves the gain). A
+tone expected under the quiet, or with nothing to expect and not heard, is kept as it is, unless the strongest line,
+standing clear of the noise beside it, is the tone played before (a stale block). The check reads the spectrum the
+point is analysed from; nothing more is recorded when it passes. A point that fails is recorded once more, its tone
+played 0.5 s longer first (or the dwell again, where longer). It is kept if the second block holds its tone, or if both
+blocks held the tone, failing only on its level or on how clear it stood, and read it within 1 dB of each other: a
+steady device's own response (a steep filter, a notch), which a stale, dropped or changing block doesn't repeat. Kept,
+it is listed in `retaken` (frequencies in Hz as played; a level sweep's, generator levels in dBV at the device; `xtalk`
+adds `retakenDriven`, the output playing for each); failing again, it is left out of `steps`, the curve and the
+grading, and listed in `missing: [{f, dbv, why}]` (the tone in Hz as played, the generator level in dBV, and in words
+why the block didn't hold it; `xtalk`'s entries add `driven`, the output playing; a `tvl` or `imd` level sweep set at
+the output adds `target`, the output level it aimed at in dBV). The summary ends `· 1 point left out (5.02 kHz), not
+graded` when any was, a `warn` check names them and what to look at with the controls the measurement has (the run's
+`flags` carry code `missing`), an `ok` check names those retaken, the readings have a "Retaken and left out" row, and
+the job's log one line per run ("Stepped frequency sweep: 3 points retaken: 2 kHz, 5.02 kHz, 8 kHz"). The words name
+`xtalk`'s points with their way ("2.52 kHz L→R"), and a level sweep's set at the output by the output aimed at, in the
+drive's unit ("39.8 mV"). A sweep whose every point is left out fails with the first reason. Both lists are empty when
+nothing was retaken, and in runs kept before this existed.
+
+A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
 is saved with what it measured, `stopped` reading `cancelled before step k of n`, and the job still ends `cancelled`
 with the run in its `runIds`. Such a run has no verdict, in any job (a measurement, a sequence, a repeat, a recipe's
 step): `verdict` is null in its record, in `GET /results/{m}` while it is on show and in `GET /runs/{id}/results`, so it
@@ -1333,7 +1365,10 @@ two tones: the readings and the window name them for `ends`), `z20`, `z1k`, `z20
 `seriesR` (Ω) and `seriesLuH` (the best series R + L), `change1k` and `changeMin` (dB: the level change the
 reading comes from), `watts2` (the most power into the second load); and `graph {f, L, R}` with per channel `mag`,
 `phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.003 dB (the load was probably not swapped)
-and a change the wrong way (the loads swapped the other way round). No verdict.
+and a change the wrong way (the loads swapped the other way round). Both passes prove their tones as a stepped sweep's
+points do (the first against the gain read at 1 kHz, the second against its own steps, since the swap moves its
+level): the second plays only the tones the first kept, and a tone the second leaves out is left out of both
+(`retaken`, `missing`; the same for `zout.side` `Input`). No verdict.
 
 ### Square & triangle (`wave`)
 
@@ -1406,6 +1441,9 @@ last tones, which the result's `ends {lo, hi}` names as set (the readings' and t
 neither); `worst {hz, db, bound}` is the worse of the worst
 counted reading and the highest uncounted bound (`bound` says which). Per channel `worst` (L: L→R, R:
 R→L; `worstIsBound`) for the verdict against `limits.xtalk`, and `under` (the highest bound) where nothing counted.
+Tone by tone, each tone proves itself on the input that is driven (see the stepped sweeps): `retaken` and `missing`
+are the two directions' together (`retakenDriven`, and each missing entry's `driven`, say which output played), and a
+tone left out one way is missing from that direction's `f` alone.
 
 ### Maximum output (`maxout`)
 
@@ -1445,7 +1483,10 @@ common-mode pass's drive against the first's: −6.02 with balanced outputs, whe
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
 and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
 which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check). It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
+floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check).
+The first pass's tones prove themselves as a stepped sweep's do (`retaken`, `missing`); the passes after it read what
+the input rejects, which may lie under the noise by design, so they prove nothing and play only the tones the first
+pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
 
 ### Repeat
 
@@ -1742,6 +1783,15 @@ sideband pair keeps its low tone and steps the upper one; points whose tones or 
 Each step then carries `f` (where it is drawn), `f1`, `f2`; the results' `mode` is `Frequency`, the channels add
 `worstAt`, and the noise-floor trace (`floorOff`) is read where each step's own products fall. Two tones only.
 
+A swept pair (`Sweep` or `Frequency`, two tones) proves each step held both its tones before it is kept, as a stepped
+sweep's point does (see the stepped sweeps): either tone may be the strongest line, each must stand clear of the noise
+where the gain so far says it should, and against frequency each must be near the level that gain leads to expect. A
+step that fails is played again with 0.5 s more of the pair ahead of the block, and kept as a stepped sweep's point is
+(the second block holds both tones, or both blocks read them alike); `retaken` lists those kept (dBV for `Sweep`, the
+frequency a step is drawn at for `Frequency`) and `missing: [{f, dbv, why}]` those left out (`f` the frequency drawn
+at, or the upper tone in a level sweep; `target` too where the level is set at the output). A multitone, NPR and DIM's square aren't a pair of tones to
+prove, and `Single` isn't a sweep: their lists stay empty.
+
 ### Averaging
 
 `thd.avgType` and `noise.avgType` `Exponential` weight the blocks (1 − 1/N)^age, N = `avg`: a running
@@ -1906,7 +1956,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   and checked before anything is written; only files named `runs/rNNNN.json|npz` are read from a source.
 - Suspect runs: a run's record and its entry in the runs list carry `flags: [{level: "bad"|"warn", code, text}]` when
   something says its numbers may not be the device's (absent otherwise): every `bad` or `warn` check of its analysis
-  (`clipped`, `unsettled`, `stopped`, `loopback`, `check`), and for a tone `no-signal` (a played channel under
+  (`clipped`, `unsettled`, `stopped`, `loopback`, `missing` (a stepped sweep's points left out), `check`), and for a tone `no-signal` (a played channel under
   −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
 - A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details, every

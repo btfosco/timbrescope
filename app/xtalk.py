@@ -188,6 +188,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     drive, gen, gain = E._drive_and_level(ctx, "xtalk", E.PROBE_HZ, "LR")
     rng = "auto" if g["range"] == "Auto" else int(g["range"])
     arrays, meta_steps = {}, {}
+    retaken, retaken_by, missing = [], [], []
 
     def feed(st, drv):
         # the point as it is measured: the other input's tone against the driven one's, or the floor it is under
@@ -202,14 +203,22 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=drv, input_range=rng, gain_guess_db=gain, dwell_s=float(g["dwell"]),
                                  keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
                                  on_step=lambda st, drv=drv: feed(st, drv),
-                                 progress=lambda i, m, v, k=k, drv=drv: ctx.progress(i + k * m, 2 * m, f"{drv} driven: {v:g} Hz"))
+                                 progress=lambda i, m, v, k=k, drv=drv: ctx.progress(i + k * m, 2 * m, f"{drv} driven: {v:g} Hz"),
+                                 prove=E.prove_of(s, E.PROBE_HZ if drive is not None else None))    # the driven input proves the tone
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)
+        if not res.steps:
+            raise E.MeasureError(E.W.minus(f"Every tone on the {'left' if drv == 'L' else 'right'} output was left out: none held the tone asked for, "
+                                            f"even taken again (the first: {res.missing[0]['why'] if res.missing else 'nothing measured'})."))
+        retaken += res.retaken
+        retaken_by += [drv] * len(res.retaken)          # the output driven: L→R or R→L, as the words say it
+        missing += [dict(m, driven=drv, why=E.W.minus(m["why"])) for m in res.missing]
         arrays[drv + "L"] = np.stack([st.raw[0].astype(np.float32) for st in res.steps])
         arrays[drv + "R"] = np.stack([st.raw[1].astype(np.float32) for st in res.steps])
         meta_steps[drv] = [{"f": st.freq_hz, "input_range": st.input_range, "overloaded": st.overloaded} for st in res.steps]
     return E.Raw("xtalk", fs, arrays, {"dbv": gen, "drive": drive, "steps": meta_steps, "load_ohms": E.load_ohms(s),
-                                       "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR", "moved": moved})
+                                       "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR", "moved": moved,
+                                       "retaken": retaken, "retakenDriven": retaken_by, "missing": missing})
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -297,10 +306,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         return (f"< {w['db']:.1f} dB at {where} (a bound: nothing counted stands over it)" if w["bound"] else f"{w['db']:.1f} dB at {where}")
     def under(d):
         return out[d]["boundMax"] if out[d]["counted"] == 0 else None
-    summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL")
+    summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL") + E.proof_note(meta)
+    checks += E.proof_checks(meta, meas="xtalk")
     return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped", "restS": meta.get("restS"),
             "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [],
+            "retaken": list(meta.get("retaken") or []), "retakenDriven": list(meta.get("retakenDriven") or []),
+            "missing": list(meta.get("missing") or []),
             "ends": None if swept else E.series_ends(out["LR"]["f"] or out["RL"]["f"], s["xtalk"]),
             # worst: the worse of what counted and the highest uncounted bound (the verdict judges it); under: where nothing
             # counted, the crosstalk is below the highest bound
