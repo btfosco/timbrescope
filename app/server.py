@@ -275,11 +275,13 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("GET", r"/api/v1/schema", "Every setting: type, values, default, unit, label, help topic, kind.")
     def get_schema(self):
+        from .engine import ISO_POINTS
         self._json(200, {"kinds": {"run": "needs a new acquisition (Next run, amber)",
                                    "analysis": "worked out again from the run on show (Applied, blue)",
                                    "view": "what is shown; not marked", "label": "describes the project; not marked"},
                          "ceilingDbv": ST.CEILING_DBV, "measurements": {m: ST.TITLES[m] for m in ST.MEASUREMENTS},
                          "levelSides": {f"{g}.{k}": v for (g, k), v in ST.LEVEL_SIDE.items()},
+                         "isoPoints": {k: list(v) for k, v in ISO_POINTS.items()},
                          "groups": ST.schema_public()})
 
     @route("GET", r"/api/v1/settings", "All settings, by group.")
@@ -876,12 +878,13 @@ class Handler(BaseHTTPRequestHandler):
     def get_log(self):
         self._json(200, {"log": self.ctl.log(self._int("after", 0), self.query.get("all", "") not in ("", "0", "false"))})
 
-    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, marginDb?, theme?: light|bw, title?}.")
+    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, marginDb?, theme?: light|bw, title?}.")
     def post_report(self):
         from .report import make_report
         b = self._body()
         self._json(200, make_report(self.ctl, b.get("format", "both"), b.get("runIds"), b.get("scope"), b.get("sections"),
-                                    str(b.get("theme", "light")), b.get("title"), b.get("views"), b.get("marginDb")))
+                                    str(b.get("theme", "light")), b.get("title"), b.get("views"), b.get("marginDb"),
+                                    b.get("recipeRun"), b.get("series")))
 
     @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the projects folder or the open project).")
     def get_file(self):

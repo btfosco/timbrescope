@@ -433,3 +433,34 @@ def test_nothing_above_the_noise_states_the_bound_the_tile_does_in_plain_figures
         if ch["imd"] is None:
             assert f"(< {W.pct_of_db(ch['bound'])})" in r["summary"] and ch["bound"] > ch["floor"]
     assert "below the noise" in r["summary"] and not re.search(r"\de-\d", r["summary"])
+
+
+def test_each_order_under_the_noise_carries_its_own_bound_and_the_readings_say_less_than_it():
+    """F8: an order with nothing of it seen is under a bound of its own (its products' detection thresholds, summed as the
+    reading is), so the window and the readings show one "<" per order, never a bare dash."""
+    fs, n = 48000, 65536
+    from qa403 import signals
+    f1, f2 = signals.bin_centred(60.0, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    x = 0.8 * np.sin(2 * np.pi * f1 * t) + 0.2 * np.sin(2 * np.pi * f2 * t) + 2e-6 * np.random.default_rng(3).standard_normal(n)
+    for summing in ("volts", "powers"):
+        v = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, summing)
+        assert sorted(v["orderBounds"], key=int) == sorted(v["orders"], key=int) == ["2", "3", "4", "5"]
+        b = [10 ** (v["orderBounds"][o] / 10) for o in v["orderBounds"]]
+        assert 10 * math.log10(sum(b)) == pytest.approx(v["bound"], abs=0.05)          # the orders' bounds add up to the IMD's
+        assert all(-140 < v["orderBounds"][o] < v["bound"] for o in v["orderBounds"])
+    r, _ = run(qa_with(), std="SMPTE", level=-6.0, maxOrder="4 pairs (orders 2–5)")
+    ch = r["channels"]["L"]
+    assert set(ch["orderBounds"]) == set(ch["orders"]) == {"2", "3", "4", "5"}
+    by = {row[0]: row[1:] for row in readings_rows("imd", r)}
+    for o in ("2", "3", "4", "5"):
+        for k, c in enumerate("LR"):
+            cell = by["d" + o][k]
+            if r["channels"][c]["orders"][o] is None:                               # below the noise: "<" its own bound
+                assert cell == "< " + f"{r['channels'][c]['orderBounds'][o]:.1f} dB", (o, cell)
+            else:
+                assert cell.endswith(" dB") and not cell.startswith("<")
+    for k, c in enumerate("LR"):
+        if r["channels"][c]["imd"] is None:
+            assert by["IMD"][k] == "< " + f"{r['channels'][c]['bound']:.1f} dB"
+    assert not any(cell == "—" for row in readings_rows("imd", r) for cell in row[1:] if row[0] in ("IMD", "d2", "d3", "d4", "d5"))

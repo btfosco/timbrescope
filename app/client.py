@@ -744,11 +744,13 @@ class Client:
 
     def report(self, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
                sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None, views=None,
-               margin_db: Optional[float] = None):
+               margin_db: Optional[float] = None, recipe_run: Optional[str] = None, series: Optional[str] = None):
         """views: "shown" (each run's own view), "all", a list of views, or {measurement: [views]}; sections also take
-        grades, contents, harmonics and combined; margin_db: how close to its limit a pass counts as marginal."""
+        grades, contents, harmonics and combined; margin_db: how close to its limit a pass counts as marginal. The runs:
+        run_ids, a scope, one recipe run (recipe_run, "q0003") or a series (series, its rounds' job, "j0004"): one of them."""
         body = {"format": fmt, "theme": theme}
-        for k, v in (("runIds", run_ids), ("scope", scope), ("sections", sections), ("title", title), ("views", views)):
+        for k, v in (("runIds", run_ids), ("scope", scope), ("recipeRun", recipe_run), ("series", series), ("sections", sections),
+                     ("title", title), ("views", views)):
             if v:
                 body[k] = v
         if margin_db is not None:

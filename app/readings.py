@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 import math
-from typing import List
+from typing import List, Optional
 
 from . import settings as ST
 from . import words as W
@@ -112,8 +112,26 @@ def _keep(rows: list, label: str, c: str, v) -> None:
         _RAW_ROWS[(len(rows), c)] = float(v)
 
 
+def _ends(r: dict) -> tuple:
+    """Output impedance's readings at the ends of its series: ((key, label) low, (key, label) high), named for the tones
+    actually played (|Z| at 25 Hz and at 16 kHz for ISO's 2/3 octaves); a run from before the ends were kept, at 20 Hz
+    and 20 kHz as read then."""
+    e = r.get("ends") or {}
+    if e.get("lo") and e.get("hi"):
+        return ("zLo", "|Z| at " + _hz(e["lo"])), ("zHi", "|Z| at " + _hz(e["hi"]))
+    return ("z20", "|Z| at 20 Hz"), ("z20k", "|Z| at 20 kHz")
+
+
+def pair(rows: list, label: str, v, dp, unit: str) -> None:
+    """A reading of the pair of channels (R less L): one figure, under L with nothing under R, which the report prints
+    across both columns. Its raw value is kept as L's."""
+    _keep(rows, label, "L", v)
+    rows.append([label, _fmt(v, dp, unit), ""])
+
+
 def readings_rows(m: str, r: dict) -> List[List[str]]:
-    """The run's readings as rows of [reading, L, R]."""
+    """The run's readings as rows of [reading, L, R]. A row with nothing under R holds one figure for the pair of
+    channels, or for the run (the report prints it across both columns); a channel with no reading has a dash."""
     ch = r.get("channels") or {}
     rows = []
     _RAW.clear()
@@ -140,7 +158,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
             words = {"same": "not inverted", "inverted": "inverted", "unclear": "unclear at this frequency"}
-            rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "") for c in "LR"])
+            rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])
         if any((ch.get(c) or {}).get("peakPos") is not None for c in "LR"):
             both("Positive peak", "peakPos", "sig", "V"); both("Negative peak", "peakNeg", "sig", "V"); both("Peaks, positive over negative", "asym", 3, "dB")
         rv = r.get("recovery")
@@ -160,7 +178,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         if any(made.values()):
             for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")):
                 rows.append([f"THD+N is made of: {label}"] + [
-                    "" if not made[c] else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c][key] is not None else "")
+                    "—" if not made[c] else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c][key] is not None else "")
                     for c in "LR"])
         both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 1, "°")
         if any((ch.get(c) or {}).get("snrMeasured") is not None for c in "LR"):
@@ -173,9 +191,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         rows.append(["Noise density at 1 kHz, tone on"] + [_fmt((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000"), 2, "nV/√Hz") for c in "LR"])
         both("Wideband RMS", "rmsWide", 1, "dBV"); both("Peak, true (between samples)", "peakV", "sig", "V"); both("  the largest sample", "samplePeakV", "sig", "V")
         both("Crest factor", "crest", 2, "dB")
-        if r.get("match"):
-            rows.append(["Channel match, R−L, level", _fmt(r["match"]["db"], 3, "dB"), ""])         # one figure for the pair
-            rows.append(["Channel match, R−L, phase", _fmt(r["match"]["deg"], 1, "°"), ""])
+        if r.get("match"):                      # one figure for the pair, across both columns; the phase a row of its own
+            pair(rows, "Channel match, R−L", r["match"].get("db"), 3, "dB")
+            pair(rows, "Phase between the channels, R−L", r["match"].get("deg"), 1, "°")
         if r.get("crosstalk"):
             xt = r["crosstalk"]
             rows.append(["Crosstalk L→R / R→L"] + [(_fmt(xt[d], 1, "dB") if xt.get(d) is not None else ("< " + _fmt(xt.get("floor" + d), 0, "dB") + ", below the listening input's noise") if xt.get("floor" + d) is not None else "—") for d in ("LR", "RL")])
@@ -207,7 +225,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both("Hum (the mains and its multiples)", "hum", 1, "dBV"); both("Hiss (the rest)", "hiss", 1, "dBV")
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
             rows.append(["Hum, peak to peak (unweighted, 10 Hz – 3 kHz)"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
-            rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name") or ("bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "")) for c in "LR"])
+            rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name") or ("bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "—")) for c in "LR"])
             if r.get("mainsHz"):
                 rows.append(["Mains frequency, as found", f"{r['mainsHz']:.3f} Hz", ""])
         for rng, v in (r.get("floors") or {}).items():
@@ -216,11 +234,11 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         ref = _hz(r.get("refHz") or 1000.0)
         both("Gain at 1 kHz", "gain1k", 3, "dB")
         mt = r.get("match") or {}
-        if mt.get("phaseDevDeg") is not None:           # one figure for the pair: in both columns
-            rows.append(["Channel match, R−L, at 1 kHz"] + [_fmt(mt.get("at1kDb"), 3, "dB")] * 2)
-            rows.append(["  largest across 20 Hz – 20 kHz"] + [_fmt(mt.get("bandDevDb"), 3, "dB")] * 2)
-            rows.append(["Phase between the channels, R−L, largest"] + [_fmt(mt["phaseDevDeg"], 1, "°") + " at " + _hz(mt["phaseDevAt"])] * 2)
-            rows.append(["  at 1 kHz / 10 kHz / 20 kHz"] + [" / ".join(_fmt(mt.get(k), 1, "°") for k in ("phase1kDeg", "phase10kDeg", "phase20kDeg"))] * 2)
+        if mt.get("phaseDevDeg") is not None:           # one figure for the pair, across both columns (not one under L and again under R)
+            pair(rows, "Channel match, R−L, at 1 kHz", mt.get("at1kDb"), 3, "dB")
+            pair(rows, "  largest across 20 Hz – 20 kHz", mt.get("bandDevDb"), 3, "dB")
+            rows.append(["Phase between the channels, R−L, largest", _fmt(mt["phaseDevDeg"], 1, "°") + " at " + _hz(mt["phaseDevAt"]), ""])
+            rows.append(["  at 1 kHz / 10 kHz / 20 kHz", " / ".join(_fmt(mt.get(k), 1, "°") for k in ("phase1kDeg", "phase10kDeg", "phase20kDeg")), ""])
         if (r.get("refHz") or 1000.0) != 1000.0:
             both(f"Gain at {ref}, the reference", "gainRef", 3, "dB")
         if r.get("reference") == "Right input":
@@ -460,12 +478,18 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
 
         def x(d, key):
             v = (D.get(d) or {}).get(key) or {}
+            if not v and key == "worst" and (D.get(d) or {}).get("boundMax") is not None:
+                # nothing counted anywhere: below the highest bound, as the summary says
+                return "< " + _fmt(D[d]["boundMax"], 0, "dB") + ", below the noise (a bound)"
             if not v:
                 return "—"
             if v.get("db") is not None:
                 return ("< " if v.get("bound") else "") + _fmt(v["db"], 1, "dB") + (" (a bound: nothing counted stands over it)" if v.get("bound") else "")
             return "< " + _fmt(v.get("floor"), 0, "dB") + ", below the noise (a bound)"
-        for key, label in (("worst", "Worst"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
+        ends = r.get("ends")
+        # the top: the series' last tone, named for what it was (16 kHz for ISO's 2/3 octaves), else 20 kHz as read
+        top = ("atHi", "At " + _hz(ends["hi"])) if ends and ends.get("hi") else ("at20k", "At 20 kHz")
+        for key, label in (("worst", "Worst"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), top):
             rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
         for c, d in (("L", "LR"), ("R", "RL")):
             _keep(rows, "  worst at", c, ((D.get(d) or {}).get("worst") or {}).get("hz"))
@@ -508,9 +532,25 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 rows.append([f"  notch at {_hz(nt['hz'])}"] + [_fmt((((ch.get(c) or {}).get("notches") or [{}] * 3)[i] or {}).get("npr"), 1, "dB") for c in "LR"])
             both("RMS level", "rms", 1, "dBV")
         else:
-            both("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), "imd", 2, "dB"); both("  the noise in the products' lobes", "floor", 1, "dB")
+            # a reading below the noise is "<" the bound it is under, as the tiles show it: the IMD under its bound, and
+            # each order under its own (one "<" an order), never a bare dash
+            def under(label, v, bound, dp):
+                rows_c = []
+                for c in "LR":
+                    x = ch.get(c) or {}
+                    _keep(rows, label, c, v(x))
+                    rows_c.append(_fmt(v(x), dp, "dB") if v(x) is not None else ("< " + _fmt(bound(x), 1, "dB")) if bound(x) is not None else "—")
+                rows.append([label] + rows_c)
+            under("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), lambda x: x.get("imd"),
+                  lambda x: x.get("bound") if x.get("bound") is not None else x.get("floor"), 2)
+            both("  the noise in the products' lobes", "floor", 1, "dB")
             both("  below this when nothing is seen (a bound)", "bound", 1, "dB")
-            both("d2", "d2", 1, "dB"); both("d3", "d3", 1, "dB")
+            # every order read (the tile's Higher orders too); DIM's are its nine products, which the tile lists instead
+            orders = sorted({int(o) for c in "LR" for o in ((ch.get(c) or {}).get("orders") or {})} | {2, 3}) if r.get("kind") != "DIM" else [2, 3]
+            for o in orders:
+                key = f"d{o}"
+                under(key, lambda x, o=o, key=key: x.get(key) if o in (2, 3) else (x.get("orders") or {}).get(str(o)),
+                      lambda x, o=o: (x.get("orderBounds") or {}).get(str(o)), 1)
             if any((ch.get(c) or {}).get("amfm") for c in "LR"):
                 for k, label in (("am", "  AM part (the level moving)"), ("fm", "  FM part (the timing moving)")):
                     rows.append([label] + [_fmt(((ch.get(c) or {}).get("amfm") or {}).get(k), 1, "dB") for c in "LR"])
@@ -541,12 +581,14 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     elif m == "zout" and r.get("side") == "input":
         rows.append(["Input impedance, by a series resistor, each leg", W.ohms(r.get("rs")), ""])
         rows.append(["  in all", W.ohms(r.get("rsTotal")), ""])
-        both("|Z| at 20 Hz", "z20", 0, "Ω"); both("|Z| at 1 kHz", "z1k", 0, "Ω"); both("|Z| at 20 kHz", "z20k", 0, "Ω")
+        lo, hi = _ends(r)
+        both(lo[1], lo[0], 0, "Ω"); both("|Z| at 1 kHz", "z1k", 0, "Ω"); both(hi[1], hi[0], 0, "Ω")
         both("Lowest |Z|", "worst", 0, "Ω"); both("  at", "worstAt", 0, "Hz")
         both("As a resistance", "rp", 0, "Ω"); both("  with across it", "cpPf", 0, "pF")
         both("Level change at 1 kHz, resistor in", "change1k", 3, "dB")
     elif m == "zout":
-        both("|Z| at 20 Hz", "z20", 4, "Ω"); both("|Z| at 1 kHz", "z1k", 4, "Ω"); both("|Z| at 20 kHz", "z20k", 4, "Ω")
+        lo, hi = _ends(r)
+        both(lo[1], lo[0], 4, "Ω"); both("|Z| at 1 kHz", "z1k", 4, "Ω"); both(hi[1], hi[0], 4, "Ω")
         both("Largest |Z|", "worst", 4, "Ω"); both("  at", "worstAt", 0, "Hz")
         both(f"Damping factor at 1 kHz, against {r.get('nominal', 8):g} Ω", "df1k", "sig"); both("Lowest damping factor", "dfMin", "sig")
         both("Series R", "seriesR", 4, "Ω"); both("Series L", "seriesLuH", 1, "µH")
@@ -575,7 +617,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         from .dynamics import text as dyn_text
         rows.append(["Static curve"] + [dyn_text((ch.get(c) or {}).get("dynamics")) if ch.get(c) else "—" for c in "LR"])
     if m == "tvl" and not d:
-        both("Worst THD+N, −20 to 0 dBV", "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
+        window = next(((ch.get(c) or {}).get("worstTopWindow") for c in "LR" if (ch.get(c) or {}).get("worstTopWindow")), "-20 to 0 dBV")
+        both("Worst THD+N, " + window.replace("-", W.MINUS), "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
         for lv in ("0", "-10", "-20", "-40"):
             # the nearest step's: said where it isn't the nominal level (a -60 to -30 dBV sweep printed 'THD+N at 0 dBV' from its -30 dBV step)
             rows.append([f"THD+N at {lv} dBV"] + [(_fmt(x.get("thdn"), 1, "dB") + ("" if x.get("at", True) or x.get("dbv") is None else f" (at {x['dbv']:+g} dBV)"))
@@ -583,7 +626,32 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     return rows
 
 
-def write_csv(path: Path, m: str, rec: dict) -> None:
+def levels_text(levels) -> str:
+    """A recipe run's levels in words, as its record keeps them ({level: words}): "1 W", "1 W, 8 Ω"."""
+    return ", ".join(str(v) for v in (levels or {}).values() if str(v).strip()) if isinstance(levels, dict) else ""
+
+
+def recipe_rows(rec: dict, recipe_run: Optional[dict] = None) -> list:
+    """The recipe a run was a step of, as the CSV's header gives it: [(key, value)]; none for a run of its own. The
+    round's count ("2 of 3") comes from its recipe run where that is given, else the round alone ("2")."""
+    ref = rec.get("recipe") if isinstance(rec.get("recipe"), dict) else None
+    if not ref or not ref.get("run"):
+        return []
+    out = [("recipe", ref.get("name") or ref.get("id")), ("recipe run", ref.get("run"))]
+    if ref.get("step") is not None:
+        out.append(("recipe step", f"{int(ref['step']) + 1}, {ref.get('stepName') or ST.TITLES.get(rec.get('meas'), '')}"))
+    if ref.get("pass") is not None:                 # a round of a run at every level in turn
+        of = ((recipe_run or {}).get("series") or {}).get("of")
+        out.append(("recipe round", f"{int(ref['pass']) + 1}" + (f" of {of}" if of else "")))
+    lv = levels_text(ref.get("levels")) or str(ref.get("level") or "")
+    if lv:
+        out.append(("recipe levels", lv))
+    return out
+
+
+def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) -> None:
+    """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step), every
+    reading, then every point of its graphs at full precision."""
     r = rec["results"]
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -593,7 +661,8 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
         pth = (rec.get("settings") or {}).get("path") or {}
         ext = f"{pth.get('extL') or 0:g} / {pth.get('extR') or 0:g}" if pth.get("extL") or pth.get("extR") else None
         answers = "; ".join(f"{k}: {v}" for k, v in (rec.get("answers") or {}).items() if str(v).strip())     # typed at a recipe's step
-        for key, value in (("created (UTC)", rec.get("createdUtc")), ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
+        for key, value in (("created (UTC)", rec.get("createdUtc")), *recipe_rows(rec, recipe_run),
+                           ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
                            ("gain before IN L / IN R dB", ext),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),
@@ -608,7 +677,7 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
         w.writerows(readings_rows(m, r))
         w.writerow([])
         if m in ("tvf", "tvl"):
-            w.writerow(["step", "set", "frequency Hz", "level at device dBV", "target at output dBV", "input range"] +
+            w.writerow(["step", "set", "frequency Hz", "level at its input dBV", "target at output dBV", "input range"] +
                        [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "gain dB", "phase deg", "THD dB",
                                                            "THD+N dB", "SNR dB", "even dB", "odd dB",
                                                            "floor, generator off dB")])
@@ -656,7 +725,7 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                 w.writerow(([hand["labels"][i], t] if hand else [t]) + [g[c][k][i] for c in "LR" for k in ("level", "fund", "thdn", "thd", "hz", "dc")]
                            + [(g.get("balance") or [None] * len(g["t"]))[i]])
         elif m == "maxout":
-            w.writerow(["step", "frequency Hz", "level at device dBV", "input range"] +
+            w.writerow(["step", "frequency Hz", "level at its input dBV", "input range"] +
                        [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "THD dB", "THD+N dB")])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["f"], st["dbv"], st["inputRange"]]
@@ -665,7 +734,7 @@ def write_csv(path: Path, m: str, rec: dict) -> None:
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("thd"), x.get("thdn")]
                 w.writerow(row)
         elif m == "imd":
-            w.writerow(["step", "level at device dBV", "target at output dBV", "drawn at Hz", "tone 1 Hz", "tone 2 Hz"] + [f"{c} {k}" for c in "LR" for k in
+            w.writerow(["step", "level at its input dBV", "target at output dBV", "drawn at Hz", "tone 1 Hz", "tone 2 Hz"] + [f"{c} {k}" for c in "LR" for k in
                        ("level dBV", "volts", "watts", "IMD dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV", "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["dbv"], st.get("target"), st.get("f"), st.get("f1", r.get("f1")), st.get("f2", r.get("f2"))]

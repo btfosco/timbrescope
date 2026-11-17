@@ -175,3 +175,47 @@ def test_the_sweeps_low_bands_use_the_long_gate_and_need_follows_the_gamma_tail(
     from qa403 import measure as M
     need_lo, need_hi = max(X.SEEN, M.harmonic_gate(2, 0, 1, X.SWEEP_FALSE)), max(X.SEEN, M.harmonic_gate(200, 0, 1, X.SWEEP_FALSE))
     assert need_lo > need_hi >= X.SEEN                                          # fewer independent readings: a higher gate
+
+
+def test_the_series_top_is_named_for_the_tone_played_and_nothing_counted_reads_less_than_its_bound():
+    """F7: ISO's 2/3 octaves play 25 Hz to 16 kHz (anchored on 1 kHz), so the top reading is named for 16 kHz, never an
+    'At 20 kHz' dash; F8: with nothing counted the worst is '<' the highest bound, as the summary says."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, crosstalk_db_1k=-80.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["xtalk"].update(pts="ISO", fft=16384, level=-6.0)
+    r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
+    assert r["ends"] == {"lo": 25.0, "hi": 16000.0}
+    assert len(r["directions"]["LR"]["f"]) == len(E.ISO_POINTS["ISO"]) == 15
+    for d in ("LR", "RL"):
+        D = r["directions"][d]
+        assert D["at20k"] is None and D["atHi"]["db"] == D["db"][-1] is not None and D["atLo"]["hz"] == D["f"][0]
+    from app.readings import readings_rows
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
+    assert "At 20 kHz, L→R / R→L" not in by and all(re.fullmatch(r"-\d+\.\d dB", v) for v in by["At 16 kHz, L→R / R→L"])
+    clean = run()                                                     # nothing counted either way
+    assert clean["ends"] == {"lo": 20.0, "hi": 20000.0}               # one per octave: From and To themselves
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", clean)}
+    assert all(v.startswith("< −".replace("−", "-")) and "below the noise" in v for v in by["Worst, L→R / R→L"])
+    assert "At 20 kHz, L→R / R→L" in by
+
+
+def test_the_schema_hands_out_the_iso_series_the_server_plays(tmp_path):
+    """F7: the window builds its point counts from the server's own series (GET /api/v1/schema isoPoints), not its own."""
+    from app.client import Client
+    from app.controller import Controller
+    from app.server import AppServer
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        iso = Client(api_file=tmp_path / "api.json").schema()["isoPoints"]
+        assert iso["ISO3"][0] == 20 and iso["ISO3"][-1] == 20000 and len(iso["ISO3"]) == 31
+        assert iso["ISO"][0] == 25 and iso["ISO"][-1] == 16000 and len(iso["ISO"]) == 15 and 1000 in iso["ISO"]
+        g = dict(ST.defaults()["zout"], pts="ISO", start=20.0, stop=20000.0)
+        assert E.step_points(g, "tvf") == [f for f in iso["ISO"] if 20.0 * 0.999 <= f <= 20000.0 * 1.001]
+    finally:
+        srv.stop()
+        ctl.shutdown()

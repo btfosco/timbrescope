@@ -359,7 +359,10 @@ meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never inter
 
 ## Settings
 
-- `GET /api/v1/schema`: every setting with its type, choices or range, default, unit, label, help topic and `kind`.
+- `GET /api/v1/schema`: every setting with its type, choices or range, default, unit, label, help topic and `kind`;
+  `isoPoints {ISO3, ISO}` lists the frequencies the points choices `ISO3` (every third of an octave, 20 Hz to 20 kHz) and
+  `ISO` (every other one, anchored on 1 kHz: 25 Hz to 16 kHz) play, before From and To are applied (a tone within 0.1 %
+  of either is kept), so a count shown before a run is the run's.
 - `GET /api/v1/settings`: the current values.
 - `PATCH /api/v1/settings` `{group: {key: value, ...}, ...}`: change any number at once. The whole patch is checked
   first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
@@ -1025,7 +1028,11 @@ below say, measurement by measurement, what is in it and which settings shape it
   its id and time. `?format=csv` gives the table as CSV; `POST /api/v1/compare/{m}/save` `{runs?}` writes that CSV into
   the project's reports folder and returns `{path, name, rows, runs}`.
 - `GET /api/v1/results/{m}/readings`: the readings as a table, as the report prints them:
-  `{measurement, runId, summary, verdict, checks, rows: [[reading, L, R], ...]}`. The quickest way to read a run.
+  `{measurement, runId, summary, verdict, checks, rows: [[reading, L, R], ...]}`. The quickest way to read a run. A row
+  with nothing under R (`""`) holds one figure for the pair of channels or the run, which the report prints across both
+  columns: `Channel match, R−L` (R less L), the phase between the channels on its own row, the analyzer's settings a
+  reading was made with; a channel with no reading has `—`. A reading below the noise is `<` the bound it is under
+  (Intermodulation's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
 ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels` (per channel, below) and `graph`.
@@ -1317,7 +1324,10 @@ only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) witho
 or with no load unless allowed. From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
 load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced) and, where `zout.cin` is typed (pF, 0 unless typed: the analyzer's sheet gives none and cables differ), the input's and cable's capacitance, as an admittance per frequency; a check asks for it where the output impedance reads over 5 kΩ at the top of the band (200 pF reads 38 kΩ 10 % low at 10 kHz, 28 % at 20 kHz). The impedance jig takes `imp.cin` at its node the same way. Results:
 `loads [R1, R2]`, `inputOhms`, `nominal` (`zout.nominal`, the damping factor's reference), `level`, `drive`,
-`inputRange`, per channel `z20`, `z1k`, `z20k`, `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor in the form `zout.dfForm` chooses, `dfForm` saying which; `dfComplex1k`, `dfComplexMin` from the complex |Z|, `dfScalar1k`, `dfScalarMin`, `zScalar1k` from the two levels alone as Audio Precision derives it),
+`inputRange`, `ends {lo, hi}` (the series' first and last tones in Hz, named as set: 25 and 16 kHz for `ISO`'s two-thirds
+of an octave, anchored on 1 kHz; the played tone sits on an FFT bin near it), per channel `zLo` and `zHi` (|Z| at those
+two tones: the readings and the window name them for `ends`), `z20`, `z1k`, `z20k` (read at 20 Hz, 1 kHz and 20 kHz,
+`null` where no tone lies within 5 % of it), `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor in the form `zout.dfForm` chooses, `dfForm` saying which; `dfComplex1k`, `dfComplexMin` from the complex |Z|, `dfScalar1k`, `dfScalarMin`, `zScalar1k` from the two levels alone as Audio Precision derives it),
 `seriesR` (Ω) and `seriesLuH` (the best series R + L), `change1k` and `changeMin` (dB: the level change the
 reading comes from), `watts2` (the most power into the second load); and `graph {f, L, R}` with per channel `mag`,
 `phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.003 dB (the load was probably not swapped)
@@ -1362,7 +1372,10 @@ bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't r
 at20k, worst, counted, boundMax, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
 threshold on it, floor × (1 + need): what an uncounted tone is under, and `boundMax` the highest of those); `at…` are read
-between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`); `worst {hz, db, bound}` is the worse of the worst
+between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`; `null` beyond the
+tones played: `ISO`'s two-thirds of an octave stop at 16 kHz), and, tone by tone, `atLo` and `atHi` the same at the series' first and
+last tones, which the result's `ends {lo, hi}` names as set (the readings' and the window's top end is `atHi`, named for it; a sweep has
+neither); `worst {hz, db, bound}` is the worse of the worst
 counted reading and the highest uncounted bound (`bound` says which). Per channel `worst` (L: L→R, R:
 R→L; `worstIsBound`) for the verdict against `limits.xtalk`, and `under` (the highest bound) where nothing counted.
 
@@ -1650,7 +1663,9 @@ distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
 against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9) sets how far up products are read:
 the standards' own figures stop at the 5th order for sidebands and the 3rd for difference tones. Each step and channel
-carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`.
+carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`, and `orderBounds {"2": dB, ...}`: what each order is under
+when nothing of it is seen (its products' detection thresholds, summed as the reading is; together they make `bound`),
+so an order below the noise reads `<` its own bound (the window's tiles and the readings: one `<` an order).
 
 Read by sidebands (SMPTE, DIN, or `Custom` with `Sidebands`), each channel also carries `amfm {am, fm, orders}`: the
 products split by their phases into an AM part (the high tone's level moving with the low tone) and an FM part (its
@@ -1722,7 +1737,9 @@ the limit beside the reference).
 "series", rs}`, the outputs off) for a resistor of `zout.rs` ohms to be put in series with each generator leg that
 plays, then the same pass again. Read at the device's output, the fall gives the input's impedance: `(Rs·r)/(1 − r)`
 less the analyzer's own 100 Ω a leg, `r` the second pass over the first, at each frequency. The result has `side`
-`input`, `rs`, `rsTotal` (both legs of a balanced connection), `sourceOhms`, and per channel `z20`, `z1k`, `z20k`,
+`input`, `rs`, `rsTotal` (both legs of a balanced connection), `sourceOhms`, `ends {lo, hi}` (the series' first and last
+tones as set, as for the output: 25 Hz and 16 kHz for `ISO`), and per channel `zLo` and `zHi` (|Z| at those two tones:
+the readings and the window name them for `ends`), `z20`, `z1k`, `z20k` (`null` where no tone lies within 5 % of it),
 `worst` (here the lowest) and `worstAt`, `rp` and `cpPf` (the best-fitting resistance with a capacitance across it,
 ohms and picofarads) and `change1k`; `graph` as for the output (`mag`, `phase`, `r`, `x`). A fall under 0.05 dB or over
 26 dB brings a check saying the resistor is the wrong size, or was never put in. The page is titled Output & input
@@ -1909,11 +1926,35 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,
   inputRange, overloaded, window, fundamentalHz, spectrum, waveform}`, the spectrum as `graph.spectrum` and the
   waveform triggered on the tone with each channel's residual, as Level & distortion's.
-- `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all", sections?, views?,
-  marginDb?, theme?: "light"|"bw", title?}` → `{dir, files, runs, pages, grades, views}`: a PDF and/or a CSV per run, in a new folder under the project's
+- `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all" | recipeRun?: "q0003" |
+  series?: "j0004", sections?, views?, marginDb?, theme?: "light"|"bw", title?}` → `{dir, files, runs, recipeRuns, pages,
+  grades, views}`: a PDF and/or a CSV per run, in a new folder under the project's
   `reports/` (never written over: two in the same second get `-2`). The runs: `runIds`, or `scope` (the runs on show, the
-  default; the latest of each measurement; every run); an empty `runIds` is refused with 409 `nothing_to_report` (leave it
-  out for the runs on show), and one that isn't a list of run ids with 400 `bad_request`. `sections` turns parts of the PDF on or off: `cover` (the
+  default; the latest of each measurement; every run), or `recipeRun` (one recipe run's: its steps' runs, a nested
+  sweep's every value among them), or `series` (a run at every level in turn: the job id its rounds were kept under,
+  each recipe run's `job`; every round's runs). One of them only: two give 400 `bad_request`. A run moved to the trash
+  since is left out of a recipe run's or a series' report. An empty `runIds` is refused with 409 `nothing_to_report` (leave it
+  out for the runs on show), and one that isn't a list of run ids with 400 `bad_request`; a recipe run or series that
+  kept no runs (a round that couldn't run, say) with 409 `nothing_to_report` saying how it ended; an id the project
+  doesn't have with 404 `no_such_recipe_run` or `no_such_series`, as is the job of a recipe run on its own given as
+  `series` (the message names the recipe run to give as `recipeRun`); and a job id that a project from before job ids
+  were kept across launches used for two series with 409 `ambiguous_series` (name one of their recipe runs instead).
+  A recipe run still in progress (a report made while a recipe waits at a prompt between its steps) is reported as it
+  stands: its runs so far, under its heading, which says it is in progress and at which step; in a series it is one of
+  the rounds ("2 of 3 rounds, 1 ran through, 1 in progress"), and `recipeRun` or `series` may name it.
+  The PDF groups the runs under their recipe run: the first page of a recipe run's runs is headed by it (the recipe,
+  its round of how many and its level, its id, when it started and how it ended), each run's page is titled by its
+  step, with the measurement and the step's place ("step 1 of “…”, round 2 of 3 at 1 W (q0003)") on the line under
+  it; a series gets a page of its own listing every round, those that kept no runs too (a round that couldn't run,
+  with its reason). The summary lists the recipe runs the same way, each with its runs under it, counts them ("Recipe
+  runs: 4", each round one, as the Recipes page counts them) and each series' rounds ("3 rounds, 2 ran through, 1
+  couldn't": a round that went on past a step that couldn't run counts as one that couldn't, as on the Recipes card,
+  and says which step and why), then the runs not from a recipe, together; `recipeRuns` in the response lists the
+  recipe runs the report names (with `recipeRun`, that one alone: its series' other rounds aren't listed). A recipe run
+  the project no longer keeps (older than the oldest it keeps: it keeps the newest 200) is named from its runs' records,
+  as is one not among those kept for any other reason, each saying which. A run's CSV starts with the recipe it was a step of:
+  `recipe`, `recipe run`, `recipe step` (`1, Gain and distortion at 1 W`), `recipe round` (`2 of 3`, a round of a
+  series) and `recipe levels` (its levels in words). `sections` turns parts of the PDF on or off: `cover` (the
   session, the device, the analyzer), `summary` (the runs and their verdicts), and per run `graph`, `readings` (those
   that don't fit continue on a page of their own), `checks`, `settings`, `notes` (the run's note and the notes on its
   graph), and `log` (the project's log; off by default). More sections: `grades` (on by default: every run with a limit graded

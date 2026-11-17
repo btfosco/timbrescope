@@ -166,6 +166,7 @@ def _analyse_input(raw: E.Raw, s: dict) -> dict:
         z1k = E._interp(f, mag, 1000.0)
         lo_i = int(np.argmin(mag))
         chans[c] = {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": E.num(z1k, 5), "z20k": E.num(E._interp(f, mag, 20000.0), 5),
+                    "zLo": E.num(float(mag[0]), 5), "zHi": E.num(float(mag[-1]), 5),          # at the series' ends (ends)
                     "worst": E.num(float(mag[lo_i]), 5), "worstAt": E.num(float(f[lo_i]), 4),
                     "rp": E.num(1 / gp, 5) if gp > 0 else None, "cpPf": E.num(cp * 1e12, 1) if cp > 0 else None,
                     "change1k": E.num(E._interp(f, change, 1000.0), 5), "df1k": None, "dfMin": None, "seriesR": None, "seriesLuH": None,
@@ -191,7 +192,7 @@ def _analyse_input(raw: E.Raw, s: dict) -> dict:
     return {"meas": "zout", "fs": fs, "side": "input", "rs": float(meta["rs"]), "rsTotal": rs_total, "sourceOhms": ro,
             "channelsPlayed": played, "level": meta["dbv"], "drive": meta.get("drive"), "loads": [], "inputOhms": None,
             "nominal": float(s["zout"]["nominal"]), "inputRange": meta.get("input_range"), "speaker": None,
-            "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+            "ends": E.series_ends(f, s["zout"]), "channels": chans, "graph": graph, "summary": summary, "checks": checks}
 
 
 def acquire(ctx: E.Ctx) -> E.Raw:
@@ -319,6 +320,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         worst = int(np.argmax(mag))
         zs1k = E._interp(f, np.nan_to_num(np.abs(z_scalar), nan=1e12), 1000.0)
         chans[c] = {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": E.num(z1k, 5), "z20k": E.num(E._interp(f, mag, 20000.0), 5),
+                    "zLo": E.num(float(mag[0]), 5), "zHi": E.num(float(mag[-1]), 5),          # at the series' ends (ends)
                     "worst": E.num(float(mag[worst]), 5), "worstAt": E.num(f[worst], 4),
                     # the tile's damping factor: the chosen form; both kept beside it
                     "df1k": E.num((nominal / zs1k) if scalar_form else (nominal / z1k), 3) if z1k and zs1k else None,
@@ -368,4 +370,4 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "zout", "fs": fs, "channelsPlayed": played, "level": meta["dbv"], "drive": meta.get("drive"),
             "speaker": {"name": spk_name, "refHz": SPK.REF_HZ, "which": g.get("spk")} if zs is not None else None,
             "loads": [r1, r2], "inputOhms": rin, "nominal": nominal, "inputRange": meta.get("input_range"),
-            "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+            "ends": E.series_ends(f, g), "channels": chans, "graph": graph, "summary": summary, "checks": checks}

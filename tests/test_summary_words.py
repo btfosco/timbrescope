@@ -76,7 +76,12 @@ def test_a_level_sweep_in_watts_and_its_minus_signs():
     assert re.search(r"levels · worst THD\+N −\d+\.\d dB short of the stop · ", r["summary"])         # the graded figure first
     s2 = ST.validate_patch(ST.defaults(), {"tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192}})
     r2 = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa(), s2)), s2)
-    assert "worst THD+N from −20 dBV −" in r2["summary"] and "-" not in r2["summary"]        # one minus sign throughout
+    # the figure, then the window it is the worst over (decision F36): never a dB figure straight after a dBV one
+    assert re.search(r"levels · worst THD\+N −\d+\.\d dB \(−20 to 0 dBV\)$", r2["summary"]), r2["summary"]
+    assert "-" not in r2["summary"]                                                          # one minus sign throughout
+    s3 = ST.validate_patch(ST.defaults(), {"tvl": {"from": -60, "to": -40, "step": 10, "fft": 8192}})
+    r3 = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa(), s3)), s3)
+    assert r3["summary"].endswith(" dB (the whole sweep)"), r3["summary"]                    # no step in −20 to 0 dBV: said
 
 
 def test_the_trend_s_drift_has_no_signed_zero():
@@ -93,7 +98,8 @@ def test_readings_rows_say_frequencies_to_three_figures_and_one_quantity_a_colum
     r["match"] = {"db": 0.0123, "deg": 2.2834}
     rows = RD.readings_rows("thd", r)
     by = {row[0]: row[1:] for row in rows}
-    assert by["Channel match, R−L, level"] == ["0.012 dB", ""] and by["Channel match, R−L, phase"] == ["2.3 °", ""]
+    # a figure of the pair: one, under L with nothing under R (printed across both columns), the phase a row of its own
+    assert by["Channel match, R−L"] == ["0.012 dB", ""] and by["Phase between the channels, R−L"] == ["2.3 °", ""]
     assert re.fullmatch(r"-?\d+\.\d °", by["Phase"][0]) and re.fullmatch(r"-?(\d\.\d\d|0\.\d\d\d) V", by["Positive peak"][0])
     assert re.fullmatch(r"-?\d+\.\d dBV", by["Level"][0])
     fr = {"meas": "fr", "refHz": 1000.0, "channels": {c: {"gain1k": 0.0, "flatMin": -0.001, "flatMax": 0.007,

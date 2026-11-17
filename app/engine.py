@@ -29,6 +29,10 @@ WAVE_MS = 10.0                     # the waveform view's span
 MAX_FRAMES = 1 << 23               # averages x FFT size per measurement, 8M frames (32 MB a channel)
 ISO3 = (20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500,
         3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000)
+# The ISO point choices as they play, before From and To are applied (a tone within 0.1 % of either is kept): "ISO3"
+# every third-octave centre; "ISO" every other one, anchored on 1 kHz as ISO 266's series are (25 Hz to 16 kHz in the
+# audio band, not 20 Hz to 20 kHz). GET /api/v1/schema hands these out, so the window's count is the server's.
+ISO_POINTS = {"ISO3": list(ISO3), "ISO": list(ISO3[ISO3.index(1000) % 2::2])}
 LOOPBACK_GAIN_DB = 0.1             # a straight loopback reads within this of 0 dB
 SWEEP_MARGIN = 2048                          # silent frames each side of a log sweep (signals.log_sweep)
 MAX_STEPS = 400                    # a level sweep's steps
@@ -959,9 +963,7 @@ def step_points(g: dict, kind: str) -> List[float]:
     if pts in ("ISO3", "ISO"):
         # "ISO": every other third-octave centre, anchored on 1 kHz (ISO 266's series are): the old list skipped it, so
         # maximum output's '1 kHz' reference was 800 Hz and CMRR's 'At 1 kHz' a 1.25 kHz tone
-        i1k = ISO3.index(1000)
-        iso = ISO3 if pts == "ISO3" else ISO3[i1k % 2::2]
-        return [f for f in iso if lo * 0.999 <= f <= hi * 1.001]
+        return [f for f in ISO_POINTS[pts] if lo * 0.999 <= f <= hi * 1.001]
     if pts == "Custom":                          # your own list, as typed, From and To aside
         try:
             return ST.parse_list(g.get("list", ""), 1.0, 96000.0, "Hz")
@@ -975,6 +977,25 @@ def step_points(g: dict, kind: str) -> List[float]:
     if linear:
         return list(np.linspace(lo, hi, n))
     return list(np.geomspace(lo, hi, n))
+
+
+def series_ends(f, g: dict) -> Optional[dict]:
+    """The first and last tones of a stepped series (output impedance, crosstalk), named as set: {lo, hi}, the nominal
+    frequency each played tone stands for (25 Hz, not the 24.9 Hz bin it was played on; a tone moved a few bins off a
+    mains multiple keeps its name), so the readings at the ends are named for the ends actually measured. None without
+    tones."""
+    f = [float(x) for x in (list(f) if f is not None else []) if x]
+    if not f:
+        return None
+    try:
+        nominal = step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf")
+    except (KeyError, TypeError, ValueError, MeasureError):
+        nominal = []
+
+    def name(x: float) -> float:
+        near = min(nominal, key=lambda n: abs(math.log(n / x)), default=None) if nominal else None
+        return near if near and abs(math.log(near / x)) < math.log(2) / 6 else x
+    return {"lo": num(name(f[0]), 4), "hi": num(name(f[-1]), 4)}
 
 
 def ext_db(s: dict) -> Tuple[float, float]:
@@ -4448,7 +4469,9 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                       if any(v is not None for v in at1) else
                       "largest output " + " / ".join("—" if chans[c]["maxOut"] is None else fmt(chans[c]["maxOut"]) for c in played if chans.get(c))))
     else:
-        summary = W.minus(f"{len(steps)} levels · worst THD+N from −20 dBV " + (f"{max(worst):.1f}" if worst else "—") + " dB")
+        # the worst figure first, then the window it is taken over: "worst THD+N −102.7 dB (−20 to 0 dBV)"
+        window = next((chans[c]["worstTopWindow"] for c in played if chans.get(c)), "-20 to 0 dBV")
+        summary = W.minus(f"{len(steps)} levels · worst THD+N " + (f"{max(worst):.1f} dB" if worst else "—") + f" ({window})")
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
     nm = noise_modulation(raw, steps, g, played)

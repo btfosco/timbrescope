@@ -306,3 +306,27 @@ def test_a_line_stage_s_swap_prompt_through_the_engine():
     s["session"]["kind"] = "headphone-solid"
     r, prompts = run(qa, stage, s, 160.0)
     assert "load resistor" in prompts[0][0] and "speaker" not in prompts[0][0]
+
+
+def test_the_readings_at_the_ends_are_named_for_the_tones_played():
+    """F7: ISO's 2/3 octaves play 25 Hz to 16 kHz (anchored on 1 kHz): the results say so (ends) and carry |Z| there (zLo,
+    zHi), and the readings are named for those ends rather than reading dashes at 20 Hz and 20 kHz."""
+    from app.readings import readings_rows
+    stage = OutputStage(r_ohm=1.2, l_h=40e-6, load_ohm=8.0)
+    qa, fake = amp(stage)
+    r, _ = run(qa, stage, zsettings(pts="ISO"), 4.0)
+    assert r["ends"] == {"lo": 25.0, "hi": 16000.0} and len(r["graph"]["f"]) == len(E.ISO_POINTS["ISO"])
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["z20"] is None and ch["z20k"] is None                         # nothing played within 5 % of 20 Hz or 20 kHz
+        assert ch["zLo"] == pytest.approx(r["graph"][c]["mag"][0], rel=1e-4) and ch["zHi"] == pytest.approx(r["graph"][c]["mag"][-1], rel=1e-4)
+    by = {row[0]: row[1:] for row in readings_rows("zout", r)}
+    assert "|Z| at 20 Hz" not in by and "|Z| at 20 kHz" not in by
+    assert all(v.endswith(" Ω") for v in by["|Z| at 25 Hz"] + by["|Z| at 16 kHz"])
+    # one per octave from 20 Hz to 20 kHz: the ends are From and To, named as before
+    r, _ = run(qa, stage, zsettings(), 4.0)
+    assert r["ends"] == {"lo": 20.0, "hi": 20000.0}
+    assert [row[0] for row in readings_rows("zout", r)][:3] == ["|Z| at 20 Hz", "|Z| at 1 kHz", "|Z| at 20 kHz"]
+    # a run kept before the ends were: its readings at 20 Hz and 20 kHz, as read then
+    old = dict(r, ends=None)
+    assert [row[0] for row in readings_rows("zout", old)][:3] == ["|Z| at 20 Hz", "|Z| at 1 kHz", "|Z| at 20 kHz"]

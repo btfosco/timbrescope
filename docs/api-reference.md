@@ -138,7 +138,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/project/export` | `path` | Write the open project, runs and all, to a zip: {path}. |
 | POST | `/api/v1/projects/import` | `path`, `folder` | Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}. |
 | GET | `/api/v1/log` |  | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
-| POST | `/api/v1/report` | `format`, `runIds`, `scope`, `sections`, `views`, `marginDb`, `theme`, `title`, `recipeRun`, `series` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, marginDb?, theme?: light/bw, title?}. |
+| POST | `/api/v1/report` | `format`, `runIds`, `scope`, `sections`, `views`, `marginDb`, `theme`, `title`, `recipeRun`, `series` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all / recipeRun?: q id / series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, marginDb?, theme?: light/bw, title?}. |
 | GET | `/api/v1/files` |  | Download a file the app made (a report): ?path= (inside the projects folder or the open project). |
 | POST | `/api/v1/reveal` | `path` | Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder). |
 | POST | `/api/v1/selftest` | `mode`, `done`, `ok`, `steps`, `errors`, `beat`, `current`, `peek`, `visibility`, `userAgent` | The window posts its self-test result here (python -m app --smoke): {mode, done, ok, steps, errors?, beat?, current?, peek?, visibility?, userAgent?}. |
@@ -694,6 +694,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 |---|---|---|
 | `above_ceiling` | 400 | Above the … dBV ceiling at the device. |
 | `above_output` | 400 | Through the … dB attenuator after the outputs the analyzer can give the device |
+| `ambiguous_series` | 409 | … names … series in this project (its job id was used again |
 | `analysis_failed` | 500 | Couldn't analyse …: … |
 | `bad_annotations` | 400 | annotations is a list of at most 40 …. |
 | `bad_archive` | 400 | Couldn't read runs from …: … |
@@ -718,7 +719,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_range` | 400 | fmin and fmax in Hz, fmin below fmax. |
 | `bad_recipe` | 400 | …: … |
 | `bad_request` | 400 | keys: a list of group.key. |
-| `bad_scope` | 400 | scope is shown, latest or all |
+| `bad_scope` | 400 | scope is shown, latest or all (one recipe run: recipeRun; a series: series) |
 | `bad_section` | 400 | sections are … |
 | `bad_stretch` | 400 | from and to are milliseconds into the block: ?from=10&to=30 |
 | `bad_theme` | 400 | theme is light, dark or bw. |
@@ -751,7 +752,9 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `no_such_file` | 404 | No such file in the projects folder or the open project. |
 | `no_such_job` | 404 | No job …. |
 | `no_such_project` | 404 | No project at …. |
+| `no_such_recipe_run` | 404 | No recipe run … in this project: GET /api/v1/recipe-runs lists them. |
 | `no_such_run` | 404 | No run … in this project. |
+| `no_such_series` | 404 | … is not a run at every level in turn: it ran the recipe run |
 | `no_template` | 404 | No template …. |
 | `no_tone` | 409 | No tone came back on IN …: is the loop closed through the …? |
 | `no_tones` | 400 | No frequency of the sweep is below … kHz, the most a … kHz file holds. |
@@ -773,7 +776,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `nothing_live` | 409 | Nothing live to keep. |
 | `nothing_on_show` | 404, 409 | No … run on show to go back to. |
 | `nothing_to_import` | 400 | There are no runs in …. |
-| `nothing_to_report` | 409 | No runs to report: run a measurement first. |
+| `nothing_to_report` | 409 | The runs of … are no longer in the project (deleted, or in its trash). |
 | `pad_in_the_way` | 400 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
 | `recipe_exists` | 409 | A recipe of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |

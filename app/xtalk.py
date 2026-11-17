@@ -265,8 +265,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             worst = {"hz": f[bi], "db": bound[bi], "bound": True}
         else:
             worst = None                               # nothing counted anywhere: below the noise, under boundMax
+        def tone(i):
+            """The tone at an end of the series: its reading, or the bound it is under."""
+            if db[i] is not None:
+                return {"hz": f[i], "db": db[i], "floor": None}
+            return {"hz": f[i], "db": None, "floor": bound[i], "bound": True}
         out[drv + vic] = {"f": f, "db": db, "floor": floor, "bound": bound, "driven": levels,
                           "at1k": at(1000.0), "at10k": at(10000.0), "at20k": at(20000.0),
+                          # tone by tone: the series' first and last tones, named by the result's ends
+                          "atLo": tone(0) if f and not swept else None, "atHi": tone(-1) if f and not swept else None,
                           "worst": worst, "counted": len(vals),
                           "boundMax": max(unc) if unc else None,
                           "floorBest": min((x for x in floor if x is not None), default=None)}
@@ -294,6 +301,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped", "restS": meta.get("restS"),
             "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [],
+            "ends": None if swept else E.series_ends(out["LR"]["f"] or out["RL"]["f"], s["xtalk"]),
             # worst: the worse of what counted and the highest uncounted bound (the verdict judges it); under: where nothing
             # counted, the crosstalk is below the highest bound
             "channels": {"L": {"worst": (out["LR"]["worst"] or {}).get("db"), "worstIsBound": bool((out["LR"]["worst"] or {}).get("bound")), "under": under("LR")},

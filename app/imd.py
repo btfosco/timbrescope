@@ -477,6 +477,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     ref = (p2 if kind != "Difference" else p1 + p2 if ref == "rms" else (math.sqrt(p1) + math.sqrt(p2)) ** 2 if ref == "both" else p1)
     rows, total, by_order, floor, amps = [], 0.0, {}, 0.0, {}
     net, bound_amps, bound_pow = {}, {}, 0.0          # per order: each product's net power (seen or not); the detection threshold
+    bound_pows: Dict[int, float] = {}                 # per order: the products' detection thresholds, as powers
     prods = products(std, f1, f2, fs, kind, max_order)
     seen_x = seen_gate(len(prods), sp.averages, sp.window)
     for name, f, order in prods:
@@ -485,6 +486,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         floor += noise
         net.setdefault(order, []).append((p, seen))
         bound_amps[order] = bound_amps.get(order, 0.0) + math.sqrt(seen_x * noise)
+        bound_pows[order] = bound_pows.get(order, 0.0) + seen_x * noise
         bound_pow += seen_x * noise
         if seen:
             total += p
@@ -506,6 +508,8 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         total = sum(by_order.values())
     # the bound a reading of nothing is under: the detection threshold of every product, summed as the reading is
     bound = sum(a * a for a in bound_amps.values()) if volts else bound_pow
+    # and each order's own: what an order with nothing of it seen is under ("< −121 dB" for d2, one "<" an order)
+    order_bound = {o: (bound_amps[o] ** 2 if volts else bound_pows[o]) for o in bound_amps}
 
     def db(p):
         return E.num(M.db_power(p / ref), 3) if ref > 0 and p > 0 else None
@@ -528,6 +532,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
             "summing": summing, "seenDb": E.num(10 * math.log10(1 + seen_x), 1), "productsRead": len(prods),
             "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
+            "orderBounds": {str(o): db(order_bound.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
             "level": E.num(level, 3), "products": rows}
 
@@ -878,7 +883,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             continue
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
-        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders") if k in last}
+        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders", "orderBounds") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "summing": last.get("summing"), "seenDb": last.get("seenDb"), "productsRead": last.get("productsRead"),
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],

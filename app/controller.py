@@ -4321,9 +4321,11 @@ class Controller:
         from .readings import write_csv
         with self.lock:
             rec = self.run_record(rid)
+            q = rec["recipe"].get("run") if isinstance(rec.get("recipe"), dict) else None       # its recipe run: the round reads "1 of 3" as the report's CSV has it
+            entry = copy.deepcopy(next((e for e in (self.session.data.get("recipeRuns") or []) if q and e.get("id") == q), None)) if self.session is not None else None
         with tempfile.TemporaryDirectory(prefix="qa403-csv-") as d:
             p = Path(d) / f"{rid}.csv"
-            write_csv(p, rec["meas"], rec)
+            write_csv(p, rec["meas"], rec, entry)
             return p.read_text(encoding="utf-8")
 
     def run_results(self, rid: str) -> dict:
