@@ -18,8 +18,9 @@ A step's settings are applied to the project as if they had been set on the meas
 was measured. Values may be given relative to the project instead of outright: {"timesLoad": 2} is twice the load
 named on the Project page, {"ceiling": True} is the project's ceiling, {"rated": -3, "unit": "W", "else": 1} is the
 device's rated output (Project page) 3 dB down, in watts, or 1 W when none is given, {"timesRate": 0.48} is that much
-of the sample rate. A step's settings not given are as the measurement's page stands when it runs ("base": "page", the
-default), or the app's defaults ("base": "defaults").
+of the sample rate, {"inputMax": True, "dB": -0.5} is the most the analyzer's inputs allow at the device's output into
+the load connected (40 V at the peak), 0.5 dB under it. A step's settings not given are as the measurement's page stands
+when it runs ("base": "page", the default), or the app's defaults ("base": "defaults").
 
 Loads. A step with a `load` stops first, outputs off, for that load to be connected, and the Project page's load
 follows it; Continue is the person's word that it is. A recipe ends with the hookup withdrawn whenever it stopped to
@@ -43,7 +44,7 @@ FAIL_ACTIONS = ("continue", "stop")
 BASES = ("page", "defaults")
 MAX_STEPS = 40
 STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail", "base")
-RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate")
+RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate", "inputMax")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")          # a recipe's id, and its file's name without .json
 TPL_RECIPE_KEYS = ("aboutTpl", "needsTpl")
 TPL_STEP_KEYS = ("nameTpl", "askTpl", "settingsTpl")
@@ -52,7 +53,10 @@ BOUND_REFUSED = ("a level token bound to a choice (with \"is\") is the app's own
                  "or a plain value. GET /api/v1/recipes/{id}?raw=1 gives the recipe as written.")
 DUT_WORDS = {"device": "a device", "none": "cables only", None: "either"}
 FORMS = ('a plain value, a level token {"level": unit}, {"timesLoad": x}, {"timesRate": x}, {"ceiling": true}, '
-         '{"fromGain": {"mv": x, "else"?: y}}, {"rated": dB, "unit"?: "W" | "V", "else"?: y} or {"ratedDbv": dB, "else"?: y}')
+         '{"fromGain": {"mv": x, "else"?: y}}, {"rated": dB, "unit"?: "W" | "V", "else"?: y}, {"ratedDbv": dB, "else"?: y} '
+         'or {"inputMax": true, "dB"?: x, "rated"?: y}')
+INPUT_MAX_DB = (-20.0, 0.0)                            # inputMax's dB: a margin under the inputs' most
+INPUT_MAX_RATED_DB = (-60.0, 20.0)                     # inputMax's rated: dB from the rated output, where that is lower
 TOKEN_PLACES = ("a level token sits only as a setting's whole value, inside fromGain's mv or else, or as the else of "
                 "rated or ratedDbv")
 
@@ -418,14 +422,14 @@ def _form_problem(g: str, k: str, v: Any) -> Optional[str]:
     unit, side = f.unit, ST.level_side(g, k)
     if LV.is_token(v):
         return _token_problem(v, unit)
-    forms = [x for x in RELATIVE_TOKENS if x in v]
+    forms = ["inputMax"] if "inputMax" in v else [x for x in RELATIVE_TOKENS if x in v]     # inputMax may carry a rated of its own
     if len(forms) != 1:
         return f"a setting's value is {FORMS}, not {json.dumps(v, ensure_ascii=False, default=str)[:120]}"
     form = forms[0]
     if _misplaced_token(v):
         return TOKEN_PLACES
     keys = {"timesLoad": ("timesLoad",), "timesRate": ("timesRate",), "ceiling": ("ceiling",), "fromGain": ("fromGain",),
-            "ratedDbv": ("ratedDbv", "else"), "rated": ("rated", "unit", "else")}[form]
+            "ratedDbv": ("ratedDbv", "else"), "rated": ("rated", "unit", "else"), "inputMax": ("inputMax", "dB", "rated")}[form]
     extra = [x for x in v if x not in keys]
     if extra:
         return f"{form} goes with " + (", ".join(keys[1:]) or "nothing else") + f", not {extra[0]!r}"
@@ -436,6 +440,15 @@ def _form_problem(g: str, k: str, v: Any) -> Optional[str]:
         want = "Ω" if form == "timesLoad" else "Hz"
         if unit != want:
             return f"{form} is for a setting in {'ohms' if want == 'Ω' else 'Hz'}, and this one is in {unit or 'no unit'}"
+        return None
+    if form == "inputMax":
+        if x is not True:
+            return "inputMax is true: {\"inputMax\": true} is the most the analyzer's inputs allow into the load"
+        for key, (lo, hi), what in (("dB", INPUT_MAX_DB, "the margin under it"), ("rated", INPUT_MAX_RATED_DB, "dB from the rated output")):
+            if key in v and (not _is_num(v[key]) or not lo <= v[key] <= hi):
+                return f"inputMax's {key} ({what}) is a number between {lo:g} and {hi:+g}".replace("+0", "0").replace("-", "−")
+        if side != "output" or unit not in ("V", "W"):
+            return "inputMax gives a level at the device's output in volts or watts: it goes on an output level in V or W (tvl.toW, thd.outV), not here"
         return None
     if form == "ceiling":
         if x is not True:
@@ -475,6 +488,37 @@ def _form_problem(g: str, k: str, v: Any) -> Optional[str]:
     return _else_problem(v["else"], unit) if "else" in v else None
 
 
+_CLAUSE = re.compile(r'^\s*(\w+)\s*(==|!=)\s*"([^"]*)"\s*$')
+
+
+def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Optional[dict] = None) -> Optional[str]:
+    """Why setting g.k has no effect as a step sets its group (`given`, its plain values over `page`, the group as it
+    stands, or the app's defaults), in words naming what is in force ("Set the level by is “Output volts” (it takes
+    effect with “Generator”)"), or None when it has, or when that depends only on settings the step leaves to the page
+    (not `base_defaults` and no `page`: known only when the step runs)."""
+    f = (ST.SCHEMA.get(g) or {}).get(k)
+    if f is None or f.relevant is None:
+        return None
+    base = dict(page) if page is not None else {kk: ff.default for kk, ff in ST.SCHEMA[g].items()}
+    leaves = dict(base, **{kk: vv for kk, vv in (given or {}).items() if kk in ST.SCHEMA[g] and not isinstance(vv, dict)})
+    if _relevant(g, k, leaves):
+        return None
+    when = getattr(f.relevant, "when", "")
+    said = []
+    for clause in when.split(" and ") if when else ():
+        m = _CLAUSE.match(clause)
+        if not m:
+            continue
+        key, op, want = m.groups()
+        if key not in ST.SCHEMA[g] or (leaves.get(key) == want) == (op == "=="):
+            continue                                  # this part holds
+        if page is None and not base_defaults and key not in (given or {}):
+            continue                                  # left to the page: the run checks it as the page then stands
+        lab = ST.SCHEMA[g][key].label
+        said.append(f"{lab} is “{leaves.get(key)}” (it takes effect with " + (f"“{want}”)" if op == "==" else f"anything but “{want}”)"))
+    return "; ".join(said) or None
+
+
 def _text(x: Any, what: str, step: Optional[int] = None, field: Optional[str] = None) -> str:
     """A text field as kept (trimmed; "" when left out), or RecipeError for one that isn't text."""
     if x is None:
@@ -507,10 +551,11 @@ def _placeholder_problem(text: str, names: Iterable[str], what: str, filled: boo
 
 
 def check(recipe: Any) -> dict:
-    """A recipe as it will be kept: every step a known measurement, its settings ones that exist (their values are
-    checked when the step runs, against the project as it then stands), its levels sound and every level token naming
-    one of them. A recipe as public() gives it is made the stored form first (unbind). Raises RecipeError saying what
-    is wrong."""
+    """A recipe as it will be kept: every step a known measurement setting only its own group and path, its settings ones
+    that exist (their plain values are problems() when they don't fit, which saving refuses; relative values and level
+    tokens are worked out against the project before a run), its levels sound, every level token naming one of them
+    and doing something as the step sets the rest (no_effect). A recipe as public() gives it is made the stored form
+    first (unbind). Raises RecipeError saying what is wrong."""
     if not isinstance(recipe, dict):
         raise RecipeError("a recipe is an object: {name, about, steps: [...]}")
     sound(recipe)
@@ -553,8 +598,9 @@ def check(recipe: Any) -> dict:
         if not isinstance(settings, dict):
             raise RecipeError(f"{where}: settings is an object of groups: {{\"{m}\": {{...}}}}", i, "settings")
         for g, kv in settings.items():
-            if g not in ST.SCHEMA or g in ("session", "analyzer", "limits"):
-                raise RecipeError(f"{where}: settings can't set {g!r}: a step sets its measurement's group, or \"path\"", i, "settings")
+            if g not in (m, "path"):
+                raise RecipeError(f"{where}: settings can't set {g!r}: a step sets only its own measurement's settings ({m!r}) "
+                                  f"and \"path\" (the wiring it needs)", i, "settings")
             if not isinstance(kv, dict):
                 raise RecipeError(f"{where}: settings.{g} is an object of settings", i, "settings")
             for k, v in kv.items():
@@ -608,6 +654,15 @@ def check(recipe: Any) -> dict:
         LV.check_tokens({"steps": out_steps}, levels)
     except LV.LevelError as e:
         raise _from_level(e) from None
+    for i, st in enumerate(out_steps):                 # a token that does nothing as the step sets the rest: refused
+        for g, kv in st["settings"].items():
+            for k, v in kv.items():
+                if _holds_token(v):
+                    # keys a saved setup may set are left to the run's check, which applies it
+                    why = no_effect(g, k, kv, base_defaults=st.get("base") == "defaults" and not st.get("preset"))
+                    if why:
+                        raise RecipeError(f"step {i + 1}: {g}.{k} ({ST.SCHEMA[g][k].label}) follows the recipe's level, but has no "
+                                          f"effect as the step sets it: {why}", i, "settings")
     session = session or {}
     dev = recipe.get("device")
     out = {"name": _cut(name, 80), "about": texts["about"][:1000], "needs": texts["needs"][:1000],
@@ -615,15 +670,18 @@ def check(recipe: Any) -> dict:
            "session": {"dut": session["dut"]} if isinstance(session.get("dut"), str) and session["dut"] in ("none", "device") else {}}
     if levels:
         sides, bound = _level_sides(levels, out_steps)
+        worked = {n for n in levels if "side" not in levels[n]}
         for n, sd in sides.items():
-            worked = "side" not in levels[n]
             levels[n]["side"] = sd
-            if sd == "input" and worked:              # an input level is a voltage: checked with the side known
+        labels = {n: lv["label"] for n, lv in levels.items()}
+        for n, sd in sides.items():
+            if sd == "input":                         # an input level is a voltage the generator plays: checked with every side known
                 try:
-                    LV.check_input(levels[n])
+                    LV.check_input(levels[n], sides, labels)
                 except LV.LevelError as e:
-                    raise RecipeError(f"{e} (its side was worked out as the device's input from {bound[n]['input'][0]}: "
-                                      f"a level's side is the output unless its steps set the input)", None, "levels") from None
+                    raise RecipeError(f"{e}" + (f" (its side was worked out as the device's input from {bound[n]['input'][0]}: "
+                                                f"a level's side is the output unless its steps set the input)" if n in worked else ""),
+                                      None, "levels") from None
         out["levels"] = levels
     ev = recipe.get("every")
     if ev not in (None, "", False):                  # the recipe is to run at every entry of this level in turn
@@ -656,23 +714,23 @@ def stored(clean: dict, meta: Optional[dict] = None) -> dict:
 
 
 # -- working a step's settings out ------------------------------------------------------------------------------------------
-def resolve(value: Any, settings: dict, prior: Optional[dict] = None, unit: Optional[str] = None) -> Any:
+def resolve(value: Any, settings: dict, prior: Optional[dict] = None, unit: Optional[str] = None, label: str = "") -> Any:
     """A step's setting as a plain value: a level token bound to its choice (levels.apply) the level it stands for,
     {"timesLoad": x} x times the project's load, {"ceiling": True} its ceiling, {"timesRate": x} x times the sample rate,
     {"fromGain": {"mv": x, "else": y}} the output (dBV) the device gives for x mV in, from the gain a step before
     measured (`prior`: {"gainDb": ...} from the job's last Level & distortion run), `else` when none has. The values
     inside fromGain, and the `else` of rated and ratedDbv, may themselves be bound level tokens. `unit`: the setting's
     (the rated output in V on a setting in dBV is given in dBV; an else that is a plain number is in it). Anything that
-    can't be worked out raises RecipeError."""
+    can't be worked out raises RecipeError. `label`: the setting's, to name it when the load is missing."""
     try:
-        return _resolve(value, settings, prior, unit)
+        return _resolve(value, settings, prior, unit, label)
     except RecipeError:
         raise
     except (TypeError, ValueError, KeyError, AttributeError, ArithmeticError) as e:
         raise RecipeError(f"{json.dumps(value, ensure_ascii=False, default=str)[:120]} can't be worked out: {e}") from None
 
 
-def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[str]) -> Any:
+def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[str], label: str = "") -> Any:
     from . import engine as E
     if isinstance(value, dict):
         if "level" in value:
@@ -681,7 +739,7 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
                     return LV.resolve(value, settings)
                 except LV.LevelError as e:
                     raise RecipeError(str(e)) from None
-            raise RecipeError("a level token is bound to the recipe's choice before it is worked out")
+            raise RecipeError("a level token is bound to the recipe's entry before it is worked out")
         if "timesRate" in value:
             rate = float(((settings or {}).get("analyzer") or {}).get("rate") or 0)
             return float(round(float(value["timesRate"]) * rate))
@@ -691,16 +749,19 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
             if gain is None:
                 if "else" not in fg:
                     raise RecipeError("this step needs the device's gain from a Level & distortion step before it")
-                return _resolve(fg["else"], settings, prior, unit)
+                return _resolve(fg["else"], settings, prior, unit, label)
             return round(20 * math.log10(float(_resolve(fg["mv"], settings, prior, "mV")) / 1000.0) + float(gain), 3)
         if "timesLoad" in value:
             load = E.load_ohms({"session": (settings or {}).get("session") or {}})      # none with nothing connected
-            if load <= 0:
-                raise RecipeError("this step needs the load named on the Project page"
-                                  + ("" if ((settings or {}).get("session") or {}).get("dut") == "device" else ", and it says no device is connected"))
-            return round(load * float(value["timesLoad"]), 6)
+            x = float(value["timesLoad"])
+            if load <= 0:                           # "“Second load” (twice the load) needs the load …"
+                times = {1.0: "the load", 2.0: "twice the load", 0.5: "half the load"}.get(x, f"{x:g} times the load")
+                raise RecipeError(LV.load_missing(f"“{label}” ({times})" if label else f"a value of {times}"))
+            return round(load * x, 6)
         if value.get("ceiling"):
             return ST.ceiling(settings)
+        if "inputMax" in value:
+            return input_max(value, settings, unit, label)
         if "ratedDbv" in value:
             # {"ratedDbv": dB, "else": x}: the rated output (Project page) in dBV, that many dB up or down; `else` when
             # the project gives none
@@ -708,7 +769,7 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
             if dbv is None:
                 if "else" not in value:
                     raise RecipeError(f"this step needs the rated output, and {LV.rated_missing(settings)}")
-                return _resolve(value["else"], settings, prior, unit)
+                return _resolve(value["else"], settings, prior, unit, label)
             return round(dbv + float(value["ratedDbv"]), 3)
         if "rated" in value:
             # {"rated": dB, "unit": "W" | "V", "else": x}: the rated output (Project page) that many dB up or down, in watts
@@ -717,12 +778,12 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
             if dbv is None:
                 if "else" not in value:
                     raise RecipeError(f"this step needs the rated output, and {LV.rated_missing(settings)}")
-                return _resolve(value["else"], settings, prior, unit)
+                return _resolve(value["else"], settings, prior, unit, label)
             dbv += float(value["rated"])
             if value.get("unit", "V") == "W":
                 load = E.load_ohms({"session": (settings or {}).get("session") or {}})
                 if load <= 0:
-                    raise RecipeError("this step needs the load named on the Project page")
+                    raise RecipeError(LV.load_missing(_named(label, "the rated output in watts")))
                 return float(f"{10 ** (dbv / 10) / load:.4g}")
             if unit == "dBV":
                 return round(dbv, 3)
@@ -732,10 +793,48 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
     return value
 
 
+def input_max(value: dict, settings: dict, unit: Optional[str], label: str = "") -> float:
+    """{"inputMax": true, "dB"?: x, "rated"?: y} worked out in `unit` (V or W): the most the analyzer's inputs allow at
+    the device's output (40 V at the peak, engine.INPUT_PEAK_LIMIT_V, after the gain or divider before them), x dB under
+    it, or the rated output y dB up where that is lower, into the load connected; never above what an output setting
+    takes (100 V, 1000 W), and a hair under, rounded down, so it never tips over the inputs' limit."""
+    from . import engine as E
+    dbv = E.INPUT_LIMIT_DBV - max(E.ext_db(settings or {})) + float(value.get("dB") or 0.0) - 0.01
+    if value.get("rated") is not None:
+        r = E.rated_dbv(settings or {})
+        if r is not None:
+            dbv = min(dbv, r + float(value["rated"]))
+    if unit == "W":
+        sess = (settings or {}).get("session") or {}
+        load = E.load_ohms({"session": sess})
+        if load <= 0:
+            raise RecipeError(LV.load_missing(_named(label, "the most the analyzer's inputs allow in watts")))
+        x = 10 ** (dbv / 10.0) / load
+    elif unit == "V":
+        x = 10 ** (dbv / 20.0)
+    else:
+        return math.floor(dbv * 1000.0) / 1000.0
+    x = min(x, LV.BOUNDS[unit][1])
+    k = 10 ** (math.floor(math.log10(x)) - 3)          # 4 significant figures, rounded down
+    return float(f"{math.floor(x / k) * k:.4g}")
+
+
 def step_patch(step: dict, settings: dict, prior: Optional[dict] = None) -> Dict[str, dict]:
     """The settings patch a step applies before it runs, its relative values worked out against the project (and the
     job's earlier results, `prior`)."""
-    return {g: {k: resolve(v, settings, prior, LV.setting_unit(g, k)) for k, v in kv.items()} for g, kv in (step.get("settings") or {}).items()}
+    return {g: {k: resolve(v, settings, prior, LV.setting_unit(g, k), setting_label(g, k)) for k, v in kv.items()}
+            for g, kv in (step.get("settings") or {}).items()}
+
+
+def setting_label(g: Any, k: Any) -> str:
+    """A setting's label as its page shows it ("Second load"), or "" for one the app doesn't have."""
+    f = (ST.SCHEMA.get(g) or {}).get(k) if isinstance(g, str) and isinstance(k, str) else None
+    return f.label if f is not None else ""
+
+
+def _named(label: str, what: str) -> str:
+    """What a value is, with the setting it is on: "“To, at its output” (the rated output in watts)", or `what` alone."""
+    return f"“{label}” ({what})" if label else what
 
 
 def defaults_patch(meas: str) -> Dict[str, dict]:
@@ -868,6 +967,13 @@ def _token_words(v: Any, levels: Optional[dict], unit: Optional[str]) -> str:
         return "the project’s ceiling"
     if "timesRate" in v:
         return f"{float(v['timesRate']):g} of the sample rate"
+    if "inputMax" in v:
+        db = float(v.get("dB") or 0.0)
+        out = "the most the analyzer’s inputs allow into the load" + (f", {abs(db):g} dB under it" if db else "")
+        if v.get("rated") is not None:
+            r = float(v["rated"])
+            out += " (or the rated output" + (f" {abs(r):g} dB {'up' if r > 0 else 'down'}" if r else "") + ", where that is lower)"
+        return out
     if "fromGain" in v:
         fg = v["fromGain"] or {}
         mv = fg.get("mv")
@@ -1040,7 +1146,7 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
             if ca.get(cid) != cb.get(cid):
                 what = "added" if cid not in ca else "removed" if cid not in cb else "changed"
                 out.append({"field": "levels", "level": name, "choice": cid, "was": ca.get(cid), "now": cb.get(cid),
-                            "text": f"Level “{label}”, the choice “{(cb.get(cid) or ca.get(cid) or {}).get('label') or cid}” {what}"})
+                            "text": f"Level “{label}”, the entry “{(cb.get(cid) or ca.get(cid) or {}).get('label') or cid}” {what}"})
     return out
 
 
@@ -1109,10 +1215,21 @@ def _pair_changes(o: Any, d: Any) -> List[dict]:
                 if k not in grp:
                     return unset(st)
                 v = grp[k]
-                return "the " + token_words(v, None, unit) if isinstance(v, dict) else _fmt(v, unit)
+                if not isinstance(v, dict):
+                    return _fmt(v, unit)
+                return ("the " if LV.is_token(v) else "") + token_words(v, None, unit)     # "the measurement level, …"
             out.append({"field": "settings", "group": g, "key": k, "label": label, "was": copy.deepcopy(go.get(k)), "now": copy.deepcopy(gd.get(k)),
                         "text": f"{label}: was {words(o, go)}, now {words(d, gd)}"})
     return out
+
+
+def first_problem(recipe: dict) -> Optional[RecipeError]:
+    """The first of problems() as a RecipeError ("step 2: thd.fft: choose one of …"), or None: what saving refuses."""
+    probs = problems(recipe)
+    if not probs:
+        return None
+    p = probs[0]
+    return RecipeError(f"step {p['step'] + 1}: {p['group']}.{p['key']}: {p['message']}", p["step"], "settings")
 
 
 def problems(recipe: dict) -> List[dict]:

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import APP_VERSION, CONFIG_DIR
+from . import jsonin
 from . import settings as ST
 from .controller import ApiError, Controller
 
@@ -93,7 +94,9 @@ class Handler(BaseHTTPRequestHandler):
         if not raw:
             return {}
         try:
-            data = json.loads(raw.decode("utf-8"))
+            data = jsonin.loads(raw.decode("utf-8"))
+        except jsonin.TwiceError as e:                 # never read last-wins: which of the two was meant can't be told
+            raise ApiError(400, "bad_json", f"The request body isn't taken: {e}.") from None
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise ApiError(400, "bad_json", "The request body isn't valid JSON.")
         except RecursionError:
@@ -344,7 +347,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
 
-    @route("POST", r"/api/v1/recipes/check", "Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, text}. Needs no project.")
+    @route("POST", r"/api/v1/recipes/check", "Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project.")
     def post_recipe_check(self):
         b = self._body()
         self._json(200, self.ctl.check_recipe(b.get("recipe"), b.get("original"), b.get("editing"), b.get("levels")))
@@ -433,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_copy(self, rid):
         self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words}. Without a project, its defaults.")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, worked: what each entry from the project comes to, in words}. Without a project, its defaults.")
     def get_recipe_levels(self, rid):
         self._json(200, self.ctl.recipe_levels(rid))
 

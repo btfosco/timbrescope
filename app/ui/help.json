@@ -2652,7 +2652,7 @@
    "paras": [
     "The output the device’s maker states: 50 W into 8 Ω for a power amplifier, 2 V or 10 V for a line stage, given in watts (into the load on this page) or volts. A spec sheet states its results against it, and so does the app once it is given (Metzler, Audio Measurement Handbook, pp.86, 98):",
     "Noise & hum gives the signal-to-noise ratio against it, “S/N at rated power”. Maximum output says how far the device goes past it, or falls short. Across frequency it gives the power bandwidth: where the maximum output falls to half the rated power. The burst’s dynamic headroom is given against it too, as the standards set it. The recipes run their distortion across the band near it: half the rated power for a power amplifier, 3 dB under it for a line stage (1 W or 1 V when none is given).",
-    "Leave it at 0 when it isn’t known: everything is stated as before."
+    "A rating in watts is into the load named here when it was given: 50 W into 8 Ω is 20 V. A recipe’s step that connects another load leaves it so, 20 V into the 4 Ω connected too, and the results still say “50 W into 8 Ω”; changing the load here, or the rating, puts the rating into the load named then.", "Leave it at 0 when it isn’t known: everything is stated as before."
    ]
   },
   "imd_noise": {

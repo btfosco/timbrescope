@@ -184,6 +184,10 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         # the device's rated output, as its maker states it: the level results are stated against (Metzler, AMH pp.86, 98)
         "rated": N("label", 0.0, "Rated output", 0.0, 10000.0, "", "rated", relevant=lambda g: g["dut"] == "device"),
         "ratedUnit": E("label", "W", "Rated output in", ("W", "V"), "rated", relevant=lambda g: g["dut"] == "device"),
+        # the load a rating in watts is into: the one named when the rating was stated, kept while a recipe's step
+        # connects another (50 W into 8 Ω stays 20 V into 4 Ω); 0: the load named above. Set by the app (controller)
+        "ratedLoad": N("label", 0.0, "The load the rating is into", 0.0, 1e6, "Ω", "rated",
+                       relevant=cond('dut == "device" and ratedUnit != "V"', lambda g: g["dut"] == "device" and g.get("ratedUnit", "W") != "V")),
         "ceiling": N("label", CEILING_DBV, "Ceiling: the most the outputs may play", CEILING_DBV, CEILING_MAX_DBV, "dBV", "ceiling",
                      relevant=lambda g: g["dut"] != "jig"),
         "rs": N("label", 1000.0, "The jig's series resistor", 0.1, 1e7, "Ω", "imp_rs", relevant=lambda g: g["dut"] == "jig"),

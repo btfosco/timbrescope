@@ -48,10 +48,11 @@ def project_file(ctl) -> dict:
 def test_a_level_chosen_is_kept_in_the_project_and_read_back(app):
     c, ctl, _ = app
     c.new_project("Kept")
-    assert c.recipe_levels("line-solid") == {"id": "line-solid", "levels": {}, "picks": {"level": "1v"}, "levelText": {"level": "1 V"}}
+    rated3 = {"level": {"rated-3": "needs the rated output"}}             # what the entry from the rated output comes to: none given
+    assert c.recipe_levels("line-solid") == {"id": "line-solid", "levels": {}, "picks": {"level": "1v"}, "levelText": {"level": "1 V"}, "worked": rated3}
     assert c.state()["recipeLevels"] == {} and "recipeLevels" not in project_file(ctl)
     got = c.set_recipe_levels("line-solid", {"level": "0.5v"})
-    assert got == {"id": "line-solid", "levels": {"level": "0.5v"}, "picks": {"level": "0.5v"}, "levelText": {"level": "0.5 V"}}
+    assert got == {"id": "line-solid", "levels": {"level": "0.5v"}, "picks": {"level": "0.5v"}, "levelText": {"level": "0.5 V"}, "worked": rated3}
     assert c.state()["recipeLevels"] == {"line-solid": {"level": "0.5v"}}
     assert project_file(ctl)["recipeLevels"] == {"line-solid": {"level": "0.5v"}}
     assert any("Line stage, solid-state" in e["text"] and "0.5 V" in e["text"] for e in c.log())
@@ -101,7 +102,7 @@ def test_a_kept_choice_the_recipe_no_longer_offers_gives_way_to_its_default(app)
     c.set_recipe_levels(mine["id"], {"level": "0.5v"})
     one = {"level": dict(LEVELS["level"], choices=[LEVELS["level"]["choices"][0]])}
     c.save_recipe(dict(MINE, levels=one), mine["id"])
-    assert c.recipe_levels(mine["id"]) == {"id": mine["id"], "levels": {}, "picks": {"level": "1v"}, "levelText": {"level": "1 V"}}
+    assert c.recipe_levels(mine["id"]) == {"id": mine["id"], "levels": {}, "picks": {"level": "1v"}, "levelText": {"level": "1 V"}, "worked": {}}
 
 
 def test_what_cant_be_kept_is_refused(app):
@@ -114,5 +115,5 @@ def test_what_cant_be_kept_is_refused(app):
     assert refused(c.set_recipe_levels, "analyzer", {"level": "1v"}).code == "bad_level"             # it has no levels
     assert refused(c.set_recipe_levels, "no-such-recipe", {}).code == "no_recipe"
     assert refused(c.request, "PUT", "/api/v1/recipes/line-solid/levels", {"levels": "0.5v"}).code == "bad_request"
-    assert c.set_recipe_levels("analyzer", {}) == {"id": "analyzer", "levels": {}, "picks": {}, "levelText": {}}
+    assert c.set_recipe_levels("analyzer", {}) == {"id": "analyzer", "levels": {}, "picks": {}, "levelText": {}, "worked": {}}
     assert c.state()["recipeLevels"] == {}

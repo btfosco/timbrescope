@@ -24,6 +24,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from . import canned
+from . import jsonin
 from . import recipes as RC
 from .engine import Raw
 
@@ -794,9 +795,11 @@ class Store:
         try:
             if p.stat().st_size > RECIPE_MAX:
                 return ("bad", "it is over 1 MB: not a recipe")
-            d = json.loads(p.read_text(encoding="utf-8"))
+            d = jsonin.loads(p.read_text(encoding="utf-8"))
         except RecursionError:
             return ("bad", NESTED_WORDS)
+        except jsonin.TwiceError as e:
+            return ("bad", f"{e}")
         except (OSError, UnicodeDecodeError, ValueError) as e:
             return ("bad", f"it isn't JSON ({e})")
         if not isinstance(d, dict):

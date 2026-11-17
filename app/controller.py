@@ -40,6 +40,7 @@ from . import baseline as BL
 from . import canned
 from . import engine as E
 from . import headline as HL
+from . import jsonin
 from . import levels as LV
 from . import limits as LM
 from . import recipes as RC
@@ -1104,6 +1105,11 @@ class Controller:
                     if "session" in extra and extra["session"].get("dut") == "none":
                         extra["session"].update(device="", model="", tubes="", load=0.0)
                     new = ST.validate_patch(new, extra)
+            said = patch.get("session") if isinstance(patch, dict) and isinstance(patch.get("session"), dict) else {}
+            if "ratedLoad" not in said and any(new["session"].get(k) != old["session"].get(k) for k in ("dut", "load", "rated", "ratedUnit")):
+                # the load or the rating stated on the Project page: a rating in watts is into the load it now names (a
+                # recipe's step, connecting another load, says ratedLoad itself and keeps the one the rating is into)
+                new["session"]["ratedLoad"] = 0.0
             reconnect = self.qa is not None and (a0["rate"] != a1["rate"] or a0["demo"] != a1["demo"]
                                                  or (a1["demo"] and device_changed))
             if reconnect or (self.qa is None and a0["demo"] != a1["demo"]):
@@ -1739,17 +1745,22 @@ class Controller:
         except LV.LevelError as e:
             raise ApiError(400, "bad_level", str(e)) from None
 
-    def save_recipe(self, recipe: dict, rid: Optional[str] = None, if_exists: Optional[str] = None) -> dict:
+    def save_recipe(self, recipe: dict, rid: Optional[str] = None, if_exists: Optional[str] = None, distinct: bool = False) -> dict:
         """Keep a recipe of the user's own, as a file in the recipe folder: a new one (its id made from its name), or one
         of theirs replaced (`rid`: its id and file stay what they were, whatever its name becomes). A new one whose name
-        is taken: `if_exists` "rename" (the default) takes the first free id; "refuse" answers 409 recipe_exists, saying
-        what is in the way; "replace" writes over it. The built-in recipes, and their names (when refusing or replacing,
-        and when an edit changes the name to one), are read-only: 409 builtin_recipe."""
+        is taken: `if_exists` "rename" (the default) takes the first free id (and with `distinct`, an import's, a name
+        of its own too: "My amp (2)"); "refuse" answers 409 recipe_exists, saying what is in the way; "replace" writes
+        over it. The built-in recipes, and their names (when refusing or replacing, and when an edit changes the name to
+        one), are read-only: 409 builtin_recipe. A recipe with a value that doesn't fit its setting is refused (400
+        bad_recipe, naming the first)."""
         mode = if_exists or "rename"
         if mode not in ("rename", "refuse", "replace"):
             raise ApiError(400, "bad_request", "ifExists is rename, refuse or replace")
         try:
             clean = RC.check(recipe)
+            bad_value = RC.first_problem(clean)       # a value that doesn't fit its setting: the run would stop there
+            if bad_value is not None:
+                raise bad_value
         except RC.RecipeError as e:
             raise _bad_recipe(e) from None
         with self.lock:
@@ -1765,6 +1776,16 @@ class Controller:
                 if nm in canned_names and nm != RC.fold(own[rid].get("name")):
                     raise ApiError(409, "builtin_recipe", RC.builtin_name_message(canned_names[nm]))
             elif mode == "rename":
+                names = {RC.fold(r.get("name")) for r in own.values()} | set(canned_names)
+                if distinct and RC.fold(clean["name"]) in names:      # two recipes under one name can't be told apart
+                    k = 2
+                    while True:
+                        tail = f" ({k})"
+                        named = RC._cut(clean["name"], 80 - len(tail)) + tail
+                        if RC.fold(named) not in names:
+                            break
+                        k += 1
+                    clean["name"] = named
                 rid = RC.slug(clean["name"], set(own) | builtin_ids | {Path(b["file"]).stem for b in bad})
             else:
                 cl = RC.clash(clean["name"], own, bad)
@@ -1834,7 +1855,7 @@ class Controller:
         if editing is not None and not isinstance(editing, str):
             raise ApiError(400, "bad_request", "editing is the id of the recipe being edited, as text, or left out")
         out: dict = {"ok": False, "problem": None, "problems": [], "id": "", "file": "", "clash": None, "changes": None,
-                     "steps": [], "picks": {}, "levelText": {}}
+                     "steps": [], "picks": {}, "levelText": {}, "worked": {}}
         try:                                             # a NaN or a nesting too deep: the problem alone, nothing echoed back
             RC.sound(recipe)
         except RC.RecipeError as e:
@@ -1892,13 +1913,15 @@ class Controller:
         except Exception as e:                           # noqa: BLE001  (a level the draft can't bind: the problem says why)
             bound, unbound = None, str(e)
         decl = (bound or {}).get("levels") or (work.get("levels") if isinstance(work.get("levels"), dict) else {})
-        load = settings["session"].get("load")
+        s = settings
         for i, st in enumerate(work.get("steps") or [] if isinstance(work.get("steps"), list) else []):
             entry: dict = {"tokens": {}, "preview": {}, "why": {}}
             st = st if isinstance(st, dict) else {}
             if st.get("load") is not None:
-                load = st["load"]
-            s = dict(settings, session=dict(settings["session"], load=load))
+                try:
+                    s = LV.with_load(s, float(st["load"]))     # the rating staying the Project page's
+                except (TypeError, ValueError, OverflowError):
+                    pass
             bst = ((bound or {}).get("steps") or [{}] * (i + 1))[i] if bound else {}
             for g, kv in (st.get("settings") or {}).items() if isinstance(st.get("settings"), dict) else ():
                 for k, v in (kv or {}).items() if isinstance(kv, dict) else ():
@@ -1915,11 +1938,15 @@ class Controller:
                         continue
                     bv = ((bst.get("settings") or {}).get(g) or {}).get(k, v) if bst else v
                     try:
-                        entry["preview"].setdefault(g, {})[k] = RC.resolve(bv, s, None, unit)
+                        entry["preview"].setdefault(g, {})[k] = RC.resolve(bv, s, None, unit, RC.setting_label(g, k))
                     except Exception as e:               # noqa: BLE001
                         entry["preview"].setdefault(g, {})[k] = None
                         entry["why"].setdefault(g, {})[k] = str(e)
             out["steps"].append(entry)
+        try:
+            out["worked"] = LV.worked(decl, settings, (bound or {}).get("picks")) if decl else {}
+        except Exception:                                # noqa: BLE001  (a draft of any shape: the problem says what is wrong)
+            out["worked"] = {}
         if bound is not None:
             out["picks"], out["levelText"] = bound.get("picks") or {}, bound.get("levelText") or {}
             out["text"] = {"about": bound.get("about") or "", "needs": bound.get("needs") or "",
@@ -1966,9 +1993,11 @@ class Controller:
                 raise ValueError("it is a folder, not a file." if _stat.S_ISDIR(st.st_mode) else "it isn't a file.")
             if st.st_size > IMPORT_MAX:
                 raise ValueError("it is over 1 MB: not a recipe file.")
-            data = json.loads(p.read_text(encoding="utf-8"))
+            data = jsonin.loads(p.read_text(encoding="utf-8"))
         except RecursionError:
             raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {NESTED_WORDS}.") from None
+        except jsonin.TwiceError as e:
+            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {e}.") from None
         except OSError as e:
             raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {self._os_words(e)}.") from None
         except (UnicodeDecodeError, ValueError) as e:
@@ -1994,7 +2023,7 @@ class Controller:
             rid = RC.slug(clean["name"], set())
             return {"recipe": stored, "id": rid, "file": f"{rid}.json", "clash": RC.clash(clean["name"], own, bad)}
         try:
-            return self.save_recipe(stored, if_exists=mode)
+            return self.save_recipe(stored, if_exists=mode, distinct=True)
         except ApiError as e:
             if e.status == 409:
                 e.extra["recipe"] = stored
@@ -2033,10 +2062,16 @@ class Controller:
     # -- the level each recipe runs at in this project (chosen on its card), kept in the project file ---------------------
     def _kept_levels(self, rid: str, decl: dict) -> Dict[str, Any]:
         """The levels the open project keeps for a recipe, those its levels still offer: {level: choice id or a number}.
-        One it no longer offers (the recipe was changed since) is left out, so its default stands."""
+        One it no longer offers (the recipe was changed since) is left out, so its default stands; so is a value of
+        one's own kept in another unit than the level's "Your own" now takes (kept as {value, unit}: never read again in
+        a new unit; a bare number, kept before the unit was, is read in the level's unit)."""
         kept = ((self.session.data.get("recipeLevels") or {}).get(rid) or {}) if self.session is not None else {}
         out: Dict[str, Any] = {}
         for n, v in kept.items() if isinstance(kept, dict) else ():
+            if isinstance(v, dict):                    # a value of one's own, with the unit it was typed in
+                if n not in decl or v.get("unit") != decl[n].get("custom"):
+                    continue
+                v = v.get("value")
             try:
                 LV.picks(decl, {n: v})
             except LV.LevelError:
@@ -2046,7 +2081,8 @@ class Controller:
 
     def _level_answer(self, rid: str, decl: dict, kept: dict) -> dict:
         picks = LV.picks(decl, kept)
-        return {"id": rid, "levels": dict(kept), "picks": picks, "levelText": {n: LV.short(decl, n, v) for n, v in picks.items()}}
+        return {"id": rid, "levels": dict(kept), "picks": picks, "levelText": {n: LV.short(decl, n, v) for n, v in picks.items()},
+                "worked": LV.worked(decl, self.settings, kept)}
 
     def _kept_listed(self, recipes: List[dict]) -> Dict[str, dict]:
         """The open project's kept levels as the state carries them (recipeLevels): only for a recipe that is there
@@ -2059,6 +2095,26 @@ class Controller:
                 k = self._kept_levels(rid, decl[rid])
                 if k:
                     out[rid] = k
+        return out
+
+    def _worked_listed(self, recipes: List[dict]) -> Dict[str, dict]:
+        """What each recipe's entries worked out from the project come to as it stands, in words (LV.worked), as the
+        state carries them (recipeWorked): {id: {level: {choice id: "3.33 W" | "needs the load" | ...}}}, only for
+        recipes that have such an entry, each at the picks the project keeps for it (a level held the same as another
+        follows that one's pick)."""
+        out: Dict[str, dict] = {}
+        for r in recipes:
+            decl = r.get("levels") or {}
+            if r.get("kind") not in ("builtin", "user") or not any("rated" in c or "same" in c for p in decl.values()
+                                                                   for c in (p.get("choices") or [])):
+                continue
+            try:                                       # one recipe's words never stop the state
+                kept = self._kept_levels(r["id"], decl) if self.session is not None else {}
+                w = LV.worked(decl, self.settings, kept)
+            except Exception:                          # noqa: BLE001
+                continue
+            if w:
+                out[r["id"]] = w
         return out
 
     def recipe_levels(self, rid: str) -> dict:
@@ -2087,13 +2143,14 @@ class Controller:
         except LV.LevelError as e:
             raise ApiError(400, "bad_level", str(e)) from None
         keep = {n: v for n, v in picks.items() if v != decl[n]["default"]}
+        filed = {n: v if isinstance(v, str) else {"value": v, "unit": decl[n]["custom"]} for n, v in keep.items()}   # a number with its unit
         with self.lock:
             s = self._need_project("keep a recipe's level")
             every = s.data.get("recipeLevels")
             every = dict(every) if isinstance(every, dict) else {}
-            if every.get(rid, {}) != keep:
+            if every.get(rid, {}) != filed:
                 if keep:
-                    every[rid] = keep
+                    every[rid] = filed
                 else:
                     every.pop(rid, None)
                 if every:
@@ -2136,9 +2193,14 @@ class Controller:
             every = next(iter(decl))
         stepped = ""
         if every is not None and every is not False:
-            if not isinstance(every, str) or every not in decl:
-                raise ApiError(400, "bad_level", f"every names a level the recipe offers: {', '.join(decl)}." if decl else
-                               "every runs the recipe at each entry of a level in turn, and this recipe has no levels: leave every out.")
+            several = [n for n in decl if len(decl[n].get("choices") or []) > 1]   # a level with one entry has nothing to step through
+            if several and (not isinstance(every, str) or every not in several):
+                offered = ", ".join(f"{n} ({decl[n]['label']})" for n in several)
+                one = f" ({every} offers one)" if isinstance(every, str) and every in decl else ""
+                raise ApiError(400, "bad_level", f"every names a level the recipe offers with more than one entry: {offered}{one}.")
+            if not several:
+                raise ApiError(400, "bad_level", "every runs the recipe at each entry of a level in turn, and this recipe has "
+                                                 + ("no level that offers more than one entry" if decl else "no levels") + ": leave every out.")
             entries = [ch["id"] for ch in (decl[every].get("choices") or [])]
             if every in asked:                         # a pick sent for the level stepped through: checked, then every entry runs in its place
                 try:
@@ -2178,10 +2240,12 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm.")
             if int(self.settings["analyzer"]["rate"]) == P.CAPTURE_RATE:
                 raise ApiError(409, "capture_only", "384 kHz is capture only: a recipe plays signals. Choose 192 kHz or lower.")
-            for p in passes:
-                why = LV.unmet(p, self.settings)
-                if why:
-                    raise ApiError(409, "level_unmet", f"{why}" + (f" (the entry {(p.get('levelText') or {}).get(every)!r} of a run at every level)" if every else ""))
+            for p in passes:                           # every step of every pass, against the project, before anything is asked
+                e = self._recipe_unfit(clean, p, self.settings)
+                if e is not None:
+                    if every:
+                        e.message += f" (the entry {(p.get('levelText') or {}).get(every)!r} of a run at every level)"
+                    raise e
             self._stop_live_and_idle()
             job = Job(self._next_job_id(), "recipe", [st["meas"] for p in passes for st in p["steps"]])
             job.session, job.pass_started = self.session, job.created
@@ -2201,6 +2265,89 @@ class Controller:
             self._bump()
             return job.public()
 
+    def _recipe_unfit(self, clean: dict, bound: dict, settings: dict) -> Optional[ApiError]:
+        """Why a recipe, bound at its levels (one pass), can't run through as the project stands, found before anything
+        is asked at the bench, or None. Each step as it will be set up (_recipe_step_setup): its load connected (the
+        rated output staying the Project page's, the load's power rating the parts list's for a load that changes), the
+        app's defaults or its saved setup first, its settings worked out against
+        the project, then the checks made before anything plays that need no analyzer. A value the project can't give
+        (the load, the rated output, a gain no step before measures) is 409 level_unmet; a setting that doesn't fit as
+        worked out (out of its range, a level above the ceiling or the inputs' limit, a saved setup that isn't there, a
+        level token with no effect as the page then stands) is 409 step_unfit. Each carries the step (from 0)."""
+        s = copy.deepcopy(settings)
+        gain_before = False
+        presets = None
+        steps, csteps = bound.get("steps") or [], clean.get("steps") or []
+        if len(steps) != len(csteps) or any(a.get("meas") != b.get("meas") for a, b in zip(steps, csteps)):
+            steps = LV.apply(clean, bound.get("picks"))["steps"]       # a pass that doesn't run every step: each step checked, in order
+        for i, (st, cst) in enumerate(zip(steps, csteps)):
+            m, where = st["meas"], f"Step {i + 1}, {st['name']}"
+
+            def unmet(why: Any) -> ApiError:           # what the project doesn't give
+                return ApiError(409, "level_unmet", f"{where}: {why}", step=i)
+
+            def unfit(why: Any) -> ApiError:           # a setting that doesn't fit as worked out
+                return ApiError(409, "step_unfit", f"{where}: {why}", step=i)
+            if st.get("load") is not None:
+                if s["session"].get("dut") != "device":
+                    return unfit(f"a load of {st['load']:g} Ω is for a device, and the Project page says none is connected.")
+                swap = abs(float(st["load"]) - float(s["session"].get("load") or 0.0)) > 1e-9
+                s = LV.with_load(s, st["load"])
+                if swap:                               # as the step sets it: the rating is the new load's own (parts list, or 0)
+                    s["session"]["loadWatts"] = self._rating_for(float(st["load"]))
+            try:
+                if st.get("base") == "defaults":
+                    s = ST.validate_patch(s, RC.defaults_patch(m))
+                if st.get("preset"):
+                    if presets is None:
+                        presets = self.store.presets()
+                    kept = (presets.get(m) or {}).get(st["preset"])
+                    if kept is None:
+                        return unfit(f"no saved setup “{st['preset']}” for {ST.TITLES[m]}.")
+                    for k, v in (kept.get("settings") or {}).items():       # as apply_preset puts it: what no longer fits is left out
+                        if k in ST.SCHEMA[m]:
+                            try:
+                                s = ST.validate_patch(s, {m: {k: v}})
+                            except ST.SettingsError:
+                                pass
+            except ST.SettingsError as e:
+                return unfit(e)
+            given = {g: {k: v for k, v in kv.items()
+                         # worked out from the gain a step before measures: not known until it has
+                         if not (gain_before and isinstance(v, dict) and isinstance(v.get("fromGain"), dict))}
+                     for g, kv in (st.get("settings") or {}).items()}
+            try:
+                patch = RC.step_patch(dict(st, settings=given), s, None)
+            except RC.RecipeError as e:
+                return unmet(e)
+            if st.get("limit") not in (None, False):
+                patch = dict(patch, limits={m: st["limit"], "on": True})
+            try:
+                s = ST.validate_patch(s, patch)
+            except ST.SettingsError as e:
+                return unfit(e)
+            for g, kv in (cst.get("settings") or {}).items():               # a level token that does nothing as the page then stands
+                for k, v in kv.items() if isinstance(kv, dict) else ():
+                    if RC._holds_token(v):
+                        why = RC.no_effect(g, k, kv, page=s.get(g))
+                        if why:
+                            return unfit(f"{g}.{k} ({ST.SCHEMA[g][k].label}) follows the recipe's level, but has no "
+                                         f"effect as the page stands then: {why}. Set it in the recipe's step, or on the page.")
+            if E.needs_tone(m, s):
+                if E.peak_level(m, s) > E.arm_dbv(m, s):
+                    return unfit(f"above the {E.arm_dbv(m, s):+.1f} dBV ceiling at the device.")
+                pad = E.pad_db(s)
+                if pad and m != "maxout" and E.peak_level(m, s) > E.output_limit_dbv(s) + 1e-9:
+                    return unfit(f"through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
+                                 f"{E.output_limit_dbv(s):+.1f} dBV at most; this asks {E.peak_level(m, s):+.1f} dBV.")
+                why = E._zout.problem(s) if m == "zout" else E.drive_problem(m, s)
+                if why:                                # watts with no load: what the project doesn't give
+                    no_load = (s.get(m) or {}).get("drive") == "Output watts" and E.load_ohms(s) <= 0
+                    return unmet(str(why).rstrip(".")) if no_load else unfit(why)     # said as the recipe's own are
+            if m == "thd":
+                gain_before = True
+        return None
+
     def _recipe_step_setup(self, job: Job, qa, i: int, st: dict) -> None:
         """Before a recipe's step runs: its load connected (the person's Continue is their word for it, and the Project
         page's load follows), whatever it asks asked and whatever is to be noted down typed, then its saved setup and its
@@ -2219,7 +2366,9 @@ class Controller:
             with self.lock:
                 try:
                     # the rating is the load's own: the parts list's for this one, or not given (never the last load's)
-                    self.patch_settings({"session": {"load": st["load"], "loadWatts": self._rating_for(st["load"])}})
+                    # and the rated output stays the one the Project page states, into the load it named (LV.with_load)
+                    rl = LV.with_load(self.settings, st["load"])["session"].get("ratedLoad", 0.0)
+                    self.patch_settings({"session": {"load": st["load"], "loadWatts": self._rating_for(st["load"]), "ratedLoad": rl}})
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 by = getattr(job, "continued_by", "the window")
@@ -4482,6 +4631,7 @@ class Controller:
                     "recipes": recipes, "recipeFolder": self.recipe_folder(), "recipeUnreadable": unreadable,
                     "recipeRuns": (self.session.data.get("recipeRuns") or [])[-12:] if self.session else [],
                     "recipeLevels": self._kept_listed(recipes) if self.session else {},
+                    "recipeWorked": self._worked_listed(recipes),
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "prefs": self.store.prefs(), "stamps": dict(self._stamps), "windowAsk": self.window_ask,
                     "references": list(self.session.references) if self.session else [],

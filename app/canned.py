@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from typing import List, Optional
 
+from . import jsonin
+
 CANNED_DIR = Path(__file__).resolve().parent / "recipes"
 FORMAT, VERSION = "timbrescope-recipe", 1
 FILE_KEYS = ("format", "version", "builtin")          # what a file carries about itself, not part of the recipe
@@ -28,7 +30,7 @@ def load() -> List[dict]:
     if _cache is None:
         out = []
         for p in files():
-            d = json.loads(p.read_text(encoding="utf-8"))
+            d = jsonin.loads(p.read_text(encoding="utf-8"))
             if not isinstance(d, dict) or d.get("format") != FORMAT or d.get("builtin") is not True:
                 raise ValueError(f"{p.name} isn't a built-in recipe file")
             for k in FILE_KEYS:

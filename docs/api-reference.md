@@ -35,7 +35,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
 | GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes. |
 | POST | `/api/v1/recipes` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, session?, levels?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. |
-| POST | `/api/v1/recipes/check` | Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, text}. Needs no project. |
+| POST | `/api/v1/recipes/check` | Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project. |
 | POST | `/api/v1/recipes/import` | Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) / replace / rename, save?: true}. With save false, only read: {recipe, id, file, clash}. |
 | GET | `/api/v1/recipe-runs` | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
 | GET | `/api/v1/speaker` | The project's own loudspeaker impedance, for the response Output impedance predicts into it. |
@@ -55,7 +55,7 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes; its id and file stay what they are (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
 | POST | `/api/v1/recipes/{id}/copy` | A copy of any recipe as one of your own, to change: {name?}. |
-| GET | `/api/v1/recipes/{id}/levels` | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words}. Without a project, its defaults. |
+| GET | `/api/v1/recipes/{id}/levels` | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, worked: what each entry from the project comes to, in words}. Without a project, its defaults. |
 | PUT | `/api/v1/recipes/{id}/levels` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}}; a level not given is back at its default ({} forgets them). Kept in the project file per recipe id; a run that names no level runs at these. Answers as GET. |
 | POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs once at each entry of that level in turn, each pass kept as a recipe run of its own: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
 | POST | `/api/v1/recipes/{id}/export` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
@@ -173,6 +173,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `loadTol` | The load's tolerance | 0 … 50 | `5.0` | % | label | dut == "device" |
 | `rated` | Rated output | 0 … 10000 | `0.0` |  | label | dut == "device" |
 | `ratedUnit` | Rated output in | "W", "V" | `"W"` |  | label | dut == "device" |
+| `ratedLoad` | The load the rating is into | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" and ratedUnit != "V" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
 | `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
@@ -699,8 +700,8 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_file` | 400 | Couldn't read a recipe from …: …. |
 | `bad_format` | 400 | format is pdf, csv or both |
 | `bad_host` | 403 | This server answers only http://127.0.0.1 and http://localhost. |
-| `bad_json` | 400 | The request body isn't valid JSON. |
-| `bad_level` | 400 | every names a level the recipe offers: …. |
+| `bad_json` | 400 | The request body isn't taken: …. |
+| `bad_level` | 400 | every names a level the recipe offers with more than one entry: ……. |
 | `bad_limit` | 400 | A limit curve belongs to the frequency response (fr) or the frequency sweep (tvf). |
 | `bad_location` | 400 | Couldn't make the project there: … |
 | `bad_margin` | 400 | marginDb is a number of dB. |
@@ -732,7 +733,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `internal` | 500 | …: … |
 | `invalid_setting` | 400 | No setting …. |
 | `jig_connected` | 409 | The Project page says the impedance jig is connected: only Impedance |
-| `level_unmet` | 409 | … |
+| `level_unmet` | 409 | …: … |
 | `method_not_allowed` | 405 | … … |
 | `no_baseline` | 404 | No baseline is kept for this analyzer at this sample rate and wiring. |
 | `no_level` | 409 | Run … has no single generator level to take. |
@@ -774,6 +775,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `recipe_exists` | 409 | A recipe of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
+| `step_unfit` | 409 | …: … |
 | `too_big` | 400 | That file is too big to read. |
 | `too_large` | 413 | Request body too large. |
 | `too_many` | 409 | … has 40 setups already: delete one first. |

@@ -323,7 +323,7 @@ def test_what_the_level_module_refuses():
         assert why in str(e.value)
     with pytest.raises(LV.LevelError) as e:
         LV.apply(line, {"level": "9v"})
-    assert "no choice" in str(e.value)
+    assert "no entry" in str(e.value)
     with pytest.raises(LV.LevelError) as e:
         LV.apply(SBAF, {"level33": 1.0})
     assert "takes no value of one's own" in str(e.value)
@@ -334,10 +334,12 @@ def test_what_the_level_module_refuses():
     assert LV.describe({"level": "V", "times": 2, "param": "level33"}, SBAF["levels"]) == "into 33 Ω, in volts, times 2"
 
 
-def test_the_same_power_as_a_rated_watts_level_is_that_power_into_the_other_load():
-    """A level "the same power as {level} gives into 8 Ω" where {level} is a third of the rated output, rated in watts
-    into the Project page's load: the rated watts are another voltage into 8 Ω than into the 4 Ω now connected, so the
-    power held is a third of the rated watts, whatever load is connected. Rated in volts, the voltage is the same into any."""
+def test_the_same_power_as_a_rated_watts_level_is_that_voltage_s_power_into_the_other_load():
+    """A level "the same power as {level} gives into 8 Ω" where {level} is a third of the rated output. The rated output
+    is the voltage the Project page states, into the load it names, whatever load a step connects (decision 22, F10:
+    "50 W into 8 Ω" is that voltage; this test held "a third of the rated watts into any load" before): rated 6 W into
+    4 Ω is 4.90 V, a third of its power 2.83 V, which gives 1 W into 8 Ω; that power is held into the load connected.
+    The rating stays into the load named when it was stated (session.ratedLoad) while a step connects another."""
     from app import levels as LV
     from app import settings as ST
     lv = {"level": {"label": "L", "default": "third", "choices": [{"id": "third", "label": "A third", "short": "a third", "rated": -4.7712}]},
@@ -346,9 +348,10 @@ def test_the_same_power_as_a_rated_watts_level_is_that_power_into_the_other_load
     tok = r["steps"][0]["settings"]["thd"]["outW"]
     s = ST.defaults()
     s["session"].update({"dut": "device", "rated": 6.0, "ratedUnit": "W", "load": 4.0})
-    assert LV.resolve(tok, s) == 2.0                                        # a third of 6 W, into 4 Ω as into 8 Ω
-    s["session"]["load"] = 8.0
-    assert LV.resolve(tok, s) == 2.0
+    assert LV.resolve(tok, s) == 1.0                                        # 2.83 V into 8 Ω, held as 1 W into the 4 Ω connected
+    assert LV.resolve(tok, LV.with_load(s, 8.0)) == 1.0                     # a step connects 8 Ω: the rating stays into 4 Ω
+    s["session"]["load"] = 8.0                                              # the Project page names 8 Ω: 6 W into 8 Ω, 6.93 V
+    assert LV.resolve(tok, s) == 2.0                                        # a third of it into 8 Ω
     s["session"].update({"rated": 4.0, "ratedUnit": "V", "load": 4.0})      # rated 4 V: a third of its power into 8 Ω is 2/3 W, held into 4 Ω
     assert abs(LV.resolve(tok, s) - 4.0 * 4.0 / 8.0 / 3.0) < 0.002
 
@@ -465,22 +468,33 @@ def test_the_rated_form_takes_w_or_v_of_its_setting_s_kind():
     assert RC.resolve({"rated": -3.0103, "unit": "W", "else": 1.0}, device(), None, "W") == pytest.approx(25.0, rel=1e-3)
 
 
+LOAD_MISSING = "1 W needs the load on the device's output: name it on the Project page, or choose a level in volts"
+
+
 def test_with_nothing_connected_no_load_is_left_over():
     """A load named for a device before stays in the project; with nothing connected it is no load: a watts level on a
-    volts setting, and timesLoad, are refused as with a device and no load."""
+    volts setting, and timesLoad, are refused as with a device and no load, in the one missing-load message (decision
+    28: "1 mW needs the load on the device's output: name it on the Project page, or choose a level in volts")."""
     tok = LV.apply(RC.check(one_step("thd", "outV", {"level": "V"}, watts(1.0))))["steps"][0]["settings"]["thd"]["outV"]
     none = device(dut="none", load=8.0)
     assert LV.resolve(tok, device(load=8.0)) == pytest.approx(2.828, abs=1e-3)
-    with pytest.raises(LV.LevelError, match="needs the load named on the Project page to be had in V, and it says no device is connected"):
-        LV.resolve(tok, none)
-    with pytest.raises(LV.LevelError) as e:
-        LV.resolve(tok, device(load=0.0))
-    assert str(e.value).endswith("to be had in V")                                       # a device and no load: nothing more to say
+    for s in (none, device(load=0.0)):                                                  # nothing connected, or a device and no load: one message
+        with pytest.raises(LV.LevelError) as e:
+            LV.resolve(tok, s)
+        assert str(e.value) == LOAD_MISSING
     bound = LV.apply(RC.check(one_step("thd", "outV", {"level": "V"}, watts(1.0))))
-    assert "needs the load" in LV.unmet(bound, none) and LV.unmet(bound, device(load=8.0)) is None
-    with pytest.raises(RC.RecipeError, match="needs the load named on the Project page, and it says no device is connected"):
+    assert LV.unmet(bound, none) == f"Step 1, {bound['steps'][0]['name']}: " + LOAD_MISSING and LV.unmet(bound, device(load=8.0)) is None
+    with pytest.raises(RC.RecipeError) as e:
         RC.resolve({"timesLoad": 2}, none)
+    assert str(e.value) == "a value of twice the load needs the load on the device's output: name it on the Project page"
+    with pytest.raises(RC.RecipeError) as e:                                            # on a step: the setting named
+        RC.step_patch({"settings": {"zout": {"load2": {"timesLoad": 10}}}}, none)
+    assert str(e.value) == "“Second load” (10 times the load) needs the load on the device's output: name it on the Project page"
     assert RC.resolve({"timesLoad": 2}, device(load=8.0)) == 16.0
+    v = LV.apply(RC.check(one_step("thd", "outW", {"level": "W"}, {"level": {"label": "L", "default": "a", "choices": [
+        {"id": "a", "label": "2 V", "short": "2 V", "volts": 2.0}]}})))["steps"][0]["settings"]["thd"]["outW"]
+    with pytest.raises(LV.LevelError, match=r"^2 V needs the load on the device's output: name it on the Project page, or choose a level in watts$"):
+        LV.resolve(v, device(load=0.0))
 
 
 def test_a_rating_in_watts_with_no_load_says_the_load_is_missing():
@@ -556,7 +570,7 @@ def test_a_level_worked_out_as_the_input_that_offers_a_power_is_refused_saying_w
          "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}}}}]}
     with pytest.raises(RC.RecipeError) as e:
         RC.check(r)
-    assert e.value.field == "levels" and "the choice “1 W” is a power" in str(e.value)
+    assert e.value.field == "levels" and "the entry “1 W” is a power" in str(e.value)
     assert "its side was worked out as the device's input from step 1 (Level at the device)" in str(e.value)
     for other in ({"custom": "W"}, ):
         with pytest.raises(RC.RecipeError, match="worked out as the device's input"):
@@ -586,13 +600,13 @@ def test_the_level_module_s_messages_name_what_the_person_reads():
         {"id": "1w", "label": "1 W", "short": "1 W", "watts": 1}, {"id": "2.83v", "label": "2.83 V", "short": "2.83 V", "volts": 2.83}]}}
     with pytest.raises(LV.LevelError) as e:
         LV.picks(LV.check(lv), {"level": "1,5"})
-    assert str(e.value) == "Measurement level: no choice '1,5': one of 1w (1 W), 2.83v (2.83 V), or a number in W (with a decimal point)"
+    assert str(e.value) == "Measurement level: no entry '1,5': one of 1w (1 W), 2.83v (2.83 V), or a number in W (with a decimal point)"
     same = lambda o: {"level": {"label": "Measurement level", "default": "s", "choices": [{"id": "s", "label": "The same", "same": o, "keep": "V", "at": 8}]}}   # noqa: E731
     with pytest.raises(LV.LevelError, match="same names this level itself"):
         LV.check(same("level"))
     with pytest.raises(LV.LevelError, match="same names 'nope', and the recipe has no level of that name"):
         LV.check(same("nope"))
-    with pytest.raises(LV.LevelError, match="level “Measurement level”: an input level is a voltage .*the choice “1 W” is a power"):
+    with pytest.raises(LV.LevelError, match="level “Measurement level”: an input level is a voltage .*the entry “1 W” is a power"):
         LV.check({"level": dict(lv["level"], side="input")})
 
 
@@ -691,3 +705,151 @@ def test_a_bound_form_sent_back_keeps_its_names_and_values_together():
             pub = RC.public(dict(stored, id=rid, kind="user"), p0)
             for p1 in picks[rid] if all(isinstance(x, str) for x in p0.values()) else [p0]:   # a value of one's own: sent back at it
                 assert RC.check(dict(copy.deepcopy(pub), picks=p1) if stored.get("levels") else copy.deepcopy(pub)) == stored, (rid, p0, p1)
+
+
+# -- second fix round (16 Nov 2026): decisions 1, 4, 14, 22, 23, 26, 28, 64 --------------------------------------------------
+def test_input_max_is_the_most_the_inputs_allow_into_the_load_connected():
+    """{"inputMax": true, "dB"?: margin, "rated"?: dB} (decision 1, W-01): the most the analyzer's inputs allow at the
+    device's output (40 V at the peak, a hair under), into the load connected, a margin under it, or the rated output
+    that many dB up where that is lower; a level sweep's top that follows the load. 200 W fixed into 8 Ω was refused."""
+    from app import engine as E
+    W, V = {"inputMax": True}, {"inputMax": True, "dB": -0.5}
+    assert RC.resolve(W, device(load=8.0), None, "W") == 99.77                         # 40 V peak is 28.3 V RMS: 100 W into 8 Ω
+    assert RC.resolve(W, device(load=4.0), None, "W") == 199.5
+    assert RC.resolve(V, device(load=8.0), None, "W") == 88.92                         # half a dB under
+    assert RC.resolve(V, device(load=8.0), None, "V") == 26.67                         # in volts, whatever the load
+    capped = {"inputMax": True, "dB": -0.5, "rated": 6.0}                              # four times the rated output, where that is less
+    assert RC.resolve(capped, device(load=8.0, rated=10.0), None, "W") == 39.81
+    assert RC.resolve(capped, device(load=8.0, rated=50.0), None, "W") == 88.92
+    assert RC.resolve(capped, device(load=8.0, rated=0.0), None, "W") == 88.92         # no rating: the inputs' most
+    divided = ST.validate_patch(device(load=8.0), {"path": {"extL": -20.0, "extR": -20.0}})
+    assert RC.resolve(W, divided, None, "W") == 1000.0                                 # behind a divider: never more than the setting takes
+    for load in (8.0, 4.0, 2.0, 600.0):                                                # and never over the inputs' line
+        s = ST.validate_patch(device(load=load), {"tvl": {"drive": "Output watts", "toW": RC.resolve(W, device(load=load), None, "W")}})
+        assert E.drive_problem("tvl", s) is None, load
+    with pytest.raises(RC.RecipeError) as e:
+        RC.resolve(W, device(load=0.0), None, "W")
+    assert str(e.value) == "the most the analyzer's inputs allow in watts needs the load on the device's output: name it on the Project page"
+    with pytest.raises(RC.RecipeError) as e:                                            # fixed by the recipe: no level to choose instead
+        RC.step_patch({"settings": {"tvl": {"toW": W}}}, device(load=0.0))
+    assert str(e.value) == ("“To, at its output” (the most the analyzer's inputs allow in watts) needs the load on the device's "
+                            "output: name it on the Project page")
+    ok = RC.check(one_step("tvl", "toW", dict(capped), {}, meas="tvl"))
+    assert ok["steps"][0]["settings"]["tvl"]["toW"] == capped
+    assert "the most the analyzer’s inputs allow into the load, 0.5 dB under it (or the rated output 6 dB up" in RC.token_words(capped, None, "W")
+    for v, words in (({"inputMax": False}, "inputMax is true"), ({"inputMax": True, "dB": 1}, "between −20 and 0$"),
+                     ({"inputMax": True, "rated": "x"}, "between −60 and \\+20"), ({"inputMax": True, "unit": "W"}, "not 'unit'"),
+                     ({"inputMax": True, "dB": {"level": "dBV"}}, "a level token sits only")):
+        with pytest.raises(RC.RecipeError, match=words):
+            RC.check(one_step("tvl", "toW", v, {}, meas="tvl"))
+    for g, k in (("thd", "level"), ("zout", "load2"), ("noise", "snrRef")):             # an output level in V or W only
+        with pytest.raises(RC.RecipeError, match="inputMax gives a level at the device's output in volts or watts"):
+            RC.check(one_step(g, k, dict(W), {}))
+
+
+def test_an_input_level_is_never_taken_from_the_rated_output_or_an_output_level():
+    """Decision 23 (F6): an input level is what the generator plays: an entry from the rated output, or held the same as
+    a level of the device's output, is refused at check; one the same as another input level is fine."""
+    rated = {"level": {"label": "In", "default": "a", "side": "input", "choices": [
+        {"id": "a", "label": "50 mV", "mv": 50.0}, {"id": "r", "label": "Rated less 40 dB", "rated": -40.0, "else": {"mv": 5.0}}]}}
+    with pytest.raises(LV.LevelError, match="taken from the rated output"):
+        LV.check(rated)
+    two = {"level": {"label": "Out", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0}]},
+           "level2": {"label": "In", "default": "s", "side": "input", "choices": [
+               {"id": "s", "label": "As the output", "same": "level", "keep": "V", "at": 8.0}]}}
+    r = {"name": "Sides", "levels": two, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}},
+                                                   {"meas": "fr", "settings": {"fr": {"drive": "Generator", "level": {"level": "dBV", "param": "level2"}}}}]}
+    with pytest.raises(RC.RecipeError, match="the same as “Out”, a level of the device's output"):
+        RC.check(r)
+    worked = copy.deepcopy(r)                                                            # the side worked out from the steps: refused the same
+    del worked["levels"]["level2"]["side"]
+    with pytest.raises(RC.RecipeError, match="the same as “Out”.*its side was worked out as the device's input from step 2"):
+        RC.check(worked)
+    both_in = copy.deepcopy(r)
+    both_in["levels"]["level"]["side"] = "input"
+    both_in["steps"][0]["settings"]["thd"] = {"drive": "Generator", "level": {"level": "dBV"}}
+    assert RC.check(both_in)["levels"]["level2"]["side"] == "input"
+
+
+def test_two_levels_can_t_share_a_label_and_a_key_given_twice_is_refused():
+    """Decision 26 (F21): two pulldowns with the same words can't be told apart; JSON read last-wins can't either."""
+    from app import jsonin
+    lv = {"level": {"label": "Measurement level", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0}]},
+          "level2": {"label": "measurement level ", "default": "a", "choices": [{"id": "a", "label": "2 V", "volts": 2.0}]}}
+    with pytest.raises(LV.LevelError, match="'level' and 'level2' are both labelled “measurement level”"):
+        LV.check(lv)
+    with pytest.raises(jsonin.TwiceError, match='the key "level" is given twice in one object'):
+        jsonin.loads('{"levels": {"level": {"label": "A"}, "level": {"label": "B"}}}')
+    assert jsonin.loads('{"a": {"x": 1}, "b": {"x": 2}}') == {"a": {"x": 1}, "b": {"x": 2}}     # the same key in two objects is fine
+    assert [r["id"] for r in canned.load()] == canned.ids()                              # the built-in files read the same way
+
+
+def test_a_step_sets_only_its_own_group_and_path():
+    """Decision 64 (R18): a step may set its own measurement's settings and the wiring it needs, nothing else."""
+    assert RC.check({"name": "x", "steps": [{"meas": "thd", "settings": {"thd": {"fft": 8192}, "path": {"chan": "Left"}}}]})
+    for g in ("fr", "session", "analyzer", "limits", "nope"):
+        with pytest.raises(RC.RecipeError, match=f"settings can't set '{g}': a step sets only its own measurement's settings \\('thd'\\) and \"path\""):
+            RC.check({"name": "x", "steps": [{"meas": "thd", "settings": {g: {}}}]})
+    for r in canned.load():                                                              # the built-in recipes keep to it
+        assert RC.check(r)
+
+
+def test_a_level_token_with_no_effect_as_the_step_sets_it_is_refused():
+    """Decision 4 (W-06): a token on a setting the drive in force doesn't use is refused at check, naming the step, the
+    setting and what is in force; one whose effect depends on what the step leaves to the page waits for the run."""
+    lv = volts(0.5)
+    with pytest.raises(RC.RecipeError) as e:
+        RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "level": {"level": "dBV"}}}}]})
+    assert str(e.value) == ("step 1: thd.level (" + ST.SCHEMA["thd"]["level"].label + ") follows the recipe's level, but has no effect as the step "
+                            "sets it: Set the level by is “Output volts” (it takes effect with “Generator”)") and e.value.step == 0
+    with pytest.raises(RC.RecipeError, match="Set the level by is “Generator” \\(it takes effect with “Output volts”\\)"):
+        RC.check(one_step("thd", "outV", {"level": "V"}, lv, base="defaults"))         # the app's defaults: Generator
+    with pytest.raises(RC.RecipeError, match=ST.SCHEMA["imd"]["mode"].label + " is “Sweep” \\(it takes effect with anything but “Sweep”\\)"):
+        RC.check({"name": "x", "levels": lv, "steps": [{"meas": "imd", "settings": {"imd": {"mode": "Sweep", "drive": "Output volts", "outV": {"level": "V"}}}}]})
+    assert RC.check(one_step("thd", "outV", {"level": "V"}, lv))                         # the drive left to the page: the run checks it
+    with pytest.raises(RC.RecipeError, match="Signal is “Square” \\(it takes effect with “Sine”\\)$"):   # whatever the page's drive
+        RC.check({"name": "x", "levels": lv, "steps": [{"meas": "thd", "settings": {"thd": {"wave": "Square", "outV": {"level": "V"}}}}]})
+    assert RC.no_effect("thd", "outV", {"outV": {"level": "V"}}, page=dict(ST.defaults()["thd"], drive="Generator"))
+    assert RC.no_effect("thd", "outV", {"outV": {"level": "V"}}, page=dict(ST.defaults()["thd"], drive="Output volts")) is None
+    for r in canned.load():
+        assert RC.check(r)
+
+
+def test_entries_worked_out_from_the_project_say_what_they_come_to():
+    """Decision 14 (W-34): an entry from the rated output, or the same as another level, comes to a figure as the
+    project stands ("a third of rated power (3.33 W)"), or says what it needs."""
+    amp = RAW["amp-solid"]["levels"]
+    assert LV.worked(amp, device(rated=10.0)) == {"level": {"third": "3.33 W", "rated": "10 W"}}
+    assert LV.worked(amp, device(rated=10.0, load=0.0)) == {"level": {"third": "needs the load", "rated": "needs the load"}}
+    assert LV.worked(amp, device(rated=0.0)) == {"level": {"third": "needs the rated output", "rated": "needs the rated output"}}
+    assert LV.worked(amp, device(rated=2.0, ratedUnit="V")) == {"level": {"third": "1.15 V", "rated": "2 V"}}
+    assert LV.worked(RAW["line-solid"]["levels"], device(rated=2.0, ratedUnit="V")) == {"level": {"rated-3": "1.42 V"}}
+    sbaf = RAW["headphone-sbaf"]["levels"]
+    assert LV.worked(sbaf, device(load=32.0)) == {"level33": {"same-power": "1 mW", "same-voltage": "0.574 V"}}
+    assert LV.worked(sbaf, device(load=32.0), {"level": 10.0}) == {"level33": {"same-power": "10 mW", "same-voltage": "1.82 V"}}
+    assert LV.worked(RAW["quick"].get("levels"), device()) == {} and LV.worked({"bad": 1}, device()) == {}
+
+
+def test_a_watts_rating_stays_that_voltage_whatever_load_a_step_connects():
+    """Decision 22 (F10): "50 W into 8 Ω" is 20 V into any load a recipe's step connects, and reads "into 8 Ω" after it;
+    the load the rating is into is kept as session.ratedLoad while a step's load stands in session.load."""
+    from app import engine as E
+    s = device(rated=50.0, load=8.0)
+    assert E.rated_dbv(s) == pytest.approx(20 * math.log10(20.0)) and E.rated_text(s) == "50 W into 8 Ω"
+    at4 = LV.with_load(s, 4.0)
+    assert at4["session"]["load"] == 4.0 and at4["session"]["ratedLoad"] == 8.0
+    assert E.rated_dbv(at4) == pytest.approx(E.rated_dbv(s)) and E.rated_text(at4) == "50 W into 8 Ω"
+    assert LV.with_load(at4, 2.0)["session"]["ratedLoad"] == 8.0                          # the next step's load: still the rating's 8 Ω
+    third = {"level": {"label": "L", "default": "t", "choices": [{"id": "t", "label": "A third", "short": "a third", "rated": -4.7712}]}}
+    tok = LV.apply(RC.check(one_step("thd", "outV", {"level": "V"}, third)))["steps"][0]["settings"]["thd"]["outV"]
+    assert LV.resolve(tok, s) == LV.resolve(tok, at4) == pytest.approx(11.55, abs=0.01)  # it played 8.165 V into 4 Ω before
+    assert RC.resolve({"rated": 0, "unit": "W"}, at4, None, "W") == 100.0               # 20 V into the 4 Ω connected
+
+
+def test_watts_with_no_load_say_so_in_one_message():
+    """Decision 28 (F5): the engine's refusal of watts with no load reads as the levels' does."""
+    from app import engine as E
+    s = ST.validate_patch(device(load=0.0), {"thd": {"drive": "Output watts", "outW": 1.0}})
+    assert E.drive_problem("thd", s) == "1 W needs the load on the device's output: name it on the Project page, or choose a level in volts."
+    s = ST.validate_patch(device(load=0.0), {"tvl": {"drive": "Output watts"}})
+    assert E.drive_problem("tvl", s).startswith("A level sweep in watts needs the load on the device's output")

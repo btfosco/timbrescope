@@ -187,11 +187,18 @@ def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a
 def test_a_step_that_cannot_run_ends_the_recipe_saying_which_and_why(tmp_path):
     c = controller(tmp_path, dut_gain_db=20.0)
     c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
-    r = c.save_recipe({"name": "Too much", "steps": [{"meas": "noise"}, {"meas": "thd", "name": "A kilowatt", "settings": {"thd": {"drive": "Output watts", "outW": 1000.0}}},
-                                                   {"meas": "fr"}]})
+    # 15 V out of a 20 dB amplifier asks +3.5 dBV of the generator, above the ceiling: found when the step runs, after its
+    # probe (a kilowatt into 8 Ω, past the inputs' 40 V, is refused before anything is asked: decision 10, W-18)
+    big = c.save_recipe({"name": "A kilowatt", "steps": [{"meas": "noise"}, {"meas": "thd", "name": "A kilowatt", "settings": {"thd": {"drive": "Output watts", "outW": 1000.0}}}]})
     confirm(c)
+    with pytest.raises(ApiError) as e:
+        c.run_recipe(big["id"])
+    assert (e.value.status, e.value.code) == (409, "step_unfit") and e.value.message.startswith("Step 2, A kilowatt: 1000 W into 8 Ω is 126.5 V peak")
+    assert e.value.extra["step"] == 1 and c.state()["job"] is None
+    r = c.save_recipe({"name": "Too much", "steps": [{"meas": "noise"}, {"meas": "thd", "name": "Fifteen volts", "settings": {"thd": {"drive": "Output volts", "outV": 15.0}}},
+                                                   {"meas": "fr"}]})
     j, _ = through(c, c.run_recipe(r["id"]))
-    assert j["state"] == "failed" and "Step 2, A kilowatt" in j["error"] and len(j["runIds"]) == 1
+    assert j["state"] == "failed" and "Step 2, Fifteen volts" in j["error"] and len(j["runIds"]) == 1
     kept = c.recipe_runs()[-1]
     assert kept["state"] == "failed" and [s["state"] for s in kept["steps"]] == ["done", "failed", "not run"]
     assert not c.status()["armed"]

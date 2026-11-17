@@ -11,6 +11,7 @@ import pytest
 pytest.importorskip("matplotlib")                    # the app's server pulls in the plots
 
 from app import canned  # noqa: E402
+from app import engine as E  # noqa: E402
 from app import recipes as RC  # noqa: E402
 from app import settings as ST  # noqa: E402
 from app.client import Client, ClientError  # noqa: E402
@@ -424,7 +425,7 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app,
     device_project(c, ctl, rated=6.0)                      # a third of 6 W is 2 W: within the simulated amplifier's ceiling
     mine = c.save_recipe(MINE)
     e = refused(c.run_recipe, mine["id"], every="nope")
-    assert (e.status, e.code) == (400, "bad_level") and "level, level4" in e.message
+    assert (e.status, e.code) == (400, "bad_level") and "level (Measurement level), level4 (Into 4 Ω)" in e.message
     job = c.run_recipe(mine["id"], every="level")
     assert job["series"] == {"level": "level", "index": 0, "of": 3, "entries": ["1 W", "2.83 V", "a third of rated power"]}
     assert job["recipe"]["levels"]["level"] == "1 W" and len(job["measurements"]) == 6
@@ -579,20 +580,22 @@ def test_a_step_that_can_t_run_is_named_once_and_a_withdrawn_hookup_is_said_in_w
     ctl.patch_settings({"analyzer": {"settle": 0.1}})
     c.connect(demo=True)
     c.confirm_hookup(by=BY)
-    loud = c.save_recipe({"name": "Loud input", "session": {"dut": "none"},
-                          "levels": {"level": {"label": "Input level", "side": "input", "default": "low", "choices": [
-                              {"id": "low", "label": "-10 dBV", "short": "-10 dBV", "dbv": -10.0},
-                              {"id": "high", "label": "+10 dBV", "short": "+10 dBV", "dbv": 10.0}]}},
+    # an output level the generator can reach only above the ceiling: found when the step runs, after its probe (an
+    # input level above it is refused before anything plays: test_a_run_that_can_t_finish_is_refused_before_anything_is_asked)
+    loud = c.save_recipe({"name": "Loud output", "session": {"dut": "none"},
+                          "levels": {"level": {"label": "Output level", "side": "output", "default": "low", "choices": [
+                              {"id": "low", "label": "1 V", "short": "1 V", "volts": 1.0},
+                              {"id": "high", "label": "20 V", "short": "20 V", "volts": 20.0}]}},
                           "steps": [{"meas": "thd", "name": "Distortion at {level}",
-                                     "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}, "fft": 8192, "range": "Auto"}}}]})
-    # the step's setup refuses the level and names the step: the pass's note names it once all the same
+                                     "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192, "range": "Auto"}}}]})
+    # the step refuses the level and names the step: the pass's note names it once all the same
     j = through(ctl, c.run_recipe(loud["id"], every="level"))
     note = c.recipe_runs()[-1]["note"]
-    assert j["state"] == "done" and note.startswith("Pass 2 of 2, at +10 dBV, stopped at step 1, Distortion at +10 dBV: ") and "ceiling" in note
-    assert note.lower().count("step 1,") == 1 and note.count("Distortion at +10 dBV") == 1
+    assert j["state"] == "done" and note.startswith("Pass 2 of 2, at 20 V, stopped at step 1, Distortion at 20 V: ") and "ceiling" in note
+    assert note.lower().count("step 1,") == 1 and note.count("Distortion at 20 V") == 1
     c.confirm_hookup(by=BY)
     j = through(ctl, c.run_recipe(loud["id"], levels={"level": "high"}))
-    assert j["state"] == "failed" and j["error"].startswith("Step 1, Distortion at +10 dBV: ") and j["error"].lower().count("step 1,") == 1
+    assert j["state"] == "failed" and j["error"].startswith("Step 1, Distortion at 20 V: ") and j["error"].lower().count("step 1,") == 1
     # a hookup withdrawn before a step that plays: said for the person at the bench, no routes in it
     from app import engine as E
     from app.controller import Job
@@ -639,7 +642,7 @@ def test_a_level_worked_out_as_the_input_that_offers_a_power_is_refused_and_its_
     c, ctl, tmp = app
     e = refused(c.save_recipe, A5)
     assert (e.status, e.code, e.body["step"], e.body["field"]) == (400, "bad_recipe", None, "levels")
-    assert "the choice “1 W” is a power" in e.message and "worked out as the device's input from step 1" in e.message
+    assert "the entry “1 W” is a power" in e.message and "worked out as the device's input from step 1" in e.message
     r = c.check_recipe(A5)
     assert r["ok"] is False and r["problem"]["field"] == "levels" and "is a power" in r["problem"]["message"]
     (tmp / "a5.json").write_text(json.dumps(A5))
@@ -711,8 +714,10 @@ def test_with_nothing_connected_a_level_that_needs_the_load_is_refused_before_an
     mine = c.save_recipe({"name": "A watt in volts", "levels": ONE_WATT,
                           "steps": [{"meas": "thd", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V"})}}]})
     e = refused(c.run_recipe, mine["id"])
-    assert (e.status, e.code) == (409, "level_unmet") and "needs the load named on the Project page" in e.message
-    assert "it says no device is connected" in e.message
+    assert (e.status, e.code) == (409, "level_unmet") and e.message == ("Step 1, Level & distortion: 1 W needs the load on the device's "
+                                                                       "output: name it on the Project page, or choose a level in volts")
+    # decision 28: one missing-load message, nothing connected or a device with no load alike (it said "and it says no
+    # device is connected" here before)
     assert c.check_recipe(c.recipe(mine["id"], raw=True))["steps"][0]["preview"] == {"thd": {"outV": None}}
 
 
@@ -724,7 +729,7 @@ def test_every_on_the_run_call_is_as_strict_as_the_file_and_a_pick_sent_for_it_i
     assert (e.status, e.code) == (400, "bad_level") and "has no levels" in e.message
     mine = c.save_recipe(MINE)
     e = refused(c.run_recipe, mine["id"], every="level", levels={"level": "no-such-choice"})
-    assert (e.status, e.code) == (400, "bad_level") and "no choice 'no-such-choice'" in e.message
+    assert (e.status, e.code) == (400, "bad_level") and "no entry 'no-such-choice'" in e.message
     e = refused(c.run_recipe, mine["id"], every="level", levels={"level": 5000})
     assert (e.status, e.code) == (400, "bad_level") and "outside" in e.message
     def started(levels):
@@ -806,3 +811,254 @@ def test_the_change_summary_gives_a_limit_in_its_own_unit_and_a_level_s_default_
     r = c.check_recipe(edited, original=mine["id"], editing=mine["id"])["changes"]["fromOriginal"]["recipe"]
     assert [x["text"] for x in r] == ["Level “Measurement level”, its default: was “1 W”, now “A third of the rated power”"]
     assert (r[0]["was"], r[0]["now"]) == ("1w", "third")
+
+
+# -- second fix round (16 Nov 2026): decisions 10, 14, 18, 20, 21, 22, 25, 26 ---------------------------------------------------
+def test_saving_refuses_a_value_that_doesn_t_fit_its_setting(app):
+    """Decision 10 (W-18): a recipe whose check reports problems is refused when saved or imported, naming the first."""
+    c, ctl, tmp = app
+    bad = {"name": "Odd FFT", "steps": [{"meas": "noise"}, {"meas": "thd", "settings": {"thd": {"fft": 12345, "freq": -5}}}]}
+    ch = c.check_recipe(bad)
+    assert ch["ok"] is False and ch["problem"] is None and [p["key"] for p in ch["problems"]] == ["fft", "freq"]
+    e = refused(c.save_recipe, bad)
+    assert (e.status, e.code) == (400, "bad_recipe") and e.message.startswith("step 2: thd.fft: choose one of")
+    assert (e.body["step"], e.body["field"]) == (1, "settings") and not (tmp / "cfg" / "recipes" / "odd-fft.json").exists()
+    (tmp / "odd.json").write_text(json.dumps(bad))
+    assert refused(c.import_recipe, str(tmp / "odd.json")).code == "bad_recipe"
+    assert c.import_recipe(str(tmp / "odd.json"), save=False)["recipe"]["name"] == "Odd FFT"      # only read: the creator shows the problems
+
+
+def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
+    """Decisions 10 and 21 (W-18, F3): every step's settings and levels are worked out against the project before the first
+    prompt: what the project can't give is 409 level_unmet, a setting that doesn't fit as worked out 409 step_unfit, each
+    naming the step (and carrying it, from 0); nothing plays and nothing is asked."""
+    c, ctl, tmp = app
+    device_project(c, ctl, load=0.0, rated=0.0)
+    c.confirm_hookup(by=BY)
+
+    def unfit(recipe, **kw):
+        r = c.save_recipe(dict(recipe, name=recipe.get("name") or "Unfit"), if_exists="replace")
+        e = refused(c.run_recipe, r["id"], **kw)
+        assert c.state()["job"] is None and c.status()["armed"] is False and ctl.hookup_info()["confirmed"], e.message
+        return e
+    first = {"meas": "noise", "name": "Quiet first"}
+    e = unfit({"steps": [first, {"meas": "zout", "name": "Second load", "settings": {"zout": {"load2": {"timesLoad": 2}}}}]})
+    assert (e.status, e.code, e.body["step"]) == (409, "level_unmet", 1)
+    assert e.message == "Step 2, Second load: “Second load” (twice the load) needs the load on the device's output: name it on the Project page"
+    e = unfit({"steps": [first, {"meas": "thd", "name": "A watt", "settings": {"thd": {"drive": "Output watts", "outW": 1.0}}}]})
+    assert (e.code, e.message) == ("level_unmet", "Step 2, A watt: 1 W needs the load on the device's output: name it on the "
+                                                  "Project page, or choose a level in volts")                 # said as the recipe's own are
+    e = unfit({"steps": [first, {"meas": "tvl", "name": "Sweep", "settings": {"tvl": {"drive": "Output watts", "toW": {"inputMax": True}}}}]})
+    assert (e.code, e.message) == ("level_unmet", "Step 2, Sweep: “To, at its output” (the most the analyzer's inputs allow in watts) "
+                                                  "needs the load on the device's output: name it on the Project page")
+    e = unfit({"steps": [first, {"meas": "noise", "name": "SNR", "settings": {"noise": {"snrRef": {"ratedDbv": 0}}}}]})
+    assert e.code == "level_unmet" and e.message == "Step 2, SNR: this step needs the rated output, and the Project page gives none"
+    e = unfit({"steps": [first, {"meas": "noise", "name": "SNR", "settings": {"noise": {"snrRef": {"fromGain": {"mv": 5}}}}}]})
+    assert e.code == "level_unmet" and "needs the device's gain from a Level & distortion step before it" in e.message
+    c.edit_project(load=8.0)
+    c.confirm_hookup(by=BY)                                                                # the load is part of the hookup
+    loud = {"name": "Loud input", "levels": {"level": {"label": "Input level", "side": "input", "default": "low", "choices": [
+                {"id": "low", "label": "-10 dBV", "short": "-10 dBV", "dbv": -10.0}, {"id": "high", "label": "+10 dBV", "short": "+10 dBV", "dbv": 10.0}]}},
+            "steps": [first, {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": dict(THD, drive="Generator", level={"level": "dBV"})}}]}
+    e = unfit(loud, levels={"level": "high"})                                               # an input level above the ceiling: no probe needed to know
+    assert (e.code, e.body["step"]) == ("step_unfit", 1) and e.message == "Step 2, Distortion at +10 dBV: thd.level: at most 0 dBV (the ceiling at the device)"
+    e = unfit(loud, every="level")
+    assert e.message.endswith("(the entry '+10 dBV' of a run at every level)")
+    e = unfit({"steps": [first, {"meas": "thd", "name": "A kilowatt", "settings": {"thd": {"drive": "Output watts", "outW": 1000.0}}}]})
+    assert e.code == "step_unfit" and "126.5 V peak at the analyzer's inputs" in e.message
+    e = unfit({"steps": [first, {"meas": "thd", "name": "Set up", "preset": "Not saved"}]})
+    assert e.code == "step_unfit" and e.message == "Step 2, Set up: no saved setup “Not saved” for " + ST.TITLES["thd"] + "."
+    # a level token whose effect the step leaves to the page: refused when the page, as it then stands, doesn't use it
+    follows = {"name": "Follows", "levels": HALF, "steps": [first, {"meas": "thd", "name": "At {level}", "settings": {"thd": {"outV": {"level": "V"}}}}]}
+    ctl.patch_settings({"thd": {"drive": "Generator"}})
+    e = unfit(follows)
+    assert e.code == "step_unfit" and e.message.startswith("Step 2, At 500 mV: thd.outV (Output level) follows the recipe's level, but has no effect as "
+                                                            "the page stands then: Set the level by is “Generator”")
+    ctl.patch_settings({"thd": {"drive": "Output volts"}})
+    j = through(ctl, c.run_recipe(c.save_recipe(follows, if_exists="replace")["id"], show=False))
+    assert j["state"] == "done", j.get("error")
+
+
+def test_a_watts_rating_keeps_the_project_page_s_load_through_a_recipe(app):
+    """Decision 22 (F10): rated 6 W into 8 Ω is 6.93 V: a third of it is 4 V into 8 Ω and into the 4 Ω a later step
+    connects (2.83 V before, a third of 6 W into 4 Ω); after the recipe the rating still reads "6 W into 8 Ω" while the
+    Project page shows the 4 Ω load. The person stating the load again puts the rating into it."""
+    c, ctl, tmp = app
+    device_project(c, ctl, rated=6.0)
+    c.confirm_hookup(by=BY)
+    third = {"level": {"label": "Measurement level", "default": "third", "choices": [{"id": "third", "label": "A third of the rated power", "short": "a third", "rated": -4.7712}]}}
+    r = c.save_recipe({"name": "Two loads", "levels": third, "steps": [
+        {"meas": "thd", "name": "Into 8 Ω", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V"})}},
+        {"meas": "thd", "name": "Into 4 Ω", "load": 4, "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V"})}},
+        {"meas": "noise", "name": "Noise", "settings": {"noise": {"grade": "S/N against the reference", "snrRef": {"ratedDbv": 0}}}}]})
+    j = through(ctl, c.run_recipe(r["id"], show=False))
+    assert j["state"] == "done", j.get("error")
+    runs = [ctl.run_record(x["runId"]) for x in c.recipe_runs()[-1]["steps"]]
+    assert [x["settings"]["thd"]["outV"] for x in runs[:2]] == [4.0, 4.0]
+    assert runs[2]["settings"]["noise"]["snrRef"] == pytest.approx(16.81, abs=0.01) and runs[2]["results"]["rated"] == "6 W into 8 Ω"
+    sess = ctl.settings["session"]
+    assert (sess["load"], sess["ratedLoad"]) == (4.0, 8.0)
+    c.edit_project(load=4.0)                                                                 # the load as it stands: nothing changed
+    assert ctl.settings["session"]["ratedLoad"] == 8.0
+    c.edit_project(load=2.0)                                                                 # the person names another load: the rating is into it
+    assert ctl.settings["session"]["ratedLoad"] == 0.0 and E.rated_text(ctl.settings) == "6 W into 2 Ω"
+    c.edit_project(load=8.0)
+    assert c.state()["recipeWorked"]["amp-solid"] == {"level": {"third": "2 W", "rated": "6 W"}}
+
+
+def test_a_value_of_one_s_own_is_kept_with_its_unit_and_dropped_when_the_unit_changes(app):
+    """Decision 20 (F5): a number kept on a card is kept with the unit it was typed in; once the recipe's "Your own"
+    takes another unit it is dropped, so the default stands (never read again in the new unit)."""
+    c, ctl, tmp = app
+    own = {"name": "Own", "levels": {"level": {"label": "Measurement level", "default": "1v", "custom": "V", "choices": [
+        {"id": "1v", "label": "1 V", "volts": 1.0}, {"id": "2v", "label": "2 V", "volts": 2.0}]}},
+           "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}}]}
+    r = c.save_recipe(own)
+    c.new_project("Own unit")
+    assert c.set_recipe_levels(r["id"], {"level": 0.75})["levelText"] == {"level": "0.75 V"}
+    assert c.state()["recipeLevels"] == {r["id"]: {"level": 0.75}}                          # the state and the API as before: a bare number
+    path = Path(ctl.session.path) / ctl.session.file
+    assert json.loads(path.read_text())["recipeLevels"] == {r["id"]: {"level": {"value": 0.75, "unit": "V"}}}
+    own["levels"]["level"]["custom"] = "mV"
+    c.save_recipe(own, r["id"])
+    assert c.recipe_levels(r["id"])["levels"] == {} and c.recipe_levels(r["id"])["picks"] == {"level": "1v"}
+    assert c.state()["recipeLevels"] == {}
+    ctl.session.data["recipeLevels"] = {r["id"]: {"level": 0.75}}                           # kept bare, before units were kept: read in the unit now
+    assert c.recipe_levels(r["id"])["levels"] == {"level": 0.75}
+
+
+def test_every_naming_a_level_with_one_entry_is_refused_on_the_run_call(app):
+    """Decision 25 (F14): as the file check does."""
+    c, ctl, tmp = app
+    device_project(c, ctl)
+    c.confirm_hookup(by=BY)
+    two = {"level": {"label": "Only one", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0}]},
+           "level2": {"label": "Two", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0}, {"id": "b", "label": "2 V", "volts": 2.0}]}}
+    r = c.save_recipe({"name": "One entry", "levels": two, "steps": [{"meas": "thd", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V", "param": "level2"})}},
+                                                                     {"meas": "fr", "settings": {"fr": {"drive": "Output volts", "outV": {"level": "V"}}}}]})
+    for every in ("level", True):                                                            # true: the first level, which offers one
+        e = refused(c.run_recipe, r["id"], every=every)
+        assert (e.status, e.code) == (400, "bad_level") and e.message == "every names a level the recipe offers with more than one entry: level2 (Two) (level offers one)."
+    one = c.save_recipe({"name": "Only one", "levels": {"level": two["level"]}, "steps": [{"meas": "thd", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V"})}}]})
+    e = refused(c.run_recipe, one["id"], every=True)
+    assert e.code == "bad_level" and "this recipe has no level that offers more than one entry: leave every out" in e.message
+    assert c.state()["job"] is None
+
+
+def test_import_s_rename_makes_the_name_distinct_too(app):
+    """Decision 18 (W-42): two recipes under one name can't be told apart in the pulldown."""
+    c, ctl, tmp = app
+    mine = c.save_recipe(MINE)
+    out = c.export_recipe(mine["id"], str(tmp / "posted.json"))
+    a = c.import_recipe(out["path"], if_exists="rename")
+    b = c.import_recipe(out["path"], if_exists="rename")
+    assert (a["id"], a["name"]) == ("my-valve-amplifier-2", "My valve amplifier (2)")
+    assert (b["id"], b["name"]) == ("my-valve-amplifier-3", "My valve amplifier (3)")
+    built = c.export_recipe("quick", str(tmp / "quick.json"))
+    q = c.import_recipe(built["path"], if_exists="rename")
+    assert q["name"] == "Quick check (2)" and q["from"] == "Quick check"
+    assert c.save_recipe({"name": "My valve amplifier", "steps": [{"meas": "thd"}]})["name"] == "My valve amplifier"   # POST /recipes: as before
+
+
+def test_the_state_and_the_check_say_what_entries_from_the_project_come_to(app):
+    """Decision 14 (W-34): state.recipeWorked, the levels answers' and the check's worked."""
+    c, ctl, tmp = app
+    st = c.state()
+    assert st["recipeWorked"]["amp-solid"] == {"level": {"third": "needs the rated output", "rated": "needs the rated output"}}
+    assert "analyzer" not in st["recipeWorked"] and "line-solid" in st["recipeWorked"]
+    device_project(c, ctl, rated=30.0)
+    assert c.state()["recipeWorked"]["amp-valve"] == {"level": {"third": "10 W", "rated": "30 W"}}
+    assert c.recipe_levels("amp-valve")["worked"] == {"level": {"third": "10 W", "rated": "30 W"}}
+    c.edit_project(load=0.0)
+    assert c.state()["recipeWorked"]["amp-valve"]["level"]["third"] == "needs the load"
+    c.edit_project(load=8.0)
+    assert c.check_recipe(MINE, levels={"level": "third"})["worked"] == {"level": {"third": "10 W"}, "level4": {"same-power": "10 W", "same-voltage": "8.94 V"}}
+    assert c.check_recipe({"name": "x", "steps": []})["worked"] == {}
+
+
+def test_a_key_given_twice_is_refused_in_a_body_and_in_a_recipe_file(app):
+    """Decision 26 (F21): never read last-wins."""
+    c, ctl, tmp = app
+    body = ('{"name": "Twice", "levels": {"level": {"label": "A", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1}]},'
+            ' "level": {"label": "B", "default": "b", "choices": [{"id": "b", "label": "2 V", "volts": 2}]}}, "steps": [{"meas": "thd"}]}')
+    import urllib.request
+    req = urllib.request.Request(c.url + "/api/v1/recipes", data=body.encode(), method="POST",
+                                 headers={"Authorization": "Bearer " + c.token, "Content-Type": "application/json"})
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(req, timeout=10)
+    err = json.loads(e.value.read().decode())["error"]
+    assert e.value.code == 400 and err["code"] == "bad_json" and 'the key "level" is given twice in one object' in err["message"]
+    (tmp / "twice.json").write_text(body)
+    e = refused(c.import_recipe, str(tmp / "twice.json"))
+    assert e.code == "bad_file" and 'the key "level" is given twice' in e.message
+    (tmp / "cfg" / "recipes" / "twice.json").write_text(body)
+    assert [(u["file"], 'the key "level" is given twice' in u["error"]) for u in c.recipe_folder()["unreadable"]] == [("twice.json", True)]
+    same = {"name": "Same labels", "levels": {"level": {"label": "Level", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1}]},
+                                              "level2": {"label": "Level", "default": "a", "choices": [{"id": "a", "label": "2 V", "volts": 2}]}},
+            "steps": [{"meas": "thd"}]}
+    assert "both labelled “Level”" in refused(c.save_recipe, same).message
+
+
+# -- second fix round, after review: the up-front check as the steps are set up ------------------------------------------------
+def test_the_up_front_check_takes_a_load_a_step_connects_with_its_own_rating(app):
+    """M1 (decision 10): a step that connects another load runs with that load's power rating from the parts list (none
+    when the list has none), never the Project page load's; the check made before anything is asked does the same, so
+    it neither refuses what the run plays nor lets through what the run refuses."""
+    c, ctl, tmp = app
+    device_project(c, ctl, loadWatts=1.0)                                                    # 8 Ω rated 1 W: 2.83 V at most
+    c.confirm_hookup(by=BY)
+    four = {"name": "Into four", "session": {"dut": "device"},
+            "steps": [{"name": "Three volts into 4 Ω", "meas": "thd", "load": 4, "base": "defaults",
+                       "settings": {"thd": dict(THD, drive="Output volts", outV=3.0)}}]}
+    r = c.save_recipe(four)
+    j = through(ctl, c.run_recipe(r["id"], show=False))                                       # 4 Ω, not in the parts list: no rating
+    assert j["state"] == "done", j.get("error")
+    assert (ctl.settings["session"]["load"], ctl.settings["session"]["loadWatts"]) == (4.0, 0.0)
+    c.edit_project(load=8.0, loadWatts=1.0)
+    c.set_parts(loads=[{"name": "Small 4R", "ohms": 4, "watts": 0.5}])                       # 4 Ω rated 0.5 W: 1.41 V at most
+    c.confirm_hookup(by=BY)
+    e = refused(c.run_recipe, r["id"], show=False)
+    assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0) and "the 0.5 W the 4 Ω load is rated for" in e.message
+    assert c.state()["job"]["id"] == j["id"] and ctl.settings["session"]["load"] == 8.0            # nothing started, nothing asked
+    same = c.save_recipe(dict(four, name="Into eight", steps=[dict(four["steps"][0], load=8, name="Three volts into 8 Ω")]))
+    e = refused(c.run_recipe, same["id"], show=False)                                        # the load as it stands: its rating stays
+    assert e.code == "step_unfit" and "the 1 W the 8 Ω load is rated for" in e.message
+
+
+def test_a_token_whose_effect_a_saved_setup_decides_is_judged_with_the_saved_setup(app):
+    """M2 (decision 4): a step at the app's defaults that also applies a saved setup: what the saved setup sets is in
+    force, so a token on thd.outV with the saved setup's drive at Output volts is saved and played, and refused before
+    anything is asked when the saved setup leaves the drive at the generator."""
+    c, ctl, tmp = app
+    device_project(c, ctl)
+    c.save_preset("thd", "Volts out", {"drive": "Output volts"})
+    c.save_preset("thd", "Generator", {"drive": "Generator"})
+    ctl.patch_settings({"thd": {"drive": "Generator"}})
+    r = {"name": "Saved setup drives", "levels": HALF, "steps": [{"name": "At {level}", "meas": "thd", "base": "defaults", "preset": "Volts out",
+                                                                  "settings": {"thd": dict(THD, outV={"level": "V"})}}]}
+    mine = c.save_recipe(r)
+    j = through(ctl, c.run_recipe(mine["id"], show=False))
+    assert j["state"] == "done", j.get("error")
+    played = ctl.run_record(j["runIds"][0])["settings"]["thd"]
+    assert (played["drive"], played["outV"]) == ("Output volts", 0.5)
+    other = c.save_recipe(dict(r, name="Saved setup at the generator", steps=[dict(r["steps"][0], preset="Generator")]))
+    e = refused(c.run_recipe, other["id"], show=False)
+    assert e.code == "step_unfit" and "thd.outV (Output level) follows the recipe's level, but has no effect" in e.message
+    e = refused(c.save_recipe, dict(r, name="No saved setup", steps=[dict(r["steps"][0], preset="")]))     # the defaults alone: at the check
+    assert e.code == "bad_recipe" and "Set the level by is “Generator”" in e.message
+
+
+def test_the_change_summary_says_a_relative_value_once(app):
+    """S2: "the" goes before a level token's words only ("the measurement level, in volts"), never before words that
+    carry their own ("the project’s ceiling", "twice the load …")."""
+    c, ctl, tmp = app
+    base = {"name": "Relative", "steps": [{"meas": "tvl", "settings": {"tvl": {"drive": "Output watts", "toW": 200.0}}},
+                                          {"meas": "zout", "settings": {"zout": {"load2": 16.0}}}]}
+    mine = c.save_recipe(base)
+    now = copy.deepcopy(base)
+    now["steps"][0]["settings"]["tvl"]["toW"] = {"inputMax": True}
+    now["steps"][1]["settings"]["zout"]["load2"] = {"timesLoad": 2}
+    steps = c.check_recipe(now, original=mine["id"], editing=mine["id"])["changes"]["fromOriginal"]["steps"]
+    texts = [f["text"] for s in steps for f in s["fields"]]
+    assert texts == ["To, at its output: was 200 W, now the most the analyzer’s inputs allow into the load",
+                     "Second load: was 16 Ω, now twice the load named on the Project page"], texts

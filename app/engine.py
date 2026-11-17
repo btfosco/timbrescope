@@ -984,16 +984,24 @@ def ext_db(s: dict) -> Tuple[float, float]:
     return float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)
 
 
+def rated_load(s: dict) -> float:
+    """The load a rating in watts is into: the one the Project page named when the rating was stated (session.ratedLoad,
+    kept while a recipe's step connects another), else the load named there; 0 for none."""
+    sess = s.get("session") or {}
+    return float(sess.get("ratedLoad") or 0.0) or float(sess.get("load") or 0.0)
+
+
 def rated_dbv(s: dict) -> Optional[float]:
-    """The device's rated output (Project page), dBV at its output: the volts, or the watts into the load named there.
-    None when none is given (or watts with no load to put them into)."""
+    """The device's rated output (Project page), dBV at its output: the volts, or the watts into the load the Project page
+    names (rated_load): that voltage whatever load a recipe's step connects. None when none is given (or watts with no
+    load to put them into)."""
     sess = s.get("session") or {}
     x = float(sess.get("rated") or 0.0)
     if sess.get("dut") != "device" or x <= 0:
         return None
     if sess.get("ratedUnit", "W") == "V":
         return 20 * math.log10(x)
-    load = float(sess.get("load") or 0.0)
+    load = rated_load(s)
     return 10 * math.log10(x * load) if load > 0 else None
 
 
@@ -1010,7 +1018,7 @@ def rated_text(s: dict) -> Optional[str]:
     if rated_dbv(s) is None:
         return None
     sess = s["session"]
-    return f"{float(sess['rated']):g} W into {float(sess['load']):g} Ω" if sess.get("ratedUnit", "W") == "W" else f"{float(sess['rated']):g} V"
+    return f"{float(sess['rated']):g} W into {rated_load(s):g} Ω" if sess.get("ratedUnit", "W") == "W" else f"{float(sess['rated']):g} V"
 
 
 def pad_db(s: dict) -> float:
@@ -1291,11 +1299,10 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
         return None
     load = load_ohms(s)
     if by == "Output watts" and load <= 0:
-        if s["session"].get("dut") == "device":
-            raise MeasureError("Watts need a load, and none is named on the Project page: name it there, or set the "
-                               "level in volts.")
-        raise MeasureError("Setting the level in watts needs the load on the device's output: name the device and its "
-                           "load on the Project page.")
+        from . import levels as LV
+        swept = meas == "tvl" or (meas == "imd" and g.get("mode") == "Sweep")
+        what = "A level sweep in watts" if swept else f"{float(g['outW']):.4g} W"
+        raise MeasureError(LV.load_missing(what, "volts") + ".")
     unit = "V" if by == "Output volts" else "W"
     swept = meas == "tvl" or (meas == "imd" and g.get("mode") == "Sweep")
     if meas == "tvl" and g.get("plan") == "Custom":
