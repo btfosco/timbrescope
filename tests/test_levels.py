@@ -205,7 +205,7 @@ def test_a_power_amplifier_at_each_level():
     assert rated["steps"][2]["name"] == "Response at rated power"
     own = LV.apply(r, {"level": 5})
     assert [own["steps"][i]["settings"][g]["outW"] for i, g in ((1, "thd"), (2, "fr"), (7, "imd"), (8, "imd"), (9, "xtalk"))] == [5.0] * 5
-    assert "a reading at 1 W, response and distortion at 1 W" in LV.apply(r)["about"]
+    assert "a reading at 1 W, the response at 1 W, distortion across the band at half the rated power" in LV.apply(r)["about"]
     for amp in ("amp-valve", "amp-solid"):                                              # the modest level and the rated ones stay
         z = LV.apply(RAW[amp], {"level": "rated"})["steps"][-1]["settings"]["zout"]
         assert z["outW"] == 0.5

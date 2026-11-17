@@ -6,7 +6,7 @@
  "name": "Headphone amplifier, valve",
  "device": "headphone",
  "about": "A headphone amplifier as electronics, into the resistor named on the Project page (300 Ω or 32 Ω are usual): noise, a reading at {level}, response, distortion against level, the most it gives at 1 % and at 3 %, crosstalk, and its output impedance from a second resistor twice the first, the load never off. The limits were set at 1 V and apply at the level chosen: 0.5 % THD+N, ±0.5 dB. A valve amplifier without an output transformer has tens of ohms of output impedance, made for headphones of 300 Ω and more: measure it into the load it was made for.",
- "needs": "A resistor in place of the headphone on each channel, and a second pair twice that.",
+ "needs": "A resistor in place of the headphone on each channel, and a second pair of twice their resistance.",
  "session": {
   "dut": "device"
  },

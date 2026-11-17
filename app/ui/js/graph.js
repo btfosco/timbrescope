@@ -1618,12 +1618,13 @@
     const Y = (v) => PAD.t + (M.y.hi - v) / (M.y.hi - M.y.lo) * ph;
     ctx.lineWidth = 1;
     ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
-    // grid
+    // grid; the x axis's title sits at the left of the tick row, and a tick figure it would print over is left out
+    const xTitleEnd = M.xUnit ? 6 + ctx.measureText(M.xUnit).width + 8 : 0;
     M.x.ticks.forEach((t) => {
       const xx = Math.round(X(t.v)) + 0.5;
       ctx.strokeStyle = css(t.major ? '--grid-major' : '--grid');
       ctx.beginPath(); ctx.moveTo(xx, PAD.t); ctx.lineTo(xx, PAD.t + ph); ctx.stroke();
-      if (t.label) { ctx.fillStyle = css('--text-3'); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(t.label, xx, PAD.t + ph + 7); }
+      if (t.label && xx - ctx.measureText(t.label).width / 2 >= xTitleEnd) { ctx.fillStyle = css('--text-3'); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(t.label, xx, PAD.t + ph + 7); }
     });
     M.y.ticks.forEach((t, i) => {
       const yy = Math.round(Y(t.v)) + 0.5;
@@ -1982,9 +1983,9 @@
     const v = r && r.verdict;
     // the page's own limit, then the limits on other readings and the limit curve where there are any
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
-    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + ' ≤ ' + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
+    const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
       + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass ? 'held' : 'broken') : '');
-    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? ' at most ' + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
+    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
     const liveTag = live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';
     if (M && M.kind === 'spectrum' && (page === 'noise' || QA.isThd(page))) { const lin = QA.settings()[page].fscale === 'Linear'; legend.push(`<button type="button" class="legend${lin ? ' on' : ''}" data-set="${page}.fscale" data-v="${lin ? 'Log' : 'Linear'}" aria-pressed="${lin}" title="${lin ? 'The frequency axis is linear: each hertz the same width. Click for log' : 'A linear frequency axis: each hertz the same width, harmonics evenly spaced'}">Linear</button>`); }
     legend.push(`<button type="button" class="legend${QA.S.ui.mono ? ' on' : ''}" data-act="mono" aria-pressed="${!!QA.S.ui.mono}" title="Tell the traces apart by line, not colour: the left solid, the right dashed">No colour</button>`);

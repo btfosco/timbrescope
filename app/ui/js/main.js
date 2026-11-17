@@ -130,7 +130,17 @@
     if (!st.analyzer.connected) QA.S.cal = null;
     if (page === 'session') fetchLog();
     QA.render();
+    if (QA.bannerDue(prev, st)) setTimeout(() => { const b = $('banners'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); }, 120);
   }
+  // The banner over the page is brought into view when a recipe starts and whenever a job stops to wait for the person
+  // (a new prompt): the page may be scrolled down to the card Run was pressed on, and what to do next is in the banner.
+  QA.bannerDue = (prev, st) => {
+    const j = st && st.job, pj = prev && prev.job;
+    if (!j || !QA.jobActive(j)) return false;
+    const fresh = !pj || pj.id !== j.id;
+    if (fresh && j.kind === 'recipe') return true;
+    return j.state === 'waiting' && (fresh || pj.state !== 'waiting' || JSON.stringify(pj.prompt) !== JSON.stringify(j.prompt));
+  };
 
   // A sweep's points while its job runs: fetched as the count in the job's progress goes up (only what is new), dropped
   // when the job ends or begins another curve. The graph draws them in place of the last run until the result arrives.
@@ -171,12 +181,14 @@
     const key = resultsKey(QA.S.server, page);
     if (QA.S.resultsKey[page] === key || inflight[page] === key) return;
     inflight[page] = key;
+    const cur = QA.S.server.current[page], failed = QA.S.resultsFailed || (QA.S.resultsFailed = {});
     try {
       const r = await QA.get('/api/v1/results/' + page);
       QA.S.results[page] = r.results ? r : null;
       QA.S.resultsKey[page] = key;
+      delete failed[page];
       if (r.results) QA.get('/api/v1/results/' + page + '/readings').then((rd) => { QA.S.readings[page] = rd; QA.render(); }).catch(() => {});
-    } catch (e) { QA.report('results', e); }
+    } catch (e) { QA.report('results', e); failed[page] = cur; }      // the page says the run couldn't be read; the next poll asks again
     if (inflight[page] === key) delete inflight[page];
     QA.render();
   }
@@ -300,16 +312,23 @@
     ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
     if (welcome) {                                                 // no project open: the welcome screen and the footer
       QA.setHTML($('welcome'), QA.pages.welcome());
-      ['tiles', 'graph', 'steps', 'film', 'guide', 'sheet'].forEach((id) => show(id, false));
+      ['tiles', 'graph', 'steps', 'film', 'sheet'].forEach((id) => show(id, false));
+      // an (i) pressed here: its topic beside the welcome screen at once (the rest of the guide is a project's pages')
+      const tp = QA.S.ui.topic && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
+      if (show('guide', !!tp) && tp) QA.setHTML($('guide'), QA.topicBox(QA.S.ui.topic));
       QA.setHTML($('foot'), QA.pages.foot());
       const tw = QA.S.ui.toast;
       if (show('toast', !!tw) && tw) QA.setHTML($('toast'), `<span>${QA.esc(tw.text)}</span>`);
       document.title = 'QA403 · ' + (cr ? 'Recipe creator' : 'Projects');
       return;
     }
+    // the guide first: opening or closing it changes the main column's width, which the graph is drawn to below
+    const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
+    if (show('guide', g) && g) QA.setHTML($('guide'), QA.guide());
     QA.setHTML($('nav'), QA.pages.nav());
     QA.setHTML($('titlebar'), QA.pages.titlebar());
     QA.setHTML($('banners'), (QA.S.offline ? '<div class="banner bad"><span class="grow">The app isn’t answering. Is it still running?</span></div>' : '') + QA.pages.banners());
+    $('panels').classList.toggle('recipes-page', page === 'recipes');            // the run card above the recipes, not beside them
     QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
@@ -328,8 +347,6 @@
       else if (sx && $('prevSpec')) QA.graph.drawPreview(sx);
     }
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
-    const g = QA.S.ui.guide || QA.S.ui.explain || !!QA.S.ui.topic;
-    if (show('guide', g) && g) QA.setHTML($('guide'), QA.guide());
     QA.setHTML($('foot'), QA.pages.foot());
     const sheetOn = !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer;
     if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), QA.pages.sheet());
@@ -419,6 +436,7 @@
   QA.on('hookup-check', (t) => { const sh = QA.S.ui.sheet; if (sh) { sh.checks[+t.dataset.i] = t.checked; QA.render(); } });
   QA.on('hookup-why', () => { const sh = QA.S.ui.sheet; if (sh) { sh.why = !sh.why; QA.render(); } });
   QA.on('hookup-cancel', () => { QA.S.ui.sheet = null; QA.render(); });
+  QA.on('hookup-wiring', () => { QA.S.ui.sheet = null; setView({ page: 'signal' }); });      // the sheet closed, Signal path opened
   QA.on('check', () => { QA.S.ui.sheet = { action: 'check', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => !!QA.S.server.hookup.confirmed), why: false, key: QA.S.server.hookup.key }; QA.render(); });
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
@@ -594,7 +612,7 @@
     const el = $('tName'), name = (el ? el.value : QA.S.ui.tName || '').trim();
     if (!name) { QA.toast('Give the template a name first.'); return; }
     const r = await call(() => QA.post('/api/v1/templates', { name }));
-    if (r) QA.toast('Saved the template ' + name + ': New project, on the welcome screen, can start from it.');
+    if (r) QA.toast('Saved the template ' + name + ': a new project can start from it (Start a new project, Start from, on the welcome screen).');
   });
   // A measurement's saved setups
   QA.on('preset-save', async () => {

@@ -5,8 +5,8 @@
  "order": 40,
  "name": "Valve power amplifier",
  "device": "amp",
- "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, response and distortion at {level}, then distortion against power up to where it reaches 10 %, the power at 1, 3 and 10 % distortion (a valve amplifier's rating is often its 10 % point), the power bandwidth at 3 %, intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off.",
- "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one twice that for the last step.",
+ "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, the response at {level}, distortion across the band at half the rated power (1 W if none is given), then distortion against power up to where it reaches 10 %, the power at 1, 3 and 10 % distortion (a valve amplifier's rating is often its 10 % point), the power bandwidth at 3 %, intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off.",
+ "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one of twice its resistance (16 Ω beside an 8 Ω load) for the last step.",
  "session": {
   "dut": "device"
  },

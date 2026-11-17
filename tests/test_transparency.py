@@ -38,6 +38,11 @@ for _rid in ("line-valve", "line-solid"):
     ALLOWED[(_rid, "needs")] = LINE_STAGE
     ALLOWED[(_rid, "steps[6].ask")] = LINE_STAGE
 ALLOWED[("analyzer", "about")] = "the minus sign the window prints (audit of 16 Nov 2026, L-F36)"
+# the About and Needs made true (16 Nov 2026): the amplifiers' distortion across the band is at half the rated power, not at
+# the level; "twice that" says twice what
+WORDS = "the About and Needs made true: what the across-the-band step plays at, and twice or half of what (16 Nov 2026)"
+for _rid, _path in (("amp-valve", "about"), ("amp-valve", "needs"), ("amp-solid", "about"), ("amp-solid", "needs"), ("headphone-valve", "needs")):
+    ALLOWED[(_rid, _path)] = WORDS
 for _rid, _xtalk in (("headphone-valve", 7), ("headphone-solid", 6)):
     for _path in ("about", "steps[0].name", "steps[0].settings.noise.snrRef", "steps[1].name", "steps[1].settings.thd.outV",
                   "steps[2].settings.fr.outV", f"steps[{_xtalk}].settings.xtalk.outV"):
@@ -127,7 +132,8 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         assert lv["default"] == "1mw" and [c["id"] for c in lv["choices"]] == ["1mw", "1v", "10mw"]
         new = {k: v for k, v in LV.apply(now[rid], {"level": "1v"}).items() if k not in NEW_KEYS}
         diffs = same({k: v for k, v in old.items() if k != "kind"}, new)
-        assert [d[0] for d in diffs] == ["about"]                      # only the about's limits sentence reads differently ...
+        # only the about's limits sentence reads differently (and the valve one's Needs, which now says twice what) ...
+        assert [d[0] for d in diffs] == (["about", "needs"] if rid == "headphone-valve" else ["about"])
         assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 
 

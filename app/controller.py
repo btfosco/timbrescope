@@ -1290,8 +1290,10 @@ class Controller:
                 ("; ".join(f"OUT {c}+ and OUT {c}-" for c in outs) + " go to the device's balanced input" + ("s, left and right" if len(outs) == 2 else "")
                  + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else
                 ("; ".join(f"OUT {c}+" for c in outs) + (" go to the device's inputs, left and right" if len(outs) == 2 else " goes to the device's input") + "; OUT- stays open."),
-                "The device's balanced outputs go to IN L+ and IN L-, and IN R+ and IN R-, with no terminators." if bal_in
-                else "The device's outputs go to IN L+ and IN R+.",
+                # said of any output, an XLR's pins or a speaker terminal's two posts alike: which side goes where
+                "The device's outputs go across IN L+ and IN L-, and IN R+ and IN R-: each output's hot (+) side to IN+, its "
+                "common (-) side to IN-, with no terminators." if bal_in
+                else "The device's outputs go to IN L+ and IN R+: each output's hot side to the centre pin, its common side to the shell.",
                 "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
                 "Nothing connected to the analyzer is above +/-50 V.",
             ]

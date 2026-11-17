@@ -195,7 +195,7 @@ ACTIONS = {
     "fr-cal-clear": "DELETE /fr/calibration", "fr-cal-store": "POST /fr/calibration", "fr-curve-clear": "PUT /fr/curve",
     "fr-curve-import": "POST /dialog; PUT /fr/curve", "gen-file": "POST /dialog; PATCH /settings", "genref-from-run": "POST /generator-reference",
     "guide": LOOKS, "guide-all": LOOKS, "hookup-cancel": LOOKS, "hookup-check": "draft: POST /hookup/confirm", "hookup-why": LOOKS,
-    "hookup-confirm": "POST /hookup/confirm", "hookup-revoke": "POST /hookup/revoke", "job-continue": "POST /jobs/j0001/continue",
+    "hookup-confirm": "POST /hookup/confirm", "hookup-wiring": "PUT /view", "hookup-revoke": "POST /hookup/revoke", "job-continue": "POST /jobs/j0001/continue",
     "keep": "POST /live/keep", "limit-handle": "PATCH /settings", "live": "POST /live/start",
     "lt-delete": "DELETE /references/x0001", "lt-import": "POST /dialog; POST /references", "lt-toggle": "PUT /references/x0001",
     "marker": LOOKS, "marker-close": LOOKS, "mono": LOOKS, "nav": "PUT /view",

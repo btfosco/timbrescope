@@ -14,7 +14,7 @@
       : [['QA403', outName], [none ? 'Nothing in between' : 'Device under test', dev + (w.bal || w.balIn ? ', balanced' : '')], ['QA403', inName]];
     const note = page === 'noise' ? 'Terminate the device’s inputs with their usual source impedance, or short them. Terminate any analyzer input pair with nothing on it.'
       : (w.bal ? 'OUT+ and OUT− carry the signal 180° apart; XLR: + to pin 2, − to pin 3, shells to pin 1. ' : 'OUT− stays open. ')
-        + (w.balIn ? 'Each input pair takes the device’s balanced output across IN+ and IN−, no terminators. ' : 'Each input takes the device’s output on IN+, with a 50 Ω terminator on IN−. ')
+        + (w.balIn ? 'Each input pair goes across one of the device’s outputs: its hot (+) side to IN+, its common (−) side to IN−, no terminators. ' : 'Each input takes the device’s output on IN+ (hot to the centre pin, common to the shell), with a 50 Ω terminator on IN−. ')
         + 'Both inputs are measured; terminate a pair with nothing on it.' + (none ? ' This session is a loopback: ' + (w.bal && w.balIn ? 'each output leg to the input leg of the same name.' : 'OUT L+ to IN L+ and OUT R+ to IN R+.') : '');
     return `<div class="boxes">${boxes.map((b, i) => `<div class="box"><small>${esc(b[0])}</small><b>${esc(b[1])}</b></div>${i < 2 ? '<span style="align-self: center; color: var(--text-3)">→</span>' : ''}`).join('')}</div><p>${esc(note)}</p>`;
   }

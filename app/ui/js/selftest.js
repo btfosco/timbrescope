@@ -1388,7 +1388,7 @@
       await click('#creator [data-act="creator-step-open"][data-i="2"]');
       await click('#creator [data-act="creator-step-del"][data-i="2"]');
       await click('#creator [data-act="creator-step-open"][data-i="0"]');
-      await type('#creator input[data-cs="ask"][data-i="0"]', 'Is the self-test ready?');
+      await type('#creator textarea[data-cs="ask"][data-i="0"]', 'Is the self-test ready?');     // the instruction wraps: a textarea
       await type('#creator input[data-cs="note"][data-i="0"]', 'Bias, mA');
       await type('#creator input[data-cs="limit"][data-i="0"]', '-60');
       await click('#creator [data-act="creator-step-open"][data-i="1"]');

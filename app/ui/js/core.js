@@ -72,6 +72,8 @@ window.QA = (() => {
   QA.ohms = (r) => (r >= 1e6 ? +(r / 1e6).toPrecision(4) + ' MΩ' : r >= 1000 ? +(r / 1000).toPrecision(4) + ' kΩ' : +(+r).toPrecision(4) + ' Ω');       // 22000 as 22 kΩ
   QA.secs = (t) => (t < 1 ? Math.round(t * 1000) + ' ms' : t < 10 ? t.toFixed(2) + ' s' : t < 120 ? t.toFixed(1) + ' s' : (t / 60).toFixed(1) + ' min');
   QA.kpts = (n) => (n >= 1048576 ? (n / 1048576) + 'M' : (n / 1024) + 'k');
+  // Words a narrow cell wraps: a number kept with the unit after it ("at 1 W" never breaks as "at 1" / "W")
+  QA.unitsWhole = (s) => String(s).replace(/(\d) (?=(?:[kMmµunp]?(?:Hz|Ω|W|V|dB[VurA]?|F|s|A)|%)(?![A-Za-z]))/g, '$1\u00a0');
   // The recipes as the pulldowns list them (the welcome screen, the Project page, the creator): the built-in ones in the
   // order the app gives them, then your own by name. Planned ones are never offered.
   QA.recipeGroups = () => {
@@ -116,6 +118,9 @@ window.QA = (() => {
     if (unit === '%') return w === '%' ? v : NaN;
     return lw === unit.toLowerCase() ? v : NaN;
   };
+  // The first letter lower-cased when it starts an ordinary word ("The part" → "the part", "A third" → "a third"), never a unit, a symbol or a
+  // name in capitals (THD+N, Ω, IN L): for a phrase put after a colon or into a sentence
+  QA.lowerFirst = (t) => { const s = String(t || ''); return /^([A-Z][a-z]|A\s)/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
   QA.esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   QA.titles = { thd: 'Level & distortion', fr: 'Frequency response', noise: 'Noise & hum', tvf: 'Stepped frequency sweep', tvl: 'Stepped level sweep', zout: 'Output & input impedance', wave: 'Square & triangle', imd: 'Intermodulation', xtalk: 'Crosstalk sweep', imp: 'Impedance', maxout: 'Maximum output', trend: 'Readings over time', cmrr: 'Common-mode rejection', pop: 'Switching transients', gen: 'Signal generator', wf: 'Wow & flutter',
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
@@ -137,6 +142,11 @@ window.QA = (() => {
   };
   // The run this page is to show has changed and its result hasn't arrived yet (a measurement has just ended, or another run was opened):
   // for that moment the page shows neither. Not between a repeat's passes, where the last pass stays up.
+  // A run is on show for the page but its results haven't come yet (the window has just opened the project, and the app
+  // reads the run again for it): not "not run", only not here yet
+  // ...or they couldn't be read (the app answered with an error): said so, not left "analysing" for as long as that lasts
+  QA.fetching = (page) => { const st = QA.S.server; return !!(st && st.current && st.current[page]) && QA.S.results[page] === undefined && !QA.unread(page); };
+  QA.unread = (page) => { const st = QA.S.server, cur = st && st.current ? st.current[page] : null; return !!cur && QA.S.results[page] === undefined && (QA.S.resultsFailed || {})[page] === cur; };
   QA.arriving = (page) => {
     const st = QA.S.server, r = QA.S.results[page], cur = st && st.current ? st.current[page] : null;
     if (!cur || !r || !r.runId || r.runId === cur) return false;
@@ -260,13 +270,30 @@ window.QA = (() => {
 
   // Replace a region's HTML only when it changed, and never while the user is typing in it.
   const last = {};
+  // While a field is being typed into, its region isn't redrawn, but the hints in it follow what the app now says (a value
+  // accepted in the field before changes the hints beside the others): each hint put right in place, when the region
+  // still has the same hints as it is drawn now. The field itself, and everything else, waits for the redraw after it.
+  const followHints = (el, html, active) => {
+    if (!el.querySelectorAll || !document.createElement) return;
+    const now = el.querySelectorAll('.hint');
+    if (!now.length) return;
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    const next = box.querySelectorAll('.hint');
+    if (next.length !== now.length) return;
+    for (let i = 0; i < now.length; i++) {
+      if (now[i].contains(active)) continue;
+      if (now[i].innerHTML !== next[i].innerHTML) now[i].innerHTML = next[i].innerHTML;
+      if (now[i].className !== next[i].className) now[i].className = next[i].className;
+    }
+  };
   QA.setHTML = (el, html) => {
     if (!el) return;
     if (last[el.id] === html) return;
     const active = document.activeElement;
     if (active && el.contains(active) && (active.tagName === 'INPUT' && active.type !== 'checkbox' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
       // being typed into: left alone, except a search box whose list must follow each key (data-live): redrawn, the cursor put back
-      if (!(active.dataset && active.dataset.live !== undefined && active.id)) return;
+      if (!(active.dataset && active.dataset.live !== undefined && active.id)) { followHints(el, html, active); return; }
       const id = active.id, a = active.selectionStart, b = active.selectionEnd;
       last[el.id] = html;
       el.innerHTML = html;

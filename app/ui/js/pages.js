@@ -18,6 +18,8 @@
   const chText = (w) => (w.outs.length === 2 ? 'both channels' : w.outs[0] === 'L' ? 'left channel' : 'right channel');
   const rangeText = (r) => (r === 'Auto' ? 'input automatic' : 'input ' + (r ? '+' + r : '0') + ' dBV');
   const time = (iso) => (iso ? iso.slice(11, 16) : '');
+  // a path or an address, escaped, that may break only after a slash (never inside a name)
+  const slashes = (p) => esc(p).replace(/\//g, '/<wbr>');
   const day = (iso) => QA.fmtDay(iso);
 
   // -- what a measurement will play, in words (the hookup sheet, the navigator, the title bar) ------------------------------
@@ -196,7 +198,7 @@
     ];
     const findBox = `<div class="nav-find"><input id="navFind" data-live type="search" value="${esc(QA.S.ui.navFind || '')}" placeholder="Find a measurement or a setting" aria-label="Find a measurement or a setting" autocomplete="off" spellcheck="false"></div>`;
     return badge(1, 'top: 6px; right: 8px')
-      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Recipes', (() => { const rr = (QA.S.server.recipeRuns || []); const l = rr[rr.length - 1]; const j = QA.S.server.job; return j && j.kind === 'recipe' && QA.jobActive(j) ? j.recipe.name + ' · step ' + (j.progress.index + 1) + ' of ' + j.progress.of : l ? l.name + ' · ' + l.passed + ' passed, ' + l.failed + ' failed' : 'A kind of device, measured whole'; })(), 'M5 6.5h14M5 12h14M5 17.5h8', 'Recipes: a list of steps run as one job, built in for each kind of device or your own')}${recipeList ? `<div class="nav-subs">${recipeList}</div>` : ''}</div>`
+      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Recipes', QA.recipeLine(QA.S.server) || 'A kind of device, measured whole', 'M5 6.5h14M5 12h14M5 17.5h8', 'Recipes: a list of steps run as one job, built in for each kind of device or your own')}${recipeList ? `<div class="nav-subs">${recipeList}</div>` : ''}</div>`
       + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
       + `<div><div class="nav-head" style="position: relative">${badge(2, 'top: -8px; left: -6px')}<span class="grow">Measurements</span>${QA.infoBtn('nav_find', 'About the list')}</div>${findBox}`
       + (q && !shownMeas ? `<div class="muted" style="font-size: 12px; padding: 6px 8px">Nothing has “${esc(QA.S.ui.navFind.trim())}” in its name or its settings.</div>` : '')
@@ -233,11 +235,11 @@
     }
     const r = QA.S.results[page];
     const res = r && r.results;
-    if (!res) return 'Not run yet · will play ' + QA.playText(page);
+    if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
     const run = (st.runs || []).find((x) => x.id === r.runId) || {};
     const parts = ['Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + ' · ' + day(run.created) + ' ' + time(run.created)];
-    parts.push(run.dut === 'device' ? (run.device || 'device') : 'loopback check');
-    if ((run.flags || []).length) parts.push('suspect: ' + run.flags[0].text.replace(/(: |\. |\.$).*$/, '').toLowerCase());    // its first clause: a decimal point is not its end
+    parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig' : 'loopback check');
+    if ((run.flags || []).length) parts.push('suspect: ' + QA.lowerFirst(run.flags[0].text.replace(/(: |\. |\.$).*$/, '')));    // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case
     if (run.wiring) parts.push(run.wiring);
     const rd = res.drive;
     const lvText = (dbv) => (rd ? rd.text + ' out (' + m(dbv, 2) + ' dBV in)' : m(dbv, 1) + ' dBV');
@@ -304,7 +306,8 @@
     if (st.error && st.error !== QA.S.ui.dismissed && a.connected) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
     const job = st.job;
     if (job && job.state === 'waiting' && job.prompt) {
-      const ans = job.prompt.note ? `<span class="field" style="width: 200px; flex: none"><input id="jobAnswer" value="${esc(QA.S.ui.jobAnswer || '')}" placeholder="${esc(job.prompt.note)}" aria-label="${esc(job.prompt.note)}" autocomplete="off" spellcheck="false"></span>` : '';
+      // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover
+      const ans = job.prompt.note ? `<span class="field" style="width: ${Math.min(42, Math.max(20, String(job.prompt.note).length + 3))}ch; max-width: 100%; flex: 0 1 auto"><input id="jobAnswer" value="${esc(QA.S.ui.jobAnswer || '')}" placeholder="${esc(job.prompt.note)}" title="${esc(job.prompt.note)}" aria-label="${esc(job.prompt.note)}" autocomplete="off" spellcheck="false" style="text-overflow: ellipsis"></span>` : '';
       out.push(`<div class="banner warn wait"><span class="dot live pulse"></span><span class="grow"><b>${esc(job.recipe ? job.recipe.name + ', step ' + (job.progress.index + 1) + ' of ' + job.progress.of : QA.titles[job.progress.measurement] || 'The measurement')} is waiting for you.</b> ${esc(job.prompt.text)} The outputs are silent until then.</span>${ans}<button type="button" class="primary" data-act="job-continue">Done: continue</button><button type="button" class="small-btn" data-act="stop">Cancel</button>${QA.infoBtn('job_wait', 'About this pause')}</div>`);
     }
     if (job && job.state === 'running') {
@@ -558,7 +561,10 @@
       const noteOn = QA.S.ui.noteEdit && QA.S.ui.noteEdit.id === r.id;
       const note = noteOn ? `<div class="fnote-edit"><input type="text" id="nameInput" class="fname-input" maxlength="60" value="${esc(QA.S.ui.noteEdit.name || '')}" placeholder="A name for this run (optional)" aria-label="Name of ${esc(r.id)}" autocomplete="off" spellcheck="false"><textarea id="noteInput" rows="3" maxlength="2000" placeholder="What you changed, what you heard, why it matters" aria-label="Note on ${esc(r.id)}">${esc(QA.S.ui.noteEdit.text)}</textarea><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn" data-act="note-cancel">Cancel</button><button type="button" class="fbtn on" data-act="note-save" data-id="${esc(r.id)}">Save</button></div></div>`
         : r.note ? `<small class="fnote" title="${esc(r.note)}">${esc(r.note)}</small>` : '';
-      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}${r.live ? ' · live' : ''}${r.sequence ? ' · sequence' : ''}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num">${esc(r.dut === 'device' ? (r.device || 'device') : 'loopback')} · ${esc(r.wiring || '')}</small><small class="num" style="color: var(--text-2)">${esc(r.summary || '')}</small></button>${note}`
+      // the card keeps its width: a line too long for it ends in an ellipsis, its whole text in its title
+      const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '');
+      const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : 'loopback') + ' · ' + (r.wiring || '');
+      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(r.summary || '')}">${esc(r.summary || '')}</small></button>${note}`
         + `<div class="fbtns">${r.verdict === true ? '<span class="fv pass">PASS</span>' : r.verdict === false ? '<span class="fv fail">FAIL</span>' : ''}${(r.flags || []).length ? `<span class="fv suspect${r.flags.some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(r.flags.map((f) => f.text).join('\n'))}">Suspect</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
@@ -567,7 +573,7 @@
     // the trash: runs deleted, with Restore; emptying it is for good, so it asks twice
     const trash = st.trash || [];
     const tOpen = QA.S.ui.trashOpen && trash.length;
-    const tCards = tOpen ? trash.slice().reverse().map((r) => `<div class="fcard trashed"><div class="fopen"><b>${esc(QA.titles[r.meas] || r.meas)}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}</small><small class="num" style="color: var(--text-2)">${esc(r.summary || '')}</small><small class="num">deleted ${esc(day(r.deletedAt) + ' ' + time(r.deletedAt))}</small></div><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn on" data-act="trash-restore" data-id="${esc(r.id)}">Restore</button></div></div>`) : [];
+    const tCards = tOpen ? trash.slice().reverse().map((r) => `<div class="fcard trashed"><div class="fopen"><b>${esc(QA.titles[r.meas] || r.meas)}</b><small class="num">${esc(r.id)} · ${esc(day(r.created) + ' ' + time(r.created))}</small><small class="num" style="color: var(--text-2)" title="${esc(r.summary || '')}">${esc(r.summary || '')}</small><small class="num">deleted ${esc(day(r.deletedAt) + ' ' + time(r.deletedAt))}</small></div><div class="fbtns"><span class="grow"></span><button type="button" class="fbtn on" data-act="trash-restore" data-id="${esc(r.id)}">Restore</button></div></div>`) : [];
     const emptyAsk = QA.S.ui.emptyAsk;
     return badge(7, 'top: -8px; left: -8px')
       + `<div class="film-head"><b style="font-weight: 600">Film strip</b>${QA.infoBtn('film', 'About the film strip')}<span class="muted num" style="font-size: 12px">${every.length} run${every.length === 1 ? '' : 's'}${all ? ' in this project' : ' of ' + esc(QA.titles[page])}${every.length > runs.length ? ', the newest ' + runs.length + ' shown' : ''}</span><span class="grow"></span>${trash.length ? `<button type="button" class="toggle${tOpen ? ' on' : ''}" data-act="trash-toggle" aria-pressed="${!!tOpen}" title="Runs you deleted: they can come back">Trash (${trash.length})</button>` : ''}<button type="button" class="toggle${all ? ' on' : ''}" data-act="film-all" aria-pressed="${!!all}">All measurements</button></div>`
@@ -587,7 +593,7 @@
         parts.push(`<section class="card"><div class="card-head"><b>Calibration, read from the analyzer</b><span class="muted" style="font-size: 12px">Corrections in dB, left / right, as stored by QuantAsylum</span>${QA.infoBtn('cal', 'About the calibration')}</div><div class="kv num">${rows.map((r) => `<div><span class="muted2">${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div></section>`);
       }
       const ap = QA.S.apiInfo || {};
-      parts.push(`<section class="card"><div class="card-head"><b>Scripts and the API</b>${QA.infoBtn('api', 'About the API')}<span class="muted" style="font-size: 12px">Everything this window does goes through a local HTTP API</span></div><div class="kv num"><div><span class="muted2">Address</span><span>${esc(location.origin)}/api/v1</span></div><div><span class="muted2">Token and address</span><span>~/.timbrescope/api.json</span></div><div><span class="muted2">Reference</span><span>docs/api.md</span></div><div><span class="muted2">From a shell</span><span>python -m app.client state</span></div><div><span class="muted2">Projects folder</span><span>${esc(st.app.dataDir)}</span></div><div><span class="muted2">Version</span><span>${esc(st.app.version)}${ap.pid ? ' · pid ' + ap.pid : ''}</span></div></div></section>`);
+      parts.push(`<section class="card"><div class="card-head"><b>Scripts and the API</b>${QA.infoBtn('api', 'About the API')}<span class="muted" style="font-size: 12px">Everything this window does goes through a local HTTP API</span></div><div class="kv num"><div><span class="muted2">Address</span><span>${slashes(location.origin + '/api/v1')}</span></div><div><span class="muted2">Token and address</span><span>${slashes('~/.timbrescope/api.json')}</span></div><div><span class="muted2">Reference</span><span>docs/api.md</span></div><div><span class="muted2">From a shell</span><span>python -m app.client state</span></div><div><span class="muted2">Projects folder</span><span>${slashes(st.app.dataDir)}</span></div><div><span class="muted2">Version</span><span>${esc(st.app.version)}${ap.pid ? ' · pid ' + ap.pid : ''}</span></div></div></section>`);
       return parts.join('');
     }
     if (page === 'session') {
@@ -656,7 +662,14 @@
     const W = 620, H = 236, col = { L: 'var(--trace-l)', R: 'var(--trace-r)' };
     const yOf = { L: [52, 78], R: [150, 176] };
     let g = '';
-    const box = (x, y, bw, bh, title, sub) => `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8" style="fill: var(--panel-2); stroke: var(--line-strong)"></rect><text x="${x + bw / 2}" y="${y + 16}" text-anchor="middle" style="fill: var(--text); font-size: 11px; font-weight: 600">${esc(title)}</text>${sub ? `<text x="${x + bw / 2}" y="${y + bh - 8}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${esc(sub)}</text>` : ''}`;
+    // a title too long for its box goes onto a second and third line, at word breaks (the last line cut only past three)
+    const lines = (t, n) => {
+      const out = [];
+      String(t).split(/\s+/).filter(Boolean).forEach((w) => { const k = out.length - 1; if (k >= 0 && (out[k] + ' ' + w).length <= n) out[k] += ' ' + w; else out.push(w.length > n ? w.slice(0, n - 1) + '…' : w); });
+      if (out.length > 3) { out.length = 3; out[2] = (out[2].length > n - 1 ? out[2].slice(0, n - 1) : out[2]) + '…'; }
+      return out.length ? out : [''];
+    };
+    const box = (x, y, bw, bh, title, sub) => `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8" style="fill: var(--panel-2); stroke: var(--line-strong)"></rect><text x="${x + bw / 2}" y="${y + 16}" text-anchor="middle" style="fill: var(--text); font-size: 11px; font-weight: 600">${lines(title, Math.floor(bw / 6.6)).map((l, i) => `<tspan x="${x + bw / 2}" dy="${i ? 13 : 0}">${esc(l)}</tspan>`).join('')}</text>${sub ? `<text x="${x + bw / 2}" y="${y + bh - 8}" text-anchor="middle" style="fill: var(--text-3); font-size: 10px">${esc(sub)}</text>` : ''}`;
     const term = (x, y, label, on, side, c) => `<circle cx="${x}" cy="${y}" r="4" style="fill: ${on ? c : 'var(--panel)'}; stroke: ${on ? c : 'var(--line-strong)'}"></circle><text x="${side === 'r' ? x - 9 : x + 9}" y="${y + 3.5}" text-anchor="${side === 'r' ? 'end' : 'start'}" style="fill: ${on ? 'var(--text-2)' : 'var(--text-3)'}; font-size: 10px; opacity: ${on ? 1 : 0.55}">${label}</text>`;
     const wire = (x1, y1, x2, y2, c, dash) => `<path d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}" style="fill: none; stroke: ${c}; stroke-width: 1.6${dash ? '; stroke-dasharray: 4 3' : ''}"></path>`;
     g += box(8, 22, 112, 190, 'QA403 outputs', outBal ? 'balanced' : 'unbalanced');
@@ -664,7 +677,7 @@
     const midX = 232, midW = 156;
     const midTitle = dut === 'device' ? (ss.device || 'The device') : dut === 'jig' ? 'Impedance jig' : 'Cables only';
     g += dut === 'none' ? `<text x="${W / 2}" y="${H / 2 + 4}" text-anchor="middle" style="fill: var(--text-3); font-size: 11px">cables only: each output to its input</text>`
-      : box(midX, 36, midW, 162, midTitle.length > 24 ? midTitle.slice(0, 23) + '…' : midTitle, dut === 'jig' ? 'series resistor ' + ss.rs + ' Ω' : load ? 'load ' + load + ' Ω' + (+ss.loadWatts ? ', ' + ss.loadWatts + ' W' : '') + ' on each output' : 'no load named');
+      : box(midX, 36, midW, 162, midTitle, dut === 'jig' ? 'series resistor ' + ss.rs + ' Ω' : load ? 'load ' + load + ' Ω' + (+ss.loadWatts ? ', ' + ss.loadWatts + ' W' : '') + ' on each output' : 'no load named');
     ['L', 'R'].forEach((c) => {
       const on = play.indexOf(c) >= 0, y = yOf[c], cc = col[c];
       g += term(120, y[0], 'OUT ' + c + '+', on, 'r', cc) + term(120, y[1], 'OUT ' + c + '−', on && outBal, 'r', cc);
@@ -699,6 +712,47 @@
       : 'The outputs never play above ' + sg(top, 1) + ' dBV in this project.');
   }
 
+  // What a recipe will play, in words, for the hookup sheet before it runs: how its steps set their level (a probe of the
+  // gain first where the level is the device's output), what searches up to the ceiling, the loads it will ask for, and
+  // a first step that plays nothing. Its steps as bound at the card's picks where the app has them.
+  const SILENT = { noise: 1, pop: 1 };
+  QA.recipePlays = (r) => {
+    if (!r) return 'The recipe plays each step at its own level.';
+    const b = QA.boundFor ? QA.boundFor(r).recipe : null, steps = ((b || r).steps || []);
+    const out = [], n = steps.length, tone = (st) => !SILENT[st.meas] && !(st.meas === 'thd' && ((st.settings || {}).thd || {}).wave && st.settings.thd.wave !== 'Sine');
+    const words = (b || r).levelText || {}, at = Object.keys(words).map((k) => words[k]).filter(Boolean);
+    out.push('“' + r.name + '” runs ' + n + ' step' + (n === 1 ? '' : 's') + ', each at its own level' + (at.length ? ' (the recipe’s level: ' + at.join(', ') + ')' : '') + '.');
+    const outSet = steps.some((st) => { const g = (st.settings || {})[st.meas] || {}; return g.drive === 'Output volts' || g.drive === 'Output watts'; });
+    if (outSet) out.push('Where a step’s level is the device’s output, a quiet probe reads the gain first and the generator is set from it.');
+    const search = steps.filter((st) => st.meas === 'maxout' || st.meas === 'tvl' || (st.meas === 'imd' && ((st.settings || {}).imd || {}).mode === 'Sweep'));
+    if (search.length) out.push('Step' + (search.length === 1 ? ' ' : 's ') + search.map((st) => steps.indexOf(st) + 1).join(', ') + ' raise' + (search.length === 1 ? 's' : '') + ' the level step by step, up to ' + (search.length === 1 ? 'its' : 'their') + ' target or the ceiling.');
+    // the loads it stops to ask for: a step's own, and the second load Output impedance asks for partway through its step,
+    // worked out against the load in place then (the project's, or the last a step asked for), as the app works it out
+    const TIMES = { 2: 'twice', 3: 'three times', 4: 'four times', 10: 'ten times', 0.5: 'half', 0.25: 'a quarter of', 0.1: 'a tenth of' };
+    const S0 = QA.settings(), sch = (((QA.S.schema || {}).groups || {}).zout || {});
+    let cur = QA.loadOhms();
+    const loads = [];
+    steps.forEach((st, i) => {
+      if (st.load) { cur = +st.load; loads.push('a load of ' + QA.ohms(+st.load) + ' before step ' + (i + 1)); }
+      if (st.meas !== 'zout') return;
+      const z = (st.settings || {}).zout || {}, base = st.base === 'defaults' ? null : S0.zout;
+      const side = z.side !== undefined ? z.side : base ? base.side : (sch.side || {}).default;
+      if (side === 'Input') return;                                          // its input: series resistors, not a load
+      const v = z.load2 !== undefined ? z.load2 : base ? base.load2 : (sch.load2 || {}).default;
+      if (v !== null && typeof v === 'object' && v.timesLoad !== undefined) {
+        const k = +v.timesLoad, times = TIMES[k] || k + ' times';
+        loads.push(cur > 0 ? 'a second load of ' + QA.ohms(cur * k) + ' (' + times + ' the first, ' + QA.ohms(cur) + ') at step ' + (i + 1)
+          : 'a second load, ' + times + ' the load named on the Project page, at step ' + (i + 1));
+      } else if (v !== null && v !== undefined && typeof v !== 'object') {
+        loads.push(+v > 0 ? 'a second load of ' + QA.ohms(+v) + ' at step ' + (i + 1) : 'the load taken off at step ' + (i + 1) + ' (the analyzer’s input alone)');
+      }
+    });
+    if (loads.length) out.push('It stops to ask for ' + (loads.length === 1 ? loads[0] : loads.slice(0, -1).join(', ') + ' and ' + loads[loads.length - 1]) + '.');
+    const first = steps.findIndex(tone);
+    if (first > 0) out.push('Step 1' + (first > 1 ? ' to ' + first : '') + ' play' + (first > 1 ? '' : 's') + ' nothing (' + (first > 1 ? 'they listen' : 'it listens') + '): the first tone is step ' + (first + 1) + '’s.');
+    else if (first < 0) out.push('No step plays a tone: every one listens.');
+    return out.join(' ');
+  };
   function sheet() {
     if (QA.S.ui.report && QA.S.ui.report.open) return reportSheet();
     if (QA.S.ui.xfer) return xferSheet();
@@ -707,13 +761,14 @@
     const hk = QA.S.server.hookup;
     // The checks follow the wiring and what's connected: if they changed since the sheet opened, the checks start again unticked
     if (sh.checks.length !== hk.checks.length || sh.key !== hk.key) { sh.checks = hk.checks.map(() => false); sh.key = hk.key; }
-    const what = 'The analyzer will play ' + QA.playText(sh.meas) + '.';
+    const what = sh.action === 'recipe' ? QA.recipePlays(QA.recipeOf(QA.S.ui.pendingRecipe)) : 'The analyzer will play ' + QA.playText(sh.meas) + '.';
     const all = sh.checks.every(Boolean);
     const T = QA.S.help.topics.hookup;
     const tone = sh.action === 'check' ? QA.needsTone(sh.meas) : true;
     return `<div class="dialog hookup-dialog" role="dialog" aria-modal="true" aria-label="Check the hookup"><h2>Check the hookup${QA.infoBtn('check', 'About Check')}</h2><p>${esc(sh.action === 'check' && !tone ? QA.titles[sh.meas] + ' plays nothing: it listens. The hookup still has to be as drawn for what it reads to mean anything.' : what)} ${esc(hk.lead)}</p>`
       + (tone && sh.action !== 'recipe' ? `<p class="muted" style="margin-top: -4px">${esc(playLine(sh.meas))}</p>` : '')
       + hookupSvg()
+      + `<p class="muted hookup-change">Wired differently? <button type="button" class="linkish" data-act="hookup-wiring" title="Close this and open Signal path, where the outputs and inputs are set balanced or unbalanced">Change the wiring…</button></p>`
       + hk.checks.map((c, i) => `<label class="check"><input type="checkbox" data-act="hookup-check" data-i="${i}" ${sh.checks[i] ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')
       + `<button type="button" class="linkish" data-act="hookup-why">${sh.why ? 'Hide why' : 'Why this check?'}</button>`
       + (sh.why && T ? `<div class="why">${T.paras.map((p) => `<p style="margin: 0 0 6px">${esc(p)}</p>`).join('')}</div>` : '')
@@ -866,56 +921,118 @@
     const multi = names.filter((n) => ((L[n].choices || []).length > 1));
     const everyUi = (QA.S.ui.recipeEvery || {})[r.id];
     const everyOn = everyUi === undefined ? (multi.length && r.every === multi[0] ? multi[0] : '') : everyUi;     // as the recipe asks, until ticked here
-    const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>Run at every ${esc(L[multi[0]].label.toLowerCase())} in turn: ${esc((L[multi[0]].choices || []).map((c) => c.short || c.label).join(', '))}, each kept as a run of its own${multi.length > 1 ? ' (the other level at its pick)' : ''}</span></label>` : '';
-    return `<div class="rc-levels">${rows}${every}${err}<p class="muted rc-ceil">A level the project’s ceiling doesn’t allow stops the recipe at the first step that would play it. ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
+    const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>Run at every ${esc(QA.lowerFirst(L[multi[0]].label))} in turn: ${esc((L[multi[0]].choices || []).map((c) => c.short || c.label).join(', '))}, each kept as a run of its own${multi.length > 1 ? ' (the other level at its pick)' : ''}</span></label>` : '';
+    const ceil = everyOn ? 'A level the project’s ceiling doesn’t allow ends that pass at the first step that would play it; the next pass still runs.'
+      : 'A level the project’s ceiling doesn’t allow stops the recipe at the first step that would play it.';
+    return `<div class="rc-levels">${rows}${every}${err}<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
   }
+  // -- a recipe's run, as the Recipes page and the left list show it ----------------------------------------------------------
+  // What is on show: the recipe job while it runs; once it ended, the recipe run it kept (found by the id the job names),
+  // or the job itself until that is kept; with no recipe job, the project's last kept recipe run.
+  const STATE_WORDS = { failed: 'couldn’t run through', stopped: 'stopped', cancelled: 'cancelled', running: 'running', waiting: 'waiting for you' };
+  QA.recipeShown = (st) => {
+    const runs = st.recipeRuns || [], job = st.job && st.job.kind === 'recipe' && st.job.recipe ? st.job : null;
+    if (job && QA.jobActive(job)) return { job, kept: null };
+    if (job) return { job, kept: runs.find((x) => x.id === job.recipe.run) || null };
+    return { job: null, kept: runs[runs.length - 1] || null };
+  };
+  // A step of the run, whichever it is drawn from: its name and measurement, the load, the result, its outcome, its run
+  const shownSteps = (job, kept) => {
+    if (kept) return kept.steps.map((x) => Object.assign({}, x));
+    // a run at every level keeps every pass's rows, each saying its pass: the card shows the pass now running
+    const mine = job.results.filter((y) => !job.series || y.pass === undefined || y.pass === job.series.index);
+    return job.recipe.steps.map((x, i) => {
+      const r = mine.filter((y) => y.step === i).pop();
+      const now = QA.jobActive(job) && job.progress.index === i;
+      const failed = !r && job.state === 'failed' && job.progress.index === i;
+      return { name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: r ? r.summary || '' : '', runId: r ? r.runId : null,
+               pass: r && r.verdict ? !!r.verdict.pass : null, graded: r ? r.graded : undefined, state: r ? 'done' : failed ? 'failed' : 'not run', now };
+    });
+  };
+  // Its level and pass, in words: "pass 2 of 3 · at 1 W"
+  const passWords = (job, kept) => {
+    const se = (kept && kept.series) || (job && job.series), words = (kept && kept.levels) || (job && job.recipe.levels) || {};
+    if (se) {
+      const lv = words[se.level] || (job && job.series && job.series.entries ? job.series.entries[se.index] : '') || '';
+      return 'pass ' + (se.index + 1) + ' of ' + se.of + (lv ? ' · at ' + lv : '');
+    }
+    const at = Object.keys(words).map((n) => words[n]).filter(Boolean);
+    return at.length ? 'at ' + at.join(' and ') : '';
+  };
+  // The left list's line for Recipes: the recipe, its pass while a series runs, the step; once ended its state when it
+  // didn't run through, else its verdicts
+  QA.recipeLine = (st) => {
+    const { job, kept } = QA.recipeShown(st);
+    if (job && QA.jobActive(job)) return job.recipe.name + (job.series ? ' · pass ' + (job.series.index + 1) + ' of ' + job.series.of : '') + ' · step ' + (job.progress.index + 1) + ' of ' + job.progress.of;
+    const r = kept || job;
+    if (!r) return '';
+    const name = kept ? kept.name : job.recipe.name, state = kept ? kept.state : job.state;
+    const steps = shownSteps(job, kept), ran = steps.filter((x) => x.state === 'done').length;
+    if (state && state !== 'done') return name + ' · ' + (STATE_WORDS[state] || state) + ', ' + ran + ' of ' + steps.length + ' steps run';
+    const passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+    return name + ' · ' + (passed || failed ? passed + ' passed, ' + failed + ' failed' : ran + ' of ' + steps.length + ' steps run');
+  };
+  QA.recipeRunCard = (st) => {
+    const { job, kept } = QA.recipeShown(st);
+    if (!job && !kept) return '';
+    const active = !!job && QA.jobActive(job), name = kept ? kept.name : job.recipe.name, state = kept ? kept.state : job.state;
+    const shown = {}, gone = {};
+    (st.runs || []).forEach((x) => { shown[x.id] = true; });
+    (st.trash || []).forEach((x) => { gone[x.id] = true; });
+    const opens = (x) => !!x.runId && (shown[x.runId] || (!x.trashed && !gone[x.runId]));    // the state lists the newest 60: an older run opens too
+    const mark = (x) => (x.now ? '<span class="status-tag pulse" style="background: var(--accent-weak); color: var(--accent)">' + (job.state === 'waiting' ? 'Waiting' : 'Running') + '</span>'
+      : x.state === 'not run' ? '<span class="muted">—</span>' : x.state === 'failed' ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">Couldn’t run</span>'
+        : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
+          : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
+    // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
+    // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
+    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="film-open" data-id="${esc(x.runId)}" title="Put this step’s run on show"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
+      : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
+    const steps = shownSteps(job, kept);
+    const rows = steps.map((x, i) => `<div class="table-row rr${x.now ? ' current' : ''}"><span class="num muted rr-n">${i + 1}</span><span class="rr-name">${nameOf(x)}</span><span class="rr-meas">${esc(QA.titles[x.meas] || x.meas)}</span>`
+      + `<span class="num rr-load">${x.load ? esc(x.load + '\u00a0Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : job.progress.message || 'Running') : esc(QA.unitsWhole(x.summary || ''))}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
+    const ran = steps.filter((x) => x.state === 'done').length, passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+    const started = kept ? kept.started : job.created;
+    const head = [passWords(job, kept),
+      active ? 'step ' + (job.progress.index + 1) + ' of ' + job.progress.of : (state && state !== 'done' ? (STATE_WORDS[state] || state) + ' · ' : '') + ran + ' of ' + steps.length + ' steps run' + (passed || failed ? ' · ' + passed + ' passed, ' + failed + ' failed' : ''),
+      active ? '' : (job ? '' : 'the last recipe run here · ') + (started ? QA.fmtDay(started) + ' ' + time(started) : '')].filter(Boolean).join(' · ');
+    const notes = [];
+    [job && (job.recipe.note || job.error), kept && kept.note].forEach((n) => { if (n && notes.indexOf(n) < 0) notes.push(n); });
+    return `<section class="card recipe-run" id="recipeRun"><div class="card-head"><b>${esc(name)}</b><span class="muted num rr-head">${esc(head)}</span><span class="grow"></span>${active ? '<button type="button" class="small-btn" data-act="stop">Stop the recipe</button>' : ''}</div>`
+      + `<div class="table-head rr"><span class="rr-n"></span><span class="rr-name">Step</span><span class="rr-meas">Measurement</span><span class="rr-load">Load</span><span class="rr-res">Result</span><span class="rr-out">Outcome</span></div>${rows}`
+      + notes.map((n) => `<div class="hint warn" style="padding: 8px 12px">${esc(n)}</div>`).join('') + `</section>`;
+  };
   function recipes() {
     const st = QA.S.server, all = st.recipes || [], ui = QA.S.ui;
     const job = st.job && st.job.kind === 'recipe' ? st.job : null;
     const busy = QA.jobActive(st.job) || !!st.live;
-    const mark = (pass, graded, state) => (state === 'not run' ? '<span class="muted">—</span>' : state === 'failed' ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">Couldn’t run</span>'
-      : pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
-        : `<span class="muted">${graded === false ? 'Not graded' : 'No limit'}</span>`);
-    // the run on show: the job's while it runs, else the project's last
-    const last = (st.recipeRuns || [])[(st.recipeRuns || []).length - 1];
-    let runCard = '';
-    if (job && job.recipe) {
-      // a run at every level keeps every pass's rows, each saying its pass: the card shows the pass now running
-      const mine = job.results.filter((x) => !job.series || x.pass === undefined || x.pass === job.series.index);
-      const rows = job.recipe.steps.map((s, i) => {
-        const r = mine.filter((x) => x.step === i).pop();
-        const now = QA.jobActive(job) && job.progress.index === i;
-        return `<div class="table-row${now ? ' current' : ''}" style="grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) 80px minmax(0, 2.2fr) 110px"><span class="num muted">${i + 1}</span><span><b>${esc(s.name)}</b></span><span>${esc(QA.titles[s.meas] || s.meas)}</span><span class="num">${r && r.load ? esc(r.load + ' Ω') : s.load ? esc(s.load + ' Ω') : ''}</span><span class="num">${r ? esc(r.summary || '') : now ? esc(job.state === 'waiting' ? 'Waiting for you' : job.progress.message || 'Running') : ''}</span><span>${r ? mark(r.verdict ? r.verdict.pass : null, r.graded, 'done') : now ? '<span class="status-tag pulse" style="background: var(--accent-weak); color: var(--accent)">' + (job.state === 'waiting' ? 'Waiting' : 'Running') + '</span>' : ''}</span></div>`;
-      }).join('');
-      runCard = `<section class="card recipe-run"><div class="card-head"><b>${esc(job.recipe.name)}</b><span class="muted num" style="font-size: 12px">${job.series ? 'pass ' + (job.series.index + 1) + ' of ' + job.series.of + ' · at ' + esc((job.recipe.levels || {})[job.series.level] || job.series.entries[job.series.index]) + ' · ' : ''}${QA.jobActive(job) ? 'step ' + (job.progress.index + 1) + ' of ' + job.progress.of : esc(job.state) + ' · ' + mine.length + ' of ' + job.recipe.steps.length + ' steps run'}</span><span class="grow"></span>${QA.jobActive(job) ? '<button type="button" class="small-btn" data-act="stop">Stop the recipe</button>' : ''}</div>`
-        + `<div class="table-head" style="grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) 80px minmax(0, 2.2fr) 110px"><span></span><span>Step</span><span>Measurement</span><span>Load</span><span>Result</span><span>Outcome</span></div>${rows}`
-        + (job.recipe.note || job.error ? `<div class="hint warn" style="padding: 8px 12px">${esc(job.recipe.note || job.error)}</div>` : '') + `</section>`;
-    } else if (last) {
-      const rows = last.steps.map((s, i) => `<div class="table-row" style="grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) 80px minmax(0, 2.2fr) 110px"><span class="num muted">${i + 1}</span><span>${s.runId ? `<button type="button" class="linklike" data-act="film-open" data-id="${esc(s.runId)}" title="Put this step’s run on show"><b>${esc(s.name)}</b></button>` : `<b>${esc(s.name)}</b>`}</span><span>${esc(QA.titles[s.meas] || s.meas)}</span><span class="num">${s.load ? esc(s.load + ' Ω') : ''}</span><span class="num">${esc(s.summary || '')}</span><span>${mark(s.pass, s.graded, s.state)}</span></div>`).join('');
-      runCard = `<section class="card recipe-run"><div class="card-head"><b>${esc(last.name)}</b><span class="muted num" style="font-size: 12px">the last recipe run here · ${esc((last.started || '').replace('T', ' '))} · ${last.passed} passed, ${last.failed} failed${last.state !== 'done' ? ' · ' + esc(last.state) : ''}</span></div>`
-        + `<div class="table-head" style="grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) 80px minmax(0, 2.2fr) 110px"><span></span><span>Step</span><span>Measurement</span><span>Load</span><span>Result</span><span>Outcome</span></div>${rows}`
-        + (last.note ? `<div class="hint warn" style="padding: 8px 12px">${esc(last.note)}</div>` : '') + `</section>`;
-    }
+    // the run on show: the job's while it runs; once it ended, its kept recipe run (the job's only until that is kept);
+    // else the project's last. One way of drawing it, whichever it is.
+    const runCard = QA.recipeRunCard(st);
     const dut = st.settings.session.dut;
     const baselineLine = (st) => {
       const b = st.baseline, lr = (o) => ['L', 'R'].map((c) => (o && o[c] !== null && o[c] !== undefined ? m(o[c], 1) : '—')).join(' / ');
       if (!b) return `<p class="muted rc-baseline"><b style="font-weight: 600">Baseline:</b> none kept at this sample rate and wiring. Run this once on the loopback and later readings say how far above the analyzer’s own they stand. ${QA.infoBtn('baseline', 'About the baseline')}</p>`;
       return `<p class="rc-baseline"><b style="font-weight: 600">Baseline</b> kept ${esc(QA.fmtDay(b.at, true))}${b.demo ? ' (simulated)' : ''}: noise <span class="num">${lr(b.noise)}</span> dBV on the 0 dBV range, THD+N <span class="num">${lr(b.thdn)}</span> dB at 0 dBV · ${b.rate / 1000} kHz, ${esc(b.wiring)} ${QA.infoBtn('baseline', 'About the baseline')} <button type="button" class="link" data-act="baseline-forget" title="Forget this baseline: results stop being set against it">Forget</button></p>`;
     };
+    // the level a recipe runs at every entry of, as its card's tick has it now ('' or undefined: one run at the pick)
+    const everyOf = (r) => ((QA.S.ui.recipeEvery || {})[r.id] === undefined ? r.every : (QA.S.ui.recipeEvery || {})[r.id]);
+    // a template's {level} as "every level" for the level run at every entry, the others at their picks
+    const atEvery = (tpl, ev, words) => String(tpl).replace(/\{([A-Za-z0-9_]+)\}/g, (x, n) => (n === ev ? 'every level' : words && typeof words[n] === 'string' ? words[n] : x));
     const card = (r) => {
       const planned = r.kind === 'planned', own = r.kind === 'user';
       const want = (r.session || {}).dut, wrong = want && want !== dut;
       // at a level other than its default, the words are the app's for that level
-      const bound = planned ? { ask: {}, recipe: null, err: null } : QA.boundFor(r), B = bound.recipe || r;
+      const bound = planned ? { ask: {}, recipe: null, err: null } : QA.boundFor(r), B = bound.recipe || r, ev = planned ? '' : everyOf(r);
       const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: the Project page says a device is connected' : 'For a device: the Project page says none is connected')
         : bound.ask === null ? 'Type the level first' : bound.err ? 'Choose a level the recipe can take' : '';
       // a built-in recipe with a help topic of its own (recipe_<its id>) has its (i) beside its name
       const topic = r.kind === 'builtin' ? 'recipe_' + r.id.replace(/-/g, '_') : '', info = topic && ((QA.S.help || {}).topics || {})[topic] ? QA.infoBtn(topic, 'About ' + r.name) : '';
       return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}" data-recipe="${esc(r.id)}"><div class="rc-head"><b>${esc(r.name)}</b>${info}${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
-        + `<p>${esc(B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
+        + `<p>${esc(ev && typeof r.aboutTpl === 'string' && r.aboutTpl.indexOf('{' + ev + '}') >= 0 ? atEvery(r.aboutTpl, ev, B.levelText || r.levelText) : B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
         + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : levelChoices(r, bound))
-        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const ev = ((QA.S.ui.recipeEvery || {})[r.id] === undefined ? r.every : (QA.S.ui.recipeEvery || {})[r.id]); const nm = ev && s.nameTpl && s.nameTpl.indexOf('{' + ev + '}') >= 0 ? s.nameTpl.split('{' + ev + '}').join('every level') : s.name; return `<li>${esc(nm)}${s.load ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)
+        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const nm = ev && s.nameTpl && s.nameTpl.indexOf('{' + ev + '}') >= 0 ? s.nameTpl.split('{' + ev + '}').join('every level') : s.name; return `<li>${esc(nm)}${s.load ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)
         + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || 'Run its steps in order; it stops to ask whatever it needs')}">Run</button>`}`
         + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the recipe creator, to change and save as yours: nothing is saved until you do">Copy…</button>`)
         + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the recipe creator">Edit…</button>` : '')

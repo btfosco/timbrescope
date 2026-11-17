@@ -5,8 +5,8 @@
  "order": 50,
  "name": "Solid-state power amplifier",
  "device": "amp",
- "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, response and distortion at {level}, then distortion against power up to where it reaches 3 %, the power at 1 %, the power bandwidth at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a second load half the first.",
- "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one half that for the last step.",
+ "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, the response at {level}, distortion across the band at half the rated power (1 W if none is given), then distortion against power up to where it reaches 3 %, the power at 1 %, the power bandwidth at 1 %, both kinds of intermodulation, crosstalk, and the damping factor from a second load half the first.",
+ "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one of half its resistance (4 Ω beside an 8 Ω load) for the last step.",
  "session": {
   "dut": "device"
  },
