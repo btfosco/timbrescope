@@ -192,7 +192,7 @@
    ]
   },
   "gen_level": {
-   "title": "Level at the device",
+   "title": "Level at its input",
    "paras": [
     "The signal’s RMS voltage where the device sees it, in dBV: 0 dBV is 1 V RMS, −20 dBV 100 mV, −40 dBV 10 mV. With balanced wiring each leg plays half and the device sees the difference.",
     "A level typed here goes no higher than 0 dBV (1 V RMS); the app won’t play above it. A device that needs more: raise the project’s ceiling on the Project page, and set the level at the device’s output. A line stage typically takes −20 to −10 dBV, a power amplifier 0 dBV or a little more for full output, a phono stage −50 dBV or less.",
@@ -482,7 +482,8 @@
     "Every setting you change from the run on show is marked, in one of two colours.",
     "Amber, with Next run: the change needs a new acquisition (a range, an FFT size, a level, the wiring, the sample rate), so the graph and readings can’t show it until you run again.",
     "Blue, with Applied: the change is worked out from the recording on show (band, weighting, window, harmonics, units, external gain), so the readings already follow it. Weighting on Level & distortion is one: switch it to A and THD+N changes at once. The stepped sweeps keep every step’s recording, so band, weighting and window are Applied there too.",
-    "The notes at the top list both kinds, and each Undo puts back only its own. Views (Spectrum or Waveform, which reading a graph shows) and markers aren’t marked: they change what you look at, not the measurement."
+    "The notes at the top list both kinds, and each Undo puts back only its own. Views (Spectrum or Waveform, which reading a graph shows) and markers aren’t marked: they change what you look at, not the measurement.",
+    "A setting a recipe’s step put on the page says so in its note (set by the recipe “Line stage”, step 2), and that note has no Undo: change the setting and it is yours again. While a recipe runs no Undo is offered at all, since its steps are setting the settings."
    ]
   },
   "st_show": {
@@ -1482,7 +1483,7 @@
   "report_builder": {
    "title": "Reports",
    "paras": [
-    "Report…, in the title bar beside Limits, makes a PDF of the project’s runs in its reports folder. Choose the runs: those on show, the latest of each measurement, every run in the project, or the ones you tick. Choose what goes in: a cover with the session, the device and the analyzer; a summary of the runs with their verdicts; then a page per run with its graph, readings, checks, settings and notes (readings that don’t fit carry on over a page); and, if you like, the project’s log at the end.",
+    "Report…, in the title bar beside Limits, makes a PDF of the project’s runs in its reports folder. Choose the runs: those on show, the latest of each measurement, every run in the project, or the ones you tick. Opened from a recipe run’s card (Report this run…, on the Recipes page) it also offers that recipe run, and the whole series of a run at every level in turn. Choose what goes in: a cover with the session, the device and the analyzer; a summary of the runs with their verdicts; then a page per run with its graph, readings, checks, settings and notes (readings that don’t fit carry on over a page); and, if you like, the project’s log at the end.",
     "Against the limits grades every run that has a limit: pass, marginal or fail, with the margin, the worst first. Marginal: it passes, but by less than 3 dB; for a ± tolerance in dB (the frequency response's), it passes with more than three quarters of the tolerance used. Contents lists what is on which page; the pages are numbered.",
     "Graphs: the view each run was left on, or every view the measurement has (a spectrum’s waveform and residual, a noise run’s spectrogram, a sweep’s gain, phase and harmonics…), two to a page after the run’s own. Harmonics adds, for Level & distortion and generator runs, a bar chart of the harmonics against the tone with the table under it. The runs together draws the report’s runs of one measurement on one chart: the newest as itself, up to four earlier ones laid on it.",
     "Black and white draws every trace in black or grey, the right channel dashed, for a printer or a photocopier. A CSV per run can come with it, or alone. The dialog keeps your choices for next time.",
@@ -1991,7 +1992,8 @@
     "Export… writes a recipe to a .json file to keep or pass on; Import a recipe… reads one, checks it and saves it as yours, asking first if its name is taken.",
     "A step puts its settings on the measurement’s own page before it runs, as if you had set them there, so afterwards each page shows what was measured, and the same measurement can appear twice with different settings. Its limit goes to the page too.",
     "Where a step needs a load, the recipe stops with the outputs off and says which; Continue is your word that it is connected, and the Project page’s load follows. A recipe that stopped to ask anything ends with the hookup check withdrawn, since the bench is no longer as you confirmed it.",
-    "While a recipe runs, and after it has ended, a card above the recipes shows its run: each step’s name opens that step’s run (one put in the trash is said so instead), its result, and its outcome (Pass, Fail, No limit, Not graded, or Couldn’t run); the heading gives its level, the pass of a run at every level, and how it ended when it didn’t run through. The list on the left says the same in a line."
+    "While a recipe runs, and after it has ended, a card above the recipes shows its run: each step’s name opens that step’s run (one put in the trash is said so instead), its result, and its outcome (Pass, Fail, No limit, Not graded, Cancelled, or Couldn’t run, with why); the heading gives its level and how it ended when it didn’t run through. The list on the left says the same in a line.",
+    "A run at every level in turn is a series of rounds, each kept as a recipe run of its own. Its card’s heading sums the series up (3 rounds: 2 passed, 1 couldn’t run through), and a pulldown under it (round 2 of 3 · at 0.3 V) switches the table to any round. A step that doesn’t follow the level runs once in the series, and the other rounds say in which. Report this run… makes a PDF of the round on show or of the whole series, its steps’ runs grouped under it. The page’s subtitle counts the recipe runs the project keeps and says when the last one was."
    ]
   },
   "recipe_step": {
@@ -2216,7 +2218,7 @@
     "A line stage, a power amplifier or a headphone amplifier, each valve or solid-state: each has its recipe, with limits that fit (a valve stage isn’t held to a solid-state stage’s distortion). Each runs at its usual level by default, 1 V for a line stage, 1 W for a power amplifier and 1 mW into the load for a headphone amplifier, and the level can be chosen on its card. The limits come with the recipe’s steps and can be changed in a copy of it.",
     "A phono stage, valve or solid-state: its recipe runs at a moving-magnet cartridge’s level, 5 mV at 1 kHz, with the generator shaped by the inverse RIAA curve and the response read against the RIAA curve; each has a second recipe for a moving-coil input, at 0.5 mV. A valve stage is held to within 1 dB of the curve and to a valve stage’s noise and distortion, a solid-state one to within 0.5 dB.",
     "A recipe that says what it runs with (a device, or cables only) sets What’s connected on the Project page to match; one that doesn’t, such as Quick check, leaves it as Manual mode would.",
-    "Manual mode: no recipe is put forward. Every measurement is there to run by itself, and Create a custom recipe… makes a recipe of your own from any of them.",
+    "Manual mode: no recipe is put forward. Every measurement is there to run by itself, and Create a recipe… makes a recipe of your own from any of them.",
     "It can be changed on the Project page at any time; nothing measured depends on it. A project keeps its recipe even where the recipe isn’t in the recipe folder, as on another Mac: the Project page says it isn’t in the recipe folder, and it is found again when the file is back."
    ]
   },
@@ -2539,7 +2541,8 @@
     "A step is a change to what is measured or how it is read: a frequency, a level, a range, a limit, the wiring. Choosing which graph to look at is not a step, so Undo never just flips a view back.",
     "Typing in a field has its own undo, the Mac’s usual ⌘Z, while the cursor is in the field. Undo in the top bar is for settings already made.",
     "Defaults, in a panel’s heading, puts that panel’s own settings back to what a new project has. It is one step: Undo brings them all back. The button is greyed out when the panel is already at its defaults. Wiring and what’s connected are not a panel’s to reset: they are changed on their own pages.",
-    "The notes beside the title, Next run and Applied, are a different undo: they put the page back as the run on show had it."
+    "The notes beside the title, Next run and Applied, are a different undo: they put the page back as the run on show had it.",
+    "While a recipe runs, Undo and Redo are greyed out: its steps are setting the settings. What a recipe’s step set is not a step for Undo; the page’s note says which recipe and step set it."
    ]
   },
   "harm_bars": {
@@ -2659,7 +2662,7 @@
   "rated": {
    "title": "Rated output",
    "paras": [
-    "The output the device’s maker states: 50 W into 8 Ω for a power amplifier, 2 V or 10 V for a line stage, 100 mW into 32 Ω for a headphone amplifier, given in watts or milliwatts (into the load on this page) or volts. Until a rating is typed, its unit follows What it is: W for a power amplifier, mW for a headphone amplifier, V for a line or phono stage. A spec sheet states its results against it, and so does the app once it is given (Metzler, Audio Measurement Handbook, pp.86, 98):",
+    "The output the device’s maker states: 50 W into 8 Ω for a power amplifier, 2 V or 10 V for a line stage, 100 mW into 32 Ω for a headphone amplifier, given in watts or milliwatts (into the load on this page) or volts. The app takes it as the output at 1 % THD+N, the usual point; a valve amplifier’s maker may quote a higher one, 3 % or 10 %, which Maximum output finds too. Until a rating is typed, its unit follows What it is: W for a power amplifier, mW for a headphone amplifier, V for a line or phono stage. A spec sheet states its results against it, and so does the app once it is given (Metzler, Audio Measurement Handbook, pp.86, 98):",
     "Noise & hum gives the signal-to-noise ratio against it, “S/N at rated power”. Maximum output says how far the device goes past it, or falls short. Across frequency it gives the power bandwidth: where the maximum output falls to half the rated power. The burst’s dynamic headroom is given against it too, as the standards set it. The recipes run their distortion across the band near it: half the rated power for a power amplifier, 3 dB under it for a line stage (1 W or 1 V when none is given).",
     "A rating in watts is into the load named here when it was given: 50 W into 8 Ω is 20 V. A recipe’s step that connects another load leaves it so, 20 V into the 4 Ω connected too, and the results still say “50 W into 8 Ω”; changing the load here, or the rating, puts the rating into the load named then.", "Leave it at 0 when it isn’t known: everything is stated as before."
    ]
@@ -2711,7 +2714,7 @@
    "title": "Where the tone comes from",
    "paras": [
     "Outside source: a test record or a test tape plays it, and the analyzer only listens. Put the record on, lower the arm into the band, and press Run once the tone has started.",
-    "The analyzer: it plays the tone itself, at Level at the device, to check the reading or the bench. With Flutter added at 0, a cable from the outputs to the inputs reads the bench’s own steadiness, far below any turntable’s or tape deck’s. With Flutter added above 0, the tone’s frequency swings that far either side at that rate, and the checks say what the reading should be: the swing as given at 4 Hz, less at other rates by the weighting there."
+    "The analyzer: it plays the tone itself, at Level at its input, to check the reading or the bench. With Flutter added at 0, a cable from the outputs to the inputs reads the bench’s own steadiness, far below any turntable’s or tape deck’s. With Flutter added above 0, the tone’s frequency swings that far either side at that rate, and the checks say what the reading should be: the swing as given at 4 Hz, less at other rates by the weighting there."
    ]
   },
   "wf_speed": {
@@ -2894,7 +2897,7 @@
   "recipe_creator": {
    "title": "The recipe creator",
    "paras": [
-    "Where a recipe of your own is made: Create a custom recipe… on the welcome screen, or New recipe…, Copy… and Edit… on the Recipes page. It needs no project open.",
+    "Where a recipe of your own is made: Create a recipe… on the welcome screen, or New recipe…, Copy… and Edit… on the Recipes page. It needs no project open.",
     "Copy from starts from any recipe, built in or yours, or from a file; nothing is saved until you press Save the recipe. Without a copy, every setting starts at the app’s defaults.",
     "On the left: the recipe’s name, what it is about and what it needs, what it runs with, its levels, its steps (click one to open it) and the change summary. On the right: the step that is open, with every setting of its measurement in the panels its page has, and Other settings for any that the panels show only in some cases.",
     "A value that follows the level, or is worked out when the step runs (twice the load, the project’s ceiling, the rated output), is shown as it works out now, not typed: Make it a plain value puts a number in its place. Beside a setting on the level’s own side (the device’s output in volts or watts for an output level, the generator’s level for an input level), Use the recipe’s level does the opposite: the step plays at the recipe’s measurement level, whatever it is set to, and the setting is tagged The recipe’s level.",

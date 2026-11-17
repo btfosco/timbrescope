@@ -43,6 +43,10 @@ ALLOWED[("analyzer", "about")] = "the minus sign the window prints (audit of 16 
 WORDS = "the About and Needs made true: what the across-the-band step plays at, and twice or half of what (16 Nov 2026)"
 for _rid, _path in (("amp-valve", "about"), ("amp-valve", "needs"), ("amp-solid", "about"), ("amp-solid", "needs"), ("headphone-valve", "needs")):
     ALLOWED[(_rid, _path)] = WORDS
+# the phono recipes' frequency sweep plays from the analyzer whatever the page's source is set to: a level token on
+# tvf.level has no effect with an outside source, and the run is now checked up front (16 Nov 2026, decision W-06)
+for _rid in ("phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc"):
+    ALLOWED[(_rid, "steps[3].settings.tvf.source")] = "the sweep's source fixed to the analyzer, so the level token always takes effect (16 Nov 2026, W-06)"
 for _rid, _xtalk in (("headphone-valve", 7), ("headphone-solid", 6)):
     for _path in ("about", "steps[0].name", "steps[0].settings.noise.snrRef", "steps[1].name", "steps[1].settings.thd.outV",
                   "steps[2].settings.fr.outV", f"steps[{_xtalk}].settings.xtalk.outV"):

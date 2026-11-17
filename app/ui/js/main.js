@@ -312,7 +312,8 @@
     ['nav', 'titlebar', 'banners', 'panels', 'pageExtra'].forEach((id) => show(id, !welcome));
     if (welcome) {                                                 // no project open: the welcome screen and the footer
       QA.setHTML($('welcome'), QA.pages.welcome());
-      ['tiles', 'graph', 'steps', 'film', 'sheet'].forEach((id) => show(id, false));
+      ['tiles', 'graph', 'steps', 'film'].forEach((id) => show(id, false));
+      if (show('sheet', !!st.quitAsk) && st.quitAsk) QA.setHTML($('sheet'), QA.pages.sheet());      // asked before quitting
       // an (i) pressed here: its topic beside the welcome screen at once (the rest of the guide is a project's pages')
       const tp = QA.S.ui.topic && QA.S.help && QA.S.help.topics[QA.S.ui.topic];
       if (show('guide', !!tp) && tp) QA.setHTML($('guide'), QA.topicBox(QA.S.ui.topic));
@@ -348,12 +349,34 @@
     }
     if (show('film', isMeas) && isMeas) QA.setHTML($('film'), QA.pages.film(page));
     QA.setHTML($('foot'), QA.pages.foot());
-    const sheetOn = !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer;
+    const sheetOn = !!st.quitAsk || !!QA.S.ui.sheet || !!(QA.S.ui.report && QA.S.ui.report.open) || !!QA.S.ui.xfer;
     if (show('sheet', sheetOn) && sheetOn) QA.setHTML($('sheet'), QA.pages.sheet());
     const t = QA.S.ui.toast;
     if (show('toast', !!t) && t) QA.setHTML($('toast'), `<span>${QA.esc(t.text)}</span>${(t.actions || []).map((a, i) => `<button type="button" data-act="toast-act" data-i="${i}">${QA.esc(a.label)}</button>`).join('')}`);
     document.title = 'QA403 · ' + st.project.name + ' · ' + (QA.titles[page] || '');
+    scrollCues();
   }
+  // A table wider than its column (the Guide open at 1024 to 1200) scrolls sideways rather than squeezing its columns:
+  // its rows are made as wide as what they hold (the stripes run across), the scrollbar stays visible, and the edge
+  // where more is hidden fades (cue-l, cue-r), until it is scrolled to that end.
+  const cueOne = (el) => {
+    if (el.style.getPropertyValue('--rowmin')) el.style.removeProperty('--rowmin');
+    const sw = el.scrollWidth, cw = el.clientWidth, over = sw > cw + 1;
+    if (over) el.style.setProperty('--rowmin', sw + 'px');
+    el.style.setProperty('--sbw', Math.max(0, el.offsetWidth - cw) + 'px');
+    el.classList.toggle('cue-l', over && el.scrollLeft > 1);
+    el.classList.toggle('cue-r', over && el.scrollLeft + cw < sw - 1);
+  };
+  const scrollCues = () => { document.querySelectorAll('.table-scroll').forEach(cueOne); };
+  QA.scrollCues = scrollCues;
+  document.addEventListener('scroll', (e) => {
+    const t = e.target;
+    if (t && t.classList && t.classList.contains('table-scroll')) {
+      const sw = t.scrollWidth, cw = t.clientWidth, over = sw > cw + 1;
+      t.classList.toggle('cue-l', over && t.scrollLeft > 1);
+      t.classList.toggle('cue-r', over && t.scrollLeft + cw < sw - 1);
+    }
+  }, true);
 
   // -- actions -----------------------------------------------------------------------------------------------------------------
   const call = async (fn) => { try { return await fn(); } catch (e) { QA.fail(e); return null; } };
@@ -451,6 +474,13 @@
     go(sh.action, sh.meas);
   });
   QA.on('hookup-revoke', () => call(() => QA.post('/api/v1/hookup/revoke', {})));
+  // The question put before quitting while something plays: Quit (the app quits, the outputs silent, a job kept as
+  // cancelled) or Keep running (the question goes away)
+  QA.on('quit-answer', async (t) => {
+    const answer = t.dataset.v === 'quit' ? 'quit' : 'keep';
+    if (answer === 'keep' && QA.S.server) { QA.S.server.quitAsk = null; QA.render(); }
+    await call(() => QA.post('/api/v1/quit/answer', { answer }));
+  });
   // A job waiting for the person at the bench (a load swap): they say it's done.
   QA.on('job-continue', async () => {
     const j = QA.S.server.job;
@@ -618,7 +648,7 @@
   // A measurement's saved setups
   QA.on('preset-save', async () => {
     const el = $('pName'), name = (el ? el.value : QA.S.ui.pName || '').trim(), pg = QA.page();
-    if (!name) { QA.toast('Give the setup a name first.'); return; }
+    if (!name) { QA.toast('Give the saved setup a name first.'); return; }
     const r = await call(() => QA.api('PUT', '/api/v1/presets/' + pg, { name }));
     if (r) { QA.S.ui.pName = ''; if (el) { el.value = ''; el.blur(); } QA.toast('Saved ' + QA.titles[pg] + '’s settings as ' + name + '.'); QA.render(); }
   });
@@ -706,11 +736,20 @@
     }
   });
   // The report builder: the last choices are kept for next time (in this window)
-  QA.on('report-open', () => {
-    const prev = QA.S.ui.report || {};
-    QA.S.ui.report = { scope: prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', title: prev.title || '',
+  // (opened from a recipe run's card, it offers that run and its series as what to report, and starts on one of them)
+  const openReport = (one) => {
+    const prev = QA.S.ui.report || {}, mine = (x) => x === 'recipeRun' || x === 'series';
+    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', title: prev.title || '',
       sections: Object.assign({ cover: true, summary: true, grades: true, contents: false, graph: true, harmonics: false, readings: true, checks: true, settings: true, notes: true, combined: false, log: false }, prev.sections || {}), open: true };
+    if (one) Object.assign(QA.S.ui.report, { recipeRun: one.recipeRun, series: one.series || null, nRun: one.nRun, nSeries: one.nSeries, rounds: one.rounds });
     QA.render();
+  };
+  QA.on('report-open', () => openReport(null));
+  // Report this run (the Recipes page's card): the run the table shows, or the whole series it is a round of
+  QA.on('recipe-report', (t) => {
+    const all = QA.recipeRunsAll(QA.S.server).list, runsOf = (x) => ((x && x.steps) || []).filter((y) => y.runId).length;
+    const run = all.find((x) => x.id === t.dataset.run), rounds = t.dataset.series ? all.filter((x) => x.job === t.dataset.series && x.series) : [];
+    openReport({ scope: t.dataset.series ? 'series' : 'recipeRun', recipeRun: t.dataset.run, series: t.dataset.series || null, nRun: runsOf(run), nSeries: rounds.reduce((a, x) => a + runsOf(x), 0), rounds: rounds.length });
   });
   QA.on('rs-set', (t) => { QA.S.ui.report[t.dataset.k] = t.dataset.v; QA.render(); });
   QA.on('rs-sec', (t) => { const s = QA.S.ui.report.sections; s[t.dataset.k] = !s[t.dataset.k]; QA.render(); });
@@ -720,7 +759,10 @@
     const rs = QA.S.ui.report, el = document.querySelector('[data-rs-title]');
     if (el) rs.title = el.value;
     const body = { format: rs.format, theme: rs.theme, sections: rs.sections, title: rs.title, views: rs.views };
-    if (rs.scope === 'pick') body.runIds = Object.keys(rs.pick).filter((k) => rs.pick[k]); else body.scope = rs.scope;
+    if (rs.scope === 'pick') body.runIds = Object.keys(rs.pick).filter((k) => rs.pick[k]);
+    else if (rs.scope === 'recipeRun') body.recipeRun = rs.recipeRun;
+    else if (rs.scope === 'series') body.series = rs.series;
+    else body.scope = rs.scope;
     rs.open = false;
     QA.toast('Making the report…', 60000);
     const r = await call(() => QA.post('/api/v1/report', body));
@@ -1010,7 +1052,7 @@
       else if (t.dataset.cs) QA.creator.stepField(+t.dataset.i, t.dataset.cs, t.value);
     }
     if (t.dataset && t.dataset.recipeLevelOwn !== undefined) recipeLevel(t, { own: t.value });     // a level of one's own, as it is typed
-    if (t.dataset && t.dataset.recipeEvery !== undefined) { (QA.S.ui.recipeEvery = QA.S.ui.recipeEvery || {})[t.dataset.recipeEvery] = t.checked ? t.dataset.level : ''; QA.render(); return; }
+    if (t.dataset && t.dataset.recipeEvery !== undefined) { recipeEvery(t.dataset.recipeEvery, t.checked ? t.dataset.level : ''); return; }
   });
   // A level chosen on a recipe's card: shown at once, and kept in the project (PUT /recipes/{id}/levels), so the card
   // shows it again when the project is opened again; a value of one's own once the typing stops (250 ms), and only once
@@ -1029,9 +1071,28 @@
       QA.put('/api/v1/recipes/' + id + '/levels', { levels: keep }).catch(() => null);      // a level it can't take: the card says why
     }, v !== null && typeof v === 'object' ? 250 : 0);
   };
+  // The card's tick, Run at each entry of a level in turn: shown at once, and kept in the project for the recipe (PUT
+  // /recipes/{id}/levels with every), so unticking it lasts, in this project, until it is ticked again
+  const recipeEvery = (id, v) => {
+    (QA.S.ui.recipeEvery = QA.S.ui.recipeEvery || {})[id] = v;
+    QA.render();
+    if (!QA.S.server || !QA.S.server.project) return;
+    const r = QA.recipeOf(id), all = r ? QA.levelRun(r) : null, keep = {}, body = { every: v || false };
+    if (all) { Object.keys(all).forEach((k) => { if (all[k] !== r.levels[k].default) keep[k] = all[k]; }); body.levels = keep; }
+    QA.put('/api/v1/recipes/' + id + '/levels', body).catch(() => null);      // the window's own until the project has it
+  };
+  QA.tickEvery = recipeEvery;
   // What the card was showing of its own is dropped once the project keeps the same (the window then follows the
   // project, whoever changes it next), and all of it when another project opens.
   const levelsKept = (st, switched) => {
+    const E = QA.S.ui.recipeEvery;
+    if (E && switched) QA.S.ui.recipeEvery = {};
+    else if (E) {
+      Object.keys(E).forEach((id) => {
+        const r = (st.recipes || []).find((x) => x.id === id), k = r ? QA.keptEvery(r) : undefined;
+        if (!r || (k !== undefined ? k : r.every || '') === (E[id] || '')) delete E[id];
+      });
+    }
     const L = QA.S.ui.recipeLevel;
     if (!L) return;
     if (switched) { QA.S.ui.recipeLevel = {}; return; }
@@ -1123,6 +1184,7 @@
     }
     if (e.metaKey && !e.ctrlKey && QA.command && QA.command(QA.keyCommand(e))) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
+      if (QA.S.server && QA.S.server.quitAsk) { QA.actions['quit-answer']({ dataset: { v: 'keep' } }); return; }     // Escape keeps it running
       if (QA.S.ui.report && QA.S.ui.report.open) QA.S.ui.report.open = false;
       else if (QA.S.ui.creator && QA.S.ui.topic) QA.S.ui.topic = null;
       else if (QA.S.ui.creator && QA.S.ui.creator.ask) QA.S.ui.creator.ask = null;

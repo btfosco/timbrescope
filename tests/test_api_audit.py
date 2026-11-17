@@ -210,6 +210,7 @@ ACTIONS = {
     "recent-forget": "DELETE /projects/recent", "recent-open": "POST /projects/open",
     "recipe-delete": "DELETE /recipes/quick", "recipe-export": "POST /dialog; POST /recipes/quick/export", "recipe-folder": "POST /reveal",
     "recipe-import": "POST /dialog; POST /recipes/import", "recipe-open": "PUT /view", "recipe-run": "POST /recipes/quick/run",
+    "recipe-report": "draft: POST /report", "quit-answer": "POST /quit/answer",
     "record": "POST /live/record", "record-stop": "POST /live/record/stop", "repeat": "POST /repeat",
     "report": "POST /report", "report-open": "draft: POST /report", "rs-cancel": LOOKS, "rs-make": "POST /report", "rs-pick": "draft: POST /report",
     "rs-sec": "draft: POST /report", "rs-set": "draft: POST /report", "reveal": "POST /reveal", "revert": "POST /settings/revert",

@@ -166,7 +166,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `name` | Name | text, up to 500 characters | `"Bench session"` |  | label | always |
 | `dut` | What's connected | "none", "device", "jig" | `"none"` |  | label | always |
-| `kind` | What it is | text, up to 500 characters | `""` |  | label | always |
+| `kind` | What are you testing? | text, up to 500 characters | `""` |  | label | always |
 | `device` | Device | text, up to 500 characters | `""` |  | label | always |
 | `model` | Model or build | text, up to 500 characters | `""` |  | label | always |
 | `serial` | Serial | text, up to 500 characters | `""` |  | label | always |
@@ -218,7 +218,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `wave` | Signal | "Sine", "Off: listen only" | `"Sine"` |  | run | always |
 | `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | wave == "Sine" |
 | `round` | Round to the FFT | "On", "Off" | `"On"` |  | run | wave == "Sine" |
-| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | wave == "Sine" and drive == "Generator" |
+| `level` | Level at its input | -120 … 0 | `0.0` | dBV | run | wave == "Sine" and drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | wave == "Sine" |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | wave == "Sine" and drive == "Output volts" |
 | `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | wave == "Sine" and drive == "Output watts" |
@@ -271,7 +271,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `method` | Method | "Chirp", "Stepped", "Noise" | `"Chirp"` |  | run | always |
 | `start` | From | 1 … 96000 | `10.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `23000.0` | Hz | run | always |
-| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
+| `level` | Level at its input | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `emph` | Generator shaped by | "None", "RIAA inv" | `"None"` |  | run | method != "Noise" |
 | `emphTop` | The inverse curve's top | "Unlimited", "3.18 \u00b5s pole", "Flat above 20 kHz" | `"Unlimited"` |  | run | method != "Noise" and g.get("emph") == "RIAA inv" |
 | `target` | Read against | "Flat", "RIAA", "RIAA + IEC 7950 \u00b5s" | `"Flat"` |  | analysis | always |
@@ -367,7 +367,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `list` | Frequencies | text, up to 500 characters | `"20, 50, 100, 200, 500, 1k, 2k, 5k, 10k, 20k"` |  | run | source == "The analyzer" and pts == "Custom" |
 | `nest` | Also at these levels | text, up to 500 characters | `""` |  | run | source == "The analyzer" |
 | `spacing` | Spacing | "Log", "Linear" | `"Log"` |  | run | source == "The analyzer" |
-| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | source == "The analyzer" and drive == "Generator" |
+| `level` | Level at its input | -120 … 0 | `0.0` | dBV | run | source == "The analyzer" and drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | source == "The analyzer" |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | source == "The analyzer" and drive == "Output volts" |
 | `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | source == "The analyzer" and drive == "Output watts" |
@@ -447,7 +447,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
 | `method` | Method | "Stepped", "Sweep" | `"Stepped"` |  | run | always |
 | `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | method == "Stepped" |
-| `level` | Level at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
+| `level` | Level at its input | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
 | `outW` | Output power | 1e-05 … 1000 | `1.0` | W | run | drive == "Output watts" |
@@ -467,7 +467,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
 | `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
-| `level` | Level at the device | -120 … 0 | `-20.0` | dBV | run | drive == "Generator" |
+| `level` | Level at its input | -120 … 0 | `-20.0` | dBV | run | drive == "Generator" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
 | `outV` | Output level | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
 | `outW` | Output power | 1e-05 … 1000 | `0.5` | W | run | drive == "Output watts" |
@@ -488,7 +488,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `shape` | Shape | "Square", "Triangle" | `"Square"` |  | run | always |
 | `freq` | Frequency | 1 … 9600 | `1000.0` | Hz | run | always |
 | `drive` | Set the level by | "Generator", "Output volts" | `"Generator"` |  | run | always |
-| `vpp` | Level at the device, peak to peak | 0.001 … 2.8284 | `1.0` | Vpp | run | drive == "Generator" |
+| `vpp` | Level at its input, peak to peak | 0.001 … 2.8284 | `1.0` | Vpp | run | drive == "Generator" |
 | `outVpp` | Output, peak to peak | 0.001 … 80 | `2.0` | Vpp | run | drive == "Output volts" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `fft` | Block | 16384, 32768, 65536, 131072, 262144 | `65536` |  | run | always |
@@ -514,7 +514,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fStop` | To | 40 … 96000 | `20000.0` | Hz | run | mode == "Frequency" |
 | `fPts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO3"` |  | run | mode == "Frequency" |
 | `drive` | Set the level by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
-| `level` | Level at the device, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode != "Sweep" and drive == "Generator" |
+| `level` | Level at its input, peak as a sine | -120 … 0 | `-6.0` | dBV | run | mode != "Sweep" and drive == "Generator" |
 | `outV` | Output level, peak as a sine | 0.0001 … 100 | `1.0` | V | run | mode != "Sweep" and drive == "Output volts" |
 | `outW` | Output power, peak as a sine | 1e-05 … 1000 | `1.0` | W | run | mode != "Sweep" and drive == "Output watts" |
 | `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | mode == "Sweep" and drive == "Generator" |
@@ -563,7 +563,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `start` | From | 1 … 96000 | `20.0` | Hz | run | always |
 | `stop` | To | 10 … 96000 | `20000.0` | Hz | run | always |
 | `pts` | Points | "ISO3", "ISO", "1", "3", "6" | `"ISO"` |  | run | always |
-| `level` | Level at the device | -120 … 0 | `-10.0` | dBV | run | always |
+| `level` | Level at its input | -120 … 0 | `-10.0` | dBV | run | always |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | always |
 | `fft` | FFT size per step | 8192, 16384, 32768, 65536, 131072 | `32768` |  | run | always |
@@ -576,7 +576,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `source` | The tone comes from | "Outside source", "The analyzer" | `"Outside source"` |  | run | always |
 | `carrier` | Test tone | 3150, 3000 | `3150` | Hz | run | always |
 | `duration` | Listen for | 7 … 120 | `30.0` | s | run | always |
-| `level` | Level at the device | -60 … 0 | `-10.0` | dBV | run | source == "The analyzer" |
+| `level` | Level at its input | -60 … 0 | `-10.0` | dBV | run | source == "The analyzer" |
 | `rate` | Flutter added, at | 0.5, 1.0, 2.0, 4.0, 10.0, 20.0 | `4.0` | Hz | run | source == "The analyzer" |
 | `depth` | Flutter added, peak | 0 … 5 | `0.0` | % | run | source == "The analyzer" |
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
@@ -599,7 +599,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `signal` | Signal | "Tone", "Listen" | `"Tone"` |  | run | always |
 | `freq` | Frequency | 10 … 96000 | `1000.0` | Hz | run | signal == "Tone" |
-| `level` | Level at the device | -120 … 0 | `-10.0` | dBV | run | signal == "Tone" |
+| `level` | Level at its input | -120 … 0 | `-10.0` | dBV | run | signal == "Tone" |
 | `by` | A reading | "Time", "By hand" | `"Time"` |  | run | always |
 | `what` | What you step | text, up to 500 characters | `""` |  | run | by == "By hand" |
 | `duration` | Run for | 2 … 86400 | `60.0` | s | run | by == "Time" |
@@ -636,7 +636,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 |---|---|---|---|---|---|---|
 | `signal` | Signal | "Sine", "Square", "Triangle", "Sawtooth", "Two tones", "White noise", "Pink noise", "Burst", "AM", "FM", "File" | `"Sine"` |  | run | always |
 | `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | signal not in ("White noise", "Pink noise", "File") |
-| `level` | Level at the device, peak as a sine | -120 … 0 | `-10.0` | dBV | run | always |
+| `level` | Level at its input, peak as a sine | -120 … 0 | `-10.0` | dBV | run | always |
 | `f2` | Second tone | 1 … 96000 | `7000.0` | Hz | run | signal in ('Two tones',) |
 | `ratio` | First tone to second | 0.01 … 100 | `1.0` | :1 | run | signal in ('Two tones',) |
 | `on` | Cycles on | 1 … 100000 | `10.0` |  | run | signal in ('Burst',) |

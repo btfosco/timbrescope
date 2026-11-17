@@ -127,7 +127,8 @@
      "range": "Auto",
      "settle": 0.05,
      "start": 20.0,
-     "stop": 20000.0
+     "stop": 20000.0,
+     "source": "The analyzer"
     }
    },
    "preset": "",

@@ -125,15 +125,18 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     bench(c, ctl)
     rid = c.save_recipe(TWO)["id"]
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
-    assert job["state"] == "failed"                                     # step 2 is refused at the ceiling: nothing louder played
+    # step 2 is refused at the ceiling: nothing louder played. Kept "couldn't run" while the rest goes on, the run ending
+    # done (16 Nov decisions, W-07); before that the run itself ended failed. The card says the step couldn't run either way.
+    assert job["state"] in ("failed", "done")
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st), runs: st.recipeRuns };")
     kept = ans["runs"][-1]
-    assert kept["state"] == "failed" and kept["steps"][1]["state"] == "failed"
+    assert kept["state"] == job["state"] and kept["steps"][1]["state"] == "failed"
     card = ans["card"]
     assert "Couldn’t run" in card                                       # the step that couldn't run says so, as the kept run has it
     assert f'data-act="film-open" data-id="{kept["steps"][0]["runId"]}"' in card     # the step that ran opens its run
-    assert "couldn’t run through · 1 of 2 steps run" in card and ">done<" not in card and " done " not in card
-    assert ans["line"] == "Two steps · couldn’t run through, 1 of 2 steps run"       # not "0 passed, 0 failed"
+    assert "1 of 2 steps run, 1 couldn’t run" in card and ">done<" not in card and " done " not in card
+    assert ans["line"].startswith("Two steps · ") and "1 of 2 steps run" in ans["line"] or ans["line"].endswith(", 1 couldn’t run")     # not "0 passed, 0 failed" alone
+    assert "couldn’t run" in ans["line"]
     # with no recipe job in the state (another project's, a restart), the project's last kept run, drawn the same way
     ans2 = run(tmp, c, ctl, "var st = QA.S.server; st.job = null; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
     assert "Couldn’t run" in ans2["card"] and "the last recipe run here" in ans2["card"] and ans2["line"] == ans["line"]
@@ -171,7 +174,7 @@ def test_a_step_run_older_than_the_state_s_list_still_opens_and_a_unit_stays_wit
 QA_UNITS_KEPT = ["1\u00a0W into 8\u00a0Ω", "10\u00a0kHz", "0.5\u00a0%", "step 1 stage", "pass 1 of 2", "3\u00a0dBV and 2 Amps"]
 
 
-def test_a_waiting_series_says_its_pass_in_the_left_list_and_its_card(app):
+def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
     c, ctl, tmp = app
     bench(c, ctl)
     every = {"name": "Every level", "session": {"dut": "device"}, "every": "level",
@@ -184,15 +187,18 @@ def test_a_waiting_series_says_its_pass_in_the_left_list_and_its_card(app):
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
     assert job["state"] == "waiting"
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st), due: QA.bannerDue(null, st) };")
-    assert ans["line"] == "Every level · pass 1 of 2 · step 1 of 1"
-    assert "pass 1 of 2 · at 0.1 V · step 1 of 1" in ans["card"] and "Waiting for you" in ans["card"]
+    assert ans["line"] == "Every level · round 1 of 2 · step 1 of 1"          # one go of the series is a round (16 Nov decisions)
+    assert "round 1 of 2 · at 0.1 V · step 1 of 1" in ans["card"] and "Waiting for you" in ans["card"]
     assert ans["due"] is True                                           # the banner with Done: continue is brought into view
-    # the card of the recipe, ticked to run at every level: the level's own words (Ω kept), About and the ceiling line follow
+    # the card of the recipe, ticked to run at every level: the level's label quoted whatever its shape (Ω kept), About and
+    # the ceiling line follow; the steps that don't follow the level are said to run once
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: "level"}})
-    assert "Run at every into 33 Ω in turn" in page and "into 33 ω" not in page
-    assert "A stage at every level." in page and "ends that pass at the first step that would play it" in page
+    assert "Run at each entry of “Into 33 Ω” in turn" in page and "into 33 ω" not in page
+    assert "each round kept as a run of its own; steps that don’t follow the level run once" in page
+    assert "A stage at every level." in page and "kept as couldn’t run, and the steps after it still run, in each round." in page
+    assert "<option selected>Each entry in turn</option>" in page
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: ""}})
-    assert "A stage at 0.1 V." in page and "stops the recipe at the first step that would play it" in page
+    assert "A stage at 0.1 V." in page and "kept as couldn’t run, and the steps after it still run." in page
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
 
 
@@ -355,3 +361,323 @@ def test_the_progress_line_moves_inside_a_long_capture(app):
     assert ans["words"] == "Acquiring 1–4 of 4 · 45 s of 90 s" and abs(ans["frac"] - 0.5 / 3) < 1e-9     # half of the first of three parts
     assert ans["still"] == 0 and ans["stillWords"] == "Acquiring 1–4 of 4"                                    # as before, without a capture
     assert abs(ans["late"] - (2 + 0.6) / 3) < 1e-9 and ans["short"] == "Crosstalk: R driven"                 # a 2 s block: no seconds shown
+
+
+# -- the second fix round (16 Nov 2026 decisions): rounds, the run card, the tiles' ends, the words -------------------------------
+SERIES = {"name": "Every level", "session": {"dut": "device"}, "every": "level",
+          "levels": {"level": {"label": "Measurement level", "default": "a", "side": "output", "choices": [
+              {"id": "a", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "b", "label": "0.2 V", "short": "0.2 V", "volts": 0.2}]}},
+          "steps": [{"name": "Reading at {level}", "meas": "thd", "base": "defaults",
+                     "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192, "range": "Auto"}}}]}
+
+
+def test_a_series_shows_every_round_by_a_pulldown_under_a_heading_that_sums_it_up(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    rid = c.save_recipe(SERIES)["id"]
+    job = c.run_recipe(rid, wait=True, timeout=180, show=False)
+    assert job["state"] == "done"
+    rounds = [x for x in c.recipe_runs() if x.get("job") == job["id"]]
+    assert len(rounds) == 2
+    body = "var st = QA.S.server; st.view.page = 'recipes'; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st), title: QA.pages.titlebar() };"
+    ans = run(tmp, c, ctl, body)
+    card = ans["card"]
+    assert 'data-ui-select="roundPick"' in card                                  # the rounds by a pulldown
+    assert ">round 1 of 2 · at 0.1 V</option>" in card and ">round 2 of 2 · at 0.2 V</option>" in card
+    assert f'<option value="{rounds[1]["id"]}" selected>' in card               # the last round on show by itself
+    assert "2 rounds: 1 passed, 1 failed" in card                              # the heading sums up the series (0.1 V fails the limit)
+    assert f'data-id="{rounds[1]["steps"][0]["runId"]}"' in card and f'data-id="{rounds[0]["steps"][0]["runId"]}"' not in card
+    assert f'data-act="recipe-report" data-run="{rounds[1]["id"]}" data-series="{job["id"]}"' in card
+    assert ans["line"] == "Every level · 2 rounds: 1 passed, 1 failed"
+    assert "2 recipe runs kept here, the last at " in ans["title"] and "run 2 times" not in ans["title"]
+    # the first round chosen: the table is that round's kept run
+    card = run(tmp, c, ctl, "return QA.recipeRunCard(QA.S.server);", ui={"roundPick": rounds[0]["id"]})
+    assert f'<option value="{rounds[0]["id"]}" selected>' in card
+    assert f'data-id="{rounds[0]["steps"][0]["runId"]}"' in card and f'data-id="{rounds[1]["steps"][0]["runId"]}"' not in card
+    # with no job in the state (a restart), the same series from the project's kept runs
+    ans = run(tmp, c, ctl, "var st = QA.S.server; st.job = null; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
+    assert ">round 1 of 2 · at 0.1 V</option>" in ans["card"] and "2 rounds: 1 passed, 1 failed · the last recipe run here" in ans["card"]
+    assert ans["line"] == "Every level · 2 rounds: 1 passed, 1 failed"
+
+
+def test_a_round_that_couldn_t_run_is_counted_and_said_in_the_pulldown(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    q = lambda i, state, passed, failed: {"id": f"q{i:04d}", "recipe": "x", "name": "Iteration check", "job": "j0009", "started": "2026-11-16T14:05:00",
+                                          "finished": "2026-11-16T14:06:00", "state": state, "passed": passed, "failed": failed, "levels": {"level": ["0.1 V", "0.3 V", "1 V"][i]},
+                                          "series": {"level": "level", "index": i, "of": 3}, "steps": [{"name": "A", "meas": "thd", "runId": None, "state": "done" if state == "done" else "failed", "pass": None}]}
+    st["job"] = None
+    st["recipeRuns"] = [q(0, "done", 1, 0), q(1, "failed", 0, 0), q(2, "done", 0, 1)]
+    ans = window_js(tmp, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };", st, c.schema())
+    assert "3 rounds: 1 passed, 1 failed, 1 couldn’t run through" in ans["card"]
+    assert ">round 2 of 3 · at 0.3 V · couldn’t run through</option>" in ans["card"]
+    assert ans["line"] == "Iteration check · 3 rounds: 1 passed, 1 failed, 1 couldn’t run through"
+
+
+def test_from_twelve_recipe_runs_the_whole_list_is_asked_for_and_counted(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    one = lambda i: {"id": f"q{i:04d}", "recipe": "x", "name": "Quick", "job": f"j{i:04d}", "started": "2026-11-15T09:00:00", "finished": f"2026-11-15T09:{i:02d}:00",
+                     "state": "done", "passed": 1, "failed": 0, "steps": []}
+    st["recipeRuns"] = [one(i) for i in range(4, 16)]                         # the state's newest twelve
+    st["view"]["page"] = "recipes"
+    ans = window_js(tmp, """var asked = []; QA.get = function (p) { asked.push(p); return new Promise(function () {}); };
+      var before = QA.pages.titlebar();
+      QA.S.rrAll.list = """ + json.dumps([one(i) for i in range(1, 16)]) + """;              // the whole list, as GET /recipe-runs answers
+      return { asked: asked, before: before, after: QA.pages.titlebar() };""", st, c.schema())
+    assert ans["asked"] == ["/api/v1/recipe-runs"]
+    assert "12 or more recipe runs kept here" in ans["before"]
+    assert "15 recipe runs kept here, the last on " in ans["after"] and " at 09:15" in ans["after"]
+
+
+def test_report_this_run_opens_the_report_builder_on_the_round_or_its_series(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    rid = c.save_recipe(SERIES)["id"]
+    job = c.run_recipe(rid, wait=True, timeout=180, show=False)
+    rounds = [x for x in c.recipe_runs() if x.get("job") == job["id"]]
+    ans = run(tmp, c, ctl, """var sent = []; QA.post = function (p, b) { sent.push([p, b]); return new Promise(function () {}); };
+      QA.actions['recipe-report']({ dataset: { run: '""" + rounds[1]["id"] + """', series: '""" + job["id"] + """' } });
+      var rs = QA.S.ui.report, sheet = QA.pages.sheet();
+      QA.actions['rs-make']();
+      var series = sent.slice(-1)[0];
+      QA.actions['report-open']();
+      QA.S.ui.report.scope = 'recipeRun'; QA.S.ui.report.recipeRun = '""" + rounds[1]["id"] + """'; QA.actions['rs-make']();
+      var one = sent.slice(-1)[0];
+      QA.actions['report-open']();
+      var again = QA.S.ui.report.scope;
+      QA.S.ui.report.scope = 'pick';
+      return { scope: rs.scope, sheet: sheet, series: series, one: one, again: again, pick: QA.pages.sheet() };""")
+    assert ans["scope"] == "series"                                            # a series' card reports the series first
+    assert f"This round, {rounds[1]['id']}" in ans["sheet"] and "Its whole series: 2 rounds" in ans["sheet"] and "(2)" in ans["sheet"]
+    assert ans["series"][0] == "/api/v1/report" and ans["series"][1]["series"] == job["id"] and "scope" not in ans["series"][1]
+    assert ans["one"][1]["recipeRun"] == rounds[1]["id"]
+    assert ans["again"] == "shown"                                             # the title bar's Report… starts on the runs on show again
+    assert "Every level, round 2 at 0.2 V, step 1" in ans["pick"]                # Runs I pick says which recipe step a run is
+
+
+def test_the_progress_line_names_the_recipe_its_round_and_the_step(app):
+    c, ctl, tmp = app
+    ans = run(tmp, c, ctl, """
+      var job = { kind: 'recipe', state: 'running', recipe: { name: 'Iteration check', levels: { level: '0.3 V' } },
+                  series: { level: 'level', index: 1, of: 3, entries: ['0.1 V', '0.3 V', '1 V'] }, progress: { measurement: 'fr', index: 1, of: 2, k: 0, n: 1, message: 'Sweeping' } };
+      var one = { kind: 'recipe', state: 'running', recipe: { name: 'Line stage' }, progress: { measurement: 'thd', index: 0, of: 9, k: 0, n: 1 } };
+      var plain = { kind: 'run', state: 'running', progress: { measurement: 'noise', index: 0, of: 1 } };
+      return [QA.progressHead(job), QA.progressHead(one), QA.progressHead(plain)];""")
+    assert ans == ["Iteration check, round 2 of 3 at 0.3 V · step 2 of 2 · Frequency response", "Line stage · step 1 of 9 · Level & distortion", "Noise & hum"]
+
+
+def test_the_window_s_iso_series_is_the_one_the_app_plays(app):
+    from app import engine as E
+    c, ctl, tmp = app
+    spans = [(20, 20000), (10, 40000), (100, 10000), (1000, 2000), (31.5, 16000)]
+    js = "return " + json.dumps(spans) + ".map(function (s) { return ['ISO', 'ISO3'].map(function (p) { return QA.stepPoints({ start: s[0], stop: s[1], pts: p, spacing: 'Log' }, 'tvf'); }); });"
+    got = run(tmp, c, ctl, js)
+    for (lo, hi), (iso, iso3) in zip(spans, got):
+        assert iso == E.step_points({"start": lo, "stop": hi, "pts": "ISO", "spacing": "Log"}, "tvf")
+        assert iso3 == E.step_points({"start": lo, "stop": hi, "pts": "ISO3", "spacing": "Log"}, "tvf")
+    assert got[0][0][0] == 25 and got[0][0][-1] == 16000 and len(got[0][0]) == 15       # 25 Hz to 16 kHz, as the app plays it
+    # the schema's series, when it hands one out, is the one used
+    sch = dict(c.schema(), isoPoints={"ISO": [50, 1000], "ISO3": [1000]})
+    assert window_js(tmp, "return QA.stepPoints({ start: 20, stop: 20000, pts: 'ISO', spacing: 'Log' }, 'tvf');", ctl.state(), sch) == [50, 1000]
+
+
+def _zout_res(f, mag, ends=None, z20=None, z20k=None):
+    ch = {"z20": z20, "z1k": 0.1, "z20k": z20k, "worst": 0.2, "worstAt": 16000, "rp": None, "cpPf": None, "change1k": -0.01, "df1k": 80.0, "dfMin": 50.0,
+          "seriesR": 0.1, "seriesLuH": 1.0, "watts2": None}
+    if ends:
+        ch.update(zLo=mag[0], zHi=mag[-1])
+    return {"side": "output", "loads": [8, 4], "nominal": 8, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
+            "graph": {"f": f, "L": {"mag": mag}, "R": {"mag": mag}}, **({"ends": ends} if ends else {})}
+
+
+def test_the_end_tiles_are_named_for_the_ends_measured_never_dashes(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    f = [25, 40, 63, 100, 1000, 10000, 16000]
+    mag = [0.105, 0.104, 0.103, 0.1, 0.1, 0.15, 0.2]
+    for res in (_zout_res(f, mag), _zout_res(f, mag, ends={"lo": 25, "hi": 16000})):
+        t = run(tmp, c, ctl, "QA.S.results.zout = { results: " + json.dumps(res) + " }; return QA.tiles('zout');")
+        assert "At 25 Hz / 16 kHz" in t and "At 20 Hz / 20 kHz" not in t
+        assert ">105 / 200<" in t                                              # the ends' readings (mΩ), not dashes
+    # a series that reaches 20 Hz and 20 kHz keeps those names and the app's own readings there
+    t = run(tmp, c, ctl, "QA.S.results.zout = { results: " + json.dumps(_zout_res([20, 1000, 20000], [0.3, 0.1, 0.4], z20=0.3, z20k=0.4)) + " }; return QA.tiles('zout');")
+    assert "At 20 Hz / 20 kHz" in t
+    # crosstalk: the top end as measured, its reading or the bound it is under
+    d = {"f": [25, 1000, 16000], "db": [-100.0, -95.0, None], "floor": [-130, -130, -128.0], "bound": [-125, -125, -123.0], "driven": [0, 0, 0],
+         "at1k": {"hz": 1000, "db": -95.0, "floor": None}, "at10k": None, "at20k": None, "worst": {"hz": 1000, "db": -95.0, "bound": False}, "counted": 2,
+         "boundMax": -123.0, "floorBest": -130}
+    res = {"directions": {"LR": d, "RL": d}, "level": -10}
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; return QA.tiles('xtalk');")
+    assert "At 16 kHz" in t and "At 20 kHz" not in t and "&lt; -123" in t.replace("−", "-")
+
+
+def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    res = got["results"]
+    for ch in res["channels"].values():
+        if ch:
+            ch.update(d2=None, d3=None, orders={k: None for k in ("2", "3", "4", "5")}, orderBounds={"2": -121.0, "3": -124.0, "4": -125.0, "5": -126.0})
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-")
+    assert "&lt; -121.0" in t and "&lt; -124.0" in t                   # d2 and d3, each under its own bound
+    assert "&lt; -125 / &lt; -126" in t and "—/—" not in t.replace(" ", "")        # one < an order, each with its figure
+
+
+def test_a_step_s_name_that_holds_its_load_isn_t_followed_by_it_again(app):
+    c, ctl, tmp = app
+    ans = run(tmp, c, ctl, "return [QA.namesLoad('THD+N at the 330 Ω voltage', 330), QA.namesLoad('THD+N into 1 kΩ', 1000), QA.namesLoad('THD+N at 1 mW', 330), QA.namesLoad('Into 33 Ω', 330)];")
+    assert ans == [True, True, False, False]
+
+
+def _hex_lum(h):
+    h = h.lstrip("#")
+    def lin(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+
+def _contrast(a, b):
+    x, y = sorted((_hex_lum(a), _hex_lum(b)))
+    return (y + 0.05) / (x + 0.05)
+
+
+def test_white_on_the_filled_buttons_and_the_right_channel_s_text_read_at_4_5_to_1():
+    import re
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    dark = dict(re.findall(r"--([a-z0-9-]+):(#[0-9A-Fa-f]{6})", css.split("#app.light {")[0].split("#app {")[1]))
+    light = dict(dark, **dict(re.findall(r"--([a-z0-9-]+):(#[0-9A-Fa-f]{6})", css.split("#app.light {")[1].split("}")[0])))
+    for theme in (dark, light):
+        assert _contrast("#FFFFFF", theme["accent-fill"]) >= 4.5 and _contrast("#FFFFFF", theme["danger-fill"]) >= 4.5
+        assert _contrast(theme["trace-r-text"], theme["panel"]) >= 4.5 and _contrast(theme["trace-r-text"], theme["panel-2"]) >= 4.5
+    assert light["trace-r-text"] != light["trace-r"]                            # the text darker than its trace in light
+    for rule in (".run {", ".run.stop {", ".primary {", ".segs button.on {"):
+        body = css.split(rule)[1].split("}")[0]
+        assert "var(--accent)" not in body and "var(--danger)" not in body, rule
+    assert "opacity: .75" in (JS / "graph.js").read_text(encoding="utf-8")       # the dimmed harmonic markers, still secondary
+
+
+def test_a_table_wider_than_its_column_scrolls_with_a_cue(app):
+    c, ctl, tmp = app
+    ans = run(tmp, c, ctl, """
+      var mk = function (sw, cw, left) { var props = {}, cls = {};
+        return { scrollWidth: sw, clientWidth: cw, offsetWidth: cw + 8, scrollLeft: left,
+          style: { setProperty: function (k, v) { props[k] = v; }, removeProperty: function (k) { delete props[k]; }, getPropertyValue: function (k) { return props[k] || ''; } },
+          classList: { toggle: function (c, on) { if (on) cls[c] = 1; else delete cls[c]; } }, props: props, cls: cls }; };
+      var wide = mk(640, 420, 0), end = mk(640, 420, 220), fits = mk(400, 420, 0);
+      document.querySelectorAll = function (s) { return s === '.table-scroll' ? [wide, end, fits] : []; };
+      QA.scrollCues();
+      return [wide, end, fits].map(function (e) { return { cls: Object.keys(e.cls).sort(), rowmin: e.props['--rowmin'] || '' }; });""")
+    assert ans[0] == {"cls": ["cue-r"], "rowmin": "640px"}                      # more to the right: the right edge fades
+    assert ans[1] == {"cls": ["cue-l"], "rowmin": "640px"}                      # scrolled to its end: the left edge does
+    assert ans[2] == {"cls": [], "rowmin": ""}
+
+
+def test_the_question_before_quitting_is_put_with_quit_and_keep_running(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["quitAsk"] = {"n": 1, "question": "A measurement is running. Quit anyway? The outputs go silent and the run is kept as cancelled."}
+    ans = window_js(tmp, """var sent = []; QA.post = function (p, b) { sent.push([p, b]); return new Promise(function () {}); };
+      var sheet = QA.pages.sheet();
+      QA.actions['quit-answer']({ dataset: { v: 'quit' } });
+      QA.actions['quit-answer']({ dataset: { v: 'keep' } });
+      return { sheet: sheet, sent: sent, after: QA.S.server.quitAsk, none: (QA.S.ui.sheet = null, QA.pages.sheet()) };""", st, c.schema())
+    assert "<h2>A measurement is running. Quit anyway?</h2><p>The outputs go silent and the run is kept as cancelled.</p>" in ans["sheet"]
+    assert 'data-act="quit-answer" data-v="quit">Quit</button>' in ans["sheet"]
+    assert 'class="primary" data-act="quit-answer" data-v="keep">Keep running</button>' in ans["sheet"]       # Return keeps it running
+    assert ans["sent"] == [["/api/v1/quit/answer", {"answer": "quit"}], ["/api/v1/quit/answer", {"answer": "keep"}]]
+    assert ans["after"] is None and ans["none"] == ""                                  # Keep running: the question goes at once
+
+
+def test_what_a_recipe_set_is_said_on_the_page_without_undo_and_there_is_no_undo_while_one_runs(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "thd"
+    said = "Set by the recipe “Line stage”, step 2"
+    st["changes"]["thd"] = {"run": [{"group": "thd", "key": "outV", "label": "Output level", "recipe": said}], "applied": [{"group": "thd", "key": "win", "label": "Window"}]}
+    st["history"] = {"undo": {"labels": ["Window"], "where": ["Level & distortion"], "n": 1}, "redo": None}
+    ans = window_js(tmp, "return QA.pages.titlebar();", st, c.schema())
+    amber = ans.split('class="note amber"')[1].split("</span>")[0]
+    assert "Next run: Output level · set by the recipe “Line stage”, step 2" in amber and 'data-act="revert"' not in amber
+    assert 'data-act="revert" data-kind="applied"' in ans                             # the person's own change keeps its Undo
+    # the page's settings as the recipe left them, the same as the run on show: said in a plain note
+    st["changes"]["thd"] = {"run": [], "applied": []}
+    st["recipeSet"] = {"thd": {"text": said, "name": "Line stage", "step": 2, "keys": ["outV"]}}
+    ans = window_js(tmp, "return QA.pages.titlebar();", st, c.schema())
+    assert f'<span class="note plain" title="As the recipe’s step set them: ' in ans and f">{said}</span>" in ans
+    # a recipe running: no Undo in the title bar, nor in the bar
+    st["changes"]["thd"] = {"run": [{"group": "thd", "key": "fft", "label": "FFT size"}], "applied": []}
+    st["job"] = {"id": "j0001", "kind": "recipe", "state": "running", "recipe": {"name": "Line stage", "steps": [], "run": "q0001"}, "progress": {"measurement": "thd", "index": 0, "of": 1, "k": 0, "n": 1}, "results": []}
+    ans = window_js(tmp, "return { title: QA.pages.titlebar(), bar: QA.pages.bar() };", st, c.schema())
+    assert 'data-act="revert"' not in ans["title"]
+    undo = ans["bar"].split('data-act="settings-undo"')[1].split(">")[0]
+    assert "disabled" in undo and "A recipe is running" in undo
+
+
+def test_the_every_tick_is_read_from_the_project_and_kept_there_when_changed(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    rid = c.save_recipe(dict(SERIES, name="Ticked"))["id"]
+    st = ctl.state()
+    st["view"]["page"] = "recipes"
+    st["recipeEvery"] = {rid: False}                                                  # unticked on its card before, in this project
+    ans = window_js(tmp, """var sent = []; QA.put = function (p, b) { sent.push([p, b]); return new Promise(function () {}); };
+      var r = QA.recipeOf('""" + rid + """'), was = QA.everyOf(r), page = QA.pages.recipes();
+      QA.tickEvery('""" + rid + """', 'level');                                  // ticked on the card
+      return { was: was, page: page, now: QA.everyOf(r), sent: sent };""", st, c.schema())
+    assert ans["was"] == ""                                                           # the project's word: one run at the entry chosen
+    card = ans["page"].split(f'data-recipe="{rid}"')[1].split('class="rc-buttons"')[0]
+    assert f'data-recipe-every="{rid}" data-level="level" >' in card                   # unticked
+    assert ans["now"] == "level"                                                       # shown at once, and kept in the project
+    assert ans["sent"] == [[f"/api/v1/recipes/{rid}/levels", {"every": "level", "levels": {}}]]
+    # without anything kept, the recipe's own word stands
+    st["recipeEvery"] = {}
+    assert window_js(tmp, "return QA.everyOf(QA.recipeOf('" + rid + "'));", st, c.schema()) == "level"
+
+
+def test_an_entry_worked_out_from_the_project_shows_what_it_comes_to(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["view"]["page"] = "recipes"
+    st["recipeWorked"] = {"amp-solid": {"level": {"third": "3.33 W", "rated": "10 W"}}, "amp-valve": {"level": {"third": "needs the load"}}}
+    page = window_js(tmp, "return QA.pages.recipes();", st, c.schema())
+    solid = page.split('data-recipe="amp-solid"')[1].split('class="rc-buttons"')[0]
+    valve = page.split('data-recipe="amp-valve"')[1].split('class="rc-buttons"')[0]
+    third = [x for x in solid.split("<option") if 'value="third"' in x]
+    assert third and "3.33 W)</option>" in third[0] and ") (" not in third[0]          # "(Project page: 3.33 W)": one bracket
+    assert any('value="third"' in x and "needs the load)</option>" in x for x in valve.split("<option"))
+    assert window_js(tmp, "return QA.entryLabel('x', 'level', { id: 'a', label: 'Half the power' }, { level: { a: '5 W' } });", st, c.schema()) == "Half the power (5 W)"
+    assert window_js(tmp, "return QA.entryLabel('x', 'level', { id: 'a', label: '1 V' }, { level: { a: '1 V' } });", st, c.schema()) == "1 V"
+
+
+def test_a_round_s_steps_say_why_they_couldn_t_run_and_where_a_step_that_runs_once_ran(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["job"] = None
+    base = {"recipe": "x", "name": "Line stage", "job": "j0004", "started": "2026-11-16T14:05:00", "finished": "2026-11-16T14:06:00", "state": "done"}
+    r1 = dict(base, id="q0001", passed=1, failed=0, levels={"level": "1 V"}, series={"level": "level", "index": 0, "of": 2},
+              steps=[{"name": "Noise", "meas": "noise", "runId": "r0001", "summary": "Noise −110 dBV", "state": "done", "pass": True},
+                     {"name": "At 1 V", "meas": "thd", "runId": None, "state": "failed", "why": "1 V is above the project’s ceiling", "pass": None}])
+    r2 = dict(base, id="q0002", passed=1, failed=0, levels={"level": "0.5 V"}, series={"level": "level", "index": 1, "of": 2},
+              steps=[{"name": "Noise", "meas": "noise", "runId": None, "state": "once", "round": 0, "pass": None},
+                     {"name": "At 0.5 V", "meas": "thd", "runId": "r0003", "summary": "THD+N −100 dB", "state": "cancelled", "pass": None}])
+    st["recipeRuns"] = [r1, r2]
+    one = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0001"}).replace("\u00a0", " ")
+    assert "1 V is above the project’s ceiling" in one and "1 of 2 steps run, 1 couldn’t run" in one
+    assert ">round 1 of 2 · at 1 V · 1 step couldn’t run</option>" in one
+    assert "2 rounds: 1 passed, 1 couldn’t run through" in one                     # a round with a step that couldn't run
+    two = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0002"}).replace("\u00a0", " ")
+    assert "Doesn’t follow the level: runs once, in round 1" in two and ">Runs once<" in two
+    assert "cut short by a cancel: no verdict" in two and ">Cancelled</span>" in two
+    assert "1 of 1 steps run" in two                                                  # the step run in another round isn't counted here

@@ -571,7 +571,7 @@ def test_a_level_worked_out_as_the_input_that_offers_a_power_is_refused_saying_w
     with pytest.raises(RC.RecipeError) as e:
         RC.check(r)
     assert e.value.field == "levels" and "the entry “1 W” is a power" in str(e.value)
-    assert "its side was worked out as the device's input from step 1 (Level at the device)" in str(e.value)
+    assert "its side was worked out as the device's input from step 1 (Level at its input)" in str(e.value)
     for other in ({"custom": "W"}, ):
         with pytest.raises(RC.RecipeError, match="worked out as the device's input"):
             RC.check(dict(r, levels={"level": dict(lv["level"], choices=lv["level"]["choices"][:1], **other)}))

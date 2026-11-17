@@ -125,7 +125,7 @@ def test_the_generator_page_reads_recovery_from_its_burst():
     assert r2["channels"]["L"]["peakV"] > 1.3 and r2["channels"]["R"]["peakV"] < 0.01 and r2["channels"]["R"]["rmsWide"] < -80 < r2["channels"]["L"]["rmsWide"]
     assert r["graph"]["transfer"] and len(r["graph"]["transfer"]["L"]["up"]) == E.TRANSFER_BINS
     rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
-    assert rows["Polarity"] == ["not inverted", "not inverted"] and "Peaks, positive over negative" in rows
+    assert rows["Polarity"] == ["normal", "normal"] and "Peaks, positive over negative" in rows
 
 
 def test_a_burst_squashed_flat_says_so_instead_of_nothing():

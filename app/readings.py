@@ -157,7 +157,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
-            words = {"same": "not inverted", "inverted": "inverted", "unclear": "unclear at this frequency"}
+            words = {"same": "normal", "inverted": "inverted", "unclear": "unclear at this frequency"}
             rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])
         if any((ch.get(c) or {}).get("peakPos") is not None for c in "LR"):
             both("Positive peak", "peakPos", "sig", "V"); both("Negative peak", "peakNeg", "sig", "V"); both("Peaks, positive over negative", "asym", 3, "dB")
@@ -605,7 +605,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         for pct in ("1", "3", "10"):
             rows.append([f"Output at {pct} % THD+N"] + [_fmt(((ch.get(c) or {}).get("outAt") or {}).get(pct), 4, u) for c in "LR"])
         both("Largest output", "maxOut", 4, u); both(f"THD+N at 1 {u}", "thdnAtOne", 1, "dB")
-        both("Worst THD+N, short of the stop", "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
+        both("Worst THD+N, short of the stop", "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
     if m == "tvl" and r.get("noiseMod"):
         nm = r["noiseMod"]
         rows.append(["Noise modulation, the band that moved most"] + [(f"{nm[c]['worst']['db']:.2f} dB at {_hz(nm[c]['worst']['hz'])}" if nm.get(c) and nm[c].get("worst") else "—") for c in "LR"])
@@ -618,7 +618,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         rows.append(["Static curve"] + [dyn_text((ch.get(c) or {}).get("dynamics")) if ch.get(c) else "—" for c in "LR"])
     if m == "tvl" and not d:
         window = next(((ch.get(c) or {}).get("worstTopWindow") for c in "LR" if (ch.get(c) or {}).get("worstTopWindow")), "-20 to 0 dBV")
-        both("Worst THD+N, " + window.replace("-", W.MINUS), "worstTopThdn", 1, "dB"); both("Gain, largest departure from a straight line", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
+        both("Worst THD+N, " + window.replace("-", W.MINUS), "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
         for lv in ("0", "-10", "-20", "-40"):
             # the nearest step's: said where it isn't the nominal level (a -60 to -30 dBV sweep printed 'THD+N at 0 dBV' from its -30 dBV step)
             rows.append([f"THD+N at {lv} dBV"] + [(_fmt(x.get("thdn"), 1, "dB") + ("" if x.get("at", True) or x.get("dbv") is None else f" (at {x['dbv']:+g} dBV)"))

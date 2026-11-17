@@ -172,6 +172,8 @@ window.QA = (() => {
   if (sysDark && sysDark.addEventListener) sysDark.addEventListener('change', () => { if (QA.S.ui.theme === 'auto' && QA.render) { if (QA.graph) QA.graph.invalidate(); QA.render(); } });
   // A date as the window shows it: the system's own way (Auto), or the form chosen under Appearance.
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // Today's date as the app's times start (YYYY-MM-DD, the Mac's own time)
+  QA.today = () => { const d = new Date(), z = (n) => (n < 10 ? '0' : '') + n; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
   QA.fmtDay = (iso, year) => {
     if (!iso) return '';
     const d = new Date(iso);
