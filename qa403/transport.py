@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 from . import protocol as P
-from .errors import AnalyzerBusy, AnalyzerNotFound, TransferError, Unplugged
+from .errors import AnalyzerBusy, AnalyzerNotFound, QA403Error, TransferError, Unplugged
 
 REGISTER_TIMEOUT_MS = 1000
 TRANSFER_TIMEOUT_MS = 1000
@@ -124,6 +124,27 @@ class UsbTransport(Transport):
         import usb1  # imported here so the rest of the package (and its tests) work without libusb
 
         self._usb1 = usb1
+        try:
+            return self._open(usb1)
+        except QA403Error:
+            raise
+        except usb1.USBError as e:
+            # libusb's own errors other than those mapped below (I/O, no device, not found, pipe...): seen while the
+            # analyzer re-enumerates after a replug or a wake. Said as this package's own, so whoever is connecting (or
+            # looking for a lost analyzer) carries on rather than ending on an error it doesn't know.
+            try:
+                self.close()
+            except Exception:
+                pass
+            if isinstance(e, (usb1.USBErrorBusy, usb1.USBErrorAccess)):
+                raise AnalyzerBusy("The QA403 is in use by another program (QuantAsylum's application, or another "
+                                   "window of this one). Close it and try again.") from None
+            if isinstance(e, (usb1.USBErrorNoDevice, usb1.USBErrorNotFound)):
+                raise AnalyzerNotFound("The QA403 went away as it was being opened (it may still be starting up after "
+                                       "being plugged in): wait a moment and connect again.") from None
+            raise TransferError(f"The QA403 couldn't be opened ({e}): unplug it, plug it back in and connect again.") from None
+
+    def _open(self, usb1) -> DeviceInfo:
         self._ctx = usb1.USBContext()
         self._ctx.open()
         try:

@@ -96,6 +96,8 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise ApiError(400, "bad_json", "The request body isn't valid JSON.")
+        except RecursionError:
+            raise ApiError(400, "bad_json", "The request body is nested too deeply to be read.") from None
         if not isinstance(data, dict):
             raise ApiError(400, "bad_json", "The request body must be a JSON object.")
         return data
@@ -895,6 +897,8 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("POST", r"/api/v1/quit", "Quit the app: the analyzer is left at rest, the window closes.")
     def post_quit(self):
+        agent = " ".join(str(self.headers.get("User-Agent") or "none given").split())[:200]
+        self.ctl.stopping(f"asked over the API (POST /api/v1/quit, User-Agent {agent})")
         self._json(200, {"quitting": True})
         self.app.request_quit()
 
@@ -913,14 +917,18 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, png, "image/png")
 
 
+class _Server(ThreadingHTTPServer):
+    request_queue_size = 128          # the listen queue: a burst of connections (the window and scripts at once) waits its turn, not reset
+
+
 class AppServer:
     def __init__(self, ctl: Controller, port: int = DEFAULT_PORT, token: Optional[str] = None, api_file: Optional[Path] = API_FILE):
         self.ctl = ctl
         self.token = token or secrets.token_hex(16)
         try:
-            self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            self.httpd = _Server(("127.0.0.1", port), Handler)
         except OSError:
-            self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            self.httpd = _Server(("127.0.0.1", 0), Handler)
         self.httpd.daemon_threads = True
         self.httpd.app = self                                   # type: ignore[attr-defined]
         self.port = self.httpd.server_address[1]

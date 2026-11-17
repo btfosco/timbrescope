@@ -5,7 +5,8 @@ Done on the window pywebview made, once its page has loaded (PyObjC): the conten
 the title bar is made transparent and its text hidden, and the three buttons are moved down to the middle of the app's
 bar (the strip that holds them is made as tall as the bar, and they are centred in it; AppKit puts them back whenever
 it lays the window out, so they are moved again after every resize). The page is told (the class tb on its root element) so its bar leaves
-room for the buttons. The bar's empty stretches then have to do what a title bar does, and the page asks for it (main.js): a press
+room for the buttons, and told again whenever it loads anew (WebKit reloads the page by itself if its content process
+ends), as long as the bar stays merged. The bar's empty stretches then have to do what a title bar does, and the page asks for it (main.js): a press
 there moves the window (tb_drag: AppKit's own window drag, begun from the press), a double click zooms it or whatever
 System Settings says a title bar's double click does (tb_zoom). In full screen the buttons are away, and the page is
 told to take the room back.
@@ -37,6 +38,7 @@ BAR_HEIGHT_PT = 53.0             # the page's bar, one row of it: the buttons ar
 BUTTONS_LEFT_PT = 19.0           # the first button's left edge, and
 BUTTONS_STEP_PT = 23.0           # from one button to the next (as a unified toolbar has them)
 _keep: list = []                 # the notification observers, kept alive
+PAGE_JS = f"document.documentElement.style.setProperty('--tb-room', '{BAR_ROOM_PX}px'); document.documentElement.classList.add('tb')"
 
 
 def _window():
@@ -160,7 +162,7 @@ def install(window, report=print) -> None:
 
     import AppKit
     from PyObjCTools import AppHelper
-    done = {"once": False}
+    done = {"once": False, "merged": False}
 
     def say(js: str) -> None:                            # (evaluate_js waits on the main thread: never called from it)
         def go():
@@ -176,6 +178,12 @@ def install(window, report=print) -> None:
     def tb_zoom():
         AppHelper.callAfter(zoom)
 
+    def tell():
+        """The page told that the bar is merged (and whether the window is in full screen). On the main thread."""
+        _, win = _window()
+        full = bool(win is not None and (win.styleMask() & AppKit.NSWindowStyleMaskFullScreen))
+        say(PAGE_JS + ("; document.documentElement.classList.add('tb-full')" if full else ""))
+
     def apply():
         try:
             said = merge()
@@ -184,8 +192,11 @@ def install(window, report=print) -> None:
         report("Title bar: " + ", ".join(said))
         if not said[0].startswith("merged"):
             return
-        say(f"document.documentElement.style.setProperty('--tb-room', '{BAR_ROOM_PX}px'); document.documentElement.classList.add('tb')")
+        done["merged"] = True
+        tell()
         _, win = _window()
+        if win is None:
+            return
         centre = AppKit.NSNotificationCenter.defaultCenter()
         for name, js in ((AppKit.NSWindowDidEnterFullScreenNotification, "document.documentElement.classList.add('tb-full')"),
                          (AppKit.NSWindowDidExitFullScreenNotification, "document.documentElement.classList.remove('tb-full')")):
@@ -198,5 +209,7 @@ def install(window, report=print) -> None:
         if not done["once"]:
             done["once"] = True
             AppHelper.callAfter(apply)
+        elif done["merged"]:                             # the page loaded again (reloaded by WebKit): it has to be told again
+            AppHelper.callAfter(tell)
     window.expose(tb_drag, tb_zoom)
     window.events.loaded += loaded

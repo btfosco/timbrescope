@@ -19,7 +19,7 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -40,6 +40,8 @@ RECENT_MAX = 10
 RECIPE_FOLDER = "recipes"       # the recipe folder, in the app's own folder: the user's recipe files and the built-in ones' copies
 BUILTIN_LIST = ".builtin-ids"   # in it: the built-in recipes the app put there at its last start, one id per line
 RECIPE_MAX = 1_000_000          # a recipe file bigger than this isn't read
+NESTED_WORDS = "it is nested too deeply to be a recipe"
+DANGLING_WORDS = "it is a link that points to nothing"
 MARKER_WORDS = ("carries the built-in marker (\"builtin\": true), so it isn't read as one of yours: take that line out to "
                 "make the file yours")
 DEFAULT_PREFS = {"openLastAtStart": False,
@@ -168,10 +170,10 @@ def _slug(text: str) -> str:
     return s[:40] or "session"
 
 
-def _dump(path: Path, obj) -> None:
+def _dump(path: Path, obj, indent: Optional[int] = 1) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, indent=1, default=_json_default)
+        json.dump(obj, f, indent=indent, default=_json_default)
     os.replace(tmp, path)
 
 
@@ -193,6 +195,11 @@ class Session:
         self.data = data
         self.file = file
         self._raw_cache: "collections.OrderedDict[str, Raw]" = collections.OrderedDict()
+        # Set by whoever keeps the project open (the controller): a log line then marks the file as behind (dirty) and
+        # calls this, which writes it a little later with the lines that follow, rather than the whole file at each line.
+        # None: each line is written at once.
+        self.log_later: Optional[Callable[[], None]] = None
+        self.dirty = False
 
     @property
     def name(self) -> str:
@@ -207,7 +214,14 @@ class Session:
         return self.data["runs"]
 
     def save(self) -> None:
-        _dump(self.path / self.file, self.data)
+        """The project file, written whole: without indentation, as it is rewritten often and grows with the runs."""
+        _dump(self.path / self.file, self.data, indent=None)
+        self.dirty = False
+
+    def flush(self) -> None:
+        """The project file written if log lines are waiting to go into it."""
+        if self.dirty:
+            self.save()
 
     def log(self, kind: str, text: str, **extra) -> dict:
         entry = dict({"n": self.data.get("logCount", 0) + 1, "at": _now(), "kind": kind, "text": text}, **extra)
@@ -217,7 +231,11 @@ class Session:
             cut = len(self.data["log"]) - LOG_KEEP + LOG_KEEP // 5
             self._archive_log(self.data["log"][:cut])
             del self.data["log"][:cut]
-        self.save()
+        if self.log_later is None:
+            self.save()
+        else:
+            self.dirty = True
+            self.log_later()
         return entry
 
     def _archive_log(self, entries: List[dict]) -> None:
@@ -629,7 +647,7 @@ class Store:
         removes it: it is moved aside if it stands in a built-in recipe's way, and listed as unreadable."""
         try:
             d = json.loads(p.read_bytes().decode("utf-8"))
-        except (OSError, UnicodeDecodeError, ValueError):
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError):
             return False
         return isinstance(d, dict) and d.get("builtin") is True
 
@@ -716,6 +734,9 @@ class Store:
             return
         try:
             data = json.loads(old.read_text(encoding="utf-8"))
+        except RecursionError:
+            rep["errors"].append("recipes.json can't be read: it is nested too deeply (left as it is)")
+            return
         except (OSError, UnicodeDecodeError, ValueError) as e:
             rep["errors"].append(f"recipes.json can't be read: {e} (left as it is)")
             return
@@ -753,10 +774,16 @@ class Store:
             if p.stat().st_size > RECIPE_MAX:
                 return ("bad", "it is over 1 MB: not a recipe")
             d = json.loads(p.read_text(encoding="utf-8"))
+        except RecursionError:
+            return ("bad", NESTED_WORDS)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             return ("bad", f"it isn't JSON ({e})")
         if not isinstance(d, dict):
             return ("bad", "it isn't a recipe: a recipe file holds one object")
+        try:
+            RC.sound(d)                                # NaN, Infinity or nested too deep: nothing below could copy or send it
+        except RC.RecipeError as e:
+            return ("bad", str(e))
         if d.get("format", canned.FORMAT) != canned.FORMAT:
             return ("bad", f"it isn't a recipe file (format {d.get('format')!r})")
         v = d.get("version", canned.VERSION)
@@ -786,20 +813,29 @@ class Store:
         try:
             entries = sorted(os.scandir(self.recipe_dir), key=lambda e: e.name)
         except OSError as e:
-            return {}, [{"file": str(self.recipe_dir), "error": f"the recipe folder can't be read: {e}"}]
+            why = (e.strerror or str(e)).strip()
+            return {}, [{"file": str(self.recipe_dir), "error": f"the recipe folder can't be read ({why[:1].lower() + why[1:]})"}]
         for e in entries:
             if e.name.startswith(".") or not e.name.endswith(".json"):
                 continue
             try:
                 if not e.is_file():
+                    if e.is_symlink():                     # a link to a file that has gone: listed, so it can be seen and removed
+                        bad.append({"file": e.name, "error": DANGLING_WORDS})
                     continue
                 st = e.stat()
-            except OSError:
+            except OSError as x:                           # a link that can't be followed (one that leads back to itself)
+                if e.is_symlink():
+                    bad.append({"file": e.name, "error": f"it is a link that can't be followed ({x.strerror or x})"})
                 continue
             key = (e.name, st.st_mtime_ns, st.st_size)
             hit = self._recipe_cache.get(e.name)
             if hit is None or hit[0] != key:
-                hit = (key, self._read_recipe_file(Path(e.path), canned_ids))
+                try:
+                    read = self._read_recipe_file(Path(e.path), canned_ids)
+                except Exception as x:                     # noqa: BLE001  (one file, whatever is wrong with it, never stops the listing)
+                    read = ("bad", f"it can't be read as a recipe ({type(x).__name__}: {x})")
+                hit = (key, read)
                 self._recipe_cache[e.name] = hit
             seen.add(e.name)
             what, val = hit[1]
@@ -817,18 +853,23 @@ class Store:
 
     def recipes_stamp(self):
         """Something that changes whenever the user's recipes may have: each file's name, time and size, or a count of
-        the changes made in memory. None when the folder can't be looked at."""
+        the changes made in memory. A file that can't be looked at (a link to nothing) is in it as its name and why, and
+        a folder that can't be read as why: the stamp stays the same for as long as they stay as they are, so a listing
+        isn't worked out again, and the window woken, at every look."""
         if self.recipe_dir is None:
             return ("memory", self._mem_rev)
         try:
             out = []
             for e in os.scandir(self.recipe_dir):
                 if e.name.endswith(".json") and not e.name.startswith("."):
-                    st = e.stat()
-                    out.append((e.name, st.st_mtime_ns, st.st_size))
+                    try:
+                        st = e.stat()
+                        out.append((e.name, st.st_mtime_ns, st.st_size))
+                    except OSError as x:
+                        out.append((e.name, -1, x.errno or 0))
             return tuple(sorted(out))
-        except OSError:
-            return None
+        except OSError as x:
+            return ("folder unreadable", x.errno or 0)
 
     def save_user_recipe(self, rid: str, stored: dict) -> None:
         """Write one of the user's recipes as <id>.json (in its place, if a file of that name is there: the caller has
@@ -881,6 +922,7 @@ class Store:
         dest = Path(dest)
         if dest.suffix.lower() != ".zip":
             dest = dest.with_name(dest.name + ".zip")
+        sess.flush()                                   # the log lines not yet written go with it
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
             for p in sorted(sess.path.rglob("*")):
                 if p.is_file():

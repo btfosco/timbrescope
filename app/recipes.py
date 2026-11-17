@@ -31,6 +31,7 @@ import copy
 import difflib
 import math
 import re
+import sys
 from typing import Tuple, Any, Dict, Iterable, List, Optional
 
 from . import canned
@@ -57,6 +58,41 @@ class RecipeError(ValueError):
     def __init__(self, message: str, step: Optional[int] = None, field: Optional[str] = None):
         super().__init__(message)
         self.step, self.field = step, field
+
+
+MAX_DEPTH = 32                     # objects and lists in a recipe go no deeper than this (the built-in ones go 9 deep)
+
+
+def _path_words(path: tuple) -> Tuple[str, Optional[int], Optional[str]]:
+    """Where in a recipe a value sits, in words ("step 2: settings.thd.freq"), with the step (0-based) and field."""
+    if len(path) >= 2 and path[0] == "steps" and isinstance(path[1], int):
+        rest = [str(k) for k in path[2:]]
+        shown = ".".join(rest[:6]) + (".…" if len(rest) > 6 else "")
+        return f"step {path[1] + 1}" + (f": {shown}" if shown else ""), path[1], (rest[0] if rest else None)
+    keys = [str(k) for k in path]
+    return (".".join(keys[:6]) + (".…" if len(keys) > 6 else "")) or "the recipe", None, (keys[0] if keys else None)
+
+
+def sound(recipe: Any) -> None:
+    """Every number in a recipe finite, at any depth, and nothing in it nested deeper than MAX_DEPTH: a NaN or an
+    Infinity (which JSON can't carry back out, so a recipe holding one would stop the listing being sent), a whole
+    number too large to be a float (1 followed by 400 zeros) or a file nested thousands deep is refused before anything
+    else reads it. Looked through without recursion. Raises RecipeError saying where."""
+    stack = [(recipe, ())]
+    while stack:
+        v, path = stack.pop()
+        if isinstance(v, float) and not math.isfinite(v):
+            where, step, field = _path_words(path)
+            word = "NaN" if math.isnan(v) else "Infinity" if v > 0 else "-Infinity"
+            raise RecipeError(f"{where} is {word}: the numbers in a recipe are finite", step, field)
+        if isinstance(v, int) and not isinstance(v, bool) and abs(v) > sys.float_info.max:
+            where, step, field = _path_words(path)
+            raise RecipeError(f"{where} is too large: the numbers in a recipe are finite", step, field)
+        if isinstance(v, (dict, list)):
+            if len(path) >= MAX_DEPTH:
+                where, step, field = _path_words(path)
+                raise RecipeError(f"{where}: nested too deeply: a recipe's objects and lists go {MAX_DEPTH} deep at most", step, field)
+            stack.extend((x, path + (k,)) for k, x in (v.items() if isinstance(v, dict) else enumerate(v)))
 
 
 def _from_level(e: Exception) -> RecipeError:
@@ -246,6 +282,7 @@ def check(recipe: Any) -> dict:
     is wrong."""
     if not isinstance(recipe, dict):
         raise RecipeError("a recipe is an object: {name, about, steps: [...]}")
+    sound(recipe)
     if _is_public(recipe):
         recipe = unbind(recipe)
     name = str(recipe.get("name") or "").strip()
@@ -292,7 +329,7 @@ def check(recipe: Any) -> dict:
         if load is not None:
             try:
                 load = float(load)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise RecipeError(f"{where}: load is a number of ohms, or left out", i, "load") from None
             if not 0.1 <= load <= 1e6:
                 raise RecipeError(f"{where}: load is between 0.1 Ω and 1 MΩ", i, "load")
@@ -300,7 +337,9 @@ def check(recipe: Any) -> dict:
         if limit is not None and limit is not False:
             try:
                 limit = float(limit)
-            except (TypeError, ValueError):
+                if not math.isfinite(limit):           # "nan" or "inf" as text
+                    raise ValueError(limit)
+            except (TypeError, ValueError, OverflowError):
                 raise RecipeError(f"{where}: limit is a number, or left out", i, "limit") from None
             if m not in ST.SCHEMA["limits"]:
                 raise RecipeError(f"{where}: {ST.TITLES[m]} has no limit to set", i, "limit")

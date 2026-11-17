@@ -12,10 +12,16 @@ reopen the last one is on. Options: --port N (default 8403, or a free one if it'
 project), --projects-dir PATH (the projects folder, default ~/Documents/Timbrescope), --rate 48000|96000|192000,
 --no-connect (don't connect at start), --standard-title-bar (the window keeps its own title bar; its three buttons
 are otherwise in the app's bar).
-Each start writes the address and a fresh token to ~/.timbrescope/api.json (readable by you only)."""
+Each start writes the address and a fresh token to ~/.timbrescope/api.json (readable by you only).
+
+However the app is ended (the window closed, Quit or Cmd-Q, the Dock, POST /api/v1/quit, Ctrl-C, SIGTERM, SIGHUP, a
+logout, restart or shut-down), it goes through the same shutdown: a running job cancelled, the analyzer's outputs
+silenced and disarmed and its stream stopped, and a line in ~/.timbrescope/events.log saying why it stopped, then one
+with its exit code."""
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import json
 import os
 import shutil
@@ -23,6 +29,7 @@ import signal
 import sys
 import tempfile
 import threading
+import weakref
 from pathlib import Path
 
 from . import APP_NAME, APP_VERSION, LEGACY_CONFIG_DIR, adopt_legacy_config
@@ -118,6 +125,108 @@ def _keep_running_hidden(window) -> None:
     window.events.loaded += loaded
 
 
+QUIT_WORDS = "asked to quit (Quit or Cmd-Q, the Dock, or a quit request from another program)"
+SIGNAL_WORDS = {signal.SIGINT: "Ctrl-C (SIGINT)", signal.SIGTERM: "a signal to stop (SIGTERM)",
+                signal.SIGHUP: "a hang-up signal (SIGHUP: the terminal it ran in closed, or one was sent)"}
+NS_TERMINATE_CANCEL, NS_TERMINATE_NOW = 0, 1
+# A quit Apple Event's reason (its kAEQuitReason attribute, 'why?'), as loginwindow sets it on a logout, a restart or a
+# shut-down; an ordinary Quit has none.
+SYSTEM_QUIT_WORDS = {"logo": "the Mac is logging out", "rlgo": "the Mac is logging out",
+                     "rrst": "the Mac is restarting", "rest": "the Mac is restarting",
+                     "rsdn": "the Mac is shutting down", "shut": "the Mac is shutting down"}
+_delegate_class: list = []          # the app delegate below, made once (an Objective-C class can only be defined once)
+
+
+def _four(code: str) -> int:
+    return int.from_bytes(code.encode("mac_roman"), "big")
+
+
+def _system_quit():
+    """Why macOS asks the app to quit, in words, when it is a logout, a restart or a shut-down (read from the quit
+    Apple Event being handled); None for an ordinary Quit (the menu, Cmd-Q, the Dock, another program's quit)."""
+    try:
+        from Foundation import NSAppleEventManager
+        ev = NSAppleEventManager.sharedAppleEventManager().currentAppleEvent()
+        if ev is None or (ev.eventClass(), ev.eventID()) != (_four("aevt"), _four("quit")):
+            return None
+        d = ev.attributeDescriptorForKeyword_(_four("why?")) or ev.paramDescriptorForKeyword_(_four("why?"))
+        v = (d.typeCodeValue() or d.enumCodeValue()) if d is not None else 0
+        return SYSTEM_QUIT_WORDS.get(v.to_bytes(4, "big").decode("mac_roman")) if v else None
+    except Exception:                                    # noqa: BLE001  (unreadable: an ordinary Quit)
+        return None
+
+
+def _every_quit_closes_the_window(window, close, ctl, report=print, end_now=None) -> None:
+    """In the window, every way of quitting ends as closing the window does, so main() shuts down as it always does
+    (the job cancelled, the outputs silenced and disarmed, the stream stopped, the logs written).
+
+    Quit (the menu item and Cmd-Q, the Dock, a quit Apple Event, and Ctrl-C through PyObjC's handler) sends AppKit's
+    terminate:, whose delegate pywebview answers YES: AppKit then ends the process itself and main() never gets back
+    control. Here the delegate asks the window as before (its closing event: the window's place is kept), says why the
+    app is stopping, closes the window and answers Cancel; webview.start() returns and main()'s shutdown runs. SIGTERM
+    and SIGHUP (which would otherwise end the process at once) and SIGINT do the same through the run loop
+    (PyObjCTools.MachSignals). SIGHUP is left alone when it was set to be ignored (nohup). A signal is handled only
+    while the run loop is in its default mode: one sent while a native dialog is open waits until the dialog closes.
+
+    A logout, a restart or a shut-down sends the same quit, with its reason: Cancel would stop it (macOS would say the
+    app interrupted it), so there the shutdown is run at once (`end_now`, given why) and the answer is Now: AppKit
+    ends the process. Answering Later instead keeps AppKit in a loop of its own that the window's closing doesn't end
+    (tried: run() never returned)."""
+    import objc
+    from PyObjCTools import AppHelper, MachSignals
+    from webview.platforms.cocoa import BrowserView
+
+    why = {"cause": None}
+
+    def closing():
+        ctl.stopping(why["cause"] or "the window was closed")
+
+    window.events.closing += closing
+
+    def on_terminate():
+        system = _system_quit()
+        why["cause"] = system or QUIT_WORDS
+        try:
+            stay = not all(BrowserView.should_close(i.pywebview_window) for i in list(BrowserView.instances.values()))
+        finally:
+            why["cause"] = None
+        if stay:
+            return NS_TERMINATE_CANCEL
+        if system and end_now is not None:             # the Mac waits on this answer: shut down here, then let AppKit end
+            end_now(system)
+            return NS_TERMINATE_NOW
+        ctl.stopping(QUIT_WORDS)
+        close()
+        return NS_TERMINATE_CANCEL
+
+    if not _delegate_class:
+        base = BrowserView.AppDelegate
+
+        class TimbrescopeAppDelegate(base):
+            def applicationShouldTerminate_(self, app):
+                hook = getattr(TimbrescopeAppDelegate, "hook", None)
+                if hook is None:
+                    return objc.super(TimbrescopeAppDelegate, self).applicationShouldTerminate_(app)
+                try:
+                    return hook()
+                except Exception as e:                   # never stuck open: pywebview's own answer, as before
+                    report(f"Quit: {type(e).__name__}: {e}")
+                    return objc.super(TimbrescopeAppDelegate, self).applicationShouldTerminate_(app)
+        _delegate_class.append(TimbrescopeAppDelegate)
+    _delegate_class[0].hook = staticmethod(on_terminate)
+    BrowserView.AppDelegate = _delegate_class[0]            # made when the window is (BrowserView.__init__)
+
+    def on_signal(signum):
+        ctl.stopping(SIGNAL_WORDS.get(signum, f"signal {signum}"))
+        close()
+
+    MachSignals.signal(signal.SIGTERM, on_signal)
+    if signal.getsignal(signal.SIGHUP) is not signal.SIG_IGN:
+        MachSignals.signal(signal.SIGHUP, on_signal)
+    # pywebview sets its own Ctrl-C handler just before the run loop starts; this one takes over once the loop runs
+    AppHelper.callAfter(MachSignals.signal, signal.SIGINT, on_signal)
+
+
 def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True) -> int:
     import webview
 
@@ -152,6 +261,11 @@ def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True) ->
             window.destroy()
         except Exception:
             pass
+        try:                                         # the run loop stops only once an event comes after the window has
+            from PyObjCTools import AppHelper        # closed: one is sent, so a quiet hidden window ends as well
+            AppHelper.callAfter(_nudge)
+        except Exception:
+            pass
 
     srv.on_quit = close
     if smoke:
@@ -174,9 +288,18 @@ def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True) ->
     srv.dialog = choose_folder
     if smoke:
         def watch():
-            srv.selftest_event.wait(timeout)
+            ended = srv.selftest_event.wait(timeout)
+            srv.ctl.stopping("the self-test ended" if ended else "the self-test ran out of time")
             close()
         threading.Thread(target=watch, name="qa403-smoke-watch", daemon=True).start()
+
+    def end_now(cause):                              # a logout, restart or shut-down: AppKit ends the process once answered
+        _shut_down(srv.ctl, srv, cause, 0)
+
+    try:
+        _every_quit_closes_the_window(window, close, srv.ctl, lambda text: print(text, flush=True), end_now)
+    except Exception as e:                           # the app still runs; only Quit and the signals end it as before
+        print("Quit: left as pywebview has it:", e, flush=True)
     storage = CONFIG_DIR / "webview"
     if not smoke:
         storage.mkdir(parents=True, exist_ok=True)
@@ -212,15 +335,62 @@ def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True) ->
     return 0
 
 
+def _nudge() -> None:
+    """An empty event for the run loop (on the main thread), so a stop asked between events takes effect."""
+    try:
+        import AppKit
+        ev = AppKit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
+            AppKit.NSEventTypeApplicationDefined, AppKit.NSMakePoint(0, 0), 0, 0.0, 0, None, 0, 0, 0)
+        AppKit.NSApp.postEvent_atStart_(ev, False)
+    except Exception:
+        pass
+
+
 def _headless(srv: AppServer) -> int:
-    def stop(*_):
+    def stop(signum, _frame=None):
+        srv.ctl.stopping(SIGNAL_WORDS.get(signum, f"signal {signum}"))
         srv.quit_event.set()
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
+    if signal.getsignal(signal.SIGHUP) is not signal.SIG_IGN:      # (left alone under nohup)
+        signal.signal(signal.SIGHUP, stop)
     print("Headless: the API is serving. Ctrl-C, or POST /api/v1/quit, to stop.", flush=True)
     while not srv.quit_event.wait(0.5):
         pass
     return 0
+
+
+_ended = weakref.WeakSet()          # the controllers whose shutdown has run (it runs once, whichever way the app ends)
+
+
+def _shut_down(ctl, srv, cause: str, code: int) -> None:
+    """The app's shutdown, the same however it ends: why it stops (said once), a running job cancelled, the analyzer
+    left at rest and let go, the API stopped, then the exit code in the log. Runs once."""
+    if ctl in _ended:
+        return
+    _ended.add(ctl)
+    ctl.stopping(cause)
+    for step in (ctl.shutdown, srv.stop):
+        try:
+            step()
+        except Exception as e:                       # one step failing never keeps the next from running
+            print(f"While stopping: {type(e).__name__}: {e}", flush=True)
+    ctl.stopped(code)
+
+
+_crash_file: list = []              # the file a native crash's trace goes to (kept open for the life of the process)
+
+
+def _crash_log(folder: Path) -> None:
+    """A crash Python can't catch (a fault in native code, an abort) leaves the threads' traces in crash.log in the app's
+    own folder, where the logs are."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        f = open(folder / "crash.log", "a", encoding="utf-8")
+        faulthandler.enable(file=f, all_threads=True)
+        _crash_file.append(f)
+    except (OSError, ValueError, RuntimeError):
+        pass
 
 
 def main(argv=None) -> int:
@@ -231,6 +401,7 @@ def main(argv=None) -> int:
         if moved:
             print(f"Brought over from {LEGACY_CONFIG_DIR}: {', '.join(moved)}", flush=True)
     tmp = tempfile.mkdtemp(prefix="qa403-smoke-") if smoke else None
+    _crash_log(Path(tmp) / "config" if tmp else CONFIG_DIR)
     # A self-test keeps everything, its recent list included, in a throwaway folder.
     store = Store(Path(tmp) if tmp else Path(args.data_dir).expanduser() if args.data_dir else None,
                   config_dir=Path(tmp) / "config" if tmp else CONFIG_DIR)
@@ -245,18 +416,23 @@ def main(argv=None) -> int:
     if smoke:
         srv.selftest_trace = []
     print(f"{APP_NAME} {APP_VERSION} · API {srv.url}/api/v1 · data {store.root}" + ("" if smoke else f" · token in {API_FILE}"), flush=True)
+    ctl.log_started(srv.port)
     if not args.no_connect:
         try:
             st = ctl.connect()
             print("Connected:", "simulated QA403 (demo)" if st["demo"] else f"QA403 {st.get('serial', '')}", f"at {st['rate'] // 1000} kHz", flush=True)
         except ApiError as e:
             print("Not connected:", e.message, flush=True)
-    code = 0
+        except Exception as e:                       # anything else on the way: the app starts without the analyzer, and says why
+            ctl.error = f"The analyzer couldn't be opened: {type(e).__name__}: {e}"
+            print("Not connected:", ctl.error, flush=True)
+    code = 1                                         # (an error out of the window or the API's loop: Python's own exit code)
     try:
         code = _headless(srv) if args.headless else _window(srv, smoke, args.smoke_timeout, not args.standard_title_bar)
     finally:
-        ctl.shutdown()
-        srv.stop()
+        # (the cause is said only if nothing said why before: pywebview's own Cmd-Q, when the page took the key, stops
+        # the run loop without a word)
+        _shut_down(ctl, srv, "the API's loop ended" if args.headless else "the window's run loop stopped", code)
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
     return code

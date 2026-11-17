@@ -22,3 +22,47 @@ def test_the_page_leaves_room_for_the_buttons_and_its_bar_does_what_a_title_bar_
     src = (ROOT / "app" / "titlebar.py").read_text()
     assert "window.expose(tb_drag, tb_zoom)" in src and "classList.add('tb')" in src and "'tb-full'" in src
     assert "setBackgroundColor_(AppKit.NSColor.clearColor())" in src   # pywebview's opaque title-bar colour, cleared: it hid the bar
+
+
+def test_the_page_is_told_again_whenever_it_loads_anew_while_the_bar_is_merged(monkeypatch):
+    """WebKit reloads the page by itself when its content process ends: the new page has to hear about the bar again,
+    or the three buttons sit over the logo and the bar no longer moves the window."""
+    import threading
+    import time
+
+    from PyObjCTools import AppHelper
+    monkeypatch.setattr(AppHelper, "callAfter", lambda fn, *a, **k: fn(*a, **k))      # (no run loop here: at once)
+    monkeypatch.setattr(TB, "_window", lambda: (None, None))
+
+    class Hook(list):
+        def __iadd__(self, fn):
+            self.append(fn)
+            return self
+
+    def window():
+        w = type("W", (), {})()
+        w.events = type("E", (), {})()
+        w.events.loaded = Hook()
+        w.said = []
+        w.expose = lambda *fns: None
+        w.evaluate_js = lambda js: w.said.append(js)
+        return w
+
+    def loads(w, n):
+        for _ in range(n):
+            for fn in list(w.events.loaded):
+                fn()
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 2 and any(t.name == "qa403-titlebar" for t in threading.enumerate()):
+            time.sleep(0.01)
+
+    monkeypatch.setattr(TB, "merge", lambda: ["merged with the app's bar", "a click there lands on the page"])
+    w = window()
+    TB.install(w, report=lambda text: None)
+    loads(w, 3)                                                      # the first load, then two reloads
+    assert len(w.said) == 3 and all("classList.add('tb')" in js and "--tb-room" in js for js in w.said)
+    monkeypatch.setattr(TB, "merge", lambda: ["standard (put back)"])
+    w = window()
+    TB.install(w, report=lambda text: None)
+    loads(w, 3)
+    assert w.said == []                                              # a standard bar: the page is never told

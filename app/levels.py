@@ -80,7 +80,11 @@ def _db_apart(a: float, ua: str, b: float, ub: str) -> float:
 
 
 def _num(x: Any, what: str) -> float:
-    if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(float(x)):
+    try:
+        ok = not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(float(x))
+    except OverflowError:                          # a whole number too large to be a float
+        ok = False
+    if not ok:
         raise LevelError(f"{what} is a number")
     return float(x)
 

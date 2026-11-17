@@ -1953,7 +1953,8 @@
    "title": "Logs, and how they are kept",
    "paras": [
     "Each project keeps a log of what happened: connections, hookup confirmations, runs, errors. The window shows the latest; older entries move to a file beside the project (log.old.jsonl, and numbered files as that fills) rather than being dropped.",
-    "The app also writes its own log, across projects, to ~/.timbrescope/events.log, turning it over at about a megabyte and keeping the last three; what it prints when Timbrescope.app starts it goes to app.log beside that, turned over the same way at each start. A diagnostics bundle includes the recent part of both."
+    "The app also writes its own log, across projects, to ~/.timbrescope/events.log, turning it over at about a megabyte and keeping the last three; what it prints when Timbrescope.app starts it goes to app.log beside that, turned over the same way at each start. A diagnostics bundle includes the recent part of both.",
+    "Each run of the app starts that log with a line naming its process, port, mode and projects folder, and ends it with why it stopped (the window closed, Quit, the Mac logging out, restarting or shutting down, Ctrl-C or another signal, or a script asking it to quit) and its exit code. However it is ended, a measurement still running is cancelled and the analyzer’s outputs go silent first. A crash leaves its trace in crash.log beside it."
    ]
   },
   "capture384": {

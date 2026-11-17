@@ -552,7 +552,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
 - `POST /api/v1/recipes/{id}/run` `{show?, levels?, every?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
   note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
   `{"level": "2v"}`, a choice's id or a number in the level's own unit (400 `bad_level` for a level or choice it
-  doesn't have); a level not given runs at the one the project keeps for the recipe (below), else at its default.
+  doesn't have; 400 `bad_request` when `levels` isn't an object); a level not given runs at the one the project keeps for the recipe (below), else at its default.
   `every` (a level's name, or `true` for the recipe's first level) runs the recipe once at each entry of that level
   in turn, in the order the recipe lists them, as one job: the job carries `series {level, index, of, entries}`, its
   `recipe` is the pass now running (`run` its recipe-run id, `levels` its words), and each pass is kept as a recipe
@@ -598,7 +598,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   `PUT /api/v1/recipes/{id}` replaces one of yours (its id and file stay what they were, whatever its name becomes),
   `DELETE /api/v1/recipes/{id}` deletes one; `POST /api/v1/recipes/{id}/copy` `{name?}` copies any recipe, a built-in
   one too, as yours to change (its levels with it). A built-in recipe can't be changed or deleted (409
-  `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault.
+  `builtin_recipe`); a recipe that isn't sound is refused with 400 `bad_recipe` and the step and field at fault. A
+  recipe's numbers are finite (a `NaN` or an `Infinity` anywhere in it is refused, as JSON can't carry them back out,
+  and so is a whole number too large to be a float),
+  and its objects and lists go 32 deep at most (the built-in ones go 9); a body nested deeper than the server can read
+  is refused with 400 `bad_json`.
 - When a name is taken: with `ifExists` `refuse` or `replace`, a built-in recipe's name (or the id it makes) is
   refused with 409 `builtin_recipe` (the built-in recipes are read-only); then a recipe of yours with that name
   (`by: "name"`), one whose id the name makes (`by: "id"`), or a file of that name in the folder that can't be read
@@ -621,7 +625,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
 
   `problem` is the first thing the check refuses (`step` counts from 0), `problems` the values that don't fit their
   setting (its type, bounds and choices; the rate and the project aren't looked at), and `ok` is true when there are
-  neither. `id` and `file` are what saving would take (with `editing`, the recipe being edited), and `clash` what is in
+  neither. A recipe holding a `NaN`, an `Infinity` or a number too large, or nested too deeply, is answered with that `problem` alone and
+  the rest empty. `editing` is text (400 `bad_request` otherwise). `id` and `file` are what saving would take (with `editing`, the recipe being edited), and `clash` what is in
   the way (the rule above; `builtin: true` for a built-in recipe's name; editing, only the name counts). `changes` is
   the change summary: `fromDefaults`, each setting a step gives that differs from the app's default (`kind` `value`),
   follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against another limit, a saved
@@ -634,12 +639,17 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   none open; `null` with the reason in `why` when it can't be), and `text` the recipe's words at `levels`.
 - `POST /api/v1/recipes/import` `{path, ifExists?, save?}` reads a recipe file in as one of yours: `ifExists` `refuse`
   by default (409 `recipe_exists` or `builtin_recipe`, carrying the checked recipe as `recipe` so it can be opened and
-  renamed), `replace` or `rename`. A file that can't be read, isn't a recipe file, is over 1 MB or is from a newer
-  version is refused with 400 `bad_file`; one that isn't sound with 400 `bad_recipe`. Its `builtin`, `order`, `made` and
+  renamed), `replace` or `rename`. `path` is the file's full path, as text, from `/` or `~` (the app's own folder isn't
+  the caller's, so a relative path is refused; `python -m app.client` and the `Client` class make a relative path whole
+  from their own working folder before sending it, for export too). A path that isn't one, a file that isn't there, something that isn't a
+  file (a folder, a device), a file that can't be read, isn't a recipe file, is over 1 MB or is from a newer version is
+  refused with 400 `bad_file`; one that isn't sound with 400 `bad_recipe`. Its `builtin`, `order`, `made` and
   `changed` are left out. `save: false` only reads it: `{recipe, id, file, clash}`.
 - `POST /api/v1/recipes/{id}/export` `{path}` writes a recipe out as a file of its own (`.json` added when the path has
-  no suffix): `{path, bytes}`, or 400 `bad_path`. A built-in one is written without its marker and place, with `from`
-  its name, so the file is yours to post, import or drop into the folder.
+  no suffix): `{path, bytes}`, or 400 `bad_path`, saying why in words: `path` not a full path as text (from `/` or
+  `~`), a folder (name the file to write in it), or a place that can't be written. A file already there is written
+  over. A built-in one is written without its marker and place, with `from` its name, so the file is yours to post,
+  import or drop into the folder.
 
 ### The recipe folder
 
@@ -650,7 +660,8 @@ ships, whatever the folder's copy says (a changed one is written again at the ne
 built-in recipe a later version no longer ships is removed from the folder; nothing without the marker is ever written
 over or removed, and a file carrying the marker that the app didn't put there (a copy made in the Finder) is listed as
 unreadable until that line is taken out. Your recipes are the other files there, writable; a file dropped in appears
-at once, and one that can't be read is listed in `unreadable`. The recipes of earlier versions, kept as one file
+at once, and one that can't be read is listed in `unreadable` with the reason (a file that isn't a sound recipe, one
+holding a `NaN`, one nested too deeply, a link that points to nothing), never stopping the listing or the state. The recipes of earlier versions, kept as one file
 (`~/.timbrescope/recipes.json`), were moved into the folder once, the old file renamed `recipes.json.migrated`.
 
 A recipe file (one of yours, or an exported one):
@@ -1702,8 +1713,14 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   The project file keeps the latest 500; older entries are moved, a line of JSON each, to `log.old.jsonl` beside it
   (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
   app's own log across projects is the file `~/.timbrescope/events.log` (one line an event, with the project's name;
-  turned over at about 1 MB, three old files kept). `~/.timbrescope/app.log`, what the app prints when Timbrescope.app starts
-  it, is turned over at the same size when the app starts. The diagnostics bundle carries the last 3000 lines of each.
+  turned over at about 1 MB, three old files kept). Each run of the app begins there with a line naming its process
+  id, port, mode (demo or hardware) and projects folder, and ends with `Stopping: <why>` (the window closed, Quit, the
+  Mac logging out, restarting or shutting down, a signal, or `POST /api/v1/quit` with the caller's User-Agent) and
+  `Stopped (exit N)`. A crash Python can't catch
+  leaves the threads' traces in `~/.timbrescope/crash.log`. A project's log line reaches its file within about two
+  seconds, with the lines that follow it (sooner when a run is kept, the project is closed or changed, or the app
+  quits): the file is written once for a burst of lines, not whole at every line. `~/.timbrescope/app.log`, what the app prints when Timbrescope.app starts
+  it (between a start line and an exit line with the exit code), is turned over at the same size when the app starts. The diagnostics bundle carries the last 3000 lines of each.
 
 ## The window and the API, page for page
 
@@ -1844,7 +1861,13 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
 - `GET /api/v1/view`, `PUT /api/v1/view` `{page}`: show a page in the window, for example to show the person a
   result.
 - `POST /api/v1/selftest`, `GET /api/v1/selftest`: the window's self-test reports here (`--smoke`).
-- `POST /api/v1/quit`: the app leaves the analyzer at rest, closes the window and exits.
+- `POST /api/v1/quit`: the app leaves the analyzer at rest, closes the window and exits. Every way of ending the app
+  goes through the same shutdown: this call, closing the window, Quit (the menu, Cmd-Q, the Dock), a logout, restart or
+  shut-down of the Mac (which the app lets go on), Ctrl-C, SIGTERM and SIGHUP (left alone when the app was started to
+  ignore it, as under `nohup`). A running job is cancelled (its log line says the app was quitting), the outputs go
+  silent and are disarmed, the analyzer stops streaming and is let go, and `events.log` says why the app stopped and
+  with what exit code. With the window, a signal sent while one of its native dialogs (choosing a file or a folder) is
+  open is acted on when the dialog closes.
 
 ## Errors
 
@@ -1883,8 +1906,8 @@ shown to a person.
 | 409 | `builtin_recipe` | a built-in recipe can't be changed or deleted; and its name is refused on `POST /recipes` with `ifExists` `refuse` or `replace`, and on `PUT` when the name changes to one |
 | 400 | `bad_level` | a level or choice the recipe doesn't have, or a value of one's own out of range or not offered (and a generator reference's level that isn't a number) |
 | 409 | `level_unmet` | the chosen level needs what the Project page doesn't give (the load, the rated output) |
-| 400 | `bad_file` | an imported file that can't be read, isn't a recipe file, is over 1 MB, or is from a newer version |
-| 400 | `bad_path` | a file the app was asked to write (a recipe or runs export, a report) couldn't be written there, or no path was given |
+| 400 | `bad_file` | an imported file that can't be read, isn't a file, isn't a recipe file, is over 1 MB, or is from a newer version; a recipe import's `path` that isn't a full path as text |
+| 400 | `bad_path` | a file the app was asked to write (a recipe or runs export, a report) couldn't be written there, or no path was given; a recipe export's `path` that isn't a full path as text, or is a folder |
 | 409 | `no_window` | a dialog was asked for with no window (headless) |
 | 400 | `confirm_name`, `bad_location` | deleting needs the project's name; a location that can't be written |
 | 413 | `too_large` | a body over 2 MB |

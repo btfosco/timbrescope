@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.parse
@@ -216,14 +217,22 @@ class Client:
                 body[k] = v
         return self.request("POST", "/api/v1/recipes/check", body)
 
+    @staticmethod
+    def _whole(path):
+        """A file's path made whole here, from this program's working folder (the app takes full paths only, as its own
+        working folder isn't the caller's); anything but a path is sent as it is, for the app to refuse."""
+        p = os.fspath(path) if isinstance(path, os.PathLike) else path
+        return os.path.abspath(os.path.expanduser(p)) if isinstance(p, str) and p.strip() else p
+
     def import_recipe(self, path: str, if_exists: str = "refuse", save: bool = True):
         """Read a recipe file in as one of your own (if_exists refuse, replace or rename); save False: only read it,
-        {recipe, id, file, clash}."""
-        return self.request("POST", "/api/v1/recipes/import", {"path": str(path), "ifExists": if_exists, "save": bool(save)})
+        {recipe, id, file, clash}. A relative path is taken from this program's working folder."""
+        return self.request("POST", "/api/v1/recipes/import", {"path": self._whole(path), "ifExists": if_exists, "save": bool(save)})
 
     def export_recipe(self, recipe_id: str, path: str):
-        """Write a recipe out as a file of its own: {path, bytes}."""
-        return self.request("POST", f"/api/v1/recipes/{recipe_id}/export", {"path": str(path)})
+        """Write a recipe out as a file of its own: {path, bytes}. A relative path is taken from this program's working
+        folder."""
+        return self.request("POST", f"/api/v1/recipes/{recipe_id}/export", {"path": self._whole(path)})
 
     def copy_recipe(self, recipe_id: str, name: Optional[str] = None):
         """A copy of any recipe as one of your own, to change: {name?}."""

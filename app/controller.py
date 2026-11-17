@@ -13,10 +13,13 @@ from __future__ import annotations
 import collections
 import copy
 import datetime as _dt
+import errno
 import json
 import math
+import os
 import shutil
 import re
+import stat as _stat
 import threading
 import time
 import traceback
@@ -41,7 +44,7 @@ from . import levels as LV
 from . import limits as LM
 from . import recipes as RC
 from . import settings as ST
-from .store import ProjectExists, Session, SessionUnreadable, Store, project_folder_name
+from .store import NESTED_WORDS, ProjectExists, Session, SessionUnreadable, Store, project_folder_name
 
 
 ANALYSIS_EXTRAS = ("userWeighting", "frCorrection", "speaker")     # kept in the settings beside the groups, and applied to a run analysed again
@@ -94,6 +97,7 @@ class Job:
         self.created = _now()
         self.finished: Optional[str] = None
         self.cancel = threading.Event()
+        self.cancel_why: Optional[str] = None          # why it was cancelled, when something other than a Stop did it (the app quitting)
         self.done = threading.Event()
         self.resume = threading.Event()               # Continue, after the person did what the prompt asked
         self.prompt: Optional[dict] = None             # while state is "waiting": {text, ...}
@@ -618,6 +622,9 @@ class Controller:
         self.capture_384 = ST.CAPTURE_384_AVAILABLE if capture_384 is None else bool(capture_384)
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
+        self._stop_lock = threading.RLock()            # (its own: said from a signal or the window's thread, never waiting on the app's lock)
+        self._stopping: Optional[str] = None           # why the app is stopping, once something has said so
+        self._log_timer: Optional[threading.Timer] = None      # writes the project file with the log lines since its last save
         self.rev = 0
         self.store = store
         self.fake_realtime = fake_realtime
@@ -638,7 +645,6 @@ class Controller:
                 handler.setFormatter(logging.Formatter("%(message)s"))
                 self._file_log = logging.Logger(f"qa403.app.{id(self)}", logging.INFO)     # its own: nothing else writes here
                 self._file_log.addHandler(handler)
-                self._to_file("app", f"Timbrescope {APP_VERSION} started" + (" (demo)" if demo else ""))
             except OSError:
                 self._file_log = None
         self._canned_pub: Optional[List[dict]] = None   # the built-in recipes as listed (they don't change while the app runs)
@@ -650,6 +656,7 @@ class Controller:
         if project:
             try:
                 self.session = store.open_project(project)
+                self.session.log_later = self._save_log_soon
             except (KeyError, SessionUnreadable) as e:
                 self._log("project", f"Couldn't open {project}: {e}")
         if self.session is not None:
@@ -778,6 +785,10 @@ class Controller:
                 self.error = str(e)
                 self._bump()
                 raise ApiError(502, "analyzer_error", str(e))
+            except Exception as e:                    # noqa: BLE001  anything else on the way (libusb's own, a missing library): said the same way
+                self.error = f"The analyzer couldn't be opened: {type(e).__name__}: {e}"
+                self._bump()
+                raise ApiError(502, "analyzer_error", self.error) from None
             self.qa = qa
             self.error = None
             self._apply_unit(qa)
@@ -853,6 +864,7 @@ class Controller:
 
     def _reconnect_loop(self, stop: threading.Event) -> None:
         t0 = time.monotonic()
+        said = None                                    # the last thing a try said that is worth a line in the log (once each)
         while not stop.wait(self.RECONNECT_EVERY_S):
             with self.lock:
                 if stop.is_set() or (self.qa is not None and self.qa.connected):
@@ -866,8 +878,13 @@ class Controller:
                     return
                 try:
                     self.connect()
-                except ApiError:
+                except Exception as e:                 # noqa: BLE001  whatever a try meets, the looking goes on
                     self.error = self.LOOKING          # still away: say what is happening, not what the last try said
+                    words = None if isinstance(e, ApiError) and e.code == "analyzer_not_found" else \
+                        e.message if isinstance(e, ApiError) else f"{type(e).__name__}: {e}"
+                    if words and words != said:        # (not there at all is what looking means: no line for it)
+                        said = words
+                        self._log("analyzer", f"Looking for the analyzer: a try to connect failed ({words}). Still looking.")
                     continue
                 self._log("analyzer", "The analyzer is back: reconnected by itself. The hookup has to be confirmed again.")
                 self._bump()
@@ -1116,6 +1133,32 @@ class Controller:
         except OSError:
             pass
 
+    # -- the app's own life, in its log -----------------------------------------------------------------------------------
+    def log_started(self, port: Optional[int]) -> None:
+        """The first line of a run of the app: which process, on which port, in which mode, with which projects folder."""
+        mode = "demo" if self.settings["analyzer"].get("demo") else "hardware"
+        text = f"Timbrescope {APP_VERSION} started: pid {os.getpid()}, port {port}, {mode}, data {self.store.root}"
+        self._to_file("app", text)
+
+    def stopping(self, cause: str) -> bool:
+        """The app is about to stop, and why: said once (the first cause given) in the app's log and on its console.
+        Each way of stopping says it as it begins (the quit route, the window closing, Quit, a signal). True the first
+        time."""
+        with self._stop_lock:
+            if self._stopping is not None:
+                return False
+            self._stopping = cause
+        text = f"Stopping: {cause}"
+        self._to_file("app", text)
+        print(text, flush=True)
+        return True
+
+    def stopped(self, code: int) -> None:
+        """The last line: the app has shut down and leaves with this exit code."""
+        text = f"Stopped (exit {code})"
+        self._to_file("app", text)
+        print(text, flush=True)
+
     def _to_file(self, kind: str, text: str, **extra) -> None:
         if self._file_log is None:
             return
@@ -1125,6 +1168,36 @@ class Controller:
             self._file_log.info(f"{_now()} [{where}] {kind}: {text}{tail}")
         except Exception:                               # noqa: BLE001  (the log must never stop the app)
             pass
+
+    LOG_SAVE_S = 2.0                                  # a log line reaches the project file within this, with the lines after it
+
+    def _save_log_soon(self) -> None:
+        """A log line was added to the open project: its file is written once, LOG_SAVE_S from now, with every line
+        that comes meanwhile (or sooner, by any save of the project, a change of project or the app's shutdown), rather
+        than whole at every line."""
+        with self.lock:
+            if self._log_timer is None:
+                t = threading.Timer(self.LOG_SAVE_S, self._save_log_now)
+                t.daemon = True
+                t.name = "qa403-app-log-save"
+                self._log_timer = t
+                try:
+                    t.start()
+                except RuntimeError:                   # no thread to be had (the interpreter on its way out): written now
+                    self._save_log_now()
+
+    def _save_log_now(self) -> None:
+        """The open project's file written now if it has log lines not yet in it."""
+        with self.lock:
+            t, self._log_timer = self._log_timer, None
+            if t is not None and t is not threading.current_thread():
+                t.cancel()
+            s = self.session
+            if s is not None and s.dirty:
+                try:
+                    s.save()
+                except OSError:                        # left as it is: the next save writes them (the log must never stop the app)
+                    pass
 
     def _log(self, kind: str, text: str, **extra) -> dict:
         """An event in the open project's log, or the app's own while no project is open; and in the app's log file."""
@@ -1479,28 +1552,40 @@ class Controller:
         hit = self._own_cache
         if stamp is not None and hit is not None and hit[0] == stamp:
             return hit[1:]
-        changed = hit is not None                 # the folder changed under a window (a file dropped in by hand): it is told below
+        # the folder changed under a window (a file dropped in by hand): it is told below; only a change counts, so a
+        # file that can't be looked at (a link to nothing) never wakes the window at every look
+        changed = hit is not None and hit[0] != stamp
         own, bad = self.store.user_recipes()
         out: Dict[str, dict] = {}
         for rid, r in own.items():
             try:
                 clean = RC.check(r)
-            except RC.RecipeError as e:
-                bad.append({"file": f"{rid}.json", "error": str(e)})
-                continue
-            out[rid] = RC.stored(clean, {k: str(r[k])[:80] for k in ("from", "made", "changed") if isinstance(r.get(k), str)})
+                out[rid] = RC.stored(clean, {k: str(r[k])[:80] for k in ("from", "made", "changed") if isinstance(r.get(k), str)})
+            except Exception as e:                # noqa: BLE001  (one file, whatever is wrong with it, is listed as unreadable)
+                bad.append({"file": f"{rid}.json", "error": self._unreadable_words(e)})
         listed = []
         for rid, r in sorted(out.items(), key=lambda kv: (RC.fold(kv[1].get("name")), kv[0])):
             try:
-                listed.append(RC.public(dict(r, id=rid, kind="user", file=f"{rid}.json")))
-            except LV.LevelError as e:
-                bad.append({"file": f"{rid}.json", "error": str(e)})
+                entry = RC.public(dict(r, id=rid, kind="user", file=f"{rid}.json"))
+                json.dumps(entry, default=str, allow_nan=False)      # as the state sends it: one that can't be sent is left out alone
+                listed.append(entry)
+            except Exception as e:                # noqa: BLE001
+                bad.append({"file": f"{rid}.json", "error": self._unreadable_words(e)})
                 del out[rid]
         self._own_cache = (stamp, out, sorted(bad, key=lambda b: b["file"]), listed)
         if changed:
             with self.lock:                        # a long poll on the state wakes to the new listing, not at its timeout
                 self._bump()
         return self._own_cache[1:]
+
+    @staticmethod
+    def _unreadable_words(e: Exception) -> str:
+        """Why a file in the recipe folder can't be listed as a recipe, in words."""
+        if isinstance(e, (RC.RecipeError, LV.LevelError)):
+            return str(e)
+        if isinstance(e, RecursionError):
+            return NESTED_WORDS
+        return f"it can't be read as a recipe ({type(e).__name__}: {e})"
 
     def _own_recipes(self) -> Tuple[Dict[str, dict], List[dict]]:
         """The user's recipes as kept ({id: the stored form, checked}), and the files in the recipe folder that can't be
@@ -1654,8 +1739,20 @@ class Controller:
         no project and no analyzer."""
         if not isinstance(recipe, dict):
             raise ApiError(400, "bad_request", "recipe is the recipe to check: {recipe: {...}, original?, editing?, levels?}")
+        if editing is not None and not isinstance(editing, str):
+            raise ApiError(400, "bad_request", "editing is the id of the recipe being edited, as text, or left out")
         out: dict = {"ok": False, "problem": None, "problems": [], "id": "", "file": "", "clash": None, "changes": None,
                      "steps": [], "picks": {}, "levelText": {}}
+        try:                                             # a NaN or a nesting too deep: the problem alone, nothing echoed back
+            RC.sound(recipe)
+        except RC.RecipeError as e:
+            out["problem"] = {"step": e.step, "field": e.field, "message": str(e)}
+            return out
+        if isinstance(original, dict):
+            try:
+                RC.sound(original)
+            except RC.RecipeError as e:
+                raise ApiError(400, "bad_request", f"original: {e}") from None
         clean = None
         try:
             clean = RC.check(recipe)
@@ -1731,23 +1828,53 @@ class Controller:
                            "steps": [{"name": (st or {}).get("name") or "", "ask": (st or {}).get("ask") or ""} for st in bound.get("steps") or []]}
         return out
 
+    @staticmethod
+    def _full_path(path: Any, code: str, what: str) -> Path:
+        """A path given to the API, as a Path: text, not empty, and whole (from / or ~), since the app's own folder
+        isn't the caller's; anything else is refused with `code`, saying what `what` is for."""
+        if not isinstance(path, str) or not path.strip():
+            raise ApiError(400, code, f"path is the full path of {what}, as text (from / or ~).")
+        p = Path(path).expanduser()
+        if not p.is_absolute():
+            raise ApiError(400, code, f"path is the full path of {what}, from / or ~: {path} isn't one.")
+        return p
+
+    OS_WORDS = {errno.EACCES: "permission denied", errno.EPERM: "permission denied", errno.ENOENT: "there is no such folder",
+                errno.ENOTDIR: "part of the path isn't a folder", errno.EISDIR: "it is a folder", errno.ENOSPC: "the disk is full",
+                errno.EROFS: "the disk can only be read", errno.ELOOP: "a link on the way leads round in a circle",
+                errno.ENAMETOOLONG: "the name is too long"}
+
+    @classmethod
+    def _os_words(cls, e: OSError) -> str:
+        """What went wrong with a file, in words (no Errno)."""
+        if e.errno in cls.OS_WORDS:
+            return cls.OS_WORDS[e.errno]
+        w = (e.strerror or str(e) or type(e).__name__).strip()
+        return w[:1].lower() + w[1:]
+
     def import_recipe(self, path: str, if_exists: Optional[str] = None, save: bool = True) -> dict:
         """A recipe file read in (one exported, posted, or written by hand): checked, then kept as one of the user's
         (`if_exists` as save_recipe's, "refuse" by default), or with `save` false only read, for the creator."""
         mode = if_exists or "refuse"
         if mode not in ("rename", "refuse", "replace"):
             raise ApiError(400, "bad_request", "ifExists is refuse, replace or rename")
-        if not str(path or "").strip():
-            raise ApiError(400, "bad_file", "No file was named: path says which recipe file to read.")
-        p = Path(str(path)).expanduser()
+        p = self._full_path(path, "bad_file", "the recipe file to read")
         try:
-            if not p.is_file():
-                raise ValueError(f"there is no file at {p}")
-            if p.stat().st_size > IMPORT_MAX:
-                raise ValueError("it is over 1 MB: not a recipe file")
+            try:
+                st = os.stat(p)                        # (following links)
+            except FileNotFoundError:
+                raise ValueError("there is no file there.") from None
+            if not _stat.S_ISREG(st.st_mode):          # a folder, a device, a pipe: nothing to read a recipe from (and a pipe would wait)
+                raise ValueError("it is a folder, not a file." if _stat.S_ISDIR(st.st_mode) else "it isn't a file.")
+            if st.st_size > IMPORT_MAX:
+                raise ValueError("it is over 1 MB: not a recipe file.")
             data = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, ValueError) as e:
-            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p.name or p}: {e}") from None
+        except RecursionError:
+            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {NESTED_WORDS}.") from None
+        except OSError as e:
+            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {self._os_words(e)}.") from None
+        except (UnicodeDecodeError, ValueError) as e:
+            raise ApiError(400, "bad_file", f"Couldn't read a recipe from {p}: {e}") from None
         if not isinstance(data, dict):
             raise ApiError(400, "bad_file", f"{p.name} isn't a recipe file: it holds no recipe.")
         if data.get("format", canned.FORMAT) != canned.FORMAT:
@@ -1788,15 +1915,15 @@ class Controller:
         else:
             meta = {k: src.get(k) for k in ("from", "made", "changed")}
         data = canned.dumps(RC.stored(clean, meta)).encode("utf-8")
-        p = Path(str(path or "")).expanduser()
-        if p.name and not p.suffix:
+        p = self._full_path(path, "bad_path", "the file to write")
+        if p.name and not p.suffix and not p.is_dir():
             p = p.with_name(p.name + ".json")
+        if p.is_dir():
+            raise ApiError(400, "bad_path", f"{p} is a folder: name the file to write in it, for example {p / (str(rid) + '.json')}.")
         try:
-            if not str(path or "").strip():
-                raise OSError("no path was given")
             p.write_bytes(data)
         except OSError as e:
-            raise ApiError(400, "bad_path", f"Couldn't write {p}: {e}") from None
+            raise ApiError(400, "bad_path", f"Couldn't write {p}: {self._os_words(e)}.") from None
         self._log("app", f"Exported the recipe “{src['name']}” to {p}")
         return {"path": str(p), "bytes": len(data)}
 
@@ -1865,6 +1992,7 @@ class Controller:
                 words = ", ".join(f"{decl[n]['label'][:1].lower() + decl[n]['label'][1:]} {LV.short(decl, n, v)}" for n, v in picks.items())
                 self._log("project", f"The recipe “{src.get('name') or rid}” runs at {words} in this project"
                                      + ("" if keep else " (its default)"), recipe=rid)
+                s.save()                               # in the file now, with its log line (a log line alone is written a little later)
                 self._bump()
             return self._level_answer(rid, decl, keep)
 
@@ -1877,6 +2005,8 @@ class Controller:
         `every`: a level's name (or true for the recipe's first level): the recipe runs once at each entry of that
         level's choices in turn, as one job, each pass kept as a recipe run of its own; an entry that can't be worked
         out is refused before anything plays, like a level asked for."""
+        if levels is not None and not isinstance(levels, dict):
+            raise ApiError(400, "bad_request", "levels is an object: {level: choice id, or a number in the level's own unit}")
         raw = self.recipe(rid, raw=True)
         try:
             clean = dict(RC.check(raw), id=raw["id"], kind=raw.get("kind", "user"))
@@ -2293,10 +2423,10 @@ class Controller:
             failed_passes = job.failed_passes
             for g, (pi, i) in enumerate(plan):
                 m = units[g]
-                if job.cancel.is_set():
-                    raise E.Cancelled("cancelled")
                 if job.kind == "recipe" and pi != job.pass_index:
                     # the pass before ended: kept as a recipe run of its own, then the next entry's recipe takes its place
+                    # (before a cancel is looked at: a cancel that lands just after a pass's last step leaves that pass
+                    # kept as it ended, and the cancel ends the next one before anything of it runs)
                     with self.lock:
                         self._keep_recipe_run(job, finished=_now(), state="failed" if job.pass_index in failed_passes else "stopped" if stopped == job.pass_index else "done")
                         job.results = []
@@ -2309,6 +2439,8 @@ class Controller:
                         job.recipe_run = f"q{n:04d}"
                         self._log("job", f"Pass {pi + 1} of {len(job.passes)}: {job.recipe['name']} at {job.recipe['levelText'].get(job.every, '')}", job=job.id, recipe=job.recipe["id"])
                         self._bump()
+                if job.cancel.is_set():
+                    raise E.Cancelled("cancelled")
                 if stopped == pi:
                     continue                           # this pass stopped at a failed step: on to the next pass
                 try:
@@ -2439,7 +2571,8 @@ class Controller:
         except E.Cancelled:
             with self.lock:
                 job.state = "cancelled"
-                self._log("job", "Cancelled", job=job.id)
+                why = getattr(job, "cancel_why", None)
+                self._log("job", f"Cancelled: {why}" if why else "Cancelled", job=job.id)
         except Exception as e:                           # anything: the outputs are already silent and disarmed
             with self.lock:
                 job.state, job.error = "failed", str(e) or type(e).__name__
@@ -3808,7 +3941,10 @@ class Controller:
         """Make `sess` the open project (None: close it), with its settings, its runs on show and a fresh hookup check."""
         self._need_idle_analyzer("change projects")
         self._stop_live_and_idle()
+        self._save_log_now()                           # the project being left: its log lines in its file before it goes
         self.session = sess
+        if sess is not None:
+            sess.log_later = self._save_log_soon
         if sess is not None and not keep_settings:
             demo = self.settings["analyzer"]["demo"]
             self.settings = self._no_384(self._merge_defaults(sess.data.get("settings") or {}))
@@ -4068,6 +4204,7 @@ class Controller:
     def open_project(self, path: str) -> dict:
         with self.lock:
             self._need_idle_analyzer("open another project")
+            self._save_log_now()                       # the open project's waiting lines in its file before any is read (it may be this one)
             try:
                 sess = self.store.open_project(path)
             except KeyError:
@@ -4179,9 +4316,11 @@ class Controller:
         self._reconnect_stop.set()
         with self.lock:
             if self.job is not None and self.job.state in ("running", "waiting"):
+                self.job.cancel_why = "the app is quitting"
                 self.job.cancel.set()
         if self.job is not None and self.job.thread is not None:
             self.job.thread.join(timeout=10)
         with self.lock:
             self._stop_live_and_idle()
             self._close_qa()
+            self._save_log_now()                       # the log lines not yet in the project file
