@@ -396,8 +396,9 @@ sweep: `generatorFrom`, `generatorDbv` for its last step, `endsAtCeiling`, and n
 named when the run was taken, and per channel `volts` (RMS) and `watts` (null without a load) go with every Level &
 distortion reading and every step.
 
-The groups: `session` (the project's fields: name, what it is (`kind`) and what's connected, device details, `load`
-and its rating, the ceiling), `path` (wiring and channels: `mode` `Balanced`, `Unbalanced`, or `Mixed` with `out` and
+The groups: `session` (the project's fields: name, what is being tested (`kind`, the window's What are you testing?)
+and what's connected, device details, `load` and its rating, the ceiling), `path` (wiring and channels: `mode`
+`Balanced`, `Unbalanced`, or `Mixed` with `out` and
 `in` each given; what sits before an input), `analyzer` (rate, demo and its device, idle generator, settling after a
 range change, what to do when unplugged), one group per measurement, and `limits` (the pass/fail limits and whether
 they show). The full table is in [api-reference.md](api-reference.md#settings).
@@ -742,7 +743,10 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   project come to as it stands (as the levels answers below give it), and `text` the recipe's words at `levels`.
 - `POST /api/v1/recipes/import` `{path, ifExists?, save?}` reads a recipe file in as one of yours: `ifExists` `refuse`
   by default (409 `recipe_exists` or `builtin_recipe`, carrying the checked recipe as `recipe` so it can be opened and
-  renamed), `replace` or `rename`. `path` is the file's full path, as text, from `/` or `~` (the app's own folder isn't
+  renamed), `replace` or `rename`: the first free id and, when the file's name is already a recipe's (yours or a
+  built-in one), a name of its own as well, "My amp (2)", so the two can be told apart in every list. The name is the
+  file's: a `name` sent in the body is ignored (change it afterwards with `PUT`, or in the file). `path` is the file's
+  full path, as text, from `/` or `~` (the app's own folder isn't
   the caller's, so a relative path is refused; `python -m app.client` and the `Client` class make a relative path whole
   from their own working folder before sending it, for export too). A path that isn't one, a file that isn't there, something that isn't a
   file (a folder, a device), a file that can't be read, isn't a recipe file, is over 1 MB or is from a newer version is
@@ -807,6 +811,14 @@ what its steps bind (a level token on `outV`/`outW`, or on a watts or volts-out 
 `level`, a generator sweep end or inside `fromGain` is the input; nothing bound: output), and a recipe whose level
 is bound to both sides, or against its declared side, is refused. `GET /api/v1/schema` lists which settings are
 which as `levelSides` (`{"thd.outV": "output", "thd.level": "input", ...}`).
+
+A token inside `fromGain` is the input's, in its `else` as in its `mv`, where a token as the `else` of `rated` or
+`ratedDbv` takes its setting's side. `fromGain` is the output that the gain a Level & distortion step measured makes of
+an input level (`mv`), and its `else` stands in for that output when no gain was measured: the same input level with a
+gain assumed, in the token's `dB`. The phono recipes put it so: `{"fromGain": {"mv": {"level": "mV"}, "else": {"level":
+"dBV", "dB": 40}}}` on `noise.snrRef` is the output for the cartridge level, or that level and 40 dB of gain, so the one
+level, the cartridge's, drives both. A level bound there and to an output setting as well is refused, as any level
+bound to both sides is.
 
 A recipe may offer the level it measures at as a choice: `levels` names up to four, each `{label, default, choices,
 custom?, side?}` with 1 to 12 choices (`side` as above: read back, every level has it) and a label of its own (two
@@ -972,7 +984,7 @@ that isn't one steady tone.
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone, its harmonics and the mains lines' skirts don't count; `input` at 1 kHz only) |
 | `rmsWide`, `peakV`, `samplePeakV`, `crest` | the whole first block, DC removed, no band or weighting: RMS (dBV), the true peak between the samples (volts: the largest samples looked between to a sixteenth of a sample with a band-limited interpolation; a tone at a quarter of the rate can read 3 dB higher than its largest sample), the largest sample, crest factor from the true peak (dB; 3.01 for a sine) |
 | `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it. Hum is every multiple of the mains up to 3 kHz whose line (its lobe's power less the noise expected there, from the ring of bins beside it with every other multiple's lobe left out) stands clear of that noise by a chi-squared quantile spread over the multiples tested (about 1 false line in 50 spectra), other than where one falls on the tone or a harmonic; `above` is the lobe's power over the noise's, dB |
-| `polarity` | from `phase`: `same` (within 45° of 0°: not inverted), `inverted` (within 45° of 180°), `unclear` (neither: one tone can't say), or null without a phase |
+| `polarity` | from `phase`: `same` (within 45° of 0°: the tile's Normal), `inverted` (within 45° of 180°: Inverted), `unclear` (neither: one tone can't say), or null without a phase |
 | `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed (volts), and the positive over the negative in dB: 0 for a wave treated alike both ways |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
 | `harmonics` | `[{n, hz, dbc, dbv, floorDbc, phase}]`, H2 up to H20 below 0.45 × the rate, whatever the band; `dbc: null` for a harmonic not clear of the noise around it (`floorDbc` is that noise; clear: more than noise alone reaches in about 1 case in 100, the quantile of the lobe's power over the noise estimated beside it for the averages and the window, the estimate's own scatter in, about 5.7 dB on one Hann spectrum, 3 dB with four averaged, 1.5 dB with sixteen); `phase` in degrees against the fundamental, as sines (fundamental sin ωt, harmonic sin(nωt + phase)), null under the floor |
@@ -999,7 +1011,7 @@ How these are worked out:
   it comes within 10 dB of the THD+N read. With Kaiser 5, Kaiser 7 or Bartlett chosen, THD+N, SNR and the noise
   readings are taken through Hann from the same blocks (`noiseWindow`); the spectrum, the harmonics and THD keep the
   window chosen. Resample (the default) is the best reading of an external source; Kaiser 14 the best window.
-- **Weighting** (A, C) applies to the noise only, THD+N and SNR, as on an analog analyzer where the filter follows
+- **Weighting** (A, C) applies to the noise only, THD+N and SNR, as on an analogue analyzer where the filter follows
   the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 
 plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL, floorLR, floorRL}` dB (the listening input's tone as its lobe less the noise beside it, counted only 6 dB clear of that noise, else null with `floor…` what it is under, as the Crosstalk page reads it; when both channels play and
@@ -1380,7 +1392,7 @@ live block, or a block under two frames.
 tells what kind they are): for Level & distortion and the generator, each block less its own least-squares fundamental
 and DC, through the run's band (edges rounded over a sixth of an octave); for an Intermodulation run in `Single` mode by
 sidebands (SMPTE, DIN, a pair of your own), the high tone's demodulated envelope (the low tone filtered off, the high
-tone's analytic signal's magnitude, its mean and the carrier filtered off again), as an analog SMPTE analyzer outputs
+tone's analytic signal's magnitude, its mean and the carrier filtered off again), as an analogue SMPTE analyzer outputs
 it. Every block in turn with 10 ms fades, repeated to at least 4 s (20 s at most), raised so its peak is half of full
 scale: 2 channels, 16 bits, at the run's rate; the `X-Gain-Db` header says how far it was raised. `POST
 /api/v1/runs/{id}/residual` `{path?}` writes it (the project's recordings folder without a path) and returns `{path,
@@ -1609,7 +1621,7 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 
 ### Verdicts
 
-`{metric, limit, values {L, R}, pass, perChannel, atLeast, under}` against `settings.limits` (`under`: the band, weighting, averaging and detector the figure was made under, and `qualifier`, those in words to show beside the metric: a limit is comparable only under the same; `atLeast`: true where the limit is the least the figure may be, as for S/N, false where it is the most): THD+N at most
+`{metric, limit, values {L, R}, pass, perChannel, atLeast, under}` against `settings.limits` (`under`: the band, weighting, averaging and detector the figure was made under, and `qualifier`, those in words to show beside the metric: a limit is comparable only under the same; `atLeast`: true where the limit is the least the figure may be, as for SNR, false where it is the most): THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
 0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
@@ -1823,7 +1835,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `pass`, `marginal` or `fail`, the worst first; the same list comes back as `grades: [{runId, measurement, metric, limit,
   unit, values, grade, byDb, used, atLeast}]`. `byDb` is the room left on the worse channel: dB under an absolute limit; a
   percentage or a voltage (`wave`, `pop`, `wf`) against its limit as a ratio, in dB; a ± tolerance in dB (`fr`) as the dB of
-  it left; a limit the reading must reach (`atLeast`, the S/N against a reference) as the dB the worse channel is over it.
+  it left; a limit the reading must reach (`atLeast`, the SNR against a reference) as the dB the worse channel is over it.
   Marginal: a ± tolerance in dB with more than three quarters of it used (`used`, the share, over 0.75); any other limit
   passed by less than `marginDb`, 3 dB unless given), `contents` (a contents page; pages are numbered either way, and `pages` is the count),
   `harmonics` (for `thd` and `gen` runs: bars against the tone and the table) and `combined` (the report's runs of one

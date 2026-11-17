@@ -74,7 +74,8 @@ Ten minutes, cables only, nothing at risk. The same steps are in the window: Gui
 6. Open Level & distortion and press Once. The sentence over the tiles says what was measured in plain words; the
    (i) beside anything explains it.
 
-After that, make a project for a real device: choose what it is on the welcome screen and its recipe is put forward.
+After that, make a project for a real device: choose it under What are you testing? on the welcome screen and its
+recipe is put forward.
 
 ## What it measures
 
@@ -154,8 +155,12 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   device is to get. The hookup check names it and asks again whenever the figure changes: with a figure typed and no
   attenuator in the lead, the device would get all of it.
 - A level set at the device's output (volts or watts) is found with a probe that climbs from 80 dB under the target,
-  and is refused if reaching the target would take the generator above the ceiling, or put more than 40 V peak on
-  the inputs. Level sweeps stop before a step would put more than that on the inputs.
+  and is refused if reaching the target would take the generator above the ceiling, or put more than 40 V peak on the
+  inputs. A level sweep's top is refused if it is more than 40 V peak at the inputs; above the ceiling the sweep ends
+  at it instead (it is refused only when its first step is already above it). Level sweeps also stop before a step
+  would put more than 40 V peak on the inputs. The power-amplifier recipes' sweep goes no further than what the inputs
+  allow into the load (about 90 W into 8 Ω), or, where that is less, four times the rated output for a solid-state
+  amplifier and sixteen times for a valve one.
 - The inputs take 40 V RMS at most, on every range, and never more than ±56 V of peak and DC together. An input
   range's number (0 to +42 dBV) is the largest sine it reads before clipping, not what the input survives.
 - The outputs are 100 Ω a leg and meant for inputs of 200 Ω or more: don't short one or leave a terminator on it.

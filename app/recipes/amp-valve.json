@@ -5,7 +5,7 @@
  "order": 40,
  "name": "Valve power amplifier",
  "device": "amp",
- "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, the response at {level}, distortion across the band at half the rated power (1 W if none is given), then distortion against power up to where it reaches 10 %, the power at 1, 3 and 10 % distortion (a valve amplifier's rating is often its 10 % point), the power bandwidth at 3 %, intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off.",
+ "about": "A power amplifier into the load named on the Project page, built up slowly: noise and hum, a reading at {level}, the response at {level}, distortion across the band at half the rated power (1 W if none is given), then distortion against power up to where it reaches 10 % or up to what the analyzer's input allows into the load (sixteen times the rated output, where that is less), the power at 1, 3 and 10 % distortion, the power bandwidth at 3 %, intermodulation, crosstalk, and the output impedance from a second load twice the first: on one tap, the load never off. The app takes a rated output (Project page) as the power at 1 % THD+N; a valve amplifier's maker may quote a higher point, and the 3 % and 10 % figures are there for that.",
  "needs": "A power load of the amplifier's rated impedance, rated for its full power with room to spare, and a second one of twice its resistance (16 Ω beside an 8 Ω load) for the last step.",
  "session": {
   "dut": "device"
@@ -45,7 +45,7 @@
  },
  "steps": [
   {
-   "name": "Noise and hum, as S/N against the rated output",
+   "name": "Noise and hum, as SNR against the rated output",
    "meas": "noise",
    "settings": {
     "noise": {
@@ -146,7 +146,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Distortion against power",
+   "name": "Distortion against power, up to 10 % or what the analyzer's input allows",
    "meas": "tvl",
    "settings": {
     "tvl": {
@@ -158,7 +158,11 @@
      "range": "Auto",
      "step": 2.0,
      "stopAt": 10,
-     "toW": 200.0
+     "toW": {
+      "inputMax": true,
+      "dB": -0.5,
+      "rated": 12.0
+     }
     }
    },
    "preset": "",

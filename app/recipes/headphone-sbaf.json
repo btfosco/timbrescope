@@ -31,7 +31,7 @@
     {
      "id": "same-power",
      "label": "The same power as into 330 Ω",
-     "short": "the same power",
+     "short": "the 330 Ω power",
      "same": "level",
      "keep": "W",
      "at": 330.0
@@ -39,7 +39,7 @@
     {
      "id": "same-voltage",
      "label": "The same voltage as into 330 Ω",
-     "short": "the same voltage",
+     "short": "the 330 Ω voltage",
      "same": "level",
      "keep": "V",
      "at": 330.0
@@ -232,7 +232,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Vrms to clip into 330 Ω",
+   "name": "Volts RMS at clipping into 330 Ω",
    "meas": "maxout",
    "settings": {
     "maxout": {
@@ -446,7 +446,7 @@
    "onFail": "continue"
   },
   {
-   "name": "Vrms to clip into 33 Ω",
+   "name": "Volts RMS at clipping into 33 Ω",
    "meas": "maxout",
    "settings": {
     "maxout": {

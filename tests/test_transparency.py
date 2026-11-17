@@ -47,6 +47,20 @@ for _rid, _xtalk in (("headphone-valve", 7), ("headphone-solid", 6)):
     for _path in ("about", "steps[0].name", "steps[0].settings.noise.snrRef", "steps[1].name", "steps[1].settings.thd.outV",
                   "steps[2].settings.fr.outV", f"steps[{_xtalk}].settings.xtalk.outV"):
         ALLOWED[(_rid, _path)] = HEADPHONE
+# the audit's second round (16 Nov 2026, night): the noise step named with the tile's word, SNR, never S/N (F39; the
+# headphone recipes' steps[0].name is listed above already); the amplifiers' level sweep named for where it ends, up to
+# its stop (3 % or 10 %) or what the analyzer's input allows into the load (W-01; their About, listed above, says so too,
+# and that a rated output is at 1 % THD+N: W-25)
+SNR = "the noise step named with the tile's word, SNR (audit of 16 Nov 2026, second round, F39)"
+for _rid, _i in (("amp-valve", 0), ("amp-solid", 0), ("line-valve", 0), ("line-solid", 0),
+                 ("phono-valve", 1), ("phono-solid", 1), ("phono-valve-mc", 1), ("phono-solid-mc", 1)):
+    ALLOWED[(_rid, f"steps[{_i}].name")] = SNR
+SWEEP_TOP = ("the level sweep up to its own stop or what the analyzer's input allows into the load, not a fixed 200 W (W-01, "
+             "the owner's answer); no more than four times the rated output for the solid-state amplifier, sixteen times for the "
+             "valve one, whose 10 % can lie far above its 1 %")
+for _rid in ("amp-valve", "amp-solid"):
+    ALLOWED[(_rid, "steps[4].name")] = SWEEP_TOP
+    ALLOWED[(_rid, "steps[4].settings.tvl.toW")] = SWEEP_TOP
 
 
 def same(old, new, path=""):
@@ -132,8 +146,10 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         assert lv["default"] == "1mw" and [c["id"] for c in lv["choices"]] == ["1mw", "1v", "10mw"]
         new = {k: v for k, v in LV.apply(now[rid], {"level": "1v"}).items() if k not in NEW_KEYS}
         diffs = same({k: v for k, v in old.items() if k != "kind"}, new)
-        # only the about's limits sentence reads differently (and the valve one's Needs, which now says twice what) ...
-        assert [d[0] for d in diffs] == (["about", "needs"] if rid == "headphone-valve" else ["about"])
+        # only the about's limits sentence reads differently (and the valve one's Needs, which now says twice what, and the
+        # noise step's name, which says SNR as the tile does) ...
+        assert [d[0] for d in diffs] == (["about", "needs", "steps[0].name"] if rid == "headphone-valve" else ["about", "steps[0].name"])
+        assert new["steps"][0]["name"] == "Noise and hum, as SNR against 1 V"
         assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 
 
@@ -144,7 +160,7 @@ def test_the_headphone_default_is_1_mw_into_the_load_named_on_the_project_page()
     for rid, xt in (("headphone-valve", 7), ("headphone-solid", 6)):
         bound = LV.apply(now[rid])
         st = bound["steps"]
-        assert (st[0]["name"], st[1]["name"]) == ("Noise and hum, as S/N against 1 mW", "Gain and distortion at 1 mW")
+        assert (st[0]["name"], st[1]["name"]) == ("Noise and hum, as SNR against 1 mW", "Gain and distortion at 1 mW")
         assert "a reading at 1 mW, response" in bound["about"]
         assert "were set at 1 V and apply at the level chosen" in bound["about"]        # where the limits come from, said plainly
         for load, volts in ((300.0, 0.5477), (32.0, 0.1789)):

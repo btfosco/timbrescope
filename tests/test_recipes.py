@@ -245,3 +245,51 @@ def test_a_project_s_kind_is_any_recipe_s_id(tmp_path):
         c.new_project("Kinds 2", fields={"kind": "no-such-recipe"})
     c.patch_settings({"session": {"kind": ""}})
     c.shutdown()
+
+
+# -- the amplifier recipes into 8 ohms (W-01, the owner's answer of 16 Nov 2026: the sweep's top set from the load) -------
+# A solid-state amplifier is past 3 % soon after its 1 % power, so four times its rating is room enough; a single-ended
+# valve amplifier's 10 % can be five to ten times its 1 % power, so its recipe allows sixteen times (+12 dB).
+SWEEP_TOP = {"amp-valve": ({"inputMax": True, "dB": -0.5, "rated": 12.0}, 10, "up to 10 %"),
+             "amp-solid": ({"inputMax": True, "dB": -0.5, "rated": 6.0}, 3, "up to 3 %")}
+
+
+def test_the_amplifier_recipes_level_sweep_tops_out_at_what_the_inputs_allow_into_the_load():
+    """Never a fixed 200 W (56.6 V peak into 8 ohms, refused before anything played): 0.5 dB under the 40 V peak the
+    inputs are driven to, into the load connected (88.9 W into 8 ohms, 178 W into 4, 44.5 W into 16), or, where that is
+    less, four times the rated output for the solid-state recipe (39.8 W for a 10 W amplifier) and sixteen times for the
+    valve one (31.7 W for a 2 W amplifier, the inputs' top for a 10 W one); a 50 W amplifier keeps the inputs' top.
+    Whatever it comes to, the level check passes it."""
+    import math
+    from app import engine as E
+    cases = {"amp-valve": ((8.0, 0.0, 88.92), (4.0, 0.0, 177.8), (16.0, 0.0, 44.46), (8.0, 2.0, 31.69), (8.0, 10.0, 88.92), (8.0, 50.0, 88.92)),
+             "amp-solid": ((8.0, 0.0, 88.92), (4.0, 0.0, 177.8), (16.0, 0.0, 44.46), (8.0, 10.0, 39.81), (8.0, 50.0, 88.92))}
+    for rid, (top_form, stop, words) in SWEEP_TOP.items():
+        st = LV.apply(next(r for r in RC.canned_raw() if r["id"] == rid))["steps"][4]
+        assert st["meas"] == "tvl" and st["settings"]["tvl"]["toW"] == top_form and st["settings"]["tvl"]["stopAt"] == stop
+        assert st["name"] == f"Distortion against power, {words} or what the analyzer's input allows"     # 80 characters at most
+        for load, rated, top in cases[rid]:
+            s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "x", "load": load, "rated": rated, "ratedUnit": "W"}})
+            s = ST.validate_patch(s, RC.step_patch(st, s))
+            assert s["tvl"]["toW"] == top, (rid, load, rated)
+            d = E.drive_of("tvl", s)                                        # raises above 40 V peak at the inputs
+            assert d["target"] == top and math.sqrt(2 * top * load) < E.INPUT_PEAK_LIMIT_V
+
+
+@pytest.mark.parametrize("rid", ["amp-valve", "amp-solid"])
+def test_an_amplifier_recipe_runs_every_step_into_8_ohms(tmp_path, rid):
+    """End to end on the demo amplifier into 8 ohms, the commonest speaker load: every step runs (before, the level
+    sweep was refused at 200 W and the run ended four steps in), the sweep's top worked out from the load."""
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
+    confirm(c)
+    j, asked = through(c, c.run_recipe(rid))
+    n = len(c.recipe(rid)["steps"])
+    assert j["state"] == "done" and not j.get("error") and len(j["runIds"]) == n, (j["state"], j.get("error"), j["recipe"].get("note"))
+    kept = c.recipe_runs()[-1]
+    assert kept["state"] == "done" and [s["state"] for s in kept["steps"]] == ["done"] * n
+    sweep = c.run_record(j["runIds"][4])
+    assert sweep["meas"] == "tvl" and sweep["settings"]["tvl"]["toW"] == 88.92
+    assert sweep["results"]["drive"]["target"] == 88.92 and sweep["results"]["drive"]["loadOhms"] == 8.0
+    assert any("driven to" in a["text"] for a in asked)                     # the power bandwidth asked first, as ever
+    c.shutdown()

@@ -173,7 +173,7 @@ def test_a_line_stage_at_each_level():
     r = RAW["line-solid"]
     b = LV.apply(r, {"level": "0.5v"})
     assert b["steps"][1]["name"] == "Gain and distortion at 0.5 V" and b["steps"][1]["settings"]["thd"]["outV"] == 0.5
-    assert b["steps"][0]["name"] == "Noise and hum, as S/N against 0.5 V" and b["steps"][0]["settings"]["noise"]["snrRef"] == -6.021
+    assert b["steps"][0]["name"] == "Noise and hum, as SNR against 0.5 V" and b["steps"][0]["settings"]["noise"]["snrRef"] == -6.021
     assert b["steps"][2]["settings"]["fr"]["outV"] == 0.5 == b["steps"][7]["settings"]["xtalk"]["outV"] and "at 0.5 V out" in b["about"]
     assert "0.01 % THD+N at 1 V" in b["about"]                                           # where the limit comes from stays said
     two = LV.apply(RAW["line-valve"], {"level": "2v"})
@@ -226,7 +226,7 @@ def test_a_phono_stage_at_its_level_and_at_one_s_own():
         st = own["steps"]
         assert st[0]["settings"]["thd"]["level"] == -40.0 and st[1]["settings"]["noise"]["snrRef"] == {"fromGain": {"else": 0.0, "mv": 10.0}}
         assert st[4]["settings"]["maxout"]["startLevel"] == -46.0 and st[4]["settings"]["maxout"]["top"] == dbv + 40.0
-        assert st[1]["name"] == "Noise and hum, inputs shorted, as S/N against the output for 10 mV"
+        assert st[1]["name"] == "Noise and hum, inputs shorted, as SNR against the output for 10 mV"
 
 
 # -- the SBAF set -----------------------------------------------------------------------------------------------------------------
@@ -266,8 +266,8 @@ def test_the_sbaf_set_is_the_one_asked_for():
     assert "not graded" in b["about"] and "about 0.3 Hz, which tilts a 10 Hz square by about 9 %" in b["about"]
     assert "Marv" not in r["name"] and "SBAF" in r["name"]
     assert [s["name"] for s in b["steps"]][:2] == ["1 kHz at 1 mW into 330 Ω", "20 Hz at 1 mW"]
-    assert b["steps"][8]["name"] == "1 kHz into 33 Ω at the same power" and b["steps"][15]["name"] == "Vrms to clip into 33 Ω"
-    assert "into a 330 Ω resistor at 1 mW and then a 33 Ω one at the same power, the same eight steps" in b["about"]
+    assert b["steps"][8]["name"] == "1 kHz into 33 Ω at the 330 Ω power" and b["steps"][15]["name"] == "Volts RMS at clipping into 33 Ω"
+    assert "into a 330 Ω resistor at 1 mW and then a 33 Ω one at the 330 Ω power, the same eight steps" in b["about"]
 
 
 def test_the_sbaf_levels_work_out_as_the_owner_answered():
@@ -283,7 +283,7 @@ def test_the_sbaf_levels_work_out_as_the_owner_answered():
     assert LV.unmet(b, device(load=0.0)) is None                                            # the steps connect their own loads
     sv = LV.apply(SBAF, {"level33": "same-voltage"})
     assert sv["steps"][8]["settings"]["thd"]["outV"] == 0.5745 and sv["steps"][11]["settings"]["imd"]["outV"] == 0.8124   # needs no load
-    assert sv["steps"][8]["name"] == "1 kHz into 33 Ω at the same voltage"
+    assert sv["steps"][8]["name"] == "1 kHz into 33 Ω at the 330 Ω voltage"
     own = LV.apply(SBAF, {"level": 2})
     assert LV.resolve(own["steps"][0]["settings"]["thd"]["outV"], s330) == 0.8124 and own["steps"][0]["name"] == "1 kHz at 2 mW into 330 Ω"
     assert LV.resolve(own["steps"][8]["settings"]["thd"]["outV"], s33) == 0.2569                     # 2 mW into 33 ohms
