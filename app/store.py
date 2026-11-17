@@ -296,6 +296,8 @@ class Session:
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", "")}
         if extra:
             info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat")})
+            if isinstance(extra.get("recipe"), dict):  # a recipe's step: which recipe run, step and pass, in short
+                info["recipe"] = {k: extra["recipe"][k] for k in ("id", "run", "step", "pass", "level") if k in extra["recipe"]}
         if flags:
             info["flags"] = flags
         self.data["runs"].append(info)
@@ -313,7 +315,10 @@ class Session:
         runs_dir = self.path / "runs"
         runs_dir.mkdir(exist_ok=True)
         (runs_dir / f"{rid}.npz").write_bytes(npz)
-        rec = dict(record, id=rid, importedFrom=origin)
+        rec = dict(record, id=rid)
+        if isinstance(rec.get("recipe"), dict):        # a recipe run of the source's: its id means another here, so it goes with
+            origin = dict(origin, recipe=rec.pop("recipe"))   # where the run came from
+        rec["importedFrom"] = origin
         _dump(runs_dir / f"{rid}.json", rec)
         settings, results, verdict = rec.get("settings") or {}, rec.get("results") or {}, rec.get("verdict")
         info = {"id": rid, "meas": rec["meas"], "created": rec.get("created", _now()), "summary": results.get("summary", ""),
@@ -377,8 +382,20 @@ class Session:
         self._raw_cache.pop(rid, None)
         entry = dict(info, deletedAt=_now())
         self.data.setdefault("trash", []).append(entry)
+        self._mark_recipe_steps(rid, True)
         self.save()
         return entry
+
+    def _mark_recipe_steps(self, rid: str, trashed: bool) -> None:
+        """A step of a kept recipe run whose run went to the trash says so (`trashed`), so its run isn't offered to open;
+        back from the trash, the mark goes."""
+        for run in self.data.get("recipeRuns") or []:
+            for st in run.get("steps") or []:
+                if st.get("runId") == rid:
+                    if trashed:
+                        st["trashed"] = True
+                    else:
+                        st.pop("trashed", None)
 
     # -- reference curves (LTspice): an index here, the curves in refs/ ------------------------------------------------
     @property
@@ -440,6 +457,7 @@ class Session:
         info = {k: v for k, v in entry.items() if k != "deletedAt"}
         self.data["runs"].append(info)
         self.data["runs"].sort(key=lambda r: int(r["id"][1:]))
+        self._mark_recipe_steps(rid, False)
         self.save()
         return info
 
@@ -545,7 +563,10 @@ class Store:
                     old.unlink()
         else:
             (dest / "runs").mkdir(parents=True)
-            data.update(runs=[], runCount=0, log=[], logCount=0, trash=[])   # a template starts with an empty trash too
+            # a template starts with an empty trash too, and no recipe runs (their steps would name this copy's own runs);
+            # the levels each recipe is to run at (recipeLevels) are settings, and stay
+            data.update(runs=[], runCount=0, log=[], logCount=0, trash=[], recipeRuns=[], recipeRunCount=0)
+            data.pop("jobCount", None)
         new = Session(dest, data)
         new.log("project", f"Saved as a copy of {sess.name} ({sess.path})" + ("" if include_runs else ", without its runs"))
         self.remember(new)

@@ -232,7 +232,8 @@ The app enforces these; a script must also respect them in what it asks for.
   mode rejection), `wave` (Square & triangle), `imd` (Intermodulation), `maxout` (Maximum output), `trend` (Readings
   over time), `pop` (Switching transients), `gen` (Signal generator), `imp` (Impedance), `wf` (Wow & flutter). Pages are those plus
   `session` (the Project page; `project` is accepted too), `analyzer`, `signal` and `recipes`.
-- Runs are `r0001`, `r0002` … within a project; jobs are `j0001` … within an app start.
+- Runs are `r0001`, `r0002` … within a project; jobs are `j0001` …, never the same twice within a project (the project
+  keeps the count, and an app start goes on from it).
 
 ## Following the app: state and revisions
 
@@ -557,18 +558,27 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   in turn, in the order the recipe lists them, as one job: the job carries `series {level, index, of, entries}`, its
   `recipe` is the pass now running (`run` its recipe-run id, `levels` its words), and each pass is kept as a recipe
   run of its own (`series {level, index, of}` on the record), so the records read "at 1 W", "at a third of rated power"
-  and so on. A pass that stops at a failed step is kept `stopped`, and a pass with a step that can't run (a level the
-  ceiling doesn't allow, a target out of reach) is kept `failed` with the reason as its `note`: the next pass still
-  runs either way, and the job ends `done` with a note counting the passes that couldn't run through. An entry that
-  can't be worked out from the project is refused before anything plays, as a level asked for is. The "Your own"
-  entry is not among the passes. A recipe can ask for this itself: `every` in its file, a level's name (the creator's "Run at every
-  entry in turn"); a run that leaves `every` out then goes through that level's entries, `every: false` runs once at
-  the pick, and the card starts with its tick on. Its `results` have one row per step run: `{step, name, measurement, runId,
-  summary, verdict, load, answers}`. It needs the hookup confirmed if any step plays, a recipe for cables only refuses
+  and so on. A pass that stops at a failed step (`onFail` `stop`) is kept `stopped`, as a single run that stops there
+  is, and a pass with a step that can't run (a level the ceiling doesn't allow, a target out of reach) is kept `failed`
+  with the reason as its `note` ("Pass 2 of 3, at 20 W, stopped at step 1, *the step's name*: *why*"): the next pass
+  still runs either way. The job ends `done`, or `failed` when not one pass could run through; once some pass couldn't,
+  the job's `recipe.note` is the series' own note, counting them and giving each one's reason ("1 of 3 passes couldn't
+  run through: …"; for a series that failed, `error` says the same), while each pass's own reason stays on its kept
+  run. An entry that can't be worked out from the project is refused before anything plays, as a level asked for is.
+  The "Your own" entry is not among the passes. A recipe can ask for this itself: `every` in its file, a level's name
+  (the creator's "Run at every entry in turn"); a run that leaves `every` out then goes through that level's entries,
+  `every: false` runs once at the pick, and the card starts with its tick on.
+  The job's `results` have one row per step run, every pass's: `{step, name, measurement, runId, summary, verdict,
+  load, answers, graded}` (`graded`: false for a step the recipe doesn't grade, `limit: false`), and in a run at every
+  level `pass` (the pass's index, as `series.index` counts) and `level` (its entry, in words) too, so the rows of the
+  pass now running are the ones whose `pass` is `series.index`. `recipe.note` says how the run ended when it didn't end
+  at its last step (as above for a series), and `series {level, index, of, entries}` says which pass is running (or
+  ran last), at which entry of which level. It needs the hookup confirmed if any step plays, a recipe for cables only refuses
   when the Project page names a device (and the other way round) with 409 `wrong_bench`, a level that needs what the
   Project page doesn't give (the load, the rated output) is refused before anything plays with 409 `level_unmet`, and
   a step that can't run (a setting that doesn't fit, a target out of reach, a level above the ceiling) ends the job
-  `failed`, its error saying which step and why. A recipe that stopped to ask anything ends with the hookup withdrawn.
+  `failed`, its error saying which step and why, naming it once ("Step 4, *the step's name*: *why*"). A recipe that
+  stopped to ask anything ends with the hookup withdrawn.
 - `PUT /api/v1/recipes/{id}/levels` `{levels}` keeps in the open project the levels a recipe is to run at, as its card
   on the Recipes page does when a level is chosen there: `{"level": "0.5v"}`, a choice's id or a number in the level's
   own unit. A level not given is back at its default, so `{}` forgets them all. Only what differs from the default is
@@ -580,10 +590,16 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   open project's as `recipeLevels`, `{id: {level: pick}}`. A run that names no level runs at these; the run records
   say the levels either way.
 - `POST /api/v1/jobs/{id}/continue` `{by, answer?}` carries a waiting recipe on, as any waiting job.
-- `GET /api/v1/recipe-runs`: the project's runs of recipes, `{id, recipe, name, started, finished, state, note, answers,
-  passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state}]}` (and, for a recipe with levels,
-  `levels` in words and `picks`); the state carries the last twelve as `recipeRuns`, and each step's run record says
-  `recipe {id, name, run, step, stepName}` (with `levels` for a recipe that has them).
+- `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
+  state, note, answers, passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state, trashed?}]}` (and,
+  for a recipe with levels, `levels` in words and `picks`; for a pass of a run at every level, `series {level, index,
+  of}`). `job` is the id of the job that ran it: the passes of a run at every level share it, and each pass has its own
+  `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` or
+  `cancelled`; a step's `state` is `done`, `failed` (it couldn't run) or `not run`, and `trashed` is true once the step's
+  run went to the trash (it opens again only if it is restored). The project keeps the newest 200: an older one is
+  dropped as each new one is kept. The state carries the last twelve as `recipeRuns`, and each step's run record says
+  `recipe {id, name, run, step, stepName}` (with `levels` for a recipe that has them, and for a pass of a run at every
+  level `pass` and `level`, its entry in words) and `load`, the load the step had connected.
 - `GET /api/v1/recipes/{id}`: one recipe, bound at its default levels, or at `?pick.<level>=<choice id or number>`
   (`?pick.level=2v&pick.level33=same-voltage`): its words and values as they would run. `?raw=1`: as its file has it,
   levels, tokens and placeholders as written, with `id`, `kind` and `file` (any `pick.` is then ignored). To change the
@@ -1542,9 +1558,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 ## Runs on file, overlays, plots and reports
 
 - `GET /api/v1/runs`: the project's runs, oldest first: `{runs: [{id, meas, created, summary, verdict (true/false/null),
-  wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, importedFrom?}]}` (`sequence`: the
-  id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load a recipe's step
-  had connected).
+  wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
+  (`sequence`: the id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load
+  a recipe's step had connected; `recipe {id, run, step, pass?, level?}`: the recipe, its recipe run and step, and in
+  a run at every level the pass and its entry in words).
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is
@@ -1606,7 +1623,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   project from such an archive, from a project's export (`/project/export`'s zip) or straight from a project folder
   (`Name.qa403`): all of them, or the ones named by the source's numbers. Each copy gets this project's next number,
   keeps its date, settings, results, note, name and recordings, and carries `importedFrom {project, id}` in its record
-  and in the runs list; nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
+  and in the runs list (a step of a recipe's run there takes its `recipe` with it as `importedFrom.recipe`: its recipe
+  run is the source's, not one of this project's); nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
   source holds: `{path, from, runs: [{id, meas, created, summary, name, note, verdict, device}]}`. Everything is read
   and checked before anything is written; only files named `runs/rNNNN.json|npz` are read from a source.
 - Suspect runs: a run's record and its entry in the runs list carry `flags: [{level: "bad"|"warn", code, text}]` when
@@ -1699,7 +1717,8 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
 - `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`).
 - `PATCH /api/v1/project` `{name?, dut?, device?, ...}` → `{project}`: edit its fields (the folder keeps its name).
 - `POST /api/v1/project/save-as` `{name?, location? | folder?, includeRuns?: true}` → `{project}`: copy it and continue in the
-  copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design.
+  copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design:
+  no runs, log, trash or recipe runs, and the levels each recipe is to run at kept.
 - `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
 - `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched.

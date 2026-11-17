@@ -61,3 +61,48 @@ def test_a_folder_from_before_projects_still_opens(tmp_path):
     bad.mkdir()
     with pytest.raises(SessionUnreadable):
         st.open_project(bad)
+
+
+def _recipe_project(st, name="Recipes"):
+    """A project with two runs a recipe's steps took, kept as one recipe run, and the level picked for the recipe."""
+    s = st.new_project(name, ST.defaults())
+    raw = Raw("thd", 48000, {"L": np.ones((2, 8), np.float32), "R": np.zeros((2, 8), np.float32)}, {"f": 1000.0})
+    for k in range(2):
+        s.add_run("thd", ST.defaults(), raw, {"summary": f"step {k + 1}"}, {"pass": True},
+                  {"recipe": {"id": "mine", "name": "Mine", "run": "q0001", "step": k, "stepName": f"Step {k + 1}", "pass": 1, "level": "2 V"},
+                   "load": 8.0})
+    s.data["recipeRuns"] = [{"id": "q0001", "recipe": "mine", "job": "j0001", "state": "done",
+                             "steps": [{"name": f"Step {k + 1}", "runId": f"r000{k + 1}"} for k in range(2)]}]
+    s.data.update(recipeRunCount=1, recipeLevels={"mine": {"level": "2v"}}, jobCount=1)
+    s.save()
+    return s
+
+
+def test_a_recipe_s_runs_say_so_in_the_index_and_a_template_starts_without_recipe_runs(tmp_path):
+    st = Store(tmp_path / "projects", config_dir=tmp_path / "cfg")
+    s = _recipe_project(st)
+    assert [r["recipe"] for r in s.runs] == [{"id": "mine", "run": "q0001", "step": k, "pass": 1, "level": "2 V"} for k in range(2)]
+    assert [r["load"] for r in s.runs] == [8.0, 8.0] and s.run_record("r0002")["load"] == 8.0
+    tpl = st.save_as(s, None, "Template", include_runs=False)
+    assert tpl.data["recipeRuns"] == [] and tpl.data["recipeRunCount"] == 0 and "jobCount" not in tpl.data
+    assert tpl.data["recipeLevels"] == {"mine": {"level": "2v"}}                   # the levels picked are settings: they stay
+    again = st.open_project(tpl.path)
+    assert again.data["recipeRuns"] == [] and again.data["recipeRunCount"] == 0
+    full = st.save_as(s, None, "Copy", include_runs=True)                          # a copy with its runs keeps its recipe runs
+    assert len(full.data["recipeRuns"]) == 1 and full.data["recipeRunCount"] == 1
+
+
+def test_a_trashed_step_run_is_marked_on_its_recipe_run_and_an_imported_run_keeps_its_recipe_run_as_where_it_came_from(tmp_path):
+    st = Store(tmp_path / "projects", config_dir=tmp_path / "cfg")
+    s = _recipe_project(st)
+    s.delete_run("r0002")
+    assert [x.get("trashed") for x in s.data["recipeRuns"][0]["steps"]] == [None, True]
+    assert st.open_project(s.path).data["recipeRuns"][0]["steps"][1]["trashed"] is True          # kept in the file
+    s.restore_run("r0002")
+    assert all("trashed" not in x for x in s.data["recipeRuns"][0]["steps"])
+    other = st.new_project("Other", ST.defaults())
+    rec = s.run_record("r0001")
+    info = other.import_run(rec, (s.path / "runs" / "r0001.npz").read_bytes(), {"project": s.name, "id": "r0001"})
+    got = other.run_record(info["id"])
+    assert "recipe" not in got and "recipe" not in info                               # q0001 is no recipe run of this project
+    assert got["importedFrom"] == {"project": "Recipes", "id": "r0001", "recipe": rec["recipe"]} and info["importedFrom"] == got["importedFrom"]

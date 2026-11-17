@@ -558,6 +558,144 @@ def test_demo_devices_behave_like_their_kind(tmp_path):
 
 
 
+@pytest.mark.parametrize("device,level,session", [("Line stage", "0.5v", {"load": 10000.0, "rated": 1.0, "ratedUnit": "V"}),
+                                                   ("Push-pull amp", "1v", {})])
+def test_the_demo_swaps_its_load_only_at_the_output_impedance_step_s_own_stop(tmp_path, device, level, session):
+    """The line-stage recipe on a simulated stage: the stops before Output impedance (an instruction, a question) leave the
+    simulated load as it is, so the gain step reads the stage (it was refused at the ceiling once the first Continue had put
+    the second load on); Output impedance's own stop swaps it, to that step's second load, and the project's goes back."""
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        ctl.new_project("Swap", {"dut": "device", "kind": "line-solid"})
+        ctl.connect()
+        ctl.patch_settings({"analyzer": {"demoDevice": device, "settle": 0.1}})
+        if session:
+            ctl.patch_settings({"session": session})
+        stage = ctl._demo_stage
+        first = stage.load_ohm
+        confirm(ctl)
+        job = ctl.run_recipe("line-solid", show=False, levels={"level": level})
+        swaps = []
+        for _ in range(20):
+            j = ctl.wait_job(job["id"], 120)
+            if j["state"] != "waiting":
+                break
+            asked = j["prompt"]
+            assert stage.load_ohm == first, (device, asked.get("text"))      # nothing swapped before the step's own stop
+            ctl.continue_job(job["id"], by="test")
+            if asked.get("measurement") == "zout":
+                swaps.append((asked["to"], stage.load_ohm))
+        assert j["state"] == "done", j.get("error")
+        rows = j["results"]
+        assert [r["step"] for r in rows] == list(range(9)) and rows[1]["name"] == f"Gain and distortion at {level.replace('v', ' V')}"
+        load = ctl.get_settings()["session"]["load"]
+        assert swaps == [(10 * load, 10 * load)]                             # the step's second load: ten times the project's
+        assert stage.load_ohm == load                                        # and the project's load is back on
+        assert [r["graded"] for r in rows] == [True] * 4 + [False] + [True] * 4      # a sweep up to clipping isn't graded
+    finally:
+        ctl.shutdown()
+
+
+def test_the_demo_rewires_for_common_mode_only_at_that_step_s_own_stop(tmp_path):
+    """A recipe that holds Common-mode rejection: a stop before it (a step's instruction) leaves the simulated input as
+    it is, so the step before reads the tone and not what common-mode rejection lets through."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Common mode")
+        c.patch_settings(QUICK)
+        c.connect()
+        confirm(c)
+        rid = c.save_recipe({"name": "Then common mode", "steps": [
+            {"meas": "thd", "name": "First", "ask": "Nothing to change."},
+            {"meas": "cmrr", "name": "Common mode", "settings": {"cmrr": {"pts": "1", "fft": 8192}}}]}, None, "replace")["id"]
+        job = c.run_recipe(rid, show=False)
+        fake, seen = c.qa.transport, []
+        for _ in range(10):
+            j = c.wait_job(job["id"], 60)
+            if j["state"] != "waiting":
+                break
+            before = fake.cm_wired
+            c.continue_job(job["id"], by="test")
+            seen.append((j["prompt"].get("step"), before, fake.cm_wired))
+        assert j["state"] == "done", j.get("error")
+        assert seen == [("prompt", False, False), ("common mode", False, True)]
+        first = c.run_record(j["results"][0]["runId"])["results"]["channels"]["L"]["fundamental"]
+        assert first == pytest.approx(-6.0, abs=0.1) and not fake.cm_wired             # the tone itself; put back at the end
+    finally:
+        c.shutdown()
+
+
+def test_job_ids_go_on_from_the_project_s_own_after_a_restart_and_another_project_s_ended_job_is_left_behind(tmp_path):
+    def launch():
+        c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+        c.patch_settings(QUICK)
+        return c
+    ctl = launch()
+    p = ctl.new_project("Ids")
+    ctl.connect()
+    ids = [finish(ctl, ctl.run("noise"))["id"] for _ in range(3)]
+    assert ids == ["j0001", "j0002", "j0003"] and ctl.state()["job"]["id"] == "j0003"
+    ctl.new_project("Other")                                 # another project: the ended job was the last one's
+    assert ctl.state()["job"] is None and ctl.job_info("j0003")["state"] == "done"
+    ctl.shutdown()
+    ctl = launch()                                           # a new launch: the count starts again, but not in the project
+    ctl.connect()
+    ctl.open_project(p["path"])
+    assert finish(ctl, ctl.run("noise"))["id"] == "j0004"
+    ctl.shutdown()
+    import json
+    from pathlib import Path
+    f = Path(p["path"]) / "project.json"                     # a project kept before it had a count: its log says how far it went
+    d = json.loads(f.read_text())
+    d.pop("jobCount")
+    d["log"].append({"n": 999, "at": "2026-11-16T09:00:00", "kind": "job", "text": "Cancelled", "job": "j0041"})
+    f.write_text(json.dumps(d))
+    ctl = launch()
+    ctl.connect()
+    ctl.open_project(p["path"])
+    assert finish(ctl, ctl.run("noise"))["id"] == "j0042"
+    ctl.shutdown()
+
+
+def test_job_ids_go_on_from_the_project_s_own_when_it_opens_at_launch(tmp_path):
+    """A project opened as the app starts (named at launch, or the last one when the preference says so) goes on from its
+    own count too, and the count it keeps is never lowered."""
+    import json
+    from pathlib import Path
+
+    def launch(**kw):
+        c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, **kw)
+        c.patch_settings(QUICK)
+        return c
+
+    ctl = launch()
+    p = ctl.new_project("Ids at launch")
+    ctl.connect()
+    assert [finish(ctl, ctl.run("noise"))["id"] for _ in range(3)] == ["j0001", "j0002", "j0003"]
+    ctl.shutdown()
+    f = Path(p["path"]) / "project.json"
+    ctl = launch(project=p["path"])                          # straight into the project, as the command line's --project does
+    ctl.connect()
+    assert finish(ctl, ctl.run("noise"))["id"] == "j0004"
+    ctl.shutdown()
+    assert json.loads(f.read_text())["jobCount"] == 4
+    Store(tmp_path / "data", config_dir=tmp_path / "cfg").set_prefs({"openLastAtStart": True})
+    ctl = launch()                                           # the last project, opened at start
+    assert ctl.session is not None and ctl.session.name == "Ids at launch"
+    ctl.connect()
+    assert finish(ctl, ctl.run("noise"))["id"] == "j0005"
+    ctl.shutdown()
+    d = json.loads(f.read_text())
+    assert d["jobCount"] == 5
+    d["jobCount"] = 2                                        # a count behind what the log names: the log wins
+    f.write_text(json.dumps(d))
+    ctl = launch(project=p["path"])
+    ctl.connect()
+    assert finish(ctl, ctl.run("noise"))["id"] == "j0006"
+    ctl.shutdown()
+    assert json.loads(f.read_text())["jobCount"] == 6
+
+
 def test_a_live_error_stops_the_stream_and_silences_the_outputs(ctl):
     from qa403 import TransferError
     confirm(ctl)

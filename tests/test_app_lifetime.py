@@ -477,7 +477,7 @@ def test_stopping_says_why_once_and_a_job_cancelled_by_quitting_says_so(app):
     assert f"started: pid {os.getpid()}, port {srv.port}, demo, data {tmp / 'data'}" in log
     assert "app: Stopping: the first cause" in log and "a second one" not in log
     assert "job: Cancelled: the app is quitting" in log and log.rstrip().endswith("app: Stopped (exit 0)")
-    assert [e["text"] for e in ctl.log() if e["kind"] == "job"][-1] == "Cancelled: the app is quitting"
+    assert "Cancelled: the app is quitting" in [e["text"] for e in ctl.log() if e["kind"] == "job"]   # then the recipe's closing line
 
 
 def test_the_quit_route_says_who_asked(app):

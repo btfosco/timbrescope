@@ -126,14 +126,24 @@ class Job:
         self.pass_index = 0                            # which of them is running
         self.every: Optional[str] = None               # the level the passes go through
         self.failed_passes: Dict[int, str] = {}       # passes that couldn't run through, and why
+        self.stopped_passes: set = set()               # passes (0 for a single run) that stopped at a failed step, as the recipe says
         self.series_note: Optional[str] = None         # how the series ended, when some pass couldn't run through
+        self.pass_started: Optional[str] = None        # when the pass now running began (a single run: when the job did)
+        self.kept: List[dict] = []                     # the recipe runs this job kept, in order: {id, state, passed, failed, level}
+        self.session = None                            # the project the job runs in: its records go there, whatever is open later
+
+    def pass_rows(self) -> List[dict]:
+        """The results of the pass now running (a recipe run at every level keeps every pass's rows in `results`)."""
+        return [r for r in self.results if r.get("pass", 0) == self.pass_index]
 
     def public(self) -> dict:
         out = {"id": self.id, "kind": self.kind, "measurements": self.measurements, "state": self.state, "cycle": self.cycle,
                "created": self.created, "finished": self.finished, "progress": dict(self.step, points=len(self.points), series=self.series),
                "runIds": list(self.run_ids), "results": list(self.results), "error": self.error, "prompt": self.prompt}
         if self.recipe is not None:
-            out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.note or self.series_note,
+            # the note: how the series went, once it has ended with a pass that couldn't run through (each pass's own reason
+            # is on its kept run), else how this pass or run ended when not at its last step
+            out["recipe"] = {"id": self.recipe["id"], "name": self.recipe["name"], "run": self.recipe_run, "note": self.series_note or self.note,
                              "steps": [{"name": st["name"], "meas": st["meas"], "load": st["load"]} for st in self.recipe["steps"]]}
             if self.recipe.get("levels"):              # only a recipe that offers levels: the ones it runs at, in words
                 out["recipe"]["levels"] = dict(self.recipe.get("levelText") or {})
@@ -680,6 +690,8 @@ class Controller:
         self.job: Optional[Job] = None
         self.jobs: Dict[str, Job] = {}
         self.job_count = 0
+        if self.session is not None:                   # a project opened at launch: its jobs' ids go on from its count
+            self.job_count = self._jobs_used(self.session)
         self.live: Optional[LiveBench] = None
         self.idle = None
         self.error: Optional[str] = None
@@ -1515,8 +1527,8 @@ class Controller:
                 except E.MeasureError as e:
                     raise ApiError(400, "bad_nest", str(e)) from None
             self._stop_live_and_idle()
-            self.job_count += 1
-            job = Job(f"j{self.job_count:04d}", kind, ms)
+            job = Job(self._next_job_id(), kind, ms)
+            job.session = self.session
             job.show = shows
             if shows:
                 self._show_page(ms[0])
@@ -1530,6 +1542,31 @@ class Controller:
             return job.public()
 
     # -- recipes ---------------------------------------------------------------------------------------------------------
+    def _next_job_id(self) -> str:
+        """A new job's id (the lock held): one on from any this launch or the open project has used, so a project never
+        holds two jobs of one id (its recipe runs and log name them), and the project keeps the count (never lowered)."""
+        if self.session is not None:
+            self.job_count = max(self.job_count, self._jobs_used(self.session))
+        self.job_count += 1
+        if self.session is not None:
+            self.session.data["jobCount"] = self.job_count
+        return f"j{self.job_count:04d}"
+
+    @staticmethod
+    def _jobs_used(sess: Session) -> int:
+        """The highest job number a project has used: its count, or for a project kept before it had one, the highest its
+        recipe runs and log name."""
+        n = 0
+        try:
+            n = int(sess.data.get("jobCount") or 0)
+        except (TypeError, ValueError):
+            pass
+        for e in list(sess.data.get("recipeRuns") or []) + list(sess.data.get("log") or []):
+            j = e.get("job") if isinstance(e, dict) else None
+            if isinstance(j, str) and len(j) > 1 and j[0] == "j" and j[1:].isdigit():
+                n = max(n, int(j[1:]))
+        return n
+
     def _log_recipe_sync(self, rep: dict) -> None:
         """What the store did with the recipe folder at start-up, in the app's log: one line for each thing it did."""
         if rep.get("migratedTo"):
@@ -2060,8 +2097,8 @@ class Controller:
                 if why:
                     raise ApiError(409, "level_unmet", f"{why}" + (f" (the entry {(p.get('levelText') or {}).get(every)!r} of a run at every level)" if every else ""))
             self._stop_live_and_idle()
-            self.job_count += 1
-            job = Job(f"j{self.job_count:04d}", "recipe", [st["meas"] for p in passes for st in p["steps"]])
+            job = Job(self._next_job_id(), "recipe", [st["meas"] for p in passes for st in p["steps"]])
+            job.session, job.pass_started = self.session, job.created
             job.recipe = recipe
             job.passes, job.every = passes, every
             job.show = shows
@@ -2071,7 +2108,7 @@ class Controller:
             job.recipe_run = f"q{n:04d}"
             self.job, self.jobs[job.id] = job, job
             self.error = None
-            self._log("job", f"Recipe started: {recipe['name']}, {len(recipe['steps'])} steps" + (f", at every {decl[every]['label']} in turn: {len(passes)} passes, the first at {recipe['levelText'][every]}" if every else ""),
+            self._log("job", f"Recipe started: {recipe['name']}, {len(recipe['steps'])} steps" + (f", at every level in turn ({decl[every]['label']}): {len(passes)} passes, the first at {recipe['levelText'][every]}" if every else ""),
                       job=job.id, recipe=recipe["id"])
             job.thread = threading.Thread(target=self._job_main, args=(job,), name="qa403-app-job", daemon=True)
             job.thread.start()
@@ -2137,6 +2174,9 @@ class Controller:
                     self._save_settings()
                 self._need_tone_ok(m)
             except (ApiError, RC.RecipeError) as e:
+                if isinstance(e, ApiError) and e.code == "hookup_not_confirmed":   # the API's wording names routes: this is read in the window
+                    raise E.MeasureError(f"{where}: the hookup isn't confirmed (it was withdrawn, or the wiring or what's connected "
+                                         "changed), so nothing more was played. Confirm the hookup, then run the recipe again.") from None
                 raise E.MeasureError(f"{where}: {e}") from None
             self._bump()
 
@@ -2144,7 +2184,7 @@ class Controller:
         """What the job's earlier steps measured, for a later step's settings (recipes.resolve): the device's gain at the
         last Level & distortion step (dB, the mean of the channels played)."""
         out: dict = {}
-        for r in reversed(job.results):
+        for r in reversed(job.pass_rows()):
             if r.get("measurement") == "thd" and r.get("runId"):
                 try:
                     res = self.run_record(r["runId"])["results"]
@@ -2160,15 +2200,16 @@ class Controller:
         """A recipe's run, kept in the project (the lock held): which recipe, when, how it ended, and each step's outcome.
         A run at every level keeps each pass as a run of its own (finished, state: the pass's, before the job's end)."""
         steps = []
+        mine = job.pass_rows()
         for i, st in enumerate(job.recipe["steps"]):
-            rows = [r for r in job.results if r.get("step") == i]
+            rows = [r for r in mine if r.get("step") == i]
             r = rows[-1] if rows else None
             v = (r or {}).get("verdict")
             steps.append({"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": (r or {}).get("summary"),
                           "pass": None if v is None else bool(v["pass"]), "graded": st["limit"] is not False,
                           "load": (r or {}).get("load"), "state": "done" if r else "failed" if (state or job.state) == "failed" and job.step.get("index") == i
                           else "not run"})
-        entry = {"id": job.recipe_run, "recipe": job.recipe["id"], "name": job.recipe["name"], "job": job.id, "started": job.created,
+        entry = {"id": job.recipe_run, "recipe": job.recipe["id"], "name": job.recipe["name"], "job": job.id, "started": job.pass_started or job.created,
                  "finished": finished or job.finished, "state": state or job.state, "note": job.note or job.error, "answers": dict(job.answers), "steps": steps,
                  "passed": sum(1 for s in steps if s["pass"] is True), "failed": sum(1 for s in steps if s["pass"] is False)}
         if job.recipe.get("levels"):                   # only a recipe that offers levels: which were chosen, and their words
@@ -2176,16 +2217,42 @@ class Controller:
             entry["picks"] = copy.deepcopy(job.recipe.get("picks") or {})
         if job.passes and len(job.passes) > 1:
             entry["series"] = {"level": job.every, "index": job.pass_index, "of": len(job.passes)}
-        runs = self.session.data.setdefault("recipeRuns", [])
+        sess = job.session or self.session
+        runs = sess.data.setdefault("recipeRuns", [])
         runs.append(entry)
-        del runs[:-200]
-        self.session.save()
+        del runs[:-200]                                # the newest 200 are kept (docs/api.md says so)
+        sess.save()
+        job.kept.append({"id": entry["id"], "state": entry["state"], "passed": entry["passed"], "failed": entry["failed"],
+                         "run": sum(1 for x in steps if x["state"] == "done"), "of": len(steps),
+                         "level": (entry.get("levels") or {}).get(job.every, "") if job.every else ""})
+
+    @staticmethod
+    def _step_reason(e: Exception, i: int, name: str) -> str:
+        """Why a recipe's step couldn't run, without the "Step N, name: " its setup may already have put in front."""
+        text = str(e) or type(e).__name__
+        lead = f"Step {i + 1}, {name}: "
+        return text[len(lead):] if text.startswith(lead) else text
+
+    def _recipe_end_line(self, job: Job) -> str:
+        """The log's closing line for a recipe run, or for a run at every level in turn: how it ended, what it counted,
+        and the recipe runs it was kept as."""
+        k = job.kept
+        if not k:
+            return f"Recipe {job.state}: {job.recipe['name']}, nothing kept"
+        if not (job.passes and len(job.passes) > 1):
+            x = k[-1]
+            return (f"Recipe {x['state']}: {job.recipe['name']}, {x['run']} of {x['of']} steps run, {x['passed']} passed, "
+                    f"{x['failed']} failed; kept as {x['id']}")
+        passes = "; ".join(f"{x['id']} at {x['level']}, {x['state']}" for x in k)
+        line = (f"Recipe {job.state}: {job.recipe['name']} at every level in turn, {len(k)} of {len(job.passes)} passes kept ({passes}); "
+                f"{sum(x['passed'] for x in k)} steps passed, {sum(x['failed'] for x in k)} failed")
+        return line + (f". {job.series_note}" if job.series_note else "")
 
     # -- the analyzer's own readings, as a baseline ------------------------------------------------------------------------
     def _keep_baseline(self, job: Job, qa) -> None:
         """After "Check the analyzer" ran through (the lock held): its readings kept as this analyzer's baseline for the
         sample rate and wiring it ran at, if its noise and distortion passed (a loopback with a fault is no baseline)."""
-        rows = {r["measurement"]: r for r in job.results}
+        rows = {r["measurement"]: r for r in job.pass_rows()}
         if "noise" not in rows or "thd" not in rows:
             return
         steps = {m: self.run_record(r["runId"])["results"] for m, r in rows.items()}
@@ -2419,32 +2486,37 @@ class Controller:
                     passes = job.passes or [job.recipe]
                     plan = [(p, i) for p, r in enumerate(passes) for i in range(len(r["steps"]))]
                     units = [passes[p]["steps"][i]["meas"] for p, i in plan]
-            stopped = None
             failed_passes = job.failed_passes
             for g, (pi, i) in enumerate(plan):
                 m = units[g]
                 if job.kind == "recipe" and pi != job.pass_index:
-                    # the pass before ended: kept as a recipe run of its own, then the next entry's recipe takes its place
-                    # (before a cancel is looked at: a cancel that lands just after a pass's last step leaves that pass
-                    # kept as it ended, and the cancel ends the next one before anything of it runs)
+                    # the pass before ended: kept as a recipe run of its own, then the next entry's recipe takes its place;
+                    # the job's results keep every pass's rows, each saying its pass. This comes before a cancel is looked
+                    # at: a cancel that lands just after a pass's last step leaves that pass kept as it ended, and the
+                    # cancel ends the next one before anything of it runs.
                     with self.lock:
-                        self._keep_recipe_run(job, finished=_now(), state="failed" if job.pass_index in failed_passes else "stopped" if stopped == job.pass_index else "done")
-                        job.results = []
+                        self._keep_recipe_run(job, finished=_now(), state="failed" if job.pass_index in failed_passes
+                                              else "stopped" if job.pass_index in job.stopped_passes else "done")
                         job.note = None
                         job.answers = {}
                         job.pass_index = pi
+                        job.pass_started = _now()
                         job.recipe = job.passes[pi]
-                        n = int(self.session.data.get("recipeRunCount", 0)) + 1
-                        self.session.data["recipeRunCount"] = n
+                        sess = job.session or self.session
+                        n = int(sess.data.get("recipeRunCount", 0)) + 1
+                        sess.data["recipeRunCount"] = n
                         job.recipe_run = f"q{n:04d}"
                         self._log("job", f"Pass {pi + 1} of {len(job.passes)}: {job.recipe['name']} at {job.recipe['levelText'].get(job.every, '')}", job=job.id, recipe=job.recipe["id"])
                         self._bump()
                 if job.cancel.is_set():
                     raise E.Cancelled("cancelled")
-                if stopped == pi:
-                    continue                           # this pass stopped at a failed step: on to the next pass
+                if pi in job.stopped_passes or pi in failed_passes:
+                    continue                           # this pass stopped at a failed step, or couldn't run one: on to the next pass
                 try:
                     rstep = job.recipe["steps"][i] if job.kind == "recipe" else None
+                    # a run at every level: each row and step run says its pass and the entry it ran at
+                    series = ({"pass": pi, "level": (job.recipe.get("levelText") or {}).get(job.every, "")}
+                              if rstep is not None and job.passes and len(job.passes) > 1 else {})
                     of = len(job.recipe["steps"]) if job.kind == "recipe" else len(units)
                     with self.lock:
                         job.step = {"measurement": m, "index": i, "of": of, "k": 0, "n": 1, "message": "Starting"}
@@ -2519,8 +2591,12 @@ class Controller:
                                                    "stepName": rstep["name"]}
                                 if job.recipe.get("levels"):
                                     extra["recipe"]["levels"] = dict(job.recipe.get("levelText") or {})
+                                if series:             # a run at every level: which pass, at which entry
+                                    extra["recipe"].update(series)
                                 if job.answers:
                                     extra["answers"] = dict(job.answers)
+                                if E.load_ohms(snap):  # the load the step had connected (the run's title in a report says it)
+                                    extra["load"] = E.load_ohms(snap)
                             info = self.session.add_run(m, snap, raw, results, verdict, extra)
                             if len(variants) > 1:
                                 nested.append(info["id"])
@@ -2534,7 +2610,8 @@ class Controller:
                                                 "summary": (vlabel + ": " if len(variants) > 1 else "") + (results.get("summary") or ""),
                                                 "verdict": verdict, "checks": results.get("checks", []), "load": None,
                                                 **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
-                                                    "answers": dict(job.answers)} if rstep is not None else {})})
+                                                    "answers": dict(job.answers), "graded": rstep["limit"] is not False,
+                                                    **series} if rstep is not None else {})})
                             self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                              verdict=None if verdict is None else verdict["pass"])
                             self._bump()
@@ -2543,18 +2620,22 @@ class Controller:
                     if rstep is not None and rstep["onFail"] == "stop" and verdict is not None and not verdict["pass"]:
                         with self.lock:
                             job.note = f"Stopped after step {i + 1}, {rstep['name']}: it failed its limit, and the recipe says to stop there."
+                            job.stopped_passes.add(pi)     # kept as stopped, the last pass and a single run too
                             self._log("job", job.note, job=job.id)
                         if job.passes and len(job.passes) > 1:
-                            stopped = pi                   # the rest of this pass is skipped; the next pass still runs
-                            continue
+                            continue                       # the rest of this pass is skipped; the next pass still runs
                         break
                 except E.MeasureError as e:
                     # a run at every level: a step this pass can't run (a level the ceiling doesn't allow, a target out of
-                    # reach) ends this pass as failed, and the next pass still runs; a single run ends the job as before
-                    if not (job.passes and len(job.passes) > 1):
+                    # reach) ends this pass as failed, and the next pass still runs; a single run ends the job as before.
+                    # Either way the reason names the step once (the step's setup may have named it already).
+                    if rstep is None:
                         raise
+                    why = self._step_reason(e, i, rstep["name"])
+                    if not (job.passes and len(job.passes) > 1):
+                        raise E.MeasureError(f"Step {i + 1}, {rstep['name']}: {why}") from None
                     with self.lock:
-                        job.note = f"Pass {pi + 1} of {len(job.passes)}, at {job.recipe['levelText'].get(job.every, '')}, stopped at step {i + 1}, {rstep['name'] if rstep else m}: {e}"
+                        job.note = f"Pass {pi + 1} of {len(job.passes)}, at {job.recipe['levelText'].get(job.every, '')}, stopped at step {i + 1}, {rstep['name']}: {why}"
                         failed_passes[pi] = job.note
                         self._log("error", job.note, job=job.id)
                         self._bump()
@@ -2562,12 +2643,13 @@ class Controller:
                         qa.disarm()
                     except Exception:
                         pass
-                    stopped = pi
                     continue
             with self.lock:
                 job.state = "done"
                 if failed_passes:                      # the series' own note: on the job, not on the last pass's kept run
                     job.series_note = f"{len(failed_passes)} of {len(job.passes)} passes couldn't run through: " + "; ".join(failed_passes[k] for k in sorted(failed_passes))
+                    if len(failed_passes) == len(job.passes):      # not one pass could run through: the series failed
+                        job.state, job.error = "failed", job.series_note
         except E.Cancelled:
             with self.lock:
                 job.state = "cancelled"
@@ -2588,8 +2670,10 @@ class Controller:
             with self.lock:
                 job.finished = _now()
                 job.prompt = None
-                if job.kind == "recipe" and self.session is not None:
-                    self._keep_recipe_run(job, state="failed" if job.pass_index in job.failed_passes else None)
+                if job.kind == "recipe" and (job.session or self.session) is not None:
+                    self._keep_recipe_run(job, state="failed" if job.pass_index in job.failed_passes
+                                          else "stopped" if job.pass_index in job.stopped_passes else None)
+                    self._log("job", self._recipe_end_line(job), job=job.id, recipe=job.recipe["id"])
                     if job.recipe["id"] == "analyzer" and job.state == "done":
                         try:
                             self._keep_baseline(job, qa)
@@ -2660,7 +2744,11 @@ class Controller:
                              + (f" Noted: {job.answer}" if job.answer else ""), job=job.id)
             stage = getattr(self, "_demo_stage", None)
             fake = getattr(self.qa, "transport", None)
-            if (self.settings["analyzer"]["demo"] and "zout" in (job.measurements or []) and (job.prompt or {}).get("step") == "series"
+            asked = job.prompt or {}
+            # what the simulation does for the person is done only at the measurement's own stop that asks for it (a
+            # recipe stops for other things too: a load, a question, a step's instruction)
+            swap = asked.get("measurement") == "zout" and asked.get("step") is None and asked.get("to") is not None
+            if (self.settings["analyzer"]["demo"] and "zout" in (job.measurements or []) and asked.get("step") == "series"
                     and hasattr(fake, "dut_in")):
                 # demo mode, the input's impedance: nobody can put a resistor in, so the simulation gains an input of 47 k
                 # with 220 pF across it, fed through the resistor
@@ -2669,12 +2757,15 @@ class Controller:
                 fake.dut_in = InputStage(47e3, 220e-12, source_ohm=100.0 * legs)
                 fake.dut_in.series_ohm = float(self.settings["zout"]["rs"]) * legs
                 job.demo_in = fake
-            elif stage is not None and self.settings["analyzer"]["demo"] and "zout" in (job.measurements or []):
-                # demo mode: nobody can swap a simulated load, so the simulation does it
-                load2 = float(self.settings["zout"]["load2"])
+            elif stage is not None and self.settings["analyzer"]["demo"] and swap:
+                # demo mode: nobody can swap a simulated load, so the simulation does it, to the step's second load; the
+                # load it started on goes back at the end (a recipe's earlier load change may have noted it already)
+                load2 = float(asked["to"])
+                if getattr(job, "demo_restore", None) is None:
+                    job.demo_restore = (stage, float(self.settings["session"].get("load") or 0) or None)
                 stage.load_ohm = load2 if load2 > 0 else None
-                job.demo_restore = (stage, float(self.settings["session"].get("load") or 0) or None)
-            if self.settings["analyzer"]["demo"] and "cmrr" in (job.measurements or []) and hasattr(fake, "cm_wired"):
+            if (self.settings["analyzer"]["demo"] and asked.get("measurement") == "cmrr" and asked.get("step") == "common mode"
+                    and hasattr(fake, "cm_wired")):
                 fake.cm_wired = True                 # demo mode: the simulation rewires its own input for common mode
                 job.demo_cm = fake
             job.state, job.prompt = "running", None      # at once: a wait on the job that follows doesn't see the old stop
@@ -3943,8 +4034,10 @@ class Controller:
         self._stop_live_and_idle()
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
         self.session = sess
+        self.job = None                                # the job that ended was the last project's: its card isn't this one's
         if sess is not None:
             sess.log_later = self._save_log_soon
+            self.job_count = max(self.job_count, self._jobs_used(sess))      # a job's id goes on from the highest the project has used
         if sess is not None and not keep_settings:
             demo = self.settings["analyzer"]["demo"]
             self.settings = self._no_384(self._merge_defaults(sess.data.get("settings") or {}))

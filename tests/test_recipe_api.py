@@ -356,6 +356,8 @@ def test_a_recipe_without_levels_runs_and_is_kept_as_before(app):
     assert c.run_record(j["runIds"][0])["recipe"] == {"id": "plain", "name": "Plain", "run": "q0001", "step": 0, "stepName": "One"}
     kept = c.recipe_runs()[-1]
     assert "levels" not in kept and "picks" not in kept
+    c.new_project("Next", dut="none")                                                  # another project: not this one's recipe job
+    assert c.state()["job"] is None and c.state()["recipeRuns"] == []
 
 
 # -- what a project's kind may be -----------------------------------------------------------------------------------------------------
@@ -408,8 +410,15 @@ def test_the_state_carries_the_recipe_folder(app):
     assert listed["folder"] == st["recipeFolder"] and listed["unreadable"] == [] and listed["recipes"] == st["recipes"]
 
 
-def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app):
+def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app, monkeypatch):
     c, ctl, tmp = app
+    import app.controller as AC
+    ticks = iter(range(10 ** 6))
+
+    def clock():                                           # the controller's clock, a second on at every reading
+        n = next(ticks)
+        return f"2026-11-16T{n // 3600:02d}:{n // 60 % 60:02d}:{n % 60:02d}"
+    monkeypatch.setattr(AC, "_now", clock)
     device_project(c, ctl, rated=6.0)                      # a third of 6 W is 2 W: within the simulated amplifier's ceiling
     mine = c.save_recipe(MINE)
     e = refused(c.run_recipe, mine["id"], every="nope")
@@ -421,16 +430,35 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app)
     j = through(ctl, job, {"Mains volts": "230 V"})
     assert j["state"] == "done", j.get("error")
     assert j["series"]["index"] == 2 and j["recipe"]["levels"]["level"] == "a third of rated power" and j["recipe"]["run"] != first
-    assert len(j["runIds"]) == 6 and len(j["results"]) == 2                      # the results shown are the last pass's
+    assert len(j["runIds"]) == 6 and len(j["results"]) == 6                      # every pass's rows, each saying its pass and level
+    assert [(r["pass"], r["level"], r["step"]) for r in j["results"]] == [(p, w, k) for p, w in enumerate(["1 W", "2.83 V", "a third of rated power"]) for k in (0, 1)]
+    assert [r["runId"] for r in j["results"]] == j["runIds"] and all(r["graded"] is True for r in j["results"])
     runs = c.recipe_runs()[-3:]
     assert [r["levels"]["level"] for r in runs] == ["1 W", "2.83 V", "a third of rated power"]
     assert [r["series"]["index"] for r in runs] == [0, 1, 2] and all(r["series"]["of"] == 3 and r["state"] == "done" and r["finished"] for r in runs)
     assert [r["id"] for r in runs] == [first, *[r["id"] for r in runs[1:]]] and len({r["id"] for r in runs}) == 3
+    assert [r["job"] for r in runs] == [j["id"]] * 3
     recs = [ctl.run_record(x) for x in j["runIds"]]
     assert [r["settings"]["thd"]["outW"] for r in recs] == [1.0, 1.0, 1.001, 1.001, 2.0, 2.0]            # 1 W; 2.83 V into 8 Ω; a third of 6 W
     assert [r["settings"]["session"]["load"] for r in recs] == [8.0, 4.0] * 3                             # each pass starts from the 8 Ω the job started with
     assert [r["recipe"]["run"] for r in recs] == [runs[0]["id"]] * 2 + [runs[1]["id"]] * 2 + [runs[2]["id"]] * 2
     assert all(r["answers"] == {"Mains volts": "230 V"} for r in runs)
+    # each pass keeps its own start, once the pass before it has ended
+    assert runs[0]["started"] == j["created"] and runs[0]["started"] < runs[1]["started"] < runs[2]["started"]
+    assert runs[0]["finished"] <= runs[1]["started"] and runs[1]["finished"] <= runs[2]["started"]
+    # the load each step had connected is on its run, and the runs index tells the recipe's runs and passes apart
+    assert [r["load"] for r in recs] == [8.0, 4.0] * 3 and [r["recipe"]["pass"] for r in recs] == [0, 0, 1, 1, 2, 2]
+    listed = {r["id"]: r for r in c.runs()}
+    assert listed[j["runIds"][3]]["load"] == 4.0
+    assert listed[j["runIds"][3]]["recipe"] == {"id": mine["id"], "run": runs[1]["id"], "step": 1, "pass": 1, "level": "2.83 V"}
+    from app.report import _run_name
+    assert _run_name(recs[3]) == f"{j['runIds'][3]} · 4 Ω"                     # a report's title for the run says its load
+    # the log closes the series with how it ended, what it counted and the recipe runs it was kept as
+    start = [e["text"] for e in c.log() if e["text"].startswith("Recipe started: My valve amplifier")][-1]
+    assert "at every level in turn (Measurement level): 3 passes, the first at 1 W" in start
+    end = [e for e in c.log() if e["text"].startswith("Recipe done: My valve amplifier at every level in turn")][-1]
+    assert end["job"] == j["id"] and all(f"{r['id']} at {r['levels']['level']}, done" in end["text"] for r in runs)
+    assert "3 of 3 passes kept" in end["text"] and "6 steps passed, 0 failed" in end["text"]
     # an entry the project can't give is refused before anything plays, naming it
     c.edit_project(rated=0.0, load=8.0)
     c.confirm_hookup(by=BY)
@@ -447,8 +475,16 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app)
     j = through(ctl, c.run_recipe(sid, every="level"), {"Mains volts": "230 V"})
     assert j["state"] == "done" and len(j["runIds"]) == 3
     runs = c.recipe_runs()[-3:]
-    assert [r["state"] for r in runs] == ["stopped", "stopped", "done"] and [r["steps"][1]["state"] for r in runs] == ["not run", "not run", "not run"]
+    assert [r["state"] for r in runs] == ["stopped", "stopped", "stopped"] and [r["steps"][1]["state"] for r in runs] == ["not run", "not run", "not run"]
     assert all("failed its limit" in (r["note"] or "") for r in runs)
+    # a single run that stops at a failed step is kept stopped too, and the log's closing line says so
+    c.edit_project(load=8.0)
+    c.confirm_hookup(by=BY)
+    j = through(ctl, c.run_recipe(sid, every=False), {"Mains volts": "230 V"})
+    one = c.recipe_runs()[-1]
+    assert j["state"] == "done" and one["state"] == "stopped" and [s["state"] for s in one["steps"]] == ["done", "not run"]
+    assert "Stopped after step 1" in one["note"] and one["passed"] == 0 and one["failed"] == 1
+    assert f"Recipe stopped: Strict, 1 of 2 steps run, 0 passed, 1 failed; kept as {one['id']}" in [e["text"] for e in c.log()[-4:]]
 
 
 def test_a_recipe_can_ask_to_run_at_every_level_itself(app):
@@ -496,17 +532,73 @@ def test_a_pass_that_can_t_run_ends_as_failed_and_the_next_pass_still_runs(app):
     runs = c.recipe_runs()[-3:]
     assert [r["state"] for r in runs] == ["done", "failed", "done"] and [r["levels"]["level"] for r in runs] == ["1 W", "20 W", "0.5 W"]
     assert "Pass 2 of 3, at 20 W, stopped at step 1" in runs[1]["note"] and [s["state"] for s in runs[1]["steps"]] == ["failed", "not run"]
+    assert runs[1]["note"].lower().count("step 1,") == 1                          # the step named once
     assert not runs[2].get("note") and not runs[0].get("note")                    # the series' note is the job's, not a pass's
     assert len(j["runIds"]) == 4 and c.status()["armed"] is False
-    # the last pass failing is kept as failed too
-    hot["levels"]["level"]["choices"] = hot["levels"]["level"]["choices"][:2]
-    hot["name"] = "Hot last"
+    end = [e for e in c.log() if e["text"].startswith("Recipe done: Hot at every level in turn")][-1]["text"]
+    assert f"{runs[1]['id']} at 20 W, failed" in end and "1 of 3 passes couldn't run through" in end
+    # the last pass failing, or more than one: kept as failed with its own reason, and the job's note still counts them
+    entry = {w: {"id": w, "label": w.replace("w", " W"), "short": w.replace("w", " W"), "watts": float(w[:-1])} for w in ("1w", "20w", "30w")}
+    for name, picks, count in (("Hot last", ["1w", "20w"], "1 of 2"), ("Hot two", ["1w", "20w", "30w"], "2 of 3")):
+        hot["levels"]["level"]["choices"] = [entry[k] for k in picks]
+        hot["name"] = name
+        hid = c.save_recipe(hot)["id"]
+        c.edit_project(load=8.0)
+        c.confirm_hookup(by=BY)
+        j = through(ctl, c.run_recipe(hid, every="level"), {"Mains volts": "230 V"})
+        runs = c.recipe_runs()[-len(picks):]
+        assert j["state"] == "done" and [r["state"] for r in runs] == ["done"] + ["failed"] * (len(picks) - 1), name
+        assert j["recipe"]["note"].startswith(f"{count} passes couldn't run through: Pass 2 of {len(picks)}, at 20 W"), j["recipe"]["note"]
+        assert runs[-1]["note"].startswith(f"Pass {len(picks)} of {len(picks)}, at {runs[-1]['levels']['level']}, stopped at step 1, ")
+        assert "couldn't run through" not in runs[-1]["note"] and j["error"] is None
+    # every pass couldn't run: the series failed, the note and the error saying why
+    hot["levels"]["level"]["choices"] = [entry["20w"], entry["30w"]]
+    hot["levels"]["level"]["default"] = "20w"
+    hot["name"] = "Hot all"
     hid = c.save_recipe(hot)["id"]
     c.edit_project(load=8.0)
     c.confirm_hookup(by=BY)
     j = through(ctl, c.run_recipe(hid, every="level"), {"Mains volts": "230 V"})
     runs = c.recipe_runs()[-2:]
-    assert j["state"] == "done" and [r["state"] for r in runs] == ["done", "failed"]
+    assert j["state"] == "failed" and [r["state"] for r in runs] == ["failed", "failed"] and j["runIds"] == []
+    assert j["recipe"]["note"].startswith("2 of 2 passes couldn't run through") and j["error"] == j["recipe"]["note"]
+    assert any(e["text"].startswith("Recipe failed: Hot all at every level in turn, 2 of 2 passes kept") for e in c.log()[-4:])
+    # a single run that can't run a step fails naming the step once
+    c.edit_project(load=8.0)
+    c.confirm_hookup(by=BY)
+    j = through(ctl, c.run_recipe(hid, every=False), {"Mains volts": "230 V"})
+    assert j["state"] == "failed" and j["error"].startswith("Step 1, Gain and distortion at 20 W: ") and j["error"].lower().count("step 1,") == 1
+    assert c.recipe_runs()[-1]["note"] == j["error"] and [s["state"] for s in c.recipe_runs()[-1]["steps"]] == ["failed", "not run"]
+
+
+def test_a_step_that_can_t_run_is_named_once_and_a_withdrawn_hookup_is_said_in_words(app):
+    c, ctl, tmp = app
+    c.new_project("Loud", dut="none")
+    ctl.patch_settings({"analyzer": {"settle": 0.1}})
+    c.connect(demo=True)
+    c.confirm_hookup(by=BY)
+    loud = c.save_recipe({"name": "Loud input", "session": {"dut": "none"},
+                          "levels": {"level": {"label": "Input level", "side": "input", "default": "low", "choices": [
+                              {"id": "low", "label": "-10 dBV", "short": "-10 dBV", "dbv": -10.0},
+                              {"id": "high", "label": "+10 dBV", "short": "+10 dBV", "dbv": 10.0}]}},
+                          "steps": [{"meas": "thd", "name": "Distortion at {level}",
+                                     "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}, "fft": 8192, "range": "Auto"}}}]})
+    # the step's setup refuses the level and names the step: the pass's note names it once all the same
+    j = through(ctl, c.run_recipe(loud["id"], every="level"))
+    note = c.recipe_runs()[-1]["note"]
+    assert j["state"] == "done" and note.startswith("Pass 2 of 2, at +10 dBV, stopped at step 1, Distortion at +10 dBV: ") and "ceiling" in note
+    assert note.lower().count("step 1,") == 1 and note.count("Distortion at +10 dBV") == 1
+    c.confirm_hookup(by=BY)
+    j = through(ctl, c.run_recipe(loud["id"], levels={"level": "high"}))
+    assert j["state"] == "failed" and j["error"].startswith("Step 1, Distortion at +10 dBV: ") and j["error"].lower().count("step 1,") == 1
+    # a hookup withdrawn before a step that plays: said for the person at the bench, no routes in it
+    from app import engine as E
+    from app.controller import Job
+    ctl.revoke_hookup()
+    step = RC.check({"name": "One", "steps": [{"meas": "thd", "name": "A tone"}]})["steps"][0]
+    with pytest.raises(E.MeasureError) as e:
+        ctl._recipe_step_setup(Job("j9999", "recipe", ["thd"]), ctl.qa, 1, step)
+    assert str(e.value).startswith("Step 2, A tone: the hookup isn't confirmed") and "/api/" not in str(e.value) and "Confirm the hookup" in str(e.value)
 
 
 def test_a_level_bound_to_both_sides_or_against_its_side_is_refused_and_the_side_is_read_back(app):
