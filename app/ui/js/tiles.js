@@ -499,7 +499,7 @@
         const i = n - 1, ok = (x) => x !== null && x !== undefined;
         return ok(X.db[i]) ? { hz: X.f[i], db: X.db[i] } : { hz: X.f[i], db: null, floor: ok((X.bound || [])[i]) ? X.bound[i] : (X.floor || [])[i], bound: true };
       };
-      const planTop = () => { const p = S.xtalk.method === 'Sweep' ? [S.xtalk.stop] : QA.stepPoints({ start: S.xtalk.start, stop: S.xtalk.stop, pts: S.xtalk.pts, spacing: 'Log' }, 'tvf'); const t = p[p.length - 1]; return t && t < 20000 / 1.05 ? t : 20000; };
+      const planTop = () => { const p = S.method === 'Sweep' ? [S.stop] : QA.stepPoints({ start: S.start, stop: S.stop, pts: S.pts, spacing: 'Log' }, 'tvf'); const t = p[p.length - 1]; return t && t < 20000 / 1.05 ? t : 20000; };
       const topHz = D ? (res.ends && res.ends.hi ? res.ends.hi : ['LR', 'RL'].some((d) => D[d].at20k) ? 20000 : Math.max.apply(null, ['LR', 'RL'].map((d) => (D[d].f || []).slice(-1)[0] || 0)) || 20000) : planTop();
       // a tile with a "<" in it says what that is: the leak couldn't be told from the listening channel's own noise, which is at that level
       const under = (key) => (D && ['LR', 'RL'].some((d) => D[d][key] && (D[d][key].db === null || D[d][key].db === undefined)) ? '<: too small to tell from the noise there; it is no more than this' : '');

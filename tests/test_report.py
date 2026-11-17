@@ -276,7 +276,7 @@ def _recipe_runs(ctl):
                            "needs": "An 8 Ω and a 4 Ω load.", "levels": LEVELS,
                            "steps": [{"name": "Gain and distortion at {level}", "meas": "thd", "base": "defaults", "limit": -40,
                                       "ask": "Connect it.", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}},
-                                     {"name": "Response at {level} into 4 Ω", "meas": "fr", "base": "defaults", "load": 4, "limit": 0.5,
+                                     {"name": "Response at {level}", "meas": "fr", "base": "defaults", "limit": 0.5,      # the same load: at 20 W both steps are above the ceiling, so the round keeps no run
                                       "settings": {"fr": {"drive": "Output watts", "outW": {"level": "W"}, "range": "Auto", "len": 65536}}}]}, None, "replace")["id"]
     confirm(ctl)
     single = through(ctl, ctl.run_recipe(rid, levels={"level": "0.5w"}, every=False, show=False))
@@ -290,7 +290,10 @@ def _recipe_runs(ctl):
         ctl.continue_job(j["id"], by=BY)
     rr = ctl.recipe_runs()
     rounds = [e["id"] for e in rr if e.get("job") == j["id"]]
-    assert len(rounds) == 3 and [e["state"] for e in rr if e["id"] in rounds].count("failed") == 1, rr
+    # decision W-07: the 20 W round keeps its first step as couldn't run and goes on (its 4 Ω response step plays under
+    # the ceiling), so the round ends done with the note; a round "couldn't run" when any of its steps couldn't
+    couldnt = [e for e in rr if e["id"] in rounds and (e["state"] == "failed" or any(st["state"] == "failed" for st in e["steps"]))]
+    assert len(rounds) == 3 and len(couldnt) == 1, rr
     confirm(ctl)
     plain = through(ctl, ctl.run("thd"))["runIds"][-1]
     return {"single": single, "series": j["id"], "rounds": rounds, "plain": plain, "rr": {e["id"]: e for e in rr}}
@@ -309,8 +312,8 @@ def test_a_report_groups_runs_under_their_recipe_run_and_lists_a_round_that_coul
     text = " ".join(" ".join(words).split())
     assert "Recipe runs: 4" in words
     assert f"“Report levels amp” at each entry of “Measurement level” in turn · {x['series']}: 3 rounds, 2 ran through, 1 couldn't" in text
-    reason = failed["note"].split(", at 20 W, ", 1)[1]                          # the note, its "round 2 of 3, at 20 W" said by the line
-    assert f"Round 2 of 3 · at 20 W · {r2}: couldn't run: {reason[0].upper()}{reason[1:]}".replace("-", "−") in text.replace("-", "−")
+    assert failed["state"] == "failed" and failed["note"].startswith("2 of 2 steps couldn't run: Step 1, Gain and distortion at 20 W: ")
+    assert f"Round 2 of 3 · at 20 W · {r2}: couldn't run: " in text and "20 W into 8 Ω" in text        # the round's line carries its reason
     e1 = x["rr"][q1]
     assert "Runs not from a recipe" in words and f"“Report levels amp” · at 0.5 W · {q1}: ran through, {e1['passed']} passed, {e1['failed']} failed" in text
     # the contents: each recipe run, its runs under it; the series, its rounds that kept runs, theirs under them
