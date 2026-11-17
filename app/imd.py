@@ -707,13 +707,14 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         pr = E.probe_gain(ctx, drive["targetDbv"], E.PROBE_HZ, chans)
         gain = max(pr["gainDb"].values())
         levels = [round(t - gain, 4) for t in targets]
-        keep = [lv for lv in levels if lv <= E.drive_ceiling(drive) + 1e-9]
-        if not keep:
+        # a step within E.CEILING_TOL_DB above the ceiling plays at the ceiling; one further above is left out
+        kept = [(t, h) for t, h in ((t, E.at_ceiling(lv, E.drive_ceiling(drive))) for t, lv in zip(targets, levels)) if h is not None]
+        if not kept:
             E.drive_generator(drive, pr, targets[0])        # raises: above the ceiling
-        if len(keep) < len(levels):
+        if len(kept) < len(levels):
             note = (f"The sweep ends short of the target: the gain reads {gain:+.2f} dB, so the next step takes more than "
                     f"the {E.drive_ceiling(drive):+.1f} dBV ceiling at the device.")
-        levels, targets = keep, targets[:len(keep)]
+        levels, targets = [h for _, h in kept], [t for t, _ in kept]
         drive.update(pr, generatorDbv=levels[-1], generatorFrom=levels[0])
     stop = None if g["stopAt"] == "Off" or g["mode"] != "Sweep" else 20 * math.log10(float(g["stopAt"]) / 100)
     across = None

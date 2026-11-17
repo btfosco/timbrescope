@@ -296,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
     @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it.")
     def post_hookup_confirm(self):
         b = self._body()
-        self._json(200, self.ctl.confirm_hookup(b.get("checks"), str(b.get("by", ""))))
+        self._json(200, self.ctl.confirm_hookup(b.get("checks"), b.get("by")))
 
     @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped|glitch} (none: all of them).")
     def post_alerts_clear(self):
@@ -436,15 +436,16 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_copy(self, rid):
         self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, worked: what each entry from the project comes to, in words}. Without a project, its defaults.")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words}. Without a project, its defaults.")
     def get_recipe_levels(self, rid):
         self._json(200, self.ctl.recipe_levels(rid))
 
-    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}}; a level not given is back at its default ({} forgets them). Kept in the project file per recipe id; a run that names no level runs at these. Answers as GET.")
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per recipe id; a run that names no level, or no every, runs at these. Answers as GET.")
     def put_recipe_levels(self, rid):
-        self._json(200, self.ctl.set_recipe_levels(rid, self._body().get("levels")))
+        b = self._body()
+        self._json(200, self.ctl.set_recipe_levels(rid, b.get("levels"), **({"every": b["every"]} if "every" in b else {})))
 
-    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs once at each entry of that level in turn, each pass kept as a recipe run of its own: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default.")
+    @route("POST", r"/api/v1/recipes/([A-Za-z0-9_-]+)/run", "Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs at each entry of that level in turn, a round each, kept as a recipe run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the recipe: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default.")
     def post_recipe_run(self, rid):
         b = self._body()
         self._json(202, self.ctl.run_recipe(rid, b.get("show"), b.get("levels"), b.get("every")))
@@ -456,7 +457,7 @@ class Handler(BaseHTTPRequestHandler):
     @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it.")
     def post_job_continue(self, jid):
         body = self._body()
-        self._json(200, self.ctl.continue_job(jid, str(body.get("by", "")), body.get("answer")))
+        self._json(200, self.ctl.continue_job(jid, body.get("by"), body.get("answer")))
 
     @route("POST", r"/api/v1/live/start", "Start live mode, readings that keep updating until stopped: {measurement: thd|noise, show?: bool} (the window goes to its page unless show is false).")
     def post_live_start(self):

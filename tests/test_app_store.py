@@ -106,3 +106,42 @@ def test_a_trashed_step_run_is_marked_on_its_recipe_run_and_an_imported_run_keep
     got = other.run_record(info["id"])
     assert "recipe" not in got and "recipe" not in info                               # q0001 is no recipe run of this project
     assert got["importedFrom"] == {"project": "Recipes", "id": "r0001", "recipe": rec["recipe"]} and info["importedFrom"] == got["importedFrom"]
+
+
+def test_past_200_recipe_runs_the_oldest_go_but_never_part_of_a_series(tmp_path):
+    """Decisions F15 and R21: the project keeps the newest 200 recipe runs; the cut never splits a series (the rounds of
+    one run at every level in turn): the oldest series goes whole."""
+    from app.store import cap_recipe_runs
+    st = Store(tmp_path / "projects", config_dir=tmp_path / "cfg")
+    s = st.new_project("Many", ST.defaults())
+    assert s.RECIPE_RUNS_KEPT == 200
+
+    def one(n, job, series=None):
+        r = {"id": f"q{n:04d}", "job": job, "state": "done"}
+        if series is not None:
+            r["series"] = {"level": "level", "index": series[0], "of": series[1]}
+        return r
+    n = 0
+    # a series of three rounds first, then single runs
+    for k in range(3):
+        n += 1
+        s.add_recipe_run(one(n, "j0001", (k, 3)))
+    for k in range(197):
+        n += 1
+        s.add_recipe_run(one(n, f"j{k + 2:04d}"))
+    assert len(s.data["recipeRuns"]) == 200
+    n += 1
+    gone = s.add_recipe_run(one(n, "j0999"))                  # one over: the cut would take one round of three, so all three go
+    assert [r["id"] for r in gone] == ["q0001", "q0002", "q0003"] and len(s.data["recipeRuns"]) == 198
+    assert s.data["recipeRuns"][0]["id"] == "q0004" and s.data["recipeRuns"][-1]["id"] == f"q{n:04d}"
+    n += 1
+    gone = s.add_recipe_run(one(n, "j1000"))                  # under the cap: nothing goes
+    assert gone == [] and len(s.data["recipeRuns"]) == 199
+    # single runs go one at a time; two series side by side: only the older goes
+    runs = [one(1, "a", (0, 2)), one(2, "a", (1, 2)), one(3, "b", (0, 2)), one(4, "b", (1, 2)), one(5, "c")]
+    assert [r["id"] for r in cap_recipe_runs(runs, 4)] == ["q0001", "q0002"] and [r["id"] for r in runs] == ["q0003", "q0004", "q0005"]
+    runs = [one(1, "x"), one(2, "y"), one(3, "z")]
+    assert [r["id"] for r in cap_recipe_runs(runs, 2)] == ["q0001"] and len(runs) == 2
+    s.save()
+    again = st.open_project(s.path)
+    assert len(again.data["recipeRuns"]) == 199

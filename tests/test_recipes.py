@@ -198,9 +198,12 @@ def test_a_step_that_cannot_run_ends_the_recipe_saying_which_and_why(tmp_path):
     r = c.save_recipe({"name": "Too much", "steps": [{"meas": "noise"}, {"meas": "thd", "name": "Fifteen volts", "settings": {"thd": {"drive": "Output volts", "outV": 15.0}}},
                                                    {"meas": "fr"}]})
     j, _ = through(c, c.run_recipe(r["id"]))
-    assert j["state"] == "failed" and "Step 2, Fifteen volts" in j["error"] and len(j["runIds"]) == 1
+    # decision W-07: the step that can't run is kept as such, with its reason, and the rest of the recipe goes on
+    assert j["state"] == "done" and j["error"] is None and len(j["runIds"]) == 2
+    assert j["recipe"]["note"].startswith("1 of 3 steps couldn't run: Step 2, Fifteen volts: ")     # a kilowatt is refused up front now
     kept = c.recipe_runs()[-1]
-    assert kept["state"] == "failed" and [s["state"] for s in kept["steps"]] == ["done", "failed", "not run"]
+    assert kept["state"] == "done" and [s["state"] for s in kept["steps"]] == ["done", "failed", "done"]
+    assert kept["note"] == j["recipe"]["note"] and kept["steps"][1]["why"] and "Step 2" not in kept["steps"][1]["why"]
     assert not c.status()["armed"]
     c.shutdown()
 

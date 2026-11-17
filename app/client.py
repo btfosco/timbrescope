@@ -265,11 +265,16 @@ class Client:
         picks (every level's), levelText}."""
         return self.get(f"/api/v1/recipes/{recipe_id}/levels")
 
-    def set_recipe_levels(self, recipe_id: str, levels: dict):
+    def set_recipe_levels(self, recipe_id: str, levels: Optional[dict] = None, every=None):
         """Keep in the open project the levels a recipe is to run at, as its card on the Recipes page does
         ({level: choice id or a number}; a level not given is back at its default, {} forgets them). A run that names
-        no level runs at these."""
-        return self.request("PUT", f"/api/v1/recipes/{recipe_id}/levels", {"levels": dict(levels or {})})
+        no level runs at these. every: the card's tick, Run at every level in turn (a level's name, True for the
+        first, False to run once), kept until changed; None leaves it as it is. levels None with every given: the
+        levels stay as kept."""
+        body = {} if levels is None and every is not None else {"levels": dict(levels or {})}
+        if every is not None:
+            body["every"] = every
+        return self.request("PUT", f"/api/v1/recipes/{recipe_id}/levels", body)
 
     def speaker(self):
         """The project's own loudspeaker impedance: {speaker: {name, points: [[Hz, ohms, degrees]]} or None}."""

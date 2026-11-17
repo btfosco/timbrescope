@@ -167,10 +167,14 @@ def test_withdrawing_the_hookup_while_waiting_stops_the_second_pass(ctl):
         time.sleep(0.05)
     fake = ctl.qa.transport
     n0 = fake.streams
+    # withdrawing the hookup stops the job at once (decision R7: before, it waited on and failed at the Continue)
     ctl.revoke_hookup()
-    ctl.continue_job(job["id"], by="test")
     done = ctl.wait_job(job["id"], 30)
-    assert done["state"] == "failed" and "withdrawn" in done["error"]
+    assert done["state"] == "cancelled" and done["cancelReason"] == "the hookup was withdrawn" and done["error"] is None
+    from app.controller import ApiError
+    with pytest.raises(ApiError) as e:                                     # nothing left to carry on
+        ctl.continue_job(job["id"], by="test")
+    assert e.value.code == "not_waiting"
     assert fake.streams == n0 and not ctl.status()["armed"]                # nothing more played
 
 
@@ -280,6 +284,12 @@ def test_the_swap_prompt_is_worded_for_the_kind_of_device_in_plain_figures():
     assert "speaker" not in Z.swap_text(16.0, 1.6, 0.01, "headphone") and "load resistor" in Z.swap_text(8.0, 80.0, 0.01, "headphone")
     assert "speaker-cable" in Z.swap_text(32.0, 16.0, 0.5, "amp")
     assert "speaker-cable" in Z.swap_text(16.0, 8.0, 0.5, None)                  # none named: the load says it
+    # the pause has nowhere to type a measured load (decision W-35): it says the values given are used, and what a
+    # load's error puts into the figure, rather than asking for measured resistances
+    for text in (amp_text, line):
+        assert "The result uses the loads as given" in text and "a load 2 % off its value puts about 2 % into the figure" in text
+        assert "use the loads' measured" not in text and "measured resistances" not in text
+    assert "8 Ω and 4 Ω" in amp_text and "10 kΩ and 100 kΩ" in line
 
 
 def test_a_line_stage_s_swap_prompt_through_the_engine():

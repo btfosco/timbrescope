@@ -14,7 +14,7 @@ def controller(tmp_path):
 
 def test_each_change_is_a_step_back_and_forward(tmp_path):
     c = controller(tmp_path)
-    assert c.undo_info() == {"undo": None, "redo": None, "depth": 0} and c.state()["history"]["undo"] is None
+    assert c.undo_info() == {"undo": None, "redo": None, "depth": 0, "recipe": False} and c.state()["history"]["undo"] is None
     with pytest.raises(ApiError) as e:
         c.undo()
     assert e.value.code == "nothing_to_undo"

@@ -89,7 +89,7 @@ def test_a_target_above_the_ceiling_plays_only_the_probe():
     s = amp_settings(outW=50.0)                                            # 20 V out takes +6 dBV in
     with pytest.raises(E.MeasureError) as e:
         E.acquire_thd(E.Ctx(qa, s))
-    assert "ceiling" in str(e.value) and "+6.0 dBV" in str(e.value)
+    assert "ceiling" in str(e.value) and "+6.02 dBV" in str(e.value)       # to a hundredth: the ceiling allows a tenth (W-07)
     assert played and max(played) <= 26.03 - 80                  # only the first rung ever played
 
 

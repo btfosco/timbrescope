@@ -596,6 +596,234 @@ def test_the_demo_swaps_its_load_only_at_the_output_impedance_step_s_own_stop(tm
         ctl.shutdown()
 
 
+def _amp_series(tmp_path):
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Series", {"dut": "device"})
+    c.patch_settings(QUICK)
+    c.connect()
+    c.patch_settings({"analyzer": {"demoDevice": "Push-pull amp", "settle": 0.1}})
+    confirm(c)
+    return c
+
+
+def _through_series(c, job):
+    """Carry a job through its stops, noting each: (what it asked, the simulated load before, after the Continue)."""
+    stage, seen, progress = c._demo_stage, [], []
+    for _ in range(20):
+        j = c.wait_job(job["id"], 120)
+        if j["state"] != "waiting":
+            return j, seen, progress
+        before = stage.load_ohm
+        progress.append(j["progress"].get("recipe"))
+        c.continue_job(job["id"], by="the series test")
+        seen.append((j["prompt"].get("step") or j["prompt"].get("measurement"), before, stage.load_ohm))
+    raise AssertionError("the series never ended")
+
+
+def test_a_series_runs_the_steps_that_don_t_follow_the_level_once_and_the_load_swap_after_the_last_round(tmp_path):
+    """Decisions W-03 and W-14: in a run at every level, a step whose settings come out the same in every round runs once,
+    in the first round; one that changes the bench (Output impedance's second load) runs once, after the last round, so
+    the first load never has to come back mid-series; an entry that comes to the same level as one before (2 V into 8 Ω
+    is 0.5 W) is left out and said, and the series counts the rounds actually run."""
+    c = _amp_series(tmp_path)
+    try:
+        levels = {"level": {"label": "Measurement level", "side": "output", "default": "half", "choices": [
+            {"id": "half", "label": "0.5 W", "short": "0.5 W", "watts": 0.5},
+            {"id": "1w", "label": "1 W", "short": "1 W", "watts": 1.0},
+            {"id": "2v", "label": "2 V", "short": "2 V", "volts": 2.0}]}}
+        rid = c.save_recipe({"name": "Series check", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "noise", "name": "Noise", "settings": {"noise": {"fft": 8192}}},
+            {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"},
+                                                                                   "fft": 8192, "range": "Auto", "xtalk": "Off"}}},
+            {"meas": "zout", "name": "Output impedance", "settings": {"zout": {"pts": "3", "fft": 8192, "load2": 4.0}}},
+            {"meas": "fr", "name": "Response", "settings": {"fr": {"len": 65536, "level": -20.0}}}]}, None, "replace")["id"]
+        job = c.run_recipe(rid, show=False, every="level")
+        assert job["series"]["of"] == 2 and job["series"]["entries"] == ["0.5 W", "1 W"]
+        assert job["series"]["skipped"] == [{"entry": "2 V", "same": "0.5 W"}]
+        assert job["measurements"] == ["noise", "thd", "fr", "thd", "zout"]          # round 1: noise, thd, response; round 2: thd, then the swap
+        j, seen, progress = _through_series(c, job)
+        assert j["state"] == "done", j.get("error")
+        assert seen == [("zout", 8.0, 4.0)]                                          # one swap, at the end: the first load never came back
+        assert progress == [{"name": "Series check", "stepName": "Output impedance", "round": 1, "rounds": 2, "level": "1 W"}]
+        assert c._demo_stage.load_ohm == 8.0 and not c.hookup_info()["confirmed"]
+        assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (0, 3), (1, 1), (1, 2)]
+        assert [r["load"] for r in j["results"]] == [8.0, 8.0, 8.0, 8.0, 8.0]
+        runs = c.recipe_runs()[-2:]
+        assert [s["state"] for s in runs[0]["steps"]] == ["done", "done", "once", "done"] and runs[0]["steps"][2]["round"] == 1
+        assert [s["state"] for s in runs[1]["steps"]] == ["once", "done", "done", "once"]
+        assert runs[1]["steps"][0]["round"] == 0 and runs[1]["steps"][3]["round"] == 0
+        assert [r["state"] for r in runs] == ["done", "done"] and all(r["series"]["of"] == 2 for r in runs)
+        assert j["recipe"]["note"] == "2 V was left out: on this project it comes to the same level as 0.5 W."
+        start = next(e["text"] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Recipe started"))
+        assert "2 rounds of its 3 entries" in start and "steps that don't follow the level run once (3 of 4)" in start
+        # a single run keeps the recipe's order: the swap comes third, as written
+        confirm(c)
+        job = c.run_recipe(rid, show=False, every=False)
+        assert job["measurements"] == ["noise", "thd", "zout", "fr"] and "series" not in job
+        j, seen, _ = _through_series(c, job)
+        assert j["state"] == "done" and [r["step"] for r in j["results"]] == [0, 1, 2, 3]
+    finally:
+        c.shutdown()
+
+
+def _stop_series(c, name, entries, thd_limit=None, noise_limit=None, zout_first=False):
+    """A series of Distortion at the level (stopping on a failed limit where one is given), Noise and Output impedance
+    (both run once), through its stops: (the job, its kept runs)."""
+    steps = [{"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"},
+                                                                                   "fft": 8192, "range": "Auto", "xtalk": "Off"}}},
+             {"meas": "noise", "name": "Noise", "settings": {"noise": {"fft": 8192}}},
+             {"meas": "zout", "name": "Output impedance", "settings": {"zout": {"pts": "3", "fft": 8192, "load2": 4.0}}}]
+    if thd_limit is not None:
+        steps[0].update(limit=thd_limit, onFail="stop")
+    if noise_limit is not None:
+        steps[1].update(limit=noise_limit, onFail="stop")
+    if zout_first:
+        steps = [steps[2]] + steps[:2]
+    levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
+        {"id": f"e{k}", "label": f"{w:g} W", "short": f"{w:g} W", "watts": w} for k, w in enumerate(entries)]}}
+    levels["level"]["default"] = "e0"
+    rid = c.save_recipe({"name": name, "levels": levels, "session": {"dut": "device"}, "steps": steps}, None, "replace")["id"]
+    confirm(c)
+    j, _, _ = _through_series(c, c.run_recipe(rid, show=False, every="level"))
+    assert j["state"] == "done", j.get("error")
+    return j, [r for r in c.recipe_runs() if r["job"] == j["id"]]
+
+
+def test_a_round_that_stops_before_a_step_run_once_hands_it_on_and_the_marks_name_the_round_that_ran_it(tmp_path):
+    """W-03 with onFail stop: a step that doesn't follow the level, planned in a round that stopped before it, runs in
+    the next round (before, it ran in none, and the other rounds' runs said it ran once in the round that stopped); the
+    step run once after the last round still runs there when an earlier round got to it; a step run once that fails
+    with stop would in every round, so every round stops there. A run's `once` names the round that ran it."""
+    c = _amp_series(tmp_path)
+    try:
+        # the first round (4 W) fails its limit and stops: Noise, planned there, runs in the second (0.5 W)
+        j, runs = _stop_series(c, "Stop first", [4.0, 0.5], thd_limit=-55)
+        assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (1, 0), (1, 1), (1, 2)]
+        assert [r["state"] for r in runs] == ["stopped", "done"]
+        assert [(s["state"], s.get("round")) for s in runs[0]["steps"]] == [("done", None), ("not run", None), ("once", 1)]
+        assert [s["state"] for s in runs[1]["steps"]] == ["done", "done", "done"]
+        assert any(e["text"] == "Step 2, Noise, which runs once in the series, runs in round 2: round 1 stopped before it."
+                   for e in c.log() if e.get("job") == j["id"])
+        # the last round stops: Output impedance, at the end of it, still runs, the first round having got to it
+        j, runs = _stop_series(c, "Stop last", [0.5, 4.0], thd_limit=-55)
+        assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (1, 0), (1, 2)]
+        assert [r["state"] for r in runs] == ["done", "stopped"]
+        assert [(s["state"], s.get("round")) for s in runs[0]["steps"]] == [("done", None), ("done", None), ("once", 1)]
+        assert [(s["state"], s.get("round")) for s in runs[1]["steps"]] == [("done", None), ("once", 0), ("done", None)]
+        assert runs[1]["note"].endswith("Step 3, Output impedance, which runs once at the end of the series, still ran: an earlier round got to it.")
+        # every round stops: Noise is handed on to no round, Output impedance runs in none; no run says once
+        j, runs = _stop_series(c, "Stop both", [4.0, 0.5], thd_limit=-200)
+        assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (1, 0)]
+        assert [[s["state"] for s in r["steps"]] for r in runs] == [["done", "not run", "not run"]] * 2
+        # Output impedance first in the recipe, at the end of the last round: the stop at a later step doesn't keep it out
+        j, runs = _stop_series(c, "Zout first", [0.5, 4.0], thd_limit=-55, zout_first=True)
+        assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 1), (0, 2), (1, 1), (1, 0)]
+        assert [s["state"] for s in runs[1]["steps"]] == ["done", "done", "once"]
+        # a step run once (Noise) fails with stop: it would in every round, so the second round stops there too
+        j, runs = _stop_series(c, "Stop once", [0.5, 1.0], noise_limit=-200)
+        assert [(r["pass"], r["step"]) for r in j["results"]] == [(0, 0), (0, 1), (1, 0)]
+        assert [r["state"] for r in runs] == ["stopped", "stopped"]
+        assert [[(s["state"], s.get("round")) for s in r["steps"]] for r in runs] == [
+            [("done", None), ("done", None), ("not run", None)], [("done", None), ("once", 0), ("not run", None)]]
+        assert runs[1]["note"] == ("Stopped at step 2, Noise, which runs once in the series: it failed its limit in round 1, "
+                                   "and the recipe says to stop there.")
+    finally:
+        c.shutdown()
+
+
+def test_a_step_that_follows_the_level_and_swaps_the_load_puts_the_first_load_back_before_the_next_round(tmp_path):
+    """W-03, where the swap can't run once: an Output impedance step that follows the level runs in every round, and the
+    next round begins by asking for the first load back, so no round measures into the second one."""
+    c = _amp_series(tmp_path)
+    try:
+        levels = {"level": {"label": "Input level", "side": "input", "default": "low", "choices": [
+            {"id": "low", "label": "-30 dBV", "short": "-30 dBV", "dbv": -30.0},
+            {"id": "high", "label": "-24 dBV", "short": "-24 dBV", "dbv": -24.0}]}}
+        rid = c.save_recipe({"name": "Every swap", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"},
+                                                                                   "fft": 8192, "range": "Auto", "xtalk": "Off"}}},
+            {"meas": "zout", "name": "Output impedance at {level}", "settings": {"zout": {"pts": "3", "fft": 8192, "load2": 4.0,
+                                                                                          "level": {"level": "dBV"}}}}]}, None, "replace")["id"]
+        job = c.run_recipe(rid, show=False, every="level")
+        assert job["measurements"] == ["thd", "zout", "thd", "zout"]
+        j, seen, _ = _through_series(c, job)
+        assert j["state"] == "done", j.get("error")
+        assert seen == [("zout", 8.0, 4.0), ("restore", 4.0, 8.0), ("zout", 8.0, 4.0)]
+        restore = next(e["text"] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Waiting: Put the 8 Ω load back"))
+        assert "in place of the 4 Ω load" in restore
+        thd = [c.run_record(r["runId"])["results"]["channels"]["L"]["fundamental"] for r in j["results"] if r["measurement"] == "thd"]
+        assert thd[1] - thd[0] == pytest.approx(6.0, abs=0.2)                   # the second round's tone into the first load again
+        assert c._demo_stage.load_ohm == 8.0
+    finally:
+        c.shutdown()
+
+
+def test_a_series_starts_on_the_load_the_recipe_s_first_step_runs_into(tmp_path):
+    """W-14: the load a series starts on is the one the recipe's first step runs into (its own, here 330 Ω), not the
+    Project page's (8 Ω): the opening step at 330 Ω runs once in the first round, and only the step at 33 Ω that doesn't
+    follow the level waits for the end, so the loads are swapped as the recipe has them, once each (before, the 330 Ω
+    step was taken for one that changes the bench and moved after the last round: three swaps)."""
+    c = _amp_series(tmp_path)
+    try:
+        levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
+            {"id": "a", "label": "1 V", "short": "1 V", "volts": 1.0}, {"id": "b", "label": "2 V", "short": "2 V", "volts": 2.0}]}}
+        rid = c.save_recipe({"name": "Two loads", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "noise", "name": "Noise into 330 Ω", "load": 330.0, "settings": {"noise": {"fft": 8192}}},
+            {"meas": "thd", "name": "Distortion at {level} into 33 Ω", "load": 33.0,
+             "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}},
+            {"meas": "noise", "name": "Noise into 33 Ω", "settings": {"noise": {"fft": 8192}}}]}, None, "replace")["id"]
+        assert c.get_settings()["session"]["load"] == 8.0
+        job = c.run_recipe(rid, show=False, every="level")
+        assert c.jobs[job["id"]].plan == [(0, 0), (0, 1), (1, 1), (1, 2)]
+        j, seen, _ = _through_series(c, job)
+        assert j["state"] == "done", j.get("error")
+        assert [x[0] for x in seen] == ["load", "load"]                       # two swaps, 330 Ω then 33 Ω: each load once
+        assert [r["load"] for r in j["results"]] == [330.0, 33.0, 33.0, 33.0]
+        swaps = [e["text"] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Load changed to")]
+        assert [x.split(" during")[0] for x in swaps] == ["Load changed to 330 Ω", "Load changed to 33 Ω"]
+    finally:
+        c.shutdown()
+
+
+def test_an_input_level_within_a_tenth_of_a_db_above_the_ceiling_plays_at_it(tmp_path):
+    """Decision W-07: a level the generator plays straight into the device, 1.005 V (+0.04 dBV), is taken as at the 0 dBV
+    ceiling and plays there (before, the settings' check refused it and the step couldn't run); 1.02 V (+0.17 dBV) is
+    still refused, kept as couldn't run."""
+    c = _amp_series(tmp_path)
+    try:
+        levels = {"level": {"label": "Input level", "side": "input", "default": "a", "choices": [
+            {"id": "a", "label": "1.005 V", "short": "1.005 V", "volts": 1.005}, {"id": "b", "label": "1.02 V", "short": "1.02 V", "volts": 1.02}]}}
+        rid = c.save_recipe({"name": "Input ceiling", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Distortion at {level} in", "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"},
+                                                                                       "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]},
+                            None, "replace")["id"]
+        confirm(c)
+        j, _, _ = _through_series(c, c.run_recipe(rid, show=False, levels={"level": "a"}, every=False))
+        kept = [r for r in c.recipe_runs() if r["job"] == j["id"]][-1]
+        assert kept["steps"][0]["state"] == "done" and j["state"] == "done", kept
+        assert c.run_record(j["runIds"][0])["settings"]["thd"]["level"] == 0.0
+        confirm(c)
+        with pytest.raises(ApiError) as e:        # 1.02 V (+0.17 dBV): an input level is known up front, so it is refused before anything is asked (W-18)
+            c.run_recipe(rid, show=False, levels={"level": "b"}, every=False)
+        assert e.value.code == "step_unfit" and "at most 0 dBV" in str(e.value)
+    finally:
+        c.shutdown()
+
+
+def test_the_stop_that_puts_the_first_load_back_names_the_loads_readably():
+    """The restore stop's loads read as the output impedance's own stop has them (10 kΩ, 1 MΩ, never 1e+06 Ω), and with
+    no first load it asks for the second one off."""
+    def text(r1, r2):
+        left = Controller._bench_left(None, {"measurement": "zout", "from": r1, "to": r2}, {})
+        return left and left["text"]
+    assert text(10000.0, 1e6) == ("Put the 10 kΩ load back on each measured output in place of the 1 MΩ load, as the hookup "
+                                  "has it, then Continue.")
+    assert text(100000.0, 8.0) == "Put the 100 kΩ load back on each measured output in place of the 8 Ω load, as the hookup has it, then Continue."
+    assert text(0.0, 8.0) == "Take the 8 Ω load off each measured output, as the hookup has it, then Continue."
+    assert text(8.0, 0.0) == "Put the 8 Ω load back on each measured output, as the hookup has it, then Continue."
+    assert text(0.0, 0.0) is None
+
+
 def test_the_demo_rewires_for_common_mode_only_at_that_step_s_own_stop(tmp_path):
     """A recipe that holds Common-mode rejection: a stop before it (a step's instruction) leaves the simulated input as
     it is, so the step before reads the tone and not what common-mode rejection lets through."""
@@ -836,7 +1064,7 @@ def test_a_divider_before_the_inputs_is_taken_out_everywhere(tmp_path):
 
 def test_a_cancelled_sweep_keeps_its_steps(ctl):
     confirm(ctl)
-    ctl.patch_settings({"tvf": {"pts": "12", "fft": 32768}})
+    ctl.patch_settings({"tvf": {"pts": "12", "fft": 32768}, "limits": {"on": True, "tvf": 0.0}})      # a limit every step passes
     job = ctl.run("tvf")
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline and ctl.job_info(job["id"])["progress"].get("k", 0) < 4:
@@ -849,6 +1077,13 @@ def test_a_cancelled_sweep_keeps_its_steps(ctl):
     assert r["stopped"].startswith("cancelled") and 2 <= len(r["steps"]) < 121
     assert r["floors"] is None                              # no silent pass after a cancel
     assert any("cancelled" in c["text"] for c in r["checks"])
+    # kept with no verdict (decision F9): graded on the steps it reached, it would read as passed
+    assert ctl.run_record(j["runIds"][0])["verdict"] is None
+    assert j["results"][0]["verdict"] is None and j["results"][0]["cancelled"] is True
+    # and none on show or as an overlay either: the page doesn't grade it again
+    assert ctl.results("tvf")["verdict"] is None and ctl.run_results(j["runIds"][0])["verdict"] is None
+    ctl.open_run(j["runIds"][0])
+    assert ctl.results("tvf")["verdict"] is None
 
 
 def test_a_family_of_sweeps_from_one_run(ctl):
@@ -1515,3 +1750,71 @@ def test_a_capture_in_progress_is_on_the_job_and_cleared_when_the_block_ends(tmp
         ctl.wait_job(job["id"], 30)
     finally:
         ctl.shutdown()
+
+
+def test_a_demo_device_fills_only_the_project_page_s_empty_fields(tmp_path):
+    """Decision W-22: choosing a demo device never overwrites a typed device, load or rating; it fills the fields that
+    are empty, or that still hold what the demo device before put there."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Typed", {"dut": "device", "device": "My amplifier", "load": 4.0, "rated": 20.0, "ratedUnit": "W", "kind": "amp-solid"})
+        c.connect()
+        c.patch_settings({"analyzer": {"demoDevice": "Push-pull amp"}})
+        s = c.get_settings()["session"]
+        assert (s["dut"], s["device"], s["model"], s["tubes"], s["load"], s["rated"]) == ("device", "My amplifier", "", "", 4.0, 20.0)
+        c.patch_settings({"analyzer": {"demoDevice": "Loopback"}})                 # a device of one's own is named: still a device
+        s = c.get_settings()["session"]
+        assert (s["dut"], s["device"], s["load"]) == ("device", "My amplifier", 4.0) and s["kind"] == "amp-solid"
+        # an empty project: the demo device's details go in, and the next one's replace them, as they were the demo's
+        c.new_project("Empty")
+        c.patch_settings({"analyzer": {"demoDevice": "Push-pull amp"}})
+        s = c.get_settings()["session"]
+        assert (s["dut"], s["device"], s["model"], s["load"]) == ("device", "Simulated EL84 push-pull amp", "8 ohm tap", 8.0)
+        c.patch_settings({"analyzer": {"demoDevice": "Line stage"}})
+        s = c.get_settings()["session"]
+        assert (s["device"], s["model"], s["tubes"], s["load"]) == ("Simulated line stage", "unity gain", "6SN7", 0.0)
+        c.patch_settings({"session": {"load": 600.0}})                              # typed: it stays from now on
+        c.patch_settings({"analyzer": {"demoDevice": "Single-ended amp"}})
+        s = c.get_settings()["session"]
+        assert s["device"] == "Simulated 300B single-ended amp" and s["load"] == 600.0
+        c.patch_settings({"analyzer": {"demoDevice": "Loopback"}})
+        s = c.get_settings()["session"]
+        assert (s["dut"], s["device"], s["model"], s["tubes"], s["load"]) == ("none", "", "", "", 600.0)
+        # sent with the same change, a field is the person's
+        c.patch_settings({"analyzer": {"demoDevice": "Push-pull amp"}, "session": {"device": "Bench amp"}})
+        assert c.get_settings()["session"]["device"] == "Bench amp"
+    finally:
+        c.shutdown()
+
+
+def test_the_rated_output_s_unit_follows_the_kind_of_device_until_a_rating_is_given(tmp_path):
+    """Decision W-36: W for a power amplifier, mW for a headphone amplifier, V for a line or phono stage."""
+    from app import engine as E
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Phones", {"dut": "device", "kind": "headphone-solid"})
+        unit = lambda: c.get_settings()["session"]["ratedUnit"]            # noqa: E731
+        assert unit() == "mW"
+        for kind, want in (("line-valve", "V"), ("amp-valve", "W"), ("phono-solid-mc", "V"), ("headphone-sbaf", "mW"), ("quick", "mW"), ("", "mW")):
+            c.patch_settings({"session": {"kind": kind}})
+            assert unit() == want, kind                                    # a kind that names no device leaves it
+        c.patch_settings({"session": {"kind": "amp-solid", "ratedUnit": "V"}})      # sent with the change: as sent
+        assert unit() == "V"
+        c.patch_settings({"session": {"kind": "headphone-valve", "rated": 100.0, "ratedUnit": "mW", "load": 32.0}})
+        c.patch_settings({"session": {"kind": "line-solid"}})                       # a rating given: its unit stays
+        assert unit() == "mW"
+        s = c.get_settings()
+        assert E.rated_dbv(s) == pytest.approx(10 * np.log10(0.1 * 32.0)) and E.rated_text(s) == "100 mW into 32 Ω"
+        c.new_project("Amp", {"dut": "device", "kind": "amp-solid", "ratedUnit": "V"})
+        assert unit() == "V"
+        c.new_project("Line", {"dut": "device", "kind": "line-solid"})
+        assert unit() == "V"
+        # a new project's unit nobody chose: a rating sent with the kind and no unit is in the kind's (2 V, not 2 W)
+        c.new_project("Line rated", {"dut": "device", "kind": "line-solid", "rated": 2.0})
+        assert unit() == "V" and E.rated_text(c.get_settings()) == "2 V"
+        c.new_project("Phones rated", {"dut": "device", "kind": "headphone-solid", "rated": 100.0, "load": 32.0})
+        assert unit() == "mW" and E.rated_text(c.get_settings()) == "100 mW into 32 Ω"
+        c.new_project("Amp rated", {"dut": "device", "kind": "amp-solid", "rated": 2.0, "ratedUnit": "V"})
+        assert unit() == "V"                                              # sent: as sent
+    finally:
+        c.shutdown()

@@ -188,6 +188,22 @@ def _json_default(o):
     raise TypeError(f"not JSON: {type(o)}")
 
 
+def cap_recipe_runs(runs: List[dict], keep: int) -> List[dict]:
+    """Cut a list of recipe runs, oldest first, to at most `keep` in place, never through a series (rounds of one job
+    with `series`): a series the cut would split goes whole. The newest run always stays. Returns what was cut."""
+    cut = len(runs) - keep
+    if cut <= 0:
+        return []
+
+    def series_of(r):
+        return r.get("job") if isinstance(r, dict) and r.get("series") else None
+    while 0 < cut < len(runs) - 1 and series_of(runs[cut]) is not None and series_of(runs[cut]) == series_of(runs[cut - 1]):
+        cut += 1                                       # inside a series: the rest of it goes too
+    gone = runs[:cut]
+    del runs[:cut]
+    return gone
+
+
 class Session:
     """An open project (named Session before projects; the class keeps the name)."""
 
@@ -386,6 +402,16 @@ class Session:
         self._mark_recipe_steps(rid, True)
         self.save()
         return entry
+
+    RECIPE_RUNS_KEPT = 200                             # recipe runs kept in the project file: the oldest go first, a series whole
+
+    def add_recipe_run(self, entry: dict) -> List[dict]:
+        """Keep a recipe run (not yet saved): the newest RECIPE_RUNS_KEPT are kept, and past that the oldest go, but never
+        part of a series (a run at every level in turn: its rounds share a `job` and carry `series`): the cut moves on to
+        the end of a series it would split, so the oldest series goes whole. What went is returned."""
+        runs = self.data.setdefault("recipeRuns", [])
+        runs.append(entry)
+        return cap_recipe_runs(runs, self.RECIPE_RUNS_KEPT)
 
     def _mark_recipe_steps(self, rid: str, trashed: bool) -> None:
         """A step of a kept recipe run whose run went to the trash says so (`trashed`), so its run isn't offered to open;

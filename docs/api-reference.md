@@ -55,9 +55,9 @@ All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), ev
 | PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes; its id and file stay what they are (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
 | POST | `/api/v1/recipes/{id}/copy` | A copy of any recipe as one of your own, to change: {name?}. |
-| GET | `/api/v1/recipes/{id}/levels` | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, worked: what each entry from the project comes to, in words}. Without a project, its defaults. |
-| PUT | `/api/v1/recipes/{id}/levels` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}}; a level not given is back at its default ({} forgets them). Kept in the project file per recipe id; a run that names no level runs at these. Answers as GET. |
-| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs once at each entry of that level in turn, each pass kept as a recipe run of its own: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
+| GET | `/api/v1/recipes/{id}/levels` | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words}. Without a project, its defaults. |
+| PUT | `/api/v1/recipes/{id}/levels` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per recipe id; a run that names no level, or no every, runs at these. Answers as GET. |
+| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs at each entry of that level in turn, a round each, kept as a recipe run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the recipe: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
 | POST | `/api/v1/recipes/{id}/export` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
 | POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
 | POST | `/api/v1/live/start` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
@@ -172,7 +172,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `loadWatts` | The load is rated for | 0 … 10000 | `0.0` | W | label | dut == "device" |
 | `loadTol` | The load's tolerance | 0 … 50 | `5.0` | % | label | dut == "device" |
 | `rated` | Rated output | 0 … 10000 | `0.0` |  | label | dut == "device" |
-| `ratedUnit` | Rated output in | "W", "V" | `"W"` |  | label | dut == "device" |
+| `ratedUnit` | Rated output in | "W", "V", "mW" | `"W"` |  | label | dut == "device" |
 | `ratedLoad` | The load the rating is into | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" and ratedUnit != "V" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
 | `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
@@ -701,7 +701,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_format` | 400 | format is pdf, csv or both |
 | `bad_host` | 403 | This server answers only http://127.0.0.1 and http://localhost. |
 | `bad_json` | 400 | The request body isn't taken: …. |
-| `bad_level` | 400 | every names a level the recipe offers with more than one entry: ……. |
+| `bad_level` | 400 | every names a level the recipe offers: …. |
 | `bad_limit` | 400 | A limit curve belongs to the frequency response (fr) or the frequency sweep (tvf). |
 | `bad_location` | 400 | Couldn't make the project there: … |
 | `bad_margin` | 400 | marginDb is a number of dB. |

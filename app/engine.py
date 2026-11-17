@@ -1001,6 +1001,8 @@ def rated_dbv(s: dict) -> Optional[float]:
         return None
     if sess.get("ratedUnit", "W") == "V":
         return 20 * math.log10(x)
+    if sess.get("ratedUnit") == "mW":                 # a headphone amplifier's: milliwatts into the load
+        x /= 1000.0
     load = rated_load(s)
     return 10 * math.log10(x * load) if load > 0 else None
 
@@ -1018,7 +1020,8 @@ def rated_text(s: dict) -> Optional[str]:
     if rated_dbv(s) is None:
         return None
     sess = s["session"]
-    return f"{float(sess['rated']):g} W into {rated_load(s):g} Ω" if sess.get("ratedUnit", "W") == "W" else f"{float(sess['rated']):g} V"
+    unit = sess.get("ratedUnit", "W")
+    return f"{float(sess['rated']):g} {unit} into {rated_load(s):g} Ω" if unit in ("W", "mW") else f"{float(sess['rated']):g} V"
 
 
 def pad_db(s: dict) -> float:
@@ -1216,6 +1219,16 @@ TRIM_UP_DB, TRIM_DOWN_DB = 1.0, 3.0  # and TRIM_DOWN_DB down, never above the ce
 TRIM_TRIES = 4                     # readings at most: read, correct, read again ... the last one says what was reached
 TRIM_SHORT_DB = 0.25               # the run is flagged where what was reached ends this far from the target
 TRIM_CLIP_THDN_DB = -20.0          # 10 % THD+N at the level set: the output is clipping there
+CEILING_TOL_DB = 0.1               # a generator level this close above the ceiling plays at the ceiling (a unity-gain stage
+                                   # reading -0.01 dB asked for 0 dBV out); further above, it is refused
+
+
+def at_ceiling(gen: float, top: float) -> Optional[float]:
+    """A generator level held to the ceiling `top`: itself at or under it, the ceiling within CEILING_TOL_DB above it, None
+    further above (refused)."""
+    if gen <= top + 1e-9:
+        return gen
+    return top if gen <= top + CEILING_TOL_DB + 1e-9 else None
 
 
 def load_ohms(s: dict) -> float:
@@ -1431,11 +1444,12 @@ def drive_generator(d: dict, probe: dict, out_dbv: Optional[float] = None) -> fl
     want = d["targetDbv"] if out_dbv is None else out_dbv
     gen = want - gain
     top = drive_ceiling(d)
-    if gen > top + 1e-9:
-        raise MeasureError(f"{d['text']} ({want:+.2f} dBV) takes {gen:+.1f} dBV at the device, as the gain reads "
+    held = at_ceiling(gen, top)
+    if held is None:
+        raise MeasureError(f"{d['text']} ({want:+.2f} dBV) takes {gen:+.2f} dBV at the device, as the gain reads "
                            f"{gain:+.2f} dB: above the {top:+.1f} dBV ceiling. Only the probe played, at "
                            f"{probe['probeDbv']:+.1f} dBV.")
-    return round(float(gen), 4)
+    return round(float(held), 4)
 
 
 def drive_ceiling(d: dict) -> float:
@@ -1481,11 +1495,14 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
         if not math.isfinite(err) or abs(err) <= TRIM_TOL_DB or k == TRIM_TRIES - 1:
             break
         step = max(-TRIM_DOWN_DB, min(TRIM_UP_DB, err))
-        if gen + step > drive_ceiling(d) + 1e-9:
+        held = at_ceiling(gen + step, drive_ceiling(d))
+        if held is None:
             raise MeasureError(f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
                                f"at the device, above the {drive_ceiling(d):+.1f} dBV ceiling. Nothing louder was played.")
-        gen = round(float(gen + step), 4)
-        total += step
+        if abs(held - gen) < 1e-9:                     # already at the ceiling: nothing more to gain by reading again
+            break
+        total += held - gen
+        gen = round(float(held), 4)
     short = err if math.isfinite(err) else 0.0
     if short > TRIM_SHORT_DB and thdn is not None and thdn > TRIM_CLIP_THDN_DB:
         raise MeasureError(f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
@@ -3966,14 +3983,15 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         pr = probe_gain(ctx, drive["targetDbv"], f, chans)
         gain = max(pr["gainDb"].values())
         levels = [round(t - gain, 4) for t in targets]
-        keep = [lv for lv in levels if lv <= drive_ceiling(drive) + 1e-9]
-        if not keep:
+        # a step within CEILING_TOL_DB above the ceiling plays at the ceiling; one further above is left out
+        kept = [(t, h) for t, h in ((t, at_ceiling(lv, drive_ceiling(drive))) for t, lv in zip(targets, levels)) if h is not None]
+        if not kept:
             drive_generator(drive, pr, targets[0])              # raises: even the first step is above the ceiling
-        if len(keep) < len(levels):
-            top = targets[len(keep) - 1]
+        if len(kept) < len(levels):
+            top = kept[-1][0]
             note = (f"The sweep's last step aims at {_out_value(top, drive)}: the gain reads {gain:+.2f} dB, so a step "
                     f"further takes more than the {drive_ceiling(drive):+.1f} dBV ceiling at the device.")
-        levels, targets = keep, targets[:len(keep)]
+        levels, targets = [h for _, h in kept], [t for t, _ in kept]
         drive.update(pr, generatorDbv=levels[-1], generatorFrom=levels[0], endsAtCeiling=note is not None)
         label = lambda k, n, v: ctx.progress(k, n, _out_value(v + gain, drive))  # noqa: E731
     stop = None if g["stopAt"] == "Off" else 20 * math.log10(float(g["stopAt"]) / 100)

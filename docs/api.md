@@ -267,9 +267,11 @@ The app enforces these; a script must also respect them in what it asks for.
 | `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
 | `recipeFolder`, `recipeUnreadable` | The recipe folder (`null` when the app keeps nothing on disk), and the files in it that can't be read as recipes, `[{file, error}]` |
 | `recipeLevels` | The levels the open project keeps for its recipes, as chosen on their cards, `{id: {level: pick}}` (only those away from the default, for recipes there now and the levels and choices they still offer; `{}` with no project): see [Recipes](#recipes) |
+| `recipeEvery` | The open project's kept ticks "Run at every level in turn", `{id: level name, or false}`, only where one differs from what the recipe's file asks (`{}` with no project): see [Recipes](#recipes) |
+| `recipeSet` | The settings recipes' steps set and nobody has changed since, by group: `{group: {text, recipe, name, step, stepName, job, keys}}` (`text` "Set by the recipe “Line stage”, step 2", `step` from 1; the last step to set any of a group's settings names it). A setting leaves it when it is changed by anyone but a recipe; `{}` after a project change |
 | `baseline` | The connected analyzer's own readings at this rate and wiring, or `null` (see [The analyzer's baseline](#the-analyzers-baseline)) |
 | `parts` | The bench's loads and dividers with their ratings |
-| `history` | What undo and redo would do next: `{undo, redo, depth}` |
+| `history` | What undo and redo would do next: `{undo, redo, depth, recipe}` (`recipe` true while a recipe runs: neither is offered then) |
 | `presets`, `templates` | The saved setups by measurement, and the templates new projects can start from |
 | `references` | The project's LTspice imports: `[{id, name, kind, shown}]` |
 | `trash` | The project's deleted runs |
@@ -326,7 +328,10 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 
 Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. `analyzer.demoDevice` (`Loopback`,
 `Line stage`, `Push-pull amp`, `Single-ended amp`, `Feedback loop`) chooses what the simulated analyzer's outputs feed:
-it sets the project's device, load and wiring to match, so a script can try a device recipe with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
+it fills the Project page's fields that are empty (or still hold what the demo device before put there) with its own
+device, model, valves and load, and what's connected follows while no device of one's own is named; it never overwrites
+a device, load or rating typed in (nor one sent in the same change). The wiring a device needs (the feedback loop's
+unbalanced) is set too. So a script can try a device recipe with nothing connected. A rate change clicks the outputs and the inputs' DC settles for
 a few seconds.
 
 ### A lost analyzer
@@ -344,9 +349,12 @@ meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never inter
   first (types, ranges, the ceiling, From below To, frequencies below the Nyquist limit) and applies all or nothing.
   Returns `{settings, changes, liveStopped, stamps}`; a bad value gives `400 invalid_setting` with `group` and `key`.
   Settings may be changed while a job runs: each measurement takes the settings as they stand when it starts.
+  `changes` (and the state's) lists per measurement the settings changed since its run on show; an item a recipe's
+  step set carries `recipe`, "Set by the recipe “Line stage”, step 2" (see the state's `recipeSet`).
 - `POST /api/v1/settings/revert` `{measurement, kind: "run"|"applied"}`: puts one measurement's settings back to those
   of the run on show (`run`: what waits for the next run; `applied`: the analysis settings). Taking back the last
-  change, whatever it was, is `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)).
+  change, whatever it was, is `/settings/undo` ([Undo, redo and defaults](#undo-redo-and-defaults)). While a recipe
+  runs it answers 409 `busy`: the recipe's steps are setting the settings.
 
 `kind` decides what a change does:
 
@@ -409,7 +417,9 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   `nothing_to_undo`, `nothing_to_redo`; 409 `cannot_undo` when the step no longer fits the settings as they stand).
   How a graph is looked at (view settings) is not a step; the limits are. Up to sixty steps, per project, for as long
   as the app runs. Each answers `{settings, changes, did: {labels, where, n}, undo, redo}`, and the state carries
-  `history {undo, redo, depth}`: what each would do next (`{labels, where, n}` or null).
+  `history {undo, redo, depth, recipe}`: what each would do next (`{labels, where, n}` or null). What a recipe's step
+  sets is no step: Undo never steps back through it (a step from before that touched those settings keeps only its
+  others), and while a recipe runs neither is offered (`history.recipe` true, both null) and both answer 409 `busy`.
 - `POST /api/v1/settings/defaults` `{keys: ["thd.fft", "thd.win"]}` puts those settings back to a new project's
   values, as one step. The project's and the analyzer's own details (`session.*`, `analyzer.*`) have no defaults.
 
@@ -439,8 +449,13 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], by: "who confirmed it, and how"}`: one `true` for each
   entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, a gain before the inputs and a
   raised ceiling each add one; the impedance jig has four). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the
-  person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)).
-- `POST /api/v1/hookup/revoke`: withdraw it (stops live mode and the idle tone).
+  person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)). `by` is required: a
+  text of at least 3 characters saying who at the bench said the hookup is as described, and how (kept, at most 200
+  characters, as `confirmedBy` and in the log); without one the confirmation is refused, 400 `bad_request`.
+- `POST /api/v1/hookup/revoke`: withdraw it (stops live mode and the idle tone). A job running or waiting is stopped at
+  once: the outputs are disarmed, so nothing more plays (a block already streaming runs to its end, the analyzer can't
+  stop one part-way), and the job ends there, `cancelled`, with `cancelReason` "the hookup was withdrawn" (a repeat keeps
+  its last full pass as before; a run at every level tries no further round).
 
 The confirmation belongs to a `key` made of the wiring out and in, the channels that play, what's connected, the device,
 its load, the jig's resistor, any gain before the inputs and a raised ceiling. Changing any of them makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
@@ -462,7 +477,8 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
 - `POST /api/v1/jobs/{id}/continue` `{by}`: a job in state `waiting` carries on. Its `prompt` `{text, ...}` says what the
   person at the bench must do first (swap a load); a script sends this **only after they have said they did it**, and
-  `by` records who and how. The outputs are silent and disarmed while a job waits. `wait` returns when the job starts
+  `by` records who and how: required, a text of at least 3 characters (400 `bad_request` otherwise, and the job goes
+  on waiting). The outputs are silent and disarmed while a job waits. `wait` returns when the job starts
   waiting: call it again after `continue`. Afterwards (done, failed or cancelled) the hookup confirmation is
   withdrawn, because the bench no longer matches it.
 
@@ -485,7 +501,8 @@ A job:
 `error` says why). `progress` counts the job's measurements (`index` of `of`), the parts of the one running (`k` of `n`,
 with `message`), and, while the analyzer streams a block, `capture {s, of}`: how many seconds of the block's length have
 gone; the state is bumped once a second meanwhile, so a long capture visibly moves. A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
-recipe, `recipe`. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
+recipe, `recipe` (and `progress.recipe`, see [Recipes](#recipes)). A job stopped by something other than a cancel (the
+hookup withdrawn, the app quitting) is `cancelled` with `cancelReason` saying what. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
 the raw recordings) and goes on show.
 
 **Waiting for a job.** `GET /jobs/{id}/wait` is the way: it answers when the job ends or stops to ask, and also when
@@ -581,7 +598,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
 - `ask`: a line shown before the step (the job waits). `note`: something for the person to type, sent as `answer`
   with the Continue and kept on the step's run as `answers {note: answer}` (`prompt.note` says what is asked for).
   The answers gather as the recipe goes: each step's run, its row in the job's `results` and the recipe run carry
-  every answer typed so far in that run (a run at every level starts each pass with none), so a reading noted at
+  every answer typed so far in that run (a run at every level starts each round with none), so a reading noted at
   the first step (the mains volts, say) is kept with every step measured after it.
   `name`, `ask`, `note` and `preset` are text (anything else is refused); a `name` over 80 characters is cut at a word.
   A placeholder (`{level}`) in `name` or `ask` names one of the recipe's levels, and `note` takes none (it is the name
@@ -595,28 +612,64 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   doesn't have; 400 `bad_request` when `levels` isn't an object); a level not given runs at the one the project keeps for the recipe (below), else at its default.
   `every` (a level's name, or `true` for the recipe's first level; 400 `bad_level` on a recipe with no levels, or when
   the level named, or the first, offers one entry, as the file check refuses it) runs the
-  recipe once at each entry of that level in turn, in the order the recipe lists them, as one job (a pick sent in
-  `levels` for that level is checked as any pick is, 400 `bad_level` when the level doesn't offer it, then gives way to
-  every entry; the app log's line for the run says so when it isn't the pick kept for the recipe, or its default):
-  the job carries `series {level, index, of, entries}`, its
-  `recipe` is the pass now running (`run` its recipe-run id, `levels` its words), and each pass is kept as a recipe
-  run of its own (`series {level, index, of}` on the record), so the records read "at 1 W", "at a third of rated power"
-  and so on. A pass that stops at a failed step (`onFail` `stop`) is kept `stopped`, as a single run that stops there
-  is, and a pass with a step that can't run (a level the ceiling doesn't allow, a target out of reach) is kept `failed`
-  with the reason as its `note` ("Pass 2 of 3, at 20 W, stopped at step 1, *the step's name*: *why*"): the next pass
-  still runs either way. The job ends `done`, or `failed` when not one pass could run through; once some pass couldn't,
-  the job's `recipe.note` is the series' own note, counting them and giving each one's reason ("1 of 3 passes couldn't
-  run through: …"; for a series that failed, `error` says the same), while each pass's own reason stays on its kept
-  run. An entry that can't be worked out from the project is refused before anything plays, as a level asked for is.
-  The "Your own" entry is not among the passes. A recipe can ask for this itself: `every` in its file, a level's name
-  (the creator's "Run at every entry in turn"; `true` isn't taken in a file); a run that leaves `every` out then goes through that level's entries,
+  recipe at each entry of that level in turn, in the order the recipe lists them, as one job; each go is a **round**
+  (a pick sent in `levels` for that level is checked as any pick is, 400 `bad_level` when the level doesn't offer it,
+  then gives way to every entry; the app log's line for the run says so when it isn't the pick kept for the recipe, or
+  its default). Left out, `every` is as the project keeps it for the recipe (the card's tick, below), else as the
+  recipe's file asks. The job carries `series {level, index, of, entries, skipped}`, its
+  `recipe` is the round now running (`run` its recipe-run id, `levels` its words), and each round is kept as a recipe
+  run of its own (`series {level, index, of, skipped?}` on the record), so the records read "at 1 W", "at a third of rated power"
+  and so on. The field names say `pass` and `series.index` where the words say round.
+  How the rounds are made up:
+  - An entry whose every step plays what an entry before it plays, on this project (to within 0.03 dB: "2.83 V" is
+    "1 W" into 8 Ω), is left out: `series.skipped` lists them, `[{entry, same}]` (its words, and the entry it comes to),
+    `series.of` and `entries` count only the rounds that run, and the job's `recipe.note` says so ("2.83 V was left out:
+    on this project it comes to the same level as 1 W.").
+  - A step whose settings come out the same in every round doesn't follow the level and runs **once per series**: in
+    the first round, in the recipe's order; or, where it changes the bench (it measures into another load than the one
+    the recipe's first step runs into, its own or else the Project page's, or it stops to swap a load or rewire: Output
+    impedance, Common-mode rejection), once after the last round, as part of the last round's run, so the swap is made
+    once and the first load never has to come back mid-series. The other steps run in every round, in order. In the
+    rounds where a step doesn't run, its recipe run step reads `once`, with `round` the index of the round that ran it
+    (or kept it as couldn't run); where no round did, `not run`.
+  - A round that stops at a failed step (`onFail` `stop`) before a step it was to run once hands that step on to the
+    next round, in the recipe's order (the stopped round's run reads `not run` for it); with no round after it, it
+    isn't run. A step run once after the last round still runs there when any round got to its place in the recipe (did
+    not stop at a step before it), and the last round's note says so. A step that doesn't follow the level and fails
+    with `onFail` `stop` would fail in every round: every round stops there, and the steps after it run in none.
+  - Each step names the load it measures into (the one an earlier step of the recipe connected, or the Project
+    page's), so a round that finds another load on the bench asks for it first. A step that follows the level and
+    changes the bench (an Output impedance step that follows it) runs in every round, and the next round begins with
+    a stop asking for the bench back as the hookup has it (its `prompt.step` is `restore`), naming the loads: "Put the
+    8 Ω load back on each measured output in place of the 4 Ω load, as the hookup has it, then Continue." (with no
+    first load, "Take the 8 Ω load off each measured output, as the hookup has it, then Continue.").
+  A round (or a single run) that stops at a failed step (`onFail` `stop`) is kept `stopped`. A step that can't run (a
+  level the ceiling doesn't allow, a target out of reach, a setting that doesn't fit) is kept as such, its recipe run
+  step `failed` with the reason as `why`, and the rest of the run goes on, in a single run as in a round: the run ends
+  `done` with a `note` counting them ("1 of 9 steps couldn't run: Step 4, *the step's name*: *why*", each step named
+  once), and `failed` when not one of its steps could run (`error` saying the same). A generator level within 0.1 dB
+  above the ceiling plays at the ceiling (a unity-gain stage reading a hair under 0 dB, asked for 1 V out; a step's
+  level at the device's input, 1.005 V, set to 1 V), and is refused only further above it. In a series the job ends `done`, or `failed` when not one round could run; once some
+  round had a step that couldn't run, the job's `recipe.note` is the series' own note, counting those rounds and giving
+  each one's reasons ("1 of 3 rounds couldn't run through: Round 2 of 3, at 20 W: 1 of 2 steps couldn't run: …"; for a
+  series that failed, `error` says the same), while each round's own note stays on its kept run. The hookup lapsing
+  mid-run (the wiring or what's connected changed) ends the job `failed`: nothing more may play. Withdrawing it
+  (`POST /hookup/revoke`) disarms the outputs and stops the job at once, kept `cancelled` with `cancelReason` "the
+  hookup was withdrawn" (the recipe run's note says so); a series tries no further round.
+  An entry that can't be worked out from the project is refused before anything plays, as a level asked for is.
+  The "Your own" entry is not among the rounds. A recipe can ask for this itself: `every` in its file, a level's name
+  (the creator's "Run at each entry of “<the level's name>” in turn"; `true` isn't taken in a file); a run that leaves `every` out then goes through that level's entries,
   `every: false` runs once at the pick, and the card starts with its tick on.
-  The job's `results` have one row per step run, every pass's: `{step, name, measurement, runId, summary, verdict,
-  load, answers, graded}` (`graded`: false for a step the recipe doesn't grade, `limit: false`), and in a run at every
-  level `pass` (the pass's index, as `series.index` counts) and `level` (its entry, in words) too, so the rows of the
-  pass now running are the ones whose `pass` is `series.index`. `recipe.note` says how the run ended when it didn't end
-  at its last step (as above for a series), and `series {level, index, of, entries}` says which pass is running (or
-  ran last), at which entry of which level. It needs the hookup confirmed if any step plays, a recipe for cables only refuses
+  The job's `results` have one row per step run, every round's: `{step, name, measurement, runId, summary, verdict,
+  load, answers, graded, cancelled?}` (`graded`: false for a step the recipe doesn't grade, `limit: false`; `cancelled`:
+  true for a sweep a cancel cut short, kept as far as it got with no verdict), and in a run at every
+  level `pass` (the round's index, as `series.index` counts) and `level` (its entry, in words) too, so the rows of the
+  round now running are the ones whose `pass` is `series.index`. `recipe.note` says how the run ended when it didn't end
+  at its last step, or what couldn't run (as above for a series), and `series {level, index, of, entries, skipped}` says
+  which round is running (or ran last), at which entry of which level. While a step runs, the job's `progress` carries
+  `recipe {name, stepName, round, rounds, level}` beside its `index` and `of` (the step's place in the recipe):
+  `round` (from 0), `rounds` and `level` (the entry, in words) are null outside a series, so a progress line can read
+  "Line stage, round 2 of 3 at 0.3 V · step 2 of 9 · Frequency response". It needs the hookup confirmed if any step plays, a recipe for cables only refuses
   when the Project page names a device (and the other way round) with 409 `wrong_bench`, and every step of every round
   is worked out against the project before anything is asked at the bench, each step as it will be set up (its load
   connected, a load it changes taking its power rating from the parts list, its saved setup or the app's defaults
@@ -625,53 +678,59 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   named, and with nothing connected there is no load whatever load was named for a device before; `rated` or
   `ratedDbv` without `else` and no rated output; `fromGain` without `else` and no Level & distortion step before it),
   and a setting that doesn't fit as worked out with 409 `step_unfit` (a value out of its setting's range, an input
-  level above the ceiling, a level set at the output past the inputs' 40 V or the load's rating, watts or volts the
+  level above the ceiling by more than 0.1 dB, a level set at the output past the inputs' 40 V or the load's rating, watts or volts the
   attenuator after the outputs can't give, output impedance's loads, a saved setup that isn't there, or a level token
   whose setting does nothing as the page then stands, the drive in force being another), each naming the step once
   ("Step 4, *the step's name*: *why*"; for a run at every level, the entry too) and carrying it as `step` (from 0).
   What can only be known once something plays (a level set at the output that the measured gain puts above the
-  ceiling) is found at the step itself, and
-  a step that can't run (a setting that doesn't fit, a target out of reach, a level above the ceiling) ends the job
-  `failed`, its error saying which step and why, naming it once ("Step 4, *the step's name*: *why*"). A recipe that
+  ceiling) is found at the step itself, which is then kept as couldn't run, as above. A recipe that
   stopped to ask anything ends with the hookup withdrawn.
 - The job's `recipe.steps` are `[{name, meas, load}]`: `load` is the load in ohms the step asks to have connected, as
   the recipe gives it, or `null` where it gives none (the step then measures into whatever is connected). In a run at
-  every level, each pass after the first asks at its first step for the load the job started with (when the recipe's
-  first step names none and the Project page names one), so every pass starts on the same load: where a step of the
-  pass before changed it, the job waits there for the swap. The load a step did run into is its `results` row's
-  `load` and its recipe run step's `load` (ohms; `null` with no load named).
-- `PUT /api/v1/recipes/{id}/levels` `{levels}` keeps in the open project the levels a recipe is to run at, as its card
+  every level each step names the load it measures into, as above, so every round starts on the load the job started
+  with: where a step of the round before changed it, the job waits there for the swap. The load a step did run into
+  is its `results` row's `load` and its recipe run step's `load` (ohms; `null` with no load named).
+- `PUT /api/v1/recipes/{id}/levels` `{levels, every?}` keeps in the open project the levels a recipe is to run at, as its card
   on the Recipes page does when a level is chosen there: `{"level": "0.5v"}`, a choice's id or a number in the level's
   own unit. A level not given is back at its default, so `{}` forgets them all. Only what differs from the default is
   kept, in the project file under the recipe's id, so each project remembers its own and the card shows it again
-  when the project is opened again. It answers `{id, levels, picks, levelText, worked}`: `levels` what is kept, `picks`
-  every level's pick, `levelText` their words, and `worked` what each entry worked out from the project (from the
-  rated output, or the same as another level) comes to as the project stands, `{level: {choice id: words}}`: "3.33 W"
-  (a rating in watts in watts, one in volts in volts; a level held the same as another in what it keeps), or "needs
-  the load", "needs the rated output" (the card shows "a third of rated power (3.33 W)"); 409 `no_project` without a
-  project, 400 `bad_level` for a level or choice the recipe doesn't have. `GET /api/v1/recipes/{id}/levels` answers
-  the same (the defaults with no project open, or nothing kept); a kept choice the recipe no longer offers is left
-  out, so its default stands, and so is a value of one's own once the level's `custom` unit has changed (the project
-  keeps the unit it was typed in with it, and never reads it again in another: the default stands). The state
-  carries `worked` for every recipe that has such an entry as `recipeWorked`, `{id: {level: {choice id: words}}}`, at
-  the picks kept for it. The state carries the
+  when the project is opened again. `every` is the card's tick "Run at every level in turn": a level's name, `true`
+  (the recipe's first level) or `false`/`null` (once, at the pick); it is kept the same way, per recipe, until it is
+  changed again (only where it differs from what the recipe's file asks), and a run that leaves `every` out runs as
+  kept. With `every` sent, `levels` may be left out: the levels kept stay as they are. It answers `{id, levels, picks,
+  levelText, every, worked}`: `levels` what is kept, `picks` every level's pick, `levelText` their words, `every` the level the
+  recipe runs through in turn as things stand (kept, or as its file asks), `null` for once, and `worked` what each entry
+  worked out from the project (from the rated output, or the same as another level) comes to as the project stands,
+  `{level: {entry id: words}}`: "3.33 W" (a rating in watts in watts, one in volts in volts; a level held the same as
+  another in what it keeps), or "needs the load", "needs the rated output" (the card shows "a third of rated power
+  (3.33 W)"); 409 `no_project` without a
+  project, 400 `bad_level` for a level or choice the recipe doesn't have, and for an `every` naming no level of the
+  recipe, a level with one entry only, or `true` on a recipe without levels. `GET /api/v1/recipes/{id}/levels` answers the same (the defaults with no project open, or
+  nothing kept); a kept entry the recipe no longer offers is left out, so its default stands, and so is a value of one's
+  own once the level's `custom` unit has changed (the project keeps the unit it was typed in with it, and never reads it
+  again in another: the default stands). The state carries `worked` for every recipe that has such an entry as
+  `recipeWorked`, `{id: {level: {entry id: words}}}`, at the picks kept for it. The state carries the
   open project's as `recipeLevels`, `{id: {level: pick}}`, only for recipes there now and the levels and choices they
-  still offer; deleting a recipe of yours takes its entry out of the open project, so a new recipe given its id
+  still offer, and the kept ticks as `recipeEvery`, `{id: level name, or false}`; deleting a recipe of yours takes both
+  out of the open project, so a new recipe given its id
   starts at its defaults there (a project that wasn't open keeps its entry: in it, a new recipe given the id starts at
   the kept pick where its levels offer it). A run that names no level runs at these; the run records say the levels
   either way.
 - `POST /api/v1/jobs/{id}/continue` `{by, answer?}` carries a waiting recipe on, as any waiting job.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
-  state, note, answers, passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state, trashed?}]}` (and,
-  for a recipe with levels, `levels` in words and `picks`; for a pass of a run at every level, `series {level, index,
-  of}`). `job` is the id of the job that ran it: the passes of a run at every level share it, and each pass has its own
-  `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` or
-  `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `pass` is `null` where it had no verdict,
-  `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `failed` (it couldn't run) or
+  state, note, answers, passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state, why?, round?, trashed?}]}` (and,
+  for a recipe with levels, `levels` in words and `picks`; for a round of a run at every level, `series {level, index,
+  of, skipped?}`). `job` is the id of the job that ran it: the rounds of a run at every level share it, and each round has its own
+  `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` (not one
+  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `pass` is `null` where it had no verdict,
+  `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `cancelled` (its sweep was cut
+  short by a cancel: kept as far as it got, with no verdict, never counted as passed), `failed` (it couldn't run:
+  `why` says why), `once` (a step that doesn't follow the level, run in the round `round` of the series) or
   `not run`, and `trashed` is true once the step's run went to the trash (it opens again only if it is restored). The
-  project keeps the newest 200 recipe runs: an older one is dropped from the list as each new one is kept, the runs of
-  its steps staying on file. The state carries the last twelve as `recipeRuns`, and each step's run record says
-  `recipe {id, name, run, step, stepName}` (with `levels` for a recipe that has them, and for a pass of a run at every
+  project keeps the newest 200 recipe runs: past that the oldest go as each new one is kept, but never part of a
+  series: the cut moves on to the end of a series it would split, so the oldest series goes whole; the runs of their
+  steps stay on file. The state carries the last twelve as `recipeRuns`, and each step's run record says
+  `recipe {id, name, run, step, stepName}` (with `levels` for a recipe that has them, and for a round of a run at every
   level `pass` and `level`, its entry in words) and `load`, the load the step had connected.
 - `GET /api/v1/recipes/{id}`: one recipe, bound at its default levels, or at `?pick.<level>=<choice id or number>`
   (`?pick.level=2v&pick.level33=same-voltage`): its words and values as they would run. `?raw=1`: as its file has it,
@@ -1213,7 +1272,9 @@ knee; null when linear), slopeBelow, slopeAbove, fitDb (the fit's RMS error), po
 or that clipped are left out; null under three steps. A knee needs three steps each side, slopes 0.1 apart, and two
 lines leaving under a quarter of one line's squared error. A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
 is saved with what it measured, `stopped` reading `cancelled before step k of n`, and the job still ends `cancelled`
-with the run in its `runIds`. The view setting `dist` (`dB`, `%`; in `tvf`, `tvl` and `imd`) labels the distortion views' axis in percent on a log scale, in the
+with the run in its `runIds`. Such a run has no verdict, in any job (a measurement, a sequence, a repeat, a recipe's
+step): `verdict` is null in its record, in `GET /results/{m}` while it is on show and in `GET /runs/{id}/results`, so it
+never counts as passed. The view setting `dist` (`dB`, `%`; in `tvf`, `tvl` and `imd`) labels the distortion views' axis in percent on a log scale, in the
 window and in report plots; the numbers in the results stay in dB. The view
 setting `tvl.xAxis` (`As set`, `Generator level`, `Output level`, `Output volts`, `Output watts`) picks what the window
 and report plots draw a level sweep against, from the same steps (`dbv`, and per channel `level`, `volts`, `watts`). A `tvl`
@@ -1303,7 +1364,7 @@ beyond, over?, unknown?}}` (where maximum output is 3 dB under its value at the 
 cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
-With a rated output given (`session.rated`, `session.ratedUnit`: watts into the load, or volts), each channel also has
+With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load, or volts), each channel also has
 `againstRatedDb` (how far the maximum output is over it), across frequency `ratedBandwidth {lo, hi}` (the power
 bandwidth: where the maximum output falls to half the rated power), and the burst `headroomRatedDb` (dynamic headroom
 against rated, as the standards set it).
@@ -1874,7 +1935,10 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a recipe's id, or empty), `device`, `model`, `serial`,
   `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
   `PATCH /settings` checks them (400 `invalid_setting`, its message naming the setting). Those left out start at a
-  new project's values; every other setting carries over from the settings in force. `location` is the project's own
+  new project's values; every other setting carries over from the settings in force. `ratedUnit` is `W`, `mW` or
+  `V`: here, unless sent, it follows `kind` (a rating sent without its unit is read in the kind's: `{kind:
+  "line-solid", rated: 2}` is 2 V); later, while no rating is given (`rated` 0), it follows `kind` whenever that changes,
+  unless sent with it: `W` for a power amplifier's recipe, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
   folder (`.qa403` is added); `folder` is the folder to put it in, named after the project; with neither, the
   projects folder. A place already taken gives 409 `project_exists`. The hookup must be confirmed again.
 - `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`).

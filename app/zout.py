@@ -78,13 +78,14 @@ def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[s
     if r1 <= 0:
         return f"Connect {name(r2)}{p} across each measured output, with the analyzer's inputs across it, then Continue."
     power_amp = (device == "amp") if device else (r1 <= SPEAKER_LOAD_MAX_OHM)
+    nominal = (f"The result uses the loads as given, {W.ohms(r1)} and {W.ohms(r2)}, not their measured values: a load 2 % off its "
+               "value puts about 2 % into the figure.")
     if power_amp:
         return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the amplifier's own output "
-                "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance), and use the "
-                "loads' measured resistances, warm (their errors scale the result: 8.4 Ω typed as 8 reads a 2 Ω output as 2.4).")
+                "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance). " + nominal)
     return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the device's own output "
-            "connector, with a separate lead from there to the load resistor (a lead's resistance in the sensing path reads as output impedance), "
-            "and use the load resistors' measured values (their errors scale the result).")
+            "connector, with a separate lead from there to the load resistor (a lead's resistance in the sensing path reads as output impedance). "
+            + nominal)
 
 
 SOURCE_OHM_PER_LEG = 100.0       # the analyzer's own output impedance, each leg (the QA403's)
