@@ -603,7 +603,7 @@
       // the curve's two ends as measured: 20 Hz and 20 kHz where the sweep reaches them (the app reads there), else its
       // first and last tone (an ISO 2/3-octave series runs from 25 Hz to 16 kHz); before a run, the ends it will play
       const zf = (res && res.graph && res.graph.f) || [], G = (res && res.graph) || {};
-      const plan = res ? zf : QA.stepPoints({ start: S.zout.start, stop: S.zout.stop, pts: S.zout.pts, spacing: 'Log' }, 'tvf');
+      const plan = res ? zf : QA.stepPoints({ start: S.start, stop: S.stop, pts: S.pts, spacing: 'Log' }, 'tvf');
       const has = (key) => !!C && ['L', 'R'].some((c) => C[c] && C[c][key] !== null && C[c][key] !== undefined);
       // (the app names them: ends {lo, hi}, and reads each channel there: zLo, zHi)
       const E = res && res.ends, ok = (x) => x !== null && x !== undefined;
