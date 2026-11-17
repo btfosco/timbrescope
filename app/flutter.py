@@ -30,6 +30,7 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from . import engine as E
+from . import words as W
 from .settings import wiring
 from qa403 import measure as M
 
@@ -387,7 +388,7 @@ def pct_text(v: Optional[float]) -> str:
     if v is None:
         return "—"
     a = abs(v)
-    return f"{v:.3f}" if a >= 0.01 else f"{v:.4f}" if a >= 0.001 else f"{v:.2g}"
+    return f"{v:.3f}" if a >= 0.01 else f"{v:.4f}" if a >= 0.001 else W.sig(v, 2).replace(W.MINUS, "-")      # never 5e-05
 
 
 HEADLINE = {"IEC/DIN": ("weightedPeak", "weighted, peak (2σ)"), "NAB": ("weightedAvg", "weighted, average"),

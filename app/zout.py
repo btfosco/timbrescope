@@ -20,11 +20,13 @@ from qa403.measure import window
 
 from . import engine as E
 from . import speaker as SPK
+from . import words as W
 from .settings import wiring
 
 SMALL_CHANGE_DB = 0.003          # a level change below this between the passes: the load was probably never swapped
 HIGH_Z_OHM = 5000.0              # an output impedance over this at the top of the band wants the input's capacitance counted (zout.cin)
 MAX_ROOM_DB = 30.0               # the most room left on the input range for the second pass's rise
+SPEAKER_LOAD_MAX_OHM = 16.0      # with no kind of device named: a first load this low or lower stands for a loudspeaker
 
 
 def loads_of(s: dict):
@@ -53,17 +55,36 @@ def frequencies(g: dict, fs: int, n: int) -> List[float]:
     return E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
 
 
-def swap_text(r1: float, r2: float, power_w: Optional[float]) -> str:
+def device_of(kind) -> Optional[str]:
+    """The kind of device the project is ("amp", "line", "headphone", ...), from the built-in recipe that "What it is"
+    (session.kind) names; None when it names none, or a recipe of the user's (the measurement reads only the built-in
+    ones)."""
+    if not kind or not isinstance(kind, str):
+        return None
+    from . import canned
+    return next((r.get("device") for r in canned.load() if r["id"] == kind), None)
+
+
+def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[str] = None) -> str:
+    """The pause between the passes, worded for the kind of device: a power amplifier into a loudspeaker's load (its
+    output terminals, the speaker cable), or a line or headphone stage into a load resistor (its output connector, the
+    lead to the resistor). device: the project's kind (device_of); none known, the first load says it (16 Ω or less
+    stands for a loudspeaker)."""
     def name(r):
-        return "no load (the analyzer's inputs only)" if r <= 0 else f"the {r:g} Ω load"
-    p = f" (rated for at least {power_w:.2g} W)" if power_w else ""
+        return "no load (the analyzer's inputs only)" if r <= 0 else f"the {W.ohms(r)} load"
+    p = f" (rated for at least {W.power(power_w)})" if power_w else ""
     if r2 <= 0:
         return f"Take {name(r1)} off each measured output, leaving the analyzer's inputs across it, then Continue."
     if r1 <= 0:
         return f"Connect {name(r2)}{p} across each measured output, with the analyzer's inputs across it, then Continue."
-    return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the amplifier's own output "
-            "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance), and use the "
-            "loads' measured resistances, warm (their errors scale the result: 8.4 Ω typed as 8 reads a 2 Ω output as 2.4).")
+    power_amp = (device == "amp") if device else (r1 <= SPEAKER_LOAD_MAX_OHM)
+    if power_amp:
+        return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the amplifier's own output "
+                "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance), and use the "
+                "loads' measured resistances, warm (their errors scale the result: 8.4 Ω typed as 8 reads a 2 Ω output as 2.4).")
+    return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the device's own output "
+            "connector, with a separate lead from there to the load resistor (a lead's resistance in the sensing path reads as output impedance), "
+            "and use the load resistors' measured values (their errors scale the result).")
 
 
 SOURCE_OHM_PER_LEG = 100.0       # the analyzer's own output impedance, each leg (the QA403's)
@@ -162,8 +183,7 @@ def _analyse_input(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "bad", "text": "The input clipped in a pass: choose a higher input range."})
     z1 = [chans[c]["z1k"] for c in played if chans.get(c)]
 
-    def ohms(v):
-        return "—" if v is None else f"{v / 1e6:.3g} MΩ" if v >= 1e6 else f"{v / 1e3:.3g} kΩ" if v >= 1e3 else f"{v:.3g} Ω"
+    ohms = W.ohms
     caps = [chans[c]["cpPf"] for c in played if chans.get(c) and chans[c]["cpPf"]]
     summary = ("Input impedance " + " / ".join(ohms(v) for v in z1) + " at 1 kHz"
                + (" · " + " / ".join(f"{v:.0f} pF" for v in caps) + " across it" if caps else ""))
@@ -205,7 +225,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     for k, load in enumerate((r1, r2)):
         if k == 1:
             v1 = 10 ** ((gen + gain) / 20)
-            ctx.pause(swap_text(r1, r2, v1 * v1 / r2 * 2 if r2 > 0 else None),
+            ctx.pause(swap_text(r1, r2, v1 * v1 / r2 * 2 if r2 > 0 else None, device_of((s.get("session") or {}).get("kind"))),
                       {"from": r1, "to": r2, "measurement": "zout"})
             E._set_range(ctx, rng)
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range=rng, dwell_s=float(g["dwell"]),
@@ -339,11 +359,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if still and all(still.values()):
         summary = "No level change between the loads: was the load swapped?"
     else:
-        summary = ("Zout " + " / ".join("—" if v is None else f"{v:.3g}" for v in z1) + " Ω at 1 kHz · damping factor "
-                   + " / ".join("—" if v is None else f"{v:.3g}" for v in d1))
+        summary = ("Zout " + " / ".join("—" if v is None else W.sig(v) for v in z1) + " Ω at 1 kHz · damping factor "
+                   + " / ".join("—" if v is None else W.sig(v) for v in d1))
     spans = [chans[c]["spk"] for c in played if chans.get(c) and chans[c].get("spk")]
     if spans and not (still and all(still.values())):
-        summary += " · into " + spk_name + ": " + " / ".join(f"{x['max']:+.2f} to {x['min']:+.2f}" for x in spans) + " dB"
+        summary += W.minus(" · into " + spk_name + ": " + " / ".join(f"{x['max']:+.2f} to {x['min']:+.2f}" for x in spans) + " dB")
     return {"meas": "zout", "fs": fs, "channelsPlayed": played, "level": meta["dbv"], "drive": meta.get("drive"),
             "speaker": {"name": spk_name, "refHz": SPK.REF_HZ, "which": g.get("spk")} if zs is not None else None,
             "loads": [r1, r2], "inputOhms": rin, "nominal": nominal, "inputRange": meta.get("input_range"),

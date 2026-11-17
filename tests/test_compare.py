@@ -24,6 +24,24 @@ def test_differences_are_worked_out_only_where_they_mean_something():
     assert CP.labels(recs)[0] == "Before"
 
 
+def test_a_frequency_of_a_kilohertz_or_more_and_a_run_s_length_side_by_side():
+    def zout(i, at):
+        return {"id": f"r000{i}", "created": f"2026-11-16T10:0{i}:00", "name": None,
+                "results": {"meas": "zout", "nominal": 8.0, "channels": {c: {"worst": 0.05, "worstAt": at, "z1k": 0.04} for c in "LR"}}}
+    t = CP.table("zout", [zout(1, 1200.0), zout(2, 1500.0)])
+    at = next(r for r in t["rows"] if r["reading"] == "  at")
+    assert at["L"] == ["1200 Hz", "1500 Hz"] and at["deltaL"] == "+300 Hz (+25.0 % relative)"        # not "+300.0 kHz"
+    t = CP.table("zout", [zout(1, 980.0), zout(2, 1020.0)])                                           # either side of 1 kHz: one unit
+    assert next(r for r in t["rows"] if r["reading"] == "  at")["deltaL"].startswith("+40 Hz")
+
+    def trend(i, n, secs):
+        return {"id": f"r000{i}", "created": f"2026-11-16T10:0{i}:00", "name": None,
+                "results": {"meas": "trend", "points": n, "duration": secs, "channels": {}}}
+    t = CP.table("trend", [trend(1, 25, 4.1), trend(2, 37, 6.14)])                   # runs of different lengths share their rows
+    assert [(r["reading"], r["L"]) for r in t["rows"]] == [("Readings", ["25", "37"]), ("  over", ["4.1 s", "6.14 s"])]
+    assert t["rows"][0]["deltaL"].startswith("+12") and t["rows"][1]["deltaL"].startswith("+2.04 s")
+
+
 def test_runs_side_by_side_through_the_controller(tmp_path):
     c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
     c.new_project("Compare")

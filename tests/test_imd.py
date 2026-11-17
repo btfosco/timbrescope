@@ -2,6 +2,7 @@
 loopback under the floor, and a sweep in watts on an amplifier that clips."""
 import csv
 import math
+import re
 
 import numpy as np
 import pytest
@@ -420,3 +421,15 @@ def test_the_npr_floor_and_notches_a93_a94():
     r, _ = run(qa, std="CCIF", level=-6.0, mode="Sweep", **{"from": -20.0, "to": -10.0, "step": 5.0, "floor": "On"})
     st = r["steps"][-1]["L"]
     assert st["floorOff"] is not None and st["floor"] is not None and abs(st["floorOff"] - st["floor"]) < 6.0
+
+
+def test_nothing_above_the_noise_states_the_bound_the_tile_does_in_plain_figures():
+    """L-F2: the summary quoted the noise in the products' lobes (about 10 dB lower) as its bound, as 6e-05 %; the tile
+    and the readings give the bound."""
+    from app import words as W
+    r, _ = run(qa_with(), std="SMPTE", level=-6.0)
+    for c in "LR":
+        ch = r["channels"][c]
+        if ch["imd"] is None:
+            assert f"(< {W.pct_of_db(ch['bound'])})" in r["summary"] and ch["bound"] > ch["floor"]
+    assert "below the noise" in r["summary"] and not re.search(r"\de-\d", r["summary"])

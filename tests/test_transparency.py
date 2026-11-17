@@ -31,6 +31,13 @@ ALLOWED = {
     # (recipe id, path, or "*" for the whole recipe): the reason
     ("headphone-sbaf", "*"): "new: the SBAF set the owner asked for (15 Nov 2026)",
 }
+# the audit of 16 Nov 2026: the line stages' second load named and their input-overload prompt worded for a step that
+# stopped at the ceiling (W-16); the analyzer's About with the minus sign the window prints (L-F36)
+LINE_STAGE = "the line-stage recipe worded for a line stage (audit of 16 Nov 2026, W-16)"
+for _rid in ("line-valve", "line-solid"):
+    ALLOWED[(_rid, "needs")] = LINE_STAGE
+    ALLOWED[(_rid, "steps[6].ask")] = LINE_STAGE
+ALLOWED[("analyzer", "about")] = "the minus sign the window prints (audit of 16 Nov 2026, L-F36)"
 for _rid, _xtalk in (("headphone-valve", 7), ("headphone-solid", 6)):
     for _path in ("about", "steps[0].name", "steps[0].settings.noise.snrRef", "steps[1].name", "steps[1].settings.thd.outV",
                   "steps[2].settings.fr.outV", f"steps[{_xtalk}].settings.xtalk.outV"):

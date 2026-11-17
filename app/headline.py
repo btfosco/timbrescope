@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from . import words as W
+
 GOOD = {
     "thd": "For scale (rules of thumb): under 0.01 % (−80 dB) is usual for solid-state line gear; 0.05 to 1 % (−66 to −40 dB) for valve stages at working level, mostly second harmonic; above 1 % can be heard on most music.",
     "noise": "For scale (rules of thumb): a quiet line stage is under −90 dBV (32 µV) unweighted, and −100 dBV A-weighted is very quiet. Hum that stands out of the hiss is heard long before the total says so.",
@@ -32,8 +34,8 @@ ORDINAL = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}
 
 
 def _pct(db: float) -> str:
-    p = 100 * 10 ** (db / 20)
-    return f"{p:.3g} %" if p >= 0.001 else f"{p:.1e} %"
+    """A ratio in dB as a percentage in plain figures, as the tiles print it: 0.00022 %, never 2.2e-04 %."""
+    return W.pct_of_db(db)
 
 
 def _both(vals, fmt) -> str:
@@ -51,9 +53,9 @@ def _thd(r: dict, own: Optional[dict]) -> str:
     text = f"THD+N is {_both([c['thdn'] for c in ch], lambda v: f'{v:.1f} dB')} ({_pct(worst['thdn'])})"
     lv = worst.get("level")
     if lv is not None:
-        text += f" at {10 ** (lv / 20):.3g} V"
+        text += f" at {W.volts(10 ** (lv / 20))}"
         if worst.get("watts"):
-            text += f", {worst['watts']:.3g} W"
+            text += f", {W.power(worst['watts'])}"
     made = worst.get("made")
     if made:
         share = made["share"][made["most"]]
@@ -84,10 +86,10 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     # average for ARM), else the RMS; less the external gain the tiles take off, as a level at the device's output
     read = lambda c: (c["detected"] if c.get("detected") is not None else c["rms"]) - ext_db        # noqa: E731
     worst = max(ch, key=read)
-    uv = 1e6 * 10 ** (read(worst) / 20)
+    volts = W.volts(10 ** (read(worst) / 20))
     wt = {"None": "unweighted", "A": "A-weighted", "C": "C-weighted"}.get(r.get("weighting"), f"{r.get('weighting')}-weighted")
     det = r.get("detector") if any(c.get("detected") is not None for c in ch) else None
-    text = (f"Noise is {_both([read(c) for c in ch], lambda v: f'{v:.1f} dBV')} ({uv:.3g} µV), {wt}"
+    text = (f"Noise is {_both([read(c) for c in ch], lambda v: f'{v:.1f} dBV')} ({volts}), {wt}"
             + (f", {det.lower()}" + (", highest" if r.get("qpRead") == "Highest" else "") if det and det != "RMS" else "")
             + (" at the device's output" if ext_db else ""))
     share = worst.get("humShare")

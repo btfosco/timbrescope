@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt                               # noqa: E402
 import numpy as np                                            # noqa: E402
 
 from . import settings as ST                                  # noqa: E402
+from . import words as W                                      # noqa: E402
 
 THEMES = {
     "light": {"bg": "#FFFFFF", "grid": "#E3E6EB", "major": "#C9CFD8", "text": "#12151B", "muted": "#5D6574", "L": "#1B64D8", "R": "#C8741C", "limit": "#4A5160", "fail": "#D2392B"},
@@ -121,6 +122,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     view = view or default_view(m, settings)
     if view not in VIEWS[m]:
         raise ValueError(f"view for {m} is one of {', '.join(VIEWS[m])}")
+    legend_top = False                                 # the legend in one row at the top, clear of limit lines drawn near it
     _style(ax, t)
     lim = settings["limits"]
     show_lim = lim.get("on", True)
@@ -182,7 +184,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             _freq_axis(ax, sg["fmin"], sg["fmax"])
             ax.set_ylabel("seconds")
         title += " · spectrogram, left channel (dBV per bin, dark to yellow over 90 dB)" + (
-            f", frames of {sg['frameMs']:g} ms every {sg['hopMs']:g} ms" if sg and sg.get("frameMs") else "")
+            f", frames of {W.sig(sg['frameMs'])} ms every {W.sig(sg['hopMs'])} ms" if sg and sg.get("frameMs") else "")
     elif m in ("thd", "noise") and view == "bands":
         b = g.get("bands") or {"f": []}
         if not b["f"]:
@@ -234,7 +236,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.plot(tt, e[c], color=t[c], linewidth=1.0, label="IN " + c)
         ax.set_xlabel("seconds" if long else "ms")
         ax.set_ylabel("dBV")
-        title += f" · envelope: the level over {e['winMs']:g} ms windows"
+        title += f" · envelope: the level over {W.sig(e['winMs'])} ms windows"
     elif view == "residual" and g["waveform"].get("rL") is not None:
         w = g["waveform"]
         peak = max(max(abs(v) for v in w["r" + c]) for c in "LR") or 1e-9
@@ -307,7 +309,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             lo_v = min(min(vals, default=0.0), -lim["fr"])
             hi_v = max(max(vals, default=0.0), lim["fr"])
             pad = max(0.05, 0.1 * (hi_v - lo_v))
-            ax.set_ylim(lo_v - pad, hi_v + pad)
+            # a band above the upper limit line, clear of it and of the trace, where the legend goes (in one row)
+            ax.set_ylim(lo_v - pad, hi_v + pad + 0.22 * (hi_v - lo_v + 2 * pad))
+            legend_top = True
         title += " · " + {"gain": "gain", "phase": "phase", "gd": "group delay", "pd": "phase delay"}[view]
     elif m == "tvf":
         steps = results["steps"]
@@ -456,7 +460,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.axhline(results["targetDb"], color=t["limit"], linestyle="dashed", linewidth=1)
         ax.set_xlabel("dBV at the output")
         ax.set_ylabel("dB")
-        title = f"Maximum output · the search for {results['target']:g} % {results['metric']} at {results['freq']:g} Hz"
+        title = f"Maximum output · the search for {results['target']:g} % {results['metric']} at {W.hz(results['freq'])}"
     elif m == "xtalk":
         D = results["directions"]
         for d, c, lbl in (("LR", "L", "L→R"), ("RL", "R", "R→L")):
@@ -678,8 +682,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                     bbox={"boxstyle": "round,pad=0.25", "fc": t["bg"], "ec": t["muted"], "lw": 0.5})
     if ax.get_legend_handles_labels()[0]:              # a view with nothing to show says so instead of a legend
         row = m == "imd" and view == "mtdist"
-        leg = ax.legend(loc="lower center" if row else "upper right" if m in ("thd", "noise") else "best", fontsize=8, frameon=False,
-                        ncol=5 if row else 1)
+        leg = ax.legend(loc="lower center" if row else "upper right" if m in ("thd", "noise") or legend_top else "best", fontsize=8, frameon=False,
+                        ncol=5 if row else len(ax.get_legend_handles_labels()[0]) if legend_top else 1)
         for txt in leg.get_texts():
             txt.set_color(t["muted"])
     ax.set_title(title, color=t["text"], fontsize=10, loc="left")
@@ -734,25 +738,32 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         _freq_axis(ax, d["f"][0], d["f"][-1])
         ax.set_ylabel(f"dB, each slice {drop:g} dB lower")
         if view == "burst":
-            return f" · burst decay, 0 to {d['periods'][-1]:g} periods, {'left' if c == 'L' else 'right'} channel"
-        return f" · waterfall, 0 to {d['times'][-1]:g} ms, {'left' if c == 'L' else 'right'} channel"
+            return f" · burst decay, 0 to {W.sig(d['periods'][-1])} periods, {'left' if c == 'L' else 'right'} channel"
+        return f" · waterfall, 0 to {W.sig(d['times'][-1])} ms, {'left' if c == 'L' else 'right'} channel"
     if view == "harmonics":
         hm = g.get("harm") or {}
         if not hm:
             return missing("Needs the log sweep: the stepped method reads harmonics tone by tone")
         lo, hi = None, None
+        # nothing above the sweep's noise: no traces, so no legend for them, and a note in their place
+        empty = not any(v is not None for d in hm.values() if d for key in ("thd", "h2", "h3") for v in (d.get(key) or []))
         for c in "RL":
             d = hm.get(c)
             if not d:
                 continue
             f = d["f"]
             lo, hi = f[0] if lo is None else min(lo, f[0]), f[-1] if hi is None else max(hi, f[-1])
-            for key, style, w in (("thd", "solid", 1.5), ("h2", "dashed", 1.0), ("h3", "dotted", 1.0)):
+            for key, style, w in (() if empty else (("thd", "solid", 1.5), ("h2", "dashed", 1.0), ("h3", "dotted", 1.0))):
                 ax.plot(f, [np.nan if v is None else v for v in d[key]], color=t[c], linestyle=style, linewidth=w,
                         label=f"IN {c} {key.upper()}" if key != "thd" else f"IN {c} THD")
         if lo:
             _freq_axis(ax, lo, hi)
         ax.set_ylabel("dB against the fundamental")
+        if empty:
+            ax.set_yticks([])
+            ax.text(0.5, 0.5, "THD, H2 and H3 all below the sweep's noise: nothing stands above it to draw",
+                    transform=ax.transAxes, ha="center", va="center", color=t["muted"], fontsize=9)
+            return " · harmonics from the sweep"
         return " · harmonics from the sweep (solid THD, dashed H2, dotted H3)"
     lp, gl = results.get("loop") or {}, g.get("loop") or {}
     plain = not gl and view in ("nyquist", "nichols") and bool(g.get("plane"))     # the response itself, not a loop's gain

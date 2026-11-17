@@ -186,9 +186,11 @@ def test_the_frequency_sweep_flags_steps_whose_harmonics_are_out_of_reach():
     from app import engine as E
     steps = [{"f": f, "settled": None, "L": {"thd": -80.0, "thdn": -80.0}} for f in (1000.0, 5000.0, 8000.0, 12500.0, 16000.0)]
     out = E._sweep_checks(steps, "L", 60.0, 20000.0)
-    assert any("second harmonic beyond 20000 Hz" in c["text"] and "12500" in c["text"] for c in out)
+    # plain plurals and kHz at three figures, as the window says them: "2 steps from 12.5 kHz up have their second harmonic beyond 20 kHz"
+    assert any(c["text"].startswith("2 steps from 12.5 kHz up have their second harmonic beyond 20 kHz") for c in out)
     out = E._sweep_checks(steps[:3], "L", 60.0, 20000.0)
-    assert any("third harmonic beyond" in c["text"] and "8000" in c["text"] for c in out)
+    assert any(c["text"].startswith("1 step from 8 kHz up has its third harmonic beyond 20 kHz") for c in out)
+    assert not any("(s)" in c["text"] for c in E._sweep_checks(steps + [{"f": 100.0, "settled": False, "spread": 0.3, "L": {"thd": None, "thdn": -80.0}}], "L", 60.0, 20000.0))
     assert not any("harmonic" in c["text"] for c in E._sweep_checks(steps[:2], "L", 60.0, 20000.0))
 
 

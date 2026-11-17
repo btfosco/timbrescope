@@ -65,26 +65,49 @@ def labels(recs: List[dict]) -> List[str]:
     return out
 
 
+def row_keys(rows: List[list]) -> List[tuple]:
+    """Each row's place in its run: (the rows it sits under, its label, how many rows of that label came before it under
+    the same parent). A label a run repeats keeps each its own row: the "  phase" under each "At 20 Hz", "At 1 kHz" of a
+    frequency response, the "  a flat device's, here" under the rise and under the overshoot."""
+    keys, stack, seen = [], [], {}
+    for row in rows:
+        label = str(row[0])
+        depth = len(label) - len(label.lstrip(" "))
+        while stack and stack[-1][0] >= depth:
+            stack.pop()
+        base = (tuple(x[1] for x in stack), label)
+        k = seen.get(base, 0)
+        seen[base] = k + 1
+        keys.append(base + (k,))
+        stack.append((depth, (label, k)))
+    return keys
+
+
 def table(m: str, recs: List[dict]) -> dict:
     """recs: run records of measurement m, in the order of their columns. {"runs": [{id, label, created, name, load}],
-    "rows": [{"reading", "L": [...], "R": [...], "deltaL", "deltaR"}], "delta": "difference" | "spread" | None}."""
+    "rows": [{"reading", "L": [...], "R": [...], "deltaL", "deltaR"}], "delta": "difference" | "spread" | None}. Every
+    reading is a row of its own, under its own parent, in the runs' order: rows are matched by their place (row_keys),
+    not by their label alone."""
     per, raws = [], []
     for r in recs:
-        per.append(readings_rows(m, r["results"]))
-        raws.append(RD.last_raw())
-    order: List[str] = []
-    for rows in per:
-        for i, row in enumerate(rows):
-            if row[0] not in order:
+        rows_ = readings_rows(m, r["results"])
+        raw = RD.last_raw_rows()
+        keys = row_keys(rows_)
+        per.append(list(zip(keys, rows_)))
+        raws.append({(keys[i], c): v for (i, c), v in raw.items()})
+    order: List[tuple] = []
+    for rows_ in per:
+        for i, (key, row) in enumerate(rows_):
+            if key not in order:
                 # a reading only some runs have goes after the one it follows in its own run
-                prev = rows[i - 1][0] if i else None
-                order.insert(order.index(prev) + 1 if prev in order else len(order), row[0])
-    maps = [{row[0]: row for row in rows} for rows in per]
+                prev = rows_[i - 1][0] if i else None
+                order.insert(order.index(prev) + 1 if prev in order else len(order), key)
+    maps = [dict(rows_) for rows_ in per]
     rows = []
-    for name in order:
-        cells = {c: [(mp[name][k] if name in mp and len(mp[name]) > k else "") for mp in maps] for c, k in (("L", 1), ("R", 2))}
-        rows.append({"reading": name, "L": cells["L"], "R": cells["R"],
-                     "deltaL": _delta(cells["L"], raw=[rw.get((name, "L")) for rw in raws]), "deltaR": _delta(cells["R"], raw=[rw.get((name, "R")) for rw in raws])})
+    for key in order:
+        cells = {c: [(mp[key][k] if key in mp and len(mp[key]) > k else "") for mp in maps] for c, k in (("L", 1), ("R", 2))}
+        rows.append({"reading": key[1], "L": cells["L"], "R": cells["R"],
+                     "deltaL": _delta(cells["L"], raw=[rw.get((key, "L")) for rw in raws]), "deltaR": _delta(cells["R"], raw=[rw.get((key, "R")) for rw in raws])})
     lab = labels(recs)
     return {"measurement": m,
             "runs": [{"id": r["id"], "label": lab[i], "created": r.get("created"), "name": r.get("name"),

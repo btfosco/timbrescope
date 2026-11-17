@@ -53,7 +53,7 @@ def test_a_sweep_stepped_by_hand(tmp_path):
     assert r["summary"].startswith("4 readings by hand against volume, o'clock") and "balance within" in r["summary"]
     assert not c.hookup_info()["confirmed"]                         # it stopped for the bench to be changed
     rows = {row[0]: row[1:] for row in readings_rows("trend", r)}
-    assert rows["Reading at 8"][0].startswith("-10.0") and "Balance, R−L, at most" in rows
+    assert rows["Reading at 8"][0].startswith("-10.0") and "Balance, R−L, at most" in rows and rows["  at"][0] in h["labels"]
     # names, not numbers: the graph goes by reading
     c.patch_settings({"trend": {"what": "Valve"}})
     c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")

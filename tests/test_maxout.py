@@ -1,5 +1,6 @@
 """Maximum output: the search for the level where distortion reaches a target, against an amplifier that clips."""
 import math
+import re
 
 import numpy as np
 import pytest
@@ -219,3 +220,25 @@ def test_the_half_power_reference_is_the_frequency_played_and_named():
     L = r["channels"]["L"]
     assert L["refHz"] == pytest.approx(1000.0, rel=0.02) and L["bandwidth"] is not None
     assert all(p["played"] is not None for p in r["points"])
+
+
+def test_a_compression_stop_reads_at_most_and_a_small_power_in_milliwatts():
+    """W-15: the search the gain's fall stopped reads 'at most' the figure, with how far the gain fell, in the summary
+    (which the headline and the recipe row show) and the readings; 'more than' stays for a limit (the ceiling). A power
+    under a watt in its own words: 7.17 mW, never 0.007167 W or 5e-06 W."""
+    raw, r, s = go(amp(dut_gain_db=26.0, dut_clip_v=12.0), freq=8000.0, startLevel=-40.0)
+    L = r["channels"]["L"]
+    assert L["why"] == "compression"
+    assert ": at most " in r["summary"] and "more than" not in r["summary"]
+    assert f"(the gain fell {L['compressedDb']:g}" in r["summary"] or "(the gain fell " in r["summary"]
+    assert readings_rows("maxout", r)[0][1].startswith("at most ")
+    # into a line stage's load: milliwatts
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=0.0, dut_clip_v=3.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Line stage", "load": 10000.0},
+                                          "maxout": {"fft": 8192, "startLevel": -20.0}})
+    r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
+    assert re.search(r": (more than )?\d+(\.\d+)? (mW|µW) / ", r["summary"]), r["summary"]
+    assert not re.search(r"\d\.\d{4,} W|e-0", r["summary"])

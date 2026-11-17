@@ -23,6 +23,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
+from . import words as W
 from .settings import wiring
 
 PRECISE_DECADES = 2.0          # |Z| within this many decades of rs reads precisely
@@ -125,7 +126,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     part = meta.get("part") or "the part"
     a1 = chans["Z"]["at1k"]
     what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else "")
-    summary = f"{part}: {abs(z1k):.4g} Ω at 1 kHz{what} · min {mag[imin]:.3g} Ω at {f[imin]:.0f} Hz · max {mag[imax]:.3g} Ω at {f[imax]:.0f} Hz"
+    summary = f"{part}: {W.ohms(abs(z1k), 4)} at 1 kHz{what} · min {W.ohms(mag[imin])} at {W.hz(f[imin])} · max {W.ohms(mag[imax])} at {W.hz(f[imax])}"
     return {"meas": "imp", "fs": fs, "level": meta["dbv"], "rs": rs, "inputOhms": rin, "part": meta.get("part"),
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded"), "channelsPlayed": "L",
             "smoothing": g["smooth"], "channels": chans, "graph": graph, "summary": summary, "checks": checks}

@@ -34,7 +34,8 @@ def test_a_tone_logged_over_time():
     assert L["level"]["first"] == pytest.approx(-10.0, abs=0.05) and L["level"]["span"] < 0.01 and abs(L["level"]["drift"]) < 0.01
     assert L["thdn"]["max"] < -70 and L["hz"]["mean"] == pytest.approx(r["freq"], abs=0.01) and L["hz"]["span"] < 0.01
     rows = readings_rows("trend", r)
-    assert rows[0][0] == "Readings" and any(row[0] == "Level, largest jump" for row in rows)
+    assert rows[0][:2] == ["Readings", str(r["points"])] and rows[1][0] == "  over" and rows[1][2] == ""      # one figure a row, the label the same every run
+    assert any(row[0] == "Level, largest jump" for row in rows)
     # a reading every two seconds
     s = ST.validate_patch(s, {"trend": {"every": 2}})
     r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)

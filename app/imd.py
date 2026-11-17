@@ -53,6 +53,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
+from . import words as W
 from .settings import wiring
 
 STANDARDS = {"SMPTE": (60.0, 7000.0, 4.0), "DIN": (250.0, 8000.0, 4.0), "CCIF": (19000.0, 20000.0, 1.0),
@@ -897,14 +898,16 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         sps = {c: M.spectrum(raw.arrays[c][0].astype(float), fs, "rect" if std in PERIODIC else WINDOW) for c in "LR"}
         graph["spectrum"] = E.spectrum_graph(sps, fs, s.get("_zoom"))
     on = [c for c in played if chans.get(c)]
-    def pct(v, floor=None):
+    def pct(v, bound=None):
+        """The figure as a percentage; nothing seen: under the bound the tile and the readings give (else the floor)."""
         if v is None:
-            return "below the noise" + (f" (< {100 * 10 ** (floor / 20):.2g} %)" if floor is not None else "")
-        return f"{100 * 10 ** (v / 20):.3g} %"
+            return "below the noise" + (f" (< {W.pct_of_db(bound)})" if bound is not None else "")
+        return W.pct_of_db(v)
     if std == "NPR" and single:
         summary = "NPR " + " / ".join(f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
     else:
-        summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["floor"]) for c in on)
+        summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(
+            pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["bound"] if chans[c].get("bound") is not None else chans[c]["floor"]) for c in on)
                    + ("" if single else " at worst"))
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
     if std == "Multitone" and meta.get("plan") and raw.arrays["L"].shape[-1] > 0:

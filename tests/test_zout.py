@@ -260,3 +260,39 @@ def test_the_inputs_capacitance_is_part_of_each_load_when_typed():
             assert abs(z[3]) < 0.8 * zs                                        # 20 kHz read well low without the capacitance
         else:
             assert np.allclose(np.abs(z), zs, rtol=tol)
+
+
+def test_the_swap_prompt_is_worded_for_the_kind_of_device_in_plain_figures():
+    # a power amplifier into a loudspeaker's load: its terminals and the speaker cable
+    amp_text = Z.swap_text(8.0, 4.0, 0.5)
+    assert "the 8 Ω load for the 4 Ω load (rated for at least 500 mW)" in amp_text and "speaker-cable" in amp_text
+    # a line stage into kilohms: its output connector and the load resistor, figures with SI prefixes, no exponents
+    line = Z.swap_text(10000.0, 100000.0, 5e-6)
+    assert "the 10 kΩ load for the 100 kΩ load (rated for at least 5 µW)" in line
+    assert "output connector" in line and "load resistor" in line
+    assert not any(w in line for w in ("speaker", "amplifier", "e-0", "10000", "Ω typed as"))
+    # a headphone stage (32 Ω, a second load a tenth of it) is worded as a stage too
+    assert "speaker" not in Z.swap_text(32.0, 3.2, 0.01) and "10 mW" in Z.swap_text(32.0, 3.2, 0.01)
+    # the project's kind of device, where "What it is" names a built-in recipe, says it before the load does: a 16 Ω
+    # headphone stage is a stage, a 32 Ω first load on a power amplifier is an amplifier's
+    assert Z.device_of("headphone-solid") == "headphone" and Z.device_of("amp-valve") == "amp" and Z.device_of("line-solid") == "line"
+    assert Z.device_of("") is None and Z.device_of("my-own-recipe") is None
+    assert "speaker" not in Z.swap_text(16.0, 1.6, 0.01, "headphone") and "load resistor" in Z.swap_text(8.0, 80.0, 0.01, "headphone")
+    assert "speaker-cable" in Z.swap_text(32.0, 16.0, 0.5, "amp")
+    assert "speaker-cable" in Z.swap_text(16.0, 8.0, 0.5, None)                  # none named: the load says it
+
+
+def test_a_line_stage_s_swap_prompt_through_the_engine():
+    stage = OutputStage(r_ohm=100.0, l_h=0.0, load_ohm=10000.0, input_ohm=100e3)
+    qa, fake = amp(stage, gain_db=0.0)
+    r, prompts = run(qa, stage, zsettings(load1=10000.0, load2=100000.0, level=-10.0), 100000.0)
+    text = prompts[0][0]
+    assert "10 kΩ" in text and "100 kΩ" in text and "µW" in text and "e-0" not in text and "speaker" not in text
+    assert "e+0" not in r["summary"] and "e-0" not in r["summary"]
+    # a 16 Ω headphone stage, the project a headphone amplifier: worded as a stage though its load is a speaker's size
+    stage = OutputStage(r_ohm=1.0, l_h=0.0, load_ohm=16.0)
+    qa, fake = amp(stage, gain_db=0.0)
+    s = zsettings(load1=16.0, load2=160.0, level=-20.0)
+    s["session"]["kind"] = "headphone-solid"
+    r, prompts = run(qa, stage, s, 160.0)
+    assert "load resistor" in prompts[0][0] and "speaker" not in prompts[0][0]

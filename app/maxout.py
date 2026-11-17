@@ -26,6 +26,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
+from . import words as W
 from .settings import CEILING_DBV, WINDOW_KEYS, ceiling, wiring
 
 COARSE_DB = 3.0                # the climb to the target
@@ -516,19 +517,24 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             if rated is not None and p["reached"]:
                 p["headroomRatedDb"] = E.num(p["dbv"] - rated, 2)       # dynamic headroom as the standards set it: against rated
             chans[c]["burst"] = p
-    unit = "W" if load > 0 else "V"
-
     def fmt(ch):
+        """A channel's maximum in words: the figure; 'at most' it where the gain's fall stopped the search before the
+        target (the figure is a ceiling on it); 'more than' it where a limit stopped the search (the ceiling, the inputs)."""
         if ch is None or ch["dbv"] is None:
             return "—"
-        v = ch["watts"] if load > 0 else ch["volts"]
-        return ("" if ch["reached"] else "over " if ch.get("why", "").startswith("over") else "more than ") + f"{v:.4g} {unit}"
+        v = W.power(ch["watts"]) if load > 0 else W.volts(ch["volts"])
+        why = ch.get("why", "")
+        return v if ch["reached"] else ("at most " if why == "compression" else "over " if why.startswith("over") else "more than ") + v
     summary = f"Maximum output at {target:g} % {metric}: " + " / ".join(fmt(chans[c]) for c in played)
+    fell = [chans[c]["compressedDb"] for c in played if chans[c] and chans[c].get("why") == "compression" and chans[c].get("compressedDb") is not None]
+    if fell:
+        drops = sorted({W.sig(v) for v in fell}, key=float)
+        summary += f" (the gain fell {' / '.join(drops)} dB before {target:g} %)"
     if rated is not None and all(chans[c].get("againstRatedDb") is not None and chans[c]["reached"] for c in played):
-        margins = " / ".join(f"{chans[c]['againstRatedDb']:+.1f}" for c in played)
+        margins = " / ".join(W.fixed(chans[c]["againstRatedDb"], 1, signed=True) for c in played)
         summary += f" · {margins} dB against rated"
     if burst and all(chans[c]["burst"].get("headroomDb") is not None for c in played):
-        summary += " · headroom " + " / ".join(f"{chans[c]['burst']['headroomDb']:+.1f}" for c in played) + " dB"
+        summary += " · headroom " + " / ".join(W.fixed(chans[c]["burst"]["headroomDb"], 1, signed=True) for c in played) + " dB"
     checks = []
     for c in played:
         if chans[c].get("why") == "compression":

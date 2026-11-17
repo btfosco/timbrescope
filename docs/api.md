@@ -460,7 +460,7 @@ A job:
  "created": "2026-11-10T03:11:20", "finished": "2026-11-10T03:11:29",
  "progress": {"measurement": "thd", "index": 0, "of": 1, "k": 3, "n": 3, "message": "Crosstalk: R driven"},
  "runIds": ["r0001"],
- "results": [{"measurement": "thd", "runId": "r0001", "summary": "THD+N -107.5 / -107.4 dB",
+ "results": [{"measurement": "thd", "runId": "r0001", "summary": "THD+N −107.5 / −107.4 dB",
               "verdict": {"metric": "THD+N", "limit": -100.0, "values": {"L": -107.5, "R": -107.4}, "pass": true,
                           "perChannel": {"L": true, "R": true}},
               "checks": [{"level": "ok", "text": "Reads like a straight loopback: gain -0.007 dB."}]}],
@@ -1731,15 +1731,20 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all", sections?, views?,
   marginDb?, theme?: "light"|"bw", title?}` → `{dir, files, runs, pages, grades, views}`: a PDF and/or a CSV per run, in a new folder under the project's
   `reports/` (never written over: two in the same second get `-2`). The runs: `runIds`, or `scope` (the runs on show, the
-  default; the latest of each measurement; every run). `sections` turns parts of the PDF on or off: `cover` (the
+  default; the latest of each measurement; every run); an empty `runIds` is refused with 409 `nothing_to_report` (leave it
+  out for the runs on show), and one that isn't a list of run ids with 400 `bad_request`. `sections` turns parts of the PDF on or off: `cover` (the
   session, the device, the analyzer), `summary` (the runs and their verdicts), and per run `graph`, `readings` (those
   that don't fit continue on a page of their own), `checks`, `settings`, `notes` (the run's note and the notes on its
   graph), and `log` (the project's log; off by default). More sections: `grades` (on by default: every run with a limit graded
-  `pass`, `marginal` (passes by less than `marginDb`, 3 dB unless given) or `fail`, the worst first; the same list
-  comes back as `grades: [{runId, measurement, metric, limit, unit, values, grade, byDb}]`, a tolerance, a percentage or a voltage (`fr`, `wave`, `pop`, `wf`)
-  compared with its limit as a ratio), `contents` (a contents page; pages are numbered either way, and `pages` is the count),
+  `pass`, `marginal` or `fail`, the worst first; the same list comes back as `grades: [{runId, measurement, metric, limit,
+  unit, values, grade, byDb, used, atLeast}]`. `byDb` is the room left on the worse channel: dB under an absolute limit; a
+  percentage or a voltage (`wave`, `pop`, `wf`) against its limit as a ratio, in dB; a ± tolerance in dB (`fr`) as the dB of
+  it left; a limit the reading must reach (`atLeast`, the S/N against a reference) as the dB the worse channel is over it.
+  Marginal: a ± tolerance in dB with more than three quarters of it used (`used`, the share, over 0.75); any other limit
+  passed by less than `marginDb`, 3 dB unless given), `contents` (a contents page; pages are numbered either way, and `pages` is the count),
   `harmonics` (for `thd` and `gen` runs: bars against the tone and the table) and `combined` (the report's runs of one
-  measurement on one chart: the newest as itself, up to four before it laid on it). `views`: which graphs a run gets:
+  measurement on one chart: the newest as itself, up to four before it laid on it). What was typed at a recipe's step
+  (the run's `answers`) is printed under the run's title, and is the `answers` row of its CSV. `views`: which graphs a run gets:
   `"shown"` (the default: the view its settings show), `"all"` (every view the measurement has, the others two to a
   page after the run's own), a list of views (wherever they apply), or `{measurement: [views]}` (by the plot's name,
   as `plot.png?view=` takes, or the setting's label); the response's `views` says what each run got. A view a run has

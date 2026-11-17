@@ -20,6 +20,7 @@ from qa403 import sweep as SW
 from qa403.sweep import LOOPBACK_DELAY_FRAMES, phase_against_generator
 
 from . import settings as ST
+from . import words as W
 from .settings import CEILING_DBV, DRIVEN, WINDOW_KEYS, wiring
 
 COLS = 960                         # spectrum display columns, log-spaced from FMIN to fs/2
@@ -896,6 +897,11 @@ def regulated_checks(meta: dict) -> List[dict]:
     return out
 
 
+def _steps(n: int, what: str = "") -> str:
+    """'1 step', '4 steps': a count in plain words."""
+    return f"{n} {what}step" + ("" if n == 1 else "s")
+
+
 def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None) -> List[dict]:
     out = []
     loose = [st for st in steps if st["settled"] is False]
@@ -903,13 +909,14 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         # how far apart its readings were (the last is kept), and the likely cause when the tone is near a mains
         # multiple: a beat between the tone and the hum, slower than a reading, that never settles (Metzler, AMH p.57)
         spreads = [st.get("spread") for st in loose if st.get("spread") is not None]
-        text = f"{len(loose)} step(s) never settled" + (f": their readings were up to {max(spreads):.2g} dB apart, and the last is kept" if spreads else "") + "."
+        text = (f"{_steps(len(loose))} never settled" + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and the last is kept" if spreads else "")
+                + ".")
         beat = [st for st in loose if mains and mains_hit(st["f"], mains, 5.0, 10)]
         if beat:
             st = beat[0]
             n = int(round(st["f"] / mains))
-            text += (f" At {st['f']:.4g} Hz the tone is {abs(st['f'] - n * mains):.2g} Hz from the mains' {_ordinal(n) + ' multiple' if n > 1 else 'own frequency'}"
-                     f" ({n * mains:g} Hz): a beat with hum there would do it.")
+            text += (f" At {W.hz(st['f'])} the tone is {W.hz(abs(st['f'] - n * mains), 2)} from the mains' {_ordinal(n) + ' multiple' if n > 1 else 'own frequency'}"
+                     f" ({W.hz(n * mains)}): a beat with hum there would do it.")
         out.append({"level": "warn", "text": text})
     # steps whose harmonics lie beyond the reach of the figures: the second beyond THD's top (0.45 fs) or the band's,
     # and the third likewise, so distortion there reads as noise alone (or as nothing)
@@ -917,18 +924,18 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         deaf = [st["f"] for st in steps if 2 * st["f"] > reach]
         odd = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"]]
         if deaf:
-            out.append({"level": "warn", "text": f"{len(deaf)} step(s) from {min(deaf):g} Hz up have their second harmonic beyond {reach:g} Hz, "
+            out.append({"level": "warn", "text": f"{_steps(len(deaf))} from {W.hz(min(deaf))} up {'have their' if len(deaf) > 1 else 'has its'} second harmonic beyond {W.hz(reach)}, "
                                                  "the reach of THD and THD+N: distortion there can't be seen. 96 or 192 kHz with the "
                                                  "20-30k or 20-80k band reaches it."})
         elif odd:
-            out.append({"level": "warn", "text": f"{len(odd)} step(s) from {min(odd):g} Hz up have their third harmonic beyond {reach:g} Hz: "
+            out.append({"level": "warn", "text": f"{_steps(len(odd))} from {W.hz(min(odd))} up {'have their' if len(odd) > 1 else 'has its'} third harmonic beyond {W.hz(reach)}: "
                                                  "symmetrical clipping can't be seen there, only even-order distortion."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and st[c]["thd"] is None and st[c]["thdn"] is not None
                                                              and not st[c].get("hAll") for c in played))
     if no_thd:
-        out.append({"level": "warn", "text": f"{no_thd} low step(s) are too few FFT bins up to tell harmonics from the "
-                                             "fundamental, so they have no THD: a larger FFT per step, or an adaptive "
+        out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
+                                             f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no THD: a larger FFT per step, or an adaptive "
                                              "size, fixes that."})
     return out
 
@@ -988,6 +995,14 @@ def rated_dbv(s: dict) -> Optional[float]:
         return 20 * math.log10(x)
     load = float(sess.get("load") or 0.0)
     return 10 * math.log10(x * load) if load > 0 else None
+
+
+def snr_ref_words(ref: float, rated: Optional[float], rated_words: Optional[str]) -> str:
+    """The reference an S/N is stated against, in words: the rated output by name where it is that ('the rated 10 W into
+    8 Ω'), else its level ('0 dBV')."""
+    if rated is not None and rated_words and abs(rated - ref) < 0.01:
+        return "the rated " + rated_words
+    return f"{W.sig(ref)} dBV"
 
 
 def rated_text(s: dict) -> Optional[str]:
@@ -2043,7 +2058,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                       "envelope": envelope_graph({c: raw.arrays[c][newest] for c in "LR"}, fs, f0),
                       # short FFTs through the first block; not in live mode, where every block would carry it
                       "spectrogram": None if meta.get("live") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
-            "summary": "THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB",
+            "summary": W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB"
+                               + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR") + " dB"
+                                  if (s.get("session") or {}).get("dut") == "device" and any(chans[c].get("gain") is not None for c in "LR") else "")),
             "checks": checks}
 
 
@@ -2855,9 +2872,13 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                              if rated_dbv(s) is not None and chans[c].get("rms") is not None else None) for c in "LR"},
             "detector": "RMS" if short else g.get("detector", "RMS"), "qpRead": g.get("qpRead", "Mean") if g.get("detector") == "Quasi-peak" and not short else None,
             "detectorAsked": g.get("detector", "RMS"),
-            "summary": "Noise " + ({"Quasi-peak": "(quasi-peak) ", "Average": "(average) "}.get(g.get("detector"), "") if all(chans[c].get("detected") is not None for c in "LR") else "")
-            + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
-            + (", " + noise_input_text(s) if noise_input_text(s) else ""),
+            "summary": W.minus(
+                (("S/N " + " / ".join("—" if chans[c].get("snr") is None else f"{chans[c]['snr']:.1f}" for c in "LR") + " dB against "
+                  + snr_ref_words(float(g.get("snrRef") or 0.0), rated_dbv(s), rated_text(s)) + " · noise ")
+                 if g.get("grade") == "S/N against the reference" else "Noise ")
+                + ({"Quasi-peak": "(quasi-peak) ", "Average": "(average) "}.get(g.get("detector"), "") if all(chans[c].get("detected") is not None for c in "LR") else "")
+                + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
+                + (", " + noise_input_text(s) if noise_input_text(s) else "")),
             "checks": mains_checks + ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
             + ([{"level": "warn", "text": f"The quasi-peak meter needs 2 s of continuous record and this run's longest holds "
                                           f"{max(len(r) for r in contiguous_records(raw.arrays['L'], starts, segments)) / fs:.2f} s "
@@ -4395,12 +4416,14 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     if drive:
         unit = drive["unit"]
         at1 = [chans[c]["outAt"]["1"] for c in played if chans.get(c)]
-        fmt = (lambda v: f"{v:.3g}") if unit == "W" else (lambda v: f"{v:.3g}")
-        summary = f"{len(steps)} levels · " + ("1 % THD+N at " + " / ".join("—" if v is None else fmt(v) for v in at1) + f" {unit}"
-                                               if any(v is not None for v in at1) else
-                                               "largest output " + " / ".join("—" if chans[c]["maxOut"] is None else fmt(chans[c]["maxOut"]) for c in played if chans.get(c)) + f" {unit}")
+        fmt = W.power if unit == "W" else W.volts
+        # what the run is graded on first (the worst THD+N short of the stop), then where it reached 1 %
+        summary = (f"{len(steps)} levels · " + (W.minus(f"worst THD+N {max(worst):.1f} dB short of the stop · ") if worst else "")
+                   + ("1 % THD+N at " + " / ".join("—" if v is None else fmt(v) for v in at1)
+                      if any(v is not None for v in at1) else
+                      "largest output " + " / ".join("—" if chans[c]["maxOut"] is None else fmt(chans[c]["maxOut"]) for c in played if chans.get(c))))
     else:
-        summary = f"{len(steps)} levels · worst THD+N from −20 dBV " + (f"{max(worst):.1f}" if worst else "—") + " dB"
+        summary = W.minus(f"{len(steps)} levels · worst THD+N from −20 dBV " + (f"{max(worst):.1f}" if worst else "—") + " dB")
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
     nm = noise_modulation(raw, steps, g, played)
@@ -4621,7 +4644,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
               "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
     floor_rule = meas == "noise" and results.get("grade") == "S/N against the reference"
     if floor_rule:
-        metric = f"S/N against {float(results.get('snrRef') or 0.0):g} dBV"
+        metric = "S/N against " + snr_ref_words(float(results.get("snrRef") or 0.0), results.get("ratedDbv"), results.get("rated"))
     passes = {c: (v >= lim if floor_rule else v <= lim) for c, v in vals.items()}
     out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes, "atLeast": floor_rule}
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and

@@ -6,7 +6,7 @@
  "name": "Line stage, solid-state",
  "device": "line",
  "about": "A line stage or preamplifier, at {level} out into the load named on the Project page: its noise and hum, gain and balance, response, distortion across the band and against level, the most it gives, crosstalk and output impedance. The limits are what a good solid-state stage meets: 0.01 % THD+N at 1 V, ±0.1 dB.",
- "needs": "The load the stage normally works into (10 kΩ to 100 kΩ), and another for the output impedance step.",
+ "needs": "The load the stage normally works into (10 kΩ to 100 kΩ), and a second load ten times that for the output impedance step (100 kΩ beside a 10 kΩ load).",
  "session": {
   "dut": "device"
  },
@@ -210,7 +210,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Turn the volume down until the output is about a third of what it reached in the step before (10 dB under where it clipped), so that the input stage meets its limit first. The steps after this one set their own level at the output: the volume can stay there.",
+   "ask": "Turn the volume down until the output is about a third of what it reached in the step before (10 dB under where it clipped, or where it stopped at the ceiling), so that the input stage meets its limit first. The steps after this one set their own level at the output: the volume can stay there.",
    "note": "",
    "limit": null,
    "onFail": "continue"

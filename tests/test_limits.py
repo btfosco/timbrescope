@@ -138,3 +138,20 @@ def test_rules_grade_on_raw_values_and_bounds_a109():
     assert graded[0]["passes"] == {"L": False, "R": True}                        # the printed -80.0 would have passed L
     bound = LM.grade_rules("thd", res, [{"meas": "thd", "reading": "THD", "channel": "L", "min": None, "max": -90.0, "margin": 0.0}])
     assert bound[0]["passes"] == {"L": True} and bound[0]["bounds"] == {"L": True}   # '< -95 dB' settles 'at most -90'
+
+
+def test_a_rule_on_a_frequency_of_a_kilohertz_or_more_is_in_the_reading_s_own_unit():
+    from app import readings as RD
+    res = {"meas": "zout", "nominal": 8.0, "channels": {c: {"worst": 0.05, "worstAt": 1500.0, "z1k": 0.04} for c in "LR"}}
+    row = next(r for r in RD.readings_rows("zout", res) if r[0] == "  at")
+    assert row[1] == "1500 Hz"
+    made = float(row[1].split()[0])                                     # a rule made from the figure as printed
+    g = LM.grade_rules("zout", res, [{"meas": "zout", "reading": "  at", "channel": "LR", "min": None, "max": made, "margin": 0.0}])
+    assert g[0]["state"] == "pass" and g[0]["values"] == {"L": 1500.0, "R": 1500.0} and g[0]["unit"] == "Hz"
+    g = LM.grade_rules("zout", res, [{"meas": "zout", "reading": "  at", "channel": "LR", "min": None, "max": 1400.0, "margin": 0.0}])
+    assert g[0]["state"] == "fail"
+    # a corner at 3 figures is graded on its own value: 19960 Hz prints 20000 Hz and fails "at least 20000"
+    fr = {"meas": "fr", "refHz": 1000.0, "channels": {c: {"corners": {"hi3": {"hz": 19960.0, "beyond": False}}} for c in "LR"}}
+    assert next(r for r in RD.readings_rows("fr", fr) if r[0] == "−3 dB, high")[1] == "20000 Hz"
+    g = LM.grade_rules("fr", fr, [{"meas": "fr", "reading": "−3 dB, high", "channel": "LR", "min": 20000.0, "max": None, "margin": 0.0}])
+    assert g[0]["state"] == "fail" and g[0]["values"]["L"] == 19960.0

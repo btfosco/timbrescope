@@ -18,6 +18,7 @@ from qa403 import measure as M
 from qa403 import sweep as SW
 
 from . import engine as E
+from . import words as W
 from .settings import WINDOW_KEYS, wiring
 
 KEYS = ("level", "fund", "thdn", "thd", "hz", "dc")
@@ -304,8 +305,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     hand = meta.get("hand")
     if hand:
         return _analyse_by_hand(raw, meta, t, chans, series, balance, worst, played, tone)
-    summary = (f"{len(t)} readings over {_clock(float(t[-1]))} · level " + " / ".join(
-        f"{chans[c]['level']['drift']:+.3f}" for c in "LR" if chans[c]["level"]) + " dB from first to last"
+    # the drift to 0.01 dB, signed but never "+0.000" or "−0.000"
+    summary = W.minus(f"{len(t)} readings over {_clock(float(t[-1]))} · level " + " / ".join(
+        W.fixed(chans[c]["level"]["drift"], 2, signed=True) for c in "LR" if chans[c]["level"]) + " dB from first to last"
         + (" · THD+N " + " / ".join(f"{chans[c]['thdn']['min']:.1f} to {chans[c]['thdn']['max']:.1f}" for c in played if chans[c]["thdn"]) + " dB"
            if tone else ""))
     checks = []
@@ -335,7 +337,7 @@ def _analyse_by_hand(raw, meta, t, chans, series, balance, worst, played, tone) 
         rows.append({"label": lab, "x": x[i], "balance": balance[i],
                      **{c: {k: series[c][k][i] for k in KEYS} for c in "LR"}})
     what = hand["what"]
-    summary = (f"{len(labels)} readings by hand against {what[0].lower() + what[1:]}"
+    summary = W.minus(f"{len(labels)} readings by hand against {what[0].lower() + what[1:]}"
                + (f" · balance within {max(abs(b) for b in balance if b is not None):.2f} dB" if any(b is not None for b in balance) and len(played) == 2 else "")
                + (" · THD+N " + " / ".join(f"{chans[c]['thdn']['min']:.1f} to {chans[c]['thdn']['max']:.1f}" for c in played if chans[c]["thdn"]) + " dB" if tone else ""))
     checks = []

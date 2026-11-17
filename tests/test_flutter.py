@@ -72,7 +72,7 @@ def test_a_slow_wow_leaves_no_flutter_and_its_line_is_named_where_it_is():
 def test_a_steady_tone_keeps_its_small_figures_and_names_no_line():
     L = F.analyse(raw(fm(8, depth_pct=0.0)), ST.defaults())["channels"]["L"]
     assert 0 < L["weightedPeak"] < 1e-3 and L["lines"] == []                            # not rounded to 0, no noise named as a line
-    assert F.pct_text(0.1) == "0.100" and F.pct_text(0.00123) == "0.0012" and F.pct_text(4.5e-7) == "4.5e-07" and F.pct_text(None) == "—"
+    assert F.pct_text(0.1) == "0.100" and F.pct_text(0.00123) == "0.0012" and F.pct_text(4.5e-7) == "0.00000045" and F.pct_text(None) == "—"
 
 
 def test_calibration_recordings_read_as_their_meters_read_them():

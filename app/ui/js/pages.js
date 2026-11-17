@@ -600,7 +600,7 @@
   // -- the footer -----------------------------------------------------------------------------------------------------------------
   function foot() {
     const st = QA.S.server, a = st.analyzer;
-    const r = (v) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + v);
+    const r = (v) => (v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + String(v).replace('-', '−'));      // the minus sign the figures use
     // the analyzer's own supply, as it reports it: a sagging USB port shows here first (the QA403 wants 4.75 V or more)
     const tm = a.connected && a.telemetry;
     const low = tm && tm.usbVolts < 4.6;

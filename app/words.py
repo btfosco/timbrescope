@@ -1,0 +1,131 @@
+"""Figures in words, as a person reads them in a summary line, a reading's row, a prompt or a report: plain figures to
+three significant figures (never exponent notation), an SI prefix where a unit has one in common use (3.33 mW, 398 µW,
+10 kΩ), the minus sign the window prints (−12 dBV), and kHz from 1 kHz up as the window writes it. Plain Python."""
+from __future__ import annotations
+
+import math
+import re
+from typing import Optional
+
+MINUS = "−"
+_HYPHEN_FIGURE = re.compile(r"(?<![\w.])-(?=\d)")
+
+
+def minus(text: str) -> str:
+    """A hyphen before a figure as the minus sign the window prints: "-102.7 dB" reads "−102.7 dB"."""
+    return _HYPHEN_FIGURE.sub(MINUS, str(text))
+
+
+def sig(v: float, n: int = 3, signed: bool = False) -> str:
+    """A plain figure to n significant figures, with no exponent and no trailing zeros: 3.216 reads 3.22, 0.000398 reads
+    0.000398, 5645520 reads 5650000, 16.0005 reads 16. A minus sign, never a hyphen; signed: a "+" before a positive
+    figure; never "−0"."""
+    v = float(v)
+    if not math.isfinite(v):
+        return "—"
+    if v == 0:
+        return "0"
+    e = math.floor(math.log10(abs(v)))
+    dp = n - 1 - e
+    r = round(v, dp)
+    if r != 0 and math.floor(math.log10(abs(r))) > e:       # 9.996 to 3 figures is 10.0, not 10.00
+        dp -= 1
+        r = round(v, dp)
+    t = f"{r:.{max(dp, 0)}f}"
+    if "." in t:
+        t = t.rstrip("0").rstrip(".")
+    if float(t) == 0:
+        return "0"
+    if t.startswith("-"):
+        return MINUS + t[1:]
+    return ("+" + t) if signed else t
+
+
+def fixed(v: Optional[float], dp: int = 1, signed: bool = False) -> str:
+    """A figure to dp decimals with the window's minus sign and no "−0.0": "—" for none."""
+    if v is None or not math.isfinite(float(v)):
+        return "—"
+    t = f"{float(v):.{dp}f}"
+    if float(t) == 0:
+        t = t.lstrip("-")
+        return t
+    if t.startswith("-"):
+        return MINUS + t[1:]
+    return ("+" + t) if signed else t
+
+
+def _value(text: str) -> float:
+    """sig's figure back as a number."""
+    return float(text.replace(MINUS, "-").lstrip("+"))
+
+
+def _prefixed(v: float, unit: str, steps, n: int) -> str:
+    """v with the prefix its size takes, steps from the largest down, 1000 apart. The prefix is settled after rounding:
+    0.9996 V to 3 figures is 1 V, not 1000 mV."""
+    i = next((j for j, (k, _) in enumerate(steps) if abs(v) >= k), len(steps) - 1)
+    t = sig(v / steps[i][0], n)
+    if i > 0 and abs(_value(t)) >= 1000:
+        i -= 1
+        t = sig(v / steps[i][0], n)
+    return f"{t} {steps[i][1]}{unit}"
+
+
+def power(w: Optional[float], n: int = 3) -> str:
+    """A power: 200 W, 3.22 W, 3.33 mW, 398 µW, 5 µW; "—" for none."""
+    if w is None or not math.isfinite(float(w)):
+        return "—"
+    if w == 0:
+        return "0 W"
+    return _prefixed(float(w), "W", ((1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n")), n)
+
+
+def volts(v: Optional[float], n: int = 3) -> str:
+    """A voltage: 28.3 V, 1 V, 316 mV, 4.47 µV; "—" for none."""
+    if v is None or not math.isfinite(float(v)):
+        return "—"
+    if v == 0:
+        return "0 V"
+    return _prefixed(float(v), "V", ((1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n")), n)
+
+
+def ohms(r: Optional[float], n: int = 3) -> str:
+    """A resistance: 8 Ω, 33 Ω, 10 kΩ, 1 MΩ; "—" for none."""
+    if r is None or not math.isfinite(float(r)):
+        return "—"
+    if r == 0:
+        return "0 Ω"
+    return _prefixed(float(r), "Ω", ((1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m")), n)
+
+
+def hz(f: Optional[float], n: int = 3) -> str:
+    """A frequency to n significant figures, kHz from 1 kHz up: 16000.5 reads 16 kHz, 1249.5 reads 1.25 kHz, 60.0586
+    reads 60.1 Hz; "—" for none."""
+    if f is None or not math.isfinite(float(f)):
+        return "—"
+    f = float(f)
+    t = sig(f, n)
+    # kHz decided after rounding: 999.6 Hz to 3 figures is 1 kHz, not 1000 Hz
+    return f"{sig(f / 1000, n)} kHz" if abs(f) >= 1000 or (t != "—" and abs(_value(t)) >= 1000) else f"{t} Hz"
+
+
+def seconds(t: Optional[float], n: int = 3) -> str:
+    """A time: 1.2 s, 8.98 ms, 51.2 µs; "—" for none."""
+    if t is None or not math.isfinite(float(t)):
+        return "—"
+    if t == 0:
+        return "0 s"
+    return _prefixed(float(t), "s", ((1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n")), n)
+
+
+def pct(p: Optional[float], n: int = 3) -> str:
+    """A percentage, the figure only: 1.23, 0.0123, 0.000193; "—" for none."""
+    if p is None or not math.isfinite(float(p)):
+        return "—"
+    return sig(p, n)
+
+
+def pct_of_db(db: Optional[float], n: int = 3) -> str:
+    """A ratio in dB as a percentage with its sign: −114.3 dB reads "0.000193 %"; "—" for none."""
+    if db is None or not math.isfinite(float(db)):
+        return "—"
+    return pct(100.0 * 10 ** (float(db) / 20.0), n) + " %"
