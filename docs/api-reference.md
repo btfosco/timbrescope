@@ -5,145 +5,148 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 135 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 137 in all.
+Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
-| Method | Path | What it does |
-|---|---|---|
-| GET | `/api/v1` | This list: the API's version and every endpoint. |
-| GET | `/api/v1/state` | The whole app state; ?after=REV&timeout=S waits until it changes. |
-| GET | `/api/v1/status` | The analyzer: connected, demo, serial, rate, ranges, armed, output on. |
-| POST | `/api/v1/connect` | Connect: {demo?: bool, rate?: 48000/96000/192000}. |
-| POST | `/api/v1/disconnect` | Leave the analyzer at rest and let go of it. |
-| GET | `/api/v1/calibration` | The calibration read from the analyzer, dB per range and channel. |
-| GET | `/api/v1/schema` | Every setting: type, values, default, unit, label, help topic, kind. |
-| GET | `/api/v1/settings` | All settings, by group. |
-| PATCH | `/api/v1/settings` | Change settings: {group: {key: value}}. Returns settings and changes. |
-| POST | `/api/v1/settings/revert` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings)}. |
-| POST | `/api/v1/settings/undo` | Take back the last change to the settings (graph views aren't steps). |
-| POST | `/api/v1/settings/redo` | Make again the change last undone. |
-| POST | `/api/v1/settings/defaults` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
-| GET | `/api/v1/hookup` | The hookup checks for the current wiring, and whether they're confirmed. |
-| POST | `/api/v1/hookup/confirm` | Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it. |
-| POST | `/api/v1/alerts/clear` | Clear the sticky warnings: {kind?: clipped/dropped/glitch} (none: all of them). |
-| POST | `/api/v1/hookup/revoke` | Withdraw the hookup confirmation (stops live and the idle tone). |
-| POST | `/api/v1/run` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
-| POST | `/api/v1/repeat` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run. |
-| POST | `/api/v1/sequence` | Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a recipe.) |
-| GET | `/api/v1/jobs/{jobId}` | A job: state, progress, run ids, results, error. |
-| GET | `/api/v1/jobs/{jobId}/points` | The points of the sweep a job is running, as they are measured: ?after=N (the points you hold), ?series=S (the curve you hold them of). {measurement, series, xUnit, count, after, points: [{trace, x, L: {reading: value}, R: {...}}]}. The job's progress carries points and series, so a change in the state says when to ask. |
-| GET | `/api/v1/jobs/{jobId}/wait` | Wait for a job to finish: ?timeout=S (default 120, at most 600). It answers sooner when the job stops to wait for the bench (state waiting), and with the job still running when the timeout passes. |
-| POST | `/api/v1/jobs/{jobId}/cancel` | Cancel a job (it stops at the next step, outputs silent). |
-| GET | `/api/v1/recipes` | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes. |
-| POST | `/api/v1/recipes` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, session?, levels?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. |
-| POST | `/api/v1/recipes/check` | Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project. |
-| POST | `/api/v1/recipes/import` | Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) / replace / rename, save?: true}. With save false, only read: {recipe, id, file, clash}. |
-| GET | `/api/v1/recipe-runs` | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
-| GET | `/api/v1/speaker` | The project's own loudspeaker impedance, for the response Output impedance predicts into it. |
-| PUT | `/api/v1/speaker` | Set the project's loudspeaker impedance (what Into a loudspeaker predicts the response into): {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}. |
-| DELETE | `/api/v1/speaker` | Remove the project's loudspeaker impedance. |
-| GET | `/api/v1/parts` | The bench's own parts: loads with their power ratings, dividers with what they take. |
-| PUT | `/api/v1/parts` | Replace the parts list: {loads: [{name?, ohms, watts}], dividers: [{name?, db, maxV}]}. |
-| GET | `/api/v1/limits` | The project's limits beyond each measurement's own: rules on any reading, and limit curves. |
-| PUT | `/api/v1/limits/rules` | Replace the limits on readings: {rules: [{meas, reading, channel?, min?, max?, margin?}]}. |
-| PUT | `/api/v1/limits/curve/{measurement}` | Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines. |
-| DELETE | `/api/v1/limits/curve/{measurement}` | Remove a measurement's limit curve (fr or tvf). |
-| GET | `/api/v1/baseline` | The connected analyzer's own readings as "Check the analyzer" last kept them, for the sample rate and wiring in use. |
-| POST | `/api/v1/path/measure` | Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' / 'divider', by?}. The figure goes into the path settings and the project keeps the reading. |
-| POST | `/api/v1/analyzer/relock` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
-| DELETE | `/api/v1/baseline` | Forget the connected analyzer's baseline for the rate and wiring in use. |
-| GET | `/api/v1/recipes/{id}` | One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written). |
-| PUT | `/api/v1/recipes/{id}` | Replace one of your own recipes; its id and file stay what they are (a built-in one can't be changed: copy it). |
-| DELETE | `/api/v1/recipes/{id}` | Delete one of your own recipes. |
-| POST | `/api/v1/recipes/{id}/copy` | A copy of any recipe as one of your own, to change: {name?}. |
-| GET | `/api/v1/recipes/{id}/levels` | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words}. Without a project, its defaults. |
-| PUT | `/api/v1/recipes/{id}/levels` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per recipe id; a run that names no level, or no every, runs at these. Answers as GET. |
-| POST | `/api/v1/recipes/{id}/run` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs at each entry of that level in turn, a round each, kept as a recipe run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the recipe: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
-| POST | `/api/v1/recipes/{id}/export` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
-| POST | `/api/v1/jobs/{jobId}/continue` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
-| POST | `/api/v1/live/start` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
-| POST | `/api/v1/live/peak/reset` | Start live mode's peak hold again from the next block. |
-| POST | `/api/v1/live/record` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
-| POST | `/api/v1/live/record/stop` | Stop the recording now (it keeps what it has). |
-| POST | `/api/v1/diagnostics/bundle` | One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping. |
-| POST | `/api/v1/outputs/off` | Silence the analyzer now: cancels a running job, stops live and the tone kept between runs. |
-| POST | `/api/v1/live/stop` | Stop live mode (the outputs go silent). |
-| GET | `/api/v1/live/latest` | The newest live result: ?after=SEQ (null when nothing newer). |
-| POST | `/api/v1/live/keep` | Keep the live view (its average) as a run. |
-| GET | `/api/v1/results/{measurement}` | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
-| GET | `/api/v1/results/{measurement}/spectrum` | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run. |
-| GET | `/api/v1/results/{measurement}/readings` | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
-| GET | `/api/v1/compare/{measurement}` | Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?format=csv). |
-| POST | `/api/v1/compare/{measurement}/save` | Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?}. |
-| GET | `/api/v1/results/{measurement}/plot.png` | A PNG of the run on show: ?view=&width=&height=&theme=. |
-| GET | `/api/v1/runs` | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
-| GET | `/api/v1/runs/{runId}/audio.wav` | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1. |
-| POST | `/api/v1/runs/{runId}/audio` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}. |
-| GET | `/api/v1/runs/{runId}/residual.wav` | What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN Intermodulation run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs. |
-| POST | `/api/v1/runs/{runId}/residual` | Write what's left of a run, to be heard, to a WAV file: {path?} (the project's recordings folder without one). Returns {path, bytes, what, rate, seconds, gainDb, rmsV}. |
-| GET | `/api/v1/runs/{runId}/stretch` | A stretch of a Level & distortion, Signal generator or Noise & hum run's first block: ?from=&to= (ms). Returns {from, to, frames, window, binHz, levels, peaks, spectrum, waveform, blockMs}: the stretch's own spectrum, waveform and level. |
-| POST | `/api/v1/tvf/testfile` | Write a WAV file of the stepped frequency sweep's tones, to play from an outside source (a computer through a DAC, a CD): {path?} (the project's recordings folder without one); its format and timing are the tvf.file* settings. Returns {path, bytes, rate, bits, tones, frequencies, seconds, toneS, gapS, dbfs, needS, short}. |
-| GET | `/api/v1/runs/{runId}` | One run: the settings it was taken with, its results, its verdict. |
-| GET | `/api/v1/runs/{runId}/data.csv` | A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds). |
-| GET | `/api/v1/runs/{runId}/plot.png` | A PNG of one run as it was taken: ?view=&width=&height=&theme=. |
-| PUT | `/api/v1/runs/{runId}/annotations` | Replace a run's notes on its graph: {annotations: [{view, x, y, text}]}. |
-| POST | `/api/v1/export/png` | Save a graph as a PNG in the project's reports/graphs folder: {runId? / measurement?, view?, theme: light/dark/bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text}. |
-| GET | `/api/v1/runs/{runId}/steps/([0-9]+)` | A stepped sweep's step (from 0): its spectrum and triggered waveform. |
-| GET | `/api/v1/runs/{runId}/results` | One run analysed with the current analysis settings (as an overlay shows it). |
-| POST | `/api/v1/runs/{runId}/open` | Put a run on show (its page opens in the window). |
-| DELETE | `/api/v1/runs/{runId}` | Move a run and its recordings to the project's trash (it can be restored). |
-| PUT | `/api/v1/runs/{runId}/note` | A run's note: {note} (free text; empty removes it). |
-| POST | `/api/v1/runs/export` | Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path}. |
-| POST | `/api/v1/runs/import` | Copy runs into the open project from a runs archive, a project's export or a project folder: {path, runIds?} (all without runIds); {path, list: true} only lists what is there. |
-| PUT | `/api/v1/runs/{runId}/name` | A run's own name beside its number: {name} (60 characters; empty removes it). |
-| GET | `/api/v1/presets` | Every measurement's saved setups: {presets: {measurement: [{name, made, settings, limit}]}}. |
-| GET | `/api/v1/presets/{measurement}` | One measurement's saved setups. |
-| PUT | `/api/v1/presets/{measurement}` | Save a setup: {name, settings?, limit?} (without settings: the measurement's settings in force and its limit). |
-| POST | `/api/v1/presets/{measurement}/apply` | Apply a saved setup: {name}. Returns {changed, ignored}. |
-| DELETE | `/api/v1/presets/{measurement}/{name}` | Delete a saved setup by name. |
-| GET | `/api/v1/trash` | The project's trash: runs deleted, newest last. |
-| POST | `/api/v1/trash/{runId}/restore` | Bring a run back from the trash. |
-| DELETE | `/api/v1/trash` | Empty the trash: its runs are deleted for good. |
-| PUT | `/api/v1/overlays/{measurement}` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
-| GET | `/api/v1/view` | What the window shows: {page}. |
-| PUT | `/api/v1/view` | Show a page in the window: {page: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf/project/recipes/analyzer/signal}. |
-| POST | `/api/v1/window` | Ask the window to do something of its own, and hear how it then looks: {command, args?, timeout?}. command: looks (nothing but the answer); a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A/B/C, layout-next, theme-dark/light/auto/toggle, run-older, run-newer); topic-KEY (open a Guide topic), topic-close, page-PAGE; on the graph on show, in its own units: zoom {x0, x1, y0?, y1?}, zoom-back, zoom-reset, cursor {x}, cursor-clear, pin {x}, pin-remove {n}, pins-clear, marker {id}, marker-close, channel {channel: L/R, shown?}, snap {on?}, plot-height {px}; and dates {format: Auto/ISO/Day first/Month first}, fold {panel: 'page:Title', folded?}, tile {tile, shown?}, tiles-all, sort {table, column, descending?}. Returns {n, command, done, reason, window}: done false when no window is open (window null) or the command had nothing to do; window: {page, layout, theme, appearance, dates, mono, channels, snap, guide, topic, folded, tiles, tilesOff, sort, plotHeight, graph: {kind, title, view, x, y, zoomed, markers, marker}, cursor: {x, readings}, pins: [{x, readings}]}. |
-| GET | `/api/v1/project` | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
-| PATCH | `/api/v1/project` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}. |
-| GET | `/api/v1/projects` | The projects folder's projects, the recent list and the preferences. |
-| POST | `/api/v1/projects` | Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}. |
-| POST | `/api/v1/projects/open` | Open a project: {path}. |
-| POST | `/api/v1/project/save-as` | Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}. |
-| POST | `/api/v1/project/close` | Close the open project (back to the welcome screen). |
-| DELETE | `/api/v1/project` | Delete the open project's folder and everything in it: {confirm: its name}. |
-| DELETE | `/api/v1/projects/recent` | Take a project off the recent list (nothing on disk is touched): {path}. |
-| PATCH | `/api/v1/prefs` | App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off)}. |
-| POST | `/api/v1/dialog` | Ask the person at the window to choose: {start?, kind?: folder/open/save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
-| POST | `/api/v1/references` | Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion. |
-| GET | `/api/v1/references/{refId}` | An imported simulation: {id, name, kind: ac/tran, traces: [{name, step, f, gain, phase}]}, or for a transient [{name, step, f0, cycles, vrms, dbv, dc, thd, thdPct, harmonics: [{n, hz, dbc, dbv, phase}], wave: {dt, v}}]. |
-| PUT | `/api/v1/references/{refId}` | Show or hide an imported simulation, or rename it: {shown?, name?}. |
-| DELETE | `/api/v1/references/{refId}` | Delete an imported simulation. |
-| PUT | `/api/v1/weighting` | The project's own weighting curve (Weighting: User): {name?, points: [[Hz, dB], ...]}, {path: a two-column text file} or {points: null} to clear it. |
-| GET | `/api/v1/fr/correction` | What the frequency response takes out: the stored loopback calibration and the correction curve, {cal, curve}. |
-| POST | `/api/v1/fr/calibration` | Store a Frequency response run as the loopback calibration: {runId?} (the run on show unless named). |
-| DELETE | `/api/v1/fr/calibration` | Forget the stored loopback calibration. |
-| PUT | `/api/v1/fr/curve` | The project's correction curve: {name?, points: [[Hz, dB] or [Hz, dB, degrees], ...]}, {path: a text file of two or three columns} or {points: null} to clear it. |
-| POST | `/api/v1/generator-reference` | Set the generator reference, 0 dBrG (path.genRef): {dbv}, or {runId?, measurement?} to take the generator level a run used (default: the Level & distortion run on show). |
-| GET | `/api/v1/setup` | The open project's setup: every setting but the device's name, serial, operator and notes. |
-| POST | `/api/v1/setup` | Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}. |
-| POST | `/api/v1/setup/export` | Write the open project's setup to a file: {path}. |
-| GET | `/api/v1/templates` | The saved templates: [{name, from, made}]. |
-| POST | `/api/v1/templates` | Save the open project's setup as a template: {name}. |
-| DELETE | `/api/v1/templates/{name}` | Delete a template by name. |
-| POST | `/api/v1/project/export` | Write the open project, runs and all, to a zip: {path}. |
-| POST | `/api/v1/projects/import` | Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}. |
-| GET | `/api/v1/log` | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
-| POST | `/api/v1/report` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, marginDb?, theme?: light/bw, title?}. |
-| GET | `/api/v1/files` | Download a file the app made (a report): ?path= (inside the projects folder or the open project). |
-| POST | `/api/v1/reveal` | Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder). |
-| POST | `/api/v1/selftest` | The window posts its self-test result here (python -m app --smoke). |
-| GET | `/api/v1/selftest` | The window's last self-test result, or null. |
-| POST | `/api/v1/quit` | Quit the app: the analyzer is left at rest, the window closes. |
-| GET | `/api/v1/help` | The window's Guide: {topics: {key: {title, paras}}, guides, explain}. |
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/api/v1` |  | This list: the API's version and every endpoint. |
+| GET | `/api/v1/state` |  | The whole app state; ?after=REV&timeout=S waits until it changes. |
+| GET | `/api/v1/status` |  | The analyzer: connected, demo, serial, rate, ranges, armed, output on. |
+| POST | `/api/v1/connect` | `demo`, `rate` | Connect: {demo?: bool, rate?: 48000/96000/192000}. |
+| POST | `/api/v1/disconnect` | none | Leave the analyzer at rest and let go of it. |
+| GET | `/api/v1/calibration` |  | The calibration read from the analyzer, dB per range and channel. |
+| GET | `/api/v1/schema` |  | Every setting: type, values, default, unit, label, help topic, kind. |
+| GET | `/api/v1/settings` |  | All settings, by group. |
+| PATCH | `/api/v1/settings` | a settings group, {group: {key: value}} (see Settings): `session`, `path`, `analyzer`, `thd`, `fr`, `noise`, `tvf`, `tvl`, `imp`, `xtalk`, `zout`, `wave`, `imd`, `maxout`, `cmrr`, `wf`, `pop`, `trend`, `limits`, `gen` | Change settings: {group: {key: value}}. Returns settings and changes. |
+| POST | `/api/v1/settings/revert` | `measurement`, `kind` | Put one measurement's settings back to those of the run on show: {measurement, kind: 'run' (what waits for the next run) / 'applied' (the analysis settings)}. |
+| POST | `/api/v1/settings/undo` | none | Take back the last change to the settings (graph views aren't steps). |
+| POST | `/api/v1/settings/redo` | none | Make again the change last undone. |
+| POST | `/api/v1/settings/defaults` | `keys` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
+| GET | `/api/v1/hookup` |  | The hookup checks for the current wiring, and whether they're confirmed. |
+| POST | `/api/v1/hookup/confirm` | `checks`, `by` | Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it. |
+| POST | `/api/v1/alerts/clear` | `kind` | Clear the sticky warnings: {kind?: clipped/dropped/glitch} (none: all of them). |
+| POST | `/api/v1/hookup/revoke` | none | Withdraw the hookup confirmation (stops live and the idle tone). |
+| POST | `/api/v1/run` | `measurement`, `show` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
+| POST | `/api/v1/repeat` | `measurement`, `show` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run. |
+| POST | `/api/v1/sequence` | `measurements`, `show` | Run several measurements one after the other as one job, each as its page is set: {measurements: [...], show?: bool}. Returns the job. The window goes to each measurement as its turn comes unless show is false. (Steps with settings, loads and questions of their own: a recipe.) |
+| GET | `/api/v1/jobs/{jobId}` |  | A job: state, progress, run ids, results, error. |
+| GET | `/api/v1/jobs/{jobId}/points` |  | The points of the sweep a job is running, as they are measured: ?after=N (the points you hold), ?series=S (the curve you hold them of). {measurement, series, xUnit, count, after, points: [{trace, x, L: {reading: value}, R: {...}}]}. The job's progress carries points and series, so a change in the state says when to ask. |
+| GET | `/api/v1/jobs/{jobId}/wait` |  | Wait for a job to finish: ?timeout=S (default 120, at most 600). It answers sooner when the job stops to wait for the bench (state waiting), and with the job still running when the timeout passes. |
+| POST | `/api/v1/jobs/{jobId}/cancel` | none | Cancel a job (it stops at the next step, outputs silent). |
+| GET | `/api/v1/recipes` |  | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes. |
+| POST | `/api/v1/recipes` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `steps`, `from`, `ifExists`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], from?, ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored. |
+| POST | `/api/v1/recipes/check` | `recipe`, `original`, `editing`, `levels` | Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project. |
+| POST | `/api/v1/recipes/import` | `path`, `ifExists`, `save`, `name` | Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) / replace / rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the recipe keeps the name its file gives) and is ignored. |
+| GET | `/api/v1/recipe-runs` |  | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
+| GET | `/api/v1/speaker` |  | The project's own loudspeaker impedance, for the response Output impedance predicts into it. |
+| PUT | `/api/v1/speaker` | `points`, `name`, `path`, `run` | Set the project's loudspeaker impedance (what Into a loudspeaker predicts the response into): {points: [[Hz, ohms, degrees]]}, {path} to a ZMA-style text file, or {run} naming an Impedance run; {name?}. |
+| DELETE | `/api/v1/speaker` | none | Remove the project's loudspeaker impedance. |
+| GET | `/api/v1/parts` |  | The bench's own parts: loads with their power ratings, dividers with what they take. |
+| PUT | `/api/v1/parts` | `loads`, `dividers` | Replace the parts list: {loads: [{name?, ohms, watts}], dividers: [{name?, db, maxV}]}. |
+| GET | `/api/v1/limits` |  | The project's limits beyond each measurement's own: rules on any reading, and limit curves. |
+| PUT | `/api/v1/limits/rules` | `rules` | Replace the limits on readings: {rules: [{meas, reading, channel?, min?, max?, margin?}]}. |
+| PUT | `/api/v1/limits/curve/{measurement}` | `name`, `points`, `path` | Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines. |
+| DELETE | `/api/v1/limits/curve/{measurement}` | none | Remove a measurement's limit curve (fr or tvf). |
+| GET | `/api/v1/baseline` |  | The connected analyzer's own readings as "Check the analyzer" last kept them, for the sample rate and wiring in use. |
+| POST | `/api/v1/path/measure` | `what`, `by` | Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' / 'divider', by?}. The figure goes into the path settings and the project keeps the reading. |
+| POST | `/api/v1/analyzer/relock` | `by` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
+| DELETE | `/api/v1/baseline` | none | Forget the connected analyzer's baseline for the rate and wiring in use. |
+| GET | `/api/v1/recipes/{id}` |  | One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written). |
+| PUT | `/api/v1/recipes/{id}` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `steps`, `from`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, device?, session?, levels?, every?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it). |
+| DELETE | `/api/v1/recipes/{id}` | none | Delete one of your own recipes. |
+| POST | `/api/v1/recipes/{id}/copy` | `name` | A copy of any recipe as one of your own, to change: {name?}. |
+| GET | `/api/v1/recipes/{id}/levels` |  | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words}. Without a project, its defaults. |
+| PUT | `/api/v1/recipes/{id}/levels` | `levels`, `every` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per recipe id; a run that names no level, or no every, runs at these. Answers as GET. |
+| POST | `/api/v1/recipes/{id}/run` | `show`, `levels`, `every` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs at each entry of that level in turn, a round each, kept as a recipe run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the recipe: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
+| POST | `/api/v1/recipes/{id}/export` | `path` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
+| POST | `/api/v1/jobs/{jobId}/continue` | `by`, `answer` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
+| POST | `/api/v1/live/start` | `measurement`, `show` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
+| POST | `/api/v1/live/peak/reset` | none | Start live mode's peak hold again from the next block. |
+| POST | `/api/v1/live/record` | `seconds` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
+| POST | `/api/v1/live/record/stop` | none | Stop the recording now (it keeps what it has). |
+| POST | `/api/v1/diagnostics/bundle` | none | One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping. |
+| POST | `/api/v1/outputs/off` | none | Silence the analyzer now: cancels a running job, stops live and the tone kept between runs. |
+| POST | `/api/v1/live/stop` | none | Stop live mode (the outputs go silent). |
+| GET | `/api/v1/live/latest` |  | The newest live result: ?after=SEQ (null when nothing newer). |
+| POST | `/api/v1/live/keep` | none | Keep the live view (its average) as a run. |
+| GET | `/api/v1/results/{measurement}` |  | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
+| GET | `/api/v1/results/{measurement}/spectrum` |  | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run. |
+| GET | `/api/v1/results/{measurement}/readings` |  | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
+| GET | `/api/v1/compare/{measurement}` |  | Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?format=csv). |
+| POST | `/api/v1/compare/{measurement}/save` | `runs` | Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?}. |
+| GET | `/api/v1/results/{measurement}/plot.png` |  | A PNG of the run on show: ?view=&width=&height=&theme=. |
+| GET | `/api/v1/runs` |  | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
+| GET | `/api/v1/runs/{runId}/audio.wav` |  | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1. |
+| POST | `/api/v1/runs/{runId}/audio` | `path`, `part`, `normalise` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}. |
+| GET | `/api/v1/runs/{runId}/residual.wav` |  | What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN Intermodulation run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs. |
+| POST | `/api/v1/runs/{runId}/residual` | `path` | Write what's left of a run, to be heard, to a WAV file: {path?} (the project's recordings folder without one). Returns {path, bytes, what, rate, seconds, gainDb, rmsV}. |
+| GET | `/api/v1/runs/{runId}/stretch` |  | A stretch of a Level & distortion, Signal generator or Noise & hum run's first block: ?from=&to= (ms). Returns {from, to, frames, window, binHz, levels, peaks, spectrum, waveform, blockMs}: the stretch's own spectrum, waveform and level. |
+| POST | `/api/v1/tvf/testfile` | `path` | Write a WAV file of the stepped frequency sweep's tones, to play from an outside source (a computer through a DAC, a CD): {path?} (the project's recordings folder without one); its format and timing are the tvf.file* settings. Returns {path, bytes, rate, bits, tones, frequencies, seconds, toneS, gapS, dbfs, needS, short}. |
+| GET | `/api/v1/runs/{runId}` |  | One run: the settings it was taken with, its results, its verdict. |
+| GET | `/api/v1/runs/{runId}/data.csv` |  | A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds). |
+| GET | `/api/v1/runs/{runId}/plot.png` |  | A PNG of one run as it was taken: ?view=&width=&height=&theme=. |
+| PUT | `/api/v1/runs/{runId}/annotations` | `annotations` | Replace a run's notes on its graph: {annotations: [{view, x, y, text}]}. |
+| POST | `/api/v1/export/png` | `runId`, `measurement`, `view`, `theme`, `width`, `height`, `overlays`, `zoom`, `title`, `stamp` | Save a graph as a PNG in the project's reports/graphs folder: {runId? / measurement?, view?, theme: light/dark/bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text}. |
+| GET | `/api/v1/runs/{runId}/steps/([0-9]+)` |  | A stepped sweep's step (from 0): its spectrum and triggered waveform. |
+| GET | `/api/v1/runs/{runId}/results` |  | One run analysed with the current analysis settings (as an overlay shows it). |
+| POST | `/api/v1/runs/{runId}/open` | none | Put a run on show (its page opens in the window). |
+| DELETE | `/api/v1/runs/{runId}` | none | Move a run and its recordings to the project's trash (it can be restored). |
+| PUT | `/api/v1/runs/{runId}/note` | `note` | A run's note: {note} (free text; empty removes it). |
+| POST | `/api/v1/runs/export` | `runIds`, `path` | Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path}. |
+| POST | `/api/v1/runs/import` | `path`, `runIds`, `list` | Copy runs into the open project from a runs archive, a project's export or a project folder: {path, runIds?} (all without runIds); {path, list: true} only lists what is there. |
+| PUT | `/api/v1/runs/{runId}/name` | `name` | A run's own name beside its number: {name} (60 characters; empty removes it). |
+| GET | `/api/v1/presets` |  | Every measurement's saved setups: {presets: {measurement: [{name, made, settings, limit}]}}. |
+| GET | `/api/v1/presets/{measurement}` |  | One measurement's saved setups. |
+| PUT | `/api/v1/presets/{measurement}` | `name`, `settings`, `limit` | Save a setup: {name, settings?, limit?} (without settings: the measurement's settings in force and its limit). |
+| POST | `/api/v1/presets/{measurement}/apply` | `name` | Apply a saved setup: {name}. Returns {changed, ignored}. |
+| DELETE | `/api/v1/presets/{measurement}/{name}` | none | Delete a saved setup by name. |
+| GET | `/api/v1/trash` |  | The project's trash: runs deleted, newest last. |
+| POST | `/api/v1/trash/{runId}/restore` | none | Bring a run back from the trash. |
+| DELETE | `/api/v1/trash` | none | Empty the trash: its runs are deleted for good. |
+| PUT | `/api/v1/overlays/{measurement}` | `runIds` | Overlay earlier runs on a graph: {runIds: [...]} (at most 4). |
+| GET | `/api/v1/view` |  | What the window shows: {page}. |
+| PUT | `/api/v1/view` | `page` | Show a page in the window: {page: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf/project/recipes/analyzer/signal}. |
+| POST | `/api/v1/window` | `command`, `args`, `timeout`, `done`, `ok`, `looks` | Ask the window to do something of its own, and hear how it then looks: {command, args?, timeout?}. command: looks (nothing but the answer); a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A/B/C, layout-next, theme-dark/light/auto/toggle, run-older, run-newer); topic-KEY (open a Guide topic), topic-close, page-PAGE; on the graph on show, in its own units: zoom {x0, x1, y0?, y1?}, zoom-back, zoom-reset, cursor {x}, cursor-clear, pin {x}, pin-remove {n}, pins-clear, marker {id}, marker-close, channel {channel: L/R, shown?}, snap {on?}, plot-height {px}; and dates {format: Auto/ISO/Day first/Month first}, fold {panel: 'page:Title', folded?}, tile {tile, shown?}, tiles-all, sort {table, column, descending?}. The window answers an ask with {done: n, ok, looks}. Returns {n, command, done, reason, window}: done false when no window is open (window null) or the command had nothing to do; window: {page, layout, theme, appearance, dates, mono, channels, snap, guide, topic, folded, tiles, tilesOff, sort, plotHeight, graph: {kind, title, view, x, y, zoomed, markers, marker}, cursor: {x, readings}, pins: [{x, readings}]}. |
+| GET | `/api/v1/project` |  | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
+| PATCH | `/api/v1/project` | a session setting (the Project page's fields): `name`, `dut`, `kind`, `device`, `model`, `serial`, `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ratedLoad`, `ceiling`, `rs`, `operator`, `notes` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?, or any other of the session settings}. |
+| GET | `/api/v1/projects` |  | The projects folder's projects, the recent list and the preferences. |
+| POST | `/api/v1/projects` | `name`, `fields`, `location`, `folder`, `template` | Make a new project and open it: {name, fields?: {dut, device, ...}, location?: its folder, or folder?: the folder to put it in, template?: a template's name}. |
+| POST | `/api/v1/projects/open` | `path` | Open a project: {path}. |
+| POST | `/api/v1/project/save-as` | `name`, `location`, `folder`, `includeRuns` | Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}. |
+| POST | `/api/v1/project/close` | none | Close the open project (back to the welcome screen). |
+| DELETE | `/api/v1/project` | `confirm` | Delete the open project's folder and everything in it: {confirm: its name}. |
+| DELETE | `/api/v1/projects/recent` | `path` | Take a project off the recent list (nothing on disk is touched): {path}. |
+| PATCH | `/api/v1/prefs` | a preference: `openLastAtStart`, `followRuns` | App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off)}. |
+| POST | `/api/v1/dialog` | `start`, `kind`, `types`, `name` | Ask the person at the window to choose: {start?, kind?: folder/open/save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
+| POST | `/api/v1/references` | `path`, `text`, `name`, `traces`, `f0`, `cycles` | Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion. |
+| GET | `/api/v1/references/{refId}` |  | An imported simulation: {id, name, kind: ac/tran, traces: [{name, step, f, gain, phase}]}, or for a transient [{name, step, f0, cycles, vrms, dbv, dc, thd, thdPct, harmonics: [{n, hz, dbc, dbv, phase}], wave: {dt, v}}]. |
+| PUT | `/api/v1/references/{refId}` | `shown`, `name` | Show or hide an imported simulation, or rename it: {shown?, name?}. |
+| DELETE | `/api/v1/references/{refId}` | none | Delete an imported simulation. |
+| PUT | `/api/v1/weighting` | `name`, `points`, `path` | The project's own weighting curve (Weighting: User): {name?, points: [[Hz, dB], ...]}, {path: a two-column text file} or {points: null} to clear it. |
+| GET | `/api/v1/fr/correction` |  | What the frequency response takes out: the stored loopback calibration and the correction curve, {cal, curve}. |
+| POST | `/api/v1/fr/calibration` | `runId` | Store a Frequency response run as the loopback calibration: {runId?} (the run on show unless named). |
+| DELETE | `/api/v1/fr/calibration` | none | Forget the stored loopback calibration. |
+| PUT | `/api/v1/fr/curve` | `name`, `points`, `path` | The project's correction curve: {name?, points: [[Hz, dB] or [Hz, dB, degrees], ...]}, {path: a text file of two or three columns} or {points: null} to clear it. |
+| POST | `/api/v1/generator-reference` | `dbv`, `runId`, `measurement` | Set the generator reference, 0 dBrG (path.genRef): {dbv}, or {runId?, measurement?} to take the generator level a run used (default: the Level & distortion run on show). |
+| GET | `/api/v1/setup` |  | The open project's setup: every setting but the device's name, serial, operator and notes. |
+| POST | `/api/v1/setup` | `setup`, `path`, `template` | Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied, changed, ignored}. |
+| POST | `/api/v1/setup/export` | `path` | Write the open project's setup to a file: {path}. |
+| GET | `/api/v1/templates` |  | The saved templates: [{name, from, made}]. |
+| POST | `/api/v1/templates` | `name` | Save the open project's setup as a template: {name}. |
+| DELETE | `/api/v1/templates/{name}` | none | Delete a template by name. |
+| POST | `/api/v1/project/export` | `path` | Write the open project, runs and all, to a zip: {path}. |
+| POST | `/api/v1/projects/import` | `path`, `folder` | Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}. |
+| GET | `/api/v1/log` |  | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
+| POST | `/api/v1/report` | `format`, `runIds`, `scope`, `sections`, `views`, `marginDb`, `theme`, `title`, `recipeRun`, `series` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, marginDb?, theme?: light/bw, title?}. |
+| GET | `/api/v1/files` |  | Download a file the app made (a report): ?path= (inside the projects folder or the open project). |
+| POST | `/api/v1/reveal` | `path` | Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder). |
+| POST | `/api/v1/selftest` | `mode`, `done`, `ok`, `steps`, `errors`, `beat`, `current`, `peek`, `visibility`, `userAgent` | The window posts its self-test result here (python -m app --smoke): {mode, done, ok, steps, errors?, beat?, current?, peek?, visibility?, userAgent?}. |
+| GET | `/api/v1/selftest` |  | The window's last self-test result, or null. |
+| POST | `/api/v1/quit` | none | Quit the app: the analyzer is left at rest, the window closes. |
+| GET | `/api/v1/quit/ask` |  | Whether quitting now would stop something, and the question the window puts first: {ask: true while a job runs or waits, live mode plays or the tone kept between runs plays, question: its words (null when nothing would stop), asked: the question the window is putting now, {n, question}, or null}. With the window, the red button, Cmd-W and Quit ask first; POST /quit, the signals and the headless app never do. |
+| POST | `/api/v1/quit/answer` | `answer` | The person's answer to the question put before quitting (the state's quitAsk): {answer: quit (quit now, as POST /quit: the outputs go silent, a running job is kept as cancelled) / keep (keep running: the question goes away, nothing stops)}. |
+| GET | `/api/v1/help` |  | The window's Guide: {topics: {key: {title, paras}}, guides, explain}. |
 
 ## Settings
 
@@ -710,7 +713,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_page` | 400 | page is |
 | `bad_part` | 400 | what is 'pad' (the attenuator after the outputs) or 'divider' (the gain before the inputs). |
 | `bad_parts` | 400 | …. |
-| `bad_path` | 400 | … is a folder: name the file to write in it, for example …. |
+| `bad_path` | 400 | Couldn't write the recipe in …: …. |
 | `bad_query` | 400 | … must be a whole number. |
 | `bad_range` | 400 | fmin and fmax in Hz, fmin below fmax. |
 | `bad_recipe` | 400 | …: … |

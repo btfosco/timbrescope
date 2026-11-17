@@ -388,3 +388,157 @@ def test_a_script_asks_the_window_and_the_window_answers(app):
     assert known == listed, (sorted(known - listed), sorted(listed - known))
     for name in sorted(listed):
         assert c.window(name, timeout=0.01)["command"] == name
+
+
+# -- W-19: the window sends only fields its routes take ---------------------------------------------------------------------------
+def _js_args(src: str, start: int):
+    """The arguments of the call whose '(' is at src[start], as text, split at the top level (strings, brackets and
+    template literals kept whole), and where the call ends."""
+    args, depth, part, i, quote = [], 0, "", start + 1, None
+    while i < len(src):
+        ch = src[i]
+        if quote:
+            part += ch
+            if ch == "\\":
+                part += src[i + 1]
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "'\"`":
+            quote = ch
+            part += ch
+        elif ch in "([{":
+            depth += 1
+            part += ch
+        elif ch in ")]}":
+            if depth == 0:
+                args.append(part.strip())
+                return args, i
+            depth -= 1
+            part += ch
+        elif ch == "," and depth == 0:
+            args.append(part.strip())
+            part = ""
+        else:
+            part += ch
+        i += 1
+    raise ValueError("unclosed call")
+
+
+def _js_top_objects(text: str):
+    """The object literals at the top of an expression, parentheses or not ('a ? { x: 1 } : ({})' -> ['x: 1', '']),
+    leaving out those inside another object or a list."""
+    out, depth, quote, begin = [], 0, None, None
+    for i, ch in enumerate(text):
+        if quote:
+            if ch == quote and text[i - 1] != "\\":
+                quote = None
+            continue
+        if ch in "'\"`":
+            quote = ch
+        elif ch in "[{":
+            if ch == "{" and depth == 0:
+                begin = i
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+            if ch == "}" and depth == 0 and begin is not None:
+                out.append(text[begin + 1:i])
+                begin = None
+    return out
+
+
+def _js_keys(inner: str):
+    keys, depth, quote, part = [], 0, None, ""
+    for i, ch in enumerate(inner + ","):
+        if quote:
+            part += ch
+            if ch == quote and inner[i - 1:i] != "\\":
+                quote = None
+            continue
+        if ch in "'\"`":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            k = part.strip()
+            if k and not k.startswith("..."):
+                keys.append(k.split(":")[0].strip().strip("'\""))
+            part = ""
+        else:
+            part += ch
+    return keys
+
+
+def _route_sample(pattern: str) -> str:
+    """A path that fits a route's pattern."""
+    from app.server import M_RE
+    p = pattern.replace(M_RE, "thd")
+    for rx, v in ((r"(r[0-9]+)", "r0001"), (r"(x[0-9]+)", "x0001"), (r"([A-Za-z0-9_-]+)", "quick"), (r"([A-Za-z0-9]+)", "j0001"),
+                  (r"(.+)", "a-name"), (r"\.", "."), ("/?", "")):
+        p = p.replace(rx, v)
+    return p
+
+
+# Bodies the window builds where this reading of its code can't follow them, and what they hold.
+WINDOW_BODIES_BY_HAND = {
+    ("main.js", "v"): "setView(v): every caller passes {page}",
+    ("creator.js", "C.body(c)"): "the recipe draft (asDraft: the recipe as read, the app's own fields taken off)",
+    ("creator.js", "Object.assign(C.body(c), { ifExists: how })"): "the recipe draft, and ifExists",
+    ("selftest.js", "body"): "outside(body): {measurement, show} as a script would send",
+    ("main.js", "p"): "partsNow(): a copy of the state's parts, {loads, dividers}",
+}
+
+
+def test_every_body_the_window_sends_is_one_its_route_takes():
+    from app.server import BODY
+    seen, by_hand, wrong = 0, set(), []
+    for f in sorted((ROOT / "app" / "ui" / "js").glob("*.js")):
+        src = f.read_text()
+        for m in re.finditer(r"QA\.(post|put|patch|del|api)\(", src):
+            args, _ = _js_args(src, m.end() - 1)
+            if m.group(1) == "api":
+                method, args = args[0].strip("'"), args[1:]
+            else:
+                method = {"post": "POST", "put": "PUT", "patch": "PATCH", "del": "DELETE"}[m.group(1)]
+            if not args or "/api/v1" not in args[0]:
+                continue
+            pieces = [p.strip() for p in re.split(r"\s\+\s", args[0])]
+            literal = [p[1:-1] if p[:1] in "'`" and p[-1:] == p[:1] else None for p in pieces]
+            import itertools
+            paths = []
+            for combo in itertools.product(SAMPLES, repeat=literal.count(None)):
+                it = iter(combo)
+                paths.append("".join(x if x is not None else next(it) for x in literal))
+            routes = {n for mm, pat, n, _ in ROUTES for p in paths if mm == method and re.fullmatch(pat, p)}
+            shape = "".join(re.escape(x) if x is not None else "[^/]+" for x in literal)      # '/settings/' + which: any of those
+            routes |= {n for mm, pat, n, _ in ROUTES if mm == method and re.fullmatch(shape, _route_sample(pat))}
+            assert routes, (f.name, args[0])
+            body = args[1] if len(args) > 1 else ""
+            line = src[:m.start()].count("\n") + 1
+            if not body or body == "{}":
+                keys = set()
+            elif body.startswith("{") or body.startswith("Object.assign({}") or re.fullmatch(r"[^{}]*\?\s*\{.*\}\s*:\s*\{.*\}", body, re.S):
+                keys = {k for obj in _js_top_objects(body if not body.startswith("Object.assign(") else body[len("Object.assign("):-1]) for k in _js_keys(obj)}
+            elif re.fullmatch(r"[A-Za-z_]\w*", body):
+                before = src[:m.start()]
+                decl = list(re.finditer(r"(?:const|let)\s+[^;]*?\b" + body + r"\s*=\s*\{", before))
+                if not decl or before.count("\n", decl[-1].start()) > 40:
+                    by_hand.add((f.name, body))
+                    continue
+                d = decl[-1]
+                inner = _js_top_objects(before[d.end() - 1:])[0]
+                keys = set(_js_keys(inner)) | set(re.findall(r"\b" + body + r"\.([A-Za-z_]\w*)\s*=[^=]", before[d.start():]))
+            else:
+                by_hand.add((f.name, body))
+                continue
+            for r in routes:
+                extra = keys - set(BODY.get(r, ()))
+                if extra:
+                    wrong.append(f"{f.name}:{line} sends {sorted(extra)} to {method} {r}")
+            seen += 1
+    assert wrong == []
+    assert by_hand == set(WINDOW_BODIES_BY_HAND), by_hand ^ set(WINDOW_BODIES_BY_HAND)
+    assert seen > 100

@@ -600,3 +600,269 @@ def test_every_way_of_quitting_the_window_goes_through_main_s_shutdown():
     make_app = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(make_app)
     assert 'echo "=== $(date \'+%Y-%m-%d %H:%M:%S\') exit $code" >>"$LOG"' in make_app.LAUNCHER
+
+
+# -- R22: a recipe that is a link to a file elsewhere --------------------------------------------------------------------------------
+def test_a_linked_recipe_is_yours_and_saving_it_writes_through_the_link(app):
+    c, ctl, tmp, _ = app
+    folder = Path(ctl.recipe_folder())
+    elsewhere = tmp / "shared"
+    elsewhere.mkdir()
+    target = elsewhere / "kept-here.json"
+    target.write_text(json.dumps({"format": "timbrescope-recipe", "version": 1, "name": "Linked", "steps": [{"meas": "thd"}]}))
+    os.chmod(target, 0o640)
+    os.symlink(target, folder / "linked.json")
+    mine = next(r for r in c.recipes() if r["id"] == "linked")
+    assert mine["kind"] == "user" and mine["name"] == "Linked"
+    back = c.recipe("linked", raw=True)
+    back["about"] = "Changed through the link."
+    assert c.save_recipe(back, "linked")["about"] == "Changed through the link."
+    assert (folder / "linked.json").is_symlink() and os.path.realpath(folder / "linked.json") == str(target.resolve())   # the link kept
+    assert json.loads(target.read_text())["about"] == "Changed through the link." and (target.stat().st_mode & 0o777) == 0o640
+    assert c.recipe("linked")["about"] == "Changed through the link."
+    again = dict(back, about="Replaced by name.")                        # a new one by the same name, replacing: through the link too
+    c.save_recipe({k: v for k, v in again.items() if k in ("name", "about", "steps")}, if_exists="replace")
+    assert (folder / "linked.json").is_symlink() and json.loads(target.read_text())["about"] == "Replaced by name."
+    c.delete_recipe("linked")                                            # deleting it takes the link away, never the file
+    assert not os.path.lexists(folder / "linked.json") and target.exists()
+    os.symlink(tmp / "nowhere.json", folder / "gone.json")               # a link to nothing stays unreadable
+    assert any(u["file"] == "gone.json" for u in c.state()["recipeUnreadable"]) and "gone" not in [r["id"] for r in c.recipes()]
+
+
+def test_a_link_that_isnt_one_of_your_recipes_is_replaced_never_written_through(app):
+    """A link listed unreadable (to a file that isn't a recipe, to a built-in recipe's marked copy): a recipe saved over
+    its name with ifExists replace (as the creator offers for the clash) takes the link's place, and what it pointed to
+    is left as it was."""
+    c, ctl, tmp, _ = app
+    folder = Path(ctl.recipe_folder())
+    other = tmp / "elsewhere" / "settings.json"
+    other.parent.mkdir()
+    other.write_text('{"not": "a recipe", "keep": "me"}')
+    os.symlink(other, folder / "notes.json")
+    assert any(u["file"] == "notes.json" for u in c.state()["recipeUnreadable"])
+    clash = c.check_recipe({"name": "Notes", "steps": [{"meas": "thd"}]})["clash"]
+    assert clash["by"] == "file" and clash["file"] == "notes.json" and clash.get("error")
+    assert c.save_recipe({"name": "Notes", "steps": [{"meas": "thd"}]}, if_exists="replace")["id"] == "notes"
+    assert other.read_text() == '{"not": "a recipe", "keep": "me"}'                    # the outside file untouched
+    assert not (folder / "notes.json").is_symlink() and json.loads((folder / "notes.json").read_text())["name"] == "Notes"
+    assert ((folder / "notes.json").stat().st_mode & 0o777) == 0o644
+    marked = next(p for p in sorted(folder.iterdir()) if p.is_file() and not p.is_symlink() and '"builtin": true' in p.read_text())
+    before, mode = marked.read_bytes(), marked.stat().st_mode & 0o777
+    os.symlink(marked, folder / "mine.json")                             # a link to a built-in recipe's marked copy
+    assert any(u["file"] == "mine.json" for u in c.state()["recipeUnreadable"])
+    assert c.save_recipe({"name": "Mine", "steps": [{"meas": "thd"}]}, if_exists="replace")["id"] == "mine"
+    assert marked.read_bytes() == before and (marked.stat().st_mode & 0o777) == mode == 0o444
+    assert not (folder / "mine.json").is_symlink() and c.recipe("mine")["name"] == "Mine"
+    assert {"notes", "mine"} <= {r["id"] for r in c.recipes() if r["kind"] == "user"}
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="permissions don't hold for root")
+def test_a_linked_recipe_whose_folder_cant_be_written_is_saved_in_place_or_refused_in_words(app):
+    c, ctl, tmp, _ = app
+    folder = Path(ctl.recipe_folder())
+    ro = tmp / "read-only"
+    ro.mkdir()
+    f = ro / "ro.json"
+    f.write_text(json.dumps({"format": "timbrescope-recipe", "version": 1, "name": "RO", "steps": [{"meas": "thd"}]}))
+    os.symlink(f, folder / "ro.json")
+    os.chmod(ro, 0o555)
+    try:
+        b = c.recipe("ro", raw=True)
+        b["about"] = "Written in place."
+        c.save_recipe(b, "ro")                                           # no file can go beside it: the file itself is written
+        assert json.loads(f.read_text())["about"] == "Written in place." and (folder / "ro.json").is_symlink()
+        assert sorted(x.name for x in ro.iterdir()) == ["ro.json"] and (f.stat().st_mode & 0o777) == 0o644
+        os.chmod(f, 0o444)                                               # the file can't be written either: refused, in words
+        b["about"] = "Not written."
+        e = refused(c.save_recipe, b, "ro")
+        assert (e.status, e.code) == (400, "bad_path") and str(ro) in e.message and "permission denied" in e.message
+        assert json.loads(f.read_text())["about"] == "Written in place." and (folder / "ro.json").is_symlink()
+    finally:
+        os.chmod(ro, 0o755)
+        os.chmod(f, 0o644)
+
+
+# -- R2: one Timbrescope at a time -----------------------------------------------------------------------------------------------------
+def headless_args(tmp_path, *more):
+    return M._args(["--headless", "--demo", "--port", "0", "--projects-dir", str(tmp_path / "second"), *more])
+
+
+def test_a_second_start_is_refused_naming_the_one_that_runs_and_how_to_quit_it(app, tmp_path, monkeypatch, capsys):
+    c, ctl, tmp, srv = app
+    c.new_project("On the bench")
+    api_before = (tmp / "api.json").read_text()
+    monkeypatch.setattr(M, "API_FILE", tmp / "api.json")
+    monkeypatch.setattr(M, "CONFIG_DIR", tmp_path / "second-config")
+    monkeypatch.setattr(M, "adopt_legacy_config", lambda: [])
+    alerts = []
+    monkeypatch.setattr(M, "_alert", lambda title, text: alerts.append((title, text)))
+    built = []
+    monkeypatch.setattr(M, "Controller", lambda *a, **k: built.append(1))        # nothing of a second app is made
+    assert M.main(["--headless", "--demo", "--port", "0", "--projects-dir", str(tmp_path / "second")]) == M.ALREADY_RUNNING == 3
+    err = capsys.readouterr().err
+    assert f"pid {os.getpid()}, port {srv.port}, the project “On the bench” open" in err and "python -m app.client quit" in err
+    assert "Timbrescope is already running" in err and "doesn't start" in err and alerts == [] and built == []
+    assert (tmp / "api.json").read_text() == api_before and c.status()["demo"] is True       # the running one untouched
+    log = (tmp_path / "second-config" / "events.log").read_text(encoding="utf-8")
+    assert "app: A second start (pid " in log and "was refused: Timbrescope is already running" in log
+    assert M.main(["--demo", "--port", "0"]) == 3                       # with the window: the same, in an alert as well
+    assert len(alerts) == 1 and alerts[0][0] == "Timbrescope is already running" and f"port {srv.port}" in alerts[0][1]
+    c.close_project()
+    assert "no project open" in M._already_running_words(M._running_instance(tmp / "api.json", 0))
+
+
+def test_a_stale_api_file_or_a_port_held_by_another_program_doesnt_stop_a_start(tmp_path):
+    import http.server
+    import socket
+    free = socket.socket()
+    free.bind(("127.0.0.1", 0))
+    port = free.getsockname()[1]
+    free.close()                                                         # nothing listens there now
+    stale = tmp_path / "api.json"
+    stale.write_text(json.dumps({"url": f"http://127.0.0.1:{port}", "token": "old", "pid": 1}))
+    assert M._running_instance(stale, 0) is None and M._running_instance(stale, port) is None
+    other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)   # not Timbrescope
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    try:
+        assert M._running_instance(tmp_path / "none.json", other.server_address[1]) is None
+    finally:
+        other.shutdown()
+        other.server_close()
+
+
+def test_a_timbrescope_on_the_port_that_the_api_file_doesnt_name_is_found_too(app, tmp_path):
+    c, ctl, tmp, srv = app
+    r = M._running_instance(tmp_path / "no-such-api.json", srv.port)
+    assert r == {"pid": os.getpid(), "port": srv.port, "named": False, "project": None} or (r and r["pid"] is None)
+    words = M._already_running_words(r)
+    assert f"port {srv.port}" in words and "python -m app.client quit" not in words       # the API file isn't its: no client quit offered
+    other = dict(json.loads((tmp / "api.json").read_text()), token="not its token")       # an API file naming its port, with another token
+    (tmp_path / "wrong.json").write_text(json.dumps(other))
+    assert M._running_instance(tmp_path / "wrong.json", 0)["named"] is False
+
+
+def test_the_headless_app_refuses_to_start_beside_another_and_exits_3(tmp_path):
+    env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+    first = subprocess.Popen([sys.executable, "-c", RUN_HEADLESS, str(tmp_path)], cwd=str(tmp_path), env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        for _ in range(400):
+            if (tmp_path / "api.json").exists():
+                break
+            time.sleep(0.05)
+        info = json.loads((tmp_path / "api.json").read_text())
+        second = subprocess.run([sys.executable, "-c", RUN_HEADLESS, str(tmp_path)], cwd=str(tmp_path), env=env,
+                                capture_output=True, text=True, timeout=60)
+        assert second.returncode == 3, second.stdout + second.stderr
+        assert f"pid {first.pid}, port {info['url'].rsplit(':', 1)[1]}, no project open" in second.stderr
+        assert json.loads((tmp_path / "api.json").read_text()) == info                     # its API file left alone
+        Client(info["url"], info["token"]).quit()
+        first.communicate(timeout=60)
+    finally:
+        if first.poll() is None:
+            first.kill()
+    assert first.returncode == 0
+
+
+# -- R10: asking before quitting while something plays --------------------------------------------------------------------------------
+def test_closing_the_window_while_a_measurement_runs_asks_first(app):
+    c, ctl, tmp, srv = app
+    device_project(c, ctl)
+    why = {"cause": None, "system": False, "how": None}
+    assert c.request("GET", "/api/v1/quit/ask") == {"ask": False, "question": None, "asked": None}
+    asks = two_steps("Asks")
+    asks["steps"][0]["ask"] = "Connect the line stage."
+    job = c.run_recipe(c.save_recipe(asks)["id"], show=False)
+    assert ctl.wait_job(job["id"], 30)["state"] == "waiting"
+    q = c.request("GET", "/api/v1/quit/ask")
+    assert q["ask"] is True and q["question"] == ("A measurement is running. Quit anyway? The outputs go silent and the run "
+                                                  "is kept as cancelled.") and q["asked"] is None
+    rev = c.state()["rev"]
+    assert M._closing(ctl, why) is False                                 # the red button or Cmd-W: called off, the window asks
+    st = c.state(after=rev, timeout=5)
+    assert st["quitAsk"]["question"] == q["question"] and ctl._stopping is None and ctl.jobs[job["id"]].state == "waiting"
+    assert c.request("POST", "/api/v1/quit/answer", {"answer": "keep"}) == {"quitting": False}
+    assert c.state()["quitAsk"] is None and ctl.jobs[job["id"]].state == "waiting" and not srv.quit_event.is_set()
+    why.update(how="Quit")
+    assert M._closing(ctl, why) is False and c.state()["quitAsk"] is not None    # Quit (Cmd-Q, the Dock) asks the same
+    with pytest.raises(ClientError) as e:
+        c.request("POST", "/api/v1/quit/answer", {"answer": "maybe"})
+    assert e.value.code == "bad_request"
+    called = []
+    srv.on_quit = lambda: called.append(True)
+    assert c.request("POST", "/api/v1/quit/answer", {"answer": "quit"}) == {"quitting": True}
+    assert srv.quit_event.wait(5) and called == [True]
+    M._shut_down(ctl, srv, "the window's run loop stopped", 0)
+    assert ctl.jobs[job["id"]].state == "cancelled"
+    log = (tmp / "cfg" / "events.log").read_text(encoding="utf-8")
+    assert "Asked to quit (the window's close button or Cmd-W) while a measurement was running: the window asks first" in log
+    assert "Kept running: Keep running was chosen in the window" in log
+    assert "Stopping: Quit was chosen in the window while a measurement was running" in log
+
+
+def test_closing_again_while_asked_a_logout_or_nothing_playing_never_waits(app):
+    c, ctl, tmp, srv = app
+    device_project(c, ctl)
+    why = {"cause": None, "system": False, "how": None}
+    c.live_start("thd")
+    assert c.request("GET", "/api/v1/quit/ask")["question"] == "A tone is playing. Quit anyway? The outputs go silent."
+    assert M._closing(ctl, why) is False                                 # live mode plays: asked
+    assert M._closing(ctl, why) is None and ctl._stopping == "the window was closed"     # closed again while asked: it goes
+    c.live_stop()
+
+
+def test_the_question_follows_what_plays_and_a_new_measurement_is_asked_about_again(app):
+    """Asked while the tone played, then the tone stopped unanswered: the question is taken back, and a later close
+    during a measurement asks again, in the measurement's words. Still out when what plays changes, it is reworded."""
+    c, ctl, tmp, srv = app
+    device_project(c, ctl)
+    why = {"cause": None, "system": False, "how": None}
+    c.live_start("thd")
+    assert M._closing(ctl, why) is False
+    for _ in range(100):                                                 # (the state takes it on a thread of its own)
+        if c.state()["quitAsk"] is not None:
+            break
+        time.sleep(0.02)
+    assert c.state()["quitAsk"]["question"] == ctl.QUIT_TONE_QUESTION
+    c.live_stop()
+    assert c.state()["quitAsk"] is None and c.request("GET", "/api/v1/quit/ask")["asked"] is None    # taken back
+    asks = two_steps("Asks")
+    asks["steps"][0]["ask"] = "Connect the line stage."
+    job = c.run_recipe(c.save_recipe(asks)["id"], show=False)
+    assert ctl.wait_job(job["id"], 30)["state"] == "waiting"
+    assert M._closing(ctl, why) is False and ctl._stopping is None       # asked again, not taken as the earlier answer
+    assert ctl.quit_ask["question"] == ctl.QUIT_JOB_QUESTION
+    with ctl.lock:                                                       # out with the tone's words when a measurement plays
+        ctl.quit_ask = {"n": 99, "question": ctl.QUIT_TONE_QUESTION}
+        ctl._bump()
+    assert ctl.quit_ask == {"n": 99, "question": ctl.QUIT_JOB_QUESTION}  # reworded, still the same question
+    assert M._closing(ctl, why) is None and ctl._stopping == "the window was closed"     # closing again is the answer
+    c.cancel(job["id"])
+    ctl.wait_job(job["id"], 30)
+    assert ctl.quit_ask is None                                          # nothing plays: taken back
+
+
+def test_a_logout_never_asks_and_closing_with_nothing_playing_goes_at_once(app):
+    c, ctl, tmp, srv = app
+    device_project(c, ctl)
+    c.live_start("thd")
+    assert M._closing(ctl, {"cause": "the Mac is restarting", "system": True, "how": "Quit"}) is None
+    assert ctl._stopping == "the Mac is restarting" and ctl.quit_ask is None
+    c.live_stop()
+
+
+def test_closing_with_nothing_playing_goes_at_once(app):
+    c, ctl, tmp, srv = app
+    assert ctl.quit_question() is None
+    assert M._closing(ctl, {"cause": None, "system": False, "how": None}) is None and ctl._stopping == "the window was closed"
+
+
+def test_a_busy_app_is_found_running_though_it_can_t_say_its_project_in_time(app):
+    """The app's lock held (a long call under way): the index still answers, so the start is refused all the same."""
+    c, ctl, tmp, srv = app
+    c.new_project("Busy")
+    with ctl.lock:
+        r = M._running_instance(tmp / "api.json", 0)
+    assert r == {"pid": os.getpid(), "port": srv.port, "named": True, "project": None}
+    words = M._already_running_words(r)
+    assert f"(pid {os.getpid()}, port {srv.port})" in words and "python -m app.client quit" in words

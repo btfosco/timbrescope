@@ -663,6 +663,14 @@ class Client:
         """Quit the app: the analyzer is left at rest, the window closes."""
         return self.request("POST", "/api/v1/quit", {})
 
+    def quit_ask(self):
+        """Whether quitting now would stop something, and the question the window puts first: {ask, question, asked}."""
+        return self.request("GET", "/api/v1/quit/ask")
+
+    def quit_answer(self, answer: str):
+        """Answer the question the window puts before quitting: "quit" (quit now) or "keep" (keep running)."""
+        return self.request("POST", "/api/v1/quit/answer", {"answer": answer})
+
     def open_run(self, rid: str):
         """Put a run on show (its page opens in the window)."""
         return self.request("POST", f"/api/v1/runs/{rid}/open", {})

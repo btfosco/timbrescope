@@ -21,8 +21,10 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from . import APP_VERSION, CONFIG_DIR
 from . import jsonin
+from . import recipes as RC
 from . import settings as ST
 from .controller import ApiError, Controller
+from .store import DEFAULT_PREFS
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
 API_FILE = CONFIG_DIR / "api.json"
@@ -93,6 +95,8 @@ class Handler(BaseHTTPRequestHandler):
         raw = getattr(self, "_raw_body", b"")
         if not raw:
             return {}
+        if getattr(self, "_parsed", None) is not None:
+            return self._parsed
         try:
             data = jsonin.loads(raw.decode("utf-8"))
         except jsonin.TwiceError as e:                 # never read last-wins: which of the two was meant can't be told
@@ -103,7 +107,19 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "bad_json", "The request body is nested too deeply to be read.") from None
         if not isinstance(data, dict):
             raise ApiError(400, "bad_json", "The request body must be a JSON object.")
+        self._parsed = data
         return data
+
+    def _check_fields(self, method: str, path: str, name: str) -> None:
+        """A body field the route doesn't take is refused, never ignored: 400 bad_request naming it, with the fields the
+        route takes (BODY, the same table the reference is written from). GET and HEAD carry no body."""
+        if method in ("GET", "HEAD") or not self._raw_body:
+            return
+        allowed = BODY.get(name, ())
+        unknown = [k for k in self._body() if k not in allowed]
+        if unknown:
+            raise ApiError(400, "bad_request", unknown_fields_words(f"{method} {path}", unknown, allowed),
+                           fields=unknown, allowed=list(allowed))
 
     def _host_ok(self) -> bool:
         host = (self.headers.get("Host") or "").split(":")[0]
@@ -137,6 +153,7 @@ class Handler(BaseHTTPRequestHandler):
     def _dispatch1(self, method: str) -> None:
         try:
             self._raw_body = b""
+            self._parsed = None
             self._read_body()
             if not self._host_ok():
                 return self._error(403, "bad_host", "This server answers only http://127.0.0.1 and http://localhost.")
@@ -154,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             for m, pattern, name, _ in ROUTES:
                 mt = re.fullmatch(pattern, path)
                 if mt and m == method:
+                    self._check_fields(method, path, name)
                     return getattr(self, name)(*mt.groups())
             if any(re.fullmatch(p, path) for _, p, _, _ in ROUTES):
                 return self._error(405, "method_not_allowed", f"{method} isn't allowed on {path}.")
@@ -342,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
         recipes, unreadable = self.ctl._recipe_listing()
         self._json(200, {"recipes": recipes, "folder": self.ctl.recipe_folder(), "unreadable": unreadable})
 
-    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, session?, levels?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}.")
+    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored.")
     def post_recipes(self):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
@@ -350,9 +368,14 @@ class Handler(BaseHTTPRequestHandler):
     @route("POST", r"/api/v1/recipes/check", "Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project.")
     def post_recipe_check(self):
         b = self._body()
-        self._json(200, self.ctl.check_recipe(b.get("recipe"), b.get("original"), b.get("editing"), b.get("levels")))
+        out = self.ctl.check_recipe(b.get("recipe"), b.get("original"), b.get("editing"), b.get("levels"))
+        unknown = [k for k in b["recipe"] if k not in RECIPE_BODY] if isinstance(b.get("recipe"), dict) else []
+        if unknown:                                  # what saving it would refuse first (POST and PUT /recipes take these fields only)
+            out = dict(out, ok=False, problem={"step": None, "field": unknown[0],
+                                               "message": unknown_fields_words("A recipe", unknown, RECIPE_BODY, "")})
+        self._json(200, out)
 
-    @route("POST", r"/api/v1/recipes/import", "Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) | replace | rename, save?: true}. With save false, only read: {recipe, id, file, clash}.")
+    @route("POST", r"/api/v1/recipes/import", "Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) | replace | rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the recipe keeps the name its file gives) and is ignored.")
     def post_recipe_import(self):
         b = self._body()
         self._json(200, self.ctl.import_recipe(b.get("path"), b.get("ifExists"), b.get("save", True) is not False))
@@ -424,7 +447,7 @@ class Handler(BaseHTTPRequestHandler):
         picks = {k[len("pick."):]: v for k, v in self.query.items() if k.startswith("pick.") and len(k) > len("pick.")}
         self._json(200, self.ctl.recipe(rid, raw=raw, levels=None if raw or not picks else picks))
 
-    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own recipes; its id and file stay what they are (a built-in one can't be changed: copy it).")
+    @route("PUT", r"/api/v1/recipes/([A-Za-z0-9_-]+)", "Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, device?, session?, levels?, every?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it).")
     def put_recipe(self, rid):
         self._json(200, self.ctl.save_recipe(self._body(), rid))
 
@@ -687,7 +710,7 @@ class Handler(BaseHTTPRequestHandler):
     def put_view(self):
         self._json(200, self.ctl.set_view(self._body()))
 
-    @route("POST", r"/api/v1/window", "Ask the window to do something of its own, and hear how it then looks: {command, args?, timeout?}. command: looks (nothing but the answer); a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A|B|C, layout-next, theme-dark|light|auto|toggle, run-older, run-newer); topic-KEY (open a Guide topic), topic-close, page-PAGE; on the graph on show, in its own units: zoom {x0, x1, y0?, y1?}, zoom-back, zoom-reset, cursor {x}, cursor-clear, pin {x}, pin-remove {n}, pins-clear, marker {id}, marker-close, channel {channel: L|R, shown?}, snap {on?}, plot-height {px}; and dates {format: Auto|ISO|Day first|Month first}, fold {panel: 'page:Title', folded?}, tile {tile, shown?}, tiles-all, sort {table, column, descending?}. Returns {n, command, done, reason, window}: done false when no window is open (window null) or the command had nothing to do; window: {page, layout, theme, appearance, dates, mono, channels, snap, guide, topic, folded, tiles, tilesOff, sort, plotHeight, graph: {kind, title, view, x, y, zoomed, markers, marker}, cursor: {x, readings}, pins: [{x, readings}]}.")
+    @route("POST", r"/api/v1/window", "Ask the window to do something of its own, and hear how it then looks: {command, args?, timeout?}. command: looks (nothing but the answer); a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A|B|C, layout-next, theme-dark|light|auto|toggle, run-older, run-newer); topic-KEY (open a Guide topic), topic-close, page-PAGE; on the graph on show, in its own units: zoom {x0, x1, y0?, y1?}, zoom-back, zoom-reset, cursor {x}, cursor-clear, pin {x}, pin-remove {n}, pins-clear, marker {id}, marker-close, channel {channel: L|R, shown?}, snap {on?}, plot-height {px}; and dates {format: Auto|ISO|Day first|Month first}, fold {panel: 'page:Title', folded?}, tile {tile, shown?}, tiles-all, sort {table, column, descending?}. The window answers an ask with {done: n, ok, looks}. Returns {n, command, done, reason, window}: done false when no window is open (window null) or the command had nothing to do; window: {page, layout, theme, appearance, dates, mono, channels, snap, guide, topic, folded, tiles, tilesOff, sort, plotHeight, graph: {kind, title, view, x, y, zoomed, markers, marker}, cursor: {x, readings}, pins: [{x, readings}]}.")
     def post_window(self):
         body = self._body()
         if "done" in body:
@@ -704,7 +727,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.ctl.lock:
             self._json(200, {"project": self.ctl.project_info()})
 
-    @route("PATCH", r"/api/v1/project", "Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?}.")
+    @route("PATCH", r"/api/v1/project", "Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?, or any other of the session settings}.")
     def patch_project(self):
         self.ctl._need_project("edit it")
         self.ctl.patch_settings({"session": self._body()})
@@ -890,7 +913,7 @@ class Handler(BaseHTTPRequestHandler):
         subprocess.Popen(["open", "-R", str(p)])
         self._json(200, {"revealed": str(p)})
 
-    @route("POST", r"/api/v1/selftest", "The window posts its self-test result here (python -m app --smoke).")
+    @route("POST", r"/api/v1/selftest", "The window posts its self-test result here (python -m app --smoke): {mode, done, ok, steps, errors?, beat?, current?, peek?, visibility?, userAgent?}.")
     def post_selftest(self):
         self.app.selftest_done(self._body())
         self._json(200, {"received": True})
@@ -906,6 +929,24 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"quitting": True})
         self.app.request_quit()
 
+    @route("GET", r"/api/v1/quit/ask", "Whether quitting now would stop something, and the question the window puts first: {ask: true while a job runs or waits, live mode plays or the tone kept between runs plays, question: its words (null when nothing would stop), asked: the question the window is putting now, {n, question}, or null}. With the window, the red button, Cmd-W and Quit ask first; POST /quit, the signals and the headless app never do.")
+    def get_quit_ask(self):
+        question = self.ctl.quit_question()
+        self._json(200, {"ask": question is not None, "question": question, "asked": self.ctl.quit_ask})
+
+    @route("POST", r"/api/v1/quit/answer", "The person's answer to the question put before quitting (the state's quitAsk): {answer: quit (quit now, as POST /quit: the outputs go silent, a running job is kept as cancelled) | keep (keep running: the question goes away, nothing stops)}.")
+    def post_quit_answer(self):
+        b = self._body()
+        out = self.ctl.answer_quit(b.get("answer"))
+        if out["answer"] == "quit":
+            what = "a measurement was running" if (out["asked"] or {}).get("question") == self.ctl.QUIT_JOB_QUESTION else \
+                "a tone was playing" if out["asked"] else "nothing had been asked"
+            self.ctl.stopping(f"Quit was chosen in the window while {what}")
+            self._json(200, {"quitting": True})
+            self.app.request_quit()
+            return
+        self._json(200, {"quitting": False})
+
     @route("GET", r"/api/v1/help", "The window's Guide: {topics: {key: {title, paras}}, guides, explain}.")
     def get_help(self):
         p = UI_DIR / "help.json"
@@ -919,6 +960,109 @@ class Handler(BaseHTTPRequestHandler):
         png = render_png(m, results, settings, view=view, width=self._int("width", 1200), height=self._int("height", 520),
                          theme=self.query.get("theme", "light"), annotations=annotations)
         self._send(200, png, "image/png")
+
+
+class Family(tuple):
+    """Body fields that are a family of their own, kept elsewhere (the settings' groups, the session settings, the
+    preferences): their names, and how the reference words them."""
+    words = ""
+
+    def __new__(cls, names, words: str):
+        t = super().__new__(cls, tuple(names))
+        t.words = words
+        return t
+
+
+def unknown_fields_words(what: str, unknown, allowed, tail: str = " Nothing was done.") -> str:
+    """'POST /api/v1/x doesn't take a or b: it takes c, d. Nothing was done.' for a body with fields its route doesn't
+    take. A recipe's fields are listed without those GET adds (they are taken back and ignored), which are named as such."""
+    def names(xs):
+        xs = [str(x) for x in xs]
+        return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " or " + xs[-1]
+    recipe = set(RECIPE_READ_BACK) <= set(allowed)
+    shown = [x for x in allowed if not (recipe and x in RECIPE_READ_BACK)]
+    takes = (": it takes " + ", ".join(shown)) if shown else ": it takes no body"
+    if len(shown) < len(allowed):
+        takes += " (and the app's own fields a recipe read with GET carries, taken back and ignored)"
+    return f"{what} doesn't take {names(unknown)}{takes}.{tail}"
+
+
+# A recipe's own fields, as POST and PUT /recipes take it, and those GET adds that are the app's own: taken back and
+# ignored, so a recipe read can be sent back as it is (RC.check makes a public recipe the stored form again).
+RECIPE_FIELDS = ("name", "about", "needs", "device", "session", "levels", "every", "steps", "from")
+RECIPE_READ_BACK = ("id", "kind", "file", "order", "made", "changed", "format", "version", "builtin", "picks",
+                    "levelText") + RC.TPL_RECIPE_KEYS
+RECIPE_BODY = RECIPE_FIELDS + RECIPE_READ_BACK
+
+# Every route's body: the fields it takes, by its handler (a route not named here takes none). The one table the check
+# refuses other fields by (Handler._check_fields: 400 bad_request naming them) and the reference lists them from
+# (scripts/gen_api_reference.py); tests/test_app_api.py holds it to what each handler reads and its description says.
+BODY: Dict[str, tuple] = {
+    "post_connect": ("demo", "rate"),
+    "patch_settings": Family(ST.SCHEMA, "a settings group, {group: {key: value}} (see Settings)"),
+    "post_revert": ("measurement", "kind"),
+    "post_settings_defaults": ("keys",),
+    "post_hookup_confirm": ("checks", "by"),
+    "post_alerts_clear": ("kind",),
+    "post_run": ("measurement", "show"),
+    "post_repeat": ("measurement", "show"),
+    "post_sequence": ("measurements", "show"),
+    "post_recipes": RECIPE_BODY + ("ifExists",),
+    "post_recipe_check": ("recipe", "original", "editing", "levels"),
+    "post_recipe_import": ("path", "ifExists", "save", "name"),
+    "put_speaker": ("points", "name", "path", "run"),
+    "put_parts": ("loads", "dividers"),
+    "put_limit_rules": ("rules",),
+    "put_limit_curve": ("name", "points", "path"),
+    "post_path_measure": ("what", "by"),
+    "post_relock": ("by",),
+    "put_recipe": RECIPE_BODY,
+    "post_recipe_copy": ("name",),
+    "put_recipe_levels": ("levels", "every"),
+    "post_recipe_run": ("show", "levels", "every"),
+    "post_recipe_export": ("path",),
+    "post_job_continue": ("by", "answer"),
+    "post_live_start": ("measurement", "show"),
+    "post_live_record": ("seconds",),
+    "post_compare_save": ("runs",),
+    "post_run_audio": ("path", "part", "normalise"),
+    "post_run_residual": ("path",),
+    "post_tvf_testfile": ("path",),
+    "put_run_annotations": ("annotations",),
+    "post_export_png": ("runId", "measurement", "view", "theme", "width", "height", "overlays", "zoom", "title", "stamp"),
+    "put_run_note": ("note",),
+    "post_runs_export": ("runIds", "path"),
+    "post_runs_import": ("path", "runIds", "list"),
+    "put_run_name": ("name",),
+    "put_preset": ("name", "settings", "limit"),
+    "post_preset_apply": ("name",),
+    "put_overlays": ("runIds",),
+    "put_view": ("page",),
+    "post_window": ("command", "args", "timeout", "done", "ok", "looks"),
+    "patch_project": Family(ST.SCHEMA["session"], "a session setting (the Project page's fields)"),
+    "post_projects": ("name", "fields", "location", "folder", "template"),
+    "post_project_open": ("path",),
+    "post_project_save_as": ("name", "location", "folder", "includeRuns"),
+    "delete_project": ("confirm",),
+    "delete_recent": ("path",),
+    "patch_prefs": Family(DEFAULT_PREFS, "a preference"),
+    "post_dialog": ("start", "kind", "types", "name"),
+    "post_references": ("path", "text", "name", "traces", "f0", "cycles"),
+    "put_reference": ("shown", "name"),
+    "put_weighting": ("name", "points", "path"),
+    "post_fr_calibration": ("runId",),
+    "put_fr_curve": ("name", "points", "path"),
+    "post_generator_reference": ("dbv", "runId", "measurement"),
+    "post_setup": ("setup", "path", "template"),
+    "post_setup_export": ("path",),
+    "post_templates": ("name",),
+    "post_project_export": ("path",),
+    "post_projects_import": ("path", "folder"),
+    "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series"),
+    "post_reveal": ("path",),
+    "post_selftest": ("mode", "done", "ok", "steps", "errors", "beat", "current", "peek", "visibility", "userAgent"),
+    "post_quit_answer": ("answer",),
+}
 
 
 class _Server(ThreadingHTTPServer):

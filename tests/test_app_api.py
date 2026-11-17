@@ -120,7 +120,12 @@ def test_live_and_state_following(app):
     assert c.live_keep()["id"].startswith("r")
     c.live_stop()
     assert c.status()["armed"] is False
-    c.request("PUT", "/api/v1/view", {"page": "noise", "mode": "sequence"})      # a mode, as an earlier version took: let pass, and gone
+    c.view(page="fr")
+    with pytest.raises(ClientError) as e:                      # a mode, as an earlier version took: refused, never ignored (W-19)
+        c.request("PUT", "/api/v1/view", {"page": "noise", "mode": "sequence"})
+    assert e.value.status == 400 and e.value.code == "bad_request" and e.value.body["fields"] == ["mode"]
+    assert c.view() == {"page": "fr"}                           # nothing was done
+    c.view(page="noise")
     assert c.view() == {"page": "noise"}
     with pytest.raises(ClientError) as e:
         c.set(sequence={"fr": True})                           # nothing is ticked any more: several measurements are a recipe, or POST /sequence
@@ -318,3 +323,218 @@ def test_the_client_hands_back_lists_bare_and_downloads_by_a_relative_path(app, 
     monkeypatch.chdir(tmp)
     assert c.download("~/" + wav.parent.name + "/" + wav.name, out="copy.wav") == wav.read_bytes() == (tmp / "copy.wav").read_bytes()
     assert os.path.isabs(sent[-1]) and Path(sent[-1]).resolve() == wav.resolve()
+
+
+# -- W-19: a body field a route doesn't take is refused, never ignored ------------------------------------------------------------
+def object_keys(text: str):
+    """The keys at the top of a JavaScript object literal's inside ("a, b: f(1, 2), c: {d: 1}" -> a, b, c)."""
+    keys, depth, part = [], 0, ""
+    for ch in text + ",":
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            k = part.strip()
+            if k and not k.startswith("..."):
+                keys.append(k.split(":")[0].strip().strip("'\""))
+            part = ""
+        else:
+            part += ch
+    return keys
+
+
+def sample_path(pattern: str) -> str:
+    """A path that fits a route's pattern, its parameters filled with something of their shape (the check comes before
+    the handler, so nothing named need exist)."""
+    import re
+    from app.server import M_RE
+    p = pattern.replace(M_RE, "thd")
+    for rx, v in ((r"(r[0-9]+)", "r0001"), (r"(x[0-9]+)", "x0001"), (r"([A-Za-z0-9_-]+)", "quick"), (r"([A-Za-z0-9]+)", "j0001"),
+                  (r"(.+)", "a-name"), (r"\.", "."), ("/?", "")):
+        p = p.replace(rx, v)
+    assert re.fullmatch(pattern, p), (pattern, p)
+    return p
+
+
+def test_a_body_field_a_route_doesnt_take_is_refused_on_every_route_and_nothing_is_done(app):
+    from app.server import BODY, ROUTES
+    c, ctl, srv, tmp = app
+    rev = c.state()["rev"]
+    seen = 0
+    for method, pattern, name, _ in ROUTES:
+        if method in ("GET", "HEAD"):
+            continue
+        path = sample_path(pattern)
+        with pytest.raises(ClientError) as e:
+            c.request(method, path, {"notAField": 1})
+        assert e.value.status == 400 and e.value.code == "bad_request", (method, path, e.value)
+        assert e.value.body["fields"] == ["notAField"] and e.value.body["allowed"] == list(BODY.get(name, ())), (method, path)
+        assert "notAField" in e.value.message and "Nothing was done." in e.value.message, e.value.message
+        seen += 1
+    assert seen > 85
+    assert c.state()["rev"] == rev and not srv.quit_event.is_set() and c.project()["name"] == "API test"     # nothing was done
+    for method, path in (("POST", "/api/v1/disconnect"), ("POST", "/api/v1/settings/undo"), ("POST", "/api/v1/hookup/revoke")):
+        c.request(method, path, {})                                   # a call that takes no body takes {}
+
+
+def test_a_misspelt_field_runs_nothing_and_a_recipe_with_one_is_neither_kept_nor_passed_by_its_check(app):
+    """The walkthrough's cases: {level} for {levels} ran the recipe at its default; a recipe's unknown field was dropped
+    on saving; the check said nothing."""
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+    c.confirm_hookup(by="test")
+    with pytest.raises(ClientError) as e:
+        c.request("POST", "/api/v1/recipes/quick/run", {"level": {"level": "one"}})
+    assert e.value.code == "bad_request" and e.value.body["fields"] == ["level"] and "levels" in e.value.message
+    assert c.state()["job"] is None                                   # no job started
+    rec = {"name": "With a colour", "colour": "red", "steps": [{"meas": "thd"}]}
+    with pytest.raises(ClientError) as e:
+        c.save_recipe(rec)
+    assert e.value.code == "bad_request" and e.value.body["fields"] == ["colour"]
+    assert "with-a-colour" not in [r["id"] for r in c.recipes()]
+    chk = c.check_recipe(rec)
+    assert chk["ok"] is False and chk["problem"]["field"] == "colour" and "colour" in chk["problem"]["message"]
+    rec.pop("colour")
+    assert c.check_recipe(rec)["ok"] is True
+    mine = c.save_recipe(rec)
+    with pytest.raises(ClientError) as e:
+        c.save_recipe(dict(rec, ifExists="replace"), mine["id"])        # ifExists is POST's: PUT replaces by its id
+    assert e.value.body["fields"] == ["ifExists"]
+
+
+def test_a_recipe_read_with_get_goes_back_as_it_is(app):
+    """The fields GET adds (id, kind, file, picks, levelText, the templates ...) are taken back and ignored, as read
+    or raw, so a script can read a recipe, change it and send it back."""
+    c, ctl, srv, tmp = app
+    c.new_project("Amp", dut="device", device="An amp", load=8)
+    for rid in [r["id"] for r in c.recipes() if r["kind"] == "builtin"]:
+        for raw in (False, True):
+            chk = c.check_recipe(c.recipe(rid, raw=raw))
+            assert chk["ok"] is True and chk["problem"] is None, (rid, raw, chk["problem"])
+    mine = c.copy_recipe("quick", name="Mine")
+    for raw in (False, True):
+        back = c.recipe(mine["id"], raw=raw)
+        back["about"] = "Changed " + ("raw" if raw else "read")
+        assert c.save_recipe(back, mine["id"])["about"] == back["about"]
+
+
+def test_every_route_s_body_table_is_what_its_handler_reads_and_its_description_says():
+    """One table (app.server.BODY) gives each route's fields: the check refuses others by it and the reference lists
+    it. Here it is held to the handler (every field the handler reads is in it, and every field in it is read, or the
+    whole body is handed on to what checks it) and to the route's description (every field named there)."""
+    import inspect
+    import re
+    from app import server as S
+    from app.store import DEFAULT_PREFS
+    names = {n for _, _, n, _ in S.ROUTES}
+    assert set(S.BODY) <= names, set(S.BODY) - names
+    handed_on = {"patch_settings": set(ST.SCHEMA), "patch_project": set(ST.SCHEMA["session"]), "patch_prefs": set(DEFAULT_PREFS),
+                 "put_parts": {"loads", "dividers"}, "put_view": {"page"}, "post_recipes": set(S.RECIPE_BODY) | {"ifExists"},
+                 "put_recipe": set(S.RECIPE_BODY), "post_selftest": set(S.BODY["post_selftest"])}      # (the self-test's: below)
+    ignored = {"post_recipe_import": {"name"}}                       # import doesn't take a name: the file's stands (W-42)
+    for method, pattern, name, doc in S.ROUTES:
+        src = inspect.getsource(getattr(S.Handler, name))
+        read = set(re.findall(r'(?:\bb|\bbody|self\._body\(\))(?:\.get\(|\[)\s*"(\w+)"', src)) | set(re.findall(r'"(\w+)" in b\b', src))
+        table = set(S.BODY.get(name, ()))
+        assert read <= table, f"{name} reads {sorted(read - table)}: add them to app.server.BODY[{name!r}] and to its description"
+        if name in handed_on:
+            assert table == handed_on[name], name
+        else:
+            assert table - read - ignored.get(name, set()) == set(), (name, table - read)
+        if not isinstance(S.BODY.get(name), S.Family):
+            missing = [f for f in table if not re.search(r"\b" + re.escape(f) + r"\b", doc)]
+            assert missing == [], f"{method} {pattern}: its description doesn't name {missing}"
+    if "post_selftest" in S.BODY:                                    # what the window's self-test posts
+        js = (Path(__file__).resolve().parents[1] / "app" / "ui" / "js" / "selftest.js").read_text()
+        posted = set()
+        for obj in re.findall(r"/api/v1/selftest', \{([^}]*)\}", js) + re.findall(r"const report = \{([^}]*)\}", js):
+            posted |= set(object_keys(obj))
+        assert posted and posted <= set(S.BODY["post_selftest"]), posted - set(S.BODY["post_selftest"])
+
+
+def test_every_body_the_client_sends_is_one_its_route_takes():
+    """Read from the client's code: for each call with a body, the fields it can send, against its route's table."""
+    import ast
+    import itertools
+    import re
+    from app import server as S
+    src = (Path(__file__).resolve().parents[1] / "app" / "client.py").read_text()
+    cls = next(n for n in ast.parse(src).body if isinstance(n, ast.ClassDef) and n.name == "Client")
+    samples = ("thd", "r0001", "x0001", "j0001", "quick", "a name")
+
+    def keys(node, local):
+        """The field names an expression can give a body; None where they are the caller's own (a recipe, settings)."""
+        if isinstance(node, ast.Dict):
+            out = set()
+            for k, v in zip(node.keys, node.values):
+                if k is None:
+                    sub = keys(v, local)
+                    if sub is None:
+                        return None
+                    out |= sub
+                elif isinstance(k, ast.Constant):
+                    out.add(k.value)
+            return out
+        if isinstance(node, ast.IfExp):
+            a, b = keys(node.body, local), keys(node.orelse, local)
+            return None if a is None or b is None else a | b
+        if isinstance(node, ast.DictComp):
+            it = node.generators[0].iter
+            if isinstance(it, ast.Tuple):
+                return {e.elts[0].value for e in it.elts if isinstance(e, ast.Tuple)}
+            if isinstance(it, ast.Call) and isinstance(it.func, ast.Attribute) and it.func.attr == "items":
+                return keys(it.func.value, local)
+            return None
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dict":
+            base = keys(node.args[0], local) if node.args else set()
+            return None if base is None else base | {k.arg for k in node.keywords}
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_shown":
+            sub = keys(node.args[0], local)
+            return None if sub is None else sub | {"show"}
+        if isinstance(node, ast.Name):
+            return local.get(node.id)
+        return None
+
+    checked = 0
+    for fn in [f for f in cls.body if isinstance(f, ast.FunctionDef)]:
+        local: dict = {}
+        for st in ast.walk(fn):                                          # body = {...}; body["k"] = ...; for k, v in ((...)): body[k] = v
+            if isinstance(st, (ast.Assign, ast.AnnAssign)):
+                targets = st.targets if isinstance(st, ast.Assign) else [st.target]
+                for t in targets:
+                    if isinstance(t, ast.Name) and st.value is not None:
+                        got = keys(st.value, local)
+                        if got is not None:
+                            local[t.id] = local.get(t.id, set()) | got
+                    elif isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name) and t.value.id in local:
+                        if isinstance(t.slice, ast.Constant):
+                            local[t.value.id].add(t.slice.value)
+            if isinstance(st, ast.For) and isinstance(st.iter, ast.Tuple):
+                for sub in ast.walk(st):
+                    if isinstance(sub, ast.Assign) and isinstance(sub.targets[0], ast.Subscript) and isinstance(sub.targets[0].value, ast.Name):
+                        local.setdefault(sub.targets[0].value.id, set()).update(e.elts[0].value for e in st.iter.elts if isinstance(e, ast.Tuple))
+        for call in [n for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "request"
+                     and isinstance(n.func.value, ast.Name) and n.func.value.id == "self"]:
+            method = call.args[0].value if call.args and isinstance(call.args[0], ast.Constant) else None
+            if method in (None, "GET") or len(call.args) < 3:
+                continue
+            p = call.args[1]
+            if isinstance(p, ast.Constant):
+                paths = [p.value]
+            else:
+                parts = [v.value if isinstance(v, ast.Constant) else None for v in p.values]
+                holes = parts.count(None)
+                paths = []
+                for combo in itertools.product(samples, repeat=holes):
+                    it = iter(combo)
+                    paths.append("".join(x if x is not None else next(it) for x in parts))
+            routes = {n for m, pat, n, _ in S.ROUTES for q in paths if m == method and re.fullmatch(pat, q)}
+            assert routes, (fn.name, method)
+            sent = keys(call.args[2], local)
+            if sent is None:
+                continue                                                 # the caller's own dict (a recipe, settings, prefs)
+            for r in routes:
+                assert sent <= set(S.BODY.get(r, ())), f"Client.{fn.name} sends {sorted(sent - set(S.BODY.get(r, ())))}, which {method} {r} doesn't take"
+            checked += 1
+    assert checked > 70

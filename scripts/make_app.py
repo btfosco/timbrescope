@@ -73,7 +73,7 @@ echo "=== $(date '+%Y-%m-%d %H:%M:%S') start" >>"$LOG"
 "$REPO/.venv/bin/python" -m app "$@" >>"$LOG" 2>&1
 code=$?
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') exit $code" >>"$LOG"
-if [ $code -ne 0 ]; then
+if [ $code -ne 0 ] && [ $code -ne 3 ]; then     # (3: another Timbrescope runs; the app has said so in an alert of its own)
   osascript -e "display alert \\"Timbrescope stopped with an error ($code)\\" message \\"What it said is at the end of ~/.timbrescope/app.log.\\"" >/dev/null 2>&1
 fi
 exit $code

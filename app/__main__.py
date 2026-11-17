@@ -8,11 +8,15 @@
   python -m app --smoke-hw    the same on the QA403 with the outputs off: no tone plays, so no hookup is needed
 
 The window opens on the welcome screen (recent projects, New, Open) unless a project is given or the preference to
-reopen the last one is on. Options: --port N (default 8403, or a free one if it's taken), --project PATH (open that
-project), --projects-dir PATH (the projects folder, default ~/Documents/Timbrescope), --rate 48000|96000|192000,
---no-connect (don't connect at start), --standard-title-bar (the window keeps its own title bar; its three buttons
-are otherwise in the app's bar).
-Each start writes the address and a fresh token to ~/.timbrescope/api.json (readable by you only).
+reopen the last one is on. Options: --port N (default 8403, or a free one if a program other than Timbrescope holds
+it), --project PATH (open that project), --projects-dir PATH (the projects folder, default ~/Documents/Timbrescope),
+--rate 48000|96000|192000, --no-connect (don't connect at start), --standard-title-bar (the window keeps its own title
+bar; its three buttons are otherwise in the app's bar).
+Each start writes the address and a fresh token to ~/.timbrescope/api.json (readable by you only). Only one runs at a
+time: while another Timbrescope runs (the one api.json names answers, or one holds the port asked for), a start is
+refused, naming it (pid, port, the project it has open) and how to quit it, and exits 3; a self-test is the exception.
+
+The red button, Cmd-W and Quit ask first while a measurement runs or a tone plays (the window puts the question).
 
 However the app is ended (the window closed, Quit or Cmd-Q, the Dock, POST /api/v1/quit, Ctrl-C, SIGTERM, SIGHUP, a
 logout, restart or shut-down), it goes through the same shutdown: a running job cancelled, the analyzer's outputs
@@ -26,6 +30,7 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -156,6 +161,17 @@ def _system_quit():
         return None
 
 
+def _closing(ctl, why: dict):
+    """The window's closing event: the red button or Cmd-W, or Quit (on_terminate asks the window first, `why` saying
+    so). While a measurement runs or a tone plays, the person is asked first (ctl.ask_before_quitting): False calls the
+    close off, and the window puts the question, with Quit and Keep running. A logout, a restart or a shut-down never
+    asks. Otherwise the app says why it is stopping, and the close goes ahead (None)."""
+    if not why.get("system") and ctl.ask_before_quitting(why.get("how") or "the window's close button or Cmd-W"):
+        return False
+    ctl.stopping(why.get("cause") or "the window was closed")
+    return None
+
+
 def _every_quit_closes_the_window(window, close, ctl, report=print, end_now=None) -> None:
     """In the window, every way of quitting ends as closing the window does, so main() shuts down as it always does
     (the job cancelled, the outputs silenced and disarmed, the stream stopped, the logs written).
@@ -171,25 +187,36 @@ def _every_quit_closes_the_window(window, close, ctl, report=print, end_now=None
     A logout, a restart or a shut-down sends the same quit, with its reason: Cancel would stop it (macOS would say the
     app interrupted it), so there the shutdown is run at once (`end_now`, given why) and the answer is Now: AppKit
     ends the process. Answering Later instead keeps AppKit in a loop of its own that the window's closing doesn't end
-    (tried: run() never returned)."""
+    (tried: run() never returned).
+
+    The red button, Cmd-W and Quit ask first while a measurement runs or a tone plays (_closing): the close is called
+    off and the window puts the question; its Quit answers POST /api/v1/quit/answer, which closes the window as POST
+    /api/v1/quit does (window.destroy, no closing event: nothing asks again). The signals never ask."""
     import objc
     from PyObjCTools import AppHelper, MachSignals
     from webview.platforms.cocoa import BrowserView
 
-    why = {"cause": None}
+    why = {"cause": None, "system": False, "how": None}
 
     def closing():
-        ctl.stopping(why["cause"] or "the window was closed")
+        out = _closing(ctl, why)
+        if out is False:                               # the window puts the question: bring it to the front to be seen
+            try:
+                import AppKit
+                AppKit.NSApp.activateIgnoringOtherApps_(True)
+            except Exception:                          # noqa: BLE001
+                pass
+        return out
 
     window.events.closing += closing
 
     def on_terminate():
         system = _system_quit()
-        why["cause"] = system or QUIT_WORDS
+        why.update(cause=system or QUIT_WORDS, system=bool(system), how="Quit")
         try:
             stay = not all(BrowserView.should_close(i.pywebview_window) for i in list(BrowserView.instances.values()))
         finally:
-            why["cause"] = None
+            why.update(cause=None, system=False, how=None)
         if stay:
             return NS_TERMINATE_CANCEL
         if system and end_now is not None:             # the Mac waits on this answer: shut down here, then let AppKit end
@@ -381,6 +408,117 @@ def _shut_down(ctl, srv, cause: str, code: int) -> None:
 _crash_file: list = []              # the file a native crash's trace goes to (kept open for the life of the process)
 
 
+ALREADY_RUNNING = 3                 # the exit code of a start refused because another Timbrescope is running
+
+
+def _probe(port: int, path: str, token: str = "", timeout: float = 2.0):
+    """GET http://127.0.0.1:<port><path> (with the token, if one is given): (status, Server header, the JSON answer or
+    None), or None when nothing there answers HTTP."""
+    import http.client
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=timeout)
+        try:
+            conn.request("GET", path, headers={"Authorization": "Bearer " + token} if token else {})
+            r = conn.getresponse()
+            status, server, raw = r.status, r.getheader("Server") or "", r.read()
+        finally:
+            conn.close()
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        data = None
+    return status, server, data
+
+
+def _pid_on_port(port: int):
+    """The pid of the process listening on 127.0.0.1:<port>, or None when it can't be told (lsof)."""
+    try:
+        out = subprocess.run(["lsof", "-nP", f"-iTCP:{int(port)}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True, timeout=3).stdout
+        return int(out.split()[0]) if out.split() else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _running_instance(api_file: Path, port: int):
+    """Another Timbrescope already running: the one the API file names, when it answers, or one holding the port this
+    start asks for (0: none asked). {pid, port, project (its name; "" when it has none open; None when it can't be
+    told), named (the API file names it)}, or None.
+    A stale API file, whose instance no longer answers, is ignored; so is a port held by a program that isn't
+    Timbrescope (the server then takes a free port, as ever)."""
+    import urllib.parse
+    filed = None
+    try:
+        info = json.loads(Path(api_file).read_text(encoding="utf-8"))
+        u = urllib.parse.urlsplit(str(info.get("url") or ""))
+        if u.hostname in ("127.0.0.1", "localhost") and u.port:
+            filed, token = u.port, str(info.get("token") or "")
+            got = _probe(u.port, "/api/v1", token)    # the index takes no lock: a busy app answers it at once
+            if got is not None and got[1].startswith("timbrescope/"):
+                if got[0] == 200:                    # its token is the file's: the one the file names
+                    out = {"pid": info.get("pid"), "port": u.port, "named": True, "project": None}
+                    proj = _probe(u.port, "/api/v1/project", token, timeout=3.0)      # its project, if it says in time
+                    if proj is not None and proj[0] == 200 and isinstance(proj[2], dict):
+                        p = proj[2].get("project")
+                        out["project"] = p.get("name") if isinstance(p, dict) else ""     # "": none open
+                    return out
+                return {"pid": _pid_on_port(u.port), "port": u.port, "named": False, "project": None}
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    if port and port != filed:
+        got = _probe(port, "/api/v1")
+        if got is not None and got[1].startswith("timbrescope/"):
+            return {"pid": _pid_on_port(port), "port": port, "named": False, "project": None}
+    return None
+
+
+def _already_running_words(r: dict) -> str:
+    """Why this start doesn't go ahead, naming the Timbrescope that runs and how to quit it."""
+    who = [f"pid {r['pid']}" if r.get("pid") else "", f"port {r['port']}",
+           f"the project “{r['project']}” open" if r.get("project") else "no project open" if r.get("project") == "" else ""]
+    how, tail = ["Quit in its window (Cmd-Q)", "Ctrl-C where it runs headless"], ""
+    if r.get("named"):
+        how.append("python -m app.client quit")
+        tail = ", which reaches it through ~/.timbrescope/api.json"
+    elif r.get("pid"):
+        how.append(f"kill {r['pid']}")
+    ways = ", ".join(how[:-1]) + ("," if len(how) > 2 else "") + " or " + how[-1] + tail
+    return (f"{APP_NAME} is already running ({', '.join(x for x in who if x)}), so this one doesn't start: two would share "
+            f"the analyzer, the recipe folder and ~/.timbrescope/api.json. Quit that one first: {ways}. Then start again.")
+
+
+def _alert(title: str, text: str) -> None:
+    """A native alert for a start with a window, which may have no terminal to read (given up after two minutes)."""
+    try:
+        subprocess.run(["osascript", "-e", "on run argv", "-e",
+                        "display alert (item 1 of argv) message (item 2 of argv) giving up after 120", "-e", "end run",
+                        title, text], capture_output=True, timeout=130)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _refuse_second_start(args, api_file: Path, config_dir: Path, alert=None) -> bool:
+    """When another Timbrescope already runs, this start is refused: the message on stderr (and in an alert, for a
+    start with a window), and a line in the app's events.log saying so. True when refused."""
+    r = _running_instance(api_file, args.port)
+    if r is None:
+        return False
+    text = _already_running_words(r)
+    print(text, file=sys.stderr, flush=True)
+    try:
+        import datetime as _dt
+        config_dir.mkdir(parents=True, exist_ok=True)
+        with open(config_dir / "events.log", "a", encoding="utf-8") as f:
+            f.write(f"{_dt.datetime.now().isoformat(timespec='seconds')} [-] app: A second start (pid {os.getpid()}) was "
+                    f"refused: {text}\n")
+    except OSError:
+        pass
+    if not args.headless:
+        (alert or _alert)(f"{APP_NAME} is already running", text)
+    return True
+
+
 def _crash_log(folder: Path) -> None:
     """A crash Python can't catch (a fault in native code, an abort) leaves the threads' traces in crash.log in the app's
     own folder, where the logs are."""
@@ -396,6 +534,8 @@ def _crash_log(folder: Path) -> None:
 def main(argv=None) -> int:
     args = _args(argv)
     smoke = "hw" if args.smoke_hw else "demo" if args.smoke else None
+    if not smoke and _refuse_second_start(args, API_FILE, CONFIG_DIR):     # (a self-test keeps everything to itself)
+        return ALREADY_RUNNING
     if not smoke:
         moved = adopt_legacy_config()                # what the app kept under its first name comes along, once
         if moved:

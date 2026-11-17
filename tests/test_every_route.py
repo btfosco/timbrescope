@@ -233,8 +233,9 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert proj["path"] not in [r["path"] for r in c.projects()["recent"]]
         # -- the window's own corner, and the end ---------------------------------------------------------------------------------
         assert c.selftest()["selftest"] is None
-        c.request("POST", "/api/v1/selftest", {"passed": True, "steps": [], "done": True})
-        assert c.selftest()["selftest"]["passed"] is True
+        c.request("POST", "/api/v1/selftest", {"ok": True, "steps": [], "done": True})        # the window's fields: any other is refused (W-19)
+        assert c.selftest()["selftest"]["ok"] is True
+        assert c.quit_ask() == {"ask": False, "question": None, "asked": None} and c.quit_answer("keep") == {"quitting": False}
         answered = threading.Event()
         threading.Thread(target=lambda: (time.sleep(0.2), c.request("POST", "/api/v1/window", {"done": c.state()["windowAsk"]["n"], "ok": True}), answered.set()), daemon=True).start()
         assert c.window("guide", timeout=5)["done"] is True and answered.wait(5)

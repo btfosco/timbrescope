@@ -129,7 +129,14 @@ bench confirmed it and how, and a script never makes that up.
 .venv/bin/python -m app --headless    # no window, the API only (scripts, a remote session)
 ```
 
-Options: `--port N` (default 8403; a free port is used if 8403 is taken), `--projects-dir PATH` (the projects folder,
+Only one Timbrescope runs at a time. A start while another runs (the one `~/.timbrescope/api.json` names answers, or a
+Timbrescope holds the port asked for) is refused: it says which one runs (its pid, port and the project it has open)
+and how to quit it, on stderr and, for a start with the window, in an alert, adds a line to `events.log`, and exits
+with code 3, touching nothing (the analyzer, `api.json` and the running app are left alone). Headless or not, the
+same. An `api.json` whose app no longer answers is stale and ignored. A self-test (`--smoke`, `--smoke-hw`) keeps to a
+throwaway folder and a free port, and runs beside an app in use.
+
+Options: `--port N` (default 8403; a free port is used if a program other than Timbrescope holds it), `--projects-dir PATH` (the projects folder,
 default `~/Documents/Timbrescope`; `--data-dir` is the same option's older name, and `dataDir` its name in the API),
 `--project PATH` (open that project), `--rate 48000|96000|192000`, `--no-connect`, `--standard-title-bar` (the window keeps macOS's own title bar; otherwise its three buttons sit in
 the app's bar).
@@ -210,6 +217,14 @@ The app enforces these; a script must also respect them in what it asks for.
 
 ## Conventions
 
+- A body carries only the fields its call takes: each call's description says them (`GET /api/v1` lists them, and
+  the Body column of [api-reference.md](api-reference.md#endpoints) gives them as the app checks them). A field a call
+  doesn't take is refused, never ignored: 400 `bad_request` naming it, with `fields` (those refused) and `allowed`
+  (those the call takes), and nothing is done. A misspelt `level` for `levels` on a recipe's run, say, no longer runs
+  it at its default. A call that takes no body takes `{}` or none at all. The check is of the body's own fields; what
+  they hold (a settings group's keys, a recipe's steps) is checked by the call. A recipe read with `GET` may be sent
+  back as it is: the fields the app adds to it (`id`, `kind`, `file`, `order`, `made`, `changed`, `format`,
+  `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl`) are taken back and ignored.
 - JSON in and out, UTF-8. Bodies are JSON objects. A list comes inside an object named for it: `GET /runs` answers
   `{runs: [...]}`, and likewise `/recipes` `{recipes}`, `/recipe-runs` `{recipeRuns}`, `/templates` `{templates}`,
   `/trash` `{runs}`, `/log` `{log}`, `/presets/{m}` `{measurement, presets}`. The Python client hands back the list
@@ -264,6 +279,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
+| `quitAsk` | The question the window puts before quitting while something plays, `{n, question}`, or `null` (see [quitting](#the-window-pages-self-test-quitting)) |
 | `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
 | `recipeFolder`, `recipeUnreadable` | The recipe folder (`null` when the app keeps nothing on disk), and the files in it that can't be read as recipes, `[{file, error}]` |
 | `recipeLevels` | The levels the open project keeps for its recipes, as chosen on their cards, `{id: {level: pick}}` (only those away from the default, for recipes there now and the levels and choices they still offer; `{}` with no project): see [Recipes](#recipes) |
@@ -829,6 +845,14 @@ unreadable until that line is taken out. Your recipes are the other files there,
 at once, and one that can't be read is listed in `unreadable` with the reason (a file that isn't a sound recipe, one
 holding a `NaN`, one nested too deeply, a link that points to nothing), never stopping the listing or the state. The recipes of earlier versions, kept as one file
 (`~/.timbrescope/recipes.json`), were moved into the folder once, the old file renamed `recipes.json.migrated`.
+
+A file there may be a symbolic link to a recipe file kept elsewhere: it is listed as one of yours, by the link's name,
+and saving it (`PUT /recipes/{id}`, or `POST` with `ifExists: "replace"`) writes through to the linked file, keeping
+the link and that file's mode; deleting it removes the link only, never the file it points to. A link that isn't read
+as one of your recipes (one that points to nothing, to a file that isn't a recipe, or to a built-in recipe's marked
+copy) stays unreadable, and replacing it writes a file of its own in its place, leaving what it pointed to as it was.
+A recipe that can't be written (the folder, or the linked file and its folder, can't be written) is refused with 400
+`bad_path` naming the folder.
 
 A recipe file (one of yours, or an exported one):
 
@@ -2116,6 +2140,20 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
   silent and are disarmed, the analyzer stops streaming and is let go, and `events.log` says why the app stopped and
   with what exit code. With the window, a signal sent while one of its native dialogs (choosing a file or a folder) is
   open is acted on when the dialog closes.
+- Asking before quitting: `GET /api/v1/quit/ask`, `POST /api/v1/quit/answer` `{answer}`. With the window, the red
+  button, Cmd-W and Quit (the menu, Cmd-Q, the Dock) ask first while a job runs or waits at the bench, live mode plays,
+  or the tone kept between runs plays. The close is called off, the window comes to the front and the state's
+  `quitAsk` becomes `{n, question}`, the question being "A measurement is running. Quit anyway? The outputs go silent
+  and the run is kept as cancelled." (for a job) or "A tone is playing. Quit anyway? The outputs go silent." (live
+  mode or the tone). The window puts it with two buttons, Quit and Keep running, and sends the answer: `{answer:
+  "quit"}` quits as `POST /api/v1/quit` does (`{quitting: true}`; the log says Quit was chosen in the window, and the
+  job is kept `cancelled`), `{answer: "keep"}` takes the question away (`quitAsk` back to `null`; `{quitting: false}`)
+  and nothing stops; any other answer is 400 `bad_request`. Closing or quitting again while the question is out goes
+  ahead without asking again. The question follows what plays: when the run ends or the tone stops before it is
+  answered, `quitAsk` goes back to `null`; when a run ends with the tone kept on, its words become the tone's.
+  `GET /api/v1/quit/ask` says whether quitting now would ask, `{ask, question, asked}`
+  (`question` null when nothing would stop; `asked` the question out now, or `null`). Nothing else asks:
+  `POST /api/v1/quit`, the signals, a logout, restart or shut-down, and the headless app quit at once.
 
 ## Errors
 
@@ -2137,6 +2175,7 @@ shown to a person.
 | 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
+| 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind |
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_measurement`, `wrong_measurement`, `not_live` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |
 | 403 | `bad_host`, `bad_origin` | not a local request |
@@ -2158,7 +2197,7 @@ shown to a person.
 | 409 | `level_unmet` | a recipe's step needs what the Project page doesn't give (the load, the rated output) or a gain no step before it measures: `step` says which (from 0) |
 | 409 | `step_unfit` | a recipe's step, worked out against the project before anything is asked, doesn't fit (a value out of range, an input level above the ceiling, more than the inputs or the load take, a saved setup that isn't there, a level token with no effect as the page stands): `step` says which |
 | 400 | `bad_file` | an imported file that can't be read, isn't a file, isn't a recipe file, is over 1 MB, or is from a newer version; a recipe import's `path` that isn't a full path as text |
-| 400 | `bad_path` | a file the app was asked to write (a recipe or runs export, a report) couldn't be written there, or no path was given; a recipe export's `path` that isn't a full path as text, or is a folder |
+| 400 | `bad_path` | a file the app was asked to write (a recipe saved or exported, a runs export, a report) couldn't be written there, or no path was given; a recipe export's `path` that isn't a full path as text, or is a folder |
 | 409 | `no_window` | a dialog was asked for with no window (headless) |
 | 400 | `confirm_name`, `bad_location` | deleting needs the project's name; a location that can't be written |
 | 413 | `too_large` | a body over 2 MB |
@@ -2263,7 +2302,7 @@ prints them all). It finds the app through `~/.timbrescope/api.json`, raises `Cl
 
 | For | Methods |
 |---|---|
-| The app and the analyzer | `index`, `state`, `status`, `connect`, `disconnect`, `calibration`, `help`, `selftest`, `quit`, `diagnostics_bundle` |
+| The app and the analyzer | `index`, `state`, `status`, `connect`, `disconnect`, `calibration`, `help`, `selftest`, `quit`, `quit_ask`, `quit_answer`, `diagnostics_bundle` |
 | Settings | `schema`, `settings`, `set`, `undo`, `redo`, `set_defaults`, `revert`, `presets`, `save_preset`, `apply_preset`, `delete_preset`, `setup`, `apply_setup`, `export_setup`, `templates`, `save_template`, `delete_template`, `set_prefs` |
 | The hookup and the outputs | `hookup`, `confirm_hookup`, `revoke_hookup`, `outputs_off`, `clear_alerts` |
 | Running | `run`, `repeat`, `sequence`, `job`, `job_points`, `wait`, `cancel`, `continue_job` |

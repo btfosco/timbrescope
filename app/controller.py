@@ -810,6 +810,8 @@ class Controller:
         self._stamps: Dict[str, int] = {}
         self.window_ask: Optional[dict] = None        # the last thing asked of the window itself: {n, command, args}
         self._ask_n = 0
+        self.quit_ask: Optional[dict] = None          # the question the window puts before quitting while something plays: {n, question}
+        self._quit_n = 0
         self._asks: Dict[int, list] = {}              # asks waiting for the window's answer: n -> [event, done]
         self._results: Dict[str, Optional[dict]] = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
@@ -875,6 +877,8 @@ class Controller:
 
     # -- revisions ------------------------------------------------------------------------------------------------------
     def _bump(self) -> None:
+        if getattr(self, "quit_ask", None) is not None:
+            self._quit_ask_follows()
         self.rev += 1
         self.cond.notify_all()
 
@@ -1460,6 +1464,69 @@ class Controller:
         text = f"Stopped (exit {code})"
         self._to_file("app", text)
         print(text, flush=True)
+
+    # -- asking before quitting while something plays ---------------------------------------------------------------------------
+    QUIT_JOB_QUESTION = "A measurement is running. Quit anyway? The outputs go silent and the run is kept as cancelled."
+    QUIT_TONE_QUESTION = "A tone is playing. Quit anyway? The outputs go silent."
+
+    def quit_question(self) -> Optional[str]:
+        """What a person who closes the window or quits is asked first: while a job runs or waits at the bench, the
+        measurement's question; while live mode or the tone kept between runs plays, the tone's; None when quitting
+        would stop nothing. Read without the app's lock (the window's close asks on the main thread, which must never
+        wait on a long call): a value a moment old is good enough to decide whether to ask."""
+        job = self.job
+        if job is not None and job.state in ("running", "waiting"):
+            return self.QUIT_JOB_QUESTION
+        if self.live is not None or self.idle is not None:
+            return self.QUIT_TONE_QUESTION
+        return None
+
+    def ask_before_quitting(self, how: str) -> bool:
+        """The person at the window asked to close it or to quit (`how`: which, in words). While something plays, True:
+        the close is called off and the question goes out with the state (quitAsk {n, question}) for the window to put,
+        with Quit and Keep running (answered by answer_quit). False: nothing would stop, so the close goes ahead; and
+        likewise when the question is already out and unanswered (closing or quitting again is the person's answer, and
+        a window that can't show the question never keeps the app from quitting). Returns at once; the state is changed
+        on a thread of its own, since the caller is the window's main thread."""
+        question = self.quit_question()
+        asked = self.quit_ask
+        if question is None or (asked is not None and asked.get("question") == question):
+            return False                               # nothing would stop; or asked already and not answered: closing again is the answer
+        self._quit_n += 1
+        ask = {"n": self._quit_n, "question": question}
+        self.quit_ask = ask
+
+        def tell():
+            with self.lock:
+                if (self.quit_ask or {}).get("n") == ask["n"]:     # (still out, its words perhaps changed since)
+                    self._to_file("app", f"Asked to quit ({how}) while {'a measurement was running' if question == self.QUIT_JOB_QUESTION else 'a tone was playing'}: the window asks first")
+                    self._bump()
+        threading.Thread(target=tell, name="qa403-quit-ask", daemon=True).start()
+        return True
+
+    def _quit_ask_follows(self) -> None:
+        """The question put before quitting follows what plays (at every change of the state, under the app's lock):
+        taken back when nothing would stop any more (the run ended, the tone stopped), reworded when what plays changed
+        (a run that ended with the tone kept on). Asked once, it stays asked: closing again is still the answer."""
+        question = self.quit_question()
+        if question is None:
+            self.quit_ask = None
+        elif self.quit_ask.get("question") != question:
+            self.quit_ask = dict(self.quit_ask, question=question)
+
+    def answer_quit(self, answer: Any) -> dict:
+        """The person's answer to the question put before quitting: "quit" (the caller quits, as POST /quit does) or
+        "keep" (the question is taken away; nothing stops). Either way the question is closed."""
+        if answer not in ("quit", "keep"):
+            raise ApiError(400, "bad_request", "answer is quit (quit now: the outputs go silent, a running job is kept as "
+                                               "cancelled) or keep (keep running).")
+        with self.lock:
+            asked = self.quit_ask
+            self.quit_ask = None
+            if answer == "keep" and asked is not None:
+                self._to_file("app", "Kept running: Keep running was chosen in the window")
+            self._bump()
+        return {"answer": answer, "asked": asked}
 
     def _to_file(self, kind: str, text: str, **extra) -> None:
         if self._file_log is None:
@@ -2084,7 +2151,11 @@ class Controller:
             prev = own.get(rid) or {}
             frm = recipe["from"][:80] if isinstance(recipe.get("from"), str) and recipe["from"] else prev.get("from")
             stored = RC.stored(clean, {"from": frm, "made": prev.get("made") or _now(), "changed": _now()})
-            self.store.save_user_recipe(rid, stored)
+            try:
+                self.store.save_user_recipe(rid, stored, through=rid in own)     # (a link listed as theirs: written through)
+            except OSError as e:                       # the recipe folder, or the folder of a linked recipe's file, can't take it
+                where = Path(e.filename).parent if e.filename else self.recipe_folder()
+                raise ApiError(400, "bad_path", f"Couldn't write the recipe in {where}: {self._os_words(e)}.") from None
             self._own_cache = None
             self._log("app", f"Saved the recipe “{clean['name']}” ({rid}.json)")
             self._bump()
@@ -5287,6 +5358,7 @@ class Controller:
                     "recipeSet": self.recipe_set_info(),
                     "baseline": BL.summary(self.baseline()["baseline"]), "parts": self.store.parts(), "history": self.undo_info(),
                     "prefs": self.store.prefs(), "stamps": dict(self._stamps), "windowAsk": self.window_ask,
+                    "quitAsk": self.quit_ask,
                     "references": list(self.session.references) if self.session else [],
                     "alerts": copy.deepcopy(self.alerts),
                     "trash": [{k: r.get(k) for k in ("id", "meas", "created", "summary", "deletedAt")} for r in self.session.trash][-60:]

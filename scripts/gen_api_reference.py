@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app import settings as ST  # noqa: E402
-from app.server import ROUTES  # noqa: E402
+from app.server import BODY, RECIPE_READ_BACK, ROUTES, Family  # noqa: E402
 
 OUT = ROOT / "docs" / "api-reference.md"
 PARAMS = [("([A-Za-z0-9_-]+)", "{id}"), ("(" + "|".join(ST.MEASUREMENTS) + ")", "{measurement}"), (r"(r[0-9]+)", "{runId}"), (r"(x[0-9]+)", "{refId}"), (r"([A-Za-z0-9]+)", "{jobId}"),
@@ -25,6 +25,20 @@ def path_of(pattern: str) -> str:
     for rx, name in PARAMS:
         p = p.replace(rx, name)
     return p.replace("/?", "").replace("\\.", ".")
+
+
+def body(handler: str) -> str:
+    """A route's body fields, from the table the server checks them by (app.server.BODY)."""
+    fields = BODY.get(handler, ())
+    if not fields:
+        return "none"
+    if isinstance(fields, Family):
+        return fields.words + ": " + ", ".join(f"`{f}`" for f in fields)
+    own = [f for f in fields if f not in RECIPE_READ_BACK] if set(RECIPE_READ_BACK) <= set(fields) else list(fields)
+    text = ", ".join(f"`{f}`" for f in own)
+    if len(own) < len(fields):
+        text += "; taken back and ignored (a recipe as GET gives it): " + ", ".join(f"`{f}`" for f in RECIPE_READ_BACK)
+    return text
 
 
 def when(fn) -> str:
@@ -72,10 +86,11 @@ def render() -> str:
     L = ["# Timbrescope: API reference", "",
          "Generated from the code by `scripts/gen_api_reference.py`; don't edit it by hand (tests/test_docs.py checks it).",
          "How to use the API, the safety rules and worked examples are in [api.md](api.md).", "",
-         "## Endpoints", "", f"All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. {len(ROUTES)} in all.", "",
-         "| Method | Path | What it does |", "|---|---|---|"]
-    for m, pattern, _, doc in ROUTES:
-        L.append(f"| {m} | `{path_of(pattern)}` | {doc.replace('|', '/')} |")
+         "## Endpoints", "", f"All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. {len(ROUTES)} in all.",
+         "Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.", "",
+         "| Method | Path | Body | What it does |", "|---|---|---|---|"]
+    for m, pattern, handler, doc in ROUTES:
+        L.append(f"| {m} | `{path_of(pattern)}` | {body(handler) if m not in ('GET', 'HEAD') else ''} | {doc.replace('|', '/')} |")
     L += ["", "## Settings", "",
           "Change them with `PATCH /api/v1/settings` and a body `{group: {key: value}}`; several at once is fine, and the whole patch is",
           "checked before any of it applies. `kind` says what a change does after a run:", "",

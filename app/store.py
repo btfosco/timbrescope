@@ -921,9 +921,13 @@ class Store:
         except OSError as x:
             return ("folder unreadable", x.errno or 0)
 
-    def save_user_recipe(self, rid: str, stored: dict) -> None:
+    def save_user_recipe(self, rid: str, stored: dict, through: bool = False) -> None:
         """Write one of the user's recipes as <id>.json (in its place, if a file of that name is there: the caller has
-        asked first). Never a built-in recipe's id."""
+        asked first). Never a built-in recipe's id. `through`: the file there is listed as one of the user's recipes;
+        if it is a link to a file elsewhere, that file takes the recipe, keeping its mode, and the link stays. Any other
+        link (to nothing, to a file that isn't read as a recipe, to a built-in recipe's marked copy) is replaced by a
+        file of its own, as any unreadable file in the way, and what it pointed to is left as it was. OSError when the
+        file can't be written."""
         if not RC.ID_RE.match(str(rid)) or rid in set(canned.ids()):
             raise KeyError(rid)
         if self.recipe_dir is None:
@@ -932,7 +936,18 @@ class Store:
             return
         self.recipe_dir.mkdir(parents=True, exist_ok=True)
         self._recipe_cache.pop(f"{rid}.json", None)
-        self._write_file(self.recipe_dir / f"{rid}.json", canned.dumps(stored).encode("utf-8"), 0o644)
+        p = self.recipe_dir / f"{rid}.json"
+        data = canned.dumps(stored).encode("utf-8")
+        if through and p.is_symlink() and p.is_file():
+            target = Path(os.path.realpath(p))       # written through, the link kept (and the file's mode)
+            try:
+                self._write_file(target, data, target.stat().st_mode & 0o777)
+            except PermissionError:                  # its folder takes no file beside it: the file itself is written over
+                with open(target, "r+b") as f:
+                    f.write(data)
+                    f.truncate()
+            return
+        self._write_file(p, data, 0o644)
 
     def delete_user_recipe(self, rid: str) -> None:
         """Delete one of the user's recipe files (never one carrying the built-in marker): KeyError if there is none."""
