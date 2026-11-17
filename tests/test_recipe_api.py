@@ -731,6 +731,7 @@ def test_every_on_the_run_call_is_as_strict_as_the_file_and_a_pick_sent_for_it_i
         job = ctl.run_recipe(mine["id"], show=False, every="level", levels=levels)
         ctl.cancel_job(job["id"])
         ctl.wait_job(job["id"], 60)
+        c.confirm_hookup(by=BY)                    # a run cancelled after its first step asked withdraws the hookup, rightly
         return job, next(x["text"] for x in c.log() if x.get("job") == job["id"] and x["text"].startswith("Recipe started"))
     job, line = started({"level": "2.83v"})
     assert job["series"]["entries"] == ["1 W", "2.83 V", "a third of rated power"]
