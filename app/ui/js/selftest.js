@@ -1068,6 +1068,9 @@
       if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
       if (asked.join() !== '0 load 4,2 load 8') throw new Error('it asked ' + asked.join());
       if (j.runIds.length !== 4 || j.results.map((r) => r.load).join() !== '4,4,8,8') throw new Error('runs ' + j.runIds.join() + ' into ' + j.results.map((r) => r.load).join());
+      // the window followed the recipe (the preference is on): it ends on the last step's page, its result on show
+      await until('the window on the last step’s page, its result on show', () => QA.page() === 'noise' && QA.S.results.noise && QA.S.results.noise.runId === j.runIds[3]);
+      await click('[data-act="nav"][data-page="recipes"]');
       await until('four rows on its card', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 4);
       if (QA.S.server.hookup.confirmed) throw new Error('the hookup should lapse after the loads were swapped');
       if (QA.settings().session.load !== 8) throw new Error('the Project page’s load should have followed to 8 Ω: ' + QA.settings().session.load);

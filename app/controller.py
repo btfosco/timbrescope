@@ -644,6 +644,7 @@ class Controller:
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
         self._capture_ticker: Optional[threading.Thread] = None     # bumps the state once a second during a capture
+        self._tick_lock = threading.Lock()                           # guards the ticker's start and end
         self._stop_lock = threading.RLock()            # (its own: said from a signal or the window's thread, never waiting on the app's lock)
         self._stopping: Optional[str] = None           # why the app is stopping, once something has said so
         self._log_timer: Optional[threading.Timer] = None      # writes the project file with the log lines since its last save
@@ -755,24 +756,31 @@ class Controller:
     def _on_capture(self, seconds: Optional[float]) -> None:
         """The analyzer's word that a block started streaming (and should take this long) or ended (None): the job on
         show carries it, and while one runs the state is bumped once a second so a long capture visibly moves."""
-        with self.lock:
-            job = self.job
-            if job is None or job.state not in ("running", "waiting"):
-                return
-            job.capture = (time.monotonic(), float(seconds)) if seconds else None
-            self._bump()
+        job = self.job
+        if job is None or job.state not in ("running", "waiting"):
+            return
+        job.capture = (time.monotonic(), float(seconds)) if seconds else None
+        # This runs on the analyzer's own thread, whose end the lock's holder may be waiting for (a live restart joining
+        # its probe): never wait on the lock here. The ticker bumps within a second anyway.
+        with self._tick_lock:
             if job.capture is not None and self._capture_ticker is None:
                 self._capture_ticker = threading.Thread(target=self._tick_capture, name="qa403-app-capture", daemon=True)
                 self._capture_ticker.start()
+        if self.lock.acquire(timeout=0.02):
+            try:
+                self._bump()
+            finally:
+                self.lock.release()
 
     def _tick_capture(self) -> None:
         while True:
             time.sleep(1.0)
-            with self.lock:
-                job = self.job
-                if job is None or job.capture is None or job.state != "running":
+            job = self.job
+            if job is None or job.capture is None or job.state != "running":
+                with self._tick_lock:
                     self._capture_ticker = None
-                    return
+                return
+            with self.lock:
                 self._bump()
 
     def wait(self, after: int, timeout: float) -> int:
